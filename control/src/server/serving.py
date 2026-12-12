@@ -26,6 +26,7 @@ from src.agents.routes import Route
 from src.config import allowed as config_allowed
 from src.server import routes
 from src.server.accounts import accounts_initialized
+from src.server.synthetic_catalog import SyntheticCatalogSession
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8878
@@ -130,6 +131,7 @@ class ControlHTTPServer(ThreadingHTTPServer):
         self._rp_lock = threading.RLock()
         self._supervisor = supervisor
         self._catalog_bridge = catalog_bridge
+        self.synthetic_catalog = SyntheticCatalogSession.configured(host)
         super().__init__(address, ControlHandler)
         if supervisor is not None:  # one the caller made is started now, as Rogue Play's server did
             try:
@@ -191,6 +193,8 @@ class ControlHTTPServer(ThreadingHTTPServer):
 
     def server_close(self) -> None:
         # Safe when __init__ failed before these existed (e.g. the port was already in use).
+        if getattr(self, "synthetic_catalog", None) is not None:
+            self.synthetic_catalog.close()
         if getattr(self, "_catalog_bridge", None) is not None:
             self._catalog_bridge.close()
         if getattr(self, "_supervisor", None) is not None:

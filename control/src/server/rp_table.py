@@ -161,6 +161,9 @@ _BY_SERVER = (
     ("GET", "/accounts", OVERSEER, "_admin"),
     ("POST", "/accounts", OVERSEER, "_admin"),
     ("PUT", "/accounts", OVERSEER, "_admin"),
+    *(("POST", f"/private/provenance/{operation}", OVERSEER, "synthetic_catalog")
+      for operation in ("unlock", "lock", "status", "watch", "query", "preview")),
+    ("POST", "/private/provenance/receipt", ANY, "synthetic_catalog"),
     ("GET", "/health", ANY, "_dispatch"),
     ("GET", "/extract/preview/{id32}.{video}", OVERSEER_READ, "_send_ranged"),
     ("HEAD", "/extract/preview/{id32}.{video}", OVERSEER_READ, "_send_ranged"),

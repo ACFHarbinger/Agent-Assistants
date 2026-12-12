@@ -344,6 +344,11 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         else:
             self.account = ({"name": "preview-url", "role": "overseer"} if signed
                             else authenticate(authorization))
+        if self._private_provenance():
+            from src.server.synthetic_catalog import handle
+
+            handle(self, method, path, parsed.query)
+            return
         # Who may call what is server/routes.py. Reads are not audited: Range requests are chatty.
         if routes.overseer_read(method, path):
             require_role(self.account)
