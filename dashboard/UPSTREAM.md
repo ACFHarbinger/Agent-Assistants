@@ -418,7 +418,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/editor_screen.hpp` | verbatim | |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
-| `src/screens/extract/CMakeLists.txt` | verbatim | |
+| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. |
 | `src/screens/extract/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/extract/export/export_model.cpp` | verbatim | |
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
@@ -842,7 +842,7 @@ did not are verbatim at the new pin.
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
-| `test/screens/extract/player/mpv_live_test.cpp` | verbatim | |
+| `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
 | `test/screens/extract/player/player_core_test.cpp` | verbatim | |
 | `test/screens/extract/player/player_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/gallery/gallery_core_test.cpp` | verbatim | |
