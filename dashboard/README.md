@@ -76,6 +76,12 @@ QT_QPA_PLATFORM=offscreen build/debug/ca_dashboard --new-instance --no-autostart
   --screenshot /path/to/shot.png
 ```
 
+## Synthetic private catalog
+
+In a Project Rogue Play checkout containing the synthetic catalog pilot, run `just provenance::dashboard-pilot` after building the shared dashboard. From this standalone checkout, set `ROGUE_PLAY_HOST_ROOT` to that host and run `python3 dashboard/tools/run_catalog_pilot.py`. Use `--dashboard` to select an existing build. This opens a fresh catalog with a disposable account on a temporary loopback service. Close the pilot to discard its saved edits.
+
+Open **Private Catalog → Curator** to edit references and cards, inspect evidence in either direction, or review seed matches. **Relock** clears the session, including drafts and previews. The separate **Receipt reader** accepts an opaque asset handle and can be used while the catalog is locked. The first demonstration handle is `00000000-0000-4000-8000-000000000001`. The general Provenance activity log is still available in its own screen.
+
 ## One control server, one port
 
 The Server form sets the CA base URL for both screen groups. Its `server.port` setting
