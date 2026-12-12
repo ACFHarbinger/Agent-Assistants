@@ -357,7 +357,7 @@ QString ResearchGraphEditor::default_workflows_dir() const {
   std::filesystem::path exe;
   if (QCoreApplication::instance()) exe = ss(QCoreApplication::applicationFilePath());
   std::error_code ec;
-  const auto root = resolve_repo_root(std::filesystem::current_path(ec), exe);
+  const auto root = resolve_host_root(resolve_repo_root(std::filesystem::current_path(ec), exe));
   if (!root.empty()) {
     const auto dir = root / "pipeline" / "data" / "comfyui" / "workflows";
     if (std::filesystem::is_directory(dir, ec)) return qs(dir.string());

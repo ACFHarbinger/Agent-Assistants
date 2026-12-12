@@ -285,7 +285,10 @@ class LaunchTests(BenchBase):
         self.assertEqual(req["run"], "_agent_claude_b1")
         self.assertEqual(req["seeds"], [101, 202])
         self.assertTrue(req["base_config"].endswith("_agent_claude_bench_base/config.json"))
-        cmd = bench_launch.command({"request": req})
+        # The host provides configs and runs. It need not contain a copy of the job script.
+        with patch.dict(os.environ, {"ROGUE_PLAY_HOST_ROOT": str(self.tmp)}):
+            cmd = bench_launch.command({"request": req})
+        self.assertEqual(Path(cmd[1]), Path(bench_launch.__file__).with_name("job.py"))
         self.assertIn("--base-config", cmd)
         merged = json.loads(Path(cmd[cmd.index("--config") + 1]).read_text())
         self.assertEqual(merged["workflow_defaults"]["cfg"], 4.5)
