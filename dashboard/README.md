@@ -86,6 +86,8 @@ On **References**, save comma-separated reviewed tags with the label and note. A
 
 On **Discovery**, choose **Add reviewed tag…** to see the vocabulary. Type or select one or more tags to rank matches. The score divides shared tags by all distinct tags across the search and result. For a side-by-side comparison, choose **Frost pattern study** under **Similar to**. Excluding **River Workshop** removes both Indigo entries because they share an image. Choose a card under **Hide passes for** to skip references it passed on and enable **Review on card**. Opening a match for review leaves the decision unchanged until you save.
 
+On **Curator cards → Review queue**, choose a card and filter its references by saved decision. Each row shows the saved reason. **Open review** also works for a passed reference hidden by the candidate filter. Switching cards or saving a different field keeps your unsaved decisions, attributions and pair distinctions in this session. Use **Revert edits** beside a field to restore its saved value. Relocking discards drafts on every card.
+
 ## One control server, one port
 
 The Server form sets the CA base URL for both screen groups. Its `server.port` setting
