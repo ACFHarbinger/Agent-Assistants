@@ -17,6 +17,7 @@ migration = [
   "onnxruntime>=1.20",    # MiniLM vectors matching Rust fastembed (P5)
   "tokenizers>=0.20",     # MiniLM tokenizer (P5)
   "sqlite-vec",           # vec0 tables in hub.db (P4, P5)
+  "pycozo[embedded]>=0.7",  # CozoDB knowledge store (Second-Mind merge)
 ]
 
 # Packages the imported Rogue Play control tests and the colab pin test need (approved by Cross, 2026-12-12).

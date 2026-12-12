@@ -41,6 +41,7 @@
 #include "screens/ca_chat/register.hpp"
 #include "screens/ca_journal/register.hpp"
 #include "screens/ca_memory/register.hpp"
+#include "screens/ca_graph/register.hpp"
 #include "screens/ca_topology/register.hpp"
 #include "screens/ca_ops/register.hpp"
 #include "screens/ca_overview/register.hpp"
@@ -322,6 +323,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("ca-memory", "Memory", "Agents",
               "Agent memory: search, detail, links and the memory graph"),
       [this]() { return agents::create_ca_memory_screen(stack_); });
+  reg(desc_or("ca-graph", "Graph", "Agents",
+              "Knowledge graph: notes, typed links, hyperedges and semantic neighbours"),
+      [this]() { return agents::create_ca_graph_screen(stack_); });
   reg(desc_or("ca-journal", "Journal", "Agents", "Audit events for review and agents' private journals"),
       [this]() { return agents::create_ca_journal_screen(stack_); });
   reg(desc_or("ca-topology", "Orion Topology", "Agents",

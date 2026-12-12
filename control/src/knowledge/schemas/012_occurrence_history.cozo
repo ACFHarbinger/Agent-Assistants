@@ -1,0 +1,22 @@
+# Versioned copy of `recurrence_exception`, so moving, cancelling, or skipping
+# one occurrence of a repeating item shows in history and can be undone.
+# `recurrence_exception` stays the relation the calendar reads; this one is
+# written alongside it and retracted when the exception is cleared.
+
+:create recurrence_exception_history {
+    recurrence_id: Uuid,
+    occurrence_key: String,
+    vld: Validity default 'ASSERT' =>
+    kind: String,
+    starts_at: Float? default null,
+    ends_at: Float? default null
+}
+
+# Exceptions written before this migration become the baseline version, so the
+# first later change can be undone back to them. They are stamped at time 0, not
+# at upgrade time: they predate history, so they are not listed as changes and
+# are never offered for undo themselves.
+?[recurrence_id, occurrence_key, vld, kind, starts_at, ends_at] :=
+    *recurrence_exception{recurrence_id, occurrence_key, kind, starts_at, ends_at},
+    vld = [0, true]
+:put recurrence_exception_history { recurrence_id, occurrence_key, vld => kind, starts_at, ends_at }

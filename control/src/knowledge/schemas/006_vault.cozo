@@ -1,0 +1,32 @@
+# Live Markdown vault index (v0.6.0)
+# Note bodies stay in the vault. `node` keeps the path and parsed metadata.
+# `note_search.text` is a derived index rebuilt after each file write.
+
+:create node_file {
+    id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    title: String,
+    path: String default '',
+    created_at: Float,
+    updated_at: Float,
+    node_type: String,
+    supertags: [String] default [],
+    links: [String] default []
+}
+
+# Every version is copied with its own `vld`, so history and retractions survive.
+?[id, vld, title, path, created_at, updated_at, node_type, supertags, links] := *node{id, vld, title, created_at, node_type, supertags}, path = '', updated_at = created_at, links = []
+:put node_file { id, vld => title, path, created_at, updated_at, node_type, supertags, links }
+
+::remove node
+
+::rename node_file -> node
+
+:create note_search { id: Uuid => text: String default '' }
+
+::fts create note_search:body { extractor: text, tokenizer: Simple, filters: [Lowercase] }
+
+:create app_setting { key: String => value: String }
+
+?[name, acyclic, single_parent, description] <- [['MIGHT_UNBLOCK', false, false, 'Idea -> limitation or failed experiment'], ['related', false, false, 'Quiet association; excluded from dormant search']]
+:put edge_type { name => acyclic, single_parent, description }

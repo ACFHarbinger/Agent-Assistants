@@ -1,0 +1,21 @@
+# Second Mind — PDF highlights and comments (V1-01)
+# See docs/moon/roadmaps/editor.md § Images & Media.
+#
+# A highlight or comment made in the PDF reader is an anchor: a paragraph in
+# the `#Paper` note's `Highlights` section ending in a block id (see
+# 011_anchors). The Markdown keeps the page, the quoted text and the comment.
+# This relation keeps what the file does not: where on the page the highlight
+# sits (`rects`, fractions of the page size) and the reading task it is filed
+# to. It is not derived from the file and is not cleared on reindex; readers
+# join it with `anchor`, so a block deleted from the note drops out.
+:create paper_annotation {
+    note_id: Uuid,
+    slug: String =>
+    kind: String,
+    page: Int,
+    quote: String default '',
+    comment: String default '',
+    rects: Json default [],
+    task_id: Uuid? default null,
+    created_at: Float
+}

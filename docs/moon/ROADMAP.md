@@ -72,6 +72,7 @@ roadmap must add acceptance criteria at least every few entries.
 | Team Scorecard / HITL oversight | [`roadmaps/oversight.md`](roadmaps/oversight.md) | P1 · approved implementation plan |
 | Scheduled Goals / gate-driven prompting | [`roadmaps/schedule.md`](roadmaps/schedule.md) | P1 · approved implementation plan |
 | Multi-human, multi-team coordination | [`roadmaps/multi_human.md`](roadmaps/multi_human.md) | Research · not urgent as of 2026-08-14 |
+| Second-Mind native port | [`roadmaps/second_mind_merge.md`](roadmaps/second_mind_merge.md) | In progress · knowledge store / graph / embeddings landed |
 
 ## v1.0 Release Milestone
 

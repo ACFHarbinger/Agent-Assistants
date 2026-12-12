@@ -1,0 +1,54 @@
+# Second Mind — Zero-config local embeddings (V1-04)
+# See docs/moon/roadmaps/ai_intelligence.md § Zero-Config Local Embeddings.
+#
+# One 384-dimension vector (bge-small-en-v1.5) per vault note (`anchor` empty)
+# and per anchored block (`anchor` is the block slug). Derived from the vault
+# by the background indexer and rebuilt from it, so it is not exported.
+# `digest` is the note's `note_digest.sha256` when the row was embedded and
+# `model` names the model; a row whose digest or model differs is stale.
+# `kind` is `note`, `journal` (the whole-note row of a journal page), `block`,
+# or `empty` for text with nothing to embed; empty rows stay out of both HNSW
+# indexes (their `filter`) and only mark the note done.
+:create semantic_index {
+    id: Uuid,
+    anchor: String =>
+    kind: String,
+    digest: String,
+    model: String,
+    indexed_at: Float,
+    embedding: <F32; 384>
+}
+
+::hnsw create semantic_index:vec {
+    dim: 384,
+    m: 32,
+    dtype: F32,
+    fields: [embedding],
+    distance: Cosine,
+    ef_construction: 64,
+    filter: kind != 'empty',
+    extend_candidates: false,
+    keep_pruned_connections: false,
+}
+
+# Whole notes only, journal pages left out: near-duplicates and neighbours.
+# A separate index, so a note's own blocks never crowd out other notes.
+::hnsw create semantic_index:notes {
+    dim: 384,
+    m: 32,
+    dtype: F32,
+    fields: [embedding],
+    distance: Cosine,
+    ef_construction: 64,
+    filter: kind == 'note',
+    extend_candidates: false,
+    keep_pruned_connections: false,
+}
+
+# A near-duplicate pair the user said is not a duplicate (graph hygiene,
+# V1-10). `a_id` sorts before `b_id`. The pair is not proposed again.
+:create duplicate_dismissal {
+    a_id: Uuid,
+    b_id: Uuid =>
+    dismissed_at: Float
+}

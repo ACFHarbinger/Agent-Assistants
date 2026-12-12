@@ -1,0 +1,116 @@
+# Second Mind — Extended Planner Metadata (v0.5.0)
+# Start planning, effort provenance, work logs, habit eligibility, preferences,
+# postponements, and an append-only revision feed for later own-device sync.
+#
+# This migration intentionally does not alter node, edge, schedule, habit, or
+# app_setting. Migration 006 rebuilds node for the live Markdown vault and may
+# run before or after this migration on an upgraded installation.
+
+# The intended start and lead-time buffer are planning inputs. schedule.due_at
+# remains the deadline; schedule.starts_at/ends_at remain actual planned blocks.
+# Domain timestamps are epoch seconds; vld is assertion history only.
+:create work_plan {
+    node_id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    intended_start_at: Float? default null,
+    lead_time_min: Int? default null
+}
+
+# Manual effort and optional automated estimate are separate. A new vld version
+# records corrections; estimate_source identifies the estimator/model or method.
+:create work_effort {
+    node_id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    manual_estimate_min: Int? default null,
+    estimated_min: Int? default null,
+    estimate_source: String? default null,
+    estimated_at: Float? default null
+}
+
+# Stable session IDs survive edits and later synchronization. Work item IDs may
+# refer to a task or project; project ancestry is resolved through CONTAINS.
+# Timer sessions have start/end; manual entries may provide duration only.
+:create work_session {
+    id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    work_item_id: Uuid,
+    work_item_kind: String,
+    started_at: Float? default null,
+    ended_at: Float? default null,
+    duration_min: Float,
+    entry_kind: String default 'timer',
+    note: String default ''
+}
+
+::index create work_session:by_item { work_item_id, started_at }
+
+# Agent execution time is tracked separately from human effort and habits.
+:create agent_session {
+    id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    work_item_id: Uuid,
+    run_id: String,
+    started_at: Float? default null,
+    ended_at: Float? default null,
+    duration_min: Float,
+    provider: String default ''
+}
+
+::index create agent_session:by_item { work_item_id, started_at }
+
+# Explicit eligibility only: task/project time credits linked duration habits.
+# Current links are read at @ 'NOW'; retracting a link preserves its history.
+:create habit_work_link {
+    habit_id: Uuid,
+    work_item_id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    note: String default ''
+}
+
+::index create habit_work_link:by_work_item { work_item_id, habit_id, vld }
+
+# Missed-session behavior is chosen per habit; no global default is imposed.
+:create habit_policy {
+    habit_id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    missed_session_policy: String
+}
+
+# Values are serialized strings with namespaced keys, e.g. assistance.*,
+# reminders.*, planning.*, and today.view. Keep separate from app_setting so
+# migration 005 is independent of the later vault migration that creates it.
+:create planner_preference {
+    key: String =>
+    value: String
+}
+
+# Append-only history of moving an intended start or deadline later.
+:create postponement_event {
+    id: Uuid =>
+    work_item_id: Uuid,
+    at: Float,
+    previous_start_at: Float? default null,
+    new_start_at: Float? default null,
+    previous_due_at: Float? default null,
+    new_due_at: Float? default null,
+    reason: String default ''
+}
+
+::index create postponement_event:by_item { work_item_id, at }
+
+# Append-only per-device change feed for future sync. Revisions are monotonic
+# per (device, entity); delete is a tombstone operation, not physical removal.
+# String IDs cover UUID entities and string-keyed preferences. UUIDs use their
+# canonical textual form. The consumer fetches current entity data by its ID.
+:create sync_change {
+    device_id: String,
+    entity_type: String,
+    entity_id: String,
+    revision: Int =>
+    operation: String,
+    changed_at: Float
+}
+
+::index create sync_change:by_entity { entity_type, entity_id, device_id, revision }
+
+::index create sync_change:by_changed_at { changed_at, device_id, revision }
