@@ -40,9 +40,9 @@ class LiveDocsTest(unittest.TestCase):
         text = (REPO / "docs" / "DEPENDENCY_POLICY.md").read_text(encoding="utf-8")
         self.assertNotIn("npm audit", text)
         workflow = (REPO / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
-        for audit in ("cargo audit", "pip-audit"):
-            self.assertIn(audit, text)
-            self.assertIn(audit, workflow)
+        self.assertIn("pip-audit", text)
+        self.assertIn("pip-audit", workflow)
+        self.assertNotIn("cargo audit", workflow)
 
     def test_codex_config_launches_no_rust_build_output(self) -> None:
         text = (REPO / ".codex" / "config.toml").read_text(encoding="utf-8")
