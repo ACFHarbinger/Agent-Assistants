@@ -1,0 +1,69 @@
+"""Open the synthetic catalog with a disposable account, data directory and control port."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from urllib.parse import urlsplit
+
+APP_ROOT = Path(__file__).resolve().parents[2]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dashboard", type=Path, default=APP_ROOT / "dashboard/build/debug/ca_dashboard")
+    args = parser.parse_args()
+    binary = args.dashboard.resolve()
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        parser.error("build the shared dashboard first, or supply its executable with --dashboard")
+    sys.path[:0] = [str(APP_ROOT / "control"), str(APP_ROOT)]
+    from common.paths import repo_root
+
+    host = repo_root()
+    if not (host / "pipeline/src/assets/provenance/dashboard_pilot.py").is_file():
+        parser.error("set ROGUE_PLAY_HOST_ROOT to the Project Rogue Play checkout with the synthetic pilot")
+
+    with tempfile.TemporaryDirectory(prefix="synthetic-catalog-") as directory:
+        root = Path(directory)
+        os.environ.update({
+            "CA_HOME": str(root / "accounts-and-settings"),
+            "ROGUE_PLAY_DATA": str(root / "data"),
+            "ROGUE_PLAY_HOST_ROOT": str(host),
+            "XDG_CONFIG_HOME": str(root / "config"),
+            "XDG_CACHE_HOME": str(root / "cache"),
+            "RP_SYNTHETIC_CATALOG": "1",
+        })
+        # Let the shared client resolve the new account in this pilot's CA_HOME.
+        os.environ.pop("CA_DASHBOARD_TOKEN", None)
+        from src.server.accounts import save_account
+        from src.server.handler import ControlHandler
+        from src.server.serving import ControlHTTPServer
+
+        class PilotHandler(ControlHandler):
+            def _dispatch(self, method: str) -> None:
+                path = urlsplit(self.path).path
+                if path == "/health" or path.startswith("/private/provenance/"):
+                    super()._dispatch(method)
+                else:
+                    self.send_error(404)
+
+        save_account("pilot-curator", "overseer")
+        with ControlHTTPServer(("127.0.0.1", 0)) as server:
+            server.RequestHandlerClass = PilotHandler
+            os.environ["CA_CONTROL_URL"] = f"http://127.0.0.1:{server.server_port}"
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                return subprocess.run([binary, "--screen", "private_catalog"], check=False).returncode
+            finally:
+                server.shutdown()
+                worker.join()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
