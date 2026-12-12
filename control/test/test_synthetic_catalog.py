@@ -122,18 +122,23 @@ class PilotTransport(ServerCase):
                          (200, {"label": "Synthetic"}))
         self.assertNotIn(CANARY, audit_log_path().read_text())
 
-    def test_external_relock_wakes_watcher_and_expiry_is_enforced(self):
-        operator = self.operator()
-        lease = self.unlock(operator)
-        watching = threading.Event()
+    def observe_watch(self):
         session = self.server.synthetic_catalog
+        entered = threading.Event()
         original = session._watch
 
         def watch(*args):
-            watching.set()
+            entered.set()
             return original(*args)
 
-        with patch.object(session, "_watch", side_effect=watch), ThreadPoolExecutor(max_workers=1) as pool:
+        self.enterContext(patch.object(session, "_watch", side_effect=watch))
+        return entered
+
+    def test_external_relock_wakes_watcher_and_expiry_is_enforced(self):
+        operator = self.operator()
+        lease = self.unlock(operator)
+        watching = self.observe_watch()
+        with ThreadPoolExecutor(max_workers=1) as pool:
             held = pool.submit(self.post, "watch", {}, operator, lease)
             self.assertTrue(watching.wait(2))
             self.assertEqual(self.post("watch", token=operator, lease=lease)[0], 409)
@@ -150,15 +155,8 @@ class PilotTransport(ServerCase):
             with self.subTest(change=change):
                 operator = self.operator()
                 lease = self.unlock(operator)
-                watching = threading.Event()
-                session = self.server.synthetic_catalog
-                original = session._watch
-
-                def watch(*args):
-                    watching.set()
-                    return original(*args)
-
-                with patch.object(session, "_watch", side_effect=watch), ThreadPoolExecutor(max_workers=1) as pool:
+                watching = self.observe_watch()
+                with ThreadPoolExecutor(max_workers=1) as pool:
                     held = pool.submit(self.post, "watch", {}, operator, lease)
                     self.assertTrue(watching.wait(2))
                     if change == "corrupt":
@@ -169,7 +167,7 @@ class PilotTransport(ServerCase):
                     else:
                         self.operator()
                     self.assertEqual(held.result(timeout=4)[0], 423)
-                    self.assertEqual(session._lease, "")
+                    self.assertEqual(self.server.synthetic_catalog._lease, "")
 
     def test_malformed_input_and_private_errors_are_generic(self):
         operator = self.operator()
