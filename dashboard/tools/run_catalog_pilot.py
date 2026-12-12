@@ -17,6 +17,8 @@ APP_ROOT = Path(__file__).resolve().parents[2]
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dashboard", type=Path, default=APP_ROOT / "dashboard/build/debug/ca_dashboard")
+    parser.add_argument("--hybrid", action="store_true",
+                        help="enable offline DINOv2 and SigLIP for the synthetic studies")
     parser.add_argument("--skip-without-host", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     binary = args.dashboard.resolve()
@@ -32,6 +34,10 @@ def main() -> int:
             return 77
         parser.error("set ROGUE_PLAY_HOST_ROOT to the Project Rogue Play checkout with the synthetic pilot")
 
+    if args.hybrid:
+        # Resolve the original model cache before isolating the dashboard cache.
+        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        os.environ.setdefault("HF_HOME", str(cache / "huggingface"))
     with tempfile.TemporaryDirectory(prefix="synthetic-catalog-") as directory:
         root = Path(directory)
         os.environ.update({
@@ -60,6 +66,14 @@ def main() -> int:
         save_account("pilot-curator", "overseer")
         with ControlHTTPServer(("127.0.0.1", 0)) as server:
             server.RequestHandlerClass = PilotHandler
+            if args.hybrid:
+                print("Preparing synthetic image search on CPU…", flush=True)
+                try:
+                    server.synthetic_catalog.prepare_hybrid()
+                except (ImportError, TypeError):
+                    parser.error("the host does not support synthetic image search")
+                except ValueError as exc:
+                    parser.error(str(exc))
             os.environ["CA_CONTROL_URL"] = f"http://127.0.0.1:{server.server_port}"
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()

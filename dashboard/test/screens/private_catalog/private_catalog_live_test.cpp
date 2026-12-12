@@ -319,6 +319,7 @@ class CatalogPilotTest : public QObject {
     QPointer<QCheckBox> hybrid = panel.findChild<QCheckBox*>("catalogHybrid");
     QPointer<QLabel> details = panel.findChild<QLabel*>("catalogMatchDetails");
     QVERIFY(hybrid && details);
+    if (qEnvironmentVariableIsSet("CA_TEST_REQUIRE_HYBRID")) QVERIFY(hybrid->isVisible());
     if (hybrid->isVisible()) {
       QVERIFY(!hybrid->isChecked() && hybrid->isEnabled());
       hybrid->click();

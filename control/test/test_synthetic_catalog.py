@@ -122,6 +122,23 @@ class PilotTransport(ServerCase):
                          (200, {"label": "Synthetic"}))
         self.assertNotIn(CANARY, audit_log_path().read_text())
 
+    def test_only_launcher_enables_hybrid_and_it_still_requires_a_lease(self):
+        session = self.server.synthetic_catalog
+        operator = self.operator()
+        with patch(MODULE + ".SyntheticCatalog", return_value=Fixture()) as prepare:
+            self.assertEqual(self.post("unlock", {"hybrid": True}, operator)[0], 400)
+            prepare.assert_not_called()
+            session.prepare_hybrid()
+            self.assertEqual(self.post("query", {"op": "overview"}, operator)[0], 423)
+            lease = self.unlock(operator)
+            self.assertEqual(self.post("query", {"op": "overview"}, operator, lease)[0], 200)
+            self.assertEqual(self.post("lock", token=operator, lease=lease)[0], 200)
+            self.assertEqual(self.post("query", {"op": "overview"}, operator, lease)[0], 423)
+            self.unlock(operator)
+            with self.assertRaises(ValueError):
+                session.prepare_hybrid()
+            prepare.assert_called_once_with(hybrid=True)
+
     def observe_watch(self):
         session = self.server.synthetic_catalog
         entered = threading.Event()

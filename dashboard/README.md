@@ -86,6 +86,8 @@ On **References**, save comma-separated reviewed tags with the label and note. A
 
 On **Discovery**, choose **Add reviewed tag…** to see the vocabulary. Type or select one or more tags to rank matches. The score divides shared tags by all distinct tags across the search and result. For a side-by-side comparison, choose **Frost pattern study** under **Similar to**. Excluding **River Workshop** removes both Indigo entries because they share an image. Choose a card under **Hide passes for** to skip references it passed on and enable **Review on card**. Opening a match for review leaves the decision unchanged until you save.
 
+For optional image comparison, follow the host's discovery setup in `docs/planning/provenance-db.md` and add `--hybrid` to the pilot launcher. The host computes the synthetic previews' features in a separate CPU process before the server starts. Select **Similar to** and enable **Hybrid ranking**. Adjust the relative weights of reviewed tags, DINOv2 and SigLIP. The comparison pane shows each score and its weight. Uncheck the box to compare with the original tag search. Ordinary launches never start the worker.
+
 On **Curator cards → Review queue**, choose a card and filter its references by saved decision. Each row shows the saved reason. **Open review** also works for a passed reference hidden by the candidate filter. Switching cards or saving a different field keeps your unsaved decisions, attributions and pair distinctions in this session. Use **Revert edits** beside a field to restore its saved value. Relocking discards drafts on every card.
 
 ## One control server, one port
