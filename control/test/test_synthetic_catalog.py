@@ -13,7 +13,7 @@ from contextlib import redirect_stderr
 from types import ModuleType
 from unittest.mock import patch
 
-from src.server.accounts import audit_log_path, save_account
+from src.server.accounts import accounts_path, audit_log_path, save_account, set_enabled
 from src.server.synthetic_catalog import SyntheticCatalogSession
 
 from support import ServerCase
@@ -144,23 +144,32 @@ class PilotTransport(ServerCase):
             self.assertEqual(self.post("watch", token=operator, lease=new)[0], 423)
             self.assertEqual(self.post("query", {"op": "overview"}, operator, new)[0], 423)
 
-    def test_idle_lease_watch_notifies_on_account_rotation(self):
-        operator = self.operator()
-        lease = self.unlock(operator)
-        watching = threading.Event()
-        session = self.server.synthetic_catalog
-        original = session._watch
+    def test_idle_lease_closes_on_rotation_disable_or_corrupt_account_store(self):
+        self.operator("backup-operator")
+        for change in ("rotate", "disable", "corrupt"):
+            with self.subTest(change=change):
+                operator = self.operator()
+                lease = self.unlock(operator)
+                watching = threading.Event()
+                session = self.server.synthetic_catalog
+                original = session._watch
 
-        def watch(*args):
-            watching.set()
-            return original(*args)
+                def watch(*args):
+                    watching.set()
+                    return original(*args)
 
-        with patch.object(session, "_watch", side_effect=watch), ThreadPoolExecutor(max_workers=1) as pool:
-            held = pool.submit(self.post, "watch", {}, operator, lease)
-            self.assertTrue(watching.wait(2))
-            rotated = self.operator()
-            self.assertEqual(held.result(timeout=4)[0], 423)
-            self.assertEqual(self.post("status", token=rotated, lease=lease)[0], 423)
+                with patch.object(session, "_watch", side_effect=watch), ThreadPoolExecutor(max_workers=1) as pool:
+                    held = pool.submit(self.post, "watch", {}, operator, lease)
+                    self.assertTrue(watching.wait(2))
+                    if change == "corrupt":
+                        # Syntactically valid JSON, structurally invalid account store.
+                        accounts_path().write_text("[]")
+                    elif change == "disable":
+                        set_enabled("operator", False)
+                    else:
+                        self.operator()
+                    self.assertEqual(held.result(timeout=4)[0], 423)
+                    self.assertEqual(session._lease, "")
 
     def test_malformed_input_and_private_errors_are_generic(self):
         operator = self.operator()

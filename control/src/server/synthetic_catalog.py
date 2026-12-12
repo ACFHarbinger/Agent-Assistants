@@ -86,7 +86,7 @@ class SyntheticCatalogSession:
                 # server checks its local credentials; the client holds one revocation call.
                 try:
                     require_role(authenticate(authorization))
-                except (JobError, OSError, ValueError):
+                except Exception:  # noqa: BLE001 -- unreadable or damaged account rows revoke the grant
                     self._relock()
         finally:
             if self._watching == lease:
