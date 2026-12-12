@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- **Dependency bumps (#465–#477):** GitHub Actions `checkout` 7, `action-gh-release` 3, and `setup-android` 4; Android `ktor-network` 3.6.2, ktlint plugin 15.0.0, BouncyCastle 1.87, Compose BOM 2026.12.00 (compileSdk 37.2 so the BOM's AAR metadata is satisfied; targetSdk stays 37); docs website TypeScript 6.0.3, Vite 8.4.2 with `@vitejs/plugin-react` 6.3.1, `@typescript-eslint` 8.75.0, `@types/node` 26.6.11, and `@fontsource/jetbrains-mono` 5.3.1.
 - **500-line source cap (#158):** orchestration IPC types, write-bridge tests, and llama.cpp terminal-grid tests moved into sibling files so every Rust and TypeScript source unit is at or below 500 physical lines. `tools/dev/check-source-length.mjs` enforces that in CI. Public APIs are unchanged.
 
 ### Fixed
