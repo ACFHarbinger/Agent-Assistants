@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from unittest import mock
 
+from src.agents.store.errors import StoreError
 from src.agents.reminders import (
     MAX_OFFSET_MIN,
     CalendarEntry,
@@ -153,6 +154,9 @@ class ReminderEngineTest(unittest.TestCase):
             add(state, flight.node_id, "start", MAX_OFFSET_MIN + 1)
         with self.assertRaises(Exception):
             add(state, "missing", "start", 5, known=lambda _n: False)
+        with self.assertRaises(StoreError) as ctx:
+            remove(state, "nope")
+        self.assertEqual(str(ctx.exception), "not found: nope")
 
     def test_downtime_gives_one_summary_instead_of_a_burst(self) -> None:
         state = State()

@@ -199,8 +199,11 @@ def list_reminders(state: State, node_id: str) -> list[Reminder]:
 
 
 def remove(state: State, reminder_id: str) -> None:
+    kept = [r for r in state.items if r.id != reminder_id]
+    if len(kept) == len(state.items):
+        raise not_found(reminder_id)
     state.deliveries = {d for d in state.deliveries if d[0] != reminder_id}
-    state.items = [r for r in state.items if r.id != reminder_id]
+    state.items = kept
 
 
 def _fires(
