@@ -372,7 +372,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_theme.hpp` | verbatim | |
 | `src/screens/cast/cast_types.hpp` | verbatim | |
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
-| `src/screens/cast/cast_widgets.cpp` | verbatim | |
+| `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
 | `src/screens/cast/register.cpp` | verbatim | |
 | `src/screens/cast/register.hpp` | verbatim | |
@@ -456,8 +456,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/mpv_engine.hpp` | verbatim | |
 | `src/screens/extract/player/mpv_loader.cpp` | verbatim | |
 | `src/screens/extract/player/mpv_loader.hpp` | verbatim | |
-| `src/screens/extract/player/mpv_widget.cpp` | verbatim | |
-| `src/screens/extract/player/mpv_widget.hpp` | verbatim | |
+| `src/screens/extract/player/mpv_widget.cpp` | adapted | MpvWidget is a QWidget; nested QOpenGLWidget only on desktop QPA (xcb/wayland/windows/cocoa). Offscreen GUI smoke no longer constructs QOpenGLWidget. |
+| `src/screens/extract/player/mpv_widget.hpp` | adapted | Inherits QWidget instead of QOpenGLWidget; OpenGL surface is nested and optional. |
 | `src/screens/extract/player/player_session.cpp` | verbatim | |
 | `src/screens/extract/player/player_session.hpp` | verbatim | |
 | `src/screens/extract/player/scrub_bar_widget.cpp` | verbatim | |
@@ -578,7 +578,7 @@ did not are verbatim at the new pin.
 | `src/screens/research/benchlab/bench_pixels.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_web.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_web.hpp` | adapted | Default base URL is port 8878 (RP: 8877). |
-| `src/screens/research/benchlab/bench_widgets.cpp` | verbatim | |
+| `src/screens/research/benchlab/bench_widgets.cpp` | adapted | rebuild_grid unparents tiles before deleteLater so findChildren does not count dying widgets. |
 | `src/screens/research/benchlab/bench_widgets.hpp` | verbatim | |
 | `src/screens/research/graphs/research_graph_editor.cpp` | verbatim | |
 | `src/screens/research/graphs/research_graph_editor.hpp` | verbatim | |
@@ -840,11 +840,11 @@ did not are verbatim at the new pin.
 | `test/screens/editor/editor_core_test.cpp` | verbatim | |
 | `test/screens/editor/editor_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
-| `test/screens/extract/extract_side_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid smoke uses a PID-unique temp dir and clear_folder() before remove_all so a thumb worker cannot race the cleanup. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
 | `test/screens/extract/player/player_core_test.cpp` | verbatim | |
-| `test/screens/extract/player/player_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/extract/player/player_gui_smoke_test.cpp` | adapted | Shows the player and pumps events so offscreen QPA actually realizes the video surface. |
 | `test/screens/gallery/gallery_core_test.cpp` | verbatim | |
 | `test/screens/gallery/gallery_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/gallery/gallery_live_test.cpp` | verbatim | |
@@ -877,7 +877,7 @@ did not are verbatim at the new pin.
 | `test/screens/report/report_core_test.cpp` | verbatim | |
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/bench_core_test.cpp` | verbatim | |
-| `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | adapted | Waits until findChildren reports exactly two OG tiles after rebuild_grid. |
 | `test/screens/research/benchlab/bench_web_smoke_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/fixtures/bench_analytics.json` | verbatim | |
 | `test/screens/research/benchlab/fixtures/bench_annotations.json` | verbatim | |
