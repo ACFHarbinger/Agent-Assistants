@@ -108,6 +108,7 @@ class BenchBase(unittest.TestCase):
         self.configs = self.tmp / "configs"
         env = patch.dict(os.environ, {"ROGUE_PLAY_RESEARCH_RUNS": str(self.runs), "ROGUE_PLAY_REF_FRAMES": str(self.ref),
                                       "ROGUE_PLAY_BENCH_CONFIGS": str(self.configs),
+                                      "CA_HOME": str(self.tmp / "ca"),
                                       "ROGUE_PLAY_DATA": str(self.tmp / "data"), "ROGUE_PLAY_HOT": str(self.tmp / "hot")})
         env.start()
         self.addCleanup(env.stop)
