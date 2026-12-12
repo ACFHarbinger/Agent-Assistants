@@ -28,6 +28,7 @@ dev = [
   "pillow>=10",                    # imported image review and host research tests
   "hypothesis>=6",                # control/test/property
   "google-colab-cli==0.8.1 ; python_full_version >= '3.12'",  # the colab pin-parity test
+  "pycozo[embedded]>=0.7",        # knowledge-store tests; CI uses --only-group dev
 ]
 
 [tool.uv]
