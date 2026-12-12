@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import io
 import os
 import sys
@@ -179,9 +180,9 @@ class PilotTransport(ServerCase):
 class HostPilotIntegration(ServerCase):
     def test_seed_trace_and_edit_across_relock(self):
         try:
-            from pipeline.src.assets.provenance import dashboard_pilot  # noqa: F401
+            importlib.import_module(MODULE)
         except ModuleNotFoundError as exc:
-            if exc.name == "pipeline" or exc.name == MODULE:
+            if exc.name and (MODULE == exc.name or MODULE.startswith(exc.name + ".")):
                 self.skipTest("requires the Rogue Play host with the #405 synthetic pilot")
             raise
 
