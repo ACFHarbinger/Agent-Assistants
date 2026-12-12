@@ -1,0 +1,21 @@
+# Web clips (V1-21). The note file is the write authority for the URL,
+# title, capture date, and quality warnings. `web_clip` is derived from
+# that frontmatter each time the note is indexed.
+#
+# Ported from Second-Mind schemas/029_web_clip.cozo. The knowledge lane
+# applies this migration through Cozo; the clipper's file-backed stub
+# writes the same fields to <CA_HOME>/vault/web_clips.json until then.
+
+?[supertag, field, kind, position, edge_type, options] <- [
+    ['WebClip', 'source_url', 'text', 0, null, []],
+    ['WebClip', 'captured_at', 'text', 1, null, []],
+    ['WebClip', 'title', 'text', 2, null, []]
+]
+:put supertag_field { supertag, field => kind, position, edge_type, options }
+
+:create web_clip {
+    note_id: Uuid =>
+    source_url: String,
+    captured_at: String,
+    title: String
+}

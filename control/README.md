@@ -135,13 +135,14 @@ Roles are `overseer` and `partner`. `accounts add` on an existing name keeps its
 `--role` is given; a new account defaults to `partner`. Every save rotates the account's
 token, and the last enabled overseer cannot be disabled or demoted. Until the first account
 exists, every request acts as the local overseer (`local`), and a request that sends a token
-gets 401. After that, every route except `/health` needs `Authorization: Bearer <token>`. A
-wrong or disabled token gets 401. RP's `dataset_export` grant is kept in the same store
-(`POST /accounts` with `grants`).
+gets 401. After that, every route except `/health` and `POST /ca/clipper/clip` needs
+`Authorization: Bearer <token>` (the clipper route uses the token in `<CA_HOME>/clipper.token`,
+not a dashboard account). A wrong or disabled token gets 401. RP's `dataset_export` grant is
+kept in the same store (`POST /accounts` with `grants`).
 
 | Route role | Who may call it |
 | --- | --- |
-| `OPEN` | anyone (only `/health`) |
+| `OPEN` | anyone (`/health`, and `POST /ca/clipper/clip` with the clipper token) |
 | `ANY` | any enabled account |
 | `OVERSEER` | an overseer (403 otherwise); every call is written to the access log |
 
