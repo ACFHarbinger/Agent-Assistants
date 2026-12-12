@@ -563,8 +563,8 @@ did not are verbatim at the new pin.
 | `src/screens/report/report_model.hpp` | verbatim | |
 | `src/screens/report/report_screen.cpp` | verbatim | |
 | `src/screens/report/report_screen.hpp` | verbatim | |
-| `src/screens/research/CMakeLists.txt` | verbatim | |
-| `src/screens/research/README.md` | verbatim | |
+| `src/screens/research/CMakeLists.txt` | adapted | Additive: `research_lab_core` on `research_core`, `research_lab_panel` on `research_qt`, and `research_lab_core_tests`. |
+| `src/screens/research/README.md` | adapted | Documents the Lab tab (`/ca/lab`) next to Journals, Runs, Graphs and Bench Lab. |
 | `src/screens/research/benchlab/README.md` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate.hpp` | verbatim | |
@@ -598,14 +598,18 @@ did not are verbatim at the new pin.
 | `src/screens/research/research_insights_panels.hpp` | verbatim | |
 | `src/screens/research/research_journals_panel.cpp` | verbatim | |
 | `src/screens/research/research_journals_panel.hpp` | verbatim | |
+| `src/screens/research/research_lab_core.cpp` | ca-only | Second-Mind Research Lab JSON parse (status, claims, goals, proposals). |
+| `src/screens/research/research_lab_core.hpp` | ca-only |  |
+| `src/screens/research/research_lab_panel.cpp` | ca-only | Lab tab: probes, claim lint, goals, propose-directions. |
+| `src/screens/research/research_lab_panel.hpp` | ca-only |  |
 | `src/screens/research/research_model.cpp` | verbatim | |
 | `src/screens/research/research_model.hpp` | verbatim | |
 | `src/screens/research/research_net.cpp` | verbatim | |
 | `src/screens/research/research_net.hpp` | verbatim | |
 | `src/screens/research/research_runs_panel.cpp` | verbatim | |
 | `src/screens/research/research_runs_panel.hpp` | verbatim | |
-| `src/screens/research/research_screen.cpp` | verbatim | |
-| `src/screens/research/research_screen.hpp` | verbatim | |
+| `src/screens/research/research_screen.cpp` | adapted | Adds the Lab tab (`LabTab = 4`) and `tab=lab` / `goal=` deep links; Journals/Runs/Graphs/Bench indices stay put. |
+| `src/screens/research/research_screen.hpp` | adapted | `LabTab`, `LabPanel* lab()`. |
 | `src/screens/review/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/review/clip_player_widget.cpp` | verbatim | |
 | `src/screens/review/clip_player_widget.hpp` | verbatim | |
@@ -900,6 +904,10 @@ did not are verbatim at the new pin.
 | `test/screens/research/fixtures/jobs_slots.json` | verbatim | |
 | `test/screens/research/fixtures/journal_comfyui_style_recreation.json` | verbatim | |
 | `test/screens/research/fixtures/journals.json` | verbatim | |
+| `test/screens/research/fixtures/lab_claims.json` | ca-only | Lab tab fixtures for Qt-free parse tests and GUI smoke. |
+| `test/screens/research/fixtures/lab_goals.json` | ca-only |  |
+| `test/screens/research/fixtures/lab_proposals.json` | ca-only |  |
+| `test/screens/research/fixtures/lab_status.json` | ca-only |  |
 | `test/screens/research/fixtures/lineage.json` | verbatim | |
 | `test/screens/research/fixtures/lineage_v2.json` | verbatim | |
 | `test/screens/research/fixtures/run_c3_deleted_image.json` | verbatim | |
@@ -921,8 +929,9 @@ did not are verbatim at the new pin.
 | `test/screens/research/research_core_test.cpp` | verbatim | |
 | `test/screens/research/research_evidence_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/research/research_evidence_test.cpp` | verbatim | |
-| `test/screens/research/research_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/research/research_gui_smoke_test.cpp` | adapted | Five tabs (Lab last); FakeControl serves `/ca/lab` fixtures. |
 | `test/screens/research/research_insights_test.cpp` | verbatim | |
+| `test/screens/research/research_lab_core_test.cpp` | ca-only | Qt-free Lab JSON parse. |
 | `test/screens/research/research_offscreen_shots.cpp` | verbatim | |
 | `test/screens/review/compare_core_test.cpp` | verbatim | |
 | `test/screens/review/meta_core_test.cpp` | verbatim | |
