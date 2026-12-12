@@ -177,7 +177,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     // Networking (for TCP communication)
-    implementation("io.ktor:ktor-network:2.3.7")
+    implementation("io.ktor:ktor-network:3.6.2")
 
     // CAS1 ChaCha20-Poly1305 on minSdk 24 (API 28+ has a platform cipher)
     implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
