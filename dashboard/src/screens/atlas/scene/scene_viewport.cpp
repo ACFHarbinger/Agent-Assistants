@@ -348,6 +348,63 @@ void AtlasSceneViewport::set_models_override_root(std::filesystem::path override
   relayout_and_show();
 }
 
+void AtlasSceneViewport::set_plots_override_root(std::filesystem::path override_root) {
+  plots_override_root_ = std::move(override_root);
+  relayout_and_show();
+}
+
+const std::vector<BuildingSite>& AtlasSceneViewport::layout_or_sites() const {
+  return layout_sites_.size() == sites_.size() ? layout_sites_ : sites_;
+}
+
+int AtlasSceneViewport::plot_ground_fallback_count() const {
+  int n = 0;
+  for (const auto& sp : site_plots_) {
+    if (sp.ground_conflict) ++n;
+  }
+  return n;
+}
+
+std::vector<PlotTier> AtlasSceneViewport::plot_frame(PlotStreamPlan* plan_out) const {
+  std::vector<PlotTier> tiers(sites_.size(), PlotTier::Landmark);
+  const Vec3 eye = camera_.eye_position();
+  std::vector<PlotStreamRequest> requests;
+  for (std::size_t i = 0; i < sites_.size() && i < site_plots_.size() && i < site_models_.size();
+       ++i) {
+    const SitePlot& sp = site_plots_[i];
+    if (!sites_[i].placed || !sp.ok) continue;
+    const double dx = 0.5 * (sp.ground.min_x + sp.ground.max_x) - eye.x;
+    const double dy = site_models_[i].fit.height_m * 0.5 - eye.y;
+    const double dz = 0.5 * (sp.ground.min_z + sp.ground.max_z) - eye.z;
+    const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    tiers[i] = choose_plot_tier(d, sp.radius_m, detail_level_);
+    if (tiers[i] == PlotTier::Plot) requests.push_back({i, d, sp.triangles});
+  }
+  const PlotStreamPlan plan = plan_plot_streaming(std::move(requests));
+  for (std::size_t i : plan.demoted) tiers[i] = PlotTier::Landmark;
+  if (plan_out) *plan_out = plan;
+  return tiers;
+}
+
+PlotStreamPlan AtlasSceneViewport::current_plot_stream_plan() const {
+  PlotStreamPlan plan;
+  plot_frame(&plan);
+  return plan;
+}
+
+QImage AtlasSceneViewport::billboard_for(const std::filesystem::path& p) {
+  if (p.empty()) return {};
+  const std::string key = p.string();
+  if (auto it = billboard_cache_.find(key); it != billboard_cache_.end()) return it->second;
+  QImage img;
+  if (img.load(QString::fromStdString(key)) && !img.isNull()) {
+    img = img.scaled(384, 384, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+              .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+  }
+  billboard_cache_[key] = img;
+  return img;
+}
+
 void AtlasSceneViewport::relayout_and_show() {
   refresh_layout();
   keep_walk_eye_clear();
@@ -377,7 +434,9 @@ std::shared_ptr<const ab::MeshData> AtlasSceneViewport::mesh_for(const std::file
 
 void AtlasSceneViewport::resolve_site_models() {
   site_models_.assign(sites_.size(), SiteModel{});
+  site_plots_.assign(sites_.size(), SitePlot{});
   mesh_cache_.clear();
+  billboard_cache_.clear();
   if (fallback_footprints_.size() != sites_.size()) {
     fallback_footprints_.clear();
     for (const auto& s : sites_) {
@@ -397,6 +456,7 @@ void AtlasSceneViewport::resolve_site_models() {
   roots.override_root = override_root_;
   std::map<std::string, ab::RegionBuildingsCatalog> catalogs;
   const MeshLoader load = [this](const std::filesystem::path& p) { return mesh_for(p); };
+  const std::vector<PlotEntry> plots = discover_plots(roots.repo_root, plots_override_root_);
   for (std::size_t i = 0; i < sites_.size(); ++i) {
     BuildingSite& site = sites_[i];
     const std::string region =
@@ -414,18 +474,38 @@ void AtlasSceneViewport::resolve_site_models() {
       qWarning().noquote() << "atlas scene:" << QString::fromStdString(w);
     }
     resolve_footprint(site, site_models_[i].evidence, &fallback_footprints_[i]);
+    // The plot for this id: its bounds only (the mesh is streamed in when drawn, see paint).
+    if (const PlotEntry* plot = find_plot(plots, site.id)) {
+      SitePlot& sp = site_plots_[i];
+      sp.has_plot = true;
+      sp.entry = *plot;
+      const auto mesh = load_mesh_or_null(plot->glb);
+      ModelBounds pb;
+      if (mesh) {
+        pb = {mesh->bounds_min.x, mesh->bounds_min.y, mesh->bounds_min.z,
+              mesh->bounds_max.x, mesh->bounds_max.y, mesh->bounds_max.z};
+      }
+      fit_site_plot(site, site_models_[i].fit, site_models_[i].bounds, site_models_[i].mesh_ok,
+                    mesh ? &pb : nullptr, mesh ? mesh->triangle_count() : 0, sp);
+    }
   }
 }
 
 void AtlasSceneViewport::refresh_layout() {
   resolve_site_models();
   overlaps_ = find_overlaps(sites_);
+  // Plot grounds: a separate check against the landmark footprints and the plots kept so far.
+  resolve_plot_grounds(sites_, site_plots_);
+  for (const auto& sp : site_plots_) {
+    for (const auto& w : sp.warnings) qWarning().noquote() << "atlas scene:" << QString::fromStdString(w);
+  }
+  layout_sites_ = layout_sites(sites_, site_plots_);
   if (!overlaps_.empty()) {
     qWarning().noquote() << "atlas scene:"
                          << QString::fromStdString(describe_overlaps(overlaps_, overlaps_.size()))
                          << "(models drawn 1:1, not scaled)";
   }
-  surroundings_ = build_surroundings(sites_);
+  surroundings_ = build_surroundings(layout_or_sites());
   if (surroundings_.empty() && placed_building_count() > 0) {
     qWarning().noquote() << "atlas scene: no free ground for the street corner within reach of"
                          << region_id_ << "(" << u_ << "," << v_ << ")";
@@ -445,7 +525,7 @@ SceneFraming AtlasSceneViewport::compute_home_framing() const {
   const double aspect = (width() > 1 && height() > 1)
                             ? static_cast<double>(width()) / static_cast<double>(height())
                             : 1.6;
-  return frame_scene(sites_, surroundings_, camera_.fov_y_deg, aspect);
+  return frame_scene(layout_or_sites(), surroundings_, camera_.fov_y_deg, aspect);
 }
 
 void AtlasSceneViewport::frame_location() {
@@ -455,15 +535,16 @@ void AtlasSceneViewport::frame_location() {
 }
 
 void AtlasSceneViewport::place_walk_eye(const SceneLocationLink* link) {
-  Vec3 spot = walk_start_position(sites_, surroundings_);
-  if (link && link->has_walk_pos && point_clear_of_sites(link->walk_x, link->walk_z, sites_)) {
+  Vec3 spot = walk_start_position(layout_or_sites(), surroundings_);
+  if (link && link->has_walk_pos &&
+      point_clear_of_sites(link->walk_x, link->walk_z, layout_or_sites())) {
     spot = {link->walk_x, 0.0, link->walk_z};
   }
   camera_.walk_pos = {spot.x, camera_.eye_height, spot.z};
 }
 
 void AtlasSceneViewport::keep_walk_eye_clear() {
-  if (point_clear_of_sites(camera_.walk_pos.x, camera_.walk_pos.z, sites_)) return;
+  if (point_clear_of_sites(camera_.walk_pos.x, camera_.walk_pos.z, layout_or_sites())) return;
   place_walk_eye(nullptr);
 }
 
@@ -572,6 +653,25 @@ QString AtlasSceneViewport::hud_text(int max_line_px) const {
   }
   const int boxes = placed_building_count() - glb;
   if (boxes > 0) models += QStringLiteral(" · %1 box").arg(boxes);
+  {
+    int with_plot = 0;
+    for (const auto& sp : site_plots_) with_plot += sp.has_plot ? 1 : 0;
+    if (with_plot > 0) {
+      PlotStreamPlan plan;
+      const auto tiers = plot_frame(&plan);
+      int n[3] = {0, 0, 0};
+      for (std::size_t i = 0; i < tiers.size() && i < site_plots_.size(); ++i) {
+        if (site_plots_[i].ok) ++n[static_cast<int>(tiers[i])];
+      }
+      models += QStringLiteral(" · plots %1 full · %2 landmark · %3 billboard")
+                    .arg(n[2]).arg(n[1]).arg(n[0]);
+      const int fb = plot_ground_fallback_count();
+      if (fb > 0) models += QStringLiteral(" · %1 ground fallback").arg(fb);
+      models += QStringLiteral(" · %1k/%2k tris")
+                    .arg(plan.triangles / 1000)
+                    .arg(kPlotTriangleBudget / 1000);
+    }
+  }
   // Line 3: where the footprints came from, then the overlap report (the on-screen signal
   // that replaced shrink-to-fit). Listed pairs drop to "+N more" until the line fits.
   const QString sources =
@@ -1073,6 +1173,8 @@ void AtlasSceneViewport::paintEvent(QPaintEvent*) {
 
   // Standing objects (buildings, lamp, crates, curb, pavement, drain) in one painter's order
   // from their ground boxes, so a prop in front of a wall is drawn over the wall.
+  PlotStreamPlan plot_plan;
+  const std::vector<PlotTier> plot_tiers = plot_frame(&plot_plan);
   struct Solid {
     bool building = false;
     std::size_t index = 0;
@@ -1083,7 +1185,9 @@ void AtlasSceneViewport::paintEvent(QPaintEvent*) {
     for (std::size_t i = 0; i < sites_.size(); ++i) {
       if (!sites_[i].placed) continue;
       solids.push_back({true, i});
-      solid_boxes.push_back(site_aabb(sites_[i]));
+      // A site drawn as its plot (or billboard) sorts by its plot ground.
+      solid_boxes.push_back(plot_tiers[i] != PlotTier::Landmark ? site_plots_[i].ground
+                                                                : site_aabb(sites_[i]));
     }
   }
   if (lod.show_surroundings) {
@@ -1116,13 +1220,10 @@ void AtlasSceneViewport::paintEvent(QPaintEvent*) {
   std::vector<ScreenTri> tris;
 
   // Draws one GLB building; false when its mesh is unavailable (caller draws the box).
-  auto draw_glb = [&](const BuildingSite& site, const SiteModel& sm, int level,
-                      QRectF& out_bounds, int& out_mesh_tris) -> bool {
-    if (level < 0 || !sm.mesh_ok) return false;
-    const auto mesh = mesh_for(sm.lods.levels[level]);
+  auto draw_mesh = [&](const std::shared_ptr<const ab::MeshData>& mesh,
+                       const ModelPlacement& place, QRectF& out_bounds,
+                       int& out_mesh_tris) -> bool {
     if (!mesh) return false;
-    // Same transform for every LOD (they share the model origin), 1:1 metres.
-    const ModelPlacement place = model_placement(site, sm.fit);
     const bool eye_above_ground = eye.y > 0.0;
     const std::size_t ntri = mesh->tri_material.size();
     out_mesh_tris = static_cast<int>(ntri);
@@ -1206,6 +1307,38 @@ void AtlasSceneViewport::paintEvent(QPaintEvent*) {
     return true;
   };
 
+  // Draws one GLB building; false when its mesh is unavailable (caller draws the box).
+  auto draw_glb = [&](const BuildingSite& site, const SiteModel& sm, int level,
+                      QRectF& out_bounds, int& out_mesh_tris) -> bool {
+    if (level < 0 || !sm.mesh_ok) return false;
+    // Same transform for every LOD (they share the model origin), 1:1 metres.
+    return draw_mesh(mesh_for(sm.lods.levels[level]), model_placement(site, sm.fit), out_bounds,
+                     out_mesh_tris);
+  };
+  // The plot shares its landmark's model origin: drawn through the landmark's fit, 1:1.
+  auto draw_plot = [&](const BuildingSite& site, const SiteModel& sm, const SitePlot& sp,
+                       QRectF& out_bounds, int& out_mesh_tris) -> bool {
+    return draw_mesh(mesh_for(sp.entry.glb), model_placement(site, sm.fit), out_bounds,
+                     out_mesh_tris);
+  };
+  // The plot PNG, centred on the plot ground a third of the way up, one plot diagonal wide.
+  auto draw_billboard = [&](const SiteModel& sm, const SitePlot& sp, QRectF& out_bounds) -> bool {
+    const QImage img = billboard_for(sp.entry.png);
+    if (img.isNull()) return false;
+    const double rx = 0.5 * (sp.ground.min_x + sp.ground.max_x) - eye.x;
+    const double ry = sm.fit.height_m * 0.35 - eye.y;
+    const double rz = 0.5 * (sp.ground.min_z + sp.ground.max_z) - eye.z;
+    const double z = rx * fwd_v.x + ry * fwd_v.y + rz * fwd_v.z;
+    if (z <= near_z) return false;
+    const double sx_ = rx * right_v.x + ry * right_v.y + rz * right_v.z;
+    const double sy_ = rx * up_v.x + ry * up_v.y + rz * up_v.z;
+    const QPointF ctr(w * 0.5 + (sx_ / z) * focal, h * 0.5 - (sy_ / z) * focal);
+    const double side = 2.0 * sp.radius_m / z * focal;
+    out_bounds = QRectF(ctr.x() - side * 0.5, ctr.y() - side * 0.5, side, side);
+    p.drawImage(out_bounds, img);
+    return true;
+  };
+
   // Building labels go on top of everything, after the geometry.
   struct Label {
     Vec3 at;
@@ -1232,6 +1365,21 @@ void AtlasSceneViewport::paintEvent(QPaintEvent*) {
     const BuildingSite* s = &sites_[si];
     QRectF screen_bounds;
     int mesh_tris = 0;
+    const PlotTier tier = si < plot_tiers.size() ? plot_tiers[si] : PlotTier::Landmark;
+    if (tier == PlotTier::Plot &&
+        draw_plot(*s, site_models_[si], site_plots_[si], screen_bounds, mesh_tris)) {
+      const QRectF clipped = screen_bounds.intersected(viewport_rect);
+      if (!clipped.isEmpty()) building_hits_.push_back({si, clipped, 0, mesh_tris});
+      labels.push_back({{s->east_m, site_models_[si].fit.height_m + 0.6, s->south_m},
+                        QString::fromStdString(s->title), QColor(238, 226, 210), si});
+      continue;
+    }
+    if (tier == PlotTier::Billboard &&
+        draw_billboard(site_models_[si], site_plots_[si], screen_bounds)) {
+      const QRectF clipped = screen_bounds.intersected(viewport_rect);
+      if (!clipped.isEmpty()) building_hits_.push_back({si, clipped, 2, 0});
+      continue;
+    }
     if (si < site_models_.size() &&
         draw_glb(*s, site_models_[si], lod_choice[si], screen_bounds, mesh_tris)) {
       const QRectF clipped = screen_bounds.intersected(viewport_rect);
@@ -1269,6 +1417,14 @@ void AtlasSceneViewport::paintEvent(QPaintEvent*) {
     }
     labels.push_back({{s->east_m, s->footprint.height_m + 0.6, s->south_m},
                       QString::fromStdString(s->title), QColor(226, 232, 240), si});
+  }
+
+  // Streaming: only the plots in this frame's plan stay resident; the rest are dropped and
+  // read again when they come back into the plan.
+  for (std::size_t i = 0; i < site_plots_.size(); ++i) {
+    if (!site_plots_[i].has_plot) continue;
+    if (std::find(plot_plan.full.begin(), plot_plan.full.end(), i) != plot_plan.full.end()) continue;
+    mesh_cache_.erase(site_plots_[i].entry.glb.string());
   }
 
   // Hover & selection highlights (ground footprint halo + crisp 2D corner brackets).
