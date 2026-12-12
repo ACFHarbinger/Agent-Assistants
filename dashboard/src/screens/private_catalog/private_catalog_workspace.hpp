@@ -34,7 +34,7 @@ class CatalogWorkspace : public QWidget {
   QWidget* make_trace();
   QWidget* make_seed();
   void select_ref();
-  void load_card();
+  void load_card(const QString& selected_ref = {});
   void show_curator_fields();
   void update_reference_choices();
   void load_trace();
@@ -61,6 +61,7 @@ class CatalogWorkspace : public QWidget {
   QLineEdit* note_;
   QLineEdit* reviewed_tags_;
   QComboBox* card_choice_;
+  QTabWidget* card_tabs_;
   QComboBox* donor_ref_;
   QCheckBox* candidates_only_;
   QComboBox* slot_;

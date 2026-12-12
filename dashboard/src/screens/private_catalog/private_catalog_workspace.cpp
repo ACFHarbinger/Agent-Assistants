@@ -47,6 +47,16 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
   pages_->addTab(make_trace(), tr("Asset trace"));
   pages_->addTab(make_seed(), tr("Seed reconciliation"));
   discovery_ = new DiscoveryPage(fetch_, [this](const QString& id, DiscoveryPage::Destination dest) {
+    if (dest == DiscoveryPage::Destination::Review) {
+      const auto index = card_choice_->findData(discovery_->selected_card());
+      if (index < 0) return;
+      const QSignalBlocker block(card_choice_);
+      card_choice_->setCurrentIndex(index);
+      card_tabs_->setCurrentIndex(0);
+      pages_->setCurrentIndex(1);
+      load_card(id);
+      return;
+    }
     if (dest == DiscoveryPage::Destination::Trace) {
       const QSignalBlocker direction(trace_direction_), start(trace_start_);
       trace_direction_->setCurrentIndex(1);
@@ -249,12 +259,12 @@ QWidget* CatalogWorkspace::make_cards() {
   asset_handle_ = plain_label(card_fields_);
   asset_handle_->setObjectName("catalogAssetHandle");
   fields->addWidget(asset_handle_);
-  auto* tabs = new QTabWidget(card_fields_);
-  tabs->setObjectName("catalogCardPages");
-  fields->addWidget(tabs, 1);
+  card_tabs_ = new QTabWidget(card_fields_);
+  card_tabs_->setObjectName("catalogCardPages");
+  fields->addWidget(card_tabs_, 1);
   layout->addWidget(card_fields_, 1);
 
-  auto* evidence = new QWidget(tabs);
+  auto* evidence = new QWidget(card_tabs_);
   auto* form = new QFormLayout(evidence);
   donor_ref_ = new QComboBox(evidence);
   donor_ref_->setObjectName("catalogDonorRef");
@@ -295,9 +305,9 @@ QWidget* CatalogWorkspace::make_cards() {
   decision_actions->addWidget(clear_decision);
   decision_actions->addStretch();
   form->addRow(QString{}, decision_actions);
-  tabs->addTab(evidence, tr("Attributions and decisions"));
+  card_tabs_->addTab(evidence, tr("Attributions and decisions"));
 
-  auto* compare = new QWidget(tabs);
+  auto* compare = new QWidget(card_tabs_);
   auto* pairs = new QFormLayout(compare);
   other_ = new QComboBox(compare);
   other_->setObjectName("catalogCompareCard");
@@ -311,7 +321,7 @@ QWidget* CatalogWorkspace::make_cards() {
   distinction_actions->addWidget(clear_pair);
   distinction_actions->addStretch();
   pairs->addRow(QString{}, distinction_actions);
-  tabs->addTab(compare, tr("Pair distinctions"));
+  card_tabs_->addTab(compare, tr("Pair distinctions"));
 
   card_fields_->setEnabled(false);
   connect(card_choice_, &QComboBox::currentIndexChanged, this, [this] { if (!loading_choices_) load_card(); });
@@ -358,7 +368,7 @@ QWidget* CatalogWorkspace::make_cards() {
   return page;
 }
 
-void CatalogWorkspace::load_card() {
+void CatalogWorkspace::load_card(const QString& selected_ref) {
   const auto serial = ++card_request_;
   const auto asset = card_choice_->currentData().toString();
   card_fields_->setEnabled(false);
@@ -367,7 +377,7 @@ void CatalogWorkspace::load_card() {
   distinction_->clear();
   asset_handle_->clear();
   if (asset.isEmpty()) return;
-  query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset](const QJsonObject& row) {
+  query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset, selected_ref](const QJsonObject& row) {
     if (serial != card_request_) return;
     card_ = row;
     for (const auto& value : cards_) {
@@ -389,6 +399,11 @@ void CatalogWorkspace::load_card() {
     choices(other_, cards_, "asset_id", asset);
     distinction_->setText(card_.value("distinctions").toObject().value(other_->currentData().toString()).toString());
     update_reference_choices();
+    if (!selected_ref.isEmpty()) {
+      donor_ref_->setCurrentIndex(donor_ref_->findData(selected_ref));
+      if (donor_ref_->currentIndex() < 0)
+        message_->setText(tr("The match is no longer a candidate for this card."));
+    }
     card_fields_->setEnabled(true);
   });
 }

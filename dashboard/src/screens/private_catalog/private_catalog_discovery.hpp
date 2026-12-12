@@ -10,11 +10,12 @@ namespace rp::dashboard::private_catalog {
 // One instance per unlocked workspace. The transport scopes all replies to that workspace.
 class DiscoveryPage final : public QWidget {
  public:
-  enum class Destination { Reference, Trace };
+  enum class Destination { Reference, Trace, Review };
   using Navigate = std::function<void(const QString&, Destination)>;
   DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, QWidget* parent);
   void set_choices(const QJsonArray& refs, const QJsonArray& cards);
   void use_seed(const QString& ref);
+  QString selected_card() const;
   void invalidate();
   void search();
 
@@ -27,10 +28,10 @@ class DiscoveryPage final : public QWidget {
   CatalogWorkspace::Fetch fetch_;
   QTimer* debounce_;
   QLineEdit *include_, *exclude_;
-  QComboBox *seed_, *family_, *card_;
+  QComboBox *seed_, *family_, *card_, *vocabulary_;
   QTableWidget* results_;
-  QLabel *status_, *seed_image_, *result_image_, *details_;
-  QPushButton *open_, *trace_;
+  QLabel *status_, *seed_image_, *result_image_, *details_, *heading_;
+  QPushButton *open_, *trace_, *review_;
   quint64 search_serial_ = 0, selection_serial_ = 0;
   QString selection_;
   QStringList query_tags_;

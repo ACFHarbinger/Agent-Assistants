@@ -138,7 +138,12 @@ class CatalogPilotTest : public QObject {
     QPointer<QTableWidget> results = panel.findChild<QTableWidget*>("catalogSearchResults");
     auto* status = panel.findChild<QLabel*>("catalogSearchStatus");
     QVERIFY(query && results && status);
-    query->setText("reed, foil");
+    QPointer<QComboBox> picker = panel.findChild<QComboBox*>("catalogTagPicker");
+    QVERIFY(picker && picker->findText("foil") > 0);
+    query->setText("reed");
+    picker->activated(picker->findText("foil"));
+    picker->activated(picker->findText("foil"));
+    QCOMPARE(query->text(), "reed, foil");
     QTest::keyClick(query, Qt::Key_Return);
     QTRY_COMPARE(results->rowCount(), 2);
     // The full match sorts after Reed by both label and ID, but ranks first.
@@ -165,6 +170,17 @@ class CatalogPilotTest : public QObject {
     card->setCurrentIndex(card->findData("pilot.indigo"));
     QTRY_COMPARE(results->rowCount(), 1);
     QCOMPARE(results->item(0, 0)->text(), "Winter foil study");
+    // Review the match on its intended card without changing its decision.
+    auto* review = panel.findChild<QPushButton*>("catalogReviewResult");
+    QVERIFY(review && review->isVisible() && review->isEnabled());
+    review->click();
+    QCOMPARE(pages->currentIndex(), 1);
+    QCOMPARE(panel.findChild<QComboBox*>("catalogCards")->currentData().toString(), "pilot.indigo");
+    auto* donor = panel.findChild<QComboBox*>("catalogDonorRef");
+    QTRY_VERIFY(donor->isEnabled() && donor->currentData().toString() == frost_id);
+    pages->setCurrentIndex(4);
+    QTRY_COMPARE(results->rowCount(), 1);
+    QCOMPARE(query->text(), "reed, foil");
     QVERIFY(family->findText("Winter Court") >= 0);
     family->setCurrentIndex(family->findText("Winter Court"));
     QTRY_VERIFY(status->text().contains("No matches"));
@@ -195,7 +211,7 @@ class CatalogPilotTest : public QObject {
     QTRY_VERIFY(!seed->pixmap().isNull() && !match->pixmap().isNull());
     QVERIFY(seed->pixmap().toImage() != match->pixmap().toImage());
     panel.findChild<QPushButton*>("catalogRelock")->click();
-    QVERIFY(!tags && !query && !results && !seed && !match);
+    QVERIFY(!tags && !query && !results && !seed && !match && !picker);
   }
 };
 

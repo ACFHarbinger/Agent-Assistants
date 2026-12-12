@@ -1,6 +1,7 @@
 #include "private_catalog_discovery.hpp"
 
 #include <QGridLayout>
+#include <QScrollArea>
 #include <QSet>
 #include <QSplitter>
 #include <QTimer>
@@ -74,9 +75,23 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   field(1, 2, tr("Exclude family"), family_);
   field(2, 0, tr("Hide passes for"), card_);
   auto* actions = new QHBoxLayout;
+  vocabulary_ = new QComboBox(this);
+  vocabulary_->setObjectName("catalogTagPicker");
+  vocabulary_->setAccessibleName(tr("Add a reviewed tag to the search"));
+  vocabulary_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  vocabulary_->setMinimumContentsLength(12);
+  connect(vocabulary_, &QComboBox::activated, this, [this](int index) {
+    if (index <= 0) return;
+    const auto tag = vocabulary_->itemText(index);
+    auto active = tag_names(tag_list(include_));
+    if (!active.contains(tag, Qt::CaseInsensitive)) active.append(tag);
+    vocabulary_->setCurrentIndex(0);
+    include_->setText(active.join(", "));
+    include_->setFocus();
+  });
   auto* clear = button(tr("Reset"), "catalogResetSearch", this);
   auto* run = button(tr("Search"), "catalogSearch", this);
-  actions->addStretch();
+  actions->addWidget(vocabulary_, 1);
   actions->addWidget(clear);
   actions->addWidget(run);
   form->addLayout(actions, 2, 2, 1, 2);
@@ -101,21 +116,35 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   auto* comparison = new QWidget(split);
   auto* detail = new QVBoxLayout(comparison);
   detail->setContentsMargins(10, 0, 0, 0);
+  heading_ = plain_label(comparison);
+  auto heading_font = heading_->font();
+  heading_font.setBold(true);
+  heading_->setFont(heading_font);
+  heading_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  detail->addWidget(heading_);
   auto* images = new QHBoxLayout;
   seed_image_ = preview_box(comparison, "catalogSeedPreview", tr("Starting reference"));
   result_image_ = preview_box(comparison, "catalogResultPreview", tr("Selected match"));
   images->addWidget(seed_image_, 1);
   images->addWidget(result_image_, 1);
   detail->addLayout(images, 1);
-  details_ = plain_label(comparison);
+  auto* scroll = new QScrollArea(comparison);
+  scroll->setFrameShape(QFrame::NoFrame);
+  scroll->setWidgetResizable(true);
+  scroll->setMinimumHeight(72);
+  details_ = plain_label(scroll);
   details_->setObjectName("catalogMatchDetails");
-  details_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  detail->addWidget(details_);
+  details_->setMargin(8);
+  details_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  scroll->setWidget(details_);
+  detail->addWidget(scroll, 1);
   auto* links = new QHBoxLayout;
   open_ = button(tr("Open reference"), "catalogOpenResult", comparison);
   trace_ = button(tr("Trace uses"), "catalogTraceResult", comparison);
+  review_ = button(tr("Review on card"), "catalogReviewResult", comparison);
   links->addWidget(open_);
   links->addWidget(trace_);
+  links->addWidget(review_);
   detail->addLayout(links);
   split->setSizes({480, 400});
   layout->addWidget(split, 1);
@@ -127,23 +156,37 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   connect(trace_, &QPushButton::clicked, this, [this, navigate] {
     if (!selection_.isEmpty()) navigate(selection_, Destination::Trace);
   });
+  connect(review_, &QPushButton::clicked, this, [this, navigate] {
+    if (!selection_.isEmpty() && !selected_card().isEmpty()) navigate(selection_, Destination::Review);
+  });
   invalidate();
 }
 
 void DiscoveryPage::set_choices(const QJsonArray& refs, const QJsonArray& cards) {
   invalidate();
   QSet<QString> seen;
+  QSet<QString> vocabulary;
   QJsonArray families;
   for (const auto& ref : refs) {
+    for (const auto& tag : ref.toObject().value("tags").toArray()) vocabulary.insert(tag.toString());
     for (const auto& family : ref.toObject().value("families").toArray()) {
       const auto id = family.toObject().value("family_id").toString();
       if (!seen.contains(id)) families.append(family);
       seen.insert(id);
     }
   }
+  auto sorted = vocabulary.values();
+  sorted.sort();
+  vocabulary_->clear();
+  vocabulary_->addItem(tr("Add reviewed tag…"));
+  vocabulary_->addItems(sorted);
   filter_choices(seed_, tr("No starting reference"), refs, "ref_id");
   filter_choices(family_, tr("Keep all families"), families, "family_id");
   filter_choices(card_, tr("Show all decisions"), cards, "asset_id");
+}
+
+QString DiscoveryPage::selected_card() const {
+  return card_->currentData().toString();
 }
 
 void DiscoveryPage::use_seed(const QString& ref) {
@@ -180,7 +223,7 @@ void DiscoveryPage::search() {
   QJsonObject request{{"op", "discover"}, {"tags", tag_list(include_)},
                       {"exclude_tags", tag_list(exclude_)}};
   if (seed_->currentIndex() > 0) request.insert("seed_ref_id", seed_->currentData().toString());
-  if (card_->currentIndex() > 0) request.insert("asset_id", card_->currentData().toString());
+  if (!selected_card().isEmpty()) request.insert("asset_id", selected_card());
   if (family_->currentIndex() > 0)
     request.insert("exclude_family_ids", QJsonArray{family_->currentData().toString()});
   status_->setText(tr("Searching…"));
@@ -197,21 +240,26 @@ void DiscoveryPage::search() {
 void DiscoveryPage::populate(const QJsonObject& response) {
   const auto rows = response.value("rows").toArray();
   query_tags_ = tag_names(response.value("query_tags").toArray());
+  const bool browse = query_tags_.isEmpty();
+  results_->horizontalHeaderItem(2)->setText(browse ? tr("Reviewed tags") : tr("Matched tags"));
+  results_->setColumnHidden(1, browse);
   if (rows.isEmpty()) {
-    status_->setText(tr("No matches. Try fewer exclusions or different tags."));
+    status_->setText(browse && seed_->currentIndex() > 0
+        ? tr("No matches. The starting reference has no reviewed tags.")
+        : tr("No matches. Try fewer exclusions or choose a reviewed tag."));
     return;
   }
   const auto total = response.value("total").toInt();
   const auto count = rows.size() == total ? QString::number(total) : tr("%1 of %2").arg(rows.size()).arg(total);
-  status_->setText(query_tags_.isEmpty()
+  status_->setText(browse
       ? tr("%1 found · Browse all eligible references or enter a tag to rank them.").arg(count)
       : tr("%1 found · Score is the share of unique tags in common.").arg(count));
   for (const auto& entry : rows) {
     const auto row = entry.toObject();
-    const auto score = query_tags_.isEmpty() ? QStringLiteral("—")
+    const auto score = browse ? QStringLiteral("—")
         : tr("%1%").arg(qRound(row.value("score").toDouble() * 100));
     add_row(results_, {row.value("label").toString(), score,
-                       tag_names(row.value("matched_tags").toArray()).join(", ")});
+                       tag_names(row.value(browse ? "tags" : "matched_tags").toArray()).join(", ")});
     auto* item = results_->item(results_->rowCount() - 1, 0);
     item->setData(Qt::UserRole, row.value("ref_id").toString());
     item->setData(Qt::UserRole + 1, row);
@@ -226,10 +274,13 @@ void DiscoveryPage::populate(const QJsonObject& response) {
 void DiscoveryPage::compare(int row) {
   ++selection_serial_;
   result_image_->clear();
+  heading_->clear();
   details_->clear();
   auto* item = results_->item(row, 0);
-  open_->setEnabled(item);
-  trace_->setEnabled(item);
+  open_->setEnabled(item != nullptr);
+  trace_->setEnabled(item != nullptr);
+  review_->setVisible(!selected_card().isEmpty());
+  review_->setEnabled(item != nullptr);
   selection_ = item ? item->data(Qt::UserRole).toString() : QString{};
   if (!item) return;
   const auto match = item->data(Qt::UserRole + 1).toJsonObject();
@@ -240,8 +291,14 @@ void DiscoveryPage::compare(int row) {
   QStringList missing;
   for (const auto& tag : query_tags_)
     if (!tags.contains(tag)) missing.append(tag);
-  QStringList lines{item->text()};
-  if (!families.isEmpty()) lines.append(families.join(" · "));
+  heading_->setText(seed_->currentIndex() > 0
+      ? tr("%1  →  %2").arg(seed_->currentText(), item->text()) : item->text());
+  QStringList lines;
+  if (!families.isEmpty()) lines.append(tr("Source · %1").arg(families.join(", ")));
+  if (!query_tags_.isEmpty()) {
+    const auto common = match.value("matched_tags").toArray().size();
+    lines.append(tr("%1 of %2 distinct tags in common").arg(common).arg(tags.size() + missing.size()));
+  }
   lines.append(tags.isEmpty() ? tr("No reviewed tags") : tr("Tags · %1").arg(tags.join(", ")));
   if (!missing.isEmpty()) lines.append(tr("Missing · %1").arg(missing.join(", ")));
   details_->setText(lines.join('\n'));
