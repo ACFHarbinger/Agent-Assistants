@@ -28,7 +28,7 @@ target_compile_definitions(extract_player_core PUBLIC ${player_mpv_define})
 add_screen_test(NAME extract_player_core_tests DIR player SOURCES player_core_test.cpp
   LINK extract_player_core)
 add_screen_test(NAME extract_player_mpv_live_test DIR player SOURCES mpv_live_test.cpp
-  LINK extract_player_core)
+  LINK extract_player_core SKIP_RETURN_CODE 77)
 # Demos and GUI tests link screen_common_qt to isolate LayoutStore (test/support/isolated_settings.hpp).
 if(TARGET extract_player_qt)
   add_screen_demo(extract_player_demo DIR player
