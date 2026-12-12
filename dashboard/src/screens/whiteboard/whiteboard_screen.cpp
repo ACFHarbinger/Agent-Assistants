@@ -23,6 +23,7 @@ namespace rp::dashboard::whiteboard {
 
 namespace {
 
+#if !defined(RP_DASHBOARD_HAS_API_CLIENT) || !RP_DASHBOARD_HAS_API_CLIENT
 NoteRecord board_from_summary(const NoteSummary& summary) {
   NoteRecord note;
   note.id = summary.id;
@@ -31,6 +32,7 @@ NoteRecord board_from_summary(const NoteSummary& summary) {
   note.supertags = summary.supertags;
   return note;
 }
+#endif
 
 QJsonObject json_object(const std::string& text) {
   return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object();
@@ -143,7 +145,7 @@ void WhiteboardWidget::build_ui() {
   header->addWidget(related_radio_);
   header->addWidget(concerns_radio_);
   header->addWidget(unblock_radio_);
-  auto* on_kind = [this] {
+  auto on_kind = [this] {
     if (related_radio_->isChecked()) canvas_model_.kind = RelationKind::Related;
     else if (concerns_radio_->isChecked()) canvas_model_.kind = RelationKind::Concerns;
     else canvas_model_.kind = RelationKind::MightUnblock;
