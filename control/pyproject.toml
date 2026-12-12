@@ -23,6 +23,7 @@ include = ["src*", "controllers*"]
 
 [tool.setuptools.package-data]
 "src.board.client" = ["agent_aliases.json"]
+"src.agents.lab" = ["schemas/*.cozo", "fixtures/claims/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["test", "benchmark"]
