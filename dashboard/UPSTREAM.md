@@ -279,6 +279,8 @@ did not are verbatim at the new pin.
 | `src/screens/ca_schedule/ca_schedule_core.hpp` | ca-only |  |
 | `src/screens/ca_schedule/ca_schedule_screen.cpp` | ca-only | The `ca-schedule` screen (lane S2). |
 | `src/screens/ca_schedule/ca_schedule_screen.hpp` | ca-only |  |
+| `src/screens/ca_schedule/planner_calendar.cpp` | ca-only | Second-Mind calendar window parser for GET `/ca/planner/calendar` on ca-schedule. |
+| `src/screens/ca_schedule/planner_calendar.hpp` | ca-only |  |
 | `src/screens/ca_schedule/register.cpp` | ca-only |  |
 | `src/screens/ca_schedule/register.hpp` | ca-only |  |
 | `src/screens/ca_settings/ca_settings_agents.cpp` | ca-only | Agents & harnesses tab. |
@@ -303,6 +305,8 @@ did not are verbatim at the new pin.
 | `src/screens/ca_tasks/ca_tasks_screen.cpp` | ca-only | The `ca-tasks` screen (lane S2). |
 | `src/screens/ca_tasks/ca_tasks_screen.hpp` | ca-only |  |
 | `src/screens/ca_tasks/ca_widgets.hpp` | ca-only | Banner, status pill and stat tile shared by the S2 screens. |
+| `src/screens/ca_tasks/planner_items.cpp` | ca-only | Second-Mind work-item parser for GET `/ca/planner/items` on ca-tasks. |
+| `src/screens/ca_tasks/planner_items.hpp` | ca-only |  |
 | `src/screens/ca_tasks/register.cpp` | ca-only |  |
 | `src/screens/ca_tasks/register.hpp` | ca-only |  |
 | `src/screens/ca_terminals/browser_pane.cpp` | ca-only | The grid's browser pane as a QWebEngineView (port of `src-tauri/src/browser_pane.rs`). |
@@ -615,6 +619,8 @@ did not are verbatim at the new pin.
 | `src/screens/review/meta_panel_widget.hpp` | verbatim | |
 | `src/screens/review/review_model.cpp` | verbatim | |
 | `src/screens/review/review_model.hpp` | verbatim | |
+| `src/screens/review/spaced_review.cpp` | ca-only | Second-Mind FSRS queue parser for GET `/ca/review/queue` on the review screen. |
+| `src/screens/review/spaced_review.hpp` | ca-only | |
 | `src/screens/review/review_screen.cpp` | verbatim | |
 | `src/screens/review/review_screen.hpp` | verbatim | |
 | `src/screens/review/review_thumb_provider.cpp` | verbatim | |
@@ -786,6 +792,7 @@ did not are verbatim at the new pin.
 | `test/screens/ca_overview/ca_test_support.hpp` | ca-only | Fake transport and golden-fixture reader for the S2 tests. |
 | `test/screens/ca_schedule/ca_schedule_core_test.cpp` | ca-only |  |
 | `test/screens/ca_schedule/ca_schedule_gui_smoke_test.cpp` | ca-only |  |
+| `test/screens/ca_schedule/planner_calendar_test.cpp` | ca-only |  |
 | `test/screens/ca_settings/ca_settings_core_test.cpp` | ca-only |  |
 | `test/screens/ca_settings/ca_settings_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_settings/ca_settings_screenshots.cpp` | ca-only | Screenshot program against a scratch CA control (not a test). |
@@ -795,6 +802,7 @@ did not are verbatim at the new pin.
 | `test/screens/ca_tasks/ca_tasks_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_tasks/fake_control.hpp` | ca-only | Canned CA control on 127.0.0.1 port 0 for the S2 smoke tests; a reply can be held back. |
 | `test/screens/ca_tasks/golden_output.hpp` | ca-only | Reads fixtures/golden outputs for the S2 core tests. |
+| `test/screens/ca_tasks/planner_items_test.cpp` | ca-only |  |
 | `test/screens/ca_terminals/ca_terminals_browser_test.cpp` | ca-only |  |
 | `test/screens/ca_terminals/ca_terminals_core_test.cpp` | ca-only |  |
 | `test/screens/ca_terminals/ca_terminals_gui_smoke_test.cpp` | ca-only |  |
@@ -928,6 +936,7 @@ did not are verbatim at the new pin.
 | `test/screens/review/meta_core_test.cpp` | verbatim | |
 | `test/screens/review/review_core_test.cpp` | verbatim | |
 | `test/screens/review/review_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/review/spaced_review_test.cpp` | ca-only | |
 | `test/screens/review/review_live_test.cpp` | verbatim | |
 | `test/screens/search/search_core_test.cpp` | verbatim | |
 | `test/screens/search/search_gui_smoke_test.cpp` | verbatim | |

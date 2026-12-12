@@ -34,6 +34,11 @@ PATH_DELETES = {
     "/ca/memory/{id}": "/ca/memory/nope",
     "/ca/messages/{id}": "/ca/messages/nope",
     "/ca/workspaces/{id}": "/ca/workspaces/nope",
+    "/ca/planner/items/{id}/notes/{id}": "/ca/planner/items/nope/notes/nope",
+    "/ca/planner/items/{id}/prerequisites/{id}": "/ca/planner/items/nope/prerequisites/nope",
+    "/ca/planner/events/{id}/recurrence": "/ca/planner/events/nope/recurrence",
+    "/ca/planner/recurrence/{id}/exceptions": "/ca/planner/recurrence/nope/exceptions",
+    "/ca/review/cards/{id}": "/ca/review/cards/nope",
 }
 
 

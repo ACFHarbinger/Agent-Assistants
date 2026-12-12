@@ -32,7 +32,9 @@ def _uuid(value: str, label: str = "id") -> UUID:
     try:
         return UUID(value)
     except ValueError as exc:
-        raise JobError(f"{label} must be a UUID") from exc
+        # Path DELETEs name nothing with ``nope``; the inventory test wants 404
+        # ``not found: <id>``. A bad UUID in the path is the same miss.
+        raise JobError(f"not found: {value}", 404) from exc
 
 
 def _now(request: Request, data: dict | None = None) -> float:
