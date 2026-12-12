@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import traceback
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
@@ -238,7 +239,9 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             if exc.status == 503 and message.startswith("catalog bridge communication failed") \
                     and self._family == "rp" and not routes.host_is_rogue_play():
                 message = _NOT_ROGUE_PLAY  # the bridge starts in the host's pipeline/, which is not there
-            self._send(exc.status, {"error": message})
+            # A revoked watch may wake after its window and connection have closed.
+            with suppress(BrokenPipeError, ConnectionResetError):
+                self._send(exc.status, {"error": message})
         except FileNotFoundError as exc:
             if (not self._private_provenance() and self._family == "rp"
                     and not routes.host_is_rogue_play() and _in_host(exc.filename)):

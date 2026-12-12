@@ -73,6 +73,16 @@ class PrivateCacheTests(unittest.TestCase):
         self.assertEqual(cache, ["private, no-store"])
         self.assertNotIn(b"synthetic-secret", body)
 
+    def test_relock_reply_after_client_closed(self):
+        handler_type = self.server.RequestHandlerClass
+        handler = object.__new__(handler_type)
+        handler.path = "/private/provenance/watch"
+        handler.headers = {}
+        for closed in (BrokenPipeError, ConnectionResetError):
+            with self.subTest(closed=closed), patch.object(handler, "_send", side_effect=closed) as send:
+                handler._dispatch("GET")
+                self.assertEqual(send.call_args.args[0], 423)
+
     def test_private_faults_do_not_enter_diagnostics(self):
         logs = io.StringIO()
         with redirect_stderr(logs), patch("src.server.handler.routes.host_is_rogue_play", return_value=False):
