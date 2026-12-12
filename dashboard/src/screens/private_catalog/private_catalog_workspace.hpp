@@ -6,11 +6,13 @@
 
 #include "net/api_client.hpp"
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QTableWidget;
+class QTabWidget;
 
 namespace rp::dashboard::private_catalog {
 
@@ -32,8 +34,11 @@ class CatalogWorkspace : public QWidget {
   void select_ref();
   void load_card();
   void show_curator_fields();
+  void update_reference_choices();
   void load_trace();
   void load_seed();
+  void clear_reports();
+  void refresh_visible_report();
   void mutate(const QJsonObject& request, std::function<void()> refresh);
   QString ref_id() const;
 
@@ -41,8 +46,10 @@ class CatalogWorkspace : public QWidget {
   QJsonArray refs_;
   QJsonArray cards_;
   QJsonObject card_;
-  quint64 ref_request_ = 0, card_request_ = 0, trace_request_ = 0;
+  quint64 overview_request_ = 0, ref_request_ = 0, card_request_ = 0;
+  quint64 trace_request_ = 0, seed_request_ = 0;
   bool loading_choices_ = false, writing_ = false;
+  QTabWidget* pages_;
   QLabel* message_;
   QListWidget* references_;
   QWidget* ref_fields_;
@@ -51,16 +58,19 @@ class CatalogWorkspace : public QWidget {
   QLineEdit* note_;
   QComboBox* card_choice_;
   QComboBox* donor_ref_;
+  QCheckBox* candidates_only_;
   QComboBox* slot_;
   QLineEdit* attribution_;
   QComboBox* decision_;
   QLineEdit* reason_;
   QComboBox* other_;
+  QLabel* asset_handle_;
   QLineEdit* distinction_;
   QWidget* card_fields_;
   QComboBox* trace_direction_;
   QComboBox* trace_start_;
   QTableWidget* trace_rows_;
+  QLabel* trace_detail_;
   QTableWidget* seed_rows_;
   QLabel* seed_counts_;
 };

@@ -1,10 +1,10 @@
 #include "private_catalog_workspace.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
-#include <QImageReader>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
@@ -92,20 +92,17 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
   setObjectName("catalogSession");
   auto* root = new QVBoxLayout(this);
   root->setContentsMargins(0, 0, 0, 0);
-  auto* tabs = new QTabWidget(this);
-  tabs->setObjectName("catalogPages");
-  tabs->addTab(make_references(), tr("References"));
-  tabs->addTab(make_cards(), tr("Curator cards"));
-  tabs->addTab(make_trace(), tr("Asset trace"));
-  tabs->addTab(make_seed(), tr("Seed reconciliation"));
-  root->addWidget(tabs, 1);
+  pages_ = new QTabWidget(this);
+  pages_->setObjectName("catalogPages");
+  pages_->addTab(make_references(), tr("References"));
+  pages_->addTab(make_cards(), tr("Curator cards"));
+  pages_->addTab(make_trace(), tr("Asset trace"));
+  pages_->addTab(make_seed(), tr("Seed reconciliation"));
+  root->addWidget(pages_, 1);
   message_ = plain_label(this);
   message_->setObjectName("catalogNotice");
   root->addWidget(message_);
-  connect(tabs, &QTabWidget::currentChanged, this, [this](int tab) {
-    if (tab == 2) load_trace();
-    if (tab == 3) load_seed();
-  });
+  connect(pages_, &QTabWidget::currentChanged, this, [this] { refresh_visible_report(); });
 }
 
 void CatalogWorkspace::open() { load_overview(); }
@@ -132,13 +129,17 @@ void CatalogWorkspace::mutate(const QJsonObject& request, std::function<void()> 
       message_->setText(tr("Changes could not be saved. Check the selection and required fields."));
       return;
     }
+    ++overview_request_;
+    clear_reports();
     message_->setText(tr("Changes saved."));
     refresh();
   });
 }
 
 void CatalogWorkspace::load_overview(const QString& selected_ref) {
-  query({{"op", "overview"}}, [this, selected_ref](const QJsonObject& overview) {
+  const auto serial = ++overview_request_;
+  query({{"op", "overview"}}, [this, serial, selected_ref](const QJsonObject& overview) {
+    if (serial != overview_request_) return;
     loading_choices_ = true;
     refs_ = overview.value("refs").toArray();
     cards_ = overview.value("cards").toArray();
@@ -153,12 +154,12 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
     }
     if (references_->count()) references_->setCurrentRow(row);
     choices(card_choice_, cards_, "asset_id");
-    choices(donor_ref_, refs_, "ref_id");
     const bool assets = trace_direction_->currentIndex() == 0;
     choices(trace_start_, assets ? cards_ : refs_, assets ? "asset_id" : "ref_id");
     loading_choices_ = false;
     select_ref();
     load_card();
+    refresh_visible_report();
     const auto counts = overview.value("counts").toObject();
     message_->setText(tr("%1 cards · %2 decisions · %3 distinctions")
                           .arg(counts.value("cards").toInt())
@@ -266,9 +267,9 @@ QWidget* CatalogWorkspace::make_cards() {
   card_fields_ = new QWidget(page);
   auto* fields = new QVBoxLayout(card_fields_);
   fields->setContentsMargins(0, 0, 0, 0);
-  auto* handle = plain_label(card_fields_);
-  handle->setObjectName("catalogAssetHandle");
-  fields->addWidget(handle);
+  asset_handle_ = plain_label(card_fields_);
+  asset_handle_->setObjectName("catalogAssetHandle");
+  fields->addWidget(asset_handle_);
   auto* tabs = new QTabWidget(card_fields_);
   tabs->setObjectName("catalogCardPages");
   fields->addWidget(tabs, 1);
@@ -279,6 +280,11 @@ QWidget* CatalogWorkspace::make_cards() {
   donor_ref_ = new QComboBox(evidence);
   donor_ref_->setObjectName("catalogDonorRef");
   form->addRow(tr("Reference"), donor_ref_);
+  candidates_only_ = new QCheckBox(tr("Show candidates only"), evidence);
+  candidates_only_->setObjectName("catalogCandidatesOnly");
+  candidates_only_->setChecked(true);
+  form->addRow(QString{}, candidates_only_);
+  connect(candidates_only_, &QCheckBox::toggled, this, [this] { update_reference_choices(); });
   slot_ = new QComboBox(evidence);
   slot_->setObjectName("catalogSlot");
   slot_->setEditable(true);
@@ -380,16 +386,15 @@ void CatalogWorkspace::load_card() {
   card_ = {};
   show_curator_fields();
   distinction_->clear();
-  auto* handle = card_fields_->findChild<QLabel*>("catalogAssetHandle");
-  handle->clear();
+  asset_handle_->clear();
   if (asset.isEmpty()) return;
-  query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset, handle](const QJsonObject& row) {
+  query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset](const QJsonObject& row) {
     if (serial != card_request_) return;
     card_ = row;
     for (const auto& value : cards_) {
       const auto card = value.toObject();
       if (card.value("asset_id").toString() == asset) {
-        handle->setText(tr("Form %1 · Receipt %2")
+        asset_handle_->setText(tr("Form %1 · Receipt %2")
                             .arg(card.value("form_id").toString(), card.value("asset_handle").toString()));
         break;
       }
@@ -404,9 +409,24 @@ void CatalogWorkspace::load_card() {
     }
     choices(other_, cards_, "asset_id", asset);
     distinction_->setText(card_.value("distinctions").toObject().value(other_->currentData().toString()).toString());
-    show_curator_fields();
+    update_reference_choices();
     card_fields_->setEnabled(true);
   });
+}
+
+void CatalogWorkspace::update_reference_choices() {
+  if (candidates_only_->isChecked()) {
+    // Preserve the backend's suggestion order and its suppression of passed references.
+    QJsonArray rows;
+    for (const auto& value : card_.value("candidates").toArray()) {
+      const auto id = value.toString();
+      rows.append(QJsonObject{{"ref_id", id}, {"label", display_name(refs_, "ref_id", id)}});
+    }
+    choices(donor_ref_, rows, "ref_id");
+  } else {
+    choices(donor_ref_, refs_, "ref_id");
+  }
+  show_curator_fields();
 }
 
 void CatalogWorkspace::show_curator_fields() {
@@ -433,8 +453,21 @@ QWidget* CatalogWorkspace::make_trace() {
   inputs->addWidget(trace_direction_);
   inputs->addWidget(trace_start_, 1);
   layout->addLayout(inputs);
-  trace_rows_ = table({tr("Evidence"), tr("Stage"), tr("Finding")}, "catalogTraceRows", page);
+  trace_rows_ = table({tr("Evidence"), tr("Stage"), tr("Finding"), tr("SHA-256")}, "catalogTraceRows", page);
+  auto* header = trace_rows_->horizontalHeader();
+  header->setStretchLastSection(false);
+  header->setSectionResizeMode(2, QHeaderView::Stretch);
+  header->setSectionResizeMode(3, QHeaderView::Interactive);
+  trace_rows_->setColumnWidth(3, 160);
   layout->addWidget(trace_rows_, 1);
+  trace_detail_ = plain_label(page);
+  trace_detail_->setObjectName("catalogTraceDetail");
+  trace_detail_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  layout->addWidget(trace_detail_);
+  connect(trace_rows_, &QTableWidget::currentCellChanged, this, [this](int row) {
+    const auto* entry = trace_rows_->item(row, 0);
+    trace_detail_->setText(entry ? entry->data(Qt::UserRole).toString() : QString{});
+  });
   connect(trace_direction_, &QComboBox::currentIndexChanged, this, [this](int index) {
     choices(trace_start_, index == 0 ? cards_ : refs_, index == 0 ? "asset_id" : "ref_id");
     load_trace();
@@ -446,6 +479,7 @@ QWidget* CatalogWorkspace::make_trace() {
 void CatalogWorkspace::load_trace() {
   const auto serial = ++trace_request_;
   trace_rows_->setRowCount(0);
+  trace_detail_->clear();
   const auto start = trace_start_->currentData().toString();
   if (start.isEmpty()) return;
   const auto key = trace_direction_->currentIndex() == 0 ? "asset_id" : "ref_id";
@@ -454,8 +488,22 @@ void CatalogWorkspace::load_trace() {
     for (const auto& value : result.value("rows").toArray()) {
       const auto row = value.toObject();
       add_row(trace_rows_, {row.value("kind").toString(), row.value("stage").toString(),
-                            row.value("label").toString()});
+                            row.value("label").toString(), row.value("sha256").toString()});
+      const auto asset = row.value("asset_id").toString();
+      const auto ref = row.value("ref_id").toString();
+      const auto digest = row.value("sha256").toString();
+      QStringList detail;
+      if (!asset.isEmpty()) {
+        QString form;
+        for (const auto& c : cards_)
+          if (c.toObject().value("asset_id").toString() == asset) form = c.toObject().value("form_id").toString();
+        detail << tr("Asset %1 · Form %2").arg(asset, form);
+      }
+      if (!ref.isEmpty()) detail << tr("Reference %1").arg(ref);
+      if (!digest.isEmpty()) detail << tr("SHA-256 %1").arg(digest);
+      trace_rows_->item(trace_rows_->rowCount() - 1, 0)->setData(Qt::UserRole, detail.join('\n'));
     }
+    if (trace_rows_->rowCount()) trace_rows_->setCurrentCell(0, 0);
   });
 }
 
@@ -476,7 +524,11 @@ QWidget* CatalogWorkspace::make_seed() {
 }
 
 void CatalogWorkspace::load_seed() {
-  query({{"op", "seed-preview"}}, [this](const QJsonObject& result) {
+  const auto serial = ++seed_request_;
+  seed_counts_->clear();
+  seed_rows_->setRowCount(0);
+  query({{"op", "seed-preview"}}, [this, serial](const QJsonObject& result) {
+    if (serial != seed_request_) return;
     const auto counts = result.value("counts").toObject();
     seed_counts_->setText(tr("%1 exact · %2 ambiguous · %3 missing")
                               .arg(counts.value("exact").toInt())
@@ -486,11 +538,27 @@ void CatalogWorkspace::load_seed() {
     for (const auto& value : result.value("rows").toArray()) {
       const auto row = value.toObject();
       QStringList matches;
-      for (const auto& id : row.value("matches").toArray())
-        matches.append(display_name(refs_, "ref_id", id.toString()));
+      for (const auto& value : row.value("matches").toArray()) {
+        const auto id = value.toString();
+        matches.append(tr("%1 (%2)").arg(display_name(refs_, "ref_id", id), id));
+      }
       add_row(seed_rows_, {row.value("label").toString(), row.value("status").toString(), matches.join(", ")});
     }
   });
+}
+
+void CatalogWorkspace::clear_reports() {
+  ++trace_request_;
+  ++seed_request_;
+  trace_rows_->setRowCount(0);
+  trace_detail_->clear();
+  seed_rows_->setRowCount(0);
+  seed_counts_->clear();
+}
+
+void CatalogWorkspace::refresh_visible_report() {
+  if (pages_->currentIndex() == 2) load_trace();
+  if (pages_->currentIndex() == 3) load_seed();
 }
 
 }  // namespace rp::dashboard::private_catalog
