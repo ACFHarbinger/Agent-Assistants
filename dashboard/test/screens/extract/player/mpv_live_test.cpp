@@ -124,6 +124,9 @@ int main() {
   if (const char* env_vid = std::getenv("RP_LIVE_TEST_VIDEO"); env_vid && *env_vid) {
     video_path = env_vid;
     expect(std::filesystem::exists(video_path), "RP_LIVE_TEST_VIDEO does not exist: " + video_path);
+  } else if (std::system("command -v ffmpeg >/dev/null 2>&1") != 0) {
+    std::cout << "extract_player_mpv_live_test: SKIP, ffmpeg not on PATH\n";
+    return 77;
   } else {
     video_path = generate_temp_mkv();
     created_temp = true;

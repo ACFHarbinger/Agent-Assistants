@@ -43,6 +43,7 @@ class LiveDocsTest(unittest.TestCase):
         self.assertIn("pip-audit", text)
         self.assertIn("pip-audit", workflow)
         self.assertNotIn("cargo audit", workflow)
+        self.assertNotIn("cargo-audit", workflow)
 
     def test_codex_config_launches_no_rust_build_output(self) -> None:
         text = (REPO / ".codex" / "config.toml").read_text(encoding="utf-8")
