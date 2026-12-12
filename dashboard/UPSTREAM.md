@@ -548,6 +548,7 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
 | `src/screens/provenance/provenance_screen.cpp` | verbatim | |
+| `src/screens/private_catalog/private_catalog_controls.hpp` | ca-only | Session-local controls and preview rendering for the private catalog. |
 | `src/screens/private_catalog/private_catalog_screen.cpp` | ca-only | Restricted synthetic catalog screen and session lifecycle. |
 | `src/screens/private_catalog/private_catalog_screen.hpp` | ca-only | Catalog screen and navigation adapter. |
 | `src/screens/private_catalog/private_catalog_workspace.cpp` | ca-only | Editable curator and evidence views. |

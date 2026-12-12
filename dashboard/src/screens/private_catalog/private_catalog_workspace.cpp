@@ -1,5 +1,7 @@
 #include "private_catalog_workspace.hpp"
 
+#include "private_catalog_controls.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
@@ -23,61 +25,6 @@
 namespace rp::dashboard::private_catalog {
 
 namespace {
-QPushButton* button(const QString& caption, const char* name, QWidget* parent) {
-  auto* out = new QPushButton(caption, parent);
-  out->setObjectName(name);
-  return out;
-}
-
-QLabel* plain_label(QWidget* parent) {
-  auto* out = new QLabel(parent);
-  out->setTextFormat(Qt::PlainText);
-  out->setWordWrap(true);
-  return out;
-}
-
-QLineEdit* edit(const char* name, QWidget* parent) {
-  auto* out = new QLineEdit(parent);
-  out->setObjectName(name);
-  out->setDragEnabled(false);
-  return out;
-}
-
-QTableWidget* table(const QStringList& headers, const char* name, QWidget* parent) {
-  auto* out = new QTableWidget(0, headers.size(), parent);
-  out->setObjectName(name);
-  out->setHorizontalHeaderLabels(headers);
-  out->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  out->setSelectionBehavior(QAbstractItemView::SelectRows);
-  out->setAlternatingRowColors(true);
-  out->setShowGrid(false);
-  out->verticalHeader()->hide();
-  out->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-  out->horizontalHeader()->setStretchLastSection(true);
-  return out;
-}
-
-void add_row(QTableWidget* out, const QStringList& cells) {
-  const int row = out->rowCount();
-  out->insertRow(row);
-  for (int col = 0; col < cells.size(); ++col)
-    out->setItem(row, col, new QTableWidgetItem(cells.at(col)));
-}
-
-// Repopulation may emit selection changes; callers explicitly reload once.
-void choices(QComboBox* out, const QJsonArray& rows, const QString& id, const QString& omit = {}) {
-  const QSignalBlocker block(out);
-  const auto held = out->currentData();
-  out->clear();
-  for (const auto& value : rows) {
-    const auto row = value.toObject();
-    const auto key = row.value(id).toString();
-    if (!key.isEmpty() && key != omit) out->addItem(row.value("label").toString(key), key);
-  }
-  const int previous = out->findData(held);
-  if (previous >= 0) out->setCurrentIndex(previous);
-}
-
 QString display_name(const QJsonArray& rows, const QString& id, const QString& key) {
   for (const auto& entry : rows) {
     if (entry.toObject().value(id).toString() == key)
@@ -187,8 +134,11 @@ QWidget* CatalogWorkspace::make_references() {
   auto* form = new QFormLayout;
   label_ = edit("catalogLabel", ref_fields_);
   note_ = edit("catalogNote", ref_fields_);
+  reviewed_tags_ = edit("catalogReviewedTags", ref_fields_);
+  reviewed_tags_->setPlaceholderText(tr("Separate tags with commas"));
   form->addRow(tr("Label"), label_);
   form->addRow(tr("Curator note"), note_);
+  form->addRow(tr("Reviewed tags"), reviewed_tags_);
   detail->addLayout(form);
 
   auto* actions = new QHBoxLayout;
@@ -205,7 +155,8 @@ QWidget* CatalogWorkspace::make_references() {
   connect(save, &QPushButton::clicked, this, [this] {
     const auto id = ref_id();
     if (id.isEmpty() || label_->text().trimmed().isEmpty()) return;
-    mutate({{"op", "edit-ref"}, {"ref_id", id}, {"label", label_->text()}, {"note", note_->text()}},
+    mutate({{"op", "edit-ref"}, {"ref_id", id}, {"label", label_->text()},
+            {"note", note_->text()}, {"tags", tag_list(reviewed_tags_)}},
            [this, id] { load_overview(id); });
   });
   connect(remove, &QPushButton::clicked, this, [this] {
@@ -235,23 +186,21 @@ void CatalogWorkspace::select_ref() {
   const auto serial = ++ref_request_;
   label_->clear();
   note_->clear();
+  reviewed_tags_->clear();
   preview_->clear();
   ref_fields_->setEnabled(false);
   if (id.isEmpty()) return;
-  query({{"op", "show"}, {"ref_id", id}}, [this, serial](const QJsonObject& ref) {
+  const auto tags = refs_.at(references_->currentRow()).toObject().value("tags").toArray();
+  query({{"op", "show"}, {"ref_id", id}}, [this, serial, tags](const QJsonObject& ref) {
     if (serial != ref_request_) return;
     label_->setText(ref.value("label").toString());
     note_->setText(ref.value("note").toString());
+    reviewed_tags_->setText(tag_names(tags).join(", "));
     ref_fields_->setEnabled(true);
   });
   fetch_("preview", {{"ref_id", id}}, [this, serial](const ApiResponse& r) {
     if (serial != ref_request_) return;
-    QPixmap image;
-    if (r.ok && r.raw_body.size() <= 1024 * 1024 && image.loadFromData(r.raw_body, "PNG")) {
-      preview_->setPixmap(image.scaled(240, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    } else {
-      preview_->setText(tr("Preview unavailable"));
-    }
+    show_preview(preview_, r, {240, 160});
   });
 }
 

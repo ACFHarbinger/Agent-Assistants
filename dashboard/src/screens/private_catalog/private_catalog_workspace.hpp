@@ -56,6 +56,7 @@ class CatalogWorkspace : public QWidget {
   QLabel* preview_;
   QLineEdit* label_;
   QLineEdit* note_;
+  QLineEdit* reviewed_tags_;
   QComboBox* card_choice_;
   QComboBox* donor_ref_;
   QCheckBox* candidates_only_;
