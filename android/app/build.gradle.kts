@@ -20,7 +20,12 @@ base {
 
 android {
     namespace = "com.codingassistants.remotelauncher"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
+    }
 
     defaultConfig {
         applicationId = "com.codingassistants.remotelauncher"
@@ -157,7 +162,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.8.2")
 
     // Jetpack Compose
-    implementation(platform("androidx.compose:compose-bom:2024.01.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -177,10 +182,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     // Networking (for TCP communication)
-    implementation("io.ktor:ktor-network:2.3.7")
+    implementation("io.ktor:ktor-network:3.6.2")
 
     // CAS1 ChaCha20-Poly1305 on minSdk 24 (API 28+ has a platform cipher)
-    implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
 
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

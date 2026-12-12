@@ -21,12 +21,12 @@ jobs:
             exit 1
           fi
       - name: Check out the app
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           path: app
           persist-credentials: false
       - name: Check out the approved host revision
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ vars.ROGUE_PLAY_HOST_REPOSITORY }}
           ref: ${{ vars.ROGUE_PLAY_HOST_REVISION }}
