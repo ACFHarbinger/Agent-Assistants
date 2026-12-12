@@ -1,14 +1,21 @@
 #include "../ca_tasks/fake_control.hpp"
+#include "screens/private_catalog/private_catalog_discovery.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
+#include "screens/private_catalog/private_catalog_workspace.hpp"
 
+#include <QBuffer>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTableWidget>
 #include <QTabWidget>
 #include <QtTest>
+
+#include <utility>
 
 using namespace rp::dashboard;
 using private_catalog::PrivateCatalogWidget;
@@ -53,6 +60,80 @@ class PrivateCatalogTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void supersededDiscoveryCannotRepopulateResults() {
+    // Hold only discovery replies so we can deliver them in reverse order
+    // without depending on network timing or the search debounce interval.
+    QList<ApiCallback> pending;
+    auto answer = [](const QByteArray& body) {
+      ApiResponse response;
+      response.status = 200;
+      response.ok = true;
+      response.json = QJsonDocument::fromJson(body);
+      return response;
+    };
+    private_catalog::CatalogWorkspace workspace(
+        [&](const QString& route, const QJsonObject& body, ApiCallback done) {
+          if (route != "query") return;
+          if (body.value("op").toString() == "discover")
+            pending.append(std::move(done));
+          else
+            done(answer(rows));
+        }, nullptr);
+    workspace.show();
+    workspace.open();
+    workspace.findChild<QTabWidget*>("catalogPages")->setCurrentIndex(4);
+    QTRY_COMPARE(pending.size(), 1);
+    auto* exclude = workspace.findChild<QLineEdit*>("catalogExcludeTags");
+    auto* results = workspace.findChild<QTableWidget*>("catalogSearchResults");
+    auto* status = workspace.findChild<QLabel*>("catalogSearchStatus");
+    QVERIFY(exclude && results && status);
+    exclude->setText("amber");
+    QTRY_COMPARE(pending.size(), 2);
+    pending.takeLast()(answer(R"({"rows":[],"total":0,"query_tags":[]})"));
+    QVERIFY(status->text().contains("No matches"));
+    pending.takeFirst()(answer(R"({"total":1,"query_tags":[],"rows":[
+      {"ref_id":"ref-1","label":"Private fixture","tags":["amber"],"score":0,
+       "matched_tags":[],"families":[]}]})"));
+    QCOMPARE(results->rowCount(), 0);
+    QVERIFY(status->text().contains("No matches"));
+  }
+
+  void latePreviewCannotReplaceNewSelection() {
+    QList<ApiCallback> previews;
+    private_catalog::DiscoveryPage page(
+        [&](const QString& route, const QJsonObject&, ApiCallback done) {
+          if (route == "preview") {
+            previews.append(std::move(done));
+            return;
+          }
+          ApiResponse response;
+          response.ok = true;
+          response.json = QJsonDocument::fromJson(R"({"total":2,"query_tags":[],"rows":[
+            {"ref_id":"ref-1","label":"Red"},{"ref_id":"ref-2","label":"Blue"}]})");
+          done(response);
+        }, {}, nullptr);
+    page.search();
+    auto* results = page.findChild<QTableWidget*>("catalogSearchResults");
+    auto* preview = page.findChild<QLabel*>("catalogResultPreview");
+    QVERIFY(results && preview);
+    QCOMPARE(previews.size(), 1);
+    results->setCurrentCell(1, 0);
+    QCOMPARE(previews.size(), 2);
+    for (const auto colour : {Qt::blue, Qt::red}) {
+      QImage swatch(2, 2, QImage::Format_RGB32);
+      swatch.fill(colour);
+      ApiResponse response;
+      response.ok = true;
+      QBuffer buffer(&response.raw_body);
+      QVERIFY(buffer.open(QIODevice::WriteOnly));
+      QVERIFY(swatch.save(&buffer, "PNG"));
+      buffer.close();
+      previews.takeLast()(response);
+      QVERIFY(!preview->pixmap().isNull());
+      QCOMPARE(preview->pixmap().toImage().pixelColor(0, 0), QColor(Qt::blue));
+    }
+  }
+
   void relockClearsEditsAndLateReplies() {
     Fixture f;
     f.unlock();

@@ -108,6 +108,95 @@ class CatalogPilotTest : public QObject {
     second.findChild<QPushButton*>("catalogRelock")->click();
     QVERIFY(!second.findChild<QWidget*>("catalogSession"));
   }
+
+  void discoverEditedReferencesAndRelock() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.resize(900, 650);
+    panel.show();
+    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+    auto* list = panel.findChild<QListWidget*>("catalogReferences");
+    QTRY_COMPARE(list->count(), 6);
+    const auto frost = list->findItems("Frost pattern study", Qt::MatchExactly);
+    QCOMPARE(frost.size(), 1);
+    const auto frost_id = frost.first()->data(Qt::UserRole).toString();
+    list->setCurrentItem(frost.first());
+    QPointer<QLineEdit> tags = panel.findChild<QLineEdit*>("catalogReviewedTags");
+    QVERIFY(tags);
+    QTRY_VERIFY(tags->isEnabled() && tags->text().contains("pattern"));
+    tags->setText("reed, foil");
+    panel.findChild<QLineEdit*>("catalogLabel")->setText("Winter foil study");
+    panel.findChild<QPushButton*>("catalogSaveReference")->click();
+    QTRY_COMPARE(list->findItems("Winter foil study", Qt::MatchExactly).size(), 1);
+    QTRY_VERIFY(tags->isEnabled() && tags->text().contains("foil"));
+
+    auto* pages = panel.findChild<QTabWidget*>("catalogPages");
+    pages->setCurrentIndex(4);
+    QPointer<QLineEdit> query = panel.findChild<QLineEdit*>("catalogSearchTags");
+    QPointer<QTableWidget> results = panel.findChild<QTableWidget*>("catalogSearchResults");
+    auto* status = panel.findChild<QLabel*>("catalogSearchStatus");
+    QVERIFY(query && results && status);
+    query->setText("reed, foil");
+    QTest::keyClick(query, Qt::Key_Return);
+    QTRY_COMPARE(results->rowCount(), 2);
+    // The full match sorts after Reed by both label and ID, but ranks first.
+    QCOMPARE(results->item(0, 0)->text(), "Winter foil study");
+    QCOMPARE(results->item(0, 0)->data(Qt::UserRole).toString(), frost_id);
+    QCOMPARE(results->item(0, 1)->text(), "100%");
+    QCOMPARE(results->item(1, 0)->text(), "Reed binding study");
+    QCOMPARE(results->item(1, 1)->text(), "25%");
+    QCOMPARE(results->item(1, 2)->text(), "reed");
+
+    panel.findChild<QPushButton*>("catalogTraceResult")->click();
+    QCOMPARE(pages->currentIndex(), 2);
+    QCOMPARE(panel.findChild<QComboBox*>("catalogTraceStart")->currentData().toString(), frost_id);
+    auto* trace = panel.findChild<QTableWidget*>("catalogTraceRows");
+    QTRY_VERIFY(!trace->findItems("suggested", Qt::MatchExactly).isEmpty());
+    pages->setCurrentIndex(4);
+    QTRY_COMPARE(results->rowCount(), 2);
+
+    // Indigo Weaver passed Reed. The remaining study belongs to Winter Court.
+    auto* card = panel.findChild<QComboBox*>("catalogSearchCard");
+    auto* family = panel.findChild<QComboBox*>("catalogExcludeFamily");
+    QVERIFY(card && family);
+    QVERIFY(card->findData("pilot.indigo") >= 0);
+    card->setCurrentIndex(card->findData("pilot.indigo"));
+    QTRY_COMPARE(results->rowCount(), 1);
+    QCOMPARE(results->item(0, 0)->text(), "Winter foil study");
+    QVERIFY(family->findText("Winter Court") >= 0);
+    family->setCurrentIndex(family->findText("Winter Court"));
+    QTRY_VERIFY(status->text().contains("No matches"));
+    QCOMPARE(results->rowCount(), 0);
+    auto* open = panel.findChild<QPushButton*>("catalogOpenResult");
+    QVERIFY(open && !open->isEnabled());
+    QVERIFY(!panel.findChild<QPushButton*>("catalogTraceResult")->isEnabled());
+    QPointer<QLabel> match = panel.findChild<QLabel*>("catalogResultPreview");
+    QVERIFY(match && match->pixmap().isNull());
+
+    panel.findChild<QPushButton*>("catalogResetSearch")->click();
+    QVERIFY(query->text().isEmpty());
+    pages->setCurrentIndex(0);
+    panel.findChild<QPushButton*>("catalogFindSimilar")->click();
+    QCOMPARE(pages->currentIndex(), 4);
+    QCOMPARE(panel.findChild<QComboBox*>("catalogSearchSeed")->currentData().toString(), frost_id);
+    QTRY_COMPARE(results->rowCount(), 1);
+    QCOMPARE(results->item(0, 0)->text(), "Reed binding study");
+    const auto reed_id = results->item(0, 0)->data(Qt::UserRole).toString();
+    open->click();
+    QCOMPARE(pages->currentIndex(), 0);
+    QCOMPARE(list->currentItem()->data(Qt::UserRole).toString(), reed_id);
+    QTRY_VERIFY(tags->isEnabled() && tags->text().contains("binding"));
+    pages->setCurrentIndex(4);
+    QTRY_COMPARE(results->rowCount(), 1);
+    QPointer<QLabel> seed = panel.findChild<QLabel*>("catalogSeedPreview");
+    QVERIFY(seed);
+    QTRY_VERIFY(!seed->pixmap().isNull() && !match->pixmap().isNull());
+    QVERIFY(seed->pixmap().toImage() != match->pixmap().toImage());
+    panel.findChild<QPushButton*>("catalogRelock")->click();
+    QVERIFY(!tags && !query && !results && !seed && !match);
+  }
 };
 
 // run_catalog_pilot.py supplies a disposable CA_HOME, service and account.
