@@ -15,6 +15,10 @@ project's GitHub Releases page.
 
 ## [Unreleased]
 
+### Added — 2026-12-12 (Second-Mind whiteboard)
+
+- Native **Whiteboard** screen (`whiteboard`, Agents group): note cards and typed relations on a `QGraphicsView` canvas, persisted through `/ca/whiteboard`. Layouts are `{version, cards, arrows}` JSON (5 MiB). Card-open navigates to the existing editor or library screens. Cozo is reached through a knowledge-store interface; a file stub under `$CA_HOME/knowledge/` holds notes until that lane lands. Details: `docs/moon/roadmaps/second_mind_merge.md`.
+
 ### Added — 2026-12-05 (verification suite)
 
 - `just verify` checks desktop `invoke` names against the registered Tauri commands, the shape of `tauri.conf.json` and the capability files, and relative links in the docs and contributor guides. The plan and the six known command-name mismatches are in `docs/moon/planning/verification_suite.md`.

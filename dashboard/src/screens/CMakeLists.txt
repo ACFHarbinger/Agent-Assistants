@@ -690,3 +690,18 @@ if(TARGET ca_orchestrate_qt)
     target_link_libraries(agents_qt PUBLIC ca_orchestrate_qt)
   endif()
 endif()
+
+# ---- whiteboard (Second-Mind native port) ------------------------------------
+# Whiteboard ("whiteboard"): spatial note cards and typed relations over /ca/whiteboard.
+# Distinct from ca-board (Kanban). Core is Qt-free so it builds with the core-only preset.
+add_screen(whiteboard ANY_QT API_CLIENT
+  CORE whiteboard_core.cpp whiteboard_core.hpp
+  QT register.cpp register.hpp whiteboard_screen.cpp whiteboard_screen.hpp
+     whiteboard_canvas.cpp whiteboard_canvas.hpp)
+add_screen_test(NAME whiteboard_core_tests DIR whiteboard SOURCES whiteboard_core_test.cpp
+  LINK whiteboard_core)
+add_screen_test(NAME whiteboard_gui_smoke_test DIR whiteboard SOURCES whiteboard_gui_smoke_test.cpp
+  LINK whiteboard_qt GUI ANY_QT)
+if(TARGET agents_qt AND TARGET whiteboard_qt)
+  target_link_libraries(agents_qt PUBLIC whiteboard_qt)
+endif()
