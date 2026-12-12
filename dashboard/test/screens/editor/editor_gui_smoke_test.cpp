@@ -63,10 +63,10 @@ int main(int argc, char* argv[]) {
   check(payload.string_or("title") == "Lecture", "save payload title");
   auto* notes_list = widget.findChild<QListWidget*>("vaultNotesList");
   check(notes_list && notes_list->count() == 2, "vault notes list");
-  auto* backs = widget.findChild<QListWidget*>("backlinksList");
-  check(backs && backs->count() == 1, "backlinks from link list");
   widget.open_note_id("Simplex");
   check(widget.current_note_id() == "1", "open note by wiki title");
+  auto* backs = widget.findChild<QListWidget*>("backlinksList");
+  check(backs && backs->count() == 1, "backlinks from link list");
 
   if (failures == 0) std::cout << "editor_gui_smoke_test OK\n";
   return failures == 0 ? 0 : 1;

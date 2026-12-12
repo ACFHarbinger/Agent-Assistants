@@ -118,6 +118,14 @@ class VaultHttpTest(ServerCase):
         status, _, payload = self.call("POST", "/ca/vault/notes", {"title": "  ", "body": "x"})
         self.assertEqual(status, 400, payload)
 
+    def test_missing_note_is_404(self) -> None:
+        status, _, payload = self.call("GET", "/ca/vault/notes/nope")
+        self.assertEqual(status, 404, payload)
+        self.assertTrue(payload["error"].endswith(": nope"), payload)
+        status, _, deleted = self.call("DELETE", "/ca/vault/notes/nope")
+        self.assertEqual(status, 404, deleted)
+        self.assertTrue(deleted["error"].endswith(": nope"), deleted)
+
 
 if __name__ == "__main__":
     unittest.main()

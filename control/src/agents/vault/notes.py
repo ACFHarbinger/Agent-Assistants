@@ -273,8 +273,8 @@ def delete_node(note_id: str, ks: KnowledgeStore | None = None) -> dict:
     """Move the file into ``.trash/`` and drop the derived index (SM command behaviour)."""
     ks = ks or store()
     with LOCK:
-        root = vault_root(ks)
         summary = _load_summary(ks, note_id)
+        root = vault_root(ks)
         absolute = checked_vault_path(root, summary.path)
         trash_path = ""
         if absolute.is_file():
@@ -441,7 +441,7 @@ def _apply_update(note: Note, update: NodeUpdate) -> None:
 def _load_summary(ks: KnowledgeStore, note_id: str) -> NoteIndex:
     found = ks.get_note(note_id)
     if found is None or found.node_type != NOTE_TYPE:
-        raise invalid(f"no note `{note_id}`")
+        raise not_found(f"not found: {note_id}")
     return found
 
 
