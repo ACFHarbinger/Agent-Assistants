@@ -1,6 +1,7 @@
 #include "screens/private_catalog/private_catalog_screen.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -41,6 +42,40 @@ class CatalogPilotTest : public QObject {
     QTRY_VERIFY(!list->findItems("Revised synthetic swatch", Qt::MatchExactly).isEmpty());
 
     auto* pages = panel.findChild<QTabWidget*>("catalogPages");
+    pages->setCurrentIndex(1);
+    auto* donor = panel.findChild<QComboBox*>("catalogDonorRef");
+    QTRY_VERIFY(donor->isEnabled() && donor->count());
+    auto* candidates = panel.findChild<QCheckBox*>("catalogCandidatesOnly");
+    candidates->setChecked(false);
+    const QString ref = "00000000-0000-4000-9000-000000000001";
+    donor->setCurrentIndex(donor->findData(ref));
+    auto* attribution = panel.findChild<QLineEdit*>("catalogAttribution");
+    auto* save_donor = panel.findChild<QPushButton*>("catalogSaveDonor");
+    attribution->setText("Amber accents on the clasp");
+    save_donor->click();
+    QTRY_VERIFY(save_donor->isEnabled());
+    QCOMPARE(attribution->text(), "Amber accents on the clasp");
+    auto* decision = panel.findChild<QComboBox*>("catalogDecision");
+    decision->setCurrentIndex(decision->findData("pass"));
+    panel.findChild<QLineEdit*>("catalogReason")->setText("Too close to the amber study");
+    auto* save_review = panel.findChild<QPushButton*>("catalogSaveDecision");
+    save_review->click();
+    QTRY_VERIFY(save_review->isEnabled());
+    candidates->setChecked(true);
+    QCOMPARE(donor->findData(ref), -1);
+    candidates->setChecked(false);
+    donor->setCurrentIndex(donor->findData(ref));
+    QCOMPARE(decision->currentData().toString(), "pass");
+    QCOMPARE(panel.findChild<QLineEdit*>("catalogReason")->text(), "Too close to the amber study");
+
+    panel.findChild<QTabWidget*>("catalogCardPages")->setCurrentIndex(1);
+    auto* distinction = panel.findChild<QLineEdit*>("catalogDistinction");
+    distinction->setText("Forked crest versus a single point");
+    auto* save_pair = panel.findChild<QPushButton*>("catalogSaveDistinction");
+    save_pair->click();
+    QTRY_VERIFY(save_pair->isEnabled());
+    QCOMPARE(distinction->text(), "Forked crest versus a single point");
+
     pages->setCurrentIndex(2);
     auto* start = panel.findChild<QComboBox*>("catalogTraceStart");
     start->setCurrentIndex(start->findData("pilot.lantern"));
