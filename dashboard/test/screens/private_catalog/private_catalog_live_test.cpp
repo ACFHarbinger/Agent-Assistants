@@ -194,6 +194,9 @@ class CatalogPilotTest : public QObject {
     panel.findChild<QPushButton*>("catalogResetSearch")->click();
     QVERIFY(query->text().isEmpty());
     pages->setCurrentIndex(0);
+    auto* note = panel.findChild<QLineEdit*>("catalogNote");
+    const auto saved_note = note->text();
+    note->setText("Compare the surface finish");
     panel.findChild<QPushButton*>("catalogFindSimilar")->click();
     QCOMPARE(pages->currentIndex(), 4);
     QCOMPARE(panel.findChild<QComboBox*>("catalogSearchSeed")->currentData().toString(), frost_id);
@@ -204,6 +207,15 @@ class CatalogPilotTest : public QObject {
     QCOMPARE(pages->currentIndex(), 0);
     QCOMPARE(list->currentItem()->data(Qt::UserRole).toString(), reed_id);
     QTRY_VERIFY(tags->isEnabled() && tags->text().contains("binding"));
+    QVERIFY(note->text() != "Compare the surface finish");
+    list->setCurrentItem(list->findItems("Winter foil study", Qt::MatchExactly).first());
+    QTRY_VERIFY(note->isEnabled() && note->text() == "Compare the surface finish");
+    auto* discard = panel.findChild<QPushButton*>("catalogDiscardDraft");
+    QVERIFY(discard->isEnabled());
+    discard->click();
+    QCOMPARE(note->text(), saved_note);
+    QVERIFY(!discard->isEnabled());
+    note->setText("Discard at relock");
     pages->setCurrentIndex(4);
     QTRY_COMPARE(results->rowCount(), 1);
     QPointer<QLabel> seed = panel.findChild<QLabel*>("catalogSeedPreview");
@@ -212,6 +224,14 @@ class CatalogPilotTest : public QObject {
     QVERIFY(seed->pixmap().toImage() != match->pixmap().toImage());
     panel.findChild<QPushButton*>("catalogRelock")->click();
     QVERIFY(!tags && !query && !results && !seed && !match && !picker);
+    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+    list = panel.findChild<QListWidget*>("catalogReferences");
+    QTRY_COMPARE(list->findItems("Winter foil study", Qt::MatchExactly).size(), 1);
+    list->setCurrentItem(list->findItems("Winter foil study", Qt::MatchExactly).first());
+    note = panel.findChild<QLineEdit*>("catalogNote");
+    QTRY_VERIFY(note->isEnabled() && note->text() == saved_note);
+    panel.findChild<QPushButton*>("catalogRelock")->click();
   }
 };
 

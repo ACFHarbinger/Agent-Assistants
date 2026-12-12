@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QWidget>
@@ -11,6 +12,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPushButton;
 class QTableWidget;
 class QTabWidget;
 
@@ -34,6 +36,7 @@ class CatalogWorkspace : public QWidget {
   QWidget* make_trace();
   QWidget* make_seed();
   void select_ref();
+  void update_draft();
   void load_card(const QString& selected_ref = {});
   void show_curator_fields();
   void update_reference_choices();
@@ -57,6 +60,12 @@ class CatalogWorkspace : public QWidget {
   QListWidget* references_;
   QWidget* ref_fields_;
   QLabel* preview_;
+  struct ReferenceDraft {
+    QString label, note, tags;
+  };
+  ReferenceDraft saved_;
+  QHash<QString, ReferenceDraft> drafts_;
+  QPushButton* discard_;
   QLineEdit* label_;
   QLineEdit* note_;
   QLineEdit* reviewed_tags_;

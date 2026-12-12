@@ -33,6 +33,12 @@ QString display_name(const QJsonArray& rows, const QString& id, const QString& k
   }
   return key;
 }
+
+void mark_draft(QListWidgetItem* item, bool dirty) {
+  auto font = item->font();
+  font.setItalic(dirty);
+  item->setFont(font);
+}
 }  // namespace
 
 CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
@@ -126,6 +132,7 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
       const auto ref = value.toObject();
       auto* item = new QListWidgetItem(ref.value("label").toString(), references_);
       item->setData(Qt::UserRole, ref.value("ref_id").toString());
+      mark_draft(item, drafts_.contains(ref.value("ref_id").toString()));
       if (!selected_ref.isEmpty() && item->data(Qt::UserRole).toString() == selected_ref)
         row = references_->count() - 1;
     }
@@ -173,9 +180,12 @@ QWidget* CatalogWorkspace::make_references() {
 
   auto* actions = new QHBoxLayout;
   auto* save = button(tr("Save reference"), "catalogSaveReference", ref_fields_);
+  discard_ = button(tr("Discard draft"), "catalogDiscardDraft", ref_fields_);
+  discard_->setEnabled(false);
   auto* similar = button(tr("Find similar"), "catalogFindSimilar", ref_fields_);
   auto* remove = button(tr("Delete reference…"), "catalogDeleteReference", ref_fields_);
   actions->addWidget(save);
+  actions->addWidget(discard_);
   actions->addWidget(similar);
   actions->addStretch();
   actions->addWidget(remove);
@@ -184,8 +194,16 @@ QWidget* CatalogWorkspace::make_references() {
   connect(references_, &QListWidget::currentRowChanged, this, [this] {
     if (!loading_choices_) select_ref();
   });
+  for (auto* field : {label_, note_, reviewed_tags_})
+    connect(field, &QLineEdit::textChanged, this, &CatalogWorkspace::update_draft);
+  connect(discard_, &QPushButton::clicked, this, [this] {
+    label_->setText(saved_.label);
+    note_->setText(saved_.note);
+    reviewed_tags_->setText(saved_.tags);
+    message_->setText(tr("Draft discarded."));
+  });
   connect(similar, &QPushButton::clicked, this, [this] {
-    if (reviewed_tags_->isModified()) {
+    if (reviewed_tags_->text() != saved_.tags) {
       message_->setText(tr("Save the edited tags before looking for similar references."));
       return;
     }
@@ -197,7 +215,11 @@ QWidget* CatalogWorkspace::make_references() {
     if (id.isEmpty() || label_->text().trimmed().isEmpty()) return;
     mutate({{"op", "edit-ref"}, {"ref_id", id}, {"label", label_->text()},
             {"note", note_->text()}, {"tags", tag_list(reviewed_tags_)}},
-           [this, id] { load_overview(id); });
+           [this, id] {
+             drafts_.remove(id);
+             ref_fields_->setEnabled(false);
+             load_overview(id);
+           });
   });
   connect(remove, &QPushButton::clicked, this, [this] {
     const auto id = ref_id();
@@ -209,7 +231,11 @@ QWidget* CatalogWorkspace::make_references() {
     confirm->setAttribute(Qt::WA_DeleteOnClose);
     connect(confirm, &QMessageBox::finished, this, [this, id](int result) {
       if (result == QMessageBox::Yes)
-        mutate({{"op", "delete-ref"}, {"ref_id", id}}, [this] { load_overview(); });
+        mutate({{"op", "delete-ref"}, {"ref_id", id}}, [this, id] {
+          drafts_.remove(id);
+          references_->setCurrentRow(-1);
+          load_overview();
+        });
     });
     confirm->open();
   });
@@ -221,21 +247,35 @@ QString CatalogWorkspace::ref_id() const {
   return entry ? entry->data(Qt::UserRole).toString() : QString{};
 }
 
+void CatalogWorkspace::update_draft() {
+  if (!ref_fields_->isEnabled() || ref_id().isEmpty()) return;
+  const ReferenceDraft draft{label_->text(), note_->text(), reviewed_tags_->text()};
+  const bool dirty = draft.label != saved_.label || draft.note != saved_.note || draft.tags != saved_.tags;
+  if (dirty) drafts_.insert(ref_id(), draft);
+  else drafts_.remove(ref_id());
+  discard_->setEnabled(dirty);
+  mark_draft(references_->currentItem(), dirty);
+}
+
 void CatalogWorkspace::select_ref() {
   const auto id = ref_id();
   const auto serial = ++ref_request_;
-  label_->clear();
-  note_->clear();
-  reviewed_tags_->clear();
-  preview_->clear();
   ref_fields_->setEnabled(false);
+  saved_ = {};
+  label_->setText({});
+  note_->setText({});
+  reviewed_tags_->setText({});
+  preview_->clear();
   if (id.isEmpty()) return;
   const auto tags = refs_.at(references_->currentRow()).toObject().value("tags").toArray();
-  query({{"op", "show"}, {"ref_id", id}}, [this, serial, tags](const QJsonObject& ref) {
+  query({{"op", "show"}, {"ref_id", id}}, [this, serial, tags, id](const QJsonObject& ref) {
     if (serial != ref_request_) return;
-    label_->setText(ref.value("label").toString());
-    note_->setText(ref.value("note").toString());
-    reviewed_tags_->setText(tag_names(tags).join(", "));
+    saved_ = {ref.value("label").toString(), ref.value("note").toString(), tag_names(tags).join(", ")};
+    const auto display = drafts_.value(id, saved_);
+    label_->setText(display.label);
+    note_->setText(display.note);
+    reviewed_tags_->setText(display.tags);
+    discard_->setEnabled(drafts_.contains(id));
     ref_fields_->setEnabled(true);
   });
   fetch_("preview", {{"ref_id", id}}, [this, serial](const ApiResponse& r) {
