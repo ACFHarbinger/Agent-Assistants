@@ -6,11 +6,16 @@
 // install/remove, and builds the bodies of POST /ca/schedule/tasks and
 // POST /ca/schedule/trigger/install. The tick and every trigger route are OVERSEER
 // (they can run a gate command or systemctl); the task routes are ANY.
+//
+// Second-Mind calendar occurrences use the same screen via planner_calendar.hpp
+// and GET /ca/planner/calendar.
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "screens/ca_schedule/planner_calendar.hpp"
 
 namespace rp::dashboard::ca_schedule {
 

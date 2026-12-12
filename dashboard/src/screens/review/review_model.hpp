@@ -3,6 +3,9 @@
 // media/seen/dir mark-all-read, right-click folder menus, include-subfolders
 // expansion) so it is unit-testable without Qt6. The Qt widgets layer
 // (review_screen.cpp) drives this model over the existing control-server routes.
+//
+// Second-Mind FSRS review is a second payload on this screen, not a new one:
+// spaced_review.hpp talks to GET /ca/review/queue. RP media review stays on /review.
 #pragma once
 
 #include "core/json/json.hpp"

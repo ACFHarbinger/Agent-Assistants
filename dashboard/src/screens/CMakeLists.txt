@@ -43,7 +43,7 @@ if(TARGET extract_player_qt)
   set(review_player_define RP_REVIEW_WITH_PLAYER=1)
 endif()
 add_screen(review
-  CORE review_model.cpp meta/meta_model.cpp
+  CORE review_model.cpp meta/meta_model.cpp spaced_review.cpp spaced_review.hpp
   CORE_LINK dashboard_core
   QT review_screen.cpp meta_panel_widget.cpp review_thumb_provider.cpp ${review_player_sources}
     ${dashboard_icons_qrc}
@@ -53,6 +53,7 @@ if(TARGET review_qt AND review_player_define)
   target_compile_definitions(review_qt PRIVATE ${review_player_define})
 endif()
 add_screen_test(NAME review_core_tests DIR review SOURCES review_core_test.cpp LINK review_core)
+add_screen_test(NAME spaced_review_core_tests DIR review SOURCES spaced_review_test.cpp LINK review_core)
 add_screen_program(meta_core_tests DIR review SOURCES meta_core_test.cpp LINK review_core)
 add_screen_ctest(NAME meta_core_tests DIR review COMMAND meta_core_tests)
 add_screen_program(compare_core_tests DIR review SOURCES compare_core_test.cpp LINK review_core)
@@ -533,11 +534,13 @@ endif()
 # Tasks ("ca-tasks"): workflow tasks, stages, timeline and actions. ca_reply and
 # ca_widgets.hpp are shared by the other S2 screens (ca_board, ca_schedule, ca_channels).
 add_screen(ca_tasks
-  CORE ca_reply.cpp ca_reply.hpp ca_tasks_core.cpp ca_tasks_core.hpp
+  CORE ca_reply.cpp ca_reply.hpp ca_tasks_core.cpp ca_tasks_core.hpp planner_items.cpp planner_items.hpp
   CORE_LINK dashboard_core
   QT register.cpp register.hpp ca_tasks_screen.cpp ca_tasks_screen.hpp ca_widgets.hpp)
 add_screen_test(NAME ca_tasks_core_tests DIR ca_tasks SOURCES ca_tasks_core_test.cpp
   golden_output.hpp LINK ca_tasks_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")
+add_screen_test(NAME planner_items_core_tests DIR ca_tasks SOURCES planner_items_test.cpp
+  LINK ca_tasks_core)
 add_screen_test(NAME ca_tasks_gui_smoke_test DIR ca_tasks SOURCES ca_tasks_gui_smoke_test.cpp
   fake_control.hpp LINK ca_tasks_qt GUI)
 # The shell links agents_qt (top-level CMakeLists.txt); this brings ca_tasks_qt with it.
@@ -562,11 +565,13 @@ endif()
 # ---- ca_schedule (CA, lane S2) -----------------------------------------------
 # Schedule ("ca-schedule"): scheduled goals, the manual tick and the systemd trigger.
 add_screen(ca_schedule
-  CORE ca_schedule_core.cpp ca_schedule_core.hpp
+  CORE ca_schedule_core.cpp ca_schedule_core.hpp planner_calendar.cpp planner_calendar.hpp
   CORE_LINK dashboard_core ca_tasks_core
   QT register.cpp register.hpp ca_schedule_screen.cpp ca_schedule_screen.hpp)
 add_screen_test(NAME ca_schedule_core_tests DIR ca_schedule SOURCES ca_schedule_core_test.cpp
   LINK ca_schedule_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")
+add_screen_test(NAME planner_calendar_core_tests DIR ca_schedule SOURCES planner_calendar_test.cpp
+  LINK ca_schedule_core)
 add_screen_test(NAME ca_schedule_gui_smoke_test DIR ca_schedule SOURCES ca_schedule_gui_smoke_test.cpp
   LINK ca_schedule_qt GUI)
 if(TARGET agents_qt AND TARGET ca_schedule_qt)
