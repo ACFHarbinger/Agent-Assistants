@@ -27,6 +27,7 @@
 #include "screens/overview/overview_screen.hpp"
 #include "screens/drafts/drafts_screen.hpp"
 #include "screens/presets/presets_screen.hpp"
+#include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/provenance/provenance_screen.hpp"
 #include "screens/research/research_screen.hpp"
 #include "screens/server/server_screen.hpp"
@@ -143,6 +144,8 @@ int main(int argc, char* argv[]) {
         "Drafts screen is registered as real DraftsScreen");
   check(presets_scr != nullptr && presets_scr->widget() != nullptr,
         "Presets screen is registered as real PresetsScreen");
+  check(dynamic_cast<rp::dashboard::private_catalog::PrivateCatalogScreen*>(
+            window.screen_by_id("private_catalog")) != nullptr, "Private Catalog has a dedicated screen");
   check(provenance_scr != nullptr && provenance_scr->widget() != nullptr,
         "Provenance screen is registered as real ProvenanceScreen");
   check(search_scr != nullptr && search_scr->widget() != nullptr,

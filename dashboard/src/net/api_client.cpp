@@ -64,12 +64,18 @@ bool ApiClient::set_base_url(const std::string& raw_url, std::string* error_out)
     if (error_out) *error_out = res.error;
     return false;
   }
-  base_url_ = res.url;
+  if (base_url_.origin != res.url.origin) {
+    base_url_ = res.url;
+    emit target_changed();
+  }
   return true;
 }
 
 AuthResolution ApiClient::refresh_auth() {
-  auth_ = resolve_auth(data_root_);
+  auto next = resolve_auth(data_root_);
+  const bool changed = next.authorization_header != auth_.authorization_header;
+  auth_ = std::move(next);
+  if (changed) emit target_changed();
   if (!auth_.error.empty()) {
     emit auth_error(QString::fromStdString(auth_.error));
   }

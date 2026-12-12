@@ -70,6 +70,7 @@
 #include "screens/media/register.hpp"
 #include "screens/overview/register.hpp"
 #include "screens/presets/presets_screen.hpp"
+#include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/provenance/provenance_screen.hpp"
 #include "screens/research/register.hpp"
 #include "screens/workbench/register.hpp"
@@ -411,6 +412,8 @@ void MainWindow::register_default_screens() {
   reg(desc_or("training", "Training", "Creation & Pipeline",
               "Training plan, network variants, and dataset browser"),
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
+  reg(desc_or("private_catalog", "Private Catalog", "Creation & Pipeline", "Curator notes, asset traces and receipts"),
+      [this]() { return std::make_unique<private_catalog::PrivateCatalogScreen>(stack_); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });
   reg(desc_or("research", "Research", "Creation & Pipeline",

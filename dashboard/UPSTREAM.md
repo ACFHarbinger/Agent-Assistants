@@ -548,6 +548,10 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
 | `src/screens/provenance/provenance_screen.cpp` | verbatim | |
+| `src/screens/private_catalog/private_catalog_screen.cpp` | ca-only | Restricted synthetic catalog screen and session lifecycle. |
+| `src/screens/private_catalog/private_catalog_screen.hpp` | ca-only | Catalog screen and navigation adapter. |
+| `src/screens/private_catalog/private_catalog_workspace.cpp` | ca-only | Editable curator and evidence views. |
+| `src/screens/private_catalog/private_catalog_workspace.hpp` | ca-only | Session-owned curator workspace. |
 | `src/screens/provenance/provenance_screen.hpp` | verbatim | |
 | `src/screens/report/README.md` | verbatim | |
 | `src/screens/report/register.cpp` | verbatim | |
@@ -685,9 +689,12 @@ did not are verbatim at the new pin.
 | `src/ui/frame/layout_store.hpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.cpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
+| `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
+| `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
+| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
-| `test/app/gui_smoke_test.cpp` | verbatim | |
+| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client reads the token from the CA data root, as above. |

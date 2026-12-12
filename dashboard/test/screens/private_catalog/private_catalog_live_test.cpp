@@ -1,0 +1,87 @@
+#include "screens/private_catalog/private_catalog_screen.hpp"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPointer>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <QtTest>
+
+using namespace rp::dashboard;
+
+class CatalogPilotTest : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void editTraceAndRelock() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.resize(900, 650);
+    panel.show();
+    auto* unlock = panel.findChild<QPushButton*>("catalogUnlock");
+    unlock->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+    auto* list = panel.findChild<QListWidget*>("catalogReferences");
+    QTRY_COMPARE(list->count(), 6);
+    auto* notice = panel.findChild<QLabel*>("catalogNotice");
+    QTRY_VERIFY(notice->text().contains("5 cards") && notice->text().contains("30 decisions") &&
+                notice->text().contains("10 distinctions"));
+    auto* preview = panel.findChild<QLabel*>("catalogPreview");
+    QTRY_VERIFY(!preview->pixmap().isNull());
+
+    auto* label = panel.findChild<QLineEdit*>("catalogLabel");
+    QTRY_VERIFY(label->isEnabled() && !label->text().isEmpty());
+    label->setText("Revised synthetic swatch");
+    panel.findChild<QPushButton*>("catalogSaveReference")->click();
+    QTRY_VERIFY(!list->findItems("Revised synthetic swatch", Qt::MatchExactly).isEmpty());
+
+    auto* pages = panel.findChild<QTabWidget*>("catalogPages");
+    pages->setCurrentIndex(2);
+    auto* start = panel.findChild<QComboBox*>("catalogTraceStart");
+    start->setCurrentIndex(start->findData("pilot.lantern"));
+    auto* trace = panel.findChild<QTableWidget*>("catalogTraceRows");
+    QTRY_COMPARE(trace->findItems("split", Qt::MatchExactly).size(), 4);
+    QVERIFY(!trace->findItems("generation", Qt::MatchExactly).isEmpty());
+    start->setCurrentIndex(start->findData("pilot.frost"));
+    QTRY_VERIFY(!trace->findItems("gap", Qt::MatchExactly).isEmpty());
+    panel.findChild<QComboBox*>("catalogTraceDirection")->setCurrentIndex(1);
+    start->setCurrentIndex(start->findData("00000000-0000-4000-9000-000000000001"));
+    QTRY_COMPARE(trace->findItems("split", Qt::MatchExactly).size(), 4);
+    pages->setCurrentIndex(3);
+    auto* seeds = panel.findChild<QTableWidget*>("catalogSeedRows");
+    QVERIFY(seeds);
+    QTRY_COMPARE(seeds->rowCount(), 3);
+    for (const auto* status : {"exact", "ambiguous", "missing"})
+      QCOMPARE(seeds->findItems(status, Qt::MatchExactly).size(), 1);
+
+    // An unlock by a second authenticated panel revokes the first panel's
+    // lease on the real server while its owner is idle on the seed page.
+    QPointer<QWidget> old_preview = preview;
+    private_catalog::PrivateCatalogWidget second;
+    second.set_api(&api);
+    second.show();
+    second.findChild<QPushButton*>("catalogUnlock")->click();
+    QTRY_VERIFY(second.findChild<QWidget*>("catalogSession"));
+    QTRY_VERIFY(!panel.findChild<QWidget*>("catalogSession") && !old_preview);
+    auto* second_list = second.findChild<QListWidget*>("catalogReferences");
+    QTRY_COMPARE(second_list->findItems("Revised synthetic swatch", Qt::MatchExactly).size(), 1);
+    second.findChild<QPushButton*>("catalogRelock")->click();
+    QVERIFY(!second.findChild<QWidget*>("catalogSession"));
+  }
+};
+
+// run_catalog_pilot.py supplies a disposable CA_HOME, service and account.
+int main(int argc, char** argv) {
+  if (qgetenv("RP_SYNTHETIC_CATALOG") != "1" || qEnvironmentVariableIsEmpty("CA_HOME") ||
+      qEnvironmentVariableIsEmpty("CA_CONTROL_URL")) return 77;
+  QApplication app(argc, argv);
+  CatalogPilotTest test;
+  return QTest::qExec(&test, 1, argv);
+}
+
+#include "private_catalog_live_test.moc"

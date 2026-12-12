@@ -229,6 +229,22 @@ add_screen_test(NAME presets_live_test DIR presets SOURCES presets_live_test.cpp
 add_screen_test(NAME presets_gui_smoke_test DIR presets SOURCES presets_gui_smoke_test.cpp
   LINK presets_qt Qt6::Test GUI)
 
+add_screen(private_catalog
+  QT private_catalog_screen.cpp private_catalog_screen.hpp
+     private_catalog_workspace.cpp private_catalog_workspace.hpp
+  QT_LINK dashboard_api Qt6::Widgets)
+add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp
+  LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
+if(TARGET private_catalog_qt AND BUILD_TESTING AND Python3_Interpreter_FOUND)
+  add_screen_program(private_catalog_live_test DIR private_catalog SOURCES private_catalog_live_test.cpp
+    LINK private_catalog_qt Qt6::Test AUTOMOC)
+  add_test(NAME private_catalog_live_test
+    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/run_catalog_pilot.py
+            --skip-without-host --dashboard $<TARGET_FILE:private_catalog_live_test>)
+  set_tests_properties(private_catalog_live_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 60 SKIP_RETURN_CODE 77)
+endif()
+
 add_screen(provenance
   CORE provenance_model.cpp
   CORE_LINK dashboard_core

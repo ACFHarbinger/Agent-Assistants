@@ -109,6 +109,7 @@ class ApiClient : public QObject {
   void send(const ApiRequest& request, QObject* context, ApiCallback callback);
 
  signals:
+  void target_changed();
   void auth_error(const QString& message);
 
  private:

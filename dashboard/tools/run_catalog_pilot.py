@@ -17,6 +17,7 @@ APP_ROOT = Path(__file__).resolve().parents[2]
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dashboard", type=Path, default=APP_ROOT / "dashboard/build/debug/ca_dashboard")
+    parser.add_argument("--skip-without-host", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     binary = args.dashboard.resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -26,6 +27,9 @@ def main() -> int:
 
     host = repo_root()
     if not (host / "pipeline/src/assets/provenance/dashboard_pilot.py").is_file():
+        if args.skip_without_host:
+            print("Synthetic catalog test requires its Project Rogue Play fixture.")
+            return 77
         parser.error("set ROGUE_PLAY_HOST_ROOT to the Project Rogue Play checkout with the synthetic pilot")
 
     with tempfile.TemporaryDirectory(prefix="synthetic-catalog-") as directory:
@@ -33,6 +37,7 @@ def main() -> int:
         os.environ.update({
             "CA_HOME": str(root / "accounts-and-settings"),
             "ROGUE_PLAY_DATA": str(root / "data"),
+            "ROGUE_PLAY_HOT": str(root / "hot"),
             "ROGUE_PLAY_HOST_ROOT": str(host),
             "XDG_CONFIG_HOME": str(root / "config"),
             "XDG_CACHE_HOME": str(root / "cache"),
