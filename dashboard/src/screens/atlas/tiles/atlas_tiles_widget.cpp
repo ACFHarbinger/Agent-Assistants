@@ -61,12 +61,12 @@ void AtlasPlatePyramid::attach(AtlasMapWidget* map) {
   map_ = map;
   if (!map_) return;
   QPointer<AtlasMapWidget> guard(map_);
-  connect(map_, &AtlasMapWidget::plate_load_finished, this, [this, guard](bool valid) {
+  connect(map_, &AtlasMapWidget::plate_load_finished, this, [this, guard]() {
     if (!guard) return;
     ready_ = false;
     guard->set_tile_overlay_provider(nullptr);  // the map draws the plate until rebuilt
     emit ready_changed(false);
-    if (valid) build_from(guard->validated_plate());
+    build_from(guard->validated_plate());
   });
   connect(map_, &QObject::destroyed, this, [this]() { map_ = nullptr; });
   const QImage plate = map_->validated_plate();
@@ -75,8 +75,8 @@ void AtlasPlatePyramid::attach(AtlasMapWidget* map) {
 
 void AtlasPlatePyramid::build_from(const QImage& plate) {
   const uint64_t gen = ++generation_;
-  if (worker_.joinable()) worker_.join();
   if (plate.isNull()) return;
+  if (worker_.joinable()) worker_.join();
   const auto levels = pyramid_levels(plate.width(), plate.height());
   levels_ = levels;
   QPointer<AtlasPlatePyramid> self(this);

@@ -2367,7 +2367,7 @@ bool AtlasWidget::load_index_json(const std::string& json_text, std::string* err
 
 void AtlasWidget::apply_index_to_views() {
   if (map_widget_) {
-    map_widget_->set_index_json(index_.raw_json);
+    if (!map_widget_->set_index_json(index_.raw_json)) map_widget_->set_model({});
     if (workbench_ && workbench_->pending_count() == 0) map_widget_->clear_pin_uv_overrides();
     map_widget_->set_undecided_only(undecided_only_);
     map_widget_->set_search_query(search_query());
@@ -2617,15 +2617,22 @@ void AtlasWidget::on_graph_entity_clicked(const QString& id) {
 }
 
 void AtlasWidget::resolve_and_load_plate() {
-  QString plate_file = plate_path_override_;
-  if (plate_file.isEmpty() && !index_.plate.path.empty()) {
-    const auto resolved = resolve_source_path(repo_root_, index_.plate.path);
-    if (resolved.ok && resolved.exists) {
-      plate_file = QString::fromStdString(resolved.absolute_path.string());
-    }
+  if (!map_widget_) return;
+  if (!plate_path_override_.isEmpty()) {
+    map_widget_->set_plate_path_async(plate_path_override_);
+    return;
   }
-  if (map_widget_ && !plate_file.isEmpty()) {
-    map_widget_->set_plate_path_async(plate_file);
+  if (index_.plate.path.empty()) {
+    map_widget_->set_plate_unavailable("The lore index does not specify a map plate path.");
+    return;
+  }
+  const auto resolved = resolve_source_path(repo_root_, index_.plate.path);
+  if (!resolved.ok) {
+    map_widget_->set_plate_unavailable(resolved.reason);
+  } else if (!resolved.exists) {
+    map_widget_->set_plate_unavailable("Map plate file not found: " + resolved.absolute_path.string());
+  } else {
+    map_widget_->set_plate_path_async(QString::fromStdString(resolved.absolute_path.string()));
   }
 }
 

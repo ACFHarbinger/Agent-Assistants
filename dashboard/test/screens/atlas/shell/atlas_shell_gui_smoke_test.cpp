@@ -38,6 +38,8 @@
 #include "screens/atlas/shell/atlas_open_questions_panel.hpp"
 #include "screens/atlas/shell/atlas_retired_names_panel.hpp"
 #include "screens/atlas/shell/atlas_screen.hpp"
+#include "screens/atlas/tiles/atlas_tiles_widget.hpp"
+#include "support/host_repo.hpp"
 #include "ui/frame/layout_store.hpp"
 
 namespace {
@@ -67,7 +69,7 @@ constexpr const char* kFixtureJson = R"json({
     "asset_id": "world_map.plate.base_map_locked",
     "path": "game/art/concepts/world-map/base-map-locked.png",
     "size": [1672, 941],
-    "sha256": ""
+    "sha256": "0d3271d37000668d2325ae4ede69a70fe5898e4fc5c719748157a398db2ae4be"
   },
   "regions": [
     {
@@ -807,7 +809,7 @@ int main(int argc, char* argv[]) {
   check(w->status_strip()->text().contains("lore index is not servable"),
         "Error strip surfaces server 500 message");
 
-  w->reload();
+  screen.on_activated(rp::dashboard::parse_navigation_uri("#/atlas?pin=sovereign_sanctum"));
   wait_until(app, [&]() { return w->index_loaded() && w->status_strip()->state() == StripState::Hidden; });
   check(w->status_strip()->state() == StripState::Hidden,
         "ScreenStatusStrip clears cleanly on recovery");
@@ -818,6 +820,39 @@ int main(int argc, char* argv[]) {
             w->inspector_confidence_summary().contains("Coords: Drafted"),
         "Inspector shows split placement_confidence and coord_confidence");
   check(w->open_gaps_count() >= 2, "Open Gaps tab populates undecided regions & missing portraits");
+
+  // The host may be missing, restored, or contain other artwork at the same path.
+  {
+    auto* map = w->map_widget();
+    const auto expected = map->model().plate;
+    const auto local_file = tmp / expected.path;
+    const auto& missing = map->plate_validation();
+    check(!map->plate_valid() && missing.reason.find(local_file.string()) != std::string::npos &&
+              missing.expected_width == 1672 && missing.expected_height == 941 &&
+              !expected.sha256.empty() && missing.expected_sha256 == expected.sha256,
+          "Missing locked plate reports the attempted host path and indexed size and hash");
+
+    if (rp::dashboard::test::host_has_world_map(RP_ATLAS_REPO_ROOT)) {
+      w->set_repo_root(RP_ATLAS_REPO_ROOT);
+      wait_until(app, [&]() { return !map->plate_loading(); }, 5000);
+      check(map->plate_valid() && map->plate_validation().actual_sha256 == expected.sha256 &&
+                map->validated_plate().size() == QSize(1672, 941),
+            "Shell loads the authentic locked plate from the configured Rogue Play checkout");
+      w->set_repo_root(tmp);
+      check(!map->plate_valid() && map->validated_plate().isNull(),
+            "Switching back to the missing host plate clears the previous validated image");
+    }
+
+    std::filesystem::create_directories(local_file.parent_path());
+    QImage other_plate(1672, 941, QImage::Format_RGB32);
+    other_plate.fill(Qt::black);
+    check(other_plate.save(QString::fromStdString(local_file.string())), "Wrote mismatched plate");
+    w->set_repo_root(tmp);
+    wait_until(app, [&]() { return !map->plate_loading(); }, 5000);
+    check(!map->plate_valid() && map->validated_plate().isNull() && !w->plate_pyramid()->ready() &&
+              map->plate_validation().reason.find("SHA-256 mismatch") != std::string::npos,
+          "Shell rejects replacement artwork with matching dimensions and different bytes");
+  }
 
   // 2. Causeway Island (3) click list.
   w->open_causeway_cluster_list();
@@ -2183,6 +2218,9 @@ int main(int argc, char* argv[]) {
   wait_until(app, [&]() { return w->status_strip()->state() == StripState::Empty; });
   check(w->status_strip()->state() == StripState::Empty,
         "ScreenStatusStrip enters Empty state when /lore/index returns 0 entities");
+  check(w->map_widget()->model().pins.empty() && !w->map_widget()->plate_valid() &&
+            w->map_widget()->plate_validation().expected_sha256.empty(),
+        "An index without plate metadata clears the previous pins and expected hash");
 
   server.stop();
 

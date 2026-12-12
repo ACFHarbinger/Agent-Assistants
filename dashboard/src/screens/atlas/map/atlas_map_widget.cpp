@@ -951,6 +951,16 @@ void AtlasMapWidget::set_plate_path_async(const QString& file_path) {
   });
 }
 
+void AtlasMapWidget::set_plate_unavailable(const std::string& reason) {
+  const uint64_t gen = load_generation_.fetch_add(1) + 1;
+  PlateValidation validation;
+  validation.expected_sha256 = model_.plate.sha256;
+  validation.expected_width = model_.plate.width;
+  validation.expected_height = model_.plate.height;
+  validation.reason = reason;
+  apply_plate_result(gen, validation, {});
+}
+
 void AtlasMapWidget::load_plate_direct(const QImage& image, const std::string& sha256_hex) {
   const uint64_t gen = load_generation_.fetch_add(1) + 1;
   if (loader_thread_.joinable()) loader_thread_.join();
@@ -2050,7 +2060,12 @@ void AtlasMapWidget::paintEvent(QPaintEvent* /*event*/) {
 
   // Roadmap Rule 6: refuse to draw region art, buildings, AND pins on SHA-256 / size mismatch!
   if (!plate_valid()) {
-    paint_hash_mismatch_banner(p);
+    if (plate_validation_.reason.empty()) {
+      p.setPen(color_panel_text());
+      p.drawText(rect(), Qt::AlignCenter, "Waiting for map plate metadata from the lore index.");
+    } else {
+      paint_hash_mismatch_banner(p);
+    }
     return;
   }
 
@@ -2357,20 +2372,23 @@ void AtlasMapWidget::paint_hash_mismatch_banner(QPainter& p) {
   body_f.setPointSizeF(std::max(9.0, body_f.pointSizeF()));
   p.setFont(body_f);
   p.setPen(color_panel_text());
-  const QString reason = plate_validation_.reason.empty()
-                             ? QString("No validated locked map plate loaded.")
-                             : QString::fromStdString(plate_validation_.reason);
-  p.drawText(card.adjusted(18, 48, -18, -42), Qt::AlignLeft | Qt::TextWordWrap, reason);
+  p.drawText(card.adjusted(18, 48, -18, -42), Qt::AlignLeft | Qt::TextWordWrap,
+             QString::fromStdString(plate_validation_.reason));
 
-  p.setPen(color_panel_muted());
-  const QString meta = QString("Expected: %1x%2 · %3")
-                           .arg(plate_validation_.expected_width)
-                           .arg(plate_validation_.expected_height)
-                           .arg(QString::fromStdString(
-                               plate_validation_.expected_sha256.empty()
-                                   ? "<none>"
-                                   : plate_validation_.expected_sha256.substr(0, 16) + "..."));
-  p.drawText(card.adjusted(18, card_h - 34, -18, -10), Qt::AlignLeft | Qt::AlignVCenter, meta);
+  QStringList expected;
+  if (plate_validation_.expected_width > 0 && plate_validation_.expected_height > 0) {
+    expected << QStringLiteral("%1x%2")
+                    .arg(plate_validation_.expected_width)
+                    .arg(plate_validation_.expected_height);
+  }
+  if (!plate_validation_.expected_sha256.empty()) {
+    expected << QString::fromStdString(plate_validation_.expected_sha256.substr(0, 16) + "...");
+  }
+  if (!expected.isEmpty()) {
+    p.setPen(color_panel_muted());
+    p.drawText(card.adjusted(18, card_h - 34, -18, -10), Qt::AlignLeft | Qt::AlignVCenter,
+               QStringLiteral("Expected: %1").arg(expected.join(QStringLiteral(" · "))));
+  }
   p.restore();
 }
 

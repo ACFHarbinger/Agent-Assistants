@@ -91,11 +91,14 @@ class AtlasMapWidget : public QWidget {
 
   // Plate loading & integrity guard (Roadmap Rule 6).
   void set_plate_path_async(const QString& file_path);
+  void set_plate_unavailable(const std::string& reason);
   void load_plate_direct(const QImage& image, const std::string& sha256_hex);
 
   bool plate_loading() const { return plate_loading_; }
   const PlateValidation& plate_validation() const { return plate_validation_; }
-  bool plate_valid() const { return plate_validation_.ok && !plate_image_.isNull(); }
+  bool plate_valid() const {
+    return !plate_loading_ && plate_validation_.ok && !plate_image_.isNull();
+  }
 
   // Camera & navigation (U0 §2: 280 ms OutCubic fly-to when animations_enabled && !nudge_mode).
   const MapView& view_state() const { return view_; }
