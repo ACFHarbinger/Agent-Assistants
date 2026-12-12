@@ -15,7 +15,7 @@ APP_ROOT = Path(__file__).resolve().parents[2]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--dashboard", type=Path, default=APP_ROOT / "dashboard/build/debug/ca_dashboard")
     parser.add_argument("--hybrid", action="store_true",
                         help="enable offline DINOv2 and SigLIP for the synthetic studies")

@@ -101,13 +101,13 @@ class PrivateCatalogTest : public QObject {
     reply.json = QJsonDocument::fromJson(R"({"total":1,"query_tags":[],
       "weights":{"tags":0.5,"dinov2":0.25,"siglip":0.25},
       "rows":[{"ref_id":"ref-2","label":"Yellow","tags":[],"matched_tags":[],
-               "score":0.3,"components":{"tags":0,"dinov2":-0.2,"siglip":0.6}}]})");
+               "score":0.301,"components":{"tags":0,"dinov2":-0.2,"siglip":0.608}}]})");
     pending.takeLast()(reply);
     QCOMPARE(results->rowCount(), 1);
     QVERIFY(!results->isColumnHidden(1));
-    QCOMPARE(results->item(0, 1)->text(), "30%");
+    QCOMPARE(results->item(0, 1)->text(), "30.10%");
     QVERIFY(details->text().contains("DINOv2 cosine -0.200 (25.0%)"));
-    QVERIFY(details->text().contains("SigLIP cosine 0.600"));
+    QVERIFY(details->text().contains("SigLIP cosine 0.608"));
     dino->setValue(0);
     QVERIFY(details->text().isEmpty() && results->rowCount() == 0);
     page.search();

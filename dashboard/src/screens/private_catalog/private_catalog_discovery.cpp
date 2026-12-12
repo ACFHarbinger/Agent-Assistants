@@ -320,8 +320,9 @@ void DiscoveryPage::populate(const QJsonObject& response) {
   }
   for (const auto& entry : rows) {
     const auto row = entry.toObject();
+    const auto percent = row.value("score").toDouble() * 100;
     const auto score = browse ? QStringLiteral("—")
-        : tr("%1%").arg(qRound(row.value("score").toDouble() * 100));
+        : tr("%1%").arg(percent, 0, 'f', weights_.isEmpty() ? 0 : 2);
     add_row(results_, {row.value("label").toString(), score,
                        tag_names(row.value(browse ? "tags" : "matched_tags").toArray()).join(", ")});
     auto* item = results_->item(results_->rowCount() - 1, 0);
