@@ -18,6 +18,100 @@ class CatalogPilotTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void reviewQueuePreservesDraftsUntilRelock() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.resize(900, 620);
+    panel.show();
+    auto unlock_card = [&panel] {
+      panel.findChild<QPushButton*>("catalogUnlock")->click();
+      QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+      panel.findChild<QTabWidget*>("catalogPages")->setCurrentIndex(1);
+      auto* cards = panel.findChild<QComboBox*>("catalogCards");
+      QTRY_VERIFY(cards->findData("pilot.reed") >= 0);
+      cards->setCurrentIndex(cards->findData("pilot.reed"));
+      QTRY_VERIFY(panel.findChild<QComboBox*>("catalogDonorRef")->isEnabled());
+    };
+    unlock_card();
+    QVERIFY(!QTest::currentTestFailed());
+    auto* tabs = panel.findChild<QTabWidget*>("catalogCardPages");
+    auto* donor = panel.findChild<QComboBox*>("catalogDonorRef");
+    auto* attribution = panel.findChild<QLineEdit*>("catalogAttribution");
+    auto* reason = panel.findChild<QLineEdit*>("catalogReason");
+    auto* distinction = panel.findChild<QLineEdit*>("catalogDistinction");
+    auto* decision = panel.findChild<QComboBox*>("catalogDecision");
+    const auto original_ref = donor->currentData().toString();
+    const auto saved_reason = reason->text();
+    const auto saved_pair = distinction->text();
+    const auto saved_attribution = attribution->text();
+    reason->setText("Pending decision note");
+    distinction->setText("Unpublished difference");
+    attribution->setText("Edited palette");
+    panel.findChild<QPushButton*>("catalogSaveDonor")->click();
+    QTRY_VERIFY(donor->isEnabled());
+    QCOMPARE(reason->text(), "Pending decision note");
+    QCOMPARE(distinction->text(), "Unpublished difference");
+    QVERIFY(!panel.findChild<QPushButton*>("catalogRevertDonor")->isEnabled());
+
+    tabs->setCurrentIndex(2);
+    QPointer<QTableWidget> queue = panel.findChild<QTableWidget*>("catalogQueueRows");
+    QPointer<QLabel> totals = panel.findChild<QLabel*>("catalogQueueTotals");
+    QPointer<QComboBox> filter = panel.findChild<QComboBox*>("catalogQueueFilter");
+    auto* open = panel.findChild<QPushButton*>("catalogQueueOpen");
+    QVERIFY(queue && totals && filter && open && open->isVisible());
+    QCOMPARE(queue->rowCount(), 6);
+    QVERIFY(totals->text().contains("2 passed"));
+    filter->setCurrentIndex(filter->findData(QString{}));
+    QCOMPARE(queue->rowCount(), 0);
+    QVERIFY(!open->isEnabled());
+    for (const auto* key : {"accept", "hold", "pass"}) {
+      filter->setCurrentIndex(filter->findData(key));
+      QCOMPARE(queue->rowCount(), 2);
+      QCOMPARE(queue->item(0, 1)->text(), filter->currentText());
+    }
+    const auto passed = queue->item(0, 0)->data(Qt::UserRole).toString();
+    const auto prior_reason = queue->item(0, 2)->text();
+    QCOMPARE(donor->findData(passed), -1);
+    open->click();
+    QCOMPARE(tabs->currentIndex(), 0);
+    QCOMPARE(donor->currentData().toString(), passed);
+    QCOMPARE(reason->text(), prior_reason);
+    QCOMPARE(decision->currentData().toString(), "pass");
+    panel.findChild<QPushButton*>("catalogClearDecision")->click();
+    QTRY_VERIFY(donor->isEnabled());
+    QCOMPARE(queue->rowCount(), 1);
+    filter->setCurrentIndex(filter->findData(QString{}));
+    QCOMPARE(queue->rowCount(), 1);
+    QCOMPARE(queue->item(0, 0)->data(Qt::UserRole).toString(), passed);
+    QVERIFY(queue->item(0, 2)->text().isEmpty());
+    decision->setCurrentIndex(decision->findData("pass"));
+    reason->setText(prior_reason);
+    panel.findChild<QPushButton*>("catalogSaveDecision")->click();
+    QTRY_VERIFY(donor->isEnabled());
+    QCOMPARE(queue->rowCount(), 0);
+
+    donor->setCurrentIndex(donor->findData(original_ref));
+    QCOMPARE(reason->text(), "Pending decision note");
+    QCOMPARE(attribution->text(), "Edited palette");
+    attribution->setText("Only a draft");
+    panel.findChild<QPushButton*>("catalogRevertDonor")->click();
+    QCOMPARE(attribution->text(), "Edited palette");
+    attribution->setText(saved_attribution);
+    panel.findChild<QPushButton*>(saved_attribution.isEmpty() ? "catalogClearDonor" : "catalogSaveDonor")->click();
+    QTRY_VERIFY(donor->isEnabled());
+    QCOMPARE(reason->text(), "Pending decision note");
+    QCOMPARE(distinction->text(), "Unpublished difference");
+    tabs->setCurrentIndex(2);
+    panel.findChild<QPushButton*>("catalogRelock")->click();
+    QVERIFY(!totals && !queue && !filter);
+    unlock_card();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(panel.findChild<QLineEdit*>("catalogReason")->text(), saved_reason);
+    QCOMPARE(panel.findChild<QLineEdit*>("catalogDistinction")->text(), saved_pair);
+    panel.findChild<QPushButton*>("catalogRelock")->click();
+  }
+
   void editTraceAndRelock() {
     ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
     private_catalog::PrivateCatalogWidget panel;

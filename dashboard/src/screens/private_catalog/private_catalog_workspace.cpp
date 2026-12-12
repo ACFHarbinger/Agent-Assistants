@@ -233,6 +233,11 @@ QWidget* CatalogWorkspace::make_references() {
       if (result == QMessageBox::Yes)
         mutate({{"op", "delete-ref"}, {"ref_id", id}}, [this, id] {
           drafts_.remove(id);
+          for (const auto& card : cards_) {
+            const CardKey key{card.toObject().value("asset_id").toString(), id};
+            review_drafts_.remove(key);
+            donor_drafts_.remove(key);
+          }
           references_->setCurrentRow(-1);
           load_overview();
         });
@@ -326,6 +331,8 @@ QWidget* CatalogWorkspace::make_cards() {
   auto* save_donor = button(tr("Save attribution"), "catalogSaveDonor", evidence);
   auto* clear_donor = button(tr("Clear attribution"), "catalogClearDonor", evidence);
   donor_actions->addWidget(save_donor);
+  revert_donor_ = button(tr("Revert edits"), "catalogRevertDonor", evidence);
+  donor_actions->addWidget(revert_donor_);
   donor_actions->addWidget(clear_donor);
   donor_actions->addStretch();
   form->addRow(QString{}, donor_actions);
@@ -342,6 +349,8 @@ QWidget* CatalogWorkspace::make_cards() {
   auto* save_decision = button(tr("Save decision"), "catalogSaveDecision", evidence);
   auto* clear_decision = button(tr("Clear decision"), "catalogClearDecision", evidence);
   decision_actions->addWidget(save_decision);
+  revert_review_ = button(tr("Revert edits"), "catalogRevertDecision", evidence);
+  decision_actions->addWidget(revert_review_);
   decision_actions->addWidget(clear_decision);
   decision_actions->addStretch();
   form->addRow(QString{}, decision_actions);
@@ -358,20 +367,33 @@ QWidget* CatalogWorkspace::make_cards() {
   auto* save_pair = button(tr("Save distinction"), "catalogSaveDistinction", compare);
   auto* clear_pair = button(tr("Clear distinction"), "catalogClearDistinction", compare);
   distinction_actions->addWidget(save_pair);
+  revert_pair_ = button(tr("Revert edits"), "catalogRevertDistinction", compare);
+  distinction_actions->addWidget(revert_pair_);
   distinction_actions->addWidget(clear_pair);
   distinction_actions->addStretch();
   pairs->addRow(QString{}, distinction_actions);
   card_tabs_->addTab(compare, tr("Pair distinctions"));
+  card_tabs_->addTab(make_review_queue(), tr("Review queue"));
 
   card_fields_->setEnabled(false);
   connect(card_choice_, &QComboBox::currentIndexChanged, this, [this] { if (!loading_choices_) load_card(); });
   connect(donor_ref_, &QComboBox::currentIndexChanged, this, [this] { show_curator_fields(); });
-  connect(slot_, &QComboBox::currentTextChanged, this, [this](const QString& slot) {
-    attribution_->setText(card_.value("donors").toObject().value(slot).toObject()
-                              .value(donor_ref_->currentData().toString()).toString());
+  connect(slot_, &QComboBox::currentTextChanged, this, &CatalogWorkspace::show_attribution);
+  connect(other_, &QComboBox::currentIndexChanged, this, &CatalogWorkspace::show_distinction);
+  connect(decision_, &QComboBox::currentIndexChanged, this, &CatalogWorkspace::update_card_drafts);
+  for (auto* field : {reason_, attribution_, distinction_})
+    connect(field, &QLineEdit::textChanged, this, &CatalogWorkspace::update_card_drafts);
+  connect(revert_donor_, &QPushButton::clicked, this, [this] {
+    donor_drafts_[review_key()].remove(slot_->currentText().trimmed());
+    show_attribution();
   });
-  connect(other_, &QComboBox::currentIndexChanged, this, [this] {
-    distinction_->setText(card_.value("distinctions").toObject().value(other_->currentData().toString()).toString());
+  connect(revert_review_, &QPushButton::clicked, this, [this] {
+    review_drafts_.remove(review_key());
+    show_curator_fields();
+  });
+  connect(revert_pair_, &QPushButton::clicked, this, [this] {
+    pair_drafts_.remove(pair_key());
+    show_distinction();
   });
 
   auto store_donor = [this](bool remove) {
@@ -382,7 +404,10 @@ QWidget* CatalogWorkspace::make_cards() {
     auto donors = card_.value("donors").toObject().value(slot).toObject();
     if (remove) donors.remove(ref); else donors.insert(ref, attribution_->text());
     mutate({{"op", "set-donors"}, {"asset_id", card_choice_->currentData().toString()},
-            {"slot", slot}, {"attributions", donors}}, [this] { load_card(); });
+            {"slot", slot}, {"attributions", donors}}, [this, key = review_key(), slot] {
+      donor_drafts_[key].remove(slot);
+      load_card();
+    });
   };
   connect(save_donor, &QPushButton::clicked, this, [store_donor] { store_donor(false); });
   connect(clear_donor, &QPushButton::clicked, this, [store_donor] { store_donor(true); });
@@ -392,7 +417,10 @@ QWidget* CatalogWorkspace::make_cards() {
     if (ref.isEmpty() || (!remove && (decision.isEmpty() || reason_->text().trimmed().isEmpty()))) return;
     mutate({{"op", "review"}, {"asset_id", card_choice_->currentData().toString()}, {"ref_id", ref},
             {"decision", remove ? QJsonValue::Null : QJsonValue(decision)},
-            {"reason", reason_->text()}}, [this] { load_card(); });
+            {"reason", reason_->text()}}, [this, key = review_key()] {
+      review_drafts_.remove(key);
+      load_card();
+    });
   };
   connect(save_decision, &QPushButton::clicked, this, [store_review] { store_review(false); });
   connect(clear_decision, &QPushButton::clicked, this, [store_review] { store_review(true); });
@@ -401,11 +429,92 @@ QWidget* CatalogWorkspace::make_cards() {
     if (other.isEmpty() || (!remove && distinction_->text().trimmed().isEmpty())) return;
     mutate({{"op", "distinguish"}, {"asset_id", card_choice_->currentData().toString()},
             {"other_asset_id", other}, {"note", remove ? QJsonValue::Null : QJsonValue(distinction_->text())}},
-           [this] { load_card(); });
+           [this, key = pair_key()] {
+             pair_drafts_.remove(key);
+             load_card();
+           });
   };
   connect(save_pair, &QPushButton::clicked, this, [store_pair] { store_pair(false); });
   connect(clear_pair, &QPushButton::clicked, this, [store_pair] { store_pair(true); });
   return page;
+}
+
+QWidget* CatalogWorkspace::make_review_queue() {
+  auto* page = new QWidget(card_tabs_);
+  auto* layout = new QVBoxLayout(page);
+  queue_totals_ = plain_label(page);
+  queue_totals_->setObjectName("catalogQueueTotals");
+  layout->addWidget(queue_totals_);
+  auto* tools = new QHBoxLayout;
+  queue_filter_ = new QComboBox(page);
+  queue_filter_->setObjectName("catalogQueueFilter");
+  queue_filter_->setAccessibleName(tr("Filter by saved decision"));
+  queue_filter_->addItem(tr("All references"), "all");
+  queue_filter_->addItem(tr("Undecided"), QString{});
+  queue_filter_->addItem(tr("On hold"), "hold");
+  queue_filter_->addItem(tr("Accepted"), "accept");
+  queue_filter_->addItem(tr("Passed"), "pass");
+  tools->addWidget(queue_filter_);
+  tools->addStretch();
+  queue_open_ = button(tr("Open review"), "catalogQueueOpen", page);
+  tools->addWidget(queue_open_);
+  layout->addLayout(tools);
+  queue_rows_ = table({tr("Reference"), tr("Decision"), tr("Reason")}, "catalogQueueRows", page);
+  queue_rows_->setAccessibleName(tr("Saved reviews for the selected card"));
+  queue_rows_->setSelectionMode(QAbstractItemView::SingleSelection);
+  queue_rows_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
+  queue_rows_->setColumnWidth(0, 205);
+  layout->addWidget(queue_rows_, 1);
+  connect(queue_filter_, &QComboBox::currentIndexChanged, this, &CatalogWorkspace::refresh_review_queue);
+  connect(queue_open_, &QPushButton::clicked, this, &CatalogWorkspace::open_queued_review);
+  connect(queue_rows_, &QTableWidget::cellActivated, this, &CatalogWorkspace::open_queued_review);
+  return page;
+}
+
+void CatalogWorkspace::refresh_review_queue() {
+  const auto* previous = queue_rows_->item(queue_rows_->currentRow(), 0);
+  const auto held = previous ? previous->data(Qt::UserRole).toString() : QString{};
+  queue_rows_->setRowCount(0);
+  queue_totals_->clear();
+  queue_open_->setEnabled(false);
+  if (card_.isEmpty()) return;
+
+  // Include all attributions, even when the candidate list hides passed copies.
+  const auto reviews = card_.value("reviews").toObject();
+  const auto filter = queue_filter_->currentData().toString();
+  QHash<QString, int> counts;
+  int select = 0;
+  for (const auto& value : refs_) {
+    const auto ref = value.toObject();
+    const auto id = ref.value("ref_id").toString();
+    const auto review = reviews.value(id).toObject();
+    const auto state = review.value("decision").toString();
+    ++counts[state];
+    if (filter != "all" && filter != state) continue;
+    const auto row = queue_rows_->rowCount();
+    if (id == held) select = row;
+    add_row(queue_rows_, {ref.value("label").toString(id), queue_filter_->itemText(queue_filter_->findData(state)),
+                          review.value("reason").toString()});
+    queue_rows_->item(row, 0)->setData(Qt::UserRole, id);
+  }
+  queue_totals_->setText(tr("%1 of %2 shown   ·   %3 undecided   ·   %4 on hold   ·   %5 accepted   ·   %6 passed")
+                             .arg(queue_rows_->rowCount()).arg(refs_.size()).arg(counts.value(QString{}))
+                             .arg(counts.value("hold")).arg(counts.value("accept")).arg(counts.value("pass")));
+  if (queue_rows_->rowCount()) {
+    queue_rows_->resizeRowsToContents();
+    queue_rows_->setCurrentCell(select, 0);
+    queue_open_->setEnabled(true);
+  }
+}
+
+void CatalogWorkspace::open_queued_review() {
+  const auto* item = queue_rows_->item(queue_rows_->currentRow(), 0);
+  if (!item || !card_fields_->isEnabled()) return;
+  const auto target = item->data(Qt::UserRole).toString();
+  if (donor_ref_->findData(target) < 0) candidates_only_->setChecked(false);
+  donor_ref_->setCurrentIndex(donor_ref_->findData(target));
+  card_tabs_->setCurrentIndex(0);
+  decision_->setFocus();
 }
 
 void CatalogWorkspace::load_card(const QString& selected_ref) {
@@ -413,13 +522,15 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
   const auto asset = card_choice_->currentData().toString();
   card_fields_->setEnabled(false);
   card_ = {};
+  refresh_review_queue();
   show_curator_fields();
-  distinction_->clear();
+  show_distinction();
   asset_handle_->clear();
   if (asset.isEmpty()) return;
   query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset, selected_ref](const QJsonObject& row) {
     if (serial != card_request_) return;
     card_ = row;
+    refresh_review_queue();
     for (const auto& value : cards_) {
       const auto card = value.toObject();
       if (card.value("asset_id").toString() == asset) {
@@ -429,7 +540,11 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
       }
     }
     const auto old_slot = slot_->currentText();
-    const auto donor_slots = card_.value("donors").toObject().keys();
+    auto donor_slots = card_.value("donors").toObject().keys();
+    for (auto it = donor_drafts_.cbegin(); it != donor_drafts_.cend(); ++it) {
+      if (it.key().first == asset) donor_slots.append(it.value().keys());
+    }
+    donor_slots.removeDuplicates();
     {
       const QSignalBlocker block(slot_);
       slot_->clear();
@@ -437,7 +552,7 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
       if (donor_slots.contains(old_slot)) slot_->setCurrentText(old_slot);
     }
     choices(other_, cards_, "asset_id", asset);
-    distinction_->setText(card_.value("distinctions").toObject().value(other_->currentData().toString()).toString());
+    show_distinction();
     update_reference_choices();
     if (!selected_ref.isEmpty()) {
       donor_ref_->setCurrentIndex(donor_ref_->findData(selected_ref));
@@ -463,14 +578,69 @@ void CatalogWorkspace::update_reference_choices() {
   show_curator_fields();
 }
 
+CatalogWorkspace::CardKey CatalogWorkspace::review_key() const {
+  return {card_.value("asset_id").toString(), donor_ref_->currentData().toString()};
+}
+
+CatalogWorkspace::CardKey CatalogWorkspace::pair_key() const {
+  const auto asset = card_.value("asset_id").toString();
+  const auto other = other_->currentData().toString();
+  return asset < other ? CardKey{asset, other} : CardKey{other, asset};
+}
+
 void CatalogWorkspace::show_curator_fields() {
-  const auto ref = donor_ref_->currentData().toString();
-  const auto current = card_.value("reviews").toObject().value(ref).toObject();
-  const auto state = current.value("decision").toString();
-  decision_->setCurrentIndex(qMax(0, decision_->findData(state)));
-  reason_->setText(current.value("reason").toString());
-  attribution_->setText(card_.value("donors").toObject().value(slot_->currentText()).toObject()
-                            .value(ref).toString());
+  const QSignalBlocker decide(decision_), explain(reason_);
+  const auto key = review_key();
+  const auto saved = card_.value("reviews").toObject().value(key.second).toObject();
+  const auto value = review_drafts_.value(key, {saved.value("decision").toString(), saved.value("reason").toString()});
+  decision_->setCurrentIndex(qMax(0, decision_->findData(value.decision)));
+  reason_->setText(value.reason);
+  revert_review_->setEnabled(review_drafts_.contains(key));
+  show_attribution();
+}
+
+void CatalogWorkspace::show_attribution() {
+  const QSignalBlocker block(attribution_);
+  const auto key = review_key();
+  const auto slot = slot_->currentText().trimmed();
+  const auto saved = card_.value("donors").toObject().value(slot).toObject().value(key.second).toString();
+  const auto edits = donor_drafts_.value(key);
+  attribution_->setText(edits.value(slot, saved));
+  revert_donor_->setEnabled(edits.contains(slot));
+}
+
+void CatalogWorkspace::show_distinction() {
+  const QSignalBlocker block(distinction_);
+  const auto saved = card_.value("distinctions").toObject().value(other_->currentData().toString()).toString();
+  distinction_->setText(pair_drafts_.value(pair_key(), saved));
+  revert_pair_->setEnabled(pair_drafts_.contains(pair_key()));
+}
+
+// Each save replaces only its own field group. Keep other edits until saved,
+// reverted, or destroyed with the unlocked workspace.
+void CatalogWorkspace::update_card_drafts() {
+  if (!card_fields_->isEnabled() || card_.isEmpty()) return;
+  const auto key = review_key();
+  if (!key.second.isEmpty()) {
+    const auto saved = card_.value("reviews").toObject().value(key.second).toObject();
+    const ReviewDraft draft{decision_->currentData().toString(), reason_->text()};
+    const bool dirty = draft.decision != saved.value("decision").toString() ||
+                       draft.reason != saved.value("reason").toString();
+    if (dirty) review_drafts_.insert(key, draft);
+    else review_drafts_.remove(key);
+    revert_review_->setEnabled(dirty);
+
+    const auto slot = slot_->currentText().trimmed();
+    const auto donor = card_.value("donors").toObject().value(slot).toObject().value(key.second).toString();
+    if (attribution_->text() != donor) donor_drafts_[key].insert(slot, attribution_->text());
+    else donor_drafts_[key].remove(slot);
+    revert_donor_->setEnabled(attribution_->text() != donor);
+  }
+  const auto other = other_->currentData().toString();
+  const auto saved = card_.value("distinctions").toObject().value(other).toString();
+  if (!other.isEmpty() && distinction_->text() != saved) pair_drafts_.insert(pair_key(), distinction_->text());
+  else pair_drafts_.remove(pair_key());
+  revert_pair_->setEnabled(pair_drafts_.contains(pair_key()));
 }
 
 QWidget* CatalogWorkspace::make_trace() {
