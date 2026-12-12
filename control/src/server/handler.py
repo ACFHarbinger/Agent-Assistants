@@ -159,6 +159,22 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
     # Set per request: "ca" for a path under /ca/, "rp" for any other.
     _family = "rp"
 
+    def _private_provenance(self) -> bool:
+        path = getattr(self, "path", "").partition("?")[0]
+        return path == "/private/provenance" or path.startswith("/private/provenance/")
+
+    def send_header(self, keyword: str, value: str) -> None:
+        # A preview handler can otherwise supply its own public max-age.
+        if keyword.lower() == "cache-control" and self._private_provenance():
+            return
+        super().send_header(keyword, value)
+
+    def end_headers(self) -> None:
+        # Enforce this for every response, including HEAD, ranges, errors and preflight.
+        if self._private_provenance():
+            super().send_header("Cache-Control", "private, no-store")
+        super().end_headers()
+
     def do_GET(self) -> None:
         self._dispatch("GET")
 
@@ -224,7 +240,8 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
                 message = _NOT_ROGUE_PLAY  # the bridge starts in the host's pipeline/, which is not there
             self._send(exc.status, {"error": message})
         except FileNotFoundError as exc:
-            if self._family == "rp" and not routes.host_is_rogue_play() and _in_host(exc.filename):
+            if (not self._private_provenance() and self._family == "rp"
+                    and not routes.host_is_rogue_play() and _in_host(exc.filename)):
                 # Rogue Play's handlers read game/, pipeline/ and .agent/ of the host repository.
                 print(f"rogue play route {self.path.split('?')[0]}: missing {exc.filename}", file=sys.stderr)
                 self._send(503, {"error": _NOT_ROGUE_PLAY})
@@ -234,7 +251,10 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             self._internal_error()
 
     def _internal_error(self) -> None:
-        traceback.print_exc(file=sys.stderr)
+        if self._private_provenance():
+            print("private provenance request failed", file=sys.stderr)
+        else:
+            traceback.print_exc(file=sys.stderr)
         try:
             self._send(500, {"error": "internal error"})
         except (BrokenPipeError, ConnectionResetError):
@@ -328,7 +348,8 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         if routes.overseer_read(method, path):
             require_role(self.account)
         if routes.overseer_route(method, path):
-            self.privileged_action = f"{method} {path}"
+            action_path = "/private/provenance" if self._private_provenance() else path
+            self.privileged_action = f"{method} {action_path}"
             require_role(self.account)
             # Record the attempt before any privileged side effect.
             audit(self.account["name"], self.privileged_action, "attempt")
@@ -526,7 +547,10 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
                 audit(self.account["name"], action, str(status))
             else:
                 self._access_log_outcome(action, status)
-        if status == 500 and self._family == "rp" and self.path.split("?")[0] != "/health" \
+        if status >= 400 and self._private_provenance():
+            reason, _ = self.responses.get(status, ("Private request failed", ""))
+            body, content_type = {"error": reason}, "application/json; charset=utf-8"
+        elif status == 500 and self._family == "rp" and self.path.split("?")[0] != "/health" \
                 and not routes.host_is_rogue_play():
             # A Rogue Play module that failed on a host without Rogue Play's files: say so (a 500
             # reads as a bug in this server). The original text goes to stderr.

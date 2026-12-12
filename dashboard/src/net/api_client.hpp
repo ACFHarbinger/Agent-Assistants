@@ -126,7 +126,7 @@ class ApiClient : public QObject {
   std::filesystem::path data_root_;
   ParsedControlUrl base_url_;
   AuthResolution auth_;
-  QNetworkAccessManager nam_;
+  QNetworkAccessManager nam_{this};
 };
 
 }  // namespace rp::dashboard

@@ -1,5 +1,6 @@
 #include "net/api_client.hpp"
 
+#include <QAbstractNetworkCache>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
@@ -9,6 +10,34 @@
 #include <utility>
 
 namespace rp::dashboard {
+
+namespace {
+bool is_private_provenance(const QUrl& url) {
+  const auto path = url.path();
+  return path == QStringLiteral("/private/provenance") ||
+         path.startsWith(QStringLiteral("/private/provenance/"));
+}
+
+void apply_cache_policy(QNetworkRequest& req, QNetworkAccessManager& nam) {
+  if (is_private_provenance(req.url())) {
+    if (nam.cache()) nam.cache()->remove(req.url());
+    req.setRawHeader("Cache-Control", "no-store");
+    req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    req.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+    req.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    req.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+  }
+}
+void sanitize_private_error(const QUrl& url, ApiResponse& out) {
+  if (!out.ok && is_private_provenance(url)) {
+    out.raw_body.clear();
+    out.json = {};
+    out.error = out.status ? QStringLiteral("Private request failed (HTTP %1)").arg(out.status)
+                           : QStringLiteral("Private service unavailable");
+    out.transport_error = out.error;
+  }
+}
+}  // namespace
 
 ApiClient::ApiClient(std::filesystem::path data_root, QObject* parent)
     : QObject(parent), data_root_(std::move(data_root)) {
@@ -89,9 +118,10 @@ QNetworkReply* ApiClient::get_to_device(const QString& path, QIODevice* device,
                                         ProgressCallback progress, ApiCallback callback) {
   const QString clean_path = path.startsWith('/') ? path : ("/" + path);
   QNetworkRequest req(QUrl(QString::fromStdString(base_url_.origin) + clean_path));
+  req.setRawHeader("Cache-Control", "no-store");
   req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                    QNetworkRequest::ManualRedirectPolicy);
-  req.setRawHeader("Cache-Control", "no-store");
+  apply_cache_policy(req, nam_);
   if (!auth_.authorization_header.empty()) {
     req.setRawHeader("Authorization", QByteArray::fromStdString(auth_.authorization_header));
   }
@@ -149,6 +179,7 @@ QNetworkReply* ApiClient::get_to_device(const QString& path, QIODevice* device,
                        out.error = reply->errorString();
                      }
                      if (!out.ok) out.transport_error = reply->errorString();
+                     sanitize_private_error(reply->url(), out);
                      reply->deleteLater();
                      if (cb) cb(out);
                    });
@@ -172,9 +203,9 @@ void ApiClient::send_request(const QByteArray& verb,
   const QString clean_path = path.startsWith('/') ? path : ("/" + path);
   const QUrl url(QString::fromStdString(base_url_.origin) + clean_path);
   QNetworkRequest req(url);
+  req.setRawHeader("Cache-Control", "no-store");
   req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                    QNetworkRequest::ManualRedirectPolicy);
-  req.setRawHeader("Cache-Control", "no-store");
   if (timeout_ms > 0) req.setTransferTimeout(timeout_ms);
   if (!content_type.isEmpty()) {
     req.setHeader(QNetworkRequest::ContentTypeHeader, content_type);
@@ -185,6 +216,8 @@ void ApiClient::send_request(const QByteArray& verb,
   }
 
   for (const auto& h : extra_headers) req.setRawHeader(h.first, h.second);
+
+  apply_cache_policy(req, nam_);
 
   QNetworkReply* reply = nullptr;
   if (device && verb == "POST") {
@@ -235,6 +268,7 @@ void ApiClient::send_request(const QByteArray& verb,
                                        (reply->error() == QNetworkReply::TimeoutError ||
                                         reply->error() == QNetworkReply::OperationCanceledError);
                      }
+                     sanitize_private_error(reply->url(), out);
                      reply->deleteLater();
                      if (cb && (!guarded || guard)) cb(out);
                    });

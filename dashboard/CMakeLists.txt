@@ -124,6 +124,11 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
   set_target_properties(dashboard_api PROPERTIES AUTOMOC ON)
   target_link_libraries(dashboard_api PUBLIC dashboard_core Qt6::Core Qt6::Network)
   target_compile_options(dashboard_api PRIVATE -Wall -Wextra -Wpedantic)
+  if(BUILD_TESTING)
+    add_executable(private_cache_test test/app/private_cache_test.cpp)
+    target_link_libraries(private_cache_test PRIVATE dashboard_api)
+    add_test(NAME private_cache_test COMMAND private_cache_test)
+  endif()
 endif()
 
 # ---------------------------------------------------------------------------
