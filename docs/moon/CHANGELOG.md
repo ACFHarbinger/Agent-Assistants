@@ -15,6 +15,10 @@ project's GitHub Releases page.
 
 ## [Unreleased]
 
+### Added — 2026-12-12 (Second-Mind docs native port)
+
+- Imported Second-Mind research (lab proposals, ADR-001, knowledge-graph report), module capability tracks, work packages, Sphinx/API stubs, and applicable `.agent` skills into this repo. Canonical order is `docs/moon/ROADMAP.md` item 5; the feature map is `docs/moon/roadmaps/second_mind_merge.md`. Cozo schemas and Qt screens are other lanes. ADR 0005 records the native-port decision.
+
 ### Added — 2026-12-05 (verification suite)
 
 - `just verify` checks desktop `invoke` names against the registered Tauri commands, the shape of `tauri.conf.json` and the capability files, and relative links in the docs and contributor guides. The plan and the six known command-name mismatches are in `docs/moon/planning/verification_suite.md`.
