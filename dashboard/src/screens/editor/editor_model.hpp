@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/json/json_lite.hpp"
@@ -65,5 +66,62 @@ Crop aspect_preset(int64_t base_w, int64_t base_h, int64_t ratio_w, int64_t rati
 std::string job_image_path(const std::string& job_id);                       // /jobs/{id}/image
 std::string set_image_path(const std::string& set_id, const std::string& name,
                            const std::string& bucket);                        // /sets/{id}/image?...
+
+// Second-Mind note editor (wiki links, KaTeX math spans, backlinks) on /ca/vault.
+struct WikiRange {
+  size_t start = 0;
+  size_t end = 0;
+  std::string target;
+  std::string anchor;
+};
+
+struct MathSpan {
+  size_t start = 0;
+  size_t end = 0;
+  std::string kind;  // inline | display
+  std::string tex;
+};
+
+struct TagRange {
+  size_t start = 0;
+  size_t end = 0;
+  std::string tag;
+};
+
+struct VaultNote {
+  std::string id;
+  std::string title;
+  std::string path;
+  std::string body;
+  std::vector<std::string> supertags;
+  std::vector<std::string> links;
+  std::string sha256;
+};
+
+struct Backlink {
+  std::string id;
+  std::string title;
+  std::string path;
+};
+
+std::vector<WikiRange> wikilink_ranges(std::string_view body);
+std::vector<std::string> wikilink_targets(std::string_view body);
+std::vector<MathSpan> math_spans(std::string_view body);
+std::vector<TagRange> hashtag_ranges(std::string_view body);
+std::vector<Backlink> backlinks_for(const std::vector<VaultNote>& notes, const std::string& title);
+
+bool parse_vault_note(const json_lite::Value& root, VaultNote& out);
+bool parse_vault_notes(const json_lite::Value& root, std::vector<VaultNote>& out);
+bool parse_backlinks(const json_lite::Value& root, std::vector<Backlink>& out);
+
+json_lite::Value build_note_create_payload(const std::string& title, const std::string& body,
+                                           const std::string& directory);
+json_lite::Value build_note_save_payload(const std::string& title, const std::string& body,
+                                         const std::string& base_sha256);
+
+std::string vault_notes_path();
+std::string vault_note_path(const std::string& id);
+std::string vault_backlinks_path(const std::string& id);
+std::string math_preview_html(std::string_view body);
 
 }  // namespace rp::dashboard::editor
