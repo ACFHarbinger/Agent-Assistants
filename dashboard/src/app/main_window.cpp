@@ -11,6 +11,7 @@
 #include <QIcon>
 #include <QKeySequence>
 #include <QLinearGradient>
+#include <QOpenGLWidget>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
@@ -189,12 +190,14 @@ MainWindow::MainWindow(ApiClient* api,
                        std::string data_root,
                        std::string repo_root,
                        std::optional<NavigationRequest> initial_nav,
+                       std::string screen_data_root,
                        QWidget* parent)
     : QMainWindow(parent),
       api_(api),
       settings_(settings),
       launcher_(launcher),
       data_root_(std::move(data_root)),
+      screen_data_root_(std::move(screen_data_root)),
       repo_root_(std::move(repo_root)) {
   setWindowTitle("Dashboard (Native)");
   setWindowIcon(make_app_icon());
@@ -450,6 +453,12 @@ void MainWindow::register_default_screens() {
 }
 
 void MainWindow::build_ui() {
+  // Qt chooses the native window's surface type from its widget tree at first show.
+  // Adding Extract's first OpenGL widget later would destroy and recreate that window.
+  // A hidden child selects GL composition up front while the media screens stay lazy.
+  auto* gl_surface = new QOpenGLWidget(this);
+  gl_surface->hide();
+
   auto* central = new QWidget(this);
   auto* root_layout = new QVBoxLayout(central);
   root_layout->setContentsMargins(0, 0, 0, 0);

@@ -114,12 +114,11 @@ int main(int argc, char* argv[]) {
 
   // The dashboard's own root (CA_HOME, else $ROGUE_PLAY_DATA/ca), as the control server
   // resolves it: settings, layout, PID file and the accounts store live under it. The art
-  // screens get $ROGUE_PLAY_DATA as their context root (see set_screen_data_root below).
+  // screens use the project and its art data from their first activation.
   const std::filesystem::path data_root = rp::dashboard::ca::resolve_data_root();
-  const std::filesystem::path exe_path =
-      (argc > 0 && argv[0] != nullptr) ? std::filesystem::path(argv[0]) : std::filesystem::path{};
-  const std::filesystem::path repo_root =
-      rp::dashboard::resolve_repo_root(std::filesystem::current_path(), exe_path);
+  const auto app_root = rp::dashboard::resolve_repo_root(
+      std::filesystem::current_path(), QCoreApplication::applicationFilePath().toStdString());
+  const auto host_root = rp::dashboard::resolve_host_root(app_root);
 
   // Single-instance handoff: unless a one-shot run or `--new-instance`, focus the
   // already-running dashboard for this data root and forward `--video` / `--screen`.
@@ -179,13 +178,10 @@ int main(int argc, char* argv[]) {
     initial_nav = rp::dashboard::parse_navigation_uri(requested_screen.toStdString());
   }
 
-  rp::dashboard::ServerLauncher launcher(repo_root, url.host, url.port, data_root);
+  rp::dashboard::ServerLauncher launcher(app_root, url.host, url.port, data_root);
   launcher.set_options(server_form.options);
-  rp::dashboard::MainWindow window(&api, &settings, &launcher, data_root.string(), repo_root.string(),
-                              initial_nav);
-  // The art screens read $ROGUE_PLAY_DATA through their context; the dashboard's own files
-  // (settings, layout, PID, accounts) stay under the CA root above.
-  window.set_screen_data_root(rp::dashboard::resolve_data_root().string());
+  rp::dashboard::MainWindow window(&api, &settings, &launcher, data_root.string(), host_root.string(),
+                                   initial_nav, rp::dashboard::resolve_data_root().string());
 
   if (use_single_instance) {
     QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested,

@@ -68,6 +68,10 @@ std::filesystem::path resolve_repo_root(const std::filesystem::path& start_dir,
                                         const std::filesystem::path& exe_path = {},
                                         const std::string& env_override = {});
 
+// Project content lives under ROGUE_PLAY_HOST_ROOT, the enclosing Rogue Play
+// checkout for a mounted app, or the app checkout when running standalone.
+std::filesystem::path resolve_host_root(const std::filesystem::path& app_root);
+
 // Non-blocking TCP reachability probe for `host:port` (IPv4, IPv6 or a
 // hostname; a wildcard bind host is probed on loopback).
 bool is_loopback_port_open(const std::string& host, int port, int timeout_ms = 200);
