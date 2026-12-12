@@ -172,7 +172,7 @@ def delete_link_by_id(engine: KnowledgeEngine, edge_id: str) -> None:
         {"id": edge_id},
     )
     if found is None:
-        raise JobError(f"no edge `{edge_id}`", 404)
+        raise JobError(f"not found: {edge_id}", 404)
     with engine.write_lock():
         _retract_edge(engine, edge_id)
 

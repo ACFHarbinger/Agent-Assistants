@@ -51,13 +51,13 @@ def _index_search(engine: KnowledgeEngine, note_id: str, title: str, body: str) 
 def get_note(engine: KnowledgeEngine, note_id: str) -> dict[str, Any]:
     row = engine.one(NOTE_GET, {"id": note_id})
     if row is None:
-        raise JobError(f"no node `{note_id}`", 404)
+        raise JobError(f"not found: {note_id}", 404)
     return _note(row, _body_of(engine, note_id))
 
 
 def require_node(engine: KnowledgeEngine, note_id: str) -> None:
     if engine.one("?[id] := *node{id @ 'NOW'}, id = to_uuid($id)", {"id": note_id}) is None:
-        raise JobError(f"no node `{note_id}`", 404)
+        raise JobError(f"not found: {note_id}", 404)
 
 
 def list_notes(engine: KnowledgeEngine, node_type: str | None = "note") -> list[dict[str, Any]]:

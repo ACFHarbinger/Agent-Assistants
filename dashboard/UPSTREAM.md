@@ -226,6 +226,12 @@ did not are verbatim at the new pin.
 | `src/screens/ca_chat/ca_chat_screen.hpp` | ca-only |  |
 | `src/screens/ca_chat/register.cpp` | ca-only |  |
 | `src/screens/ca_chat/register.hpp` | ca-only |  |
+| `src/screens/ca_graph/ca_graph_core.cpp` | ca-only | Second-Mind knowledge graph: parse `/ca/knowledge` replies, map onto MemoryGraphView. |
+| `src/screens/ca_graph/ca_graph_core.hpp` | ca-only |  |
+| `src/screens/ca_graph/ca_graph_screen.cpp` | ca-only | The `ca-graph` screen. |
+| `src/screens/ca_graph/ca_graph_screen.hpp` | ca-only |  |
+| `src/screens/ca_graph/register.cpp` | ca-only |  |
+| `src/screens/ca_graph/register.hpp` | ca-only |  |
 | `src/screens/ca_journal/ca_journal_core.cpp` | ca-only | Lane S1: audit event parsing and review rules, journal append body. |
 | `src/screens/ca_journal/ca_journal_core.hpp` | ca-only |  |
 | `src/screens/ca_journal/ca_journal_screen.cpp` | ca-only | Lane S1: the `ca-journal` screen. |
@@ -767,6 +773,8 @@ did not are verbatim at the new pin.
 | `test/screens/ca_channels/ca_channels_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_chat/ca_chat_core_test.cpp` | ca-only |  |
 | `test/screens/ca_chat/ca_chat_gui_smoke_test.cpp` | ca-only |  |
+| `test/screens/ca_graph/ca_graph_core_test.cpp` | ca-only |  |
+| `test/screens/ca_graph/ca_graph_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_journal/ca_journal_core_test.cpp` | ca-only |  |
 | `test/screens/ca_journal/ca_journal_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_memory/ca_memory_core_test.cpp` | ca-only |  |

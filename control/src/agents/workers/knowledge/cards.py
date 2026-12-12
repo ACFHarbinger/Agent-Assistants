@@ -34,7 +34,7 @@ def _card(row: dict[str, Any]) -> dict[str, Any]:
 def get_card(engine: KnowledgeEngine, card_id: str) -> dict[str, Any]:
     row = engine.one(CARD_GET, {"id": card_id})
     if row is None:
-        raise JobError(f"no card `{card_id}`", 404)
+        raise JobError(f"not found: {card_id}", 404)
     return _card(row)
 
 
