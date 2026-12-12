@@ -316,8 +316,21 @@ class CatalogPilotTest : public QObject {
     QVERIFY(seed);
     QTRY_VERIFY(!seed->pixmap().isNull() && !match->pixmap().isNull());
     QVERIFY(seed->pixmap().toImage() != match->pixmap().toImage());
+    QPointer<QCheckBox> hybrid = panel.findChild<QCheckBox*>("catalogHybrid");
+    QPointer<QLabel> details = panel.findChild<QLabel*>("catalogMatchDetails");
+    QVERIFY(hybrid && details);
+    if (hybrid->isVisible()) {
+      QVERIFY(!hybrid->isChecked() && hybrid->isEnabled());
+      hybrid->click();
+      QTRY_COMPARE(results->rowCount(), 5);
+      QVERIFY(details->text().contains("DINOv2") && details->text().contains("SigLIP"));
+      // Blocking Indigo Loom also suppresses its exact duplicate in River Workshop.
+      family->setCurrentIndex(family->findText("Indigo Loom"));
+      QTRY_COMPARE(results->rowCount(), 3);
+      QTRY_VERIFY(!seed->pixmap().isNull() && !match->pixmap().isNull());
+    }
     panel.findChild<QPushButton*>("catalogRelock")->click();
-    QVERIFY(!tags && !query && !results && !seed && !match && !picker);
+    QVERIFY(!tags && !query && !results && !seed && !match && !picker && !hybrid && !details);
     panel.findChild<QPushButton*>("catalogUnlock")->click();
     QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
     list = panel.findChild<QListWidget*>("catalogReferences");

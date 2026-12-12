@@ -4,6 +4,8 @@
 #include "screens/private_catalog/private_catalog_workspace.hpp"
 
 #include <QBuffer>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -11,6 +13,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QtTest>
@@ -60,6 +63,68 @@ class PrivateCatalogTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void hybridRequiresCapabilitySeedAndImageWeight() {
+    QList<QJsonObject> searches;
+    QList<ApiCallback> pending;
+    private_catalog::DiscoveryPage page(
+        [&](const QString& route, const QJsonObject& body, ApiCallback done) {
+          if (route != "query") return;
+          searches.append(body);
+          pending.append(std::move(done));
+        }, {}, nullptr);
+    auto* hybrid = page.findChild<QCheckBox*>("catalogHybrid");
+    auto* seed = page.findChild<QComboBox*>("catalogSearchSeed");
+    auto* dino = page.findChild<QSpinBox*>("catalogDinoWeight");
+    auto* siglip = page.findChild<QSpinBox*>("catalogSiglipWeight");
+    auto* results = page.findChild<QTableWidget*>("catalogSearchResults");
+    auto* details = page.findChild<QLabel*>("catalogMatchDetails");
+    auto* status = page.findChild<QLabel*>("catalogSearchStatus");
+    QVERIFY(hybrid && seed && dino && siglip && results && details && status);
+    page.show();
+    const QJsonArray refs{QJsonObject{{"ref_id", "ref-1"}, {"label", "Blue"}}};
+    page.set_choices(refs, {}, false);
+    page.use_seed("ref-1");
+    QVERIFY(!hybrid->isVisible() && !hybrid->isEnabled());
+    page.search();
+    QCOMPARE(searches.size(), 1);
+    QVERIFY(!searches.last().contains("weights"));
+
+    page.set_choices(refs, {}, true);
+    QVERIFY(hybrid->isVisible() && hybrid->isEnabled() && !hybrid->isChecked());
+    hybrid->click();
+    page.search();
+    QCOMPARE(searches.last().value("seed_ref_id").toString(), "ref-1");
+    const QJsonObject initial{{"tags", 50}, {"dinov2", 25}, {"siglip", 25}};
+    QCOMPARE(searches.last().value("weights").toObject(), initial);
+    ApiResponse reply;
+    reply.ok = true;
+    reply.json = QJsonDocument::fromJson(R"({"total":1,"query_tags":[],
+      "weights":{"tags":0.5,"dinov2":0.25,"siglip":0.25},
+      "rows":[{"ref_id":"ref-2","label":"Yellow","tags":[],"matched_tags":[],
+               "score":0.3,"components":{"tags":0,"dinov2":-0.2,"siglip":0.6}}]})");
+    pending.takeLast()(reply);
+    QCOMPARE(results->rowCount(), 1);
+    QVERIFY(!results->isColumnHidden(1));
+    QCOMPARE(results->item(0, 1)->text(), "30%");
+    QVERIFY(details->text().contains("DINOv2 cosine -0.200 (25.0%)"));
+    QVERIFY(details->text().contains("SigLIP cosine 0.600"));
+    dino->setValue(0);
+    QVERIFY(details->text().isEmpty() && results->rowCount() == 0);
+    page.search();
+    QCOMPARE(searches.last().value("weights").toObject().value("dinov2").toInt(-1), 0);
+    siglip->setValue(0);
+    page.search();
+    QCOMPARE(searches.size(), 3);
+    QVERIFY(status->text().contains("positive weight"));
+    pending.takeLast()(reply);
+    QCOMPARE(results->rowCount(), 0);
+    QVERIFY(status->text().contains("positive weight"));
+    seed->setCurrentIndex(0);
+    QVERIFY(!hybrid->isChecked() && !hybrid->isEnabled());
+    page.search();
+    QVERIFY(!searches.last().contains("weights"));
+  }
+
   void supersededDiscoveryCannotRepopulateResults() {
     // Hold only discovery replies so we can deliver them in reverse order
     // without depending on network timing or the search debounce interval.
@@ -136,6 +201,9 @@ class PrivateCatalogTest : public QObject {
 
   void relockClearsEditsAndLateReplies() {
     Fixture f;
+    auto enabled = QJsonDocument::fromJson(rows).object();
+    enabled.insert("hybrid_available", true);
+    f.reply("query", QJsonDocument(enabled).toJson());
     f.unlock();
     QTRY_VERIFY(f.session());
     QTRY_VERIFY(f.panel.findChild<QListWidget*>("catalogReferences")->count() == 1);
@@ -144,8 +212,15 @@ class PrivateCatalogTest : public QObject {
     QPointer<QLineEdit> field = f.panel.findChild<QLineEdit*>("catalogNote");
     QVERIFY(field);
     field->setText("unsaved synthetic canary");
+    f.panel.findChild<QTabWidget*>("catalogPages")->setCurrentIndex(4);
+    f.panel.findChild<QComboBox*>("catalogSearchSeed")->setCurrentIndex(1);
+    QPointer<QCheckBox> hybrid = f.panel.findChild<QCheckBox*>("catalogHybrid");
+    QPointer<QSpinBox> weight = f.panel.findChild<QSpinBox*>("catalogDinoWeight");
+    QVERIFY(hybrid && hybrid->isVisible() && hybrid->isEnabled() && weight);
+    hybrid->click();
+    weight->setValue(89);
     f.panel.findChild<QPushButton*>("catalogRelock")->click();
-    QVERIFY(!session && !field && !f.session());
+    QVERIFY(!session && !field && !f.session() && !hybrid && !weight);
     QTRY_COMPARE(f.calls("lock"), 1);
     QTest::qWait(550);  // the old preview reply is now deliverable
     QVERIFY(!f.session());

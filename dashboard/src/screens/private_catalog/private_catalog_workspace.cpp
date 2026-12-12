@@ -125,7 +125,7 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
     loading_choices_ = true;
     refs_ = overview.value("refs").toArray();
     cards_ = overview.value("cards").toArray();
-    discovery_->set_choices(refs_, cards_);
+    discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
     references_->clear();
     int row = 0;
     for (const auto& value : refs_) {
