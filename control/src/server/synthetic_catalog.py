@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 
-from src.server.accounts import audit, require_role
+from src.server.accounts import audit, authenticate, require_role
 from src.server.security import is_loopback
 from src.shared.errors import JobError
 
@@ -71,19 +71,29 @@ class SyntheticCatalogSession:
         self._changed.notify_all()
         return {"mode": "synthetic", "lease": self._lease, "expires_in": self.lifetime}
 
-    def _watch(self, lease: str, credential: bytes) -> None:
+    def _watch(self, lease: str, credential: bytes, authorization: str) -> None:
         # A single outstanding read completes on revocation. No periodic fetches of private rows.
         if self._watching == lease:
             raise JobError("watch already active", 409)
         self._watching = lease
         try:
             while True:
-                self._changed.wait(self._require_lease(lease, credential))
+                remaining = self._require_lease(lease, credential)
+                if self._changed.wait(min(remaining, 1.0)):
+                    continue
+                self._require_lease(lease, credential)
+                # A rotated/disabled account should clear an idle screen too. Only the
+                # server checks its local credentials; the client holds one revocation call.
+                try:
+                    require_role(authenticate(authorization))
+                except (JobError, OSError, ValueError):
+                    self._relock()
         finally:
             if self._watching == lease:
                 self._watching = ""
 
-    def call(self, operation: str, body: dict, lease: str, credential: bytes) -> dict | bytes:
+    def call(self, operation: str, body: dict, lease: str, authorization: str) -> dict | bytes:
+        credential = hashlib.sha256(authorization.encode("ascii")).digest()
         with self._changed:
             if self._closed:
                 raise JobError("pilot unavailable", 503)
@@ -96,7 +106,7 @@ class SyntheticCatalogSession:
                 self._relock()
                 return {"locked": True}
             if operation == "watch":
-                self._watch(lease, credential)
+                self._watch(lease, credential, authorization)
             if operation == "preview":
                 if set(body) != {"ref_id"} or not isinstance(body["ref_id"], str):
                     raise JobError("invalid preview request", 400)
@@ -151,9 +161,8 @@ def handle(handler, method: str, path: str, query: str) -> None:
         if operation == "receipt":
             result = session.receipt(handler.account, body)
         else:
-            credential = hashlib.sha256(authorization.encode("ascii")).digest()
             lease = handler.headers.get("X-Catalog-Lease", "")
-            result = session.call(operation, body, lease, credential)
+            result = session.call(operation, body, lease, authorization)
     except ImportError as exc:
         raise JobError("synthetic host unavailable", 503) from exc
     except KeyError as exc:
