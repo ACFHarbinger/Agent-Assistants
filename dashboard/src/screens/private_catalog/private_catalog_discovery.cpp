@@ -1,0 +1,260 @@
+#include "private_catalog_discovery.hpp"
+
+#include <QGridLayout>
+#include <QSet>
+#include <QSplitter>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <utility>
+
+#include "private_catalog_controls.hpp"
+
+namespace rp::dashboard::private_catalog {
+
+namespace {
+QLabel* preview_box(QWidget* parent, const char* name, const QString& caption) {
+  auto* box = plain_label(parent);
+  box->setObjectName(name);
+  box->setAccessibleName(caption);
+  box->setAlignment(Qt::AlignCenter);
+  box->setMinimumSize(100, 84);
+  box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+  return box;
+}
+
+void filter_choices(QComboBox* box, const QString& prompt, const QJsonArray& rows,
+                    const QString& id) {
+  const QSignalBlocker block(box);
+  const auto held = box->currentData();
+  choices(box, rows, id);
+  box->insertItem(0, prompt, QString{});
+  box->setCurrentIndex(qMax(0, box->findData(held)));
+}
+}  // namespace
+
+DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, QWidget* parent)
+    : QWidget(parent), fetch_(std::move(fetch)) {
+  auto* layout = new QVBoxLayout(this);
+  auto* form = new QGridLayout;
+  auto field = [this, form](int row, int col, const QString& text, QWidget* input) {
+    auto* label = new QLabel(text, this);
+    label->setBuddy(input);
+    form->addWidget(label, row, col);
+    form->addWidget(input, row, col + 1);
+    form->setColumnStretch(col + 1, 1);
+  };
+  auto filter = [this](const char* name) {
+    auto* combo = new QComboBox(this);
+    combo->setObjectName(name);
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(10);
+    connect(combo, &QComboBox::currentIndexChanged, this, &DiscoveryPage::schedule);
+    return combo;
+  };
+
+  debounce_ = new QTimer(this);
+  debounce_->setSingleShot(true);
+  debounce_->setInterval(220);
+  connect(debounce_, &QTimer::timeout, this, &DiscoveryPage::search);
+  include_ = edit("catalogSearchTags", this);
+  exclude_ = edit("catalogExcludeTags", this);
+  include_->setPlaceholderText(tr("e.g. warm, brass"));
+  exclude_->setPlaceholderText(tr("Comma-separated tags"));
+  for (auto* input : {include_, exclude_}) {
+    connect(input, &QLineEdit::textChanged, this, &DiscoveryPage::schedule);
+    connect(input, &QLineEdit::returnPressed, this, &DiscoveryPage::search);
+  }
+  seed_ = filter("catalogSearchSeed");
+  family_ = filter("catalogExcludeFamily");
+  card_ = filter("catalogSearchCard");
+  field(0, 0, tr("Match any"), include_);
+  field(0, 2, tr("Exclude tags"), exclude_);
+  field(1, 0, tr("Similar to"), seed_);
+  field(1, 2, tr("Exclude family"), family_);
+  field(2, 0, tr("Hide passes for"), card_);
+  auto* actions = new QHBoxLayout;
+  auto* clear = button(tr("Reset"), "catalogResetSearch", this);
+  auto* run = button(tr("Search"), "catalogSearch", this);
+  actions->addStretch();
+  actions->addWidget(clear);
+  actions->addWidget(run);
+  form->addLayout(actions, 2, 2, 1, 2);
+  layout->addLayout(form);
+  connect(run, &QPushButton::clicked, this, &DiscoveryPage::search);
+  connect(clear, &QPushButton::clicked, this, [this] {
+    use_seed({});
+    search();
+    include_->setFocus();
+  });
+
+  status_ = plain_label(this);
+  status_->setObjectName("catalogSearchStatus");
+  layout->addWidget(status_);
+  auto* split = new QSplitter(Qt::Horizontal, this);
+  split->setChildrenCollapsible(false);
+  results_ = table({tr("Reference"), tr("Score"), tr("Matched tags")}, "catalogSearchResults", split);
+  results_->setAccessibleName(tr("References ranked by reviewed tags"));
+  results_->setSelectionMode(QAbstractItemView::SingleSelection);
+  results_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
+  results_->setColumnWidth(0, 165);
+  auto* comparison = new QWidget(split);
+  auto* detail = new QVBoxLayout(comparison);
+  detail->setContentsMargins(10, 0, 0, 0);
+  auto* images = new QHBoxLayout;
+  seed_image_ = preview_box(comparison, "catalogSeedPreview", tr("Starting reference"));
+  result_image_ = preview_box(comparison, "catalogResultPreview", tr("Selected match"));
+  images->addWidget(seed_image_, 1);
+  images->addWidget(result_image_, 1);
+  detail->addLayout(images, 1);
+  details_ = plain_label(comparison);
+  details_->setObjectName("catalogMatchDetails");
+  details_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  detail->addWidget(details_);
+  auto* links = new QHBoxLayout;
+  open_ = button(tr("Open reference"), "catalogOpenResult", comparison);
+  trace_ = button(tr("Trace uses"), "catalogTraceResult", comparison);
+  links->addWidget(open_);
+  links->addWidget(trace_);
+  detail->addLayout(links);
+  split->setSizes({480, 400});
+  layout->addWidget(split, 1);
+  connect(results_, &QTableWidget::currentCellChanged, this, [this](int row) { compare(row); });
+  connect(results_, &QTableWidget::cellDoubleClicked, open_, &QPushButton::click);
+  connect(open_, &QPushButton::clicked, this, [this, navigate] {
+    if (!selection_.isEmpty()) navigate(selection_, Destination::Reference);
+  });
+  connect(trace_, &QPushButton::clicked, this, [this, navigate] {
+    if (!selection_.isEmpty()) navigate(selection_, Destination::Trace);
+  });
+  invalidate();
+}
+
+void DiscoveryPage::set_choices(const QJsonArray& refs, const QJsonArray& cards) {
+  invalidate();
+  QSet<QString> seen;
+  QJsonArray families;
+  for (const auto& ref : refs) {
+    for (const auto& family : ref.toObject().value("families").toArray()) {
+      const auto id = family.toObject().value("family_id").toString();
+      if (!seen.contains(id)) families.append(family);
+      seen.insert(id);
+    }
+  }
+  filter_choices(seed_, tr("No starting reference"), refs, "ref_id");
+  filter_choices(family_, tr("Keep all families"), families, "family_id");
+  filter_choices(card_, tr("Show all decisions"), cards, "asset_id");
+}
+
+void DiscoveryPage::use_seed(const QString& ref) {
+  include_->clear();
+  exclude_->clear();
+  seed_->setCurrentIndex(qMax(0, seed_->findData(ref)));
+  family_->setCurrentIndex(0);
+  card_->setCurrentIndex(0);
+  invalidate();
+}
+
+void DiscoveryPage::invalidate() {
+  debounce_->stop();
+  ++search_serial_;
+  query_tags_.clear();
+  status_->clear();
+  seed_image_->clear();
+  seed_image_->hide();
+  const QSignalBlocker block(results_);
+  results_->setRowCount(0);
+  compare(-1);
+}
+
+void DiscoveryPage::schedule() {
+  // Retire old matches immediately, even during the typing delay.
+  invalidate();
+  status_->setText(tr("Searching…"));
+  debounce_->start();
+}
+
+void DiscoveryPage::search() {
+  invalidate();
+  const auto serial = search_serial_;
+  QJsonObject request{{"op", "discover"}, {"tags", tag_list(include_)},
+                      {"exclude_tags", tag_list(exclude_)}};
+  if (seed_->currentIndex() > 0) request.insert("seed_ref_id", seed_->currentData().toString());
+  if (card_->currentIndex() > 0) request.insert("asset_id", card_->currentData().toString());
+  if (family_->currentIndex() > 0)
+    request.insert("exclude_family_ids", QJsonArray{family_->currentData().toString()});
+  status_->setText(tr("Searching…"));
+  fetch_("query", request, [this, serial](const ApiResponse& r) {
+    if (serial != search_serial_) return;
+    if (!r.ok || !r.json.object().value("rows").isArray()) {
+      status_->setText(tr("Search unavailable. Check the filters and use up to 32 tags per field."));
+      return;
+    }
+    populate(r.json.object());
+  });
+}
+
+void DiscoveryPage::populate(const QJsonObject& response) {
+  const auto rows = response.value("rows").toArray();
+  query_tags_ = tag_names(response.value("query_tags").toArray());
+  if (rows.isEmpty()) {
+    status_->setText(tr("No matches. Try fewer exclusions or different tags."));
+    return;
+  }
+  const auto total = response.value("total").toInt();
+  const auto count = rows.size() == total ? QString::number(total) : tr("%1 of %2").arg(rows.size()).arg(total);
+  status_->setText(query_tags_.isEmpty()
+      ? tr("%1 found · Browse all eligible references or enter a tag to rank them.").arg(count)
+      : tr("%1 found · Score is the share of unique tags in common.").arg(count));
+  for (const auto& entry : rows) {
+    const auto row = entry.toObject();
+    const auto score = query_tags_.isEmpty() ? QStringLiteral("—")
+        : tr("%1%").arg(qRound(row.value("score").toDouble() * 100));
+    add_row(results_, {row.value("label").toString(), score,
+                       tag_names(row.value("matched_tags").toArray()).join(", ")});
+    auto* item = results_->item(results_->rowCount() - 1, 0);
+    item->setData(Qt::UserRole, row.value("ref_id").toString());
+    item->setData(Qt::UserRole + 1, row);
+  }
+  if (seed_->currentIndex() > 0) {
+    seed_image_->show();
+    preview(seed_image_, seed_->currentData().toString());
+  }
+  results_->setCurrentCell(0, 0);
+}
+
+void DiscoveryPage::compare(int row) {
+  ++selection_serial_;
+  result_image_->clear();
+  details_->clear();
+  auto* item = results_->item(row, 0);
+  open_->setEnabled(item);
+  trace_->setEnabled(item);
+  selection_ = item ? item->data(Qt::UserRole).toString() : QString{};
+  if (!item) return;
+  const auto match = item->data(Qt::UserRole + 1).toJsonObject();
+  QStringList families;
+  for (const auto& family : match.value("families").toArray())
+    families.append(family.toObject().value("label").toString());
+  const auto tags = tag_names(match.value("tags").toArray());
+  QStringList missing;
+  for (const auto& tag : query_tags_)
+    if (!tags.contains(tag)) missing.append(tag);
+  QStringList lines{item->text()};
+  if (!families.isEmpty()) lines.append(families.join(" · "));
+  lines.append(tags.isEmpty() ? tr("No reviewed tags") : tr("Tags · %1").arg(tags.join(", ")));
+  if (!missing.isEmpty()) lines.append(tr("Missing · %1").arg(missing.join(", ")));
+  details_->setText(lines.join('\n'));
+  preview(result_image_, selection_);
+}
+
+void DiscoveryPage::preview(QLabel* target, const QString& id) {
+  const auto query = search_serial_;
+  const auto selection = selection_serial_;
+  fetch_("preview", {{"ref_id", id}}, [this, target, query, selection](const ApiResponse& r) {
+    if (query != search_serial_ || (target == result_image_ && selection != selection_serial_)) return;
+    show_preview(target, r, {seed_->currentIndex() > 0 ? 168 : 240, 150});
+  });
+}
+
+}  // namespace rp::dashboard::private_catalog

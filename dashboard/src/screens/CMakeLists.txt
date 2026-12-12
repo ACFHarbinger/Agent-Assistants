@@ -232,6 +232,7 @@ add_screen_test(NAME presets_gui_smoke_test DIR presets SOURCES presets_gui_smok
 add_screen(private_catalog
   QT private_catalog_screen.cpp private_catalog_screen.hpp
      private_catalog_controls.hpp
+     private_catalog_discovery.cpp private_catalog_discovery.hpp
      private_catalog_workspace.cpp private_catalog_workspace.hpp
   QT_LINK dashboard_api Qt6::Widgets)
 add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp

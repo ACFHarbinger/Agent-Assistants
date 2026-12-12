@@ -1,6 +1,7 @@
 #include "private_catalog_workspace.hpp"
 
 #include "private_catalog_controls.hpp"
+#include "private_catalog_discovery.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -45,6 +46,24 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
   pages_->addTab(make_cards(), tr("Curator cards"));
   pages_->addTab(make_trace(), tr("Asset trace"));
   pages_->addTab(make_seed(), tr("Seed reconciliation"));
+  discovery_ = new DiscoveryPage(fetch_, [this](const QString& id, DiscoveryPage::Destination dest) {
+    if (dest == DiscoveryPage::Destination::Trace) {
+      const QSignalBlocker direction(trace_direction_), start(trace_start_);
+      trace_direction_->setCurrentIndex(1);
+      choices(trace_start_, refs_, "ref_id");
+      trace_start_->setCurrentIndex(trace_start_->findData(id));
+      pages_->setCurrentIndex(2);
+      return;
+    }
+    for (int i = 0; i < references_->count(); ++i) {
+      if (references_->item(i)->data(Qt::UserRole).toString() == id) {
+        references_->setCurrentRow(i);
+        pages_->setCurrentIndex(0);
+        break;
+      }
+    }
+  }, pages_);
+  pages_->addTab(discovery_, tr("Discovery"));
   root->addWidget(pages_, 1);
   message_ = plain_label(this);
   message_->setObjectName("catalogNotice");
@@ -90,6 +109,7 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
     loading_choices_ = true;
     refs_ = overview.value("refs").toArray();
     cards_ = overview.value("cards").toArray();
+    discovery_->set_choices(refs_, cards_);
     references_->clear();
     int row = 0;
     for (const auto& value : refs_) {
@@ -143,14 +163,24 @@ QWidget* CatalogWorkspace::make_references() {
 
   auto* actions = new QHBoxLayout;
   auto* save = button(tr("Save reference"), "catalogSaveReference", ref_fields_);
+  auto* similar = button(tr("Find similar"), "catalogFindSimilar", ref_fields_);
   auto* remove = button(tr("Delete reference…"), "catalogDeleteReference", ref_fields_);
   actions->addWidget(save);
+  actions->addWidget(similar);
   actions->addStretch();
   actions->addWidget(remove);
   detail->addLayout(actions);
   split->setStretchFactor(1, 2);
   connect(references_, &QListWidget::currentRowChanged, this, [this] {
     if (!loading_choices_) select_ref();
+  });
+  connect(similar, &QPushButton::clicked, this, [this] {
+    if (reviewed_tags_->isModified()) {
+      message_->setText(tr("Save the edited tags before looking for similar references."));
+      return;
+    }
+    discovery_->use_seed(ref_id());
+    pages_->setCurrentWidget(discovery_);
   });
   connect(save, &QPushButton::clicked, this, [this] {
     const auto id = ref_id();
@@ -497,6 +527,7 @@ void CatalogWorkspace::load_seed() {
 }
 
 void CatalogWorkspace::clear_reports() {
+  discovery_->invalidate();
   ++trace_request_;
   ++seed_request_;
   trace_rows_->setRowCount(0);
@@ -506,6 +537,7 @@ void CatalogWorkspace::clear_reports() {
 }
 
 void CatalogWorkspace::refresh_visible_report() {
+  if (pages_->currentWidget() == discovery_) discovery_->search();
   if (pages_->currentIndex() == 2) load_trace();
   if (pages_->currentIndex() == 3) load_seed();
 }

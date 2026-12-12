@@ -1,0 +1,39 @@
+#pragma once
+
+#include "private_catalog_workspace.hpp"
+
+class QPushButton;
+class QTimer;
+
+namespace rp::dashboard::private_catalog {
+
+// One instance per unlocked workspace. The transport scopes all replies to that workspace.
+class DiscoveryPage final : public QWidget {
+ public:
+  enum class Destination { Reference, Trace };
+  using Navigate = std::function<void(const QString&, Destination)>;
+  DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, QWidget* parent);
+  void set_choices(const QJsonArray& refs, const QJsonArray& cards);
+  void use_seed(const QString& ref);
+  void invalidate();
+  void search();
+
+ private:
+  void schedule();
+  void populate(const QJsonObject& response);
+  void compare(int row);
+  void preview(QLabel* target, const QString& id);
+
+  CatalogWorkspace::Fetch fetch_;
+  QTimer* debounce_;
+  QLineEdit *include_, *exclude_;
+  QComboBox *seed_, *family_, *card_;
+  QTableWidget* results_;
+  QLabel *status_, *seed_image_, *result_image_, *details_;
+  QPushButton *open_, *trace_;
+  quint64 search_serial_ = 0, selection_serial_ = 0;
+  QString selection_;
+  QStringList query_tags_;
+};
+
+}  // namespace rp::dashboard::private_catalog

@@ -16,6 +16,8 @@ class QTabWidget;
 
 namespace rp::dashboard::private_catalog {
 
+class DiscoveryPage;
+
 // All private display state, including edits and request callbacks, is scoped to this widget.
 class CatalogWorkspace : public QWidget {
  public:
@@ -50,6 +52,7 @@ class CatalogWorkspace : public QWidget {
   quint64 trace_request_ = 0, seed_request_ = 0;
   bool loading_choices_ = false, writing_ = false;
   QTabWidget* pages_;
+  DiscoveryPage* discovery_;
   QLabel* message_;
   QListWidget* references_;
   QWidget* ref_fields_;
