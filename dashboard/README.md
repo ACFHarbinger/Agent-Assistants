@@ -82,6 +82,10 @@ In a Project Rogue Play checkout containing the synthetic catalog pilot, run `ju
 
 Open **Private Catalog → Curator** to edit references and cards, inspect evidence in either direction, or review seed matches. **Relock** clears the session, including drafts and previews. The separate **Receipt reader** accepts an opaque asset handle and can be used while the catalog is locked. The first demonstration handle is `00000000-0000-4000-8000-000000000001`. The general Provenance activity log is still available in its own screen.
 
+On **References**, save comma-separated reviewed tags with the label and note. An italic entry has an unsaved draft. It stays available while you compare references in the same session. Use **Discard draft** to revert it. **Find similar** uses the saved tags and skips copies of the starting image.
+
+On **Discovery**, choose **Add reviewed tag…** to see the vocabulary. Type or select one or more tags to rank matches. The score divides shared tags by all distinct tags across the search and result. For a side-by-side comparison, choose **Frost pattern study** under **Similar to**. Excluding **River Workshop** removes both Indigo entries because they share an image. Choose a card under **Hide passes for** to skip references it passed on and enable **Review on card**. Opening a match for review leaves the decision unchanged until you save.
+
 ## One control server, one port
 
 The Server form sets the CA base URL for both screen groups. Its `server.port` setting
