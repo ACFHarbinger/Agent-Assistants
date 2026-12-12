@@ -198,7 +198,8 @@ class PrivateCatalogTest : public QObject {
     f.reply("receipt", R"({"schema":"receipt-v1","evidence":"observed",
       "asset_handle":"00000000-0000-4000-8000-000000000001","label":"DO NOT DISPLAY"})");
     f.panel.findChild<QTabWidget*>("catalogModes")->setCurrentIndex(1);
-    f.panel.findChild<QLineEdit*>("catalogReceiptHandle")->setText(handle);
+    auto* entry = f.panel.findChild<QLineEdit*>("catalogReceiptHandle");
+    entry->setText(handle);
     f.panel.findChild<QPushButton*>("catalogReadReceipt")->click();
     auto* label = f.panel.findChild<QLabel*>("catalogReceipt");
     QTRY_VERIFY(label->text().contains(handle));
@@ -207,6 +208,14 @@ class PrivateCatalogTest : public QObject {
     QVERIFY(!f.session());
     f.panel.hide();
     QVERIFY(label->text().isEmpty());
+    f.panel.show();
+    entry->undo();
+    QVERIFY(entry->text().isEmpty());
+    QVERIFY(!entry->isUndoAvailable() && !entry->isRedoAvailable());
+    entry->setText(handle);
+    entry->clear();
+    f.panel.relock();
+    QVERIFY(!entry->isUndoAvailable());
   }
 };
 

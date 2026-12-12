@@ -201,7 +201,8 @@ void PrivateCatalogWidget::fetch(const QString& route, const QJsonObject& body, 
 
 void PrivateCatalogWidget::clear_receipt() {
   ++receipt_request_;
-  handle_->clear();
+  // This editor survives the workspace. clear() leaves a recoverable undo entry.
+  handle_->setText({});
   receipt_->clear();
 }
 
