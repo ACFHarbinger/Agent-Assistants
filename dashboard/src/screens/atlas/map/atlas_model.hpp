@@ -130,11 +130,18 @@ std::string picked_pin_medallion_rel_path(std::string_view region_id);
 std::string region_art_rel_path_data(std::string_view region_id);
 std::string region_art_rel_path_repo(std::string_view region_id);
 
-// Deep-zoom building sprite paths (U8b #284 / U8d #286): strictly under $ROGUE_PLAY_DATA
-// (`atlas/models/<region_id>/<building_id>.png` and optional `@2x.png`), never `game/`.
+// Deep-zoom building sprite paths (U8b #284 / U8d #286): under $ROGUE_PLAY_DATA
+// (`atlas/models/<region_id>/<building_id>.png` and optional `@2x.png`).
 std::string building_sprite_rel_path_data(std::string_view region_id,
                                           std::string_view building_id);
 std::string building_sprite_rel_path_data_2x(std::string_view region_id,
+                                             std::string_view building_id);
+// The bare landmark's icon in the repo (game/art/models/atlas/<region_id>/<building_id>.png,
+// 256 px, and @2x.png, 512 px), and the same <region_id>/<building_id>.png under a models
+// override root ($RP_ATLAS_MODELS_DIR). Lookup order for a building icon: override, repo,
+// data dir (the same precedence as the GLBs), @2x before 1x in each.
+std::string building_sprite_rel_path_repo(std::string_view region_id, std::string_view building_id);
+std::string building_sprite_rel_path_repo_2x(std::string_view region_id,
                                              std::string_view building_id);
 
 // Closed building type vocabulary (U8e #291 / U8f #292).

@@ -582,6 +582,17 @@ std::string building_sprite_rel_path_data_2x(std::string_view region_id,
   return "atlas/models/" + rid + "/" + bid + "@2x.png";
 }
 
+std::string building_sprite_rel_path_repo(std::string_view region_id, std::string_view building_id) {
+  const std::string rel = building_sprite_rel_path_data(region_id, building_id);
+  return rel.empty() ? std::string() : "game/art/models/atlas/" + rel.substr(std::string("atlas/models/").size());
+}
+
+std::string building_sprite_rel_path_repo_2x(std::string_view region_id,
+                                             std::string_view building_id) {
+  const std::string rel = building_sprite_rel_path_data_2x(region_id, building_id);
+  return rel.empty() ? std::string() : "game/art/models/atlas/" + rel.substr(std::string("atlas/models/").size());
+}
+
 BuildingKind parse_building_kind(std::string_view raw) {
   const std::string k = to_lower_ascii(trim_ascii(raw));
   if (k == "academy") return BuildingKind::Academy;

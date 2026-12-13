@@ -18,6 +18,7 @@
 // (applied on entering; Reset returns to the latest one).
 #pragma once
 
+#include <QImage>
 #include <QPointF>
 #include <QRectF>
 #include <QString>
@@ -33,6 +34,7 @@
 #include "scene_models.hpp"
 #include "scene_nav_model.hpp"
 #include "scene_placement.hpp"
+#include "scene_plots.hpp"
 
 class QHBoxLayout;
 class QLabel;
@@ -82,6 +84,17 @@ class AtlasSceneViewport : public QWidget {
   // GLB discovery roots. Defaults: resolve_default_data_root() and $RP_ATLAS_MODELS_DIR.
   void set_data_root(std::filesystem::path data_root);
   void set_models_override_root(std::filesystem::path override_root);
+  // Plot root scanned before <repo>/game/art/models/atlas_plots (default $RP_ATLAS_PLOTS_DIR).
+  void set_plots_override_root(std::filesystem::path override_root);
+
+  // One entry per site (same order as sites()); see scene_plots.hpp.
+  const std::vector<SitePlot>& site_plots() const { return site_plots_; }
+  // Sites as laid out for the corner, paths, framing and Walk eye (plot grounds included).
+  const std::vector<BuildingSite>& layout_site_list() const { return layout_sites_; }
+  // Tier each site draws with the current camera, after the streaming plan.
+  std::vector<PlotTier> current_plot_tiers() const { return plot_frame(nullptr); }
+  PlotStreamPlan current_plot_stream_plan() const;
+  int plot_ground_fallback_count() const;
 
   // One entry per site (same order as sites()); see scene_models.hpp.
   using SiteModel = SiteModelInfo;
@@ -166,6 +179,9 @@ class AtlasSceneViewport : public QWidget {
   std::filesystem::path resolve_world_map() const;
   std::filesystem::path effective_repo_root() const;
   std::shared_ptr<const atlas_buildings::MeshData> mesh_for(const std::filesystem::path& p);
+  QImage billboard_for(const std::filesystem::path& p);
+  std::vector<PlotTier> plot_frame(PlotStreamPlan* plan_out) const;
+  const std::vector<BuildingSite>& layout_or_sites() const;
 
   ZoomThresholds thresholds_;
   SceneCamera camera_;
@@ -212,6 +228,10 @@ class AtlasSceneViewport : public QWidget {
   std::filesystem::path data_root_;
   std::filesystem::path override_root_;
   std::vector<SiteModel> site_models_;
+  std::filesystem::path plots_override_root_ = resolve_plots_override_root();
+  std::vector<SitePlot> site_plots_;
+  std::vector<BuildingSite> layout_sites_;
+  std::map<std::string, QImage> billboard_cache_;
   // Kind-source footprint per site when no model evidence exists: the caller's footprint
   // for set_sites (when set, Footprint::is_set), else the kind table turned by the yaw.
   std::vector<Footprint> fallback_footprints_;
