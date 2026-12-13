@@ -1,5 +1,7 @@
 #include "atlas_map_widget.hpp"
 
+#include "screens/atlas/buildings/atlas_building_model.hpp"
+
 #if defined(RP_ATLAS_MAP_HAS_API_CLIENT) && RP_ATLAS_MAP_HAS_API_CLIENT
 #include "net/api_client.hpp"
 #endif
@@ -1029,22 +1031,36 @@ void AtlasMapWidget::load_region_assets_async() {
 
   struct BuildingJob {
     QString key;
-    QString sprite_data_path_2x;
-    QString sprite_data_path;
+    std::vector<QString> candidates;  // override, repo, data dir; @2x before 1x in each
   };
+  const std::filesystem::path models_override = rp::dashboard::atlas_buildings::resolve_models_override_root();
   std::vector<BuildingJob> bldg_jobs;
   for (const auto& pin : model_.pins) {
     for (const auto& b : pin.buildings) {
       const QString key = building_cache_key(pin.id, b.id);
       if (custom_building_sprites_.contains(key)) continue;
-      if (data_root_.isEmpty()) continue;
       const std::string rel = building_sprite_rel_path_data(pin.id, b.id);
       const std::string rel2x = building_sprite_rel_path_data_2x(pin.id, b.id);
       if (rel.empty()) continue;
-      bldg_jobs.push_back(BuildingJob{
-          key,
-          rel2x.empty() ? QString() : QDir(data_root_).filePath(QString::fromStdString(rel2x)),
-          QDir(data_root_).filePath(QString::fromStdString(rel))});
+      BuildingJob job{key, {}};
+      if (!models_override.empty()) {
+        // <override>/<region>/<id>.png: the data-dir path without its atlas/models/ prefix.
+        const QDir od(QString::fromStdString(models_override.string()));
+        const std::size_t cut = std::string("atlas/models/").size();
+        job.candidates.push_back(od.filePath(QString::fromStdString(rel2x.substr(cut))));
+        job.candidates.push_back(od.filePath(QString::fromStdString(rel.substr(cut))));
+      }
+      if (!repo_root_.isEmpty()) {
+        job.candidates.push_back(QDir(repo_root_).filePath(
+            QString::fromStdString(building_sprite_rel_path_repo_2x(pin.id, b.id))));
+        job.candidates.push_back(QDir(repo_root_).filePath(
+            QString::fromStdString(building_sprite_rel_path_repo(pin.id, b.id))));
+      }
+      if (!data_root_.isEmpty()) {
+        job.candidates.push_back(QDir(data_root_).filePath(QString::fromStdString(rel2x)));
+        job.candidates.push_back(QDir(data_root_).filePath(QString::fromStdString(rel)));
+      }
+      if (!job.candidates.empty()) bldg_jobs.push_back(std::move(job));
     }
   }
 
@@ -1105,10 +1121,11 @@ void AtlasMapWidget::load_region_assets_async() {
     for (const auto& bj : bldg_jobs) {
       if (!self || self->art_generation_.load() != gen) return;
       QString chosen;
-      if (!bj.sprite_data_path_2x.isEmpty() && QFileInfo::exists(bj.sprite_data_path_2x)) {
-        chosen = bj.sprite_data_path_2x;
-      } else if (!bj.sprite_data_path.isEmpty() && QFileInfo::exists(bj.sprite_data_path)) {
-        chosen = bj.sprite_data_path;
+      for (const QString& cand : bj.candidates) {
+        if (!cand.isEmpty() && QFileInfo::exists(cand)) {
+          chosen = cand;
+          break;
+        }
       }
       if (!chosen.isEmpty()) {
         QImage raw;
@@ -2223,7 +2240,7 @@ void AtlasMapWidget::paint_building_layer(QPainter& p) {
       p.drawRoundedRect(box.adjusted(-3.5, -3.5, 3.5, 3.5), 7.5, 7.5);
     }
 
-    // Lookup optional sprite strictly from $ROGUE_PLAY_DATA/atlas/models/<region>/<building>.png.
+    // Optional sprite: the bare landmark icon (override, repo, then data dir; see atlas_model.hpp).
     const QString key = building_cache_key(b.region_id, b.building_id);
     QImage sprite;
     if (b.sprite_allowed) {

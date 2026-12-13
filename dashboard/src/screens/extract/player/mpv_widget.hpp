@@ -1,9 +1,9 @@
 #pragma once
 
 #include <QImage>
-#include <QOpenGLWidget>
 #include <QPoint>
 #include <QString>
+#include <QWidget>
 
 #include <atomic>
 #include <cstdint>
@@ -12,17 +12,26 @@
 
 #include "mpv_engine.hpp"
 
+class QMouseEvent;
+class QOpenGLWidget;
+class QWheelEvent;
+
 namespace rp::dashboard::extract {
 
-// Qt 6 QOpenGLWidget embedding libmpv via the official OpenGL render API.
+class MpvGlSurface;
+
+// Qt 6 widget embedding libmpv via the official OpenGL render API on desktop
+// platforms. Offscreen / minimal QPA hosts a plain QWidget instead of
+// QOpenGLWidget so GUI smoke tests do not SIGSEGV.
 //
 // Opens local files directly via `MpvEngine` (no proxy, no `/extract/preview`),
 // renders video frames directly into Qt's framebuffer object, supports
 // click-to-toggle playback (parity row 18), wheel seek (+/- wheel_seek_ms,
 // Shift 10x, parity row 22), double-click fullscreen, and right-click context
 // menu (parity row 43).
-class MpvWidget : public QOpenGLWidget {
+class MpvWidget : public QWidget {
   Q_OBJECT
+  friend class MpvGlSurface;
 
  public:
   explicit MpvWidget(QWidget* parent = nullptr);
@@ -60,8 +69,6 @@ class MpvWidget : public QOpenGLWidget {
   void error_occurred(const QString& message);
 
  protected:
-  void initializeGL() override;
-  void paintGL() override;
   void mousePressEvent(QMouseEvent* event) override;
   void mouseDoubleClickEvent(QMouseEvent* event) override;
   void wheelEvent(QWheelEvent* event) override;
@@ -73,11 +80,15 @@ class MpvWidget : public QOpenGLWidget {
 
  private:
   static void* get_proc_address(void* ctx, const char* name);
+  static bool desktop_opengl_available();
+  void initialize_gl(QOpenGLWidget* surface);
+  void paint_gl(QOpenGLWidget* surface);
 
   MpvEngine engine_;
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
   int64_t wheel_seek_ms_ = 100;
   bool gl_initialized_ = false;
+  QWidget* surface_ = nullptr;
   QString pending_open_path_;
   bool pending_open_paused_ = true;
   int64_t pending_open_pos_ms_ = 0;

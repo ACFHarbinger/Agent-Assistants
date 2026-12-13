@@ -99,6 +99,11 @@ class PilotTransport(ServerCase):
             self.assertEqual(self.post("unlock", token=operator)[0], 404)
         self.assertIsNone(SyntheticCatalogSession.configured("0.0.0.0"))
 
+    def test_unlock_without_host_module_is_503(self):
+        operator = self.operator()
+        with patch.dict(sys.modules, {MODULE: None}):
+            self.assertEqual(self.post("unlock", token=operator)[0], 503)
+
     def test_stale_replies_replacement_and_mutations_across_lock(self):
         operator = self.operator()
         other = self.operator("other")

@@ -1176,6 +1176,149 @@ void test_scene_chrome() {
 
 }  // namespace
 
+
+// Plots on the committed assets (RP_ATLAS_REPO_ROOT): tiers by zoom and distance, streaming
+// within the budget, and the ground fallback. Captures far/mid/close and the fallback site
+// when RP_CAPTURE_SCREENSHOTS_DIR is set.
+void test_repo_plots(const char* capture_dir) {
+#ifdef RP_ATLAS_REPO_ROOT
+  const std::filesystem::path repo = RP_ATLAS_REPO_ROOT;
+  const auto wm = repo / "game" / "data" / "world_map" / "world_map.json";
+  if (!std::filesystem::is_directory(repo_plots_root(repo)) || !std::filesystem::is_regular_file(wm)) {
+    std::cout << "plots: no repo plots, skipped\n";
+    return;
+  }
+  const auto empty_data = std::filesystem::temp_directory_path() / "rp_scene_plots_no_data";
+  std::vector<BuildingSite> sites;
+  check(load_world_map_sites(wm, "iron_conservatory", sites), "plots: world map loads");
+  const BuildingSite* halls = nullptr;
+  for (const auto& s : sites) {
+    if (s.id == "academy_halls") halls = &s;
+  }
+  check(halls != nullptr, "plots: academy_halls site");
+  if (!halls) return;
+  AtlasSceneViewport vp;
+  vp.resize(1280, 800);
+  vp.set_data_root(empty_data);
+  vp.set_models_override_root({});
+  vp.set_plots_override_root({});
+  vp.set_repo_root(repo);
+  vp.set_world_map_path(wm);
+  vp.enter_location("iron_conservatory", "Iron Conservatory", halls->world_u, halls->world_v, 7.5);
+  std::size_t hi = 0;
+  int ok = 0;
+  for (std::size_t i = 0; i < vp.sites().size(); ++i) {
+    if (vp.sites()[i].id == "academy_halls") hi = i;
+    if (vp.site_plots()[i].ok) ++ok;
+    for (const auto& w : vp.site_plots()[i].warnings) std::cout << "plots:   " << w << "\n";
+  }
+  check(ok == 3, "plots: all three iron_conservatory plots fit and keep their ground");
+  check(vp.overlaps().empty(), "plots: landmark footprints still clear");
+  for (const auto& p : vp.surroundings()) {
+    for (std::size_t i = 0; i < vp.site_plots().size(); ++i) {
+      if (!vp.site_plots()[i].ok || p.kind == SurroundingKind::Path) continue;
+      check(aabb_separation(piece_aabb(p), vp.site_plots()[i].ground) >= kOverlapPaddingM - 1e-9,
+            "plots: " + surrounding_kind_id(p.kind) + " clear of plot ground " + vp.sites()[i].id);
+    }
+  }
+  const BuildingSite& s = vp.sites()[hi];
+  const SitePlot& sp = vp.site_plots()[hi];
+  const double gx = 0.5 * (sp.ground.min_x + sp.ground.max_x);
+  const double gz = 0.5 * (sp.ground.min_z + sp.ground.max_z);
+  auto& cam = vp.mutable_camera();
+  auto aim = [&](double d) {
+    cam.mode = CameraMode::Orbit;
+    cam.target = {gx, vp.site_models()[hi].fit.height_m * 0.5, gz};
+    cam.distance = d;
+    cam.yaw_deg = 32.0;
+    cam.pitch_deg = 24.0;
+  };
+  auto shot = [&](const char* name) {
+    const QImage img = vp.grab().toImage();
+    const auto plan = vp.current_plot_stream_plan();
+    std::cout << "plots: " << name << " d=" << cam.distance << " tier="
+              << plot_tier_id(vp.current_plot_tiers()[hi]) << " full=" << plan.full.size()
+              << " demoted=" << plan.demoted.size() << " plot_tris=" << plan.triangles
+              << " frame_tris=" << vp.last_frame_triangles() << "\n  HUD: "
+              << vp.hud_text().toStdString() << "\n";
+    check(plan.triangles <= kPlotTriangleBudget, std::string("plots: budget held ") + name);
+    if (capture_dir && capture_dir[0]) {
+      QDir().mkpath(QString::fromUtf8(capture_dir));
+      img.save(QString::fromUtf8(capture_dir) + QStringLiteral("/plots_") + QString::fromUtf8(name) +
+               QStringLiteral(".png"));
+    }
+  };
+  vp.set_detail_level(AtlasZoomLevel::Scene);
+  {
+    const auto& f = vp.home_framing();
+    cam.target = {f.target_x, f.target_y, f.target_z};
+    cam.distance = f.distance;
+    cam.yaw_deg = f.yaw_deg;
+    cam.pitch_deg = f.pitch_deg;
+    shot("home");
+  }
+  aim(45.0);
+  check(vp.current_plot_tiers()[hi] == PlotTier::Plot, "plots: close is the full plot");
+  shot("close");
+  aim(130.0);
+  check(vp.current_plot_tiers()[hi] == PlotTier::Landmark, "plots: mid is the bare landmark");
+  shot("mid");
+  aim(200.0);
+  check(vp.current_plot_tiers()[hi] == PlotTier::Billboard, "plots: far is the billboard");
+  shot("far");
+  vp.set_detail_level(AtlasZoomLevel::Street);
+  aim(45.0);
+  check(vp.current_plot_tiers()[hi] == PlotTier::Landmark, "plots: Street caps at the landmark");
+  shot("street_close");
+  vp.set_detail_level(AtlasZoomLevel::Scene);
+  // All three in reach: at most kMaxStreamedPlots full plots, the farthest demoted.
+  cam.target = {s.east_m, 10.0, s.south_m + 30.0};
+  cam.distance = 75.0;
+  shot("streaming");
+
+  // Fallback: velvet salon pushed 32 m east of the courtyard. The landmarks stay clear, the
+  // plot grounds would overlap, so the salon draws its bare landmark.
+  BuildingSite court, salon;
+  for (const auto& x : sites) {
+    if (x.id == "academy_courtyard") court = x;
+    if (x.id == "velvet_salon") salon = x;
+  }
+  court.world_u = 0.5;
+  court.world_v = 0.5;
+  salon.world_u = 0.5 + 32.0 / kStreetMetersPerUv;
+  salon.world_v = 0.5;
+  court.footprint = {};
+  salon.footprint = {};
+  AtlasSceneViewport fv;
+  fv.resize(1280, 800);
+  fv.set_data_root(empty_data);
+  fv.set_models_override_root({});
+  fv.set_plots_override_root({});
+  fv.set_repo_root(repo);
+  fv.set_world_map_path(wm);
+  fv.enter_location("iron_conservatory", "Iron Conservatory", 0.5, 0.5, 7.5);
+  fv.set_sites({court, salon});
+  check(fv.overlaps().empty(), "fallback: landmark footprints clear");
+  check(fv.plot_ground_fallback_count() == 1 && fv.site_plots()[0].ok &&
+            fv.site_plots()[1].ground_conflict,
+        "fallback: the salon falls back to its bare landmark");
+  auto& fc = fv.mutable_camera();
+  fc.mode = CameraMode::Orbit;
+  fc.target = {16.0, 6.0, 0.0};
+  fc.distance = 62.0;
+  fc.yaw_deg = 20.0;
+  fc.pitch_deg = 30.0;
+  check(fv.current_plot_tiers()[1] == PlotTier::Landmark, "fallback: salon drawn as landmark");
+  const QImage fimg = fv.grab().toImage();
+  std::cout << "plots: fallback HUD: " << fv.hud_text().toStdString() << "\n";
+  if (capture_dir && capture_dir[0]) {
+    fimg.save(QString::fromUtf8(capture_dir) + QStringLiteral("/plots_overlap_fallback.png"));
+  }
+#else
+  (void)capture_dir;
+#endif
+}
+
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated;
   QApplication app(argc, argv);
@@ -1185,6 +1328,7 @@ int main(int argc, char** argv) {
   test_glb_buildings();
   const char* capture_dir = std::getenv("RP_CAPTURE_SCREENSHOTS_DIR");
   if (capture_dir && capture_dir[0]) capture_real_data(QString::fromUtf8(capture_dir));
+  test_repo_plots(capture_dir);
 
   // 1. Empty placeholder scene viewport: render, breadcrumbs, camera mode, keyboard, deep-link.
   AtlasSceneViewport viewport;

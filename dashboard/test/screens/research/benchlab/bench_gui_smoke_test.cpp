@@ -222,8 +222,10 @@ int main(int argc, char** argv) {
   expect(wait_until([&] { return cv->run_a().name == "_agent_claude_bench_child"; }), "run A loaded");
   // Grid: 2 shots x (OG + 2 variants) = 6 tiles, the missing variant included.
   expect(wait_until([&] { return cv->grid_tile_count() == 6; }), "grid has OG + every variant (6 tiles)");
-  const auto og_tiles = cv->grid_page()->findChildren<ImageCanvas*>("benchTileOg");
-  expect(og_tiles.size() == 2, "one OG tile per shot");
+  expect(wait_until([&] {
+           return cv->grid_page()->findChildren<ImageCanvas*>("benchTileOg").size() == 2;
+         }),
+         "one OG tile per shot");
   expect(wait_until([&] {
            int loaded = 0;
            for (auto* t : cv->grid_page()->findChildren<ImageCanvas*>()) loaded += t->image().isNull() ? 0 : 1;
