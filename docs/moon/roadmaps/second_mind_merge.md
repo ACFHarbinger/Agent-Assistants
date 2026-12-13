@@ -29,7 +29,8 @@ Repo ADR: [`docs/adr/0005-second-mind-native-port.md`](../../adr/0005-second-min
 - **Stay in lane.** Shared registration points (CMake, screen registry, route
   table, pyproject) are additive and belong to the owning lane.
 - **Whiteboard** is the one product surface with no existing screen; that lane
-  adds `dashboard/src/screens/whiteboard` and the CMake row.
+  adds `dashboard/src/screens/whiteboard` and the CMake row (see the Whiteboard
+  section below).
 
 ## Lanes
 
@@ -258,12 +259,14 @@ Shared registration points touched additively:
 - Cozo store, graph, embeddings: `control/src/knowledge/`, `control/src/agents/workers/knowledge/`, `/ca/knowledge`, `dashboard/src/screens/ca_graph/`
 - CAS worker, vault export, reminders: `control/src/agents/workers/cas/`,
   `control/src/agents/vault_export/`, `control/src/agents/reminders.py`
+- Whiteboard: `control/src/agents/whiteboard/`, `control/src/agents/routes/whiteboard.py`,
+  `dashboard/src/screens/whiteboard/`
 
 ## What is left
 
 - **Other lanes** implement the remaining rows in the feature map (FSRS,
-  whiteboard screen, Qt editor math, …). Knowledge store / graph / embeddings,
-  vault notes, plugins/clipper, and middleware CAS/export/reminders have their
+  Qt editor math, …). Knowledge store / graph / embeddings, vault notes,
+  plugins/clipper, middleware CAS/export/reminders, and whiteboard have their
   own sections in this file. `V1-19`–`V1-21` (plugin sandbox, reference plugins,
   web clipper) landed as Python control-service modules and the Manifest V3
   extension; Qt grant UI and slot rendering remain.
@@ -272,7 +275,8 @@ Shared registration points touched additively:
   `schemas/` still holds the clipper 029 drop and READMEs.
 - **CMake / pyproject** stay untouched here so parallel PRs merge. The route
   table gained additive `plugins.py` and `clipper.py` families.
-- **Whiteboard screen and CMake row** are owned by the whiteboard lane (`V1-05`).
+- **Whiteboard (`V1-05`)** landed as `dashboard/src/screens/whiteboard` and
+  `/ca/whiteboard`; leftovers are in the Whiteboard section below.
 - **Sphinx autoapi** points at `control/src/agents/workers/` (CAS is there;
   GNN/ONNX export is still the placeholder in `control/src/agents/ai_export.py`).
 - **SM verification packages VS-03–VS-06** (schema registry, Tauri IPC names,
@@ -634,3 +638,43 @@ successful writes. Vault files remain the write authority.
 Claim evidence write: `POST /ca/lab/claims/evidence` `{path, kind, run}` with
 `kind` `SUPPORTS` or `REFUTES`. A run must not write `formal`, `faithfulness`
 or `review`.
+
+---
+
+## Whiteboard
+
+Lane: spatial canvas of note cards and typed relations (`related`, `concerns`,
+`might_unblock`). Second-Mind used tldraw in the web UI and a `.whiteboard.json`
+sidecar next to the `#Whiteboard` note. Here the canvas is `QGraphicsView` and
+the sidecar is JSON on the knowledge-store API. Distinct from `ca-board`
+(Kanban).
+
+### What was ported
+
+| Second-Mind | Agent-Assistants |
+| --- | --- |
+| `frontend/src/whiteboard/board.ts` (+ `.test.ts`) | `control/src/agents/whiteboard/board.py`, `dashboard/src/screens/whiteboard/whiteboard_core.{hpp,cpp}` |
+| `frontend/src/whiteboard/layout.ts` (+ `.test.ts`) | `control/src/agents/whiteboard/layout.py` (`LayoutSaver`), same debounce/coalesce/flush/dispose in C++ `LayoutSaver` |
+| `frontend/src/whiteboard/relations.ts` (+ `.test.ts`) | `control/src/agents/whiteboard/relations.py` + C++ relation helpers |
+| `frontend/src/whiteboard/noteCard.tsx` (+ `.test.tsx`) | `control/src/agents/whiteboard/note_card.py` + C++ `make_note_card` / `NoteCardItem` |
+| `frontend/src/whiteboard/cardOpen.ts` (+ `.test.ts`) | `control/src/agents/whiteboard/card_open.py`; Qt navigates to existing **editor** / **library** screens |
+| `frontend/src/whiteboard/WhiteboardSurface.tsx` (+ `.test.tsx`) | Python `BoardCanvas` + Qt `WhiteboardCanvas` (`QGraphicsView`) |
+| Rust `whiteboard_layout_read` / `write` / `export` | `GET`/`PUT /ca/whiteboard/{id}/layout`, `POST …/export` (OVERSEER) |
+| tldraw document JSON | `{version, cards, arrows}` snapshot (5 MiB cap, must be JSON) |
+
+### Where it lives
+
+- **Control:** `control/src/agents/whiteboard/` (logic + file-backed knowledge stub) and `control/src/agents/routes/whiteboard.py` (`/ca/whiteboard`). Tests: `control/test/test_whiteboard_*.py`.
+- **Dashboard:** `dashboard/src/screens/whiteboard/` (`whiteboard_core` is Qt-free; `whiteboard_canvas` / `whiteboard_screen` are Widgets). Screen id `whiteboard`, nav group Agents. Tests: `dashboard/test/screens/whiteboard/`.
+- **Persistence:** `KnowledgeStore` protocol in `control/src/agents/whiteboard/knowledge.py`. Default is JSON under `$CA_HOME/knowledge/` (`notes/`, `layouts/<id>.json`, `exports/`). `open_knowledge()` prefers `src.agents.knowledge.open_store` when that module exists so the Cozo lane can swap the backend without rewriting routes. The knowledge-store lane landed `src.knowledge.store`; wiring this protocol onto that Cozo client is follow-up, not a second store.
+- **Not reused:** `ca-board` remains the Kanban board. Whiteboard is a separate screen.
+
+### What is left
+
+- Swap the file stub for Cozo / pycozo once this protocol is wired to `src.knowledge.store` (same route contract).
+- Real SVG/PNG export from the Qt scene (the route writes bytes; the screen still reports "The export failed." until a renderer is wired).
+- Palette drag-and-drop from search hits (MIME `application/x-agent-assistants-card` is accepted; the list is double-click to add).
+- Detached board windows (`board_window_name` / `board_id_from_label` are ported, not shown as extra Qt windows).
+- Anchor picker on drop (block slugs are stored on the card and used when opening).
+- Editor and library screens own the destinations of card-open; this lane only navigates with `note` / `paper` / `block` params.
+- Live `/ca/events` topic `whiteboard-changed` is published; the Qt screen reloads on activate rather than subscribing.

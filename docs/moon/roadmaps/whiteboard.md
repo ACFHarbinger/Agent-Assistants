@@ -1,6 +1,6 @@
 > **Imported from [Second-Mind](https://github.com/ACFHarbinger/Second-Mind) `7cc17f3` (2026-12-12 native port).** Tauri/React/Rust paths below are the historical source. Agent-Assistants destinations, owning lanes, and the canonical priority order live in [second_mind_merge.md](second_mind_merge.md). CozoDB stays; Python reaches it through pycozo / cozo-embedded. Qt screens and the Python control service replace the Tauri shell.
 
-**Agent-Assistants destination:** new `dashboard/src/screens/whiteboard` (no screen yet). **Lane:** whiteboard. tldraw does not come over.
+**Agent-Assistants destination:** `dashboard/src/screens/whiteboard` + `/ca/whiteboard`. **Lane:** whiteboard. tldraw does not come over. See the Whiteboard section in [second_mind_merge.md](second_mind_merge.md).
 
 # Spatial Whiteboard — Module Roadmap
 

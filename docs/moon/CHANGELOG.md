@@ -15,6 +15,10 @@ project's GitHub Releases page.
 
 ## [Unreleased]
 
+### Added — 2026-12-12 (Second-Mind whiteboard)
+
+- Native **Whiteboard** screen (`whiteboard`, Agents group): note cards and typed relations on a `QGraphicsView` canvas, persisted through `/ca/whiteboard`. Layouts are `{version, cards, arrows}` JSON (5 MiB). Card-open navigates to the existing editor or library screens. Cozo is reached through a knowledge-store interface; a file stub under `$CA_HOME/knowledge/` holds notes until that lane lands. Details: `docs/moon/roadmaps/second_mind_merge.md`.
+
 ### Added — 2026-12-12 (Second-Mind docs native port)
 
 - Imported Second-Mind research (lab proposals, ADR-001, knowledge-graph report), module capability tracks, work packages, Sphinx/API stubs, and applicable `.agent` skills into this repo. Canonical order is `docs/moon/ROADMAP.md` item 5; the feature map is `docs/moon/roadmaps/second_mind_merge.md`. Cozo schemas and Qt screens are other lanes. ADR 0005 records the native-port decision.

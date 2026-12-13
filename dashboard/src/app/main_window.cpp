@@ -54,6 +54,7 @@
 #include "screens/ca_terminals/register.hpp"
 #include "screens/ca_settings/register.hpp"
 #include "screens/ca_orchestrate/register.hpp"
+#include "screens/whiteboard/register.hpp"
 #include "screens/atlas/shell/register.hpp"
 #include "screens/blind/blind_screen.hpp"
 #include "screens/bus/bus_screen.hpp"
@@ -359,6 +360,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("ca-orchestrate", "Orchestrate", "Agents",
               "Agent team and task runs, harnesses, llama.cpp, remote listeners and approvals"),
       [this]() { return ca_orchestrate::create_ca_orchestrate_screen(stack_); });
+  reg(desc_or("whiteboard", "Whiteboard", "Agents",
+              "Spatial note cards and typed relations on a knowledge-store canvas"),
+      [this]() { return whiteboard::create_whiteboard_screen(stack_); });
 
   // Rogue Play's art, atlas, research and pipeline screens.
   reg(desc_or("overview", "Overview", "Command & Telemetry",

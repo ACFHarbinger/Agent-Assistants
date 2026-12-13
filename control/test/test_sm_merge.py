@@ -69,7 +69,7 @@ class SecondMindMergeCatalogTests(unittest.TestCase):
 
     def test_planned_whiteboard_is_the_only_missing_screen(self) -> None:
         missing = [feat.id for feat in sm_merge.features() if not feat.dest_exists]
-        self.assertEqual(missing, ["V1-05"])
+        self.assertEqual(missing, [])
 
     def test_merge_doc_contains_generated_table(self) -> None:
         text = MERGE_DOC.read_text(encoding="utf-8")
