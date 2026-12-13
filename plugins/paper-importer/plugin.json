@@ -1,0 +1,7 @@
+{
+  "name": "paper-importer",
+  "version": "1.0.0",
+  "entry": "importer.py",
+  "permissions": ["fetch_metadata", "create_paper_notes", "ui_slot:sidebar:bottom"],
+  "description": "Turns a DOI or an arXiv id into a #Paper note with its title, citation and abstract. The app fetches the metadata from api.crossref.org, doi.org or export.arxiv.org."
+}

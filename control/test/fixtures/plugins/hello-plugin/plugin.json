@@ -1,0 +1,7 @@
+{
+  "name": "hello-plugin",
+  "version": "1.0.0",
+  "entry": "hello.py",
+  "permissions": ["read_nodes", "ui_slot:sidebar:bottom"],
+  "description": "Fixture plugin for loader tests."
+}
