@@ -1,0 +1,7 @@
+# Second Mind — Pinned Goals (v0.9.0)
+# A1-05: Pinned goals on the Headquarters first screen.
+
+:create goal_pin {
+    goal_id: Uuid =>
+    pinned_at: Float
+}

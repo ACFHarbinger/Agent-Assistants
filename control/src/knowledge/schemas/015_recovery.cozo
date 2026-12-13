@@ -1,0 +1,33 @@
+# Second Mind — Recovery rails (V1-17, #61)
+# A trash for notes, tasks, projects, and habits, and the journal that lets
+# planner undo step back through several changes in order.
+
+# One row per trashed item. A deleted note's file waits in the vault's
+# `.trash/` folder; a planner item is soft-deleted: its `node`, `schedule`,
+# `habit`, and incident `edge` rows are retracted at `retracted_at` (Validity
+# microseconds), so a restore reasserts what was current just before.
+# `members` lists every node trashed with this entry (a project's subtree).
+# kind: note | task | project | habit
+:create trash_entry {
+    id: Uuid =>
+    kind: String,
+    title: String,
+    trashed_at: Float,
+    retracted_at: Int,
+    members: [Uuid] default [],
+    original_path: String default '',
+    trash_path: String default ''
+}
+
+# One row per planner write that is not a user change of its own: an undo
+# or a restore from the trash (`undid` is the revision it reverted), or a move
+# to the trash (`undid` is -1: a marker undo cannot take back on that item
+# until the restore). Keys follow `ChangeKey`; an empty `occurrence_key`
+# stands for none.
+:create planner_undo {
+    relation: String,
+    id: Uuid,
+    occurrence_key: String,
+    revision: Float =>
+    undid: Float
+}

@@ -1,0 +1,43 @@
+# Virtual vault mounts (LAB-04). Another repository's wiki appears in the vault
+# tree. The app never writes the mounted files; these rows are a rebuildable
+# index kept apart from `node`, so the vault's own sync cannot retract them,
+# and an unavailable mount keeps its rows instead of losing them.
+
+# Settings: one row per mount, configured as (name, path). `branch` is the git
+# branch recorded when the mount was added or rebuilt ('' outside a repo).
+:create vault_mount {
+    name: String =>
+    path: String,
+    branch: String default '',
+    available: Bool default true,
+    reason: String default '',
+    checked_at: Float default 0.0
+}
+
+# One indexed Markdown file of a mount. `path` is relative to the mount root.
+:create mount_note {
+    mount: String,
+    path: String =>
+    id: Uuid,
+    title: String,
+    supertags: [String] default [],
+    links: [String] default [],
+    sha256: String default ''
+}
+
+# Block ids (`^slug`) in a mounted file.
+:create mount_anchor {
+    mount: String,
+    path: String,
+    slug: String =>
+    kind: String,
+    excerpt: String default ''
+}
+
+# Block links (`[[Title#^slug]]`) written in a mounted file.
+:create mount_anchor_ref {
+    mount: String,
+    path: String,
+    target: String,
+    slug: String
+}

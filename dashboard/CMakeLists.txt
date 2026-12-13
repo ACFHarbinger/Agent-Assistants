@@ -41,6 +41,8 @@ add_library(dashboard_core STATIC
   src/core/server_config.cpp
   src/core/settings_store.cpp
   src/core/status_bar_model.cpp
+  src/core/reminder_status.cpp
+  src/core/taskbar_overflow.cpp
   src/core/theme.cpp
   src/core/url_policy.cpp
 )
@@ -76,6 +78,16 @@ if(BUILD_TESTING)
   target_link_libraries(status_bar_model_tests PRIVATE dashboard_core)
   target_compile_options(status_bar_model_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME status_bar_model_tests COMMAND status_bar_model_tests)
+
+  add_executable(reminder_status_tests test/core/reminder_status_test.cpp)
+  target_link_libraries(reminder_status_tests PRIVATE dashboard_core)
+  target_compile_options(reminder_status_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME reminder_status_tests COMMAND reminder_status_tests)
+
+  add_executable(taskbar_overflow_tests test/core/taskbar_overflow_test.cpp)
+  target_link_libraries(taskbar_overflow_tests PRIVATE dashboard_core)
+  target_compile_options(taskbar_overflow_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME taskbar_overflow_tests COMMAND taskbar_overflow_tests)
 
   add_executable(ca_control_tests test/core/ca_control_test.cpp)
   target_link_libraries(ca_control_tests PRIVATE dashboard_core)

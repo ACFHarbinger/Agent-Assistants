@@ -1,0 +1,31 @@
+{
+  "goal_id": "rosetta-knapsack-ab12cd34",
+  "proposals": [
+    {
+      "id": "p1",
+      "goal_id": "rosetta-knapsack-ab12cd34",
+      "title": "Formalise the knapsack claim",
+      "rationale": "formal is still missing",
+      "learn_next": ["Mathlib Knapsack", "ADR-001 §3"],
+      "related_claims": ["claims/vp.md"],
+      "confidence": 0.4,
+      "agent": "lab-heuristic",
+      "created_at": "2026-12-12T20:01:00+00:00",
+      "task_id": null,
+      "source": "heuristic"
+    },
+    {
+      "id": "p2",
+      "goal_id": "rosetta-knapsack-ab12cd34",
+      "title": "Add a knapsack adapter",
+      "rationale": "first non-routing row",
+      "learn_next": ["ADR-001 §3"],
+      "related_claims": ["claims/a.md"],
+      "confidence": 0.8,
+      "agent": "orchestrator",
+      "created_at": "2026-12-12T20:02:00+00:00",
+      "task_id": "t-1",
+      "source": "orchestrator"
+    }
+  ]
+}

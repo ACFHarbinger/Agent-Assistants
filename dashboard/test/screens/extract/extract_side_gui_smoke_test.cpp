@@ -82,7 +82,8 @@ int main(int argc, char** argv) {
     // FolderMediaGridWidget filter, extracted-only toggle, and thumbnail size smoke (Lane 31)
     {
         namespace fs = std::filesystem;
-        const fs::path ftmp = fs::temp_directory_path() / "rp_extract_folder_grid_smoke";
+        const fs::path ftmp = fs::temp_directory_path() /
+            ("rp_extract_folder_grid_smoke_" + std::to_string(QCoreApplication::applicationPid()));
         fs::remove_all(ftmp);
         fs::create_directories(ftmp / "videos");
         fs::create_directories(ftmp / "out" / "ep02");
@@ -108,7 +109,9 @@ int main(int argc, char** argv) {
         assert(folder_grid.thumbnail_width() == 160);
         folder_grid.set_active_video_path(
             QString::fromStdString((ftmp / "videos" / "ep01.mp4").string()));
-        fs::remove_all(ftmp);
+        folder_grid.clear_folder();
+        std::error_code ec;
+        fs::remove_all(ftmp, ec);
     }
 
     // Image sheet cutter smoke (row 115)

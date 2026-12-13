@@ -1,0 +1,15 @@
+# Vault sync bookkeeping (v0.7.0).
+# `note_digest` is the hash of the file bytes last indexed. It is not a second
+# copy of the body. `vault_conflict` holds one open side-by-side prompt.
+
+:create note_digest {
+    id: Uuid =>
+    sha256: String
+}
+
+:create vault_conflict {
+    id: Uuid =>
+    path: String,
+    mine: String,
+    theirs: String
+}

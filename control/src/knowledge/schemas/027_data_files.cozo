@@ -1,0 +1,19 @@
+# Second Mind — Data files attached to experiment notes (V1-20)
+# See docs/moon/roadmaps/editor.md § Data File Attachments.
+#
+# A CSV or JSON file attached to an `#Experiment` note is kept in the
+# app-managed file store (beside PDFs, content-addressed). The note's
+# frontmatter `data_files` list is the write authority; this relation is
+# derived from it each time the note is indexed.
+
+# `stored` is the file's path relative to the store root; `name` is the file
+# name the user attached; `kind` is `csv` or `json`; `position` is its order in
+# the frontmatter list.
+:create data_file {
+    note_id: Uuid,
+    stored: String =>
+    name: String,
+    kind: String,
+    size: Int default 0,
+    position: Int default 0
+}

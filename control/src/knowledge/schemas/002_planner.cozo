@@ -1,0 +1,45 @@
+# Second Mind — Planner Core Schema (v0.2.0, draft)
+# Projects, tasks and calendar scheduling on top of the node/edge hypergraph.
+# See docs/moon/roadmaps/planner.md.
+#
+# Planner edges live in the existing `edge` relation:
+#   CONTAINS    parent -> child        work breakdown, one parent per child
+#   DEPENDS_ON  successor -> prereq    prerequisite, must stay acyclic
+#   CONCERNS    work item -> knowledge node
+#   PURSUES     project/task/habit -> #Goal
+#
+# Domain times are Float epoch seconds (UTC). `Validity` stays assertion time
+# and is never used for scheduling. `schedule` keeps its history under `vld`
+# so a calendar change can be undone; read current rows with `@ 'NOW'`.
+
+::index create edge:by_from { from_id, edge_type, to_id }
+
+::index create edge:by_to { to_id, edge_type, from_id }
+
+# One row per #Project / #Task node.
+:create work_item {
+    node_id: Uuid =>
+    priority: Int default 0,
+    estimate_min: Int? default null
+}
+
+# Calendar placement for #Event, #Task and #Project nodes.
+# #Event: starts_at/ends_at. Task time-block: starts_at/ends_at. Deadline: due_at.
+:create schedule {
+    node_id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    starts_at: Float? default null,
+    ends_at: Float? default null,
+    due_at: Float? default null,
+    all_day: Bool default false,
+    tz: String default 'UTC',
+    location: String default ''
+}
+
+# Append-only status log; current status is the row with the greatest `at`.
+# status: todo | in_progress | paused | done | dropped
+:create status_event {
+    node_id: Uuid,
+    at: Float =>
+    status: String
+}

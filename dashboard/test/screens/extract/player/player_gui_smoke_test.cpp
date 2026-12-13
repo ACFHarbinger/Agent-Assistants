@@ -2,6 +2,7 @@
 // Run with QT_QPA_PLATFORM=offscreen once qt6-base-dev is installed.
 
 #include <QApplication>
+#include <QOpenGLWidget>
 
 #include <cassert>
 #include <cstdlib>
@@ -29,6 +30,10 @@ int main(int argc, char** argv) {
 
   ExtractPlayerWidget player;
   player.resize(1024, 680);
+  player.show();
+  app.processEvents();
+  expect(qobject_cast<QOpenGLWidget*>(player.mpv_widget()) == nullptr,
+         "offscreen player is not a QOpenGLWidget");
 
   // Open two tabs and verify tab switching & last-tab refusal.
   player.open_video("/tmp/smoke_video_a.mkv", true);
@@ -67,6 +72,8 @@ int main(int argc, char** argv) {
   const QString json = player.save_session_json();
   ExtractPlayerWidget player2;
   expect(player2.restore_session_json(json), "restore_session_json succeeded");
+  player2.show();
+  app.processEvents();
   expect(player2.video_tabs()->count() == 2, "restored 2 tabs");
 
   std::cout << "extract_player_gui_smoke: ALL PASS\n";

@@ -1,0 +1,12 @@
+{
+  "goals": [
+    {
+      "id": "rosetta-knapsack-ab12cd34",
+      "title": "Rosetta knapsack",
+      "body": "First non-routing row of the conformance gate.",
+      "created_at": "2026-12-12T20:00:00+00:00",
+      "updated_at": "2026-12-12T20:00:00+00:00",
+      "status": "active"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+# Second Mind — Edge Type Registry & Supertag Fields (v0.4.0)
+# See docs/moon/roadmaps/planner.md § Data Model.
+
+# acyclic: inserts that would close a cycle are rejected.
+# single_parent: a node has at most one incoming edge of this type.
+:create edge_type {
+    name: String =>
+    acyclic: Bool default false,
+    single_parent: Bool default false,
+    description: String default ''
+}
+
+?[name, acyclic, single_parent, description] <- [
+    ['CONTAINS', true, true, 'Work breakdown: parent -> child'],
+    ['DEPENDS_ON', true, false, 'Successor -> prerequisite'],
+    ['CONCERNS', false, false, 'Work item -> knowledge node'],
+    ['PURSUES', false, false, 'Project, task or habit -> goal']
+]
+:put edge_type { name => acyclic, single_parent, description }
+
+# kind: text | number | date | enum | node_ref | node_ref_list
+# edge_type: the edge a node_ref / node_ref_list field materializes, else null.
+:create supertag_field {
+    supertag: String,
+    field: String =>
+    kind: String,
+    position: Int,
+    edge_type: String? default null,
+    options: [String] default []
+}
+
+?[supertag, field, kind, position, edge_type] <- [
+    ['Project', 'objectives', 'text', 0, null],
+    ['Project', 'disciplines', 'text', 1, null],
+    ['Project', 'outcome', 'text', 2, null],
+    ['Project', 'pursues', 'node_ref', 3, 'PURSUES'],
+    ['Task', 'context', 'text', 0, null],
+    ['Task', 'concerns', 'node_ref_list', 1, 'CONCERNS'],
+    ['Task', 'pursues', 'node_ref', 2, 'PURSUES'],
+    ['Event', 'attendees', 'text', 0, null],
+    ['Event', 'notes', 'text', 1, null],
+    ['Habit', 'why', 'text', 0, null],
+    ['Habit', 'pursues', 'node_ref', 1, 'PURSUES'],
+    ['Goal', 'why', 'text', 0, null]
+]
+:put supertag_field { supertag, field => kind, position, edge_type }

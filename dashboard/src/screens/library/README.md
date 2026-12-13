@@ -1,6 +1,6 @@
 # Native Dashboard Library Screen (`dashboard/src/screens/library`) — Issue `#222`
 
-Port of `dashboard/src/screens/Library.tsx` against `control/src/dashboard/{catalog,ledger}.py` (`GET /catalog`, `GET /ledger`, `POST /ledger/hash`).
+Port of `dashboard/src/screens/Library.tsx` against `control/src/dashboard/{catalog,ledger}.py` (`GET /catalog`, `GET /ledger`, `POST /ledger/hash`), plus a **Vault notes** list against `GET /ca/vault/notes`. Activating a note navigates to the Editor Notes tab (`editor?note=<id>`).
 
 ## Targets
 - `library_core` (Qt-free C++17): `library_model.{hpp,cpp}`

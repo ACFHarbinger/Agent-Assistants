@@ -83,8 +83,18 @@ significance" and "Slot drift root cause and the warm-up" explain the numbers; t
 replaces the Graphs placeholder page. The tab takes ownership, and `nullptr` restores the
 placeholder. The editor itself lives in `graphs/`.
 
+## Lab tab (Second-Mind port)
+`research_lab_core.{hpp,cpp}` (Qt-free) parses `/ca/lab/status`, `/ca/lab/claims`, `/ca/lab/goals`
+and `/ca/lab/goals/<id>/proposals`. The Lab tab lists what this machine has (vault, Python,
+WSmart-Route, hub agents, provider CLIs), lints `#Claim` notes against ADR-001 §4, and lets
+you file a research goal and ask agents what to learn next. Propose posts to
+`POST /ca/lab/goals/<id>/propose`, which always stores a heuristic from claim gaps and, when
+a CA `config` is supplied, runs the multi-agent orchestrator.
+
+Deep link: `#/research?tab=lab&goal=<id>`.
+
 ## Deep links
-`#/research?tab=journals|runs|graphs&journal=<id>&run=<name>&view=list|lineage|leaderboard|queue`
+`#/research?tab=journals|runs|graphs|bench|lab&journal=<id>&run=<name>&view=list|lineage|leaderboard|queue&goal=<id>`
 
 ## Tests
 - `research_insights_tests` (Qt-free) covers lineage order (including cycles), the
@@ -101,6 +111,8 @@ placeholder. The editor itself lives in `graphs/`.
   fixtures (`runs_v2.json`, `lineage_v2.json`, `run_*.json`, `gpu_lock_slots.json`,
   `jobs_slots.json`) are replies of the control server on a scratch copy of a few real run
   folders, with the root, reference frame names, prompts and ports rewritten.
+- `research_lab_core_tests` (Qt-free) covers Lab status/claims/goals/proposals JSON and the
+  create-goal / evidence request bodies.
 - `research_evidence_gui_smoke_test` (offscreen) drives the same through the widgets,
   including a request that never answers.
 - `research_offscreen_shots` is not a test. It renders the screen with `QWidget::grab()` on

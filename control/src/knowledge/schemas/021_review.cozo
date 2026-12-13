@@ -1,0 +1,78 @@
+# Review queue (v1, V1-08): FSRS active-recall cards, their review log, and
+# the queue's two other lanes. The star (card membership) is also written to
+# the Markdown by the editor; the FSRS schedule state lives only here.
+# See docs/moon/roadmaps/cognitive_features.md § Review & Memory.
+
+# One recall card. `anchor_slug` is empty for a card made from a whole note.
+# `front` and `back` are the text shown when the card was made or last synced.
+:create review_card {
+    id: Uuid =>
+    note_id: Uuid,
+    anchor_slug: String default '',
+    lane: String default 'recall',
+    starred: Bool default true,
+    front: String default '',
+    back: String default '',
+    created_at: Float,
+    updated_at: Float
+}
+
+::index create review_card:by_note { note_id, anchor_slug, id }
+
+# FSRS state of one card. `state` is new, learning, review, or relearning.
+# A leech is suspended and tagged, never deleted.
+:create review_card_state {
+    card_id: Uuid =>
+    state: String default 'new',
+    stability: Float default 0.0,
+    difficulty: Float default 0.0,
+    due: Float,
+    last_review: Float? default null,
+    reps: Int default 0,
+    lapses: Int default 0,
+    suspended: Bool default false,
+    buried_until: Float? default null,
+    leech: Bool default false,
+    params: String default 'default'
+}
+
+# One self-grade: 1 again, 2 hard, 3 good, 4 easy.
+:create review_log {
+    id: Uuid =>
+    card_id: Uuid,
+    rating: Int,
+    at: Float,
+    state_before: String,
+    elapsed_days: Float,
+    scheduled_days: Float,
+    stability: Float,
+    difficulty: Float
+}
+
+::index create review_log:by_card { card_id, at, id }
+
+# Named FSRS weight sets. With no row the built-in FSRS-5 defaults apply.
+:create review_parameters {
+    name: String =>
+    weights: [Float],
+    updated_at: Float
+}
+
+# Time lane: when a note was last shown or put off in the Review queue.
+:create review_resurface {
+    note_id: Uuid =>
+    last_seen_at: Float? default null,
+    buried_until: Float? default null
+}
+
+# Might-unblock lane: a new idea that might unblock a limitation or a failed
+# experiment. Fed by the dormant-work unit (V1-03); dismissed rows stay.
+:create review_revisit {
+    id: Uuid =>
+    idea_id: Uuid,
+    target_id: Uuid,
+    reason: String default '',
+    created_at: Float,
+    dismissed_at: Float? default null,
+    buried_until: Float? default null
+}

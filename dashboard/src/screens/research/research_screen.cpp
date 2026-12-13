@@ -7,6 +7,7 @@
 #include "screens/research/benchlab/bench_widgets.hpp"
 #include "research_insights.hpp"
 #include "research_journals_panel.hpp"
+#include "research_lab_panel.hpp"
 #include "research_net.hpp"
 #include "research_runs_panel.hpp"
 
@@ -26,6 +27,8 @@ ResearchWidget::ResearchWidget(QWidget* parent) : QWidget(parent) {
   tabs_->addTab(make_graphs_placeholder(), tr("Graphs"));
   bench_ = new bench::BenchLabWidget(client_, tabs_);
   tabs_->addTab(bench_, tr("Bench Lab"));
+  lab_ = new LabPanel(client_, tabs_);
+  tabs_->addTab(lab_, tr("Lab"));
   root->addWidget(tabs_);
 
   connect(journals_, &JournalsPanel::run_activated, this, [this](const QString& run) {
@@ -38,6 +41,7 @@ ResearchWidget::ResearchWidget(QWidget* parent) : QWidget(parent) {
   connect(journals_, &JournalsPanel::status_message, this, relay);
   connect(runs_, &RunsPanel::status_message, this, relay);
   connect(bench_, &bench::BenchLabWidget::status_message, this, relay);
+  connect(lab_, &LabPanel::status_message, this, relay);
   connect(runs_, &RunsPanel::add_to_journal_requested, this, [this](const QString& run) {
     add_result_from_run(run);
   });
@@ -91,6 +95,7 @@ void ResearchWidget::reload() {
   journals_->reload();
   runs_->reload();
   bench_->reload();
+  lab_->reload();
 }
 
 void ResearchWidget::show_tab(Tab tab) { tabs_->setCurrentIndex(static_cast<int>(tab)); }
@@ -141,7 +146,7 @@ ResearchScreen::ResearchScreen(QWidget* parent) : widget_(new ResearchWidget(par
 
 rp::dashboard::ScreenDescriptor ResearchScreen::descriptor() const {
   return {"research", "Research", "Creation & Pipeline",
-          "Research journals, experiment runs with side-by-side images, and launching new runs"};
+          "Research journals, experiment runs, the Lab (claims and directed proposals), and launching new runs"};
 }
 
 void ResearchScreen::attach(const rp::dashboard::ScreenContext& ctx) {
@@ -160,6 +165,7 @@ void ResearchScreen::on_activated(const rp::dashboard::NavigationRequest& reques
   else if (tab == "graphs") widget_->show_tab(ResearchWidget::GraphsTab);
   else if (tab == "journals") widget_->show_tab(ResearchWidget::JournalsTab);
   else if (tab == "bench") widget_->show_tab(ResearchWidget::BenchLabTab);
+  else if (tab == "lab") widget_->show_tab(ResearchWidget::LabTab);
   if (const QString a = param("bench_a"); !a.isEmpty()) {
     widget_->show_tab(ResearchWidget::BenchLabTab);
     widget_->bench_lab()->open_run(a, param("bench_b"));
@@ -171,6 +177,10 @@ void ResearchScreen::on_activated(const rp::dashboard::NavigationRequest& reques
   if (const QString r = param("run"); !r.isEmpty()) {
     widget_->show_tab(ResearchWidget::RunsTab);
     widget_->runs()->select_run(r);
+  }
+  if (const QString g = param("goal"); !g.isEmpty()) {
+    widget_->show_tab(ResearchWidget::LabTab);
+    widget_->lab()->select_goal(g);
   }
   if (const QString v = param("view"); !v.isEmpty()) {
     static const QStringList views = {"list", "lineage", "leaderboard", "queue"};
@@ -196,6 +206,12 @@ std::vector<rp::dashboard::ScreenCommand> ResearchScreen::commands() {
        [this]() {
          widget_->show_tab(ResearchWidget::BenchLabTab);
          widget_->bench_lab()->open_launch_dialog();
+       }},
+      {"research.open_lab", "Research: open Lab", "Research", "",
+       "research lab claims directions goal learn next",
+       [this]() {
+         widget_->show_tab(ResearchWidget::LabTab);
+         widget_->lab()->focus_goal_title();
        }},
       {"research.reload", "Reload Research", "Research", "F5", "refresh research journals runs",
        [this]() { widget_->reload(); }},

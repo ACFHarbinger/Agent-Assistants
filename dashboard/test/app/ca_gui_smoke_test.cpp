@@ -125,7 +125,7 @@ int main(int argc, char* argv[]) {
         "both screen groups are in the nav");
   check(window.nav_item_text("ca-home") == "Agents Home", "nav lists Agents Home");
   check(window.nav_item_text("server") == "Server", "nav lists Server");
-  for (const char* id : {"ca-home", "ca-chat", "ca-memory", "ca-journal", "ca-topology",
+  for (const char* id : {"ca-home", "ca-chat", "ca-memory", "ca-graph", "ca-journal", "ca-topology",
                          "ca-overview", "ca-ops", "ca-tasks", "ca-board", "ca-schedule",
                          "ca-channels", "ca-terminals", "ca-settings", "ca-orchestrate",
                          "whiteboard", "server"}) {

@@ -1,0 +1,7 @@
+{
+  "name": "data-viz",
+  "version": "1.0.0",
+  "entry": "viz.py",
+  "permissions": ["read_nodes", "read_data_files", "ui_slot:experiment-panel:data-viz"],
+  "description": "Charts the CSV and JSON data files attached to an #Experiment note, with a preview table, in the experiment panel."
+}
