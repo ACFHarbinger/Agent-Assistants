@@ -678,3 +678,62 @@ the sidecar is JSON on the knowledge-store API. Distinct from `ca-board`
 - Anchor picker on drop (block slugs are stored on the card and used when opening).
 - Editor and library screens own the destinations of card-open; this lane only navigates with `note` / `paper` / `block` params.
 - Live `/ca/events` topic `whiteboard-changed` is published; the Qt screen reloads on activate rather than subscribing.
+
+---
+
+## Planner, recurrence, and spaced review
+
+**Status:** this branch. Work items, RFC 5545 recurrence, and FSRS-5 land on
+the existing **ca-tasks**, **ca-schedule**, and **review** screens.
+
+### What was ported
+
+| Second-Mind | Agent-Assistants |
+| --- | --- |
+| `frontend/src-tauri/src/recurrence/` (RFC 5545 subset, DST, exceptions, split, completion) | `control/src/agents/recurrence/` |
+| `frontend/src-tauri/src/planner/{mod,items,calendar,rules}.rs` | `control/src/agents/planner/` (in-memory graph: `planner/store.py`) |
+| `frontend/src-tauri/src/review/{mod,fsrs}.rs` (FSRS-5, three lanes) | `control/src/agents/review/` |
+| `schemas/002, 003, 005, 012, 021` | already in `control/src/knowledge/schemas/` (graph lane) |
+| Tauri planner / calendar commands | `control/src/agents/routes/planner.py` (`/ca/planner/…`) |
+| Tauri review commands | `control/src/agents/routes/spaced_review.py` (`/ca/review/…`, not RP `/review`) |
+| Planner work-item UI | Qt-free `dashboard/src/screens/ca_tasks/planner_items.*` on **ca-tasks** |
+| Calendar window UI | Qt-free `dashboard/src/screens/ca_schedule/planner_calendar.*` on **ca-schedule** |
+| Spaced-review queue UI | Qt-free `dashboard/src/screens/review/spaced_review.*` on **review** |
+
+Recurrence semantics are kept: DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, BYDAY
+(ordinal only on MONTHLY/YEARLY), BYMONTHDAY, BYMONTH, COUNT xor UNTIL, WKST,
+DST gap walk, ambiguous local times take the earlier instant, SCAN_DAY_CAP,
+Schedule vs Completion mode, Cancel/Skip/Move exceptions, `split_series`.
+
+FSRS-5 uses the published 19 weights, AGAIN delay 600s, MAX_INTERVAL_DAYS
+36500, and the three-lane queue (recall / resurface / unblock) with daily caps,
+leech suspend, bury-until-midnight, and strict-mode reminder.
+
+`src.agents.knowledge` is the vault protocol (other lane). Planner/review use
+`src.agents.planner.store` until work items and FSRS rows are wired onto
+`src.knowledge.store` / the Cozo worker.
+
+### Tests
+
+- `control/test/test_recurrence.py`
+- `control/test/test_planner.py`
+- `control/test/test_planner_calendar.py`
+- `control/test/test_review.py`
+- `control/test/test_planner_routes.py`
+- `control/test/test_spaced_review_routes.py`
+- `dashboard/test/screens/ca_tasks/planner_items_test.cpp`
+- `dashboard/test/screens/ca_schedule/planner_calendar_test.cpp`
+- `dashboard/test/screens/review/spaced_review_test.cpp`
+
+### What is left
+
+- Persist planner/review rows through the Cozo worker (`src.knowledge.store`).
+- Habits, early starts, gamification, starred-note promotion, assistance,
+  deep work, inbox preferences, planner properties, areas extras.
+- Qt widgets on ca-tasks / ca-schedule / review that *render* planner items,
+  calendar occurrences, and FSRS cards.
+- Time-travel queries (`@ 'NOW'`) beyond version counters.
+- Shuffle order uses SHA-256 instead of SipHash; tests only assert length.
+- Split-series HTTP route (engine function exists; not exposed).
+- Vault note bodies and anchor extraction: this lane stubs `create_note` /
+  `put_anchor` for review cards.

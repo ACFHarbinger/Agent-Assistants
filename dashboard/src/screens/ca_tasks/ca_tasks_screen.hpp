@@ -2,7 +2,8 @@
 
 // Qt 6 "Tasks" screen (id "ca-tasks", lane S2): CA workflow tasks. A filterable task list
 // with counts, the selected task's stages and timeline, and the advance / retry / cancel /
-// complete-member actions the store allows for its status.
+// complete-member actions the store allows for its status. Planner work items
+// (Second-Mind tasks/projects/areas) share this screen through planner_items.hpp.
 
 #include <QComboBox>
 #include <QLabel>

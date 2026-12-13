@@ -7,6 +7,9 @@
 // tasks_steps.py): terminal tasks take none; advance needs no open or queued parallel
 // members; retry needs an in-progress task; complete-member needs a running task with
 // open members.
+//
+// Second-Mind work items (tasks / projects / areas) use the same screen via
+// planner_items.hpp and GET/POST /ca/planner/items.
 
 #include <cstdint>
 #include <map>
@@ -15,6 +18,7 @@
 #include <vector>
 
 #include "core/json/json_util.hpp"
+#include "screens/ca_tasks/planner_items.hpp"
 
 namespace rp::dashboard::ca_tasks {
 

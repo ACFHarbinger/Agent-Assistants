@@ -2,6 +2,8 @@
 
 // Qt 6 "Schedule" screen (id "ca-schedule", lane S2): scheduled goals (list, detail,
 // cancel, create), a manual tick, and the systemd trigger that ticks on a timer.
+// Planner calendar occurrences (Second-Mind events and recurrences) share this
+// screen through planner_calendar.hpp.
 
 #include <QComboBox>
 #include <QLabel>

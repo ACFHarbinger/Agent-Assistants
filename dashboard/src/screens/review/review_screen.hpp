@@ -2,6 +2,8 @@
 // ReviewWidget is the drop-in widget (works standalone and under the #216 shell);
 // ReviewScreen adapts it to rp::dashboard::Screen. Decision logic lives in review_model
 // (Qt-free); this file only fetches, renders and posts.
+// Spaced-repetition (FSRS) cards use spaced_review.hpp and /ca/review; media review
+// stays on /review.
 #pragma once
 
 #include "review_model.hpp"
