@@ -21,7 +21,7 @@ project's GitHub Releases page.
 
 ### Fixed — 2026-12-12 (dashboard and control CI, #478)
 
-- Control's synthetic catalog loads `pipeline.src.assets.provenance.dashboard_pilot` through `importlib.import_module` so the "control never statically imports pipeline" scan passes; missing host still answers 503.
+- Control's synthetic catalog takes an injected host fixture (`catalog_factory` / `receipt`) so it never imports the pipeline package; missing fixture still answers 503.
 - Extract `MpvWidget` is a `QWidget` and only nests `QOpenGLWidget` on desktop QPA (xcb/wayland/windows/cocoa). Offscreen GUI smoke no longer constructs a GL widget.
 - Cast `LastColumnWrap` shrinks earlier columns, including mid-word, so the last column stays on screen and at least `min_width` when the viewport allows it.
 - Bench Lab `rebuild_grid` unparents tiles before `deleteLater`, and the smoke test waits until exactly two OG tiles remain.

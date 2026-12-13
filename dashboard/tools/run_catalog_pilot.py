@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import subprocess
 import sys
@@ -58,7 +59,18 @@ def main() -> int:
                     self.send_error(404)
 
         save_account("pilot-curator", "overseer")
-        with ControlHTTPServer(("127.0.0.1", 0)) as server:
+        try:
+            host_pilot = importlib.import_module("pipeline.src.assets.provenance.dashboard_pilot")
+        except ModuleNotFoundError as exc:
+            if args.skip_without_host:
+                print("Synthetic catalog test requires its Project Rogue Play fixture.")
+                return 77
+            raise SystemExit(f"synthetic host unavailable: {exc}") from exc
+        with ControlHTTPServer(
+            ("127.0.0.1", 0),
+            catalog_factory=host_pilot.SyntheticCatalog,
+            catalog_receipt=host_pilot.synthetic_receipt,
+        ) as server:
             server.RequestHandlerClass = PilotHandler
             os.environ["CA_CONTROL_URL"] = f"http://127.0.0.1:{server.server_port}"
             worker = threading.Thread(target=server.serve_forever, daemon=True)

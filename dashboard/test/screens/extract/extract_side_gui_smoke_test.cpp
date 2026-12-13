@@ -110,14 +110,21 @@ int main(int argc, char** argv) {
         folder_grid.set_active_video_path(
             QString::fromStdString((ftmp / "videos" / "ep01.mp4").string()));
         folder_grid.clear_folder();
+        QCoreApplication::processEvents();
         std::error_code ec;
         fs::remove_all(ftmp, ec);
+        if (ec) {
+            QCoreApplication::processEvents();
+            fs::remove_all(ftmp, ec);
+        }
     }
 
     // Image sheet cutter smoke (row 115)
     namespace fs = std::filesystem;
-    const fs::path tmp = fs::temp_directory_path() / "rp_extract_gui_smoke_sheet";
-    fs::remove_all(tmp);
+    const fs::path tmp = fs::temp_directory_path() /
+        ("rp_extract_gui_smoke_sheet_" + std::to_string(QCoreApplication::applicationPid()));
+    std::error_code sheet_ec;
+    fs::remove_all(tmp, sheet_ec);
     fs::create_directories(tmp);
     const fs::path sheet_png = tmp / "sprite_sheet.png";
     QImage sheet(200, 100, QImage::Format_RGBA8888);
@@ -131,7 +138,7 @@ int main(int argc, char** argv) {
     ic.frame_h = 100;
     image_cutter.set_config(ic);
     assert(image_cutter.planned_rect_count() == 2);
-    fs::remove_all(tmp);
+    fs::remove_all(tmp, sheet_ec);
 
     return 0;
 }
