@@ -1,0 +1,41 @@
+body {
+  margin: 0;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #1c1915;
+  background: #f7f4ee;
+}
+
+main {
+  width: 320px;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+label {
+  display: block;
+  margin: 8px 0;
+}
+
+textarea,
+input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+}
+
+ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}

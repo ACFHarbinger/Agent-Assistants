@@ -85,4 +85,20 @@ std::string ledger_row_status_label(const LedgerRow& row);
 std::string format_bytes(int64_t bytes);
 std::string build_hash_request_payload(const std::string& key);
 
+// Second-Mind vault notes listed beside the workflow catalog.
+struct VaultNoteSummary {
+  std::string id;
+  std::string title;
+  std::string path;
+  std::vector<std::string> supertags;
+  std::vector<std::string> links;
+};
+
+bool parse_vault_notes_json(std::string_view json, std::vector<VaultNoteSummary>& out,
+                            std::string* error_out = nullptr);
+std::vector<VaultNoteSummary> filter_vault_notes(const std::vector<VaultNoteSummary>& items,
+                                                 std::string_view query);
+std::string vault_notes_path();  // GET /ca/vault/notes
+std::string vault_folder_of(const std::string& path);
+
 }  // namespace rp::dashboard::library

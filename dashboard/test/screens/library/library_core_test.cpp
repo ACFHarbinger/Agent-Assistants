@@ -65,6 +65,19 @@ int main() {
          "parse /ledger/hash result");
   expect(build_hash_request_payload("k") == R"({"key":"k"})", "hash request payload");
 
+  std::vector<VaultNoteSummary> vault;
+  expect(parse_vault_notes_json(
+             R"json({"notes":[
+               {"id":"a","title":"Simplex","path":"ml/Simplex.md","supertags":["Concept"],"links":[]},
+               {"id":"b","title":"Lecture","path":"Lecture.md","supertags":[],"links":["Simplex"]}
+             ]})json",
+             vault),
+         "parse vault notes");
+  expect(vault.size() == 2 && vault[0].title == "Simplex", "vault notes parsed");
+  expect(filter_vault_notes(vault, "lecture").size() == 1, "filter vault notes");
+  expect(vault_folder_of("ml/Simplex.md") == "ml", "vault folder");
+  expect(vault_notes_path() == "/ca/vault/notes", "vault notes path");
+
   std::cout << "library_core_tests: ALL PASS\n";
   return 0;
 }

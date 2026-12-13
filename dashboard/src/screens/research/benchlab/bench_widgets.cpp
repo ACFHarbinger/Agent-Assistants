@@ -294,7 +294,10 @@ void CompareView::load_compare(const QString& name, bool is_a) {
 
 void CompareView::rebuild_grid() {
   while (QLayoutItem* item = grid_->takeAt(0)) {
-    if (item->widget()) item->widget()->deleteLater();
+    if (QWidget* w = item->widget()) {
+      w->setParent(nullptr);
+      w->deleteLater();
+    }
     delete item;
   }
   grid_tiles_ = 0;

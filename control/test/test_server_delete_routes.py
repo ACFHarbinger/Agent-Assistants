@@ -34,6 +34,7 @@ PATH_DELETES = {
     "/ca/memory/{id}": "/ca/memory/nope",
     "/ca/messages/{id}": "/ca/messages/nope",
     "/ca/workspaces/{id}": "/ca/workspaces/nope",
+    "/ca/vault/notes/{id}": "/ca/vault/notes/nope",
 }
 
 

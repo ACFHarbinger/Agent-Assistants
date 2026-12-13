@@ -33,8 +33,11 @@ class RouteTableTest(unittest.TestCase):
             if row.path != "/health":
                 self.assertTrue(row.path.startswith("/ca/"), row.path)
 
-    def test_only_health_is_open(self) -> None:
-        self.assertEqual([row.path for row in contract.all_routes() if row.role == OPEN], ["/health"])
+    def test_only_health_and_clipper_are_open(self) -> None:
+        self.assertEqual(
+            {row.path for row in contract.all_routes() if row.role == OPEN},
+            {"/health", "/ca/clipper/clip"},
+        )
 
     def test_table_compiles(self) -> None:
         table = routes.table()

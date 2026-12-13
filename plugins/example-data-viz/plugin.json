@@ -1,0 +1,7 @@
+{
+  "name": "example-data-viz",
+  "version": "0.1.0",
+  "entry": "viz.py",
+  "permissions": ["read_nodes", "ui_slot:experiment-panel:data-viz"],
+  "description": "Reference plugin: renders a placeholder chart from a #Experiment node's attached CSV data."
+}

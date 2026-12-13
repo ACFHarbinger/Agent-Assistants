@@ -209,4 +209,54 @@ std::string build_hash_request_payload(const std::string& key) {
   return json_lite::dump(Value::object({{"key", Value::string(key)}}));
 }
 
+bool parse_vault_notes_json(std::string_view json, std::vector<VaultNoteSummary>& out,
+                            std::string* error_out) {
+  Value root;
+  if (!json_lite::parse(json, root) || !root.is_object()) {
+    if (error_out) *error_out = "Invalid JSON for /ca/vault/notes";
+    return false;
+  }
+  const auto* notes = root.find("notes");
+  if (!notes || !notes->is_array()) {
+    if (error_out) *error_out = "Invalid JSON for /ca/vault/notes";
+    return false;
+  }
+  out.clear();
+  for (const auto& item : notes->arr_val) {
+    if (!item.is_object()) continue;
+    VaultNoteSummary row;
+    row.id = item.string_or("id");
+    row.title = item.string_or("title");
+    row.path = item.string_or("path");
+    row.supertags = string_array(item.find("supertags"));
+    row.links = string_array(item.find("links"));
+    out.push_back(std::move(row));
+  }
+  return true;
+}
+
+std::vector<VaultNoteSummary> filter_vault_notes(const std::vector<VaultNoteSummary>& items,
+                                                 std::string_view query) {
+  const std::string q = to_lower(trim(query));
+  std::vector<VaultNoteSummary> out;
+  for (const auto& item : items) {
+    if (q.empty()) {
+      out.push_back(item);
+      continue;
+    }
+    if (to_lower(item.title).find(q) != std::string::npos ||
+        to_lower(item.path).find(q) != std::string::npos) {
+      out.push_back(item);
+    }
+  }
+  return out;
+}
+
+std::string vault_notes_path() { return "/ca/vault/notes"; }
+
+std::string vault_folder_of(const std::string& path) {
+  const auto slash = path.rfind('/');
+  return slash == std::string::npos ? std::string() : path.substr(0, slash);
+}
+
 }  // namespace rp::dashboard::library

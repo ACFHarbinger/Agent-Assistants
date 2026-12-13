@@ -61,6 +61,34 @@ int main() {
   expect(set_image_path("s1", "a b.png", "in box") == "/sets/s1/image?name=a%20b.png&bucket=in%20box",
          "set image path");
 
+  const auto links = wikilink_targets("See [[Simplex]] and [[Lecture#^slug]]");
+  expect(links.size() == 2 && links[0] == "Simplex" && links[1] == "Lecture", "wikilink targets");
+  const auto ranges = wikilink_ranges("[[Lecture#^slug]]");
+  expect(ranges.size() == 1 && ranges[0].anchor == "slug", "wikilink block anchor");
+  const auto math = math_spans("cost $5 and $x^2$ then $$a+b$$");
+  expect(math.size() == 2 && math[0].kind == "inline" && math[1].kind == "display", "math spans");
+  expect(math_preview_html("$x$").find("katex-math") != std::string::npos, "math preview html");
+  const auto tags = hashtag_ranges("[[#not a tag]] #Real");
+  expect(tags.size() == 1 && tags[0].tag == "Real", "hashtags skip wikilinks");
+
+  VaultNote a{"1", "Simplex", "Simplex.md", "the method", {}, {}, ""};
+  VaultNote b{"2", "Lecture", "Lecture.md", "See [[Simplex]]", {}, {"Simplex"}, ""};
+  const auto backs = backlinks_for({a, b}, "Simplex");
+  expect(backs.size() == 1 && backs[0].id == "2", "backlinks from link list");
+
+  Value note_json;
+  expect(rp::dashboard::json_lite::parse(
+             R"({"id":"n1","title":"T","path":"T.md","body":"hi","links":["X"],"sha256":"ab"})",
+             note_json),
+         "note json");
+  VaultNote parsed;
+  expect(parse_vault_note(note_json, parsed) && parsed.title == "T" && parsed.links.size() == 1,
+         "parse vault note");
+  const Value create = build_note_create_payload("T", "body", "ml");
+  expect(create.string_or("title") == "T" && create.string_or("directory") == "ml", "create payload");
+  expect(vault_note_path("n1") == "/ca/vault/notes/n1", "note path");
+  expect(vault_backlinks_path("n1") == "/ca/vault/notes/n1/backlinks", "backlinks path");
+
   std::cout << "editor_core_test OK\n";
   return 0;
 }
