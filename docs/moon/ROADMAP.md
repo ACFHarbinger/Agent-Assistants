@@ -80,7 +80,7 @@ roadmap must add acceptance criteria at least every few entries.
 | Team Scorecard / HITL oversight | [`roadmaps/oversight.md`](roadmaps/oversight.md) | P1 · approved implementation plan |
 | Scheduled Goals / gate-driven prompting | [`roadmaps/schedule.md`](roadmaps/schedule.md) | P1 · approved implementation plan |
 | Knowledge archive — merge map | [`roadmaps/second_mind_merge.md`](roadmaps/second_mind_merge.md) | P1 · native port (ADR 0005) |
-| Vault and notes editor | [`roadmaps/editor.md`](roadmaps/editor.md) | P1 · Second-Mind track, vault/editor lane |
+| Vault and notes editor | [`roadmaps/editor.md`](roadmaps/editor.md) | P1 · vault/editor lane; Markdown vault landed |
 | Cozo graph and embeddings | [`roadmaps/graph_db.md`](roadmaps/graph_db.md), [`roadmaps/graph_viz.md`](roadmaps/graph_viz.md), [`roadmaps/ai_intelligence.md`](roadmaps/ai_intelligence.md) | P1 · graph/cozo/embeddings lane |
 | Planner, recurrence, FSRS review | [`roadmaps/planner.md`](roadmaps/planner.md), [`roadmaps/cognitive_features.md`](roadmaps/cognitive_features.md) | P1 · planner/recurrence/review lane |
 | Spatial whiteboard | [`roadmaps/whiteboard.md`](roadmaps/whiteboard.md) | P1 · whiteboard lane (new screen) |

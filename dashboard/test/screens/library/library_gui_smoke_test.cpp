@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QEventLoop>
+#include <QListWidget>
 #include <QTimer>
 
 #include <cstdlib>
@@ -38,6 +39,12 @@ int main(int argc, char** argv) {
   cat.style = {"anime cel", "blurry", "charlotte_v2"};
   widget->set_catalog(cat);
   expect(widget->catalog().workflows.size() == 1, "catalog applied");
+
+  widget->set_vault_notes({{"a", "Simplex", "ml/Simplex.md", {"Concept"}, {}},
+                           {"b", "Lecture", "Lecture.md", {}, {"Simplex"}}});
+  expect(widget->vault_notes().size() == 2, "vault notes applied");
+  auto* vault_list = widget->findChild<QListWidget*>("vaultNotesList");
+  expect(vault_list && vault_list->count() == 2, "vault notes list");
 
   if (const char* port_env = std::getenv("RP_LIBRARY_LIVE_PORT"); port_env && *port_env) {
     rp::dashboard::ApiClient live(rp::dashboard::ApiTarget{
