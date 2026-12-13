@@ -1,0 +1,53 @@
+{
+  "reports": [
+    {
+      "id": "c1",
+      "title": "The sum of two even integers is even",
+      "path": "claims/Formalized.md",
+      "verdict": "pass",
+      "record": {
+        "empirical": "none",
+        "formal": "formalized",
+        "faithfulness": "reviewed-statement",
+        "review": "reviewed",
+        "lean_declaration": "Even.add",
+        "axioms": ["propext", "Classical.choice", "Quot.sound"],
+        "axioms_source": "build",
+        "axiom_extension_reviewed": false,
+        "reviewed_source": null,
+        "evidence": []
+      },
+      "findings": []
+    },
+    {
+      "id": "c2",
+      "title": "VP and VNP are different",
+      "path": "claims/vp.md",
+      "verdict": "fail",
+      "record": {
+        "empirical": "none",
+        "formal": "formalized",
+        "faithfulness": "unchecked",
+        "review": "draft",
+        "lean_declaration": "Separation",
+        "axioms": ["propext"],
+        "axioms_source": "per README",
+        "axiom_extension_reviewed": false,
+        "reviewed_source": null,
+        "evidence": []
+      },
+      "findings": [
+        {
+          "code": "axioms_per_readme",
+          "severity": "error",
+          "message": "the axiom list is `per README`; formal: formalized needs the list from a Lean build"
+        },
+        {
+          "code": "proved_prose",
+          "severity": "error",
+          "message": "the prose says the claim is proved"
+        }
+      ]
+    }
+  ]
+}

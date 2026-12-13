@@ -6,6 +6,7 @@
 add_screen(research DIR .
   CORE research_model.cpp research_model.hpp research_insights.cpp research_insights.hpp
     research_evidence.cpp research_evidence.hpp
+    research_lab_core.cpp research_lab_core.hpp
     benchlab/bench_model.cpp benchlab/bench_model.hpp
     benchlab/bench_annotate_model.cpp benchlab/bench_annotate_model.hpp
     benchlab/bench_pixels.cpp benchlab/bench_pixels.hpp
@@ -13,6 +14,7 @@ add_screen(research DIR .
     research_journals_panel.cpp research_journals_panel.hpp
     research_runs_panel.cpp research_runs_panel.hpp
     research_insights_panels.cpp research_insights_panels.hpp
+    research_lab_panel.cpp research_lab_panel.hpp
     research_screen.cpp research_screen.hpp register.cpp register.hpp
     benchlab/bench_widgets.cpp benchlab/bench_widgets.hpp
     benchlab/bench_annotate.cpp benchlab/bench_annotate.hpp
@@ -28,6 +30,8 @@ add_screen_test(NAME research_core_tests DIR . SOURCES research_core_test.cpp
 add_screen_test(NAME research_insights_tests DIR . SOURCES research_insights_test.cpp
   LINK research_core DEFINES ${research_fixtures})
 add_screen_test(NAME research_evidence_tests DIR . SOURCES research_evidence_test.cpp
+  LINK research_core DEFINES ${research_fixtures})
+add_screen_test(NAME research_lab_core_tests DIR . SOURCES research_lab_core_test.cpp
   LINK research_core DEFINES ${research_fixtures})
 # Bench Lab (Qt-free core).
 add_screen_test(NAME bench_core_tests DIR . SOURCES benchlab/bench_core_test.cpp

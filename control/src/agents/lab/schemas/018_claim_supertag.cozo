@@ -1,0 +1,18 @@
+# Second Mind — #Claim supertag (LAB-03, ADR-001 §4)
+# Migrated from Second-Mind/schemas/018_claim_supertag.cozo.
+# See docs/moon/research/lab/ADR-001-lab-architecture.md § 4.
+#
+# The four independent claim fields. Their values live in each claim note's
+# frontmatter: the vault is the write authority, and these rows only declare
+# the fields and their allowed values. A run writes `empirical` only.
+#
+# This file is the schema the knowledge-store lane should load through
+# pycozo / cozo-embedded. This Lab lane does not open a Cozo engine.
+
+?[supertag, field, kind, position, edge_type, options] <- [
+    ['Claim', 'empirical', 'enum', 0, null, ['none', 'supported', 'refuted']],
+    ['Claim', 'formal', 'enum', 1, null, ['missing', 'statement_only', 'formalized']],
+    ['Claim', 'faithfulness', 'enum', 2, null, ['unchecked', 'reviewed-statement', 'concern']],
+    ['Claim', 'review', 'enum', 3, null, ['draft', 'reviewed']]
+]
+:put supertag_field { supertag, field => kind, position, edge_type, options }
