@@ -17,6 +17,7 @@ class Request:
     json: dict | None = None
     raw: bytes = b""
     image_name: str | None = None
+    authorization: str = ""
 
     @property
     def body(self) -> dict:

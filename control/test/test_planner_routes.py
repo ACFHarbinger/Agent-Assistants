@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from src.agents.knowledge.store import open_store
+from src.agents.planner.store import open_store
 from support import ServerCase
 
 NOW = 1.0

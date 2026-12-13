@@ -1,0 +1,26 @@
+# Second Mind — Dormant experiments (V1-03)
+# See docs/moon/roadmaps/graph_db.md § Phase 5 and planner.md § Dormant matching.
+#
+# A note-to-note `MIGHT_UNBLOCK` stays an `edge` row, written from the
+# frontmatter `might_unblock` list. A link with an anchor at either end (a
+# highlight or anchor as the source, a `#Limitation` anchor as the target) is
+# written to the frontmatter `might_unblock_anchors` list and derived here
+# each time the note is indexed. An empty slug means the whole note.
+:create unblock_link {
+    from_id: Uuid,
+    from_anchor: String,
+    to_id: Uuid,
+    to_anchor: String =>
+    created_at: Float
+}
+
+::index create unblock_link:by_target { to_id, to_anchor, from_id, from_anchor }
+
+# A suggested unblocker the user turned down. It is not suggested again.
+# `to_anchor` is the limitation slug, empty for the experiment as a whole.
+:create unblock_dismissal {
+    idea_id: Uuid,
+    to_id: Uuid,
+    to_anchor: String =>
+    dismissed_at: Float
+}

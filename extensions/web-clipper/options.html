@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Agent-Assistants Web Clipper options</title>
+    <link rel="stylesheet" href="clipper.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Web clipper options</h1>
+      <p>
+        Copy the token from Agent-Assistants settings (or <code>GET /ca/clipper/status</code>).
+        The extension posts to the control service on this computer.
+      </p>
+      <label>
+        Port
+        <input id="port" type="number" min="1" max="65535" value="8878" />
+      </label>
+      <label>
+        Path
+        <input id="path" type="text" value="/ca/clipper/clip" spellcheck="false" />
+      </label>
+      <label>
+        Token
+        <input id="token" type="text" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="save" type="button">Save</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

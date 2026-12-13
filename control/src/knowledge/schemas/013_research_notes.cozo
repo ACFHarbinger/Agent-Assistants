@@ -1,0 +1,37 @@
+# Second Mind — Experiments, papers, limitations (V1-02)
+# See docs/moon/roadmaps/graph_db.md § Supertag Field System and § Phase 5.
+#
+# The note's frontmatter stays the write authority for `outcome`,
+# `paper_path` and `citation`. These relations are derived and are replaced
+# each time the note is indexed.
+
+# Built-in v1 supertags. `Whiteboard.layout` names the tldraw sidecar the
+# board already keeps next to its note; registering it changes nothing there.
+?[supertag, field, kind, position, edge_type, options] <- [
+    ['Experiment', 'outcome', 'enum', 0, null, ['failed', 'partial', 'succeeded']],
+    ['Paper', 'paper_path', 'text', 0, null, []],
+    ['Paper', 'citation', 'text', 1, null, []],
+    ['Limitation', 'sentence', 'text', 0, null, []],
+    ['Whiteboard', 'layout', 'text', 0, null, []]
+]
+:put supertag_field { supertag, field => kind, position, edge_type, options }
+
+# Experiment outcome and paper source of one note, read back from its
+# frontmatter. Empty strings mean the key is present but not filled in.
+:create research_note {
+    note_id: Uuid =>
+    outcome: String? default null,
+    paper_path: String? default null,
+    citation: String? default null
+}
+
+# A limitation is an anchor (`^slug`, see 011_anchors) whose block carries the
+# `#Limitation` tag, in a note tagged `#Experiment` or `#Paper`. `sentence` is
+# the block text without the tag; `position` is its order in the note.
+:create limitation {
+    note_id: Uuid,
+    slug: String =>
+    sentence: String,
+    one_sentence: Bool default true,
+    position: Int default 0
+}

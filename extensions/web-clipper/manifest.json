@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Agent-Assistants Web Clipper",
+  "version": "0.1.0",
+  "description": "Save the page you are reading as an Agent-Assistants #WebClip note.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Clip to Agent-Assistants"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "webclipper@agent-assistants.local",
+      "strict_min_version": "128.0"
+    }
+  }
+}

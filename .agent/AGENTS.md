@@ -37,6 +37,8 @@ Agent-Assistants/
 ├── crates/tui/             # the only Rust crate left
 ├── mcp/                    # Python MCP servers, the _bridge library, bin/ launcher
 ├── plugins/                # app-side plugins the MCP servers talk to (Blender, Krita, ...)
+├── schemas/                # CozoDB migrations (Second-Mind native port; graph/cozo lane)
+├── extensions/web-clipper/ # browser clipper drop point (plugins+web-clipper lane)
 ├── android/                # Android remote control app (speaks the port 5555 wire protocol)
 ├── fixtures/golden/        # recordings made from the Rust code before it was deleted
 ├── docs/                   # guides, ADRs, planning
@@ -59,6 +61,13 @@ Agent-Assistants/
 - Control binds loopback by default; port 8878 is its default and port 8877 belongs to Rogue
   Play. Tests bind `127.0.0.1` port 0.
 - **Agent resources** (prompts, rules, workflows) are stored in `.agent/` within the workspace.
+- **Knowledge archive (Second-Mind native port):** CozoDB is the knowledge
+  index (pycozo / cozo-embedded in workers); Markdown vault files own note
+  bodies. Feature map and lanes:
+  [docs/moon/roadmaps/second_mind_merge.md](../docs/moon/roadmaps/second_mind_merge.md).
+  Lab ADR-001 lives at
+  [docs/moon/research/lab/ADR-001-lab-architecture.md](../docs/moon/research/lab/ADR-001-lab-architecture.md).
+  Extend existing screens; do not add a parallel HQ.
 
 ## Route Contract Rules
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.agents.knowledge.store import open_store
+from src.agents.planner.store import open_store
 from src.agents.review.fsrs import DAY
 from support import ServerCase
 

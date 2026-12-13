@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from time import time as wall_time
 from uuid import UUID, uuid4
 
-from src.agents.knowledge.errors import invalid, not_found
-from src.agents.knowledge.store import (
+from src.agents.planner.errors import invalid, not_found
+from src.agents.planner.store import (
     KnowledgeStore,
     ReviewCardRow,
     ReviewLogRow,

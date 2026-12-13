@@ -6,8 +6,8 @@ import math
 import unittest
 from uuid import UUID, uuid4
 
-from src.agents.knowledge.errors import KnowledgeError
-from src.agents.knowledge.store import KnowledgeStore
+from src.agents.planner.errors import KnowledgeError
+from src.agents.planner.store import KnowledgeStore
 from src.agents.review import queue
 from src.agents.review.fsrs import (
     AGAIN_DELAY_SECS,

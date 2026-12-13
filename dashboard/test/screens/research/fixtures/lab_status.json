@@ -1,0 +1,39 @@
+{
+  "checks": [
+    {
+      "id": "vault",
+      "label": "Vault",
+      "available": true,
+      "detail": "/vault",
+      "needed_for": "claim records"
+    },
+    {
+      "id": "python",
+      "label": "Python",
+      "available": false,
+      "detail": "no python3 or python on PATH",
+      "needed_for": "running WSmart-Route experiments (LAB-06)"
+    },
+    {
+      "id": "wsmart_route",
+      "label": "WSmart-Route checkout",
+      "available": false,
+      "detail": "WSMART_ROUTE_DIR is not set",
+      "needed_for": "importing and launching runs (LAB-05, LAB-06)"
+    },
+    {
+      "id": "agents",
+      "label": "Agents",
+      "available": true,
+      "detail": "2 registered: researcher, critic",
+      "needed_for": "proposing research directions"
+    },
+    {
+      "id": "providers",
+      "label": "Providers",
+      "available": false,
+      "detail": "no provider CLI on PATH",
+      "needed_for": "orchestrated Lab proposals"
+    }
+  ]
+}

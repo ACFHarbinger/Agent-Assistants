@@ -107,7 +107,8 @@ class ControlHTTPServer(ThreadingHTTPServer):
     def __init__(self, address, *, rows: Iterable[Route] | None = None,
                  params: dict[str, str] | None = None,
                  allowed_hosts: Iterable[str] = (), allowed_origins: Iterable[str] = (),
-                 supervisor=None, cpu_job_cap: int = 2, catalog_bridge=None):
+                 supervisor=None, cpu_job_cap: int = 2, catalog_bridge=None,
+                 catalog_factory=None, catalog_receipt=None):
         address = (bind_host(address[0]), *address[1:])
         host = address[0]
         if ":" in host:
@@ -131,7 +132,8 @@ class ControlHTTPServer(ThreadingHTTPServer):
         self._rp_lock = threading.RLock()
         self._supervisor = supervisor
         self._catalog_bridge = catalog_bridge
-        self.synthetic_catalog = SyntheticCatalogSession.configured(host)
+        self.synthetic_catalog = SyntheticCatalogSession.configured(
+            host, catalog_factory=catalog_factory, receipt=catalog_receipt)
         super().__init__(address, ControlHandler)
         if supervisor is not None:  # one the caller made is started now, as Rogue Play's server did
             try:
@@ -232,7 +234,8 @@ def serve(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, *, session_kind: s
     """Start a server in a daemon thread and return it (tests use port 0).
 
     ``options`` are the server class's: ``rows``, ``params``, ``allowed_hosts``,
-    ``allowed_origins``, ``supervisor``, ``cpu_job_cap``, ``catalog_bridge``."""
+    ``allowed_origins``, ``supervisor``, ``cpu_job_cap``, ``catalog_bridge``,
+    ``catalog_factory``, ``catalog_receipt``."""
     kind = session_kind_for(host, session_kind)  # refuses a contradicting kind before binding
     check_start(host)
     _print_bind_warnings(host)

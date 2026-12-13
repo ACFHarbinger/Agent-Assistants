@@ -1,0 +1,28 @@
+# Second Mind — Initial CozoDB Schema (v0.1.0)
+# Applied by the Rust migration runner on first launch.
+#
+# `vld` is assertion time and the last key column, which is what CozoDB needs
+# for `@ <time>` queries. Read current rows with `@ 'NOW'`; delete by putting
+# a row with `vld = 'RETRACT'`. Domain times are Float epoch seconds (UTC).
+
+:create node {
+    id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    title: String,
+    body: String default '',
+    created_at: Float,
+    node_type: String,
+    supertags: [String] default []
+}
+
+:create edge {
+    id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    from_id: Uuid,
+    to_id: Uuid,
+    edge_type: String,
+    weight: Float default 1.0,
+    metadata: Json default {},
+    created_at: Float,
+    note: String default ''
+}

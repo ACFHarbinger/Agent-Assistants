@@ -6,8 +6,8 @@ import unittest
 from datetime import datetime, timezone
 from uuid import UUID
 
-from src.agents.knowledge.errors import KnowledgeError
-from src.agents.knowledge.store import KnowledgeStore
+from src.agents.planner.errors import KnowledgeError
+from src.agents.planner.store import KnowledgeStore
 from src.agents.planner import calendar as cal
 from src.agents.planner import items
 from src.agents.planner.calendar import Schedule

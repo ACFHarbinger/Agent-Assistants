@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 from uuid import uuid4
 
-from src.agents.knowledge.errors import KnowledgeError
-from src.agents.knowledge.store import CONCERNS, CONTAINS, DEPENDS_ON, PURSUES, KnowledgeStore
+from src.agents.planner.errors import KnowledgeError
+from src.agents.planner.store import CONCERNS, CONTAINS, DEPENDS_ON, PURSUES, KnowledgeStore
 from src.agents.planner import graph, items
 from src.agents.planner.calendar import Schedule
 

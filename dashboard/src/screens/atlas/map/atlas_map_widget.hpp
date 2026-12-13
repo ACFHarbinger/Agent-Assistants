@@ -4,7 +4,7 @@
 //   L1 Validated Base Plate / AtlasPlatePyramid (SHA-256 + size guard, Rule 6)
 //   L2 Feathered Region Art Vignette Layer (55% desat on inferred, 35% at 4x/nudge, none on open)
 //   L2.5 Deep-Zoom Building Layer (fades in 1.8x->2.5x+, above region art & below pins;
-//        sprite from $ROGUE_PLAY_DATA/atlas/models/<region_id>/<building_id>.png or outline marker)
+//        bare landmark icon: models override, repo game/art/models/atlas, then data dir; or outline)
 //   L3 Locked Confidence Halo & Drafted-Coordinate Ring (always above art, Rule 3)
 //   L4 Picked Pin Medallions & Zoom-Tiered Character Portrait Pips (U1 + Rule 7 Safe Share)
 //   L5 Decluttered Pin Labels (8-slot pip-aware AABB, zero overlaps at 1x/2x/4x)

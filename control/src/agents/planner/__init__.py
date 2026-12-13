@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.agents.knowledge.store import CONCERNS, CONTAINS, DEPENDS_ON, PURSUES, STATUSES
+from src.agents.planner.store import CONCERNS, CONTAINS, DEPENDS_ON, PURSUES, STATUSES
 from src.agents.planner import calendar, graph, items
 
 __all__ = [

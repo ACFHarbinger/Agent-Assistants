@@ -1,21 +1,56 @@
-"""In-memory knowledge graph that mirrors the Second-Mind Cozo schema.
-
-The durable CozoDB backend is a worker (``src.agents.workers.knowledge``); this
-module is stdlib-only so planner, recurrence and review can run in control
-tests without pycozo. ``open_store()`` is keyed by ``CA_HOME``.
-"""
+"""Knowledge-store seam. Vault notes talk to this; lane m2 supplies CozoDB."""
 
 from __future__ import annotations
 
-from src.agents.knowledge.errors import KnowledgeError, constraint, invalid, not_found
-from src.agents.knowledge.store import KnowledgeStore, open_store, reset_stores
+import threading
+
+from src.agents.knowledge.memory import InMemoryKnowledgeStore
+from src.agents.knowledge.store import KnowledgeStore
+from src.agents.knowledge.types import (
+    CardSource,
+    IndexedAnchor,
+    NoteHit,
+    NoteIndex,
+    VaultConflict,
+)
+
+_lock = threading.Lock()
+_store: KnowledgeStore | None = None
+
+
+def get_store() -> KnowledgeStore:
+    """Process-wide store. Tests call :func:`reset` so they do not share notes."""
+    global _store
+    with _lock:
+        if _store is None:
+            _store = InMemoryKnowledgeStore()
+        return _store
+
+
+def reset() -> KnowledgeStore:
+    """Replace the process store with an empty in-memory stub."""
+    global _store
+    with _lock:
+        _store = InMemoryKnowledgeStore()
+        return _store
+
+
+def set_store(store: KnowledgeStore) -> None:
+    """Inject a store (tests, and later the Cozo-backed implementation)."""
+    global _store
+    with _lock:
+        _store = store
+
 
 __all__ = [
-    "KnowledgeError",
+    "CardSource",
+    "IndexedAnchor",
+    "InMemoryKnowledgeStore",
     "KnowledgeStore",
-    "constraint",
-    "invalid",
-    "not_found",
-    "open_store",
-    "reset_stores",
+    "NoteHit",
+    "NoteIndex",
+    "VaultConflict",
+    "get_store",
+    "reset",
+    "set_store",
 ]

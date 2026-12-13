@@ -9,8 +9,8 @@ from __future__ import annotations
 import time
 from uuid import UUID
 
-from src.agents.knowledge.errors import KnowledgeError
-from src.agents.knowledge.store import open_store
+from src.agents.planner.errors import KnowledgeError
+from src.agents.planner.store import open_store
 from src.agents.review import queue
 from src.agents.review.fsrs import Rating
 from src.agents.routes import ANY, OVERSEER, Route

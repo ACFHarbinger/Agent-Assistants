@@ -8,6 +8,8 @@ import os
 import secrets
 import threading
 import time
+from collections.abc import Callable
+from typing import Any
 
 from src.server.accounts import audit, authenticate, require_role
 from src.server.security import is_loopback
@@ -15,11 +17,19 @@ from src.shared.errors import JobError
 
 
 class SyntheticCatalogSession:
-    """One operator grant per server, with domain edits retained until server exit."""
+    """One operator grant per server, with domain edits retained until server exit.
 
-    def __init__(self, receipt_account: str | None, *, lifetime: int = 300):
+    The host fixture is injected (``catalog_factory`` / ``receipt``). Control never
+    imports the pipeline package; a missing fixture is ImportError → 503.
+    """
+
+    def __init__(self, receipt_account: str | None, *, lifetime: int = 300,
+                 catalog_factory: Callable[[], Any] | None = None,
+                 receipt: Callable[[str], dict] | None = None):
         self.receipt_account = receipt_account
         self.lifetime = lifetime
+        self._catalog_factory = catalog_factory
+        self._receipt = receipt
         self._changed = threading.Condition()
         self._catalog = None
         self._lease = ""
@@ -29,9 +39,11 @@ class SyntheticCatalogSession:
         self._closed = False
 
     @classmethod
-    def configured(cls, host: str) -> SyntheticCatalogSession | None:
+    def configured(cls, host: str, *, catalog_factory: Callable[[], Any] | None = None,
+                   receipt: Callable[[str], dict] | None = None) -> SyntheticCatalogSession | None:
         if os.environ.get("RP_SYNTHETIC_CATALOG") == "1" and is_loopback(host):
-            return cls(os.environ.get("RP_SYNTHETIC_RECEIPT_ACCOUNT") or None)
+            return cls(os.environ.get("RP_SYNTHETIC_RECEIPT_ACCOUNT") or None,
+                       catalog_factory=catalog_factory, receipt=receipt)
         return None
 
     def close(self) -> None:
@@ -60,11 +72,9 @@ class SyntheticCatalogSession:
 
     def _unlock(self, credential: bytes) -> dict:
         if self._catalog is None:
-            # Control already adds the configured Rogue Play host root to its import path.
-            # There is deliberately no dynamic adapter, vault path or encrypted-store option.
-            from pipeline.src.assets.provenance.dashboard_pilot import SyntheticCatalog
-
-            self._catalog = SyntheticCatalog()
+            if self._catalog_factory is None:
+                raise ImportError("synthetic host unavailable")
+            self._catalog = self._catalog_factory()
         self._credential = credential
         self._lease = secrets.token_urlsafe(32)
         self._expires = time.monotonic() + self.lifetime
@@ -122,9 +132,9 @@ class SyntheticCatalogSession:
         if set(body) != {"asset_handle"} or not isinstance(body["asset_handle"], str):
             raise JobError("invalid receipt request", 400)
         # This reader does not open the catalog or accept evidence asserted by a caller.
-        from pipeline.src.assets.provenance.dashboard_pilot import synthetic_receipt
-
-        receipt = synthetic_receipt(body["asset_handle"])
+        if self._receipt is None:
+            raise ImportError("synthetic host unavailable")
+        receipt = self._receipt(body["asset_handle"])
         fields = ("schema", "asset_handle", "evidence")
         if (receipt["schema"] != "receipt-v1" or receipt["asset_handle"] != body["asset_handle"]
                 or receipt["evidence"] not in {"observed", "attested", "gap"}):

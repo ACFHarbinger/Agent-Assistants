@@ -1,8 +1,8 @@
 """Planner graph, work items and calendar, ``/ca/planner`` (Second-Mind merge).
 
-Reads are ANY. Writes are OVERSEER. The knowledge store is in-memory until the
-Cozo worker (``src.agents.workers.knowledge``) is wired; ``open_store()`` is
-keyed by ``CA_HOME``.
+Reads are ANY. Writes are OVERSEER. Work items live in the in-memory planner
+store (``src.agents.planner.store.open_store``, keyed by ``CA_HOME``) until
+they are wired onto the knowledge lane's Cozo engine.
 """
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ from __future__ import annotations
 import time
 from uuid import UUID
 
-from src.agents.knowledge.errors import KnowledgeError
-from src.agents.knowledge.store import open_store
+from src.agents.planner.errors import KnowledgeError
+from src.agents.planner.store import open_store
 from src.agents.planner import calendar as cal
 from src.agents.planner import items
 from src.agents.planner.calendar import schedule_from_json

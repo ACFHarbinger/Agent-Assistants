@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from src.agents.knowledge.errors import KnowledgeError
-from src.agents.knowledge.store import CONTAINS, KnowledgeStore, OPEN_STATUSES
+from src.agents.planner.errors import KnowledgeError
+from src.agents.planner.store import CONTAINS, KnowledgeStore, OPEN_STATUSES
 
 
 class Progress(dict):

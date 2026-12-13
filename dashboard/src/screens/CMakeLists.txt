@@ -441,6 +441,22 @@ add_screen_test(NAME ca_memory_core_tests DIR ca_memory SOURCES ca_memory_core_t
 add_screen_test(NAME ca_memory_gui_smoke_test DIR ca_memory SOURCES ca_memory_gui_smoke_test.cpp
   LINK ca_memory_qt Qt6::Test GUI)
 
+# ---- ca_graph (Second-Mind knowledge graph) ----------------------------------
+# Graph ("ca-graph"): notes, typed links, hyperedges and semantic neighbours
+# (/ca/knowledge). Reuses ca_memory's radial layout and MemoryGraphView.
+add_screen(ca_graph
+  CORE ca_graph_core.cpp ca_graph_core.hpp
+  CORE_LINK dashboard_core ca_memory_core
+  QT register.cpp register.hpp ca_graph_screen.cpp ca_graph_screen.hpp)
+if(TARGET ca_graph_qt)
+  target_link_libraries(ca_graph_qt PUBLIC ca_memory_qt)
+  cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}"
+    CALL target_link_libraries dashboard_shell PUBLIC ca_graph_qt)
+endif()
+add_screen_test(NAME ca_graph_core_tests DIR ca_graph SOURCES ca_graph_core_test.cpp LINK ca_graph_core)
+add_screen_test(NAME ca_graph_gui_smoke_test DIR ca_graph SOURCES ca_graph_gui_smoke_test.cpp
+  LINK ca_graph_qt Qt6::Test GUI)
+
 # ---- ca_journal (CA, lane S1) ------------------------------------------------
 # Journal ("ca-journal"): audit events for review (/ca/audit) and private journals (/ca/journal).
 add_screen(ca_journal
@@ -694,4 +710,19 @@ if(TARGET ca_orchestrate_qt)
   if(TARGET agents_qt)
     target_link_libraries(agents_qt PUBLIC ca_orchestrate_qt)
   endif()
+endif()
+
+# ---- whiteboard (Second-Mind native port) ------------------------------------
+# Whiteboard ("whiteboard"): spatial note cards and typed relations over /ca/whiteboard.
+# Distinct from ca-board (Kanban). Core is Qt-free so it builds with the core-only preset.
+add_screen(whiteboard ANY_QT API_CLIENT
+  CORE whiteboard_core.cpp whiteboard_core.hpp
+  QT register.cpp register.hpp whiteboard_screen.cpp whiteboard_screen.hpp
+     whiteboard_canvas.cpp whiteboard_canvas.hpp)
+add_screen_test(NAME whiteboard_core_tests DIR whiteboard SOURCES whiteboard_core_test.cpp
+  LINK whiteboard_core)
+add_screen_test(NAME whiteboard_gui_smoke_test DIR whiteboard SOURCES whiteboard_gui_smoke_test.cpp
+  LINK whiteboard_qt GUI ANY_QT)
+if(TARGET agents_qt AND TARGET whiteboard_qt)
+  target_link_libraries(agents_qt PUBLIC whiteboard_qt)
 endif()

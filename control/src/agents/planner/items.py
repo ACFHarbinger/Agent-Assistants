@@ -5,8 +5,8 @@ from __future__ import annotations
 from math import inf
 from uuid import UUID, uuid4
 
-from src.agents.knowledge.errors import constraint, invalid, not_found
-from src.agents.knowledge.store import (
+from src.agents.planner.errors import constraint, invalid, not_found
+from src.agents.planner.store import (
     CONCERNS,
     CONTAINS,
     DEPENDS_ON,

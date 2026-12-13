@@ -1,0 +1,17 @@
+# Derived index of Obsidian block ids (`^slug`) in note bodies.
+# The Markdown file stays the write authority. Rows are replaced on each reindex.
+# A span is not a node. A CONCERNS edge may name one slug in its metadata.
+
+:create anchor {
+    note_id: Uuid,
+    slug: String =>
+    kind: String,
+    excerpt: String default ''
+}
+
+:create anchor_ref {
+    from_id: Uuid,
+    target: String,
+    slug: String =>
+    present: Bool default true
+}

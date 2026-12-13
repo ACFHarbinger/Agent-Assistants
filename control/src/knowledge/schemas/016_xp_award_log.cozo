@@ -1,0 +1,54 @@
+# Second Mind — XP award log (A1-26)
+# XP is written here when it is earned and never removed: deleting a habit,
+# task, or event, or un-completing a task, leaves its award in place. `source`
+# names what paid, so one source never pays twice:
+#   habit:<habit id>:<local day>      a `done` habit outcome, once per habit per day
+#   task:<task id>                    the first completion of a task
+#   event:<event id>                  a one-off event whose end has passed
+#   event:<event id>:<occurrence key> one attended occurrence of a repeating event
+# `xp` is what was paid after the daily cap for `day`; a source that arrived
+# after the cap was reached is recorded with 0. Totals and levels are sums over
+# this relation. See docs/moon/roadmaps/planner.md, decision 8.
+
+:create xp_award {
+    source: String =>
+    kind: String,
+    node_id: Uuid? default null,
+    xp: Int,
+    day: Int,
+    occurred_at: Float,
+    awarded_at: Float
+}
+
+::index create xp_award:by_day { day, source }
+
+# Progress logged by hand on a custom quest; each row adds `amount`. Quest progress
+# is a query over this log (custom quests) or over `xp_award` and
+# `work_session` (the other kinds); `quest.current_count` is no longer read.
+
+:create quest_progress {
+    id: Uuid =>
+    quest_id: Uuid,
+    at: Float,
+    amount: Int
+}
+
+::index create quest_progress:by_quest { quest_id, at }
+
+# Progress counted on custom quests before this migration becomes one step row.
+
+?[id, quest_id, at, amount] :=
+    *quest{id: quest_id, target_type, current_count, created_at},
+    target_type = 'custom', current_count > 0,
+    id = rand_uuid_v4(), at = created_at, amount = current_count
+:put quest_progress { id => quest_id, at, amount }
+
+# Marker: the app backfills `xp_award` from history once after this migration
+# (in Rust, which knows the local UTC offset and the daily cap), then removes it.
+
+:create xp_award_backfill_pending {
+    id: Int
+}
+
+?[id] <- [[1]]
+:put xp_award_backfill_pending { id }

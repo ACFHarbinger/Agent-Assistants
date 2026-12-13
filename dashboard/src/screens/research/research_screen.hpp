@@ -21,6 +21,7 @@ namespace rp::dashboard::research {
 
 class ResearchClient;
 class JournalsPanel;
+class LabPanel;
 class RunsPanel;
 namespace bench {
 class BenchLabWidget;
@@ -30,7 +31,7 @@ class ResearchWidget : public QWidget {
   Q_OBJECT
 
  public:
-  enum Tab { JournalsTab = 0, RunsTab = 1, GraphsTab = 2, BenchLabTab = 3 };
+  enum Tab { JournalsTab = 0, RunsTab = 1, GraphsTab = 2, BenchLabTab = 3, LabTab = 4 };
 
   explicit ResearchWidget(QWidget* parent = nullptr);
 
@@ -58,6 +59,7 @@ class ResearchWidget : public QWidget {
   JournalsPanel* journals() const { return journals_; }
   RunsPanel* runs() const { return runs_; }
   bench::BenchLabWidget* bench_lab() const { return bench_; }
+  LabPanel* lab() const { return lab_; }
   ResearchClient* client() const { return client_; }
   QTabWidget* tabs() const { return tabs_; }
 
@@ -70,6 +72,7 @@ class ResearchWidget : public QWidget {
   RunsPanel* runs_ = nullptr;
   QWidget* graphs_widget_ = nullptr;
   bench::BenchLabWidget* bench_ = nullptr;
+  LabPanel* lab_ = nullptr;
   std::function<void(const std::string&)> status_cb_;
   bool loaded_once_ = false;
 };
@@ -81,8 +84,8 @@ class ResearchScreen : public rp::dashboard::Screen {
   rp::dashboard::ScreenDescriptor descriptor() const override;
   QWidget* widget() override { return widget_; }
   void attach(const rp::dashboard::ScreenContext& ctx) override;
-  // Deep link params: tab=journals|runs|graphs|bench (bench_a=/bench_b= runs), journal=<id>, run=<name>,
-  // view=list|lineage|leaderboard|queue (the Runs tab's side view).
+  // Deep link params: tab=journals|runs|graphs|bench|lab (bench_a=/bench_b= runs), journal=<id>, run=<name>,
+  // view=list|lineage|leaderboard|queue (the Runs tab's side view), goal=<id> on the Lab tab.
   void on_activated(const rp::dashboard::NavigationRequest& request) override;
   std::vector<rp::dashboard::ScreenCommand> commands() override;
   std::vector<rp::dashboard::ShortcutHint> shortcuts() const override;
