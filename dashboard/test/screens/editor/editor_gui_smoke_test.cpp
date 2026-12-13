@@ -2,7 +2,10 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QListWidget>
+#include <QTabWidget>
 #include <iostream>
+#include <vector>
 
 #include "support/isolated_settings.hpp"
 #include "screens/editor/register.hpp"
@@ -45,6 +48,25 @@ int main(int argc, char* argv[]) {
   } else {
     check(false, "set combo found");
   }
+
+  const auto tabs = widget.findChildren<QTabWidget*>();
+  check(!tabs.isEmpty() && tabs.front()->count() == 2, "Images and Notes tabs");
+  const auto notes = std::vector<rp::dashboard::editor::VaultNote>{
+      {"1", "Simplex", "Simplex.md", "the method", {}, {}, ""},
+      {"2", "Lecture", "Lecture.md", "See [[Simplex]] and $x^2$", {}, {"Simplex"}, ""},
+  };
+  widget.set_vault_notes(notes);
+  widget.open_note(notes[1]);
+  check(widget.current_note_id() == "2", "open note by value");
+  check(widget.preview_html().find("katex-math") != std::string::npos, "math preview marks tex");
+  const auto payload = widget.current_note_payload();
+  check(payload.string_or("title") == "Lecture", "save payload title");
+  auto* notes_list = widget.findChild<QListWidget*>("vaultNotesList");
+  check(notes_list && notes_list->count() == 2, "vault notes list");
+  widget.open_note_id("Simplex");
+  check(widget.current_note_id() == "1", "open note by wiki title");
+  auto* backs = widget.findChild<QListWidget*>("backlinksList");
+  check(backs && backs->count() == 1, "backlinks from link list");
 
   if (failures == 0) std::cout << "editor_gui_smoke_test OK\n";
   return failures == 0 ? 0 : 1;

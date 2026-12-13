@@ -1,17 +1,21 @@
 #pragma once
 
-// Qt 6 Widgets Editor screen (#230), ported from dashboard/src/screens/Editor.tsx:
-// review-job / curation-set pickers, crop + rotate form with aspect presets,
-// preview image, apply / undo via the set or job edit routes.
+// Qt 6 Widgets Editor screen (#230), plus Second-Mind vault notes: Markdown
+// with wiki links, KaTeX math spans, and a backlinks panel over /ca/vault.
 
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTableWidget>
+#include <QTextBrowser>
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <functional>
 #include <vector>
 
 #include "editor_model.hpp"
@@ -32,6 +36,7 @@ class EditorWidget : public QWidget {
   explicit EditorWidget(QWidget* parent = nullptr);
 
   void set_api(ApiClient* api);
+  void set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> navigate);
   void reload_lists();
   void set_jobs(const std::vector<Job>& jobs);
   void set_sets(const std::vector<ArtSet>& sets);
@@ -43,15 +48,33 @@ class EditorWidget : public QWidget {
   // shows display names; every /sets/<key> route keys by slug (#256).
   std::string current_set_id() const;
 
+  void set_vault_notes(const std::vector<VaultNote>& notes);
+  void open_note(const VaultNote& note);
+  void open_note_id(const std::string& id);
+  void show_notes_tab();
+  std::string current_note_id() const;
+  json_lite::Value current_note_payload() const;
+  std::string preview_html() const;
+
  private:
   void build_ui();
   void apply_edit();
   void undo();
+  void load_vault_notes();
+  void save_current_note();
+  void create_new_note();
+  void refresh_preview();
+  void refresh_backlinks();
+  void follow_wikilink(const std::string& target);
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
   ApiClient* api_ = nullptr;
+  std::function<void(const rp::dashboard::NavigationRequest&)> navigate_;
   std::vector<Job> jobs_;
   std::vector<ArtSet> sets_;
   ArtSetDetail detail_;
+  std::vector<VaultNote> vault_notes_;
+  VaultNote current_note_;
 
   QComboBox* job_box_ = nullptr;
   QComboBox* set_box_ = nullptr;
@@ -66,6 +89,13 @@ class EditorWidget : public QWidget {
   QLabel* status_label_ = nullptr;
   QLabel* error_label_ = nullptr;
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
+  QTabWidget* tabs_ = nullptr;
+  QListWidget* notes_list_ = nullptr;
+  QLineEdit* note_title_edit_ = nullptr;
+  QPlainTextEdit* note_body_edit_ = nullptr;
+  QListWidget* backlinks_list_ = nullptr;
+  QTextBrowser* math_preview_ = nullptr;
+  QLabel* note_path_label_ = nullptr;
   int in_flight_ = 0;
 };
 

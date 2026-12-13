@@ -5,6 +5,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QListWidgetItem>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
@@ -70,6 +71,25 @@ void LibraryWidget::build_ui() {
   make_stat(2, "Custom Nodes", stat_nodes_);
   make_stat(3, "Models on Disk", stat_models_);
   root->addLayout(stats);
+
+  auto* vault_box = new QGroupBox("Vault notes", host);
+  auto* vl = new QVBoxLayout(vault_box);
+  vault_search_ = new QLineEdit(vault_box);
+  vault_search_->setPlaceholderText("Filter notes by title or path…");
+  vault_list_ = new QListWidget(vault_box);
+  vault_list_->setObjectName("vaultNotesList");
+  vault_list_->setMaximumHeight(180);
+  vl->addWidget(vault_search_);
+  vl->addWidget(vault_list_);
+  root->addWidget(vault_box);
+  connect(vault_search_, &QLineEdit::textChanged, this, [this] { refresh_vault_view(); });
+  connect(vault_list_, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
+    if (!item || !navigate_) return;
+    rp::dashboard::NavigationRequest req;
+    req.screen_id = "editor";
+    req.params["note"] = item->data(Qt::UserRole).toString().toStdString();
+    navigate_(req);
+  });
 
   // Style card.
   auto* style_box = new QGroupBox("Style", host);
@@ -212,11 +232,35 @@ void LibraryWidget::set_ledger(const LedgerData& ledger) {
   emit ledger_loaded(static_cast<int>(ledger_.rows.size()));
 }
 
+void LibraryWidget::set_vault_notes(const std::vector<VaultNoteSummary>& notes) {
+  vault_notes_ = notes;
+  refresh_vault_view();
+}
+
+void LibraryWidget::set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> navigate) {
+  navigate_ = std::move(navigate);
+}
+
+void LibraryWidget::refresh_vault_view() {
+  if (!vault_list_) return;
+  vault_list_->clear();
+  const std::string q = vault_search_ ? vault_search_->text().toStdString() : std::string();
+  for (const auto& note : filter_vault_notes(vault_notes_, q)) {
+    const QString folder = QString::fromStdString(vault_folder_of(note.path));
+    QString line = QString::fromStdString(note.title);
+    if (!folder.isEmpty()) line += "  ·  " + folder;
+    auto* item = new QListWidgetItem(line);
+    item->setData(Qt::UserRole, QString::fromStdString(note.id));
+    vault_list_->addItem(item);
+  }
+}
+
 void LibraryWidget::reload() {
   status_strip_->set_loading(QStringLiteral("Loading the library…"));
   ++in_flight_;
   ++in_flight_;
   error_label_->hide();
+  load_vault_notes();
 
   api_.get("/catalog", [this](const rp::dashboard::ApiResponse& cat_rep) {
     const QByteArray& body = cat_rep.raw_body;
@@ -410,6 +454,19 @@ void LibraryWidget::hash_model_file(const std::string& key) {
   });
 }
 
+void LibraryWidget::load_vault_notes() {
+  api_.get(QString::fromStdString(vault_notes_path()), [this](const rp::dashboard::ApiResponse& rep) {
+    if (!rep.ok) return;
+    std::vector<VaultNoteSummary> parsed;
+    std::string err;
+    if (parse_vault_notes_json(std::string_view(rep.raw_body.constData(),
+                                                static_cast<size_t>(rep.raw_body.size())),
+                               parsed, &err)) {
+      set_vault_notes(parsed);
+    }
+  });
+}
+
 void LibraryWidget::reset_layout_state() {
   restoring_layout_ = true;
   {
@@ -444,11 +501,12 @@ LibraryScreen::LibraryScreen(QWidget* parent) : widget_(new LibraryWidget(parent
 
 rp::dashboard::ScreenDescriptor LibraryScreen::descriptor() const {
   return {"library", "Library", "Dataset & Models",
-          "Workflows, prompt recipes, style block, pinned custom nodes, and model ledger"};
+          "Vault notes, workflows, prompt recipes, style block, and model ledger"};
 }
 
 void LibraryScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api_client(ctx.api);
+  widget_->set_navigate(ctx.navigate);
   if (ctx.set_status) {
     widget_->set_status_callback(ctx.set_status);
   }

@@ -29,7 +29,7 @@ from typing import NamedTuple
 from src.shared.request import Request
 
 # Who may call a route. Before the first account exists, every caller is the local overseer.
-OPEN = "open"  # answered before authentication (only /health)
+OPEN = "open"  # answered before authentication (/health and POST /ca/clipper/clip)
 ANY = "any"  # any account
 OVERSEER = "overseer"  # role checked and audited before the call runs
 

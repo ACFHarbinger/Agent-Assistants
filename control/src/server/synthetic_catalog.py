@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import math
 import os
 import secrets
@@ -12,6 +13,14 @@ import time
 from src.server.accounts import audit, authenticate, require_role
 from src.server.security import is_loopback
 from src.shared.errors import JobError
+
+# Loaded on first unlock/receipt. Control must not statically import pipeline
+# (except contracts); ImportError is turned into 503 by handle().
+_PILOT = "pipeline.src.assets.provenance.dashboard_pilot"
+
+
+def _pilot():
+    return importlib.import_module(_PILOT)
 
 
 class SyntheticCatalogSession:
@@ -62,9 +71,7 @@ class SyntheticCatalogSession:
         if self._catalog is None:
             # Control already adds the configured Rogue Play host root to its import path.
             # There is deliberately no dynamic adapter, vault path or encrypted-store option.
-            from pipeline.src.assets.provenance.dashboard_pilot import SyntheticCatalog
-
-            self._catalog = SyntheticCatalog()
+            self._catalog = _pilot().SyntheticCatalog()
         self._credential = credential
         self._lease = secrets.token_urlsafe(32)
         self._expires = time.monotonic() + self.lifetime
@@ -122,9 +129,7 @@ class SyntheticCatalogSession:
         if set(body) != {"asset_handle"} or not isinstance(body["asset_handle"], str):
             raise JobError("invalid receipt request", 400)
         # This reader does not open the catalog or accept evidence asserted by a caller.
-        from pipeline.src.assets.provenance.dashboard_pilot import synthetic_receipt
-
-        receipt = synthetic_receipt(body["asset_handle"])
+        receipt = _pilot().synthetic_receipt(body["asset_handle"])
         fields = ("schema", "asset_handle", "evidence")
         if (receipt["schema"] != "receipt-v1" or receipt["asset_handle"] != body["asset_handle"]
                 or receipt["evidence"] not in {"observed", "attested", "gap"}):

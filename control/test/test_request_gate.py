@@ -232,6 +232,23 @@ class CrossSiteWriteTests(GateBase):
             self.assertEqual(status, 204)
             self.assertIsNone(headers.get("Access-Control-Allow-Origin"), origin)
 
+    def test_the_web_clipper_extension_may_post_clips_and_a_web_page_may_not(self):
+        clip = {"url": "https://example.com/a", "html": "<p>Hi</p>"}
+        self.refused("POST", "/ca/clipper/clip", clip, Origin=EVIL, content_type="application/json")
+        self.refused("POST", "/tasks", TASK, Origin="chrome-extension://abcd")
+        status, parsed, headers = self.send(
+            "POST", "/ca/clipper/clip", clip, Origin="chrome-extension://abcd",
+            content_type="application/json",
+        )
+        self.assertNotEqual(parsed.get("error"), REFUSED)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), "chrome-extension://abcd")
+        status, _, headers = self.send(
+            "OPTIONS", "/ca/clipper/clip", Origin="moz-extension://xyz",
+            Access_Control_Request_Method="POST",
+        )
+        self.assertEqual(status, 204)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), "moz-extension://xyz")
+
 
 class LegitimateClientTests(GateBase):
     def test_the_desktop_app_and_cli_shapes(self):

@@ -15,6 +15,17 @@ project's GitHub Releases page.
 
 ## [Unreleased]
 
+### Added — 2026-12-12 (Second-Mind docs native port)
+
+- Imported Second-Mind research (lab proposals, ADR-001, knowledge-graph report), module capability tracks, work packages, Sphinx/API stubs, and applicable `.agent` skills into this repo. Canonical order is `docs/moon/ROADMAP.md` item 5; the feature map is `docs/moon/roadmaps/second_mind_merge.md`. Cozo schemas and Qt screens are other lanes. ADR 0005 records the native-port decision.
+
+### Fixed — 2026-12-12 (dashboard and control CI, #478)
+
+- Control's synthetic catalog loads `pipeline.src.assets.provenance.dashboard_pilot` through `importlib.import_module` so the "control never statically imports pipeline" scan passes; missing host still answers 503.
+- Extract `MpvWidget` is a `QWidget` and only nests `QOpenGLWidget` on desktop QPA (xcb/wayland/windows/cocoa). Offscreen GUI smoke no longer constructs a GL widget.
+- Cast `LastColumnWrap` shrinks earlier columns, including mid-word, so the last column stays on screen and at least `min_width` when the viewport allows it.
+- Bench Lab `rebuild_grid` unparents tiles before `deleteLater`, and the smoke test waits until exactly two OG tiles remain.
+
 ### Added — 2026-12-05 (verification suite)
 
 - `just verify` checks desktop `invoke` names against the registered Tauri commands, the shape of `tauri.conf.json` and the capability files, and relative links in the docs and contributor guides. The plan and the six known command-name mismatches are in `docs/moon/planning/verification_suite.md`.

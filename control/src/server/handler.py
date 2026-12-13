@@ -34,6 +34,7 @@ from src.server.accounts import (
     require_role,
     save_account,
 )
+from src.agents.clipper.gate import clipper_cors_origin, clipper_extension_write
 from src.shared.errors import JobError
 from src.shared.request import Request, query_map
 
@@ -227,7 +228,8 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             if host and not _host_allowed(self.server, host, _host_policy(path)):
                 raise JobError("host not allowed", 403)
             if method not in _SAFE_METHODS and not _same_origin_write(self.server, self.headers, host):
-                raise JobError("cross-site request refused", 403)
+                if not clipper_extension_write(path, self.headers):
+                    raise JobError("cross-site request refused", 403)
             if self._family == "ca":
                 self._dispatch_ca(method, path, parsed)
             else:
@@ -301,7 +303,7 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         query = query_map(parsed.query)
         if method == "DELETE":
             query, body = _delete_request(query, body or {})
-        request = Request(args, query, body)
+        request = Request(args, query, body, authorization=authorization)
         status, payload, ctype = routes.call(row, request)
         self._send(status, payload, ctype)
 
@@ -527,8 +529,14 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
 
     def _cors(self) -> None:
         origin = self.headers.get("Origin", "")
+        path = urlparse(self.path).path
         # Only origins the overseer listed (allowed_origins) may read responses; never a wildcard.
-        if origin.strip().lower() in getattr(self.server, "allowed_origins", ()):
+        # The web-clipper extension is not a web page: echo its chrome-/moz-extension origin
+        # on POST /ca/clipper/clip only.
+        granted = origin.strip().lower() in getattr(self.server, "allowed_origins", ())
+        if not granted and clipper_cors_origin(path, origin):
+            granted = True
+        if granted:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Headers", _CORS_HEADERS[self._family])
             self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")

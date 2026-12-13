@@ -549,6 +549,12 @@ void test_building_layer_parse_zoom_fade_and_hittest() {
   assert(building_sprite_rel_path_data("../escape", "academy_courtyard").empty());
   assert(building_sprite_rel_path_data("iron_conservatory", "../bad").empty());
   assert(building_sprite_rel_path_data_2x("iron_conservatory", "../bad").empty());
+  // The bare landmark icons in the repo.
+  assert(building_sprite_rel_path_repo("iron_conservatory", "academy_courtyard") ==
+         "game/art/models/atlas/iron_conservatory/academy_courtyard.png");
+  assert(building_sprite_rel_path_repo_2x("iron_conservatory", "academy_courtyard") ==
+         "game/art/models/atlas/iron_conservatory/academy_courtyard@2x.png");
+  assert(building_sprite_rel_path_repo("../escape", "x").empty());
 
   // Zoom fade-in curve (U8b #284 / U8f #292):
   // 1. Invisible at 1x and 1.5x (below kBuildingZoomFadeStart = 1.6x).
