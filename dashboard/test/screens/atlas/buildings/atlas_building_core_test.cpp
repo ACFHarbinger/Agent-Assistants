@@ -241,7 +241,11 @@ void test_atlas_draft_models(const std::filesystem::path& data, const std::files
     EXPECT(index >= 0);
     if (index < 0) continue;
     const auto& entry = catalog.buildings.at(index);
-    EXPECT(entry.has_model && entry.file_path == path);
+    // A repo-tracked landmark of the same id wins over the data dir (discovery precedence).
+    const auto repo_path = repo / "game" / "art" / "models" / "atlas" / site.region /
+                           (std::string(site.building) + ".glb");
+    const auto expected = std::filesystem::is_regular_file(repo_path) ? repo_path : path;
+    EXPECT(entry.has_model && entry.file_path == expected);
     EXPECT(!entry.source.empty());
     EXPECT(probe_gltf_file(path).triangle_count > 0);
   }

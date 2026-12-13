@@ -37,9 +37,12 @@ class LibraryWidget : public QWidget {
   void reload();
   void set_catalog(const CatalogData& catalog);
   void set_ledger(const LedgerData& ledger);
+  void set_vault_notes(const std::vector<VaultNoteSummary>& notes);
+  void set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> navigate);
 
   const CatalogData& catalog() const { return catalog_; }
   const LedgerData& ledger() const { return ledger_; }
+  const std::vector<VaultNoteSummary>& vault_notes() const { return vault_notes_; }
   void reset_layout_state();
   QString current_search_filter() const;
   bool current_issues_only() const;
@@ -55,13 +58,17 @@ class LibraryWidget : public QWidget {
   void build_ui();
   void refresh_catalog_views();
   void refresh_ledger_view();
+  void refresh_vault_view();
   void hash_model_file(const std::string& key);
+  void load_vault_notes();
 
   rp::dashboard::ApiLink api_{this};
   std::function<void(const std::string&)> status_cb_;
+  std::function<void(const rp::dashboard::NavigationRequest&)> navigate_;
 
   CatalogData catalog_;
   LedgerData ledger_;
+  std::vector<VaultNoteSummary> vault_notes_;
   std::string hashing_key_;
 
   QLabel* error_label_ = nullptr;
@@ -89,6 +96,8 @@ class LibraryWidget : public QWidget {
   QLabel* models_root_label_ = nullptr;
   QLabel* hash_note_label_ = nullptr;
   QTableWidget* ledger_table_ = nullptr;
+  QListWidget* vault_list_ = nullptr;
+  QLineEdit* vault_search_ = nullptr;
 };
 
 class LibraryScreen : public rp::dashboard::Screen {

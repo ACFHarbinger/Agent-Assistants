@@ -35,7 +35,7 @@ set(atlas_repo_define RP_ATLAS_REPO_ROOT="${atlas_repo_dir}")
 # CMake resolves the name at generate time.
 add_screen(atlas_scene DIR scene
   CORE scene_nav_model.cpp scene_nav_model.hpp scene_placement.cpp scene_placement.hpp
-    scene_models.cpp scene_models.hpp
+    scene_models.cpp scene_models.hpp scene_plots.cpp scene_plots.hpp
   CORE_LINK atlas_buildings_core
   QT scene_viewport.cpp scene_viewport.hpp
   QT_LINK atlas_scene_core Qt6::Widgets)
@@ -48,8 +48,10 @@ add_screen_test(NAME atlas_scene_live_models_tests DIR scene SOURCES atlas_scene
   LINK atlas_scene_core
   DEFINES RP_SCENE_TEST_SOURCE_DIR="${DASHBOARD_TEST_ROOT}/screens/atlas/scene" ${atlas_repo_define}
   SKIP_RETURN_CODE 77)
+add_screen_test(NAME atlas_scene_plots_core_tests DIR scene SOURCES atlas_scene_plots_core_test.cpp
+  LINK atlas_scene_core DEFINES ${atlas_repo_define})
 add_screen_test(NAME atlas_scene_gui_smoke_test DIR scene SOURCES atlas_scene_gui_smoke_test.cpp
-  LINK atlas_scene_qt screen_common_qt GUI)
+  LINK atlas_scene_qt screen_common_qt DEFINES ${atlas_repo_define} GUI)
 
 # ---- map ---------------------------------------------------------------------
 # `atlas_core`: SHA-256 + PNG IHDR plate guard, /lore/index & world_map.json parser (zero

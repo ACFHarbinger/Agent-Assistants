@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QLinearGradient>
 #include <QPainter>
@@ -33,6 +34,7 @@
 #include "app/launcher_server_control.hpp"
 #include "core/ca_control.hpp"
 #include "core/layout_keys.hpp"
+#include "core/reminder_status.hpp"
 #include "core/theme.hpp"
 #include "core/nav_registry.hpp"
 #include "core/url_policy.hpp"
@@ -705,6 +707,9 @@ void MainWindow::build_ui() {
   status_bus_pill_ = make_pill(QStringLiteral("Bus: 0 open"),
                                QStringLiteral("Open Agent Bus screen"),
                                QStringLiteral("Agent bus open claims"));
+  status_reminders_pill_ = make_pill(QStringLiteral("Reminders off"),
+                                     QStringLiteral("Toggle planner reminders"),
+                                     QStringLiteral("Reminder status"));
 
   QObject::connect(status_server_pill_, &QPushButton::clicked, this,
                    [this]() { check_control_health(); });
@@ -714,6 +719,14 @@ void MainWindow::build_ui() {
                    [this]() { navigate_to("jobs"); });
   QObject::connect(status_bus_pill_, &QPushButton::clicked, this,
                    [this]() { navigate_to("bus"); });
+  QObject::connect(status_reminders_pill_, &QPushButton::clicked, this, [this]() {
+    if (!api_ || !control_online_) return;
+    QJsonObject body;
+    body.insert(QStringLiteral("enabled"), !reminder_status_.enabled);
+    api_->post_json(QStringLiteral("/ca/reminders/enabled"), body, [this](const ApiResponse& res) {
+      if (res.ok) refresh_status_bar();
+    });
+  });
 
   font_dec_btn_ = make_pill(QStringLiteral("A-"), QStringLiteral("Decrease font size (Ctrl+-)"),
                             QStringLiteral("Decrease font scale"));
@@ -731,6 +744,7 @@ void MainWindow::build_ui() {
   sb_layout->addWidget(status_gpu_pill_);
   sb_layout->addWidget(status_jobs_pill_);
   sb_layout->addWidget(status_bus_pill_);
+  sb_layout->addWidget(status_reminders_pill_);
   sb_layout->addWidget(font_dec_btn_);
   sb_layout->addWidget(font_pct_btn_);
   sb_layout->addWidget(font_inc_btn_);
@@ -1497,6 +1511,14 @@ void MainWindow::update_status_bar_pills() {
                              ? "warn"
                              : (status_bar_state_.bus_open_claims > 0 ? "ok" : "muted");
   set_pill(status_bus_pill_, format_bus_pill(status_bar_state_), bus_tone);
+  const auto reminder_view = describe_reminder_status(reminder_status_);
+  set_pill(status_reminders_pill_, format_reminder_pill(reminder_view),
+           reminder_pill_tone(reminder_view));
+  if (status_reminders_pill_) {
+    status_reminders_pill_->setToolTip(QString::fromStdString(reminder_view.detail));
+    status_reminders_pill_->setAccessibleName(QString::fromStdString(
+        reminder_view.label + ". " + reminder_view.detail));
+  }
   if (font_pct_btn_) {
     font_pct_btn_->setText(QString::fromStdString(format_font_scale_pct(font_scale_)));
   }
@@ -1536,6 +1558,11 @@ void MainWindow::refresh_status_bar() {
   api_->get_json("/bus/claims", [this](const ApiResponse& res) {
     if (res.ok) {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
+      update_status_bar_pills();
+    }
+  });
+  api_->get_json("/ca/reminders/status", [this](const ApiResponse& res) {
+    if (res.ok && parse_reminder_status(res.raw_body.toStdString(), reminder_status_)) {
       update_status_bar_pills();
     }
   });

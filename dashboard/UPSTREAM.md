@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; the launcher test skips with code 77. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -33,7 +33,7 @@ did not are verbatim at the new pin.
 | `src/app/launcher_server_control.cpp` | verbatim | |
 | `src/app/launcher_server_control.hpp` | verbatim | |
 | `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; art screens get `$ROGUE_PLAY_DATA`; drops RP's one-time `desk/` move. |
-| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand. |
+| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). |
 | `src/app/main_window.hpp` | adapted | RP's header plus `set_screen_data_root()`. |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
@@ -64,8 +64,12 @@ did not are verbatim at the new pin.
 | `src/core/server_config.hpp` | merged | RP's R1 options (`cpu_job_cap`, `session_kind`, any valid host) with default port 8878 and the CA repo marker; comments. |
 | `src/core/settings_store.cpp` | verbatim | |
 | `src/core/settings_store.hpp` | verbatim | |
+| `src/core/reminder_status.cpp` | ca-only | Second-Mind ReminderStatus: parse GET /ca/reminders/status and format the status-bar pill. |
+| `src/core/reminder_status.hpp` | ca-only |  |
 | `src/core/status_bar_model.cpp` | verbatim | |
 | `src/core/status_bar_model.hpp` | verbatim | |
+| `src/core/taskbar_overflow.cpp` | ca-only | Second-Mind taskbar overflow math for strips. |
+| `src/core/taskbar_overflow.hpp` | ca-only |  |
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). |
 | `src/core/theme.hpp` | verbatim | |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
@@ -80,8 +84,8 @@ did not are verbatim at the new pin.
 | `src/screens/agents/ca_home_screen.hpp` | ca-only |  |
 | `src/screens/agents/register.cpp` | ca-only |  |
 | `src/screens/agents/register.hpp` | ca-only |  |
-| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. |
-| `src/screens/atlas/buildings/README.md` | verbatim | |
+| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. |
+| `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. |
 | `src/screens/atlas/buildings/atlas_building_mesh.cpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_building_mesh.hpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_building_model.cpp` | verbatim | |
@@ -107,18 +111,20 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph3d/qml/AtlasGraph3D.qml` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.cpp` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.hpp` | verbatim | |
-| `src/screens/atlas/map/atlas_map_widget.cpp` | verbatim | |
-| `src/screens/atlas/map/atlas_map_widget.hpp` | verbatim | |
-| `src/screens/atlas/map/atlas_model.cpp` | verbatim | |
-| `src/screens/atlas/map/atlas_model.hpp` | verbatim | |
+| `src/screens/atlas/map/atlas_map_widget.cpp` | adapted | Building icons fall back to the bare landmark PNGs: models override root, repo game/art/models/atlas, then the data dir (@2x first). |
+| `src/screens/atlas/map/atlas_map_widget.hpp` | adapted | Header comment names the icon lookup order. |
+| `src/screens/atlas/map/atlas_model.cpp` | adapted | Adds building_sprite_rel_path_repo / _repo_2x. |
+| `src/screens/atlas/map/atlas_model.hpp` | adapted | Declares the repo icon paths and their lookup order. |
 | `src/screens/atlas/scene/scene_models.cpp` | verbatim | |
 | `src/screens/atlas/scene/scene_models.hpp` | verbatim | |
 | `src/screens/atlas/scene/scene_nav_model.cpp` | verbatim | |
 | `src/screens/atlas/scene/scene_nav_model.hpp` | verbatim | |
 | `src/screens/atlas/scene/scene_placement.cpp` | verbatim | |
 | `src/screens/atlas/scene/scene_placement.hpp` | verbatim | |
-| `src/screens/atlas/scene/scene_viewport.cpp` | verbatim | |
-| `src/screens/atlas/scene/scene_viewport.hpp` | verbatim | |
+| `src/screens/atlas/scene/scene_plots.cpp` | ca-only | |
+| `src/screens/atlas/scene/scene_plots.hpp` | ca-only | |
+| `src/screens/atlas/scene/scene_viewport.cpp` | adapted | Codex plots: discovery per relayout, ground fallback, plot-ground layout, Billboard/Landmark/Plot tiers, streaming within the triangle budget, HUD plot line. |
+| `src/screens/atlas/scene/scene_viewport.hpp` | adapted | Plot accessors, plots override root, plot and billboard state. |
 | `src/screens/atlas/shell/atlas_cast_export.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_cast_export.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_cast_export_model.cpp` | verbatim | |
@@ -378,7 +384,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_theme.hpp` | verbatim | |
 | `src/screens/cast/cast_types.hpp` | verbatim | |
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
-| `src/screens/cast/cast_widgets.cpp` | verbatim | |
+| `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
 | `src/screens/cast/register.cpp` | verbatim | |
 | `src/screens/cast/register.hpp` | verbatim | |
@@ -462,8 +468,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/mpv_engine.hpp` | verbatim | |
 | `src/screens/extract/player/mpv_loader.cpp` | verbatim | |
 | `src/screens/extract/player/mpv_loader.hpp` | verbatim | |
-| `src/screens/extract/player/mpv_widget.cpp` | verbatim | |
-| `src/screens/extract/player/mpv_widget.hpp` | verbatim | |
+| `src/screens/extract/player/mpv_widget.cpp` | adapted | MpvWidget is a QWidget; nested QOpenGLWidget only on desktop QPA (xcb/wayland/windows/cocoa). Offscreen GUI smoke no longer constructs QOpenGLWidget. |
+| `src/screens/extract/player/mpv_widget.hpp` | adapted | Inherits QWidget instead of QOpenGLWidget; OpenGL surface is nested and optional. |
 | `src/screens/extract/player/player_session.cpp` | verbatim | |
 | `src/screens/extract/player/player_session.hpp` | verbatim | |
 | `src/screens/extract/player/scrub_bar_widget.cpp` | verbatim | |
@@ -569,8 +575,8 @@ did not are verbatim at the new pin.
 | `src/screens/report/report_model.hpp` | verbatim | |
 | `src/screens/report/report_screen.cpp` | verbatim | |
 | `src/screens/report/report_screen.hpp` | verbatim | |
-| `src/screens/research/CMakeLists.txt` | verbatim | |
-| `src/screens/research/README.md` | verbatim | |
+| `src/screens/research/CMakeLists.txt` | adapted | Additive: `research_lab_core` on `research_core`, `research_lab_panel` on `research_qt`, and `research_lab_core_tests`. |
+| `src/screens/research/README.md` | adapted | Documents the Lab tab (`/ca/lab`) next to Journals, Runs, Graphs and Bench Lab. |
 | `src/screens/research/benchlab/README.md` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate.hpp` | verbatim | |
@@ -584,7 +590,7 @@ did not are verbatim at the new pin.
 | `src/screens/research/benchlab/bench_pixels.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_web.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_web.hpp` | adapted | Default base URL is port 8878 (RP: 8877). |
-| `src/screens/research/benchlab/bench_widgets.cpp` | verbatim | |
+| `src/screens/research/benchlab/bench_widgets.cpp` | adapted | rebuild_grid unparents tiles before deleteLater so findChildren does not count dying widgets. |
 | `src/screens/research/benchlab/bench_widgets.hpp` | verbatim | |
 | `src/screens/research/graphs/research_graph_editor.cpp` | verbatim | |
 | `src/screens/research/graphs/research_graph_editor.hpp` | verbatim | |
@@ -604,14 +610,18 @@ did not are verbatim at the new pin.
 | `src/screens/research/research_insights_panels.hpp` | verbatim | |
 | `src/screens/research/research_journals_panel.cpp` | verbatim | |
 | `src/screens/research/research_journals_panel.hpp` | verbatim | |
+| `src/screens/research/research_lab_core.cpp` | ca-only | Second-Mind Research Lab JSON parse (status, claims, goals, proposals). |
+| `src/screens/research/research_lab_core.hpp` | ca-only |  |
+| `src/screens/research/research_lab_panel.cpp` | ca-only | Lab tab: probes, claim lint, goals, propose-directions. |
+| `src/screens/research/research_lab_panel.hpp` | ca-only |  |
 | `src/screens/research/research_model.cpp` | verbatim | |
 | `src/screens/research/research_model.hpp` | verbatim | |
 | `src/screens/research/research_net.cpp` | verbatim | |
 | `src/screens/research/research_net.hpp` | verbatim | |
 | `src/screens/research/research_runs_panel.cpp` | verbatim | |
 | `src/screens/research/research_runs_panel.hpp` | verbatim | |
-| `src/screens/research/research_screen.cpp` | verbatim | |
-| `src/screens/research/research_screen.hpp` | verbatim | |
+| `src/screens/research/research_screen.cpp` | adapted | Adds the Lab tab (`LabTab = 4`) and `tab=lab` / `goal=` deep links; Journals/Runs/Graphs/Bench indices stay put. |
+| `src/screens/research/research_screen.hpp` | adapted | `LabTab`, `LabPanel* lab()`. |
 | `src/screens/review/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/review/clip_player_widget.cpp` | verbatim | |
 | `src/screens/review/clip_player_widget.hpp` | verbatim | |
@@ -712,10 +722,12 @@ did not are verbatim at the new pin.
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
 | `test/core/core_json_test.cpp` | verbatim | |
 | `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. |
+| `test/core/reminder_status_test.cpp` | ca-only |  |
 | `test/core/status_bar_model_test.cpp` | verbatim | |
+| `test/core/taskbar_overflow_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
-| `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. |
+| `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. |
 | `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/graph/atlas_graph_core_test.cpp` | verbatim | |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | verbatim | |
@@ -723,13 +735,14 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | verbatim | |
 | `test/screens/atlas/graph3d/atlas_graph_3d_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/map/atlas_change_highlight_core_test.cpp` | verbatim | |
-| `test/screens/atlas/map/atlas_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
+| `test/screens/atlas/map/atlas_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Asserts the repo icon paths. |
 | `test/screens/atlas/map/atlas_map_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/atlas/map/atlas_perf_bench.cpp` | verbatim | |
 | `test/screens/atlas/map/world_map_test_support.hpp` | verbatim | |
 | `test/screens/atlas/scene/atlas_scene_core_test.cpp` | adapted | The shipped world_map block uses `RP_ATLAS_REPO_ROOT` and is skipped, with a message, when the host data is missing. |
-| `test/screens/atlas/scene/atlas_scene_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/atlas/scene/atlas_scene_gui_smoke_test.cpp` | adapted | test_repo_plots: tiers, budget and ground fallback on the committed plots, with plots_* captures. |
 | `test/screens/atlas/scene/atlas_scene_live_models_test.cpp` | adapted | Reads the host root from `RP_ATLAS_REPO_ROOT`; skips (77) when `game/data/world_map` is missing. |
+| `test/screens/atlas/scene/atlas_scene_plots_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_cast_export_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_cast_export_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_changes_core_test.cpp` | verbatim | |
@@ -752,7 +765,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/fixtures/lore_docs_links_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_open_questions_sample.json` | verbatim | |
 | `test/screens/atlas/tiles/atlas_poster_core_test.cpp` | verbatim | |
-| `test/screens/atlas/tiles/atlas_poster_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
+| `test/screens/atlas/tiles/atlas_poster_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Waits for the off-thread landmark icons before exporting. |
 | `test/screens/atlas/tiles/atlas_tiles_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/atlas/tiles/atlas_tiles_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/bench_review/bench_review_core_test.cpp` | verbatim | |
@@ -848,11 +861,11 @@ did not are verbatim at the new pin.
 | `test/screens/editor/editor_core_test.cpp` | verbatim | |
 | `test/screens/editor/editor_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
-| `test/screens/extract/extract_side_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid smoke uses a PID-unique temp dir and clear_folder() before remove_all so a thumb worker cannot race the cleanup. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
 | `test/screens/extract/player/player_core_test.cpp` | verbatim | |
-| `test/screens/extract/player/player_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/extract/player/player_gui_smoke_test.cpp` | adapted | Shows the player and pumps events so offscreen QPA actually realizes the video surface. |
 | `test/screens/gallery/gallery_core_test.cpp` | verbatim | |
 | `test/screens/gallery/gallery_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/gallery/gallery_live_test.cpp` | verbatim | |
@@ -885,7 +898,7 @@ did not are verbatim at the new pin.
 | `test/screens/report/report_core_test.cpp` | verbatim | |
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/bench_core_test.cpp` | verbatim | |
-| `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | adapted | Waits until findChildren reports exactly two OG tiles after rebuild_grid. |
 | `test/screens/research/benchlab/bench_web_smoke_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/fixtures/bench_analytics.json` | verbatim | |
 | `test/screens/research/benchlab/fixtures/bench_annotations.json` | verbatim | |
@@ -908,6 +921,10 @@ did not are verbatim at the new pin.
 | `test/screens/research/fixtures/jobs_slots.json` | verbatim | |
 | `test/screens/research/fixtures/journal_comfyui_style_recreation.json` | verbatim | |
 | `test/screens/research/fixtures/journals.json` | verbatim | |
+| `test/screens/research/fixtures/lab_claims.json` | ca-only | Lab tab fixtures for Qt-free parse tests and GUI smoke. |
+| `test/screens/research/fixtures/lab_goals.json` | ca-only |  |
+| `test/screens/research/fixtures/lab_proposals.json` | ca-only |  |
+| `test/screens/research/fixtures/lab_status.json` | ca-only |  |
 | `test/screens/research/fixtures/lineage.json` | verbatim | |
 | `test/screens/research/fixtures/lineage_v2.json` | verbatim | |
 | `test/screens/research/fixtures/run_c3_deleted_image.json` | verbatim | |
@@ -929,8 +946,9 @@ did not are verbatim at the new pin.
 | `test/screens/research/research_core_test.cpp` | verbatim | |
 | `test/screens/research/research_evidence_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/research/research_evidence_test.cpp` | verbatim | |
-| `test/screens/research/research_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/research/research_gui_smoke_test.cpp` | adapted | Five tabs (Lab last); FakeControl serves `/ca/lab` fixtures. |
 | `test/screens/research/research_insights_test.cpp` | verbatim | |
+| `test/screens/research/research_lab_core_test.cpp` | ca-only | Qt-free Lab JSON parse. |
 | `test/screens/research/research_offscreen_shots.cpp` | verbatim | |
 | `test/screens/review/compare_core_test.cpp` | verbatim | |
 | `test/screens/review/meta_core_test.cpp` | verbatim | |

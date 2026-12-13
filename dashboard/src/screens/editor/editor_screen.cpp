@@ -1,10 +1,15 @@
 #include "editor_screen.hpp"
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QListWidgetItem>
+#include <QMouseEvent>
 #include <QPixmap>
+#include <QTableWidgetItem>
+#include <QTextCursor>
 
 #include "core/json/json_lite.hpp"
 
@@ -25,6 +30,10 @@ void EditorWidget::build_ui() {
   error_label_ = new QLabel(this);
   layout->addWidget(error_label_);
 
+  tabs_ = new QTabWidget(this);
+  auto* images = new QWidget(tabs_);
+  auto* image_layout = new QVBoxLayout(images);
+
   auto* pick_row = new QHBoxLayout();
   job_box_ = new QComboBox(this);
   set_box_ = new QComboBox(this);
@@ -32,12 +41,12 @@ void EditorWidget::build_ui() {
   pick_row->addWidget(job_box_, 1);
   pick_row->addWidget(new QLabel("Curation set", this));
   pick_row->addWidget(set_box_, 1);
-  layout->addLayout(pick_row);
+  image_layout->addLayout(pick_row);
 
   images_table_ = new QTableWidget(0, 4, this);
   images_table_->setHorizontalHeaderLabels({"Name", "Bucket", "W", "H"});
   images_table_->horizontalHeader()->setStretchLastSection(true);
-  layout->addWidget(images_table_);
+  image_layout->addWidget(images_table_);
   connect(images_table_, &QTableWidget::currentCellChanged, this, [this](int row, int) {
     if (row >= 0 && row < static_cast<int>(detail_.images.size())) {
       image_name_edit_->setText(QString::fromStdString(detail_.images[row].name));
@@ -46,7 +55,7 @@ void EditorWidget::build_ui() {
 
   image_name_edit_ = new QLineEdit(this);
   image_name_edit_->setPlaceholderText("image name in the set");
-  layout->addWidget(image_name_edit_);
+  image_layout->addWidget(image_name_edit_);
 
   auto* crop_row = new QHBoxLayout();
   x_edit_ = new QLineEdit(this);
@@ -66,7 +75,7 @@ void EditorWidget::build_ui() {
   crop_row->addWidget(new QLabel("rotate°", this));
   crop_row->addWidget(rotate_edit_);
   crop_row->addStretch();
-  layout->addLayout(crop_row);
+  image_layout->addLayout(crop_row);
 
   auto* preset_row = new QHBoxLayout();
   auto add_preset = [&](const char* label, int64_t rw, int64_t rh) {
@@ -86,7 +95,7 @@ void EditorWidget::build_ui() {
   add_preset("9:16", 9, 16);
   add_preset("4:3", 4, 3);
   preset_row->addStretch();
-  layout->addLayout(preset_row);
+  image_layout->addLayout(preset_row);
 
   auto* btn_row = new QHBoxLayout();
   auto* apply_btn = new QPushButton("Apply edit", this);
@@ -94,12 +103,64 @@ void EditorWidget::build_ui() {
   btn_row->addWidget(apply_btn);
   btn_row->addWidget(undo_btn);
   btn_row->addStretch();
-  layout->addLayout(btn_row);
+  image_layout->addLayout(btn_row);
   status_label_ = new QLabel(this);
-  layout->addWidget(status_label_);
+  image_layout->addWidget(status_label_);
 
   preview_label_ = new QLabel("(no preview)", this);
-  layout->addWidget(preview_label_);
+  image_layout->addWidget(preview_label_);
+  tabs_->addTab(images, "Images");
+
+  auto* notes = new QWidget(tabs_);
+  auto* notes_layout = new QHBoxLayout(notes);
+  auto* list_col = new QVBoxLayout();
+  notes_list_ = new QListWidget(notes);
+  notes_list_->setObjectName("vaultNotesList");
+  list_col->addWidget(new QLabel("Vault notes", notes));
+  list_col->addWidget(notes_list_, 1);
+  auto* new_btn = new QPushButton("New note", notes);
+  auto* save_btn = new QPushButton("Save", notes);
+  list_col->addWidget(new_btn);
+  list_col->addWidget(save_btn);
+  notes_layout->addLayout(list_col, 1);
+
+  auto* edit_col = new QVBoxLayout();
+  note_title_edit_ = new QLineEdit(notes);
+  note_title_edit_->setPlaceholderText("Title");
+  note_path_label_ = new QLabel(notes);
+  note_path_label_->setStyleSheet("color: #8f9bb3;");
+  note_body_edit_ = new QPlainTextEdit(notes);
+  note_body_edit_->setPlaceholderText("Markdown with [[WikiLinks]] and $math$");
+  note_body_edit_->installEventFilter(this);
+  math_preview_ = new QTextBrowser(notes);
+  math_preview_->setObjectName("mathPreview");
+  math_preview_->setMaximumHeight(140);
+  backlinks_list_ = new QListWidget(notes);
+  backlinks_list_->setObjectName("backlinksList");
+  backlinks_list_->setMaximumHeight(120);
+  edit_col->addWidget(note_title_edit_);
+  edit_col->addWidget(note_path_label_);
+  edit_col->addWidget(note_body_edit_, 3);
+  edit_col->addWidget(new QLabel("Math preview (KaTeX spans)", notes));
+  edit_col->addWidget(math_preview_, 1);
+  edit_col->addWidget(new QLabel("Backlinks", notes));
+  edit_col->addWidget(backlinks_list_, 1);
+  notes_layout->addLayout(edit_col, 3);
+  tabs_->addTab(notes, "Notes");
+  layout->addWidget(tabs_, 1);
+
+  connect(notes_list_, &QListWidget::currentRowChanged, this, [this](int row) {
+    if (row >= 0 && row < static_cast<int>(vault_notes_.size())) {
+      open_note(vault_notes_[static_cast<size_t>(row)]);
+    }
+  });
+  connect(new_btn, &QPushButton::clicked, this, [this] { create_new_note(); });
+  connect(save_btn, &QPushButton::clicked, this, [this] { save_current_note(); });
+  connect(note_body_edit_, &QPlainTextEdit::textChanged, this, [this] { refresh_preview(); });
+  connect(backlinks_list_, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
+    if (!item) return;
+    follow_wikilink(item->data(Qt::UserRole).toString().toStdString());
+  });
 
   // The combo displays the set's name but carries its slug as item data: the
   // /sets/<key> routes (detail/edit/undo) all key by slug, and a display name
@@ -124,7 +185,12 @@ void EditorWidget::build_ui() {
 
 void EditorWidget::set_api(ApiClient* api) { api_ = api; }
 
+void EditorWidget::set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> navigate) {
+  navigate_ = std::move(navigate);
+}
+
 void EditorWidget::reload_lists() {
+  load_vault_notes();
   status_strip_->set_loading(QStringLiteral("Loading jobs and curation sets…"));
   in_flight_ += 2;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
@@ -280,18 +346,189 @@ void EditorWidget::undo() {
 #endif
 }
 
+void EditorWidget::set_vault_notes(const std::vector<VaultNote>& notes) {
+  vault_notes_ = notes;
+  notes_list_->clear();
+  for (const auto& note : vault_notes_) {
+    auto* item = new QListWidgetItem(QString::fromStdString(note.title + "  " + note.path));
+    item->setData(Qt::UserRole, QString::fromStdString(note.id));
+    notes_list_->addItem(item);
+  }
+}
+
+void EditorWidget::open_note(const VaultNote& note) {
+  current_note_ = note;
+  note_title_edit_->setText(QString::fromStdString(note.title));
+  note_body_edit_->setPlainText(QString::fromStdString(note.body));
+  note_path_label_->setText(QString::fromStdString(note.path));
+  refresh_preview();
+  refresh_backlinks();
+  if (tabs_) tabs_->setCurrentIndex(1);
+}
+
+void EditorWidget::open_note_id(const std::string& id) {
+  if (id.empty()) return;
+  for (const auto& note : vault_notes_) {
+    if (note.id == id || note.title == id) {
+      open_note(note);
+      return;
+    }
+  }
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_) return;
+  api_->get_json(QString::fromStdString(vault_note_path(id)), [this](const ApiResponse& resp) {
+    if (!resp.ok) return;
+    rp::dashboard::json_lite::Value root;
+    if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      return;
+    }
+    VaultNote note;
+    if (parse_vault_note(root, note)) open_note(note);
+  });
+#endif
+}
+
+void EditorWidget::show_notes_tab() {
+  if (tabs_) tabs_->setCurrentIndex(1);
+}
+
+std::string EditorWidget::current_note_id() const { return current_note_.id; }
+
+json_lite::Value EditorWidget::current_note_payload() const {
+  return build_note_save_payload(note_title_edit_->text().toStdString(),
+                                 note_body_edit_->toPlainText().toStdString(), current_note_.sha256);
+}
+
+std::string EditorWidget::preview_html() const {
+  return math_preview_html(note_body_edit_ ? note_body_edit_->toPlainText().toStdString() : "");
+}
+
+void EditorWidget::refresh_preview() {
+  if (!math_preview_) return;
+  math_preview_->setHtml(QString::fromStdString(preview_html()));
+}
+
+void EditorWidget::refresh_backlinks() {
+  if (!backlinks_list_) return;
+  backlinks_list_->clear();
+  for (const auto& link : backlinks_for(vault_notes_, current_note_.title)) {
+    auto* item = new QListWidgetItem(QString::fromStdString(link.title));
+    item->setData(Qt::UserRole, QString::fromStdString(link.id));
+    backlinks_list_->addItem(item);
+  }
+}
+
+void EditorWidget::follow_wikilink(const std::string& target) {
+  if (target.empty()) return;
+  for (const auto& note : vault_notes_) {
+    if (note.id == target || note.title == target) {
+      open_note(note);
+      return;
+    }
+  }
+}
+
+bool EditorWidget::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == note_body_edit_ && event->type() == QEvent::MouseButtonRelease) {
+    auto* mouse = static_cast<QMouseEvent*>(event);
+    if (mouse->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)) {
+      const QTextCursor cursor = note_body_edit_->cursorForPosition(mouse->pos());
+      const int pos = cursor.position();
+      const std::string body = note_body_edit_->toPlainText().toStdString();
+      for (const auto& span : wikilink_ranges(body)) {
+        if (pos >= static_cast<int>(span.start) && pos < static_cast<int>(span.end)) {
+          follow_wikilink(span.target);
+          return true;
+        }
+      }
+    }
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
+void EditorWidget::load_vault_notes() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_) return;
+  api_->get_json(QString::fromStdString(vault_notes_path()), [this](const ApiResponse& resp) {
+    if (!resp.ok) return;
+    rp::dashboard::json_lite::Value root;
+    if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      return;
+    }
+    std::vector<VaultNote> notes;
+    if (parse_vault_notes(root, notes)) set_vault_notes(notes);
+  });
+#endif
+}
+
+void EditorWidget::save_current_note() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_ || current_note_.id.empty()) return;
+  const auto payload = current_note_payload();
+  QJsonObject obj =
+      QJsonDocument::fromJson(QString::fromStdString(json_lite::dump(payload)).toUtf8()).object();
+  api_->patch_json(QString::fromStdString(vault_note_path(current_note_.id)), obj,
+                  [this](const ApiResponse& resp) {
+                    if (!resp.ok) {
+                      error_label_->setText("save failed: " + resp.error);
+                      return;
+                    }
+                    rp::dashboard::json_lite::Value root;
+                    if (rp::dashboard::json_lite::parse(
+                            resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+                      VaultNote note;
+                      if (parse_vault_note(root, note)) open_note(note);
+                    }
+                    load_vault_notes();
+                    status_label_->setText("Note saved.");
+                  });
+#endif
+}
+
+void EditorWidget::create_new_note() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_) return;
+  const std::string title = note_title_edit_->text().trimmed().isEmpty()
+                                ? "Untitled"
+                                : note_title_edit_->text().toStdString();
+  const auto payload = build_note_create_payload(title, note_body_edit_->toPlainText().toStdString(), "");
+  QJsonObject obj =
+      QJsonDocument::fromJson(QString::fromStdString(json_lite::dump(payload)).toUtf8()).object();
+  api_->post_json(QString::fromStdString(vault_notes_path()), obj, [this](const ApiResponse& resp) {
+    if (!resp.ok) {
+      error_label_->setText("create failed: " + resp.error);
+      return;
+    }
+    rp::dashboard::json_lite::Value root;
+    if (rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      VaultNote note;
+      if (parse_vault_note(root, note)) open_note(note);
+    }
+    load_vault_notes();
+  });
+#endif
+}
+
 EditorScreen::EditorScreen(QWidget* parent) { widget_ = new EditorWidget(parent); }
 
 rp::dashboard::ScreenDescriptor EditorScreen::descriptor() const {
   return {"editor", "Editor", "Art Review",
-          "Crop/rotate review-job or curation-set PNGs with aspect presets"};
+          "Crop images or edit vault Markdown with wiki links, math, and backlinks"};
 }
 
 void EditorScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   ctx_ = ctx;
   widget_->set_api(ctx.api);
+  widget_->set_navigate(ctx.navigate);
 }
 
-void EditorScreen::on_activated(const rp::dashboard::NavigationRequest&) { widget_->reload_lists(); }
+void EditorScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
+  widget_->reload_lists();
+  const auto note = request.params.find("note");
+  if (note != request.params.end() && !note->second.empty()) {
+    widget_->show_notes_tab();
+    widget_->open_note_id(note->second);
+  }
+}
 
 }  // namespace rp::dashboard::editor

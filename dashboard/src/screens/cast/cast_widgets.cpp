@@ -64,7 +64,12 @@ class LastColumnWrap : public QObject {
     const int last = table_->columnCount() - 1;
     if (busy_ || last < 0) return;
     busy_ = true;
-    const int room = table_->viewport()->width();
+    int room = table_->viewport()->width();
+    if (room <= 0) room = std::max(0, table_->width() - 2 * table_->frameWidth());
+    if (room <= 0) {
+      busy_ = false;
+      return;
+    }
     std::vector<int> widths;
     std::vector<int> spare;  // how much each column can give up by wrapping
     int taken = 0;
@@ -76,23 +81,43 @@ class LastColumnWrap : public QObject {
       taken += widths.back();
       spares += spare.back();
     }
-    const int excess = std::min(spares, taken + min_width_ - room);
-    if (excess > 0) {
+    int need = taken + min_width_ - room;
+    if (need > 0 && spares > 0) {
+      const int excess = std::min(spares, need);
       taken = 0;
       for (int column = 0; column < last; ++column) {
         const auto i = static_cast<size_t>(column);
-        const int width = widths[i] - (excess * spare[i] + spares - 1) / spares;
-        table_->setColumnWidth(column, width);
-        taken += table_->columnWidth(column);
+        widths[i] -= (excess * spare[i] + spares - 1) / spares;
+        taken += widths[i];
       }
     }
+    need = taken + min_width_ - room;
+    if (need > 0) {
+      constexpr int kFloor = 24;
+      for (int column = last - 1; column >= 0 && need > 0; --column) {
+        const auto i = static_cast<size_t>(column);
+        const int give = std::min(need, std::max(0, widths[i] - kFloor));
+        widths[i] -= give;
+        taken -= give;
+        need -= give;
+      }
+    }
+    for (int column = 0; column < last; ++column) {
+      table_->setColumnWidth(column, widths[static_cast<size_t>(column)]);
+    }
+    taken = 0;
+    for (int column = 0; column < last; ++column) taken += table_->columnWidth(column);
     table_->setColumnWidth(last, std::max(min_width_, room - taken));
+    const int last_end = table_->columnViewportPosition(last) + table_->columnWidth(last);
+    if (last_end > room) {
+      table_->setColumnWidth(last, std::max(1, room - table_->columnViewportPosition(last)));
+    }
     table_->resizeRowsToContents();
     if (whole_) {
       int height = table_->horizontalHeader()->sizeHint().height() + 2 * table_->frameWidth();
       for (int row = 0; row < table_->rowCount(); ++row) height += table_->rowHeight(row);
       if (table_->rowCount() == 0) height += table_->verticalHeader()->defaultSectionSize();
-      if (taken + min_width_ > table_->viewport()->width()) {
+      if (taken + min_width_ > room) {
         height += table_->horizontalScrollBar()->sizeHint().height();
       }
       table_->setFixedHeight(height);

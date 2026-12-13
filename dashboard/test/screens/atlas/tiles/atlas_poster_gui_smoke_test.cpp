@@ -276,6 +276,8 @@ int main(int argc, char** argv) {
   map.set_buildings_enabled(true);
   map.focus_pin(QStringLiteral("iron_conservatory"), 3.0);
   app.processEvents();
+  // Repo landmark icons load off-thread: let them land before any export snapshot is taken.
+  wait_for([&]() { return !map.capture_export_snapshot().building_sprite_cache.isEmpty(); }, 3000);
 
   // 1. Unmasked export (safe_share = false): sentinel magenta portrait pixels MUST appear.
   PosterExportSpec spec;

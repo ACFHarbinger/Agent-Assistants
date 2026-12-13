@@ -32,6 +32,7 @@
 #include "core/command_palette.hpp"
 #include "core/screen.h"
 #include "core/settings_store.hpp"
+#include "core/reminder_status.hpp"
 #include "core/status_bar_model.hpp"
 #include "screens/server/server_core.hpp"
 
@@ -250,6 +251,8 @@ class MainWindow : public QMainWindow {
   QPushButton* status_gpu_pill_ = nullptr;
   QPushButton* status_jobs_pill_ = nullptr;
   QPushButton* status_bus_pill_ = nullptr;
+  QPushButton* status_reminders_pill_ = nullptr;
+  ReminderStatus reminder_status_;
   QPushButton* font_dec_btn_ = nullptr;
   QPushButton* font_pct_btn_ = nullptr;
   QPushButton* font_inc_btn_ = nullptr;

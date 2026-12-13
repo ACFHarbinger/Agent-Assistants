@@ -42,6 +42,7 @@
 #include "screens/research/register.hpp"
 #include "screens/research/research_insights_panels.hpp"
 #include "screens/research/research_journals_panel.hpp"
+#include "screens/research/research_lab_panel.hpp"
 #include "screens/research/research_net.hpp"
 #include "screens/research/research_runs_panel.hpp"
 #include "screens/research/research_screen.hpp"
@@ -165,6 +166,12 @@ class FakeControl : public QObject {
 
   QByteArray route(const Request& r, int& status, QByteArray& type) {
     const QString p = r.path;
+    if (r.method == "GET" && p == "/ca/lab/status") return fixture("lab_status.json");
+    if (r.method == "GET" && p == "/ca/lab/claims") return fixture("lab_claims.json");
+    if (r.method == "GET" && p == "/ca/lab/goals") return fixture("lab_goals.json");
+    if (r.method == "GET" && p.startsWith("/ca/lab/goals/") && p.endsWith("/proposals")) {
+      return fixture("lab_proposals.json");
+    }
     if (r.method == "GET" && p == "/research/journals") return fixture("journals.json");
     if (r.method == "GET" && p == "/research/journals/comfyui-style-recreation") {
       return fixture("journal_comfyui_style_recreation.json");
@@ -312,8 +319,10 @@ int main(int argc, char** argv) {
 
   // Graphs placeholder + hook.
   auto* tabs = w->tabs();
-  expect(tabs->count() == 4 && tabs->tabText(2) == "Graphs" && tabs->tabText(3) == "Bench Lab",
-         "four tabs (Bench Lab last)");
+  expect(tabs->count() == 5 && tabs->tabText(2) == "Graphs" && tabs->tabText(3) == "Bench Lab" &&
+             tabs->tabText(4) == "Lab",
+         "five tabs (Lab last)");
+  expect(w->lab() != nullptr && tabs->widget(ResearchWidget::LabTab) == w->lab(), "Lab tab widget");
 // register.cpp wires the graph editor in when it is built; otherwise the
   // placeholder stays. Either way the tab holds a widget.
   expect(tabs->widget(2) != nullptr, "graphs tab present");
@@ -323,6 +332,7 @@ int main(int argc, char** argv) {
   RunsPanel* rp_ = w->runs();
   screen->on_activated({"research", {}});
   const bool loaded_ok = wait_until([&] { return jp->detail().id == "comfyui-style-recreation"; });
+  expect(wait_until([&] { return !w->lab()->claims().empty(); }), "lab claims loaded");
   if (!loaded_ok) {
     std::cerr << "requests seen: " << fake.log.size() << " strip: "
               << jp->status_strip()->text().toStdString() << "\n";

@@ -1,9 +1,12 @@
 #include "mpv_widget.hpp"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QOpenGLContext>
+#include <QOpenGLWidget>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -14,10 +17,44 @@
 
 namespace rp::dashboard::extract {
 
-MpvWidget::MpvWidget(QWidget* parent) : QOpenGLWidget(parent) {
+class MpvGlSurface final : public QOpenGLWidget {
+ public:
+  explicit MpvGlSurface(MpvWidget* owner) : QOpenGLWidget(owner), owner_(owner) {
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+  }
+
+ protected:
+  void initializeGL() override { owner_->initialize_gl(this); }
+  void paintGL() override { owner_->paint_gl(this); }
+
+ private:
+  MpvWidget* owner_;
+};
+
+bool MpvWidget::desktop_opengl_available() {
+  const QString platform = QGuiApplication::platformName();
+  // Desktop platforms only: elsewhere (offscreen, minimal, vnc, eglfs...) a
+  // QOpenGLWidget can SIGSEGV or come up empty with no error to fall back on.
+  return platform == QLatin1String("xcb") || platform.startsWith(QLatin1String("wayland")) ||
+         platform == QLatin1String("windows") || platform == QLatin1String("cocoa");
+}
+
+MpvWidget::MpvWidget(QWidget* parent) : QWidget(parent) {
   setMinimumSize(320, 180);
   setFocusPolicy(Qt::ClickFocus);
   setMouseTracking(true);
+
+  auto* layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
+  if (desktop_opengl_available()) {
+    surface_ = new MpvGlSurface(this);
+  } else {
+    surface_ = new QWidget(this);
+    surface_->setStyleSheet(QStringLiteral("background-color: #0b0d12;"));
+    gl_initialized_ = true;
+  }
+  layout->addWidget(surface_);
 
   std::setlocale(LC_NUMERIC, "C");
   MpvEngineOptions opts;
@@ -58,12 +95,14 @@ MpvWidget::~MpvWidget() {
   engine_.set_wakeup_callback(nullptr);
   engine_.set_render_update_callback(nullptr);
   engine_.set_state_changed_callback(nullptr);
-  if (QOpenGLContext* gl_ctx = context()) {
-    disconnect(gl_ctx, &QOpenGLContext::aboutToBeDestroyed, this,
-               &MpvWidget::on_gl_context_about_to_destroy);
-    makeCurrent();
-    engine_.destroy_render_context();
-    doneCurrent();
+  if (auto* gl = qobject_cast<QOpenGLWidget*>(surface_)) {
+    if (QOpenGLContext* gl_ctx = gl->context()) {
+      disconnect(gl_ctx, &QOpenGLContext::aboutToBeDestroyed, this,
+                 &MpvWidget::on_gl_context_about_to_destroy);
+      gl->makeCurrent();
+      engine_.destroy_render_context();
+      gl->doneCurrent();
+    }
   }
   engine_.shutdown();
   QCoreApplication::removePostedEvents(this);
@@ -84,8 +123,8 @@ void* MpvWidget::get_proc_address(void* ctx, const char* name) {
   return reinterpret_cast<void*>(gl_ctx->getProcAddress(name));
 }
 
-void MpvWidget::initializeGL() {
-  QOpenGLContext* gl_ctx = context();
+void MpvWidget::initialize_gl(QOpenGLWidget* surface) {
+  QOpenGLContext* gl_ctx = surface->context();
   if (!gl_ctx || !engine_.is_initialized()) {
     return;
   }
@@ -122,29 +161,31 @@ void MpvWidget::initializeGL() {
   }
 }
 
-void MpvWidget::paintGL() {
+void MpvWidget::paint_gl(QOpenGLWidget* surface) {
   if (!engine_.has_render_context()) {
     return;
   }
-  const qreal dpr = devicePixelRatioF();
-  const int w = std::max(1, static_cast<int>(width() * dpr));
-  const int h = std::max(1, static_cast<int>(height() * dpr));
-  engine_.render_opengl(static_cast<int>(defaultFramebufferObject()), w, h, true);
+  const qreal dpr = surface->devicePixelRatioF();
+  const int w = std::max(1, static_cast<int>(surface->width() * dpr));
+  const int h = std::max(1, static_cast<int>(surface->height() * dpr));
+  engine_.render_opengl(static_cast<int>(surface->defaultFramebufferObject()), w, h, true);
   engine_.report_swap();
 }
 
 void MpvWidget::on_gl_context_about_to_destroy() {
-  makeCurrent();
-  engine_.destroy_render_context();
-  doneCurrent();
+  if (auto* gl = qobject_cast<QOpenGLWidget*>(surface_)) {
+    gl->makeCurrent();
+    engine_.destroy_render_context();
+    gl->doneCurrent();
+  }
   gl_initialized_ = false;
 }
 
 void MpvWidget::on_mpv_events() { engine_.poll_events(0.0); }
 
 void MpvWidget::on_render_update() {
-  if (engine_.render_update_needed()) {
-    update();
+  if (engine_.render_update_needed() && surface_) {
+    surface_->update();
   }
 }
 
@@ -208,7 +249,7 @@ void MpvWidget::mousePressEvent(QMouseEvent* event) {
     event->accept();
     return;
   }
-  QOpenGLWidget::mousePressEvent(event);
+  QWidget::mousePressEvent(event);
 }
 
 void MpvWidget::mouseDoubleClickEvent(QMouseEvent* event) {
@@ -217,13 +258,13 @@ void MpvWidget::mouseDoubleClickEvent(QMouseEvent* event) {
     event->accept();
     return;
   }
-  QOpenGLWidget::mouseDoubleClickEvent(event);
+  QWidget::mouseDoubleClickEvent(event);
 }
 
 void MpvWidget::wheelEvent(QWheelEvent* event) {
   const int delta_y = event->angleDelta().y();
   if (delta_y == 0) {
-    QOpenGLWidget::wheelEvent(event);
+    QWidget::wheelEvent(event);
     return;
   }
   int steps = delta_y / 120;
@@ -237,7 +278,7 @@ void MpvWidget::wheelEvent(QWheelEvent* event) {
     event->accept();
     return;
   }
-  QOpenGLWidget::wheelEvent(event);
+  QWidget::wheelEvent(event);
 }
 
 }  // namespace rp::dashboard::extract

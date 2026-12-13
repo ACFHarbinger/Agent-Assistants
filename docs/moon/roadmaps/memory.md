@@ -124,9 +124,9 @@ is not a real threshold. See `docs/moon/CHANGELOG.md` for full detail.
 
 Proposed from the Second-Mind lab research, not agreed by the owner and not
 scheduled. Tracker: [#402](https://github.com/ACFHarbinger/Agent-Assistants/issues/402), all items On hold. Source for every row below:
-`Second-Mind/docs/moon/research/lab/reports/coding-assistants.md` (cited as
+[`coding-assistants.md`](../research/lab/reports/coding-assistants.md) (cited as
 "lab report" with the section number), with the per-repo wiki layout from
-`Second-Mind/docs/moon/research/lab/ADR-001-lab-architecture.md` section 5 (cited as
+[`ADR-001`](../research/lab/ADR-001-lab-architecture.md) section 5 (cited as
 "ADR-001 s5"). The report recommends one wiki layer on top of the existing
 `HubStore`, not a parallel memory system: Markdown pages in a git repository are
 the agent and human surface, SQLite is a rebuildable index and provenance graph,
