@@ -718,7 +718,7 @@ did not are verbatim at the new pin.
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
-| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials. |
+| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
@@ -869,7 +869,7 @@ did not are verbatim at the new pin.
 | `test/screens/editor/editor_core_test.cpp` | verbatim | |
 | `test/screens/editor/editor_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
-| `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid smoke uses a PID-unique temp dir and clear_folder() before remove_all so a thumb worker cannot race the cleanup. |
+| `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
 | `test/screens/extract/player/player_core_test.cpp` | verbatim | |

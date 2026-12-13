@@ -5,12 +5,10 @@ from __future__ import annotations
 import importlib
 import io
 import os
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
-from types import ModuleType
 from unittest.mock import patch
 
 from src.server.accounts import accounts_path, audit_log_path, save_account, set_enabled
@@ -57,11 +55,12 @@ class PilotTransport(ServerCase):
             "RP_SYNTHETIC_CATALOG": "1", "RP_SYNTHETIC_RECEIPT_ACCOUNT": "reader",
             "ROGUE_PLAY_HOT": str(self.home / "hot"), "ROGUE_PLAY_DATA": str(self.home / "data"),
         }))
-        module = ModuleType(MODULE)
-        module.SyntheticCatalog = Fixture
-        module.synthetic_receipt = receipt
-        self.enterContext(patch.dict(sys.modules, {MODULE: module}))
         self.start()
+
+    def start(self, rows=None, params=None, **options):
+        options.setdefault("catalog_factory", Fixture)
+        options.setdefault("catalog_receipt", receipt)
+        return super().start(rows=rows, params=params, **options)
 
     def post(self, operation, body=None, token=None, lease=None):
         headers = {} if lease is None else {"X-Catalog-Lease": lease}
@@ -100,9 +99,9 @@ class PilotTransport(ServerCase):
         self.assertIsNone(SyntheticCatalogSession.configured("0.0.0.0"))
 
     def test_unlock_without_host_module_is_503(self):
+        self.start(catalog_factory=None, catalog_receipt=None)
         operator = self.operator()
-        with patch.dict(sys.modules, {MODULE: None}):
-            self.assertEqual(self.post("unlock", token=operator)[0], 503)
+        self.assertEqual(self.post("unlock", token=operator)[0], 503)
 
     def test_stale_replies_replacement_and_mutations_across_lock(self):
         operator = self.operator()
@@ -192,7 +191,7 @@ class PilotTransport(ServerCase):
 class HostPilotIntegration(ServerCase):
     def test_seed_trace_and_edit_across_relock(self):
         try:
-            importlib.import_module(MODULE)
+            host = importlib.import_module(MODULE)
         except ModuleNotFoundError as exc:
             if exc.name and (MODULE == exc.name or MODULE.startswith(exc.name + ".")):
                 self.skipTest("requires the Rogue Play host with the #405 synthetic pilot")
@@ -202,7 +201,7 @@ class HostPilotIntegration(ServerCase):
             "RP_SYNTHETIC_CATALOG": "1", "ROGUE_PLAY_HOT": str(self.home / "hot"),
             "ROGUE_PLAY_DATA": str(self.home / "data"),
         }))
-        self.start()
+        self.start(catalog_factory=host.SyntheticCatalog, catalog_receipt=host.synthetic_receipt)
         operator = save_account("fixture-operator", "overseer")["token"]
 
         def post(operation, body, lease=None):
