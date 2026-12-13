@@ -1,0 +1,28 @@
+# Second Mind — Gamification Schema (v0.10.0)
+# Optional non-punitive quests tied to goals and achievement unlocks.
+# Quests are time-boxed objectives (e.g. 2 weeks) linked to a #Goal.
+# XP, levels, and progress are derived by queries; counters are not stored.
+# See docs/moon/roadmaps/planner.md.
+
+:create quest {
+    id: Uuid =>
+    title: String,
+    description: String default '',
+    goal_id: Uuid? default null,
+    target_type: String default 'custom',
+    target_count: Int default 1,
+    current_count: Int default 0,
+    xp_reward: Int default 50,
+    starts_at: Float,
+    ends_at: Float,
+    status: String default 'active',
+    created_at: Float,
+    completed_at: Float? default null
+}
+
+::index create quest:by_status { status, ends_at }
+
+:create achievement_unlock {
+    id: String =>
+    unlocked_at: Float
+}

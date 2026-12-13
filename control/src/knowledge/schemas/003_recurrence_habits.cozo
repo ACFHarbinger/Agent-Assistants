@@ -1,0 +1,87 @@
+# Second Mind — Recurrence & Habit Schema (v0.3.0, draft)
+# Recurring events/tasks, habit definitions, habit log and reminders.
+# See docs/moon/roadmaps/planner.md.
+#
+# A recurring item is one node + one rule + exceptions; occurrences are
+# expanded in Rust for a requested window and never stored as nodes.
+# Streaks, XP and levels are derived by queries; no counters are stored.
+
+# rrule: RFC 5545 subset (FREQ, INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, COUNT, UNTIL, WKST)
+# mode: schedule (anchored) | completion (next due computed from last completion)
+:create recurrence {
+    id: Uuid =>
+    node_id: Uuid,
+    rrule: String,
+    dtstart: Float,
+    tz: String default 'UTC',
+    mode: String default 'schedule'
+}
+
+# occurrence_key: original local start of the occurrence (ISO 8601), stable under moves.
+# kind: cancelled | moved | skipped
+:create recurrence_exception {
+    recurrence_id: Uuid,
+    occurrence_key: String =>
+    kind: String,
+    starts_at: Float? default null,
+    ends_at: Float? default null
+}
+
+# Completion of one occurrence of a recurring #Task / attendance of a recurring #Event.
+:create occurrence_log {
+    recurrence_id: Uuid,
+    occurrence_key: String =>
+    outcome: String,
+    at: Float
+}
+
+# One row per #Habit node.
+# polarity: build | break          measure: binary | quantity | duration
+# period:   day | week             quota: successful days needed per period
+# weekdays: scheduled ISO weekdays (1-7), empty = every day
+# tracking: checkin (silence = unknown) | slip_only (silence = success, break habits)
+# Definition changes keep their history under `vld`; read current rows with `@ 'NOW'`.
+:create habit {
+    node_id: Uuid,
+    vld: Validity default 'ASSERT' =>
+    polarity: String default 'build',
+    measure: String default 'binary',
+    unit: String default '',
+    target: Float default 1.0,
+    period: String default 'day',
+    quota: Int default 1,
+    interval: Int default 1,
+    weekdays: [Int] default [],
+    tracking: String default 'checkin',
+    tz: String default 'UTC',
+    day_start_min: Int default 0,
+    paused: Bool default false
+}
+
+# Append-only observations. period_index is the habit-day (or week) index
+# computed in Rust from `at`, the habit's tz and day_start_min.
+# outcome: done | skipped | rest | slip
+:create habit_log {
+    habit_id: Uuid,
+    at: Float =>
+    period_index: Int,
+    outcome: String default 'done',
+    value: Float default 1.0
+}
+
+::index create habit_log:by_period { habit_id, period_index }
+
+# anchor: start | due
+:create reminder {
+    id: Uuid =>
+    node_id: Uuid,
+    anchor: String default 'start',
+    offset_min: Int default 0
+}
+
+# Delivery state, so reminders are reconciled (not re-fired) on app start/wake.
+:create reminder_delivery {
+    reminder_id: Uuid,
+    occurrence_key: String =>
+    delivered_at: Float
+}

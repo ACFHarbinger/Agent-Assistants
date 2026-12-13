@@ -1,0 +1,18 @@
+# Starred cards (v1, V1-09): what each recall card's source looked like when
+# the card was made or last brought up to date. The star itself lives in the
+# Markdown (`text ★ ^slug`); this snapshot only lets the editor notice that
+# the anchor was edited or renamed, and prompt to update the card.
+# See docs/moon/roadmaps/editor.md § Independently Linkable Content.
+
+# `slug` and `title` are the anchor id and note title at the last sync, so a
+# differing current value means a rename. `text` is the block's whole visible
+# text. `unresolved` marks a card whose anchor vanished without a clear
+# match; it stays, with its schedule, until the user resolves it.
+:create review_card_source {
+    card_id: Uuid =>
+    slug: String,
+    title: String,
+    text: String,
+    unresolved: Bool default false,
+    synced_at: Float
+}

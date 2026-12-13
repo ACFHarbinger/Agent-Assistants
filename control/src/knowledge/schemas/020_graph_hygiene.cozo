@@ -1,0 +1,29 @@
+# Graph hygiene (V1-10). A note rename leaves wikilinks in other notes that
+# still name the old title. `hygiene_rename` remembers the old title so the
+# Graph Health surface can propose, or apply, the rewrite. Every applied
+# rewrite is logged with the body it replaced, so it can be undone.
+
+:create hygiene_rename {
+    note_id: Uuid,
+    old_title: String =>
+    new_title: String,
+    renamed_at: Float,
+    dismissed: Bool default false
+}
+
+:create hygiene_log {
+    id: Uuid =>
+    at: Float,
+    action: String,
+    note_id: Uuid,
+    automatic: Bool,
+    summary: Json,
+    undone: Bool default false
+}
+
+:create hygiene_log_change {
+    log_id: Uuid,
+    note_id: Uuid =>
+    before_body: String,
+    after_sha256: String
+}

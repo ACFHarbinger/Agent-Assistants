@@ -30,6 +30,10 @@ QUERY_DELETES = {
 }
 # The DELETE rows whose id is a path segment: (row path, a request path naming nothing).
 PATH_DELETES = {
+    "/ca/knowledge/cards/{id}": "/ca/knowledge/cards/nope",
+    "/ca/knowledge/hyperedges/{id}": "/ca/knowledge/hyperedges/nope",
+    "/ca/knowledge/links/{id}": "/ca/knowledge/links/nope",
+    "/ca/knowledge/notes/{id}": "/ca/knowledge/notes/nope",
     "/ca/memory/links/{id}": "/ca/memory/links/nope",
     "/ca/memory/{id}": "/ca/memory/nope",
     "/ca/messages/{id}": "/ca/messages/nope",

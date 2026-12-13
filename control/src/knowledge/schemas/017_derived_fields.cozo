@@ -1,0 +1,26 @@
+# Second Mind — Derived supertag fields (v1, V1-28)
+# See docs/moon/roadmaps/graph_db.md § Phase 5 (supertag property panels with
+# derived Datalog fields).
+#
+# A derived field is read-only: the property panel shows the rows its query
+# returns for the node. `query` is a read-only CozoDB script whose entry rule
+# `?` is evaluated with `$id` bound to the node. The planner rule library
+# (`current`, `open`, `dep`, `inside`) is prepended before it runs, so a query
+# may use those rules. Every output column of a row is shown, joined.
+
+:create supertag_derived {
+    supertag: String,
+    field: String =>
+    position: Int,
+    query: String,
+    description: String default ''
+}
+
+?[supertag, field, position, query, description] <- [
+    ['Project', 'open_tasks', 0, "?[count(c)] := inside[p, c], p == $id, open[c]", 'Open items anywhere inside this project'],
+    ['Project', 'done_tasks', 1, "?[count(c)] := inside[p, c], p == $id, current[c, 'done']", 'Finished items anywhere inside this project'],
+    ['Task', 'waiting_on', 0, "?[title] := dep[s, p], s == $id, open[p], *node{id: p, title @ 'NOW'}", 'Prerequisites that are still open'],
+    ['Task', 'unblocks', 1, "?[title] := dep[s, p], p == $id, *node{id: s, title @ 'NOW'}", 'Items that depend on this one'],
+    ['Goal', 'pursued_by', 0, "?[title] := *edge{from_id: f, to_id: $id, edge_type: 'PURSUES' @ 'NOW'}, *node{id: f, title @ 'NOW'}", 'Projects, tasks, and habits that pursue this goal']
+]
+:put supertag_derived { supertag, field => position, query, description }

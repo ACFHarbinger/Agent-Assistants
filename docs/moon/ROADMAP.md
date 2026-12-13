@@ -90,6 +90,7 @@ roadmap must add acceptance criteria at least every few entries.
 | Phone HQ (knowledge archive) | [`roadmaps/android.md`](roadmaps/android.md) | P1 · extend existing `android/`; planner lane |
 | In-process agent writeback | [`roadmaps/agent_integration.md`](roadmaps/agent_integration.md) | P1 · `ca_orchestrate`; this repo is the orchestrator |
 | Multi-human, multi-team coordination | [`roadmaps/multi_human.md`](roadmaps/multi_human.md) | Research · not urgent as of 2026-08-14 |
+| Second-Mind native port | [`roadmaps/second_mind_merge.md`](roadmaps/second_mind_merge.md) | In progress · knowledge store / graph / embeddings landed |
 
 ## Release cuts
 
