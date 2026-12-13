@@ -195,6 +195,21 @@ A building with no readable GLB keeps the box-and-roof fallback, sized by its
 footprint. The code is in `atlas_building_mesh.*` (`choose_lod`) and
 `../scene/scene_placement.*` (`scene_glb_lod`, `kSceneLodDistances`).
 
+## Plots: landmark on its ground
+
+Codex plots live at `<repo>/game/art/models/atlas_plots/<id>/` (`<id>.glb`, `<id>.png`, `stats.json`),
+after `$RP_ATLAS_PLOTS_DIR/<id>/` when that is set. A plot matches the world_map building of the same id
+(`../scene/scene_plots.*`). The bare landmark stays the site's footprint, overlap box, map icon and
+viewer model; the plot is drawn 1:1 through the landmark's fit, so its building sits where the landmark does.
+
+- Ground check: a plot whose ground comes within `kOverlapPaddingM` of another site's landmark, or of a
+  plot ground kept before it (site order), draws its bare landmark instead (HUD: `ground fallback`).
+  The street corner, paths, framing and Walk eye keep clear of the kept plot grounds.
+- Tier per site: full plot below max(105 m, 2.6 × plot radius), bare landmark LODs below max(160 m, 4.5 ×
+  radius), the plot PNG as a billboard beyond. Street caps at the landmark, District and coarser at the billboard.
+- Streaming: full plots go nearest first while the frame stays within 110k plot triangles and two plots;
+  the rest draw their landmark. Plot meshes outside the plan are dropped from the cache.
+
 ## Screenshots without a window
 
 Both GUI smoke tests take captures when `RP_CAPTURE_SCREENSHOTS_DIR` is set.
