@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; the launcher test skips with code 77. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -33,7 +33,7 @@ did not are verbatim at the new pin.
 | `src/app/launcher_server_control.cpp` | verbatim | |
 | `src/app/launcher_server_control.hpp` | verbatim | |
 | `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; art screens get `$ROGUE_PLAY_DATA`; drops RP's one-time `desk/` move. |
-| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand. |
+| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). |
 | `src/app/main_window.hpp` | adapted | RP's header plus `set_screen_data_root()`. |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
@@ -64,8 +64,12 @@ did not are verbatim at the new pin.
 | `src/core/server_config.hpp` | merged | RP's R1 options (`cpu_job_cap`, `session_kind`, any valid host) with default port 8878 and the CA repo marker; comments. |
 | `src/core/settings_store.cpp` | verbatim | |
 | `src/core/settings_store.hpp` | verbatim | |
+| `src/core/reminder_status.cpp` | ca-only | Second-Mind ReminderStatus: parse GET /ca/reminders/status and format the status-bar pill. |
+| `src/core/reminder_status.hpp` | ca-only |  |
 | `src/core/status_bar_model.cpp` | verbatim | |
 | `src/core/status_bar_model.hpp` | verbatim | |
+| `src/core/taskbar_overflow.cpp` | ca-only | Second-Mind taskbar overflow math for strips. |
+| `src/core/taskbar_overflow.hpp` | ca-only |  |
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). |
 | `src/core/theme.hpp` | verbatim | |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
@@ -708,7 +712,9 @@ did not are verbatim at the new pin.
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
 | `test/core/core_json_test.cpp` | verbatim | |
 | `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. |
+| `test/core/reminder_status_test.cpp` | ca-only |  |
 | `test/core/status_bar_model_test.cpp` | verbatim | |
+| `test/core/taskbar_overflow_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. |
