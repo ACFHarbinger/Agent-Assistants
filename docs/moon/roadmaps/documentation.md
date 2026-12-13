@@ -53,7 +53,7 @@
 - **Start Here:** Overview, Tutorial, Installation & Development, Troubleshooting.
 - **Understand the Product:** Architecture, Security Policy, Glossary, Benchmarks.
 - **Contribute:** Development Guide, Testing Strategy, Dependencies, Documentation Standards, ADRs.
-- **Project Status:** Roadmap, Capability Roadmaps (Memory, Communication, UI, Dashboard, Platform, Infrastructure, Cloud Sync, Documentation), Changelog.
+- **Project Status:** Roadmap, Capability Roadmaps (Memory, Communication, UI, Dashboard, Platform, Infrastructure, Cloud Sync, Documentation, Knowledge archive / Second-Mind merge map, vault/editor, Cozo graph, planner/review, whiteboard, lab, plugins), Changelog.
 
 ### Published content corpus
 

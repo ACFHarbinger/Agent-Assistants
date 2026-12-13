@@ -1,0 +1,215 @@
+# Second-Mind native port — feature map
+
+Agent-Assistants is the daily-driver app. Second-Mind capabilities land as Qt
+screens and Python control services in this repo (native port, not a Tauri
+embed). CozoDB stays the knowledge store, reached from Python through pycozo /
+cozo-embedded. This page is the skeleton the docs lane owns: every Second-Mind
+feature, its Agent-Assistants destination, and the lane that implements it.
+
+Source snapshot: Second-Mind `7cc17f3`. The machine-readable catalog is
+[`control/src/agents/docs/sm_merge.py`](../../../control/src/agents/docs/sm_merge.py);
+the table below must match `markdown_table()` (enforced by
+`control/test/test_sm_merge.py`).
+
+Historical Second-Mind master roadmap (release cuts, vision, phase checklists):
+[`research/second-mind-roadmap.md`](../research/second-mind-roadmap.md). Work
+packages: [`WORK_PACKAGES.md`](../WORK_PACKAGES.md). Lab decision record:
+[`research/lab/ADR-001-lab-architecture.md`](../research/lab/ADR-001-lab-architecture.md).
+Repo ADR: [`docs/adr/0005-second-mind-native-port.md`](../../adr/0005-second-mind-native-port.md).
+
+## Native-port rules
+
+- **Reuse screens.** editor, library, research, review, search, ca_memory,
+  ca_journal, ca_schedule, and ca_tasks already overlap. Extend them. Do not
+  add a parallel knowledge-archive shell.
+- **Agent-Assistants conventions win** on layout, routing, Qt/Python
+  boundaries, and HTTP `/ca/` routes. Second-Mind keeps the capability.
+- **Rust from Second-Mind is reimplemented** in Python (control / workers) or
+  C++ (UI-side). The Tauri/React tree does not come over.
+- **Stay in lane.** Shared registration points (CMake, screen registry, route
+  table, pyproject) are additive and belong to the owning lane.
+- **Whiteboard** is the one product surface with no existing screen; that lane
+  adds `dashboard/src/screens/whiteboard` and the CMake row.
+
+## Lanes
+
+| Lane | Capability tracks | Extend these screens / packages |
+| ---- | ----------------- | ------------------------------- |
+| vault/editor | [`editor.md`](editor.md) | `editor`, `library` |
+| graph/cozo/embeddings | [`graph_db.md`](graph_db.md), [`graph_viz.md`](graph_viz.md), [`ai_intelligence.md`](ai_intelligence.md) | `ca_memory`, `search`; `schemas/`; `control/src/agents/workers` |
+| planner/recurrence/review | [`planner.md`](planner.md), [`cognitive_features.md`](cognitive_features.md), [`android.md`](android.md), [`agent_integration.md`](agent_integration.md) | `ca_tasks`, `ca_board`, `ca_schedule`, `ca_journal`, `ca_overview`, `review`, `stats`, `ca_orchestrate`; `android/` |
+| whiteboard | [`whiteboard.md`](whiteboard.md) | new `dashboard/src/screens/whiteboard` |
+| lab | [`lab.md`](lab.md) | `research`, `workbench` |
+| plugins+web-clipper | [`plugins.md`](plugins.md) | `plugins/`, `extensions/web-clipper/` |
+| middleware cas/ai/export+taskbar/reminders | [`app_shell.md`](app_shell.md), [`docs/api/sphinx.md`](../../api/sphinx.md) | dashboard tray/taskbar; `control/src/agents/workers` (CAS, export) |
+
+Agent dispatch (V1-13) is in-process: this repository *is* the orchestrator.
+Drop the cross-app Coding-Assistants socket from
+[`agent_integration.md`](agent_integration.md).
+
+## Feature map
+
+| ID | Feature | Second-Mind source | Agent-Assistants destination | Lane |
+| -- | ------- | ------------------ | ---------------------------- | ---- |
+| `SC-01` | Desktop app shell | `frontend/` | `dashboard/` | middleware cas/ai/export+taskbar/reminders |
+| `SC-02` | CozoDB store and migrations | `frontend/src-tauri/src/db/` | `schemas/; control/src pycozo` | graph/cozo/embeddings |
+| `SC-03` | Lint and format tooling | `frontend/; frontend/src-tauri/` | `justfile` | middleware cas/ai/export+taskbar/reminders |
+| `SC-04` | IPC command skeleton | `frontend/src-tauri/src/commands/` | `control/src/agents/routes/` | middleware cas/ai/export+taskbar/reminders |
+| `SC-05` | Multi-window / surface strip | `frontend/src-tauri/` | `dashboard shell + taskbar` | middleware cas/ai/export+taskbar/reminders |
+| `A1-01` | Planner schema and readiness rules | `schemas/; frontend/src-tauri/src/planner/` | `schemas/; dashboard/src/screens/ca_tasks` | graph/cozo/embeddings |
+| `A1-02` | Planner state history and undo | `schemas/; frontend/src-tauri/src/planner/` | `schemas/; dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `A1-03` | Extended planner schema (sessions, habits) | `schemas/` | `schemas/` | graph/cozo/embeddings |
+| `A1-04` | Task and project commands | `frontend/src-tauri/src/planner/` | `dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `A1-05` | Headquarters first screen | `frontend/src/` | `dashboard/src/screens/ca_overview` | planner/recurrence/review |
+| `A1-06` | Task list, Inbox, project outline | `frontend/src/planner/` | `dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `A1-07` | Kanban with blocked/ready | `frontend/src/planner/` | `dashboard/src/screens/ca_board` | planner/recurrence/review |
+| `A1-08` | Habit model and logging | `frontend/src-tauri/src/planner/` | `dashboard/src/screens/ca_schedule; schemas/` | planner/recurrence/review |
+| `A1-09` | Habit check-in grid | `frontend/src/planner/` | `dashboard/src/screens/ca_schedule` | planner/recurrence/review |
+| `A1-10` | Work timer and time credit | `frontend/src-tauri/src/planner/` | `dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `A1-11` | Calendar views, compact month, agenda | `frontend/src/planner/` | `dashboard/src/screens/ca_schedule` | planner/recurrence/review |
+| `A1-12` | Recurrence engine | `frontend/src-tauri/src/planner/` | `control/src recurrence; dashboard/src/screens/ca_schedule` | planner/recurrence/review |
+| `A1-13` | ICS import and export | `frontend/src-tauri/src/fs/` | `control/src; dashboard/src/screens/ca_schedule` | planner/recurrence/review |
+| `A1-14` | Tray lifecycle and UI-closed reminders | `frontend/src-tauri/` | `dashboard tray / OS notifications` | middleware cas/ai/export+taskbar/reminders |
+| `A1-15` | Early-start planning inputs | `frontend/src/planner/` | `dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `A1-16` | Live Markdown vault and note index | `frontend/src-tauri/src/fs/; schemas/` | `dashboard/src/screens/editor; schemas/` | vault/editor |
+| `A1-17` | Hybrid vault sync and two-writer merge | `frontend/src-tauri/src/fs/` | `dashboard/src/screens/editor` | vault/editor |
+| `A1-18` | Plain Markdown editor + backlinks | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `A1-19` | Adopt existing Obsidian vault | `frontend/src-tauri/src/fs/` | `dashboard/src/screens/editor` | vault/editor |
+| `A1-20` | Command palette, capture, shortcuts | `frontend/src/` | `dashboard/src/screens/editor` | vault/editor |
+| `A1-21` | Global hotkey jot into Inbox | `frontend/src-tauri/` | `dashboard tray jot` | middleware cas/ai/export+taskbar/reminders |
+| `A1-22` | Daily journal and shutdown screen | `frontend/src/planner/; frontend/src/editor/` | `dashboard/src/screens/ca_journal` | planner/recurrence/review |
+| `A1-23` | Persistent taskbar of open surfaces | `frontend/src/` | `dashboard shell taskbar` | middleware cas/ai/export+taskbar/reminders |
+| `A1-24` | First-run wizard and settings | `frontend/src/` | `dashboard/src/screens/ca_settings` | middleware cas/ai/export+taskbar/reminders |
+| `A1-25` | Slice-1 quality gate | `docs/moon/acceptance/` | `docs/moon/acceptance/` | middleware cas/ai/export+taskbar/reminders |
+| `A1-26` | Optional gamification | `frontend/src/planner/` | `dashboard/src/screens/stats` | planner/recurrence/review |
+| `A2-01` | Stats dashboard (hours per project/habit) | `frontend/src/planner/` | `dashboard/src/screens/stats` | planner/recurrence/review |
+| `A2-02` | Day board | `frontend/src/planner/` | `dashboard/src/screens/ca_board` | planner/recurrence/review |
+| `A2-03` | Rich Markdown editor core | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `A2-04` | Rendered inline and display LaTeX | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `A2-05` | Stable anchors / linkable spans | `frontend/src/editor/; schemas/` | `dashboard/src/screens/editor; schemas/` | vault/editor |
+| `A2-06` | Editor navigation history and settings | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `V1-01` | PDF intake and detached reader | `frontend/src/editor/` | `dashboard/src/screens/library` | vault/editor |
+| `V1-02` | Experiments, papers, limitations | `schemas/; frontend/src/` | `dashboard/src/screens/library; dashboard/src/screens/research; schemas/` | graph/cozo/embeddings |
+| `V1-03` | Dormant experiments / MIGHT_UNBLOCK | `schemas/` | `schemas/; dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `V1-04` | Zero-config local embeddings | `frontend/src-tauri/src/ai/` | `control/src/agents/workers; schemas/ HNSW` | graph/cozo/embeddings |
+| `V1-05` | Spatial whiteboard | `frontend/src/whiteboard/` | `dashboard/src/screens/whiteboard` | whiteboard |
+| `V1-06` | Deep Work flow | `frontend/src/planner/` | `dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `V1-07` | Planning proposals and assistance | `frontend/src/planner/` | `dashboard/src/screens/ca_tasks` | planner/recurrence/review |
+| `V1-08` | Review queue with FSRS | `frontend/src-tauri/; frontend/src/` | `dashboard/src/screens/review` | planner/recurrence/review |
+| `V1-09` | Starred cards in the editor | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `V1-10` | Graph hygiene / Graph Health | `frontend/src-tauri/src/db/` | `dashboard/src/screens/ca_memory; dashboard/src/screens/search` | graph/cozo/embeddings |
+| `V1-11` | Unstucking nudges | `frontend/src/` | `dashboard/src/screens/ca_overview` | planner/recurrence/review |
+| `V1-12` | Area dashboards | `frontend/src/` | `dashboard/src/screens/research` | lab |
+| `V1-13` | Agent dispatch and run lifecycle | `frontend/src/; roadmaps/agent_integration.md` | `dashboard/src/screens/ca_orchestrate` | planner/recurrence/review |
+| `V1-14` | Context export and knowledge writeback | `frontend/src-tauri/` | `dashboard/src/screens/editor; schemas/; dashboard/src/screens/ca_orchestrate` | vault/editor |
+| `V1-15` | Provider permissions for delegated work | `frontend/src/` | `dashboard/src/screens/ca_settings` | planner/recurrence/review |
+| `V1-16` | Cozo/PDF snapshots and graph export | `frontend/src-tauri/src/fs/` | `control/src; control/src/agents/workers` | middleware cas/ai/export+taskbar/reminders |
+| `V1-17` | Trash, undo, note version history | `frontend/src-tauri/; frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `V1-18` | Note export and settings round-trip | `frontend/src-tauri/src/fs/` | `dashboard/src/screens/editor; control/src/agents/workers` | middleware cas/ai/export+taskbar/reminders |
+| `V1-19` | Plugin sandbox | `plugins/; frontend/src/plugins/` | `plugins` | plugins+web-clipper |
+| `V1-20` | Reference plugins and data attachments | `plugins/` | `plugins` | plugins+web-clipper |
+| `V1-21` | Web clipper | `extensions/web-clipper/` | `extensions/web-clipper` | plugins+web-clipper |
+| `V1-22` | Android Today, agenda, tasks | `android/ (proposed)` | `android` | planner/recurrence/review |
+| `V1-23` | Android habits, timers, time credit | `android/ (proposed)` | `android` | planner/recurrence/review |
+| `V1-24` | Android UI-closed notifications | `android/ (proposed)` | `android` | middleware cas/ai/export+taskbar/reminders |
+| `V1-25` | Own-device desktop/phone sync | `android/; frontend/src-tauri/` | `docs/moon/roadmaps/cloud_sync.md; android/` | planner/recurrence/review |
+| `V1-26` | Images, media, Mermaid in notes | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `V1-28` | Inline edge creation and property panels | `frontend/src/editor/; schemas/` | `dashboard/src/screens/editor; dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `V11-01` | Connections View | `frontend/src/graph/; frontend/src-tauri/src/ai/` | `dashboard/src/screens/ca_memory; dashboard/src/screens/search` | graph/cozo/embeddings |
+| `V11-02` | Research Log | `frontend/src/` | `dashboard/src/screens/research` | lab |
+| `V11-03` | Idea Incubator | `frontend/src/; schemas/` | `dashboard/src/screens/ca_memory; schemas/` | graph/cozo/embeddings |
+| `LT-01` | Clickable graph view | `frontend/src/graph/` | `dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `LT-02` | Semantic zoom | `frontend/src/graph/` | `dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `LT-03` | Full research edge ontology | `schemas/` | `schemas/` | graph/cozo/embeddings |
+| `LT-04` | Time-travel query UI | `frontend/src-tauri/src/db/` | `dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `LT-05` | Ollama embeddings and semantic search | `frontend/src-tauri/src/ai/` | `control/src/agents/workers; dashboard/src/screens/search` | graph/cozo/embeddings |
+| `LT-06` | GraphRAG pipeline | `frontend/src-tauri/src/ai/` | `control/src/agents/workers` | graph/cozo/embeddings |
+| `LT-07` | GNN link prediction | `middleware/src/second_mind/ai/` | `control/src/agents/workers` | middleware cas/ai/export+taskbar/reminders |
+| `LT-08` | Translation engine / abstract edges | `frontend/src-tauri/src/ai/` | `control/src/agents/workers` | graph/cozo/embeddings |
+| `LT-09` | LLM planning intelligence | `frontend/src-tauri/src/ai/` | `dashboard/src/screens/ca_orchestrate` | planner/recurrence/review |
+| `LT-10` | Math-Graphs and SymPy CAS | `middleware/src/second_mind/cas/` | `control/src/agents/workers` | middleware cas/ai/export+taskbar/reminders |
+| `LT-11` | Knowledge Compass and Reading Paths | `frontend/src/` | `dashboard/src/screens/library; dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `LT-12` | Hypothesis / experiment lineage | `frontend/src/` | `dashboard/src/screens/research` | lab |
+| `LT-13` | In-editor code execution | `frontend/src/editor/; middleware/` | `dashboard/src/screens/editor` | vault/editor |
+| `LT-14` | Zotero/BibTeX import and watched folder | `frontend/src/` | `dashboard/src/screens/library` | vault/editor |
+| `LT-15` | Document Composer | `frontend/src/editor/` | `dashboard/src/screens/editor` | vault/editor |
+| `LT-16` | Concept-to-code tracking | `frontend/src-tauri/` | `schemas/; dashboard/src/screens/ca_memory` | graph/cozo/embeddings |
+| `LT-17` | Proof of Work summaries | `frontend/src/` | `dashboard/src/screens/research` | lab |
+| `LT-18` | Plugin API extensions | `plugins/` | `plugins` | plugins+web-clipper |
+| `LT-19` | Performance and polish | `frontend/; frontend/src-tauri/` | `dashboard/; control/` | middleware cas/ai/export+taskbar/reminders |
+| `LT-20` | Android agents follow-up | `android/` | `android` | planner/recurrence/review |
+| `LAB-01` | Lab surface scaffold | `frontend/src/lab/` | `dashboard/src/screens/research` | lab |
+| `LAB-02` | Pinned WSmart-Route contract schemas | `schemas/contracts/` | `schemas/contracts/` | lab |
+| `LAB-03` | Claim records and promotion rules | `schemas/; docs/moon/research/lab/ADR-001-lab-architecture.md` | `docs/moon/research/lab/ADR-001-lab-architecture.md; vault #Claim notes` | lab |
+| `LAB-04` | Virtual vault mounts | `frontend/src-tauri/src/fs/` | `dashboard/src/screens/editor; schemas/` | lab |
+| `LAB-05` | Lab schema migration and run-bundle import | `schemas/; frontend/src-tauri/src/lab/` | `schemas/; dashboard/src/screens/research` | lab |
+| `LAB-06` | LAB1 CLI one-shots | `frontend/src-tauri/` | `control/src/agents/cli/` | lab |
+| `LAB-07` | Module-graph editor | `frontend/src/lab/` | `dashboard/src/screens/workbench` | lab |
+| `LAB-08` | Figures bound to run ids | `frontend/src/lab/` | `dashboard/src/screens/research` | lab |
+| `MW-CAS` | SymPy CAS HTTP server | `middleware/src/second_mind/cas/` | `control/src/agents/workers` | middleware cas/ai/export+taskbar/reminders |
+| `MW-AI` | GNN training / ONNX export utilities | `middleware/src/second_mind/ai/` | `control/src/agents/workers` | middleware cas/ai/export+taskbar/reminders |
+| `MW-API` | Sphinx / mkdocstrings Python API pages | `docs/sphinx/; docs/api/` | `docs/sphinx/; docs/api/` | middleware cas/ai/export+taskbar/reminders |
+| `DOC-LAB` | Lab research, proposals, ADR-001 | `docs/moon/research/lab/` | `docs/moon/research/lab/` | lab |
+| `DOC-KG` | Knowledge-graph research report | `docs/moon/research/Digital Second Mind Knowledge Graph Development.md` | `docs/moon/research/` | graph/cozo/embeddings |
+
+## Canonical priority
+
+One list, in [`ROADMAP.md`](../ROADMAP.md). Knowledge-archive work is item 5,
+after the Hub memory / comms / platform / desktop-UI foundation and before A2A.
+Inside item 5 the Second-Mind [release cuts](../ROADMAP.md#release-cuts) still
+apply: Milestone A slice 1 (calendar + HQ + vault), slice 2 (stats, day board,
+math editor), v1 (papers, whiteboard, Review, clipper, phone HQ), v1.1
+(Connections, Research Log, Idea Incubator), Lab in parallel on ADR-001 gates.
+
+Existing P0 tracks (wiki memory M8–M17, typed messaging C17–C22) stay proposed
+and still cite the now-in-repo lab report
+[`research/lab/reports/coding-assistants.md`](../research/lab/reports/coding-assistants.md).
+
+## What this lane ported
+
+| Second-Mind source | Agent-Assistants destination |
+| ------------------ | ---------------------------- |
+| `docs/moon/research/lab/` (README, ADR-001, 10 proposals, 4 reports) | `docs/moon/research/lab/` |
+| `docs/moon/research/Digital Second Mind Knowledge Graph Development.md` | same path under `docs/moon/research/` |
+| `docs/moon/ROADMAP.md` | merged into `docs/moon/ROADMAP.md`; full text at `docs/moon/research/second-mind-roadmap.md` |
+| `docs/CHANGELOG.md` (SM) | `docs/moon/research/second-mind-changelog.md` (historical) |
+| `docs/moon/WORK_PACKAGES.md` | `docs/moon/WORK_PACKAGES.md` |
+| `docs/moon/roadmaps/*.md` (12 module tracks) | `docs/moon/roadmaps/` with provenance banners |
+| `docs/moon/verification.md`, `docs/moon/acceptance/` | same paths (historical SM checks; AA gate remains `just verify`) |
+| `docs/sphinx/`, `docs/api/` | `docs/sphinx/`, `docs/api/` retargeted at control workers |
+| ADR-001 | kept as the lab record; adopted by `docs/adr/0005-second-mind-native-port.md` |
+| `.agent` skills `add-db-migration`, `add-editor-extension`, `add-graph-view` | rewritten for Qt/Python/Cozo (Tauri skills dropped) |
+| Feature catalog | `control/src/agents/docs/sm_merge.py` + `control/test/test_sm_merge.py` |
+
+## Where it lives
+
+- Merge map (this file) and capability tracks: `docs/moon/roadmaps/`
+- Lab research: `docs/moon/research/lab/`
+- Catalog / tests: `control/src/agents/docs/`, `control/test/test_sm_merge.py`
+- Schema and clipper homes (stubs for other lanes): `schemas/`, `extensions/web-clipper/`
+
+## What is left
+
+- **Other lanes** implement the rows in the feature map (Cozo migrations, vault
+  IO, FSRS, whiteboard screen, CAS worker, clipper binary, Qt editor math, …).
+- **`.cozo` scripts** are not in this PR; `schemas/README.md` is the drop point.
+- **CMake / route table / pyproject** stay untouched here so parallel PRs merge.
+- **Whiteboard screen and CMake row** are owned by the whiteboard lane (`V1-05`).
+- **Sphinx autoapi** will fail until the CAS/AI packages exist under
+  `control/src/agents/workers/`; the conf points there on purpose.
+- **SM verification packages VS-03–VS-06** (schema registry, Tauri IPC names,
+  shared TS/Rust vocabulary) need Qt/Python replacements; do not resurrect
+  `invoke()` checks.
+- **Live tray / reminder / Android HQ** still need owner devices; imported
+  X11 evidence is historical.
+- Module roadmaps still mention CodeMirror, tldraw, Sigma.js, and Tauri paths
+  as the *source* capability. Implementation must follow the destination
+  column, not those stacks.
+
+## Stubs this PR adds for other lanes
+
+| Stub | Lane |
+| ---- | ---- |
+| `schemas/README.md`, `schemas/contracts/README.md` | graph/cozo/embeddings, lab |
+| `extensions/web-clipper/README.md` | plugins+web-clipper |
+| `control/src/agents/docs/sm_merge.py` | docs (catalog only; no `/ca` route) |
