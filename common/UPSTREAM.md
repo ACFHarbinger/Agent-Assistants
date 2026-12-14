@@ -11,6 +11,7 @@
 | `test/test_common_paths.py` | same | adapted | Four tests for the host root; the env scrub list names `ROGUE_PLAY_HOST_ROOT`. |
 | `test/test_common_fsio.py`, `test/test_common_gpu_lock.py` | same | verbatim | none |
 | `gpu_env.py`, `test/test_common_gpu_env.py` | `harness/src/agent/gpu_env.py` (generic part), new test | derived | The test-isolation helper without the style-lab `_main_runs` patch, so `control/` tests need nothing from `harness`. Added on RP branch `agent/claude-harness-tests`; identical bytes in both trees. RP's harness copy wraps it. |
+| `isolated_run.py`, `test/test_common_isolated_run.py` | none | CA-only | Runs a command cut off from the live machine (`just test::isolated`). |
 
 `gpu_lock` still reads `paths.repo_root()` for the bus log, so under a submodule it finds the host's
 `.agent/bus/events.jsonl`, not this repository's.

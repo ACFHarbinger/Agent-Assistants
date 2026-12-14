@@ -17,6 +17,11 @@ code before it was deleted (`fixtures/golden/`).
 
 `just test-all` runs the first five.
 
+To run any of them cut off from the live machine (private network, no session bus,
+throwaway homes, data root and bus log), prefix the command with `just test::isolated`
+([`common/isolated_run.py`](../common/isolated_run.py)), for example
+`just test::isolated just test::control`.
+
 ## Rules
 
 - Tests never touch `~/.coding-assistants` or a real data root: they create a
