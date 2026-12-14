@@ -101,10 +101,10 @@ constexpr ThemePalette kParchment = {
     "#fee2e2",  // banner_bg
     "#dc2626",  // banner_border
     "#991b1b",  // banner_text
-    "#059669",  // ok
+    "#047857",  // ok (WCAG AA >= 4.5 on #d1fae5)
     "#b45309",  // warn
     "#dc2626",  // error
-    "#0284c7",  // info
+    "#0369a1",  // info (WCAG AA >= 4.5 on #e0f2fe)
     "#efe9dd",  // bg_sidebar
     "#ece4d7",  // surface_hover
     "#bfb3a2",  // border_strong
@@ -399,26 +399,30 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         padding: @btn_pad; border-radius: @radius_sm; font-weight: 600;
       }
       QPushButton:hover {
-        background: @surface_hover; border: 1px solid @border_strong; color: @text;
+        background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton:pressed { background: @bg; }
       QPushButton:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
       }
-      QPushButton:focus { border: 1px solid @accent; }
+      QPushButton:focus { border: 2px solid @accent; }
 
       QPushButton[role="secondary"] {
         background: @surface_alt; color: @text; border: 1px solid @border_strong;
       }
       QPushButton[role="secondary"]:hover {
-        background: @surface_hover; border: 1px solid @border_strong;
+        background: @surface_hover; border: 1px solid @accent; color: @text;
       }
+      QPushButton[role="secondary"]:focus { border: 2px solid @accent; }
 
       QPushButton[role="primary"] {
         background: @accent; color: @accent_text; border: 1px solid @accent;
       }
       QPushButton[role="primary"]:hover {
         background: @accent_hover; border: 1px solid @accent_hover; color: @accent_text;
+      }
+      QPushButton[role="primary"]:focus {
+        border: 2px solid @text;
       }
       QPushButton[role="primary"]:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
@@ -430,6 +434,9 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QPushButton[role="ghost"]:hover {
         background: @surface_hover; color: @text; border: 1px solid @border;
       }
+      QPushButton[role="ghost"]:focus {
+        border: 2px solid @accent; color: @text;
+      }
       QPushButton[role="ghost"]:disabled {
         background: transparent; color: @disabled_text; border: 1px solid transparent;
       }
@@ -440,37 +447,56 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QPushButton[role="danger"]:hover {
         background: @error; color: @danger_hover_text; border: 1px solid @error;
       }
+      QPushButton[role="danger"]:focus {
+        border: 2px solid @accent;
+      }
       QPushButton[role="danger"]:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
+      }
+
+      QPushButton#inspectorDrawerClose {
+        padding: 0px; font-weight: 700;
+      }
+      QPushButton#inspectorDrawerClose:focus {
+        border: 2px solid @accent;
       }
 
       /* Theme Studio controls */
       QPushButton#themeCard {
         background: @surface_alt; color: @text; border: 1px solid @border_strong;
-        border-radius: @radius_md; padding: @card_pad; text-align: left; font-weight: 600;
+        border-radius: @radius_md; padding: 6px 6px; text-align: left; font-weight: 600;
       }
       QPushButton#themeCard:hover {
         background: @surface_hover; border: 1px solid @accent;
+      }
+      QPushButton#themeCard:focus {
+        border: 2px solid @accent;
       }
       QPushButton#themeCard[selected="true"] {
         background: @accent_soft; border: 2px solid @accent; color: @text;
       }
       QPushButton#densityBtn {
         background: @surface_alt; color: @text_secondary; border: 1px solid @border_strong;
-        border-radius: @radius_sm; padding: @btn_pad; font-weight: 600;
+        border-radius: @radius_sm; padding: 5px 10px; font-weight: 600;
       }
       QPushButton#densityBtn:hover {
-        background: @surface_hover; color: @text;
+        background: @surface_hover; border: 1px solid @accent; color: @text;
+      }
+      QPushButton#densityBtn:focus {
+        border: 2px solid @accent; color: @text;
       }
       QPushButton#densityBtn[selected="true"] {
         background: @accent_soft; color: @text; border: 1px solid @accent;
       }
       QPushButton#accentSwatch {
         background: @surface_alt; color: @text; border: 1px solid @border_strong;
-        border-radius: @radius_sm; padding: @btn_pad; font-weight: 600;
+        border-radius: @radius_sm; padding: 5px 8px; font-weight: 600;
       }
       QPushButton#accentSwatch:hover {
         background: @surface_hover; border: 1px solid @accent;
+      }
+      QPushButton#accentSwatch:focus {
+        border: 2px solid @accent;
       }
       QPushButton#accentSwatch[selected="true"] {
         background: @accent_soft; border: 2px solid @accent; color: @text;
@@ -499,6 +525,9 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       }
       QPushButton#headerNavBtn:hover, QFrame#headerBar QPushButton#headerNavBtn:hover {
         background: @surface_hover; border: 1px solid @accent; color: @text;
+      }
+      QPushButton#headerNavBtn:focus, QFrame#headerBar QPushButton#headerNavBtn:focus {
+        border: 2px solid @accent; color: @text;
       }
       QPushButton#headerNavBtn:disabled, QFrame#headerBar QPushButton#headerNavBtn:disabled {
         background: @bg; color: @disabled_text; border: 1px solid @border;
@@ -535,6 +564,9 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       }
       QPushButton#taskTrayHeader:hover, QFrame#headerBar QPushButton#taskTrayHeader:hover {
         background: @surface_hover; border: 1px solid @accent; color: @text;
+      }
+      QPushButton#taskTrayHeader:focus, QFrame#headerBar QPushButton#taskTrayHeader:focus {
+        border: 2px solid @accent; color: @text;
       }
       QLabel#taskTrayTitle {
         background: transparent; border: none; color: @text;
@@ -599,6 +631,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
       }
       QPushButton#statusPill:hover { border: 1px solid @accent; background: @surface_hover; }
+      QPushButton#statusPill:focus { border: 2px solid @accent; }
       QPushButton#statusPill[pillTone="ok"], QLabel[pillTone="ok"] {
         background: @ok_bg; border: 1px solid @ok; color: @ok;
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
@@ -630,6 +663,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QFrame#toastOverlay[toastSeverity="error"] { background: @banner_bg; border: 1px solid @error; }
       QFrame#toastOverlay QLabel { background: transparent; border: none; color: @text; }
       QFrame#toastOverlay[toastSeverity="error"] QLabel { color: @banner_text; }
+      QPushButton#toastCloseBtn { padding: 2px 0px; font-weight: 700; }
       QProgressBar {
         background: @surface_alt; border: 1px solid @border; border-radius: 3px; color: @text;
         text-align: center;

@@ -1045,8 +1045,35 @@ int main(int argc, char* argv[]) {
       check(has_rules, "U1 theme stylesheet defines all taskTray rules cleanly");
     }
 
+    // 10h. MainWindow theme, density, font_scale, and accent persist across restart via QSettings.
+    {
+      rp::dashboard::ThemeOptions custom_opts;
+      custom_opts.theme_id = "parchment";
+      custom_opts.density = rp::dashboard::UiDensity::Spacious;
+      custom_opts.font_scale = 1.20;
+      custom_opts.accent_override = "#10b981";
+      w.apply_theme_options(custom_opts);
+      app.processEvents();
+    }
+
     w.close();
     app.processEvents();
+
+    // Re-open a fresh MainWindow against the same isolated ux_root (simulated restart).
+    {
+      rp::dashboard::SettingsStore settings2(
+          rp::dashboard::SettingsStore::default_path(ux_root));
+      settings2.load();
+      rp::dashboard::MainWindow w2(&ux_api, &settings2, &ux_launcher, ux_root.string(),
+                                   ux_root.string());
+      const rp::dashboard::ThemeOptions reloaded = w2.current_theme_options();
+      check(reloaded.theme_id == "parchment", "restart preserves theme_id");
+      check(reloaded.density == rp::dashboard::UiDensity::Spacious, "restart preserves density");
+      check(std::fabs(reloaded.font_scale - 1.20) < 1e-4, "restart preserves font_scale");
+      check(reloaded.accent_override == "#10b981", "restart preserves accent_override");
+      w2.close();
+      app.processEvents();
+    }
   }
 
   std::filesystem::remove_all(tmp_root, ec);

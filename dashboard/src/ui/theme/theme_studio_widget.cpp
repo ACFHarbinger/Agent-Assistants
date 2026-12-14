@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -76,7 +77,7 @@ QIcon make_palette_triad_icon(const rp::dashboard::ThemePalette& pal) {
 const char* subtitle_for_theme(std::string_view theme_id) {
   if (theme_id == "velvet") return "Warm Dark";
   if (theme_id == "parchment") return "Warm Light";
-  return "Deep Slate (Default)";
+  return "Deep Slate";
 }
 
 int scale_to_slider(double scale) {
@@ -184,7 +185,7 @@ void ThemeStudioWidget::build_ui() {
   theme_layout->addWidget(theme_heading);
 
   auto* theme_row = new QHBoxLayout();
-  theme_row->setSpacing(10);
+  theme_row->setSpacing(6);
   for (std::string_view tid : rp::dashboard::known_theme_ids()) {
     const rp::dashboard::ThemePalette& pal = rp::dashboard::palette_for(tid);
     const QString label = QStringLiteral("%1\n%2")
@@ -193,7 +194,7 @@ void ThemeStudioWidget::build_ui() {
     auto* btn = new QPushButton(label, theme_card);
     btn->setObjectName(QStringLiteral("themeCard"));
     btn->setIcon(make_palette_triad_icon(pal));
-    btn->setIconSize(QSize(34, 14));
+    btn->setIconSize(QSize(18, 9));
     btn->setCursor(Qt::PointingHandCursor);
     const std::string id_str(tid);
     connect(btn, &QPushButton::clicked, this, [this, id_str] {
@@ -216,8 +217,9 @@ void ThemeStudioWidget::build_ui() {
   accent_heading->setObjectName(QStringLiteral("taskTrayTitle"));
   accent_layout->addWidget(accent_heading);
 
-  auto* swatch_row = new QHBoxLayout();
-  swatch_row->setSpacing(8);
+  auto* swatch_grid = new QGridLayout();
+  swatch_grid->setSpacing(6);
+  int swatch_idx = 0;
   for (const auto& preset : rp::dashboard::accent_presets()) {
     auto* btn = new QPushButton(QString::fromLatin1(preset.label), accent_card);
     btn->setObjectName(QStringLiteral("accentSwatch"));
@@ -231,11 +233,11 @@ void ThemeStudioWidget::build_ui() {
       options_.accent_override = hex_str;
       commit_change(true);
     });
-    swatch_row->addWidget(btn);
+    swatch_grid->addWidget(btn, swatch_idx / 3, swatch_idx % 3);
+    ++swatch_idx;
     accent_buttons_.push_back({hex_str, btn});
   }
-  swatch_row->addStretch(1);
-  accent_layout->addLayout(swatch_row);
+  accent_layout->addLayout(swatch_grid);
 
   auto* custom_row = new QHBoxLayout();
   custom_row->setSpacing(8);
@@ -245,12 +247,13 @@ void ThemeStudioWidget::build_ui() {
   custom_hex_input_->setObjectName(QStringLiteral("accentHexInput"));
   custom_hex_input_->setPlaceholderText(
       QString::fromLatin1(rp::dashboard::palette_for(rp::dashboard::kDefaultThemeId).accent));
-  custom_hex_input_->setMaximumWidth(140);
+  custom_hex_input_->setMaximumWidth(120);
   reset_accent_btn_ = new QPushButton(QStringLiteral("Reset Accent"), accent_card);
   reset_accent_btn_->setObjectName(QStringLiteral("resetAccentBtn"));
   reset_accent_btn_->setProperty("role", QStringLiteral("ghost"));
   accent_status_label_ = new QLabel(accent_card);
   accent_status_label_->setObjectName(QStringLiteral("mutedLabel"));
+  accent_status_label_->setWordWrap(true);
 
   connect(custom_hex_input_, &QLineEdit::editingFinished, this, [this] {
     if (syncing_) return;
@@ -280,8 +283,9 @@ void ThemeStudioWidget::build_ui() {
   custom_row->addWidget(custom_label);
   custom_row->addWidget(custom_hex_input_);
   custom_row->addWidget(reset_accent_btn_);
-  custom_row->addWidget(accent_status_label_, 1);
+  custom_row->addStretch(1);
   accent_layout->addLayout(custom_row);
+  accent_layout->addWidget(accent_status_label_);
   root->addWidget(accent_card);
 
   // ---- 3. UI Density & Font Scale ------------------------------------------
@@ -290,12 +294,12 @@ void ThemeStudioWidget::build_ui() {
   auto* metrics_layout = new QVBoxLayout(metrics_card);
   metrics_layout->setSpacing(10);
 
-  auto* density_row = new QHBoxLayout();
-  density_row->setSpacing(8);
   auto* density_heading = new QLabel(QStringLiteral("UI Density"), metrics_card);
   density_heading->setObjectName(QStringLiteral("taskTrayTitle"));
-  density_row->addWidget(density_heading);
-  density_row->addSpacing(8);
+  metrics_layout->addWidget(density_heading);
+
+  auto* density_row = new QHBoxLayout();
+  density_row->setSpacing(6);
 
   const rp::dashboard::UiDensity densities[3] = {
       rp::dashboard::UiDensity::Compact,
@@ -318,10 +322,9 @@ void ThemeStudioWidget::build_ui() {
       options_.density = d;
       commit_change(true);
     });
-    density_row->addWidget(btn);
+    density_row->addWidget(btn, 1);
     density_buttons_.push_back({d, btn});
   }
-  density_row->addStretch(1);
   metrics_layout->addLayout(density_row);
 
   auto* scale_row = new QHBoxLayout();
@@ -402,7 +405,7 @@ void ThemeStudioWidget::build_ui() {
   reset_all_btn->setProperty("role", QStringLiteral("ghost"));
   auto* reload_btn = new QPushButton(QStringLiteral("Reload"), this);
   reload_btn->setObjectName(QStringLiteral("themeReloadBtn"));
-  auto* apply_btn = new QPushButton(QStringLiteral("Apply & Save"), this);
+  auto* apply_btn = new QPushButton(QStringLiteral("Apply && Save"), this);
   apply_btn->setObjectName(QStringLiteral("themeApplySaveBtn"));
   apply_btn->setProperty("role", QStringLiteral("primary"));
 

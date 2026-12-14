@@ -1,18 +1,24 @@
 #include <QApplication>
 #include <QColor>
+#include <QDir>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSettings>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QWidget>
 
+#include <cmath>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "ui/frame/inspector_drawer.hpp"
 #include "ui/frame/workspace_accent_rail.hpp"
+#include "ui/theme/theme_studio_widget.hpp"
 
 namespace {
 
@@ -213,6 +219,80 @@ void test_inspector_drawer() {
         "set_tab_widget(nullptr) clears injected widget");
 }
 
+void test_theme_studio_persistence() {
+  using rp::dashboard::ThemeOptions;
+  using rp::dashboard::UiDensity;
+  using rp::dashboard::ui::ThemeStudioWidget;
+
+  QTemporaryDir tmp_dir;
+  check(tmp_dir.isValid(), "isolated temp dir created for ThemeStudio persistence test");
+  const QString ini_path = QDir(tmp_dir.path()).filePath(QStringLiteral("theme_persist.ini"));
+
+  // Session 1: persist all 4 QSettings keys (theme, density, font_scale, accent).
+  {
+    ThemeStudioWidget studio(nullptr, ini_path);
+    ThemeOptions saved;
+    saved.theme_id = "velvet";
+    saved.density = UiDensity::Spacious;
+    saved.font_scale = 1.25;
+    saved.accent_override = "#10b981";
+    studio.set_options(saved, /*persist*/ true, /*emit_signal*/ false);
+  }
+
+  // Verify raw QSettings keys exist in the isolated INI file.
+  {
+    QSettings raw(ini_path, QSettings::IniFormat);
+    check(raw.value(QString::fromLatin1(ThemeStudioWidget::kKeyTheme)).toString() == "velvet",
+          "QSettings stores ui/theme");
+    check(raw.value(QString::fromLatin1(ThemeStudioWidget::kKeyDensity)).toString() == "spacious",
+          "QSettings stores ui/density");
+    check(std::fabs(raw.value(QString::fromLatin1(ThemeStudioWidget::kKeyFontScale)).toDouble() -
+                    1.25) < 1e-4,
+          "QSettings stores ui/font_scale");
+    check(raw.value(QString::fromLatin1(ThemeStudioWidget::kKeyAccent)).toString() == "#10b981",
+          "QSettings stores ui/accent");
+  }
+
+  // Session 2 (simulated restart): fresh widget reloads all 4 keys intact.
+  {
+    ThemeStudioWidget reloaded(nullptr, ini_path);
+    const ThemeOptions opts = reloaded.current_options();
+    check(opts.theme_id == "velvet", "reloaded theme_id survives restart");
+    check(opts.density == UiDensity::Spacious, "reloaded density survives restart");
+    check(std::fabs(opts.font_scale - 1.25) < 1e-4, "reloaded font_scale survives restart");
+    check(opts.accent_override == "#10b981", "reloaded accent_override survives restart");
+
+    // Update to Parchment + Compact + custom hex + 0.90 scale and persist.
+    ThemeOptions next;
+    next.theme_id = "parchment";
+    next.density = UiDensity::Compact;
+    next.font_scale = 0.90;
+    next.accent_override = "FF8800";
+    reloaded.set_options(next, /*persist*/ true, /*emit_signal*/ false);
+  }
+
+  // Session 3 (second simulated restart): verify normalized custom hex & compact density.
+  {
+    const ThemeOptions loaded = ThemeStudioWidget::load_saved_options(ini_path);
+    check(loaded.theme_id == "parchment", "second restart keeps parchment theme");
+    check(loaded.density == UiDensity::Compact, "second restart keeps compact density");
+    check(std::fabs(loaded.font_scale - 0.90) < 1e-4, "second restart keeps 0.90 font_scale");
+    check(loaded.accent_override == "#ff8800", "second restart keeps normalized custom hex accent");
+
+    ThemeStudioWidget reset_studio(nullptr, ini_path);
+    reset_studio.reset_to_defaults();
+  }
+
+  // Session 4: defaults survive restart after reset_to_defaults().
+  {
+    const ThemeOptions after_reset = ThemeStudioWidget::load_saved_options(ini_path);
+    check(after_reset.theme_id == "obsidian", "reset restores default obsidian theme");
+    check(after_reset.density == UiDensity::Comfortable, "reset restores comfortable density");
+    check(std::fabs(after_reset.font_scale - 1.0) < 1e-4, "reset restores 1.0 font_scale");
+    check(after_reset.accent_override.empty(), "reset clears accent override");
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -222,6 +302,7 @@ int main(int argc, char* argv[]) {
   test_workspace_accent_hex();
   test_workspace_accent_rail();
   test_inspector_drawer();
+  test_theme_studio_persistence();
 
   if (g_failures > 0) {
     std::cerr << g_failures << " check(s) failed.\n";

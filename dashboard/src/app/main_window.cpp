@@ -221,15 +221,24 @@ MainWindow::MainWindow(ApiClient* api,
 
   ThemeOptions initial_opts = ui::ThemeStudioWidget::load_saved_options();
   if (settings_) {
-    const std::string st_theme = settings_->get_string("ui.theme", "");
-    if (!st_theme.empty()) {
-      initial_opts.theme_id = normalize_theme_id(st_theme);
+    const auto qsettings = common::LayoutStore::make_settings();
+    const bool has_qsettings_theme =
+        qsettings && qsettings->contains(QString::fromLatin1(ui::ThemeStudioWidget::kKeyTheme));
+    const bool has_qsettings_scale =
+        qsettings && qsettings->contains(QString::fromLatin1(ui::ThemeStudioWidget::kKeyFontScale));
+    if (!has_qsettings_theme) {
+      const std::string st_theme = settings_->get_string("ui.theme", "");
+      if (!st_theme.empty()) {
+        initial_opts.theme_id = normalize_theme_id(st_theme);
+      }
     }
-    const std::string saved_scale = settings_->get_string("ui.font_scale", "");
-    if (!saved_scale.empty()) {
-      try {
-        initial_opts.font_scale = clamp_font_scale(std::stod(saved_scale));
-      } catch (...) {
+    if (!has_qsettings_scale) {
+      const std::string saved_scale = settings_->get_string("ui.font_scale", "");
+      if (!saved_scale.empty()) {
+        try {
+          initial_opts.font_scale = clamp_font_scale(std::stod(saved_scale));
+        } catch (...) {
+        }
       }
     }
   }
@@ -880,6 +889,7 @@ void MainWindow::build_ui() {
   toast_l->addLayout(toast_text, 1);
   toast_open_btn_ = new QPushButton(QStringLiteral("View"), toast_overlay_);
   auto* toast_close_btn = new QPushButton(QStringLiteral("×"), toast_overlay_);
+  toast_close_btn->setObjectName(QStringLiteral("toastCloseBtn"));
   toast_close_btn->setAccessibleName(QStringLiteral("Dismiss notification"));
   toast_close_btn->setMaximumWidth(28);
   QObject::connect(toast_open_btn_, &QPushButton::clicked, this, [this]() {
@@ -1712,6 +1722,7 @@ void MainWindow::apply_theme_options(const ThemeOptions& options) {
   if (theme_studio_ && theme_studio_->current_options() != clean) {
     theme_studio_->set_options(clean, false, false);
   }
+  ui::ThemeStudioWidget::save_options(clean);
   if (settings_) {
     settings_->set_string("ui.theme", clean.theme_id);
     settings_->set_string("ui.font_scale", std::to_string(clean.font_scale));

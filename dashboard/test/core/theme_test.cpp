@@ -136,6 +136,12 @@ void test_stylesheet_semantics_and_compat() {
               qss.find("QFrame#toastOverlay") != std::string::npos &&
               qss.find("QFrame#screen_status_strip") != std::string::npos,
           std::string(tid) + ": legacy object names preserved");
+    check(qss.find("QPushButton[role=\"primary\"]:focus") != std::string::npos &&
+              qss.find("QPushButton[role=\"secondary\"]:focus") != std::string::npos &&
+              qss.find("QPushButton[role=\"ghost\"]:focus") != std::string::npos &&
+              qss.find("QPushButton[role=\"danger\"]:focus") != std::string::npos &&
+              qss.find("QPushButton#inspectorDrawerClose") != std::string::npos,
+          std::string(tid) + ": role focus rings and inspector close button styled");
   }
 
   // Verify default QPushButton is neutral Secondary (@surface_alt), not filled accent.
