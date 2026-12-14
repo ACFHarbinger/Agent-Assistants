@@ -32,6 +32,13 @@ fun systemBack(
             )
     }
 
+/** True when the user has an active or reconnecting session rather than being signed out. */
+fun isInSession(
+    isConnected: Boolean,
+    isConnectionLost: Boolean,
+    isReconnecting: Boolean,
+): Boolean = isConnected || isConnectionLost || isReconnecting
+
 /** In-app screen to show, or null when Back is a confirm or an app exit. */
 fun backDestination(
     screen: Screen,

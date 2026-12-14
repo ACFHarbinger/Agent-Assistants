@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,8 @@ fun WakeCard(
                         text = wake.id.take(8),
                         fontSize = 12.sp,
                         color = Color.Gray,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -92,6 +95,16 @@ fun WakeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            context.requesterLabel?.let { requester ->
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Requested by: $requester",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             context.scopeLabel?.let { scope ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(
@@ -102,6 +115,7 @@ fun WakeCard(
                         text = scope,
                         fontSize = 12.sp,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
@@ -114,6 +128,8 @@ fun WakeCard(
                         text = ref,
                         fontSize = 12.sp,
                         color = Color.Gray,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -153,21 +169,22 @@ fun WakeCard(
                     onClick = { onResolve(wake.id, false) },
                     enabled = enabled,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.padding(end = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp).heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Reject")
                     Spacer(Modifier.width(4.dp))
-                    Text("Reject")
+                    Text("Reject", maxLines = 1, softWrap = false)
                 }
 
                 Button(
                     onClick = { onResolve(wake.id, true) },
                     enabled = enabled,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.Check, contentDescription = "Approve")
                     Spacer(Modifier.width(4.dp))
-                    Text("Approve")
+                    Text("Approve", maxLines = 1, softWrap = false)
                 }
             }
         }

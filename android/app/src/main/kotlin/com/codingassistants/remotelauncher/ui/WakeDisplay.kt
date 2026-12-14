@@ -5,6 +5,7 @@ import com.codingassistants.remotelauncher.network.WakeRecord
 data class WakeDisplayContext(
     val actionLabel: String,
     val targetLabel: String,
+    val requesterLabel: String?,
     val scopeLabel: String?,
     val preview: String,
     val messageRef: String?,
@@ -36,7 +37,7 @@ private val AGENT_LABELS =
         "codex" to "Codex",
         "opencode" to "OpenCode",
         "deepseek" to "DeepSeek",
-        "human" to "Human (Owner)",
+        "human" to "Human (Overseer)",
         "planner" to "Planner",
         "developer" to "Developer",
         "reviewer" to "Reviewer",
@@ -50,6 +51,15 @@ private val AGENT_LABELS =
 private val UUID_RE =
     Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
+private val REQUESTER_RE =
+    Regex(
+        """(?i)(?:^|[\s,(])(?:from|requested\s+by)\s+([A-Za-z0-9][A-Za-z0-9._/-]{0,40})""",
+    )
+private val RFC3339_RE =
+    Regex(
+        """^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$""",
+    )
+
 fun WakeRecord.toDisplayContext(): WakeDisplayContext {
     val routing =
         parseRoutingTag(reason.orEmpty())
@@ -57,14 +67,15 @@ fun WakeRecord.toDisplayContext(): WakeDisplayContext {
     return WakeDisplayContext(
         actionLabel = actionLabelFor(reason, routing),
         targetLabel = resolveTarget(target_agent, routing),
+        requesterLabel = resolveRequester(from_agent, reason),
         scopeLabel = routing?.scopeLabel(),
-        preview = previewFor(reason, routing),
+        preview = previewFor(reason, message_preview, routing),
         messageRef =
             message_id?.takeIf { it.isNotBlank() }?.let { id ->
                 "#msg-${id.take(8)}"
             },
         requiresHumanGate = requires_human_gate,
-        createdAt = created_at,
+        createdAt = formatWakeTimestamp(created_at),
     )
 }
 
@@ -141,6 +152,7 @@ private fun actionLabelFor(
     return when {
         "audit" in reasonLower -> "Audit Authorization"
         "handoff" in reasonLower || kind == "handoff" -> "Agent Handoff Gate"
+        reasonLower.startsWith("schedule ") -> "Scheduled Task Wake"
         reasonLower.startsWith("task ") -> "Task Execution Request"
         kind == "task" && session -> "Work Session Task"
         kind == "task" && channel -> "Channel Task Assignment"
@@ -167,20 +179,70 @@ private fun resolveTarget(
     return AGENT_LABELS[targetAgent.lowercase()] ?: titleCaseId(targetAgent)
 }
 
+private fun resolveRequester(
+    fromAgent: String?,
+    reason: String?,
+): String? {
+    val explicit = fromAgent?.trim().orEmpty()
+    if (explicit.isNotEmpty()) {
+        return formatAgentName(explicit)
+    }
+    val match = REQUESTER_RE.find(reason.orEmpty()) ?: return null
+    val token = match.groupValues[1].trimEnd(':', ',', ';', ')')
+    if (token.isEmpty()) return null
+    return formatAgentName(token)
+}
+
+private fun formatAgentName(value: String): String = AGENT_LABELS[value.lowercase()] ?: titleCaseId(value)
+
 private fun previewFor(
     reason: String?,
+    messagePreview: String?,
     routing: RoutingTag?,
 ): String {
+    val explicitPreview = messagePreview?.trim().orEmpty()
+    if (explicitPreview.isNotEmpty()) return explicitPreview
+
     val raw = reason?.trim().orEmpty()
     if (raw.isEmpty()) return "No additional payload."
-    val stripped = raw.removePrefix("tagged send:").trim()
-    val routingOnly =
-        stripped == routing?.raw ||
-            stripped.startsWith("channel:") ||
-            stripped.startsWith("private:") ||
-            stripped.startsWith("tagged:")
-    if (routingOnly) return "No additional payload."
+
+    var stripped = raw.removePrefix("tagged send:").trim()
+    if (routing != null && stripped.contains(routing.raw)) {
+        stripped =
+            stripped
+                .replace(routing.raw, "")
+                .trim()
+                .trimStart(':', '-', '—', '|', ' ')
+                .trim()
+    } else if (
+        stripped.startsWith("channel:") ||
+        stripped.startsWith("private:") ||
+        stripped.startsWith("tagged:")
+    ) {
+        stripped =
+            stripped
+                .substringAfter(' ', missingDelimiterValue = "")
+                .trim()
+                .trimStart(':', '-', '—', '|', ' ')
+                .trim()
+    }
+
+    if (stripped.isEmpty()) return "No additional payload."
     return stripped
+}
+
+fun formatWakeTimestamp(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val match = RFC3339_RE.matchEntire(trimmed) ?: return trimmed
+    val date = match.groupValues[1]
+    val time = match.groupValues[2]
+    val zone =
+        when (val tz = match.groupValues[3]) {
+            "", "Z" -> "UTC"
+            else -> tz
+        }
+    return "$date $time $zone"
 }
 
 private fun isUuid(value: String): Boolean = UUID_RE.matches(value)
