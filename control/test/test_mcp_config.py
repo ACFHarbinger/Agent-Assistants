@@ -157,7 +157,7 @@ class CatalogTest(unittest.TestCase):
         for name in ("inkscape", "media", "colab", "comfyui"):
             art = creative.tool(f"coding-assistants-mcp-{name}")
             self.assertEqual((art.transport, art.default_args, art.port, art.gated_flag, art.app_process_names),
-                             ("subprocess", (name,), None, None, ()))
+                             ("subprocess", (name,), None, None, ("inkscape",) if name == "inkscape" else ()))
 
     def test_ableton_catalog_entry_uses_port_9770_and_lom_gate(self) -> None:
         # creative.rs ableton_catalog_entry_uses_port_9770_and_lom_gate

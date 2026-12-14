@@ -242,11 +242,13 @@ int main() {
       {"key":"blender","displayName":"Blender","transport":"stdio","port":null,"gatedFlag":"--allow-python",
        "binaryFound":true,"binaryPath":"/usr/bin/blender-mcp","appRunning":false,"enabled":true},
       {"key":"ableton","displayName":"Ableton Live","transport":"tcp","port":9877,"gatedFlag":null,
-       "binaryFound":false,"binaryPath":null,"appRunning":false,"enabled":false}]})",
+       "binaryFound":false,"binaryPath":null,"appRunning":false,"enabled":false},
+      {"key":"colab","displayName":"Google Colab","transport":"subprocess","offDeviceData":true}]})",
                              creative),
         "creative tools parse");
-  check(creative.tools.size() == 2 && creative.tools[0].gated_flag == "--allow-python" && !creative.tools[0].port &&
-            creative.tools[1].port == 9877 && !creative.tools[1].binary_found && creative.tools[0].enabled,
+  check(creative.tools.size() == 3 && creative.tools[0].gated_flag == "--allow-python" && !creative.tools[0].port &&
+            creative.tools[1].port == 9877 && !creative.tools[1].binary_found && creative.tools[0].enabled &&
+            !creative.tools[0].off_device_data && creative.tools[2].off_device_data,
         "creative tool fields");
   ExternalMcpStatus external;
   check(parse_external_mcp(R"({"workspace":"/w","writtenConfigs":["/w/.mcp.json"],"servers":[

@@ -172,7 +172,9 @@ void OpsToolsTab::load() {
     for (int row = 0; row < static_cast<int>(status.tools.size()); ++row) {
       const auto& t = status.tools[static_cast<size_t>(row)];
       enabled += t.enabled ? 1 : 0;
-      creative_table_->setItem(row, 0, cell(t.display_name));
+      auto* name = cell(t.off_device_data ? t.display_name + " (off-device data)" : t.display_name);
+      if (t.off_device_data) name->setToolTip(QStringLiteral("Code and files can be sent off this machine."));
+      creative_table_->setItem(row, 0, name);
       creative_table_->setItem(row, 1, cell(t.transport + (t.port ? ":" + std::to_string(*t.port) : "")));
       auto* bridge = cell(t.binary_found ? (t.binary_path.empty() ? "found" : t.binary_path) : "missing");
       bridge->setToolTip(bridge->text());

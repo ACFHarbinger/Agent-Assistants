@@ -401,6 +401,7 @@ bool parse_creative_tools(const std::string& body, CreativeToolsStatus& out) {
     tool.binary_found = bool_at(t, "binaryFound");
     tool.binary_path = str_at(t, "binaryPath");
     tool.app_running = bool_at(t, "appRunning");
+    tool.off_device_data = bool_at(t, "offDeviceData");
     tool.enabled = bool_at(t, "enabled");
     out.tools.push_back(std::move(tool));
   }
