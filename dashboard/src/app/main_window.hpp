@@ -107,9 +107,9 @@ class MainWindow : public QMainWindow {
   // Floating open-tasks tray over every screen (collapsible).
   TaskTrayWidget* task_tray() const { return task_tray_; }
 
-  void apply_theme(const std::string& theme_id);
+  void apply_theme(const std::string& theme_id, bool persist = true);
   std::string current_theme() const { return current_theme_; }
-  void set_font_scale(double scale);
+  void set_font_scale(double scale, bool persist = true);
   void step_font_scale_by(int delta_steps);
   double font_scale() const { return font_scale_; }
 

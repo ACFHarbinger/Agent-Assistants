@@ -121,7 +121,6 @@ from .run_launcher import (  # noqa: F401
     _terminate,
     add_cli_parser,
     launcher,
-    main,
     run_cli,
     set_launcher,
 )

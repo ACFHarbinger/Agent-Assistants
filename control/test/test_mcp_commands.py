@@ -149,7 +149,11 @@ class CreativeCommandTest(McpEnv):
                           rows["coding-assistants-mcp-clipstudio"]["port"]), ("stdio-host", None))
         self.assertEqual(list(rows["coding-assistants-mcp-blender"]),
                          ["key", "displayName", "transport", "port", "gatedFlag", "binaryFound", "binaryPath",
-                          "appRunning", "enabled"])
+                          "appRunning", "enabled", "offDeviceData"])
+        self.assertEqual(
+            {row["key"] for row in rows.values() if row["offDeviceData"]},
+            {"coding-assistants-mcp-colab"},
+        )
 
     def test_set_enabled_writes_only_found_binaries_and_reapply_catches_up(self) -> None:
         with mock.patch.object(creative, "LAUNCHER", self.root / "gone" / "coding-assistants-mcp"):
@@ -187,11 +191,12 @@ class CreativeCommandTest(McpEnv):
 
     def test_app_running_uses_one_process_sweep(self) -> None:
         seams.set_list_process_lines(lambda: [(1, "/usr/bin/blender --background"), (2, "  "),
-                                              (3, "C:/x/UnrealEditor.exe -game"), (4, "/opt/Live")])
+                                              (3, "C:/x/UnrealEditor.exe -game"), (4, "/opt/Live"),
+                                              (5, "/usr/bin/inkscape drawing.svg")])
         rows = {t["key"]: t["appRunning"] for t in _get("/ca/mcp/creative", workspace=self.ws)["tools"]}
         self.assertEqual({k for k, v in rows.items() if v},
                          {"coding-assistants-mcp-blender", "coding-assistants-mcp-unreal",
-                          "coding-assistants-mcp-ableton"})
+                          "coding-assistants-mcp-ableton", "coding-assistants-mcp-inkscape"})
 
 
 class ExternalCommandTest(McpEnv):

@@ -8,9 +8,7 @@
 #include "net/api_client.hpp"
 
 class QLabel;
-class QLineEdit;
 class QPushButton;
-class QTabWidget;
 class QTimer;
 class QVBoxLayout;
 
@@ -30,25 +28,20 @@ class PrivateCatalogWidget : public QWidget {
 
  private:
   void unlock();
+  QString locked_label() const;
   void close_session(const QString& message);
-  void read_receipt();
   void fetch(const QString& route, const QJsonObject& body, ApiCallback callback);
-  void clear_receipt();
 
   QPointer<ApiClient> api_;
   QPointer<ApiClient> pinned_;
   QByteArray lease_;
   QDeadlineTimer deadline_;
   QTimer* expiry_;
-  QTabWidget* modes_;
   QVBoxLayout* curator_layout_;
   QPushButton* unlock_;
   QPushButton* lock_;
   QLabel* status_;
   CatalogWorkspace* workspace_ = nullptr;
-  QLineEdit* handle_;
-  QLabel* receipt_;
-  quint64 receipt_request_ = 0;
 };
 
 class PrivateCatalogScreen : public Screen {

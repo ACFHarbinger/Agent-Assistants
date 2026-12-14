@@ -9,6 +9,7 @@
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -41,14 +42,14 @@ void mark_draft(QListWidgetItem* item, bool dirty) {
 }
 }  // namespace
 
-CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
+CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     : QWidget(parent), fetch_(std::move(fetch)) {
   setObjectName("catalogSession");
   auto* root = new QVBoxLayout(this);
   root->setContentsMargins(0, 0, 0, 0);
   pages_ = new QTabWidget(this);
   pages_->setObjectName("catalogPages");
-  pages_->addTab(make_references(), tr("References"));
+  pages_->addTab(make_references(personal), tr("References"));
   pages_->addTab(make_cards(), tr("Curator cards"));
   pages_->addTab(make_trace(), tr("Asset trace"));
   pages_->addTab(make_seed(), tr("Seed reconciliation"));
@@ -152,9 +153,39 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
   });
 }
 
-QWidget* CatalogWorkspace::make_references() {
+void CatalogWorkspace::add_reference() {
+  auto* prompt = new QInputDialog(this);
+  prompt->setWindowModality(Qt::WindowModal);
+  prompt->setWindowTitle(tr("Add reference"));
+  prompt->setLabelText(tr("Reference label"));
+  prompt->setAttribute(Qt::WA_DeleteOnClose);
+  connect(prompt, &QInputDialog::textValueSelected, this, [this](const QString& name) {
+    const auto label = name.trimmed();
+    if (writing_ || label.isEmpty()) return;
+    writing_ = true;
+    setEnabled(false);
+    fetch_("query", {{"op", "put-ref"}, {"label", label}}, [this](const ApiResponse& r) {
+      writing_ = false;
+      setEnabled(true);
+      const auto id = r.json.object().value("ref_id").toString();
+      if (!r.ok || id.isEmpty()) {
+        message_->setText(tr("The reference could not be added."));
+        return;
+      }
+      load_overview(id);
+    });
+  });
+  prompt->open();
+}
+
+QWidget* CatalogWorkspace::make_references(bool personal) {
   auto* page = new QWidget;
-  auto* layout = new QHBoxLayout(page);
+  auto* layout = new QVBoxLayout(page);
+  if (personal) {
+    auto* add = button(tr("Add reference…"), "catalogAddReference", page);
+    layout->addWidget(add, 0, Qt::AlignLeft);
+    connect(add, &QPushButton::clicked, this, &CatalogWorkspace::add_reference);
+  }
   auto* split = new QSplitter(Qt::Horizontal, page);
   layout->addWidget(split);
   references_ = new QListWidget(split);
@@ -166,7 +197,7 @@ QWidget* CatalogWorkspace::make_references() {
   preview_ = plain_label(ref_fields_);
   preview_->setObjectName("catalogPreview");
   preview_->setAlignment(Qt::AlignCenter);
-  preview_->setAccessibleName(tr("Synthetic reference preview"));
+  preview_->setAccessibleName(tr("Reference preview"));
   detail->addWidget(preview_, 1);
   auto* form = new QFormLayout;
   label_ = edit("catalogLabel", ref_fields_);
@@ -225,7 +256,7 @@ QWidget* CatalogWorkspace::make_references() {
     const auto id = ref_id();
     if (id.isEmpty()) return;
     auto* confirm = new QMessageBox(QMessageBox::Question, tr("Delete reference"),
-        tr("Delete this synthetic reference and its associated curator notes?"),
+        tr("Delete this reference and its associated curator notes?"),
         QMessageBox::Yes | QMessageBox::Cancel, this);
     confirm->setDefaultButton(QMessageBox::Cancel);
     confirm->setAttribute(Qt::WA_DeleteOnClose);
@@ -301,9 +332,9 @@ QWidget* CatalogWorkspace::make_cards() {
   card_fields_ = new QWidget(page);
   auto* fields = new QVBoxLayout(card_fields_);
   fields->setContentsMargins(0, 0, 0, 0);
-  asset_handle_ = plain_label(card_fields_);
-  asset_handle_->setObjectName("catalogAssetHandle");
-  fields->addWidget(asset_handle_);
+  form_id_ = plain_label(card_fields_);
+  form_id_->setObjectName("catalogFormId");
+  fields->addWidget(form_id_);
   card_tabs_ = new QTabWidget(card_fields_);
   card_tabs_->setObjectName("catalogCardPages");
   fields->addWidget(card_tabs_, 1);
@@ -525,7 +556,7 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
   refresh_review_queue();
   show_curator_fields();
   show_distinction();
-  asset_handle_->clear();
+  form_id_->clear();
   if (asset.isEmpty()) return;
   query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset, selected_ref](const QJsonObject& row) {
     if (serial != card_request_) return;
@@ -534,8 +565,7 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
     for (const auto& value : cards_) {
       const auto card = value.toObject();
       if (card.value("asset_id").toString() == asset) {
-        asset_handle_->setText(tr("Form %1 · Receipt %2")
-                            .arg(card.value("form_id").toString(), card.value("asset_handle").toString()));
+        form_id_->setText(tr("Form %1").arg(card.value("form_id").toString()));
         break;
       }
     }

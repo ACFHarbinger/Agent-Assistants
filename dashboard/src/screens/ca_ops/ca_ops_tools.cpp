@@ -13,6 +13,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_ops/ca_ops_tabs.hpp"
+#include "screens/server_path/server_path_dialog.hpp"
 
 namespace rp::dashboard::ca_overview_ops {
 
@@ -41,6 +42,7 @@ OpsToolsTab::OpsToolsTab(CaTransport* transport, QWidget* parent) : OpsTabBase(t
   workspace_edit_->setObjectName("caOpsToolsWorkspace");
   workspace_edit_->setPlaceholderText(QStringLiteral("Absolute workspace path"));
   connect(workspace_edit_, &QLineEdit::returnPressed, this, [this] { load(); });
+  server_path::add_server_browse(workspace_edit_, transport_, server_path::Pick::Folder, [this] { load(); });
   ws_row->addWidget(workspace_edit_, 1);
   auto* load_btn = new QPushButton(QStringLiteral("Load"), page);
   load_btn->setObjectName("caOpsToolsLoad");
@@ -172,7 +174,9 @@ void OpsToolsTab::load() {
     for (int row = 0; row < static_cast<int>(status.tools.size()); ++row) {
       const auto& t = status.tools[static_cast<size_t>(row)];
       enabled += t.enabled ? 1 : 0;
-      creative_table_->setItem(row, 0, cell(t.display_name));
+      auto* name = cell(t.display_name);
+      if (t.off_device_data) name->setToolTip(QStringLiteral("Code and files can be sent off this machine."));
+      creative_table_->setItem(row, 0, name);
       creative_table_->setItem(row, 1, cell(t.transport + (t.port ? ":" + std::to_string(*t.port) : "")));
       auto* bridge = cell(t.binary_found ? (t.binary_path.empty() ? "found" : t.binary_path) : "missing");
       bridge->setToolTip(bridge->text());

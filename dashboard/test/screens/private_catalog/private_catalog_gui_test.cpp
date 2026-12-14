@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QImage>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -34,10 +35,12 @@ const QByteArray rows = R"({"counts":{"cards":1,"decisions":0,"distinctions":0},
 struct Fixture {
   test::FakeControl origin;
   ApiClient api{{validate_control_url("http://127.0.0.1:" + std::to_string(origin.port())).url,
-                 {true, "Bearer fixture-operator", "fixture", {}}}};
+                 {}}};
   PrivateCatalogWidget panel;
 
   Fixture() {
+    qputenv("RP_CATALOG_SESSION_ORIGIN", QByteArray::fromStdString(api.base_url().origin));
+    qputenv("RP_CATALOG_SESSION_TOKEN", "fixture-launch-token");
     reply("unlock", grant);
     reply("query", rows);
     reply("lock", "{}");
@@ -47,6 +50,11 @@ struct Fixture {
     origin.reply("POST " + base + "preview", 200, "late preview");
     panel.set_api(&api);
     panel.show();
+  }
+
+  ~Fixture() {
+    qunsetenv("RP_CATALOG_SESSION_ORIGIN");
+    qunsetenv("RP_CATALOG_SESSION_TOKEN");
   }
 
   void reply(const QByteArray& route, const QByteArray& body) {
@@ -267,30 +275,28 @@ class PrivateCatalogTest : public QObject {
     QVERIFY(f.panel.findChild<QLabel*>("catalogStatus")->text().contains("expired"));
   }
 
-  void receiptReaderDoesNotUnlock() {
+  void privateLaunchIsPinnedAndPersonalReferencesCanBeAdded() {
     Fixture f;
-    const QString handle = "00000000-0000-4000-8000-000000000001";
-    f.reply("receipt", R"({"schema":"receipt-v1","evidence":"observed",
-      "asset_handle":"00000000-0000-4000-8000-000000000001","label":"DO NOT DISPLAY"})");
-    f.panel.findChild<QTabWidget*>("catalogModes")->setCurrentIndex(1);
-    auto* entry = f.panel.findChild<QLineEdit*>("catalogReceiptHandle");
-    entry->setText(handle);
-    f.panel.findChild<QPushButton*>("catalogReadReceipt")->click();
-    auto* label = f.panel.findChild<QLabel*>("catalogReceipt");
-    QTRY_VERIFY(label->text().contains(handle));
-    QVERIFY(!label->text().contains("DO NOT DISPLAY"));
+    qputenv("RP_CATALOG_SESSION_ORIGIN", "http://127.0.0.1:1");
+    f.unlock();
     QCOMPARE(f.calls("unlock"), 0);
-    QVERIFY(!f.session());
-    f.panel.hide();
-    QVERIFY(label->text().isEmpty());
-    f.panel.show();
-    entry->undo();
-    QVERIFY(entry->text().isEmpty());
-    QVERIFY(!entry->isUndoAvailable() && !entry->isRedoAvailable());
-    entry->setText(handle);
-    entry->clear();
+    QVERIFY(f.panel.findChild<QLabel*>("catalogStatus")->text().contains("local launcher"));
+    qputenv("RP_CATALOG_SESSION_ORIGIN", QByteArray::fromStdString(f.api.base_url().origin));
+    f.reply("unlock", R"({"mode":"personal","lease":"personal-lease","expires_in":300})");
+    f.unlock();
+    QTRY_VERIFY(f.session());
+    QVERIFY(f.panel.findChild<QLabel*>("catalogStatus")->text().contains("Personal catalog"));
+    auto* add = f.panel.findChild<QPushButton*>("catalogAddReference");
+    QVERIFY(add);
+    add->click();
+    auto* prompt = f.panel.findChild<QInputDialog*>();
+    QVERIFY(prompt);
+    const auto previous = f.calls("query");
+    prompt->setTextValue("Fixture reference");
+    prompt->accept();
+    QTRY_VERIFY(f.calls("query") > previous);
     f.panel.relock();
-    QVERIFY(!entry->isUndoAvailable());
+    QVERIFY(!f.panel.findChild<QInputDialog*>());
   }
 };
 

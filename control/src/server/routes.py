@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
 from src.agents import routes as contract
 from src.agents.routes import ANY, OPEN, OVERSEER, Route
@@ -85,6 +86,13 @@ def host_is_rogue_play() -> bool:
     return (repo_root() / "pipeline").is_dir()
 
 
+@dataclass(frozen=True)
+class CallerRequest(Request):
+    """A Rogue Play request with its authenticated caller, for rows that attribute a write."""
+
+    account: dict | None = None
+
+
 def _compile(template: str, params: dict[str, str] | None = None) -> re.Pattern[str]:
     params = _PARAMS if params is None else params
     parts = re.split(r"\{(\w+)\}", template)  # literal, kind, literal, kind, ...
@@ -119,14 +127,14 @@ def claims(method: str, path: str) -> bool:
 
 
 def handle(method: str, path: str, query: dict[str, list[str]], body: dict | None, raw: bytes,
-           image_name: str | None):
+           image_name: str | None, account: dict | None = None):
     """Return (status, payload, content_type), or None when nothing answers."""
     for row, args in _matching(method, path):
         if isinstance(row.call, str):
             continue
         if row.call is None:
             return None
-        result = row.call(Request(args, query, body, raw, image_name))
+        result = row.call(CallerRequest(args, query, body, raw, image_name, account=account))
         if row.status is FROM_CALL:
             return result
         if row.ctype is FROM_CALL:

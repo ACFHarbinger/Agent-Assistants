@@ -2,7 +2,8 @@
 
 // Qt 6 "Settings" screen (id "ca-settings", lane S3): the React Settings window
 // (src/components/settings/SettingsApp.tsx) with its eleven tabs over CA control's settings,
-// credentials, danger, roles and MCP routes. A header picks the workspace and the scope
+// credentials, danger, roles and MCP routes, plus a Dashboard tab for this program's own
+// preferences. A header picks the workspace and the scope
 // (Global or This workspace) every tab uses; a left list picks the tab; the drawer at the
 // bottom lists recent settings changes. Every route is the overseer's: a 403 shows the
 // server's text in the tab and in a banner under the header.
@@ -25,6 +26,7 @@
 
 namespace rp::dashboard {
 class ApiClient;
+class SettingsStore;
 }
 
 namespace rp::dashboard::ca_overview_ops {
@@ -43,6 +45,8 @@ class CaSettingsWidget : public QWidget {
   ~CaSettingsWidget() override;
 
   void set_api(rp::dashboard::ApiClient* api);
+  void set_settings(rp::dashboard::SettingsStore* settings);  // the Dashboard tab's store
+  bool confirm_leave();  // false to stay: unsaved dashboard preferences
   void refresh();  // header, the current tab, the audit drawer
   void select_tab(const std::string& id);
   std::string current_tab() const;
@@ -71,6 +75,7 @@ class CaSettingsWidget : public QWidget {
   void on_nav_changed(int row);
 
   std::unique_ptr<ca_overview_ops::ApiTransport> own_transport_;
+  DashboardTab* dashboard_tab_ = nullptr;
   CaTransport* transport_ = nullptr;
   SettingsScope scope_;
   bool active_ = false;
@@ -103,7 +108,9 @@ class CaSettingsScreen : public rp::dashboard::Screen {
   void attach(const rp::dashboard::ScreenContext& ctx) override;
   // Params: tab=<tab id>, workspace=<absolute path>, scope=global|workspace.
   void on_activated(const rp::dashboard::NavigationRequest& request) override;
+  bool can_leave() override;
   void on_deactivated() override;
+  bool can_close() override;
   std::vector<rp::dashboard::ScreenCommand> commands() override;
 
   CaSettingsWidget* settings_widget() const { return widget_; }

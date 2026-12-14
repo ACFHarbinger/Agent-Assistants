@@ -43,6 +43,12 @@ Data lives in `CA_HOME`, else `$ROGUE_PLAY_DATA/ca`. Control listens on 8878
 for hosts, accounts and the request rules, and
 [dashboard/README.md](../dashboard/README.md) for the dashboard's flags.
 
+Partners can write to that data and it is not in Git. `just helper::backup` copies it and
+Rogue Play's state to `~/RoguePlay-Backups/`, and `just helper::backup-daily` installs a
+daily user timer that keeps the newest 14 copies
+([`common/data_backup.py`](../common/data_backup.py) says what is left out and how to restore).
+The copies are on the same machine; pass `--dest` to put them on another disk.
+
 ## Where to Make Changes
 
 | Change | Location |

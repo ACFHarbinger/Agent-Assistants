@@ -10,6 +10,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_settings/ca_settings_tabs.hpp"
 #include "screens/ca_settings/ca_settings_widgets.hpp"
+#include "screens/server_path/server_path_dialog.hpp"
 
 namespace rp::dashboard::ca_settings {
 
@@ -93,6 +94,7 @@ GeneralTab::GeneralTab(CaTransport* transport, QWidget* parent) : SettingsTabBas
   edit_ = new QLineEdit(page_widget());
   edit_->setObjectName("caSettingsDefaultWorkspace");
   edit_->setPlaceholderText(QStringLiteral("/path/to/workspace"));
+  server_path::add_server_browse(edit_, transport_, server_path::Pick::Folder);
   row->addWidget(edit_, 1);
   use_current_ = new QPushButton(QStringLiteral("Use current workspace"), page_widget());
   connect(use_current_, &QPushButton::clicked, this, [this] { edit_->setText(qs(scope_.root)); });

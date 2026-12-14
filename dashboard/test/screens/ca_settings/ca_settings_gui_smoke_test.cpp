@@ -6,18 +6,28 @@
 // the value reaches one request body and no widget; writes send the Rust parameter names; and
 // the screen draws in every theme.
 
+#include <QAbstractButton>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QTableWidget>
+#include <QTimer>
 
+#include <unistd.h>
+
+#include <filesystem>
 #include <iostream>
 #include <string>
 
 #include "core/json/json_util.hpp"
+#include "core/settings_store.hpp"
 #include "core/theme.hpp"
 #include "screens/ca_overview/ca_test_support.hpp"
 #include "screens/ca_settings/ca_settings_screen.hpp"
@@ -145,6 +155,190 @@ void script_ok(rp::dashboard::ca_overview_ops::test::FakeTransport& fake) {
   fake.reply("PATCH", "/ca/agents/display-name", 200, R"({"id":"claude","display_name":"Claude Code"})");
 }
 
+// With CA_SHOT_DIR set, saves `widget` there for a look by eye.
+void keep_shot(QWidget* widget, const char* name) {
+  const QString dir = qEnvironmentVariable("CA_SHOT_DIR");
+  if (!dir.isEmpty()) widget->grab().save(dir + "/" + name);
+}
+
+// Answers the real Save / Discard / Cancel box once it is up.
+void answer_unsaved_box(QMessageBox::StandardButton button, bool* seen) {
+  QTimer::singleShot(0, qApp, [button, seen] {
+    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    if (!box || box->objectName() != "caSettingsUnsavedDialog") return;
+    if (seen) {
+      *seen = true;
+      keep_shot(box, "after-unsaved-dialog.png");
+    }
+    box->button(button)->click();
+  });
+}
+
+// The Dashboard tab: a form over SettingsStore that changes nothing until Save.
+void dashboard_tab(QApplication& app) {
+  using namespace rp::dashboard::ca_settings;
+  using rp::dashboard::SettingsStore;
+  using rp::dashboard::ca_overview_ops::test::FakeTransport;
+  const auto root = std::filesystem::temp_directory_path() /
+                    ("ca_settings_dashboard_tab_" + std::to_string(::getpid()));
+  std::filesystem::remove_all(root);
+  SettingsStore store(SettingsStore::default_path(root));
+  store.load();
+  store.set_string("ui.theme", "obsidian");
+  store.save();
+
+  FakeTransport fake;
+  script_ok(fake);
+  CaSettingsScreen screen(nullptr, &fake);
+  rp::dashboard::ScreenContext ctx;
+  ctx.settings = &store;
+  screen.attach(ctx);
+  auto* w = screen.settings_widget();
+  w->resize(1200, 800);
+  w->show();
+  screen.on_activated({"ca-settings", {{"tab", "dashboard"}}});
+  app.processEvents();
+  auto* tab = static_cast<DashboardTab*>(w->tab("dashboard"));
+  int asked = 0;
+  UnsavedChoice answer = UnsavedChoice::kCancel;
+
+  check(w->current_tab() == "dashboard", "dashboard: tab deep link");
+  check(tab->theme_box()->currentData().toString() == "obsidian" &&
+            tab->font_scale_spin()->value() == 100 && !tab->sidebar_check()->isChecked(),
+        "dashboard: shows the stored values");
+  check(tab->account_label()->text() == "Account: local", "dashboard: names the account");
+  check(!tab->dirty() && !tab->save_button()->isEnabled(), "dashboard: clean at first");
+
+  tab->font_scale_spin()->setValue(120);
+  tab->sidebar_check()->setChecked(true);
+  check(tab->dirty() && tab->save_button()->isEnabled(), "dashboard: an edit is unsaved");
+  check(store.value("ui.font_scale") == "1", "dashboard: nothing stored before Save");
+
+  // A change made elsewhere shows in untouched fields and leaves edits alone.
+  store.set_string("ui.theme", "parchment");
+  check(tab->theme_box()->currentData().toString() == "parchment" &&
+            tab->font_scale_spin()->value() == 120,
+        "dashboard: outside change refreshes clean fields only");
+  tab->save_button()->click();
+  check(!tab->dirty() && store.value("ui.font_scale") == "1.2" &&
+            store.value("ui.sidebar_collapsed") == "true",
+        "dashboard: Save stores the edits");
+  {
+    SettingsStore disk(SettingsStore::default_path(root));
+    disk.load();
+    check(disk.value("ui.font_scale") == "1.2" && disk.value("ui.theme") == "parchment",
+          "dashboard: Save writes the files");
+  }
+
+  tab->defaults_button()->click();
+  check(tab->dirty() && tab->theme_box()->currentData().toString() == "velvet" &&
+            tab->font_scale_spin()->value() == 100 && !tab->sidebar_check()->isChecked(),
+        "dashboard: Reset to default fills the form");
+  check(store.value("ui.theme") == "parchment", "dashboard: and stores nothing yet");
+  tab->discard_button()->click();
+  check(!tab->dirty() && tab->theme_box()->currentData().toString() == "parchment",
+        "dashboard: Discard");
+  tab->defaults_button()->click();
+  tab->save_button()->click();
+  check(store.value("ui.theme") == "velvet" && !store.contains("ui.theme") &&
+            !store.contains("ui.font_scale"),
+        "dashboard: saved defaults are removed from the files");
+
+  // Reload: what another instance wrote appears.
+  {
+    SettingsStore other(SettingsStore::default_path(root));
+    other.load();
+    other.set_bool("ui.task_tray_collapsed", true);
+    other.save();
+  }
+  check(!tab->task_tray_check()->isChecked(), "dashboard: not seen before Reload");
+  tab->reload_button()->click();
+  check(tab->task_tray_check()->isChecked() && !tab->dirty(), "dashboard: Reload reads the files");
+
+  // Leaving the tab with an edit asks first.
+  tab->set_unsaved_prompt([&] {
+    ++asked;
+    return answer;
+  });
+  w->select_tab("general");
+  check(asked == 0 && w->current_tab() == "general", "dashboard: no question when nothing is edited");
+  w->select_tab("dashboard");
+  tab->font_scale_spin()->setValue(130);
+  w->select_tab("general");
+  app.processEvents();
+  check(asked == 1 && w->current_tab() == "dashboard" && w->stack()->currentWidget() == tab &&
+            tab->font_scale_spin()->value() == 130,
+        "dashboard: Cancel stays on the tab with the edit");
+  answer = UnsavedChoice::kDiscard;
+  w->select_tab("general");
+  app.processEvents();
+  check(asked == 2 && w->current_tab() == "general" && !tab->dirty() &&
+            store.value("ui.font_scale") == "1",
+        "dashboard: Discard leaves and drops the edit");
+  w->select_tab("dashboard");
+  tab->font_scale_spin()->setValue(130);
+  answer = UnsavedChoice::kSave;
+  w->select_tab("general");
+  app.processEvents();
+  check(w->current_tab() == "general" && store.value("ui.font_scale") == "1.3",
+        "dashboard: Save leaves and stores");
+
+  // Leaving the screen and closing the window ask the same question.
+  w->select_tab("dashboard");
+  tab->font_scale_spin()->setValue(90);
+  answer = UnsavedChoice::kCancel;
+  check(!screen.can_leave() && !screen.can_close() && tab->dirty(),
+        "dashboard: the screen vetoes leaving and closing");
+  answer = UnsavedChoice::kDiscard;
+  check(screen.can_leave() && screen.can_close(), "dashboard: and allows them after Discard");
+
+  // The real dialog.
+  tab->set_store(nullptr);
+  DashboardTab real(&fake, nullptr);
+  real.set_store(&store);
+  real.show();
+  real.font_scale_spin()->setValue(110);
+  keep_shot(&real, "after-unsaved-edit.png");
+  bool seen = false;
+  answer_unsaved_box(QMessageBox::Cancel, &seen);
+  check(!real.confirm_leave() && seen && real.dirty(), "dialog: Cancel");
+  answer_unsaved_box(QMessageBox::Save, nullptr);
+  check(real.confirm_leave() && store.value("ui.font_scale") == "1.1", "dialog: Save");
+  real.font_scale_spin()->setValue(140);
+  answer_unsaved_box(QMessageBox::Discard, nullptr);
+  check(real.confirm_leave() && store.value("ui.font_scale") == "1.1" &&
+            real.font_scale_spin()->value() == 110,
+        "dialog: Discard");
+
+  // An account switch shows that account's values.
+  store.set_account("lead");
+  store.set_string("ui.theme", "obsidian");
+  check(real.account_label()->text() == "Account: lead" &&
+            real.theme_box()->currentData().toString() == "obsidian",
+        "dashboard: follows the account");
+  // Unsaved edits belong to the account they were made in: a switch drops them, also when the
+  // two accounts hold the same values and nothing is announced.
+  store.set_account("local");
+  real.font_scale_spin()->setValue(130);
+  store.set_account("partner1");  // seeded from local: nothing to announce
+  check(real.save() && store.value("ui.font_scale") == "1.1" &&
+            real.font_scale_spin()->value() == 110 && !real.dirty(),
+        "dashboard: edits do not move to another account");
+  // A switch shows at once, even one that changes no value; per-computer edits come along.
+  real.font_scale_spin()->setValue(130);
+  real.sidebar_check()->setChecked(true);
+  store.set_account("lead2");  // seeded from local: nothing to announce
+  check(real.account_label()->text() == "Account: lead2" &&
+            real.font_scale_spin()->value() == 110 && real.sidebar_check()->isChecked() &&
+            real.dirty(),
+        "dashboard: a switch drops account edits and keeps device edits");
+  check(real.save() && store.value("ui.sidebar_collapsed") == "true" &&
+            store.value("ui.font_scale") == "1.1",
+        "dashboard: and Save stores the device edit");
+  real.set_store(nullptr);
+  std::filesystem::remove_all(root);
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -162,8 +356,8 @@ int main(int argc, char* argv[]) {
   w->resize(1400, 900);
   w->show();
   check(screen.descriptor().id == "ca-settings" && screen.descriptor().group == "Agents", "descriptor");
-  check(w->nav()->count() == 11, "eleven tabs in the nav");
-  check(screen.commands().size() == 12, "refresh plus one command per tab");
+  check(w->nav()->count() == 12, "twelve tabs in the nav");
+  check(screen.commands().size() == 13, "refresh plus one command per tab");
 
   screen.on_activated({"ca-settings", {{"workspace", kWorkspace}}});
   app.processEvents();
@@ -413,7 +607,8 @@ int main(int argc, char* argv[]) {
               pw.banner()->text().contains("403"),
           "partner: the banner carries the server's 403 text");
     for (const auto& spec : settings_tabs()) {
-      if (spec.id == "sync") continue;  // sync status is readable by any account
+      // sync status is readable by any account; the dashboard tab reads no route
+      if (spec.id == "sync" || spec.id == "dashboard") continue;
       pw.select_tab(spec.id);
       app.processEvents();
       const auto* tab = pw.tab(spec.id);
@@ -431,6 +626,8 @@ int main(int argc, char* argv[]) {
     check(lone.tab("general")->notice_text().find("no API client") != std::string::npos,
           "no client: the tab says why it is empty (" + lone.tab("general")->notice_text() + ")");
   }
+
+  dashboard_tab(app);
 
   // ---- Themes ------------------------------------------------------------------------------------
   for (const char* theme : {"velvet", "obsidian", "parchment"}) {

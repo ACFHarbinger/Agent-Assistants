@@ -1,6 +1,6 @@
 // Offscreen driver for the Playtests screen against a REAL loopback control server.
 // Started by test/screens/playtests/run_playtests_live.py (never by hand against real data): it passes the
-// base URL, a token via ROGUE_PLAY_DASHBOARD_TOKEN, and the session id to open. Walks the
+// base URL, a token via CA_DASHBOARD_TOKEN, and the session id to open. Walks the
 // Notes, Scores, Telemetry and Compare tabs, checks what each shows, and saves screenshots.
 
 #include <QApplication>

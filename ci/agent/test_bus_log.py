@@ -310,6 +310,45 @@ class BusLogTests(unittest.TestCase):
         rc_open = bus_cli.main(["open", "--log", str(self.log)])
         self.assertEqual(rc_open, 0)
 
+    def test_real_bus_write_guard_refuses_append_and_archive_in_tests(self) -> None:
+        import os
+        import subprocess
+
+        real_log = bus_log.default_bus_log_path()
+        before_size = real_log.stat().st_size if real_log.is_file() else None
+        ev = bus_log.make_event(sender="tester", ev_type="note", title="blocked", body="must not land")
+
+        with self.assertRaises(bus_log.RealBusWriteRefusedError):
+            bus_log.append_event(real_log, ev)
+        with self.assertRaises(bus_log.RealBusWriteRefusedError):
+            bus_log.archive_old_months(real_log, keep_month="2099-01")
+
+        # Subprocess with ROGUE_PLAY_TEST_NO_REAL_BUS=1 (no pytest/unittest in sys.modules)
+        # must also refuse writes to the real bus, while still allowing temporary logs.
+        env = dict(os.environ, ROGUE_PLAY_TEST_NO_REAL_BUS="1")
+        env.pop("PYTEST_CURRENT_TEST", None)
+        probe = (
+            "import sys; sys.path.insert(0, 'ci/agent'); import bus_log; "
+            "ev = bus_log.make_event(sender='tester', ev_type='note', body='x'); "
+            "bus_log.append_event(bus_log.default_bus_log_path(), ev)"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=str(Path(__file__).resolve().parents[2]),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("RealBusWriteRefusedError", proc.stderr)
+
+        # Temporary log writes still work with the marker set.
+        saved = bus_log.append_event(self.log, ev)
+        self.assertEqual(saved["id"], ev["id"])
+        after_size = real_log.stat().st_size if real_log.is_file() else None
+        self.assertEqual(before_size, after_size)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -36,6 +36,7 @@ BUS_ARCHIVE_RELATIVE = Path(".agent") / "bus" / "archive"
 SCHEMA_PATH = Path(__file__).resolve().with_name("bus_event.schema.json")
 ENV_BUS_LOG = "ROGUE_PLAY_BUS_LOG"
 ENV_BUS = "ROGUE_PLAY_BUS"
+ENV_TEST_NO_REAL_BUS = "ROGUE_PLAY_TEST_NO_REAL_BUS"
 
 DEFAULT_GPU_SLOTS = (0, 1)
 STALE_AFTER = timedelta(hours=2)
@@ -64,6 +65,10 @@ _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 class BusLogError(Exception):
     """Schema, I/O, or operational error on the structured agent bus."""
+
+
+class RealBusWriteRefusedError(BusLogError):
+    """Refused to write to the real main-checkout bus during a test run."""
 
 
 class ClaimConflictError(BusLogError):
@@ -106,6 +111,32 @@ def canonical_agent(name: str) -> str:
 def default_bus_log_path(start: Path | None = None) -> Path:
     """The host main checkout's bus, or the main checkout containing an explicit start."""
     return main_checkout(start) / BUS_LOG_RELATIVE
+
+
+def is_test_context() -> bool:
+    """True when running inside a test runner or with the test-bus guard marker set."""
+    marker = os.environ.get(ENV_TEST_NO_REAL_BUS, "").strip().lower()
+    if marker in {"1", "true", "yes"}:
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST", "").strip():
+        return True
+    return "_pytest" in sys.modules or "unittest.runner" in sys.modules
+
+
+def is_real_bus_log(path: str | os.PathLike[str], start: Path | None = None) -> bool:
+    """True when ``path`` resolves to the real main-checkout ``.agent/bus/events.jsonl``."""
+    try:
+        return Path(path).expanduser().resolve() == default_bus_log_path(start).resolve()
+    except (OSError, ValueError):
+        return False
+
+
+def _assert_writable_bus_path(path: Path) -> None:
+    if is_test_context() and is_real_bus_log(path):
+        raise RealBusWriteRefusedError(
+            f"refusing to write to the real agent bus ({path}) during a test run; "
+            f"pass a temporary log path or set {ENV_BUS_LOG}"
+        )
 
 
 def resolve_bus_log_path(
@@ -646,6 +677,7 @@ def append_event(log_path: Path, event: Mapping[str, Any]) -> dict[str, Any]:
     """Validate, check claim conflicts under flock, and append one JSONL line."""
     clean = validate_event(event)
     path = Path(log_path)
+    _assert_writable_bus_path(path)
     with _bus_lock(path):
         if clean["type"] == "claim" and path.is_file():
             existing = read_events(path)
@@ -686,6 +718,7 @@ def archive_old_months(
 ) -> dict[str, Any]:
     """Gzip closed events from months earlier than ``keep_month`` (``YYYY-MM``). Never deletes archives."""
     path = Path(log_path)
+    _assert_writable_bus_path(path)
     cutoff = keep_month or utc_now().strftime("%Y-%m")
     if not re.fullmatch(r"\d{4}-\d{2}", cutoff):
         raise BusLogError(f"keep_month must be YYYY-MM, got {cutoff!r}")

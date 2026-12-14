@@ -197,7 +197,11 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         host = self.headers.get("Host", "").strip().lower()
-        self._family = _family_of(urlparse(self.path).path)
+        path = urlparse(self.path).path
+        self._family = _family_of(path)
+        if getattr(self.server, "catalog_session", None) is not None:
+            self._send(404, {"error": "not found"})
+            return
         if host and not _host_allowed(self.server, host, _host_policy(urlparse(self.path).path)):
             self._send(403, {"error": "host not allowed"})
             return
@@ -230,7 +234,16 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             if method not in _SAFE_METHODS and not _same_origin_write(self.server, self.headers, host):
                 if not clipper_extension_write(path, self.headers):
                     raise JobError("cross-site request refused", 403)
-            if self._family == "ca":
+            if getattr(getattr(self, "server", None), "catalog_session", None) is not None:
+                if self._private_provenance():
+                    from src.server.synthetic_catalog import handle
+
+                    handle(self, method, path, parsed.query)
+                elif method == "GET" and path == "/health":
+                    self._send(200, {"ok": True, "service": SERVICE})
+                else:
+                    raise JobError("not found", 404)
+            elif self._family == "ca":
                 self._dispatch_ca(method, path, parsed)
             else:
                 self._dispatch_rp(method, path, parsed)
@@ -309,6 +322,8 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
 
     def _dispatch_rp(self, method: str, path: str, parsed) -> None:
         """Any other request: Rogue Play's chain of checks, as its ``ArtLabHandler`` ran them."""
+        if self._private_provenance():
+            raise JobError("catalog disabled", 404)
         static = _static(path) if method == "GET" else None
         if static is not None:
             self._send(200, static[0], static[1])
@@ -349,17 +364,11 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         else:
             self.account = ({"name": "preview-url", "role": "overseer"} if signed
                             else authenticate(authorization))
-        if self._private_provenance():
-            from src.server.synthetic_catalog import handle
-
-            handle(self, method, path, parsed.query)
-            return
         # Who may call what is server/routes.py. Reads are not audited: Range requests are chatty.
         if routes.overseer_read(method, path):
             require_role(self.account)
         if routes.overseer_route(method, path):
-            action_path = "/private/provenance" if self._private_provenance() else path
-            self.privileged_action = f"{method} {action_path}"
+            self.privileged_action = f"{method} {path}"
             require_role(self.account)
             # Record the attempt before any privileged side effect.
             audit(self.account["name"], self.privileged_action, "attempt")
@@ -419,7 +428,7 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             elif method in {"POST", "PUT", "PATCH"}:
                 limit = _ANNOTATIONS_LIMIT if (method == "PUT" and path.startswith("/research/bench/runs/") and path.endswith("/annotations")) else _JSON_LIMIT
                 body = self._read_json(limit)
-            dashboard = routes.handle(method, path, query, body, raw, image_name)
+            dashboard = routes.handle(method, path, query, body, raw, image_name, account=self.account)
             if dashboard is None:
                 raise JobError("not found", 404)
             if path == "/overview" and isinstance(dashboard[1], dict):
@@ -528,6 +537,8 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         return self.rfile.read(length) if length else b""
 
     def _cors(self) -> None:
+        if getattr(self.server, "catalog_session", None) is not None:
+            return
         origin = self.headers.get("Origin", "")
         path = urlparse(self.path).path
         # Only origins the overseer listed (allowed_origins) may read responses; never a wildcard.

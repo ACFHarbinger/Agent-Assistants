@@ -44,11 +44,14 @@ class CreativeTool(NamedTuple):
     port: int | None
     gated_flag: str | None
     app_process_names: tuple[str, ...]
+    off_device_data: bool = False
 
 
 def _tool(name: str, display: str, args: tuple[str, ...], transport: str, port: int | None,
-          gated: str | None, processes: tuple[str, ...]) -> CreativeTool:
-    return CreativeTool(f"coding-assistants-mcp-{name}", display, BINARY, args, transport, port, gated, processes)
+          gated: str | None, processes: tuple[str, ...], *, off_device_data: bool = False) -> CreativeTool:
+    return CreativeTool(
+        f"coding-assistants-mcp-{name}", display, BINARY, args, transport, port, gated, processes, off_device_data
+    )
 
 
 CATALOG: tuple[CreativeTool, ...] = (
@@ -64,11 +67,10 @@ CATALOG: tuple[CreativeTool, ...] = (
     _tool("ableton", "Ableton Live", ("ableton", "--port", "9770"), "socket", 9770, "--allow-run-lom",
           ("Live", "Ableton Live")),
     _tool("clipstudio", "CLIP STUDIO PAINT", ("clipstudio",), "stdio-host", None, None, ("CLIPStudioPaint",)),
-    # Headless tools from Rogue Play: they run a CLI per call (Inkscape, FFmpeg, comfy-cli, the colab CLI),
-    # so there is no app to detect, no port and no gated flag. colab is online.
-    _tool("inkscape", "Inkscape", ("inkscape",), "subprocess", None, None, ()),
+    # The Inkscape bridge runs subprocesses and also reports the desktop app.
+    _tool("inkscape", "Inkscape", ("inkscape",), "subprocess", None, None, ("inkscape",)),
     _tool("media", "FFmpeg media tools", ("media",), "subprocess", None, None, ()),
-    _tool("colab", "Google Colab", ("colab",), "subprocess", None, None, ()),
+    _tool("colab", "Google Colab", ("colab",), "subprocess", None, None, (), off_device_data=True),
     _tool("comfyui", "ComfyUI node and build tools", ("comfyui",), "subprocess", None, None, ()),
 )
 
@@ -179,6 +181,7 @@ def build_status(workspace: str, enabled: list[str], written: list[str]) -> dict
             "binaryPath": None if resolved is None else str(resolved),
             "appRunning": any(_ascii_lower(n) in running for n in spec.app_process_names),
             "enabled": spec.key in enabled,
+            "offDeviceData": spec.off_device_data,
         })
     return {"workspace": workspace, "tools": tools, "writtenConfigs": written}
 

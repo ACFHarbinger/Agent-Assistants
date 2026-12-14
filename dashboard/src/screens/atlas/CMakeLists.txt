@@ -123,6 +123,7 @@ add_screen(atlas_shell DIR shell
     atlas_index_model.cpp atlas_index_model.hpp
     atlas_open_questions_model.cpp atlas_open_questions_model.hpp
     atlas_retired_names_model.cpp atlas_retired_names_model.hpp
+    atlas_timeline_model.cpp atlas_timeline_model.hpp
     atlas_saved_views.cpp atlas_saved_views.hpp
   CORE_LINK dashboard_core
   QT atlas_cast_export.cpp atlas_cast_export.hpp
@@ -138,6 +139,7 @@ add_screen(atlas_shell DIR shell
     atlas_open_questions_panel.cpp atlas_open_questions_panel.hpp
     atlas_retired_names_panel.cpp atlas_retired_names_panel.hpp
     atlas_screen.cpp atlas_screen.hpp
+    atlas_timeline_panel.cpp atlas_timeline_panel.hpp
     register.cpp register.hpp
   QT_LINK atlas_shell_core dashboard_api screen_common_qt Qt6::Widgets atlas_map_qt atlas_tiles_qt)
 
@@ -155,6 +157,10 @@ add_screen_test(NAME atlas_commit_diff_core_tests DIR shell SOURCES atlas_commit
 add_screen_test(NAME atlas_decisions_core_tests DIR shell SOURCES atlas_decisions_core_test.cpp
   LINK atlas_shell_core
   DEFINES RP_ATLAS_DECISIONS_FIXTURE="${shell_fixtures}/lore_decisions_sample.json")
+add_screen_test(NAME atlas_timeline_core_tests DIR shell SOURCES atlas_timeline_core_test.cpp
+  LINK atlas_shell_core)
+add_screen_test(NAME atlas_timeline_gui_tests DIR shell SOURCES atlas_timeline_gui_test.cpp
+  LINK atlas_shell_qt GUI)
 add_screen_test(NAME atlas_concordance_core_tests DIR shell SOURCES atlas_concordance_core_test.cpp
   LINK atlas_shell_core
   DEFINES RP_ATLAS_CONCORDANCE_FIXTURE="${shell_fixtures}/lore_concordance_sample.json")

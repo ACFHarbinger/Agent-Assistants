@@ -66,6 +66,7 @@ DEVICES_ENV = "ROGUE_PLAY_GPU_LOCK_DEVICES"
 FD_ENV = "ROGUE_PLAY_GPU_LOCK_FD"
 BUS_LOG_ENV = "ROGUE_PLAY_BUS_LOG"
 BUS_CLAIMS_ENV = "ROGUE_PLAY_BUS_GPU_CLAIMS"
+TEST_NO_REAL_BUS_ENV = "ROGUE_PLAY_TEST_NO_REAL_BUS"
 _CUDA_ENV = "CUDA_VISIBLE_DEVICES"
 _REMOTE = re.compile(r"remote-[A-Za-z0-9_-]+")
 
@@ -347,6 +348,8 @@ class Hold:
         if any(entry.lent for entry in entries):
             raise RuntimeError("this lock has been lent to a child that may release it")
         env = dict(os.environ if base is None else base)
+        if _is_test_context():
+            env[TEST_NO_REAL_BUS_ENV] = "1"
         env[HELD_ENV] = "1"
         env[DEVICES_ENV] = ",".join(self.devices)
         cuda = [key for key in self.devices if key.isdigit()]
@@ -385,6 +388,15 @@ class Hold:
         self.release()
 
 
+def _is_test_context() -> bool:
+    marker = os.environ.get(TEST_NO_REAL_BUS_ENV, "").strip().lower()
+    if marker in {"1", "true", "yes"}:
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST", "").strip():
+        return True
+    return "_pytest" in sys.modules or "unittest.runner" in sys.modules
+
+
 def _active_bus_log_path() -> Path | None:
     """Return the active JSONL bus log path for GPU claim bridging, or ``None``."""
     if os.environ.get(BUS_CLAIMS_ENV, "").strip() == "0":
@@ -392,6 +404,8 @@ def _active_bus_log_path() -> Path | None:
     raw = os.environ.get(BUS_LOG_ENV, "").strip()
     if raw:
         return Path(raw).expanduser()
+    if _is_test_context():
+        return None
     candidate = _default_bus_log()
     return candidate if candidate is not None and candidate.is_file() else None
 
@@ -468,6 +482,8 @@ def _bus_claim_gpu(key: str, record: dict[str, Any]) -> str | None:
     )
     try:
         saved = bus_log.append_event(log_path, ev)
+    except bus_log.RealBusWriteRefusedError:
+        raise
     except bus_log.ClaimConflictError as exc:
         raise LockHeld(f"GPU {key} is claimed on the agent bus: {exc}") from exc
     except (OSError, ValueError, bus_log.BusLogError):
@@ -486,7 +502,7 @@ def _bus_release_gpu(key: str, record: dict[str, Any], claim_id: str | None) -> 
     if bus_log is None:
         return
     holder = str(record.get("holder") or "unknown")
-    with contextlib.suppress(OSError, ValueError, bus_log.BusLogError):
+    try:
         ev = bus_log.make_event(
             sender=holder,
             ev_type="release",
@@ -496,6 +512,10 @@ def _bus_release_gpu(key: str, record: dict[str, Any], claim_id: str | None) -> 
             body=f"Released GPU {key} lock (pid {record.get('pid')}).",
         )
         bus_log.append_event(log_path, ev)
+    except bus_log.RealBusWriteRefusedError:
+        raise
+    except (OSError, ValueError, bus_log.BusLogError):
+        return
 
 
 def _unlock(held: dict[str, _Entry], path: str) -> None:

@@ -5,7 +5,8 @@ Lets agents use Google Colab runtimes through the official
 also installed in the root `.venv` as `.venv/bin/colab`).
 
 Unlike the other servers here it is **not offline**: code and files sent through it go to
-Google, and accelerator runtimes use the account's compute units. Linux and macOS only.
+Google, and accelerator runtimes use the account's compute units. The Creative Tools
+catalog reports this as `offDeviceData`. Linux and macOS only.
 
 ## Sign in once
 
