@@ -213,6 +213,8 @@ QAction* add_server_browse(QLineEdit* edit, ca_overview_ops::CaTransport* transp
     // open(), not exec(): the window under the dialog may be torn down while it is up.
     auto* dialog = new ServerPathDialog(*transport, pick, edit->text(), edit->window());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The window may outlive the screen that owns the field and the transport.
+    QObject::connect(edit, &QObject::destroyed, dialog, [dialog] { delete dialog; });
     QObject::connect(dialog, &QDialog::accepted, edit, [edit, dialog, done] {
       edit->setText(dialog->chosen());
       if (done) done();
