@@ -319,6 +319,115 @@ const Question* newest_waiting_question(const BusState& state) {
   return best;
 }
 
+const Question* oldest_waiting_question(const BusState& state) {
+  const Question* best = nullptr;
+  for (const auto& q : state.questions) {
+    if (q.answered || !q.addressed_to_overseer) continue;
+    if (!best) {
+      best = &q;
+      continue;
+    }
+    if (best->ts.empty() && !q.ts.empty()) {
+      best = &q;
+    } else if (!q.ts.empty() && q.ts < best->ts) {
+      best = &q;
+    }
+  }
+  return best;
+}
+
+std::string format_waiting_age(int64_t minutes) {
+  if (minutes < 0) return "?";
+  if (minutes == 0) return "<1m";
+  if (minutes < 60) return std::to_string(minutes) + "m";
+  const int64_t hours = minutes / 60;
+  const int64_t rem_m = minutes % 60;
+  if (hours < 24) {
+    if (rem_m == 0) return std::to_string(hours) + "h";
+    return std::to_string(hours) + "h " + std::to_string(rem_m) + "m";
+  }
+  const int64_t days = hours / 24;
+  const int64_t rem_h = hours % 24;
+  if (rem_h == 0) return std::to_string(days) + "d";
+  return std::to_string(days) + "d " + std::to_string(rem_h) + "h";
+}
+
+namespace {
+
+int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
+  y -= m <= 2 ? 1 : 0;
+  const int64_t era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+bool parse_iso_utc_epoch(const std::string& iso, int64_t& out_secs) {
+  // Accepts "YYYY-MM-DDTHH:MM", "YYYY-MM-DDTHH:MM:SS", with optional fractional
+  // seconds and trailing 'Z' or "+HH:MM" / "-HH:MM" offset.
+  if (iso.size() < 16) return false;
+  auto digits = [&](size_t pos, size_t len, int& val) -> bool {
+    if (pos + len > iso.size()) return false;
+    int v = 0;
+    for (size_t i = 0; i < len; ++i) {
+      const char ch = iso[pos + i];
+      if (ch < '0' || ch > '9') return false;
+      v = v * 10 + (ch - '0');
+    }
+    val = v;
+    return true;
+  };
+  int year = 0, mon = 0, day = 0, hour = 0, min = 0, sec = 0;
+  if (iso[4] != '-' || iso[7] != '-' || (iso[10] != 'T' && iso[10] != ' ') || iso[13] != ':') {
+    return false;
+  }
+  if (!digits(0, 4, year) || !digits(5, 2, mon) || !digits(8, 2, day) ||
+      !digits(11, 2, hour) || !digits(14, 2, min)) {
+    return false;
+  }
+  size_t pos = 16;
+  if (pos < iso.size() && iso[pos] == ':') {
+    if (!digits(pos + 1, 2, sec)) return false;
+    pos += 3;
+  }
+  if (pos < iso.size() && iso[pos] == '.') {
+    ++pos;
+    while (pos < iso.size() && iso[pos] >= '0' && iso[pos] <= '9') ++pos;
+  }
+  int64_t tz_offset_secs = 0;
+  if (pos < iso.size() && (iso[pos] == '+' || iso[pos] == '-')) {
+    const int sign = (iso[pos] == '+') ? 1 : -1;
+    int tzh = 0, tzm = 0;
+    if (digits(pos + 1, 2, tzh)) {
+      size_t mpos = pos + 3;
+      if (mpos < iso.size() && iso[mpos] == ':') ++mpos;
+      digits(mpos, 2, tzm);
+      tz_offset_secs = sign * (static_cast<int64_t>(tzh) * 3600 + static_cast<int64_t>(tzm) * 60);
+    }
+  }
+  if (mon < 1 || mon > 12 || day < 1 || day > 31 || hour > 23 || min > 59 || sec > 60) {
+    return false;
+  }
+  const int64_t days = days_from_civil(year, static_cast<unsigned>(mon), static_cast<unsigned>(day));
+  out_secs = days * 86400 + static_cast<int64_t>(hour) * 3600 + static_cast<int64_t>(min) * 60 +
+             static_cast<int64_t>(sec) - tz_offset_secs;
+  return true;
+}
+
+}  // namespace
+
+int64_t oldest_waiting_age_minutes(const BusState& state, int64_t now_utc_secs) {
+  if (now_utc_secs <= 0) return -1;
+  const Question* oldest = oldest_waiting_question(state);
+  if (!oldest || oldest->ts.empty()) return -1;
+  int64_t ts_secs = 0;
+  if (!parse_iso_utc_epoch(oldest->ts, ts_secs)) return -1;
+  const int64_t diff = now_utc_secs - ts_secs;
+  if (diff <= 0) return 0;
+  return diff / 60;
+}
+
 std::string questions_summary_line(const QuestionsReport& report) {
   const int64_t waiting =
       report.questions.empty() ? report.waiting_count : waiting_on_cross_count(report);

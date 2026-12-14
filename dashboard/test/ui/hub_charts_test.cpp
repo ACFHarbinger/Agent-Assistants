@@ -45,8 +45,13 @@ int main(int argc, char* argv[]) {
   using rp::dashboard::ui::ActivityScrubberWidget;
   using rp::dashboard::ui::AgentThroughput;
   using rp::dashboard::ui::DotMatrixHeatmapWidget;
+  using rp::dashboard::ui::HandoffFlow;
+  using rp::dashboard::ui::HandoffRibbonWidget;
   using rp::dashboard::ui::HeatmapRow;
   using rp::dashboard::ui::MirroredThroughputWidget;
+  using rp::dashboard::ui::OrionConstellationWidget;
+  using rp::dashboard::ui::OrionEdge;
+  using rp::dashboard::ui::OrionNode;
   using rp::dashboard::ui::Provenance;
   using rp::dashboard::ui::RadialGaugeWidget;
   using rp::dashboard::ui::ScrubberEvent;
@@ -221,11 +226,128 @@ int main(int argc, char* argv[]) {
 
     scrubber.set_playing(true);
     check(scrubber.is_playing(), "set_playing(true) activates replay");
-    scrubber.set_playing(false);
-    check(!scrubber.is_playing(), "set_playing(false) stops replay");
+    scrubber.set_reduced_motion(true);
+    check(scrubber.reduced_motion() && !scrubber.is_playing() && !scrubber.play_button()->isEnabled(),
+          "scrubber respects reduced_motion by stopping and disabling auto-play");
+    scrubber.set_reduced_motion(false);
+    check(!scrubber.reduced_motion() && scrubber.play_button()->isEnabled(),
+          "disabling reduced_motion re-enables scrubber play");
 
     QPixmap px_filled = scrubber.grab();
     check(!px_filled.isNull(), "populated scrubber renders cleanly");
+  }
+
+  // 5. OrionConstellationWidget: 24h default, provenance, stuck detection, reduced motion, D1 drawer.
+  {
+    OrionConstellationWidget orion;
+    orion.resize(480, 260);
+    orion.show();
+    app.processEvents();
+    check(orion.window_label() == QStringLiteral("24h"), "orion defaults to 24h window");
+    QPixmap px_empty = orion.grab();
+    check(!px_empty.isNull(), "empty orion constellation renders cleanly");
+
+    QString clicked_agent;
+    QString filtered_agent;
+    QString drawer_focus;
+    Provenance drawer_prov = Provenance::Unknown;
+    QObject::connect(&orion, &OrionConstellationWidget::agent_clicked,
+                     [&](const QString& id) { clicked_agent = id; });
+    QObject::connect(&orion, &OrionConstellationWidget::agent_filter_requested,
+                     [&](const QString& id) { filtered_agent = id; });
+    QObject::connect(&orion, &OrionConstellationWidget::timeline_drawer_requested,
+                     [&](const QString& id, const QString&, const QString&, Provenance p) {
+                       drawer_focus = id;
+                       drawer_prov = p;
+                     });
+
+    std::vector<OrionNode> nodes = {
+        {QStringLiteral("claude"), QStringLiteral("Claude Cross"), QStringLiteral("lead"), 42, true,
+         false, {}, Provenance::Measured, QColor()},
+        {QStringLiteral("gemini"), QStringLiteral("Gemini 2"), QStringLiteral("crew"), 18, true,
+         true, QStringLiteral("2 pending wakes"), Provenance::Estimated, QColor()},
+        {QStringLiteral("grok"), QStringLiteral("Grok"), QStringLiteral("crew"), 0, false, false,
+         {}, Provenance::Unknown, QColor()},
+    };
+    std::vector<OrionEdge> edges = {
+        {QStringLiteral("claude"), QStringLiteral("gemini"), 4, QStringLiteral("wake"), true,
+         QStringLiteral("Waiting on review"), Provenance::Estimated},
+        {QStringLiteral("claude"), QStringLiteral("grok"), 2, QStringLiteral("handoff"), false,
+         QStringLiteral("Dispatch"), Provenance::Measured},
+    };
+    orion.set_graph(nodes, edges);
+    app.processEvents();
+    check(orion.stuck_count() == 2, "orion reports stuck node + stuck edge");
+
+    for (const char* theme : {"obsidian", "velvet", "parchment"}) {
+      orion.setProperty("theme_id", QString::fromLatin1(theme));
+      app.processEvents();
+      QPixmap px = orion.grab();
+      check(!px.isNull(), std::string("orion renders on theme ") + theme);
+    }
+
+    orion.set_reduced_motion(true);
+    check(orion.reduced_motion(), "orion reduced_motion toggle");
+    app.processEvents();
+
+    const QPointF claude_pt = orion.node_center_for_test(QStringLiteral("claude"));
+    const QPointF gemini_pt = orion.node_center_for_test(QStringLiteral("gemini"));
+    send_click(&orion, claude_pt, Qt::LeftButton);
+    check(clicked_agent == QStringLiteral("claude") && drawer_focus == QStringLiteral("claude") &&
+              drawer_prov == Provenance::Measured,
+          "orion left-click selects agent and opens D1 timeline drawer with provenance");
+    send_click(&orion, gemini_pt, Qt::RightButton);
+    check(filtered_agent == QStringLiteral("gemini"),
+          "orion right-click emits agent_filter_requested");
+  }
+
+  // 6. HandoffRibbonWidget (AA #383): 24h default, provenance, left/right clicks, themes.
+  {
+    HandoffRibbonWidget ribbon;
+    ribbon.resize(480, 260);
+    ribbon.show();
+    app.processEvents();
+    check(ribbon.window_label() == QStringLiteral("24h"), "ribbon defaults to 24h window");
+    QPixmap px_empty = ribbon.grab();
+    check(!px_empty.isNull(), "empty ribbon flow renders cleanly");
+
+    QString flow_from;
+    QString flow_to;
+    QString drawer_focus;
+    QObject::connect(&ribbon, &HandoffRibbonWidget::flow_clicked,
+                     [&](const QString& from, const QString& to) {
+                       flow_from = from;
+                       flow_to = to;
+                     });
+    QObject::connect(&ribbon, &HandoffRibbonWidget::timeline_drawer_requested,
+                     [&](const QString& id, const QString&, const QString&, Provenance) {
+                       drawer_focus = id;
+                     });
+
+    std::vector<HandoffFlow> flows = {
+        {QStringLiteral("claude"), QStringLiteral("Claude"), QStringLiteral("gemini"),
+         QStringLiteral("Gemini"), 5, QStringLiteral("wake"), true,
+         QStringLiteral("Blocked handoff"), Provenance::Estimated},
+        {QStringLiteral("claude"), QStringLiteral("Claude"), QStringLiteral("codex"),
+         QStringLiteral("Codex"), 3, QStringLiteral("handoff"), false,
+         QStringLiteral("Art batch"), Provenance::Measured},
+    };
+    ribbon.set_flows(flows);
+    ribbon.set_reduced_motion(true);
+    app.processEvents();
+
+    for (const char* theme : {"obsidian", "velvet", "parchment"}) {
+      ribbon.setProperty("theme_id", QString::fromLatin1(theme));
+      app.processEvents();
+      QPixmap px = ribbon.grab();
+      check(!px.isNull(), std::string("ribbon renders on theme ") + theme);
+    }
+
+    // Center of ribbon flow area hits the top or bottom ribbon.
+    send_click(&ribbon, QPointF(240.0, 95.0), Qt::LeftButton);
+    check(flow_from == QStringLiteral("claude") && !flow_to.isEmpty() &&
+              drawer_focus == QStringLiteral("claude"),
+          "ribbon left-click emits flow_clicked and opens D1 timeline drawer");
   }
 
   if (g_failures == 0) {

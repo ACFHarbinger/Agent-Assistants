@@ -3,6 +3,7 @@
 #include <QAbstractItemView>
 #include <QBrush>
 #include <QColor>
+#include <QDateTime>
 #include <QHeaderView>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -346,6 +347,11 @@ void BusWidget::set_questions_report(const QuestionsReport& report) {
   render_questions();
   render_summary();
   emit_questions_waiting_if_changed();
+}
+
+int64_t BusWidget::oldest_waiting_age_minutes() const {
+  return rp::dashboard::bus::oldest_waiting_age_minutes(
+      questions_report_, static_cast<int64_t>(QDateTime::currentSecsSinceEpoch()));
 }
 
 void BusWidget::set_feed_report(const FeedReport& report) {

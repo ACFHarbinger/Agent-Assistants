@@ -65,6 +65,7 @@ class BusWidget : public QWidget {
   const BoardReport& board_report() const { return board_report_; }
   const QuestionsReport& questions_report() const { return questions_report_; }
   const FeedReport& feed_report() const { return feed_report_; }
+  int64_t oldest_waiting_age_minutes() const;
 
   QTabWidget* tabs() const { return tabs_; }
   KanbanBoard* kanban() const { return kanban_; }
@@ -163,6 +164,9 @@ class BusScreen : public QObject, public rp::dashboard::Screen {
   void attach(const rp::dashboard::ScreenContext& ctx) override;
   void on_activated(const rp::dashboard::NavigationRequest& request) override;
   void focus_questions_tab(const QString& question_id = {});
+  int64_t oldest_waiting_age_minutes() const {
+    return widget_ ? widget_->oldest_waiting_age_minutes() : -1;
+  }
 
  public slots:
   void refresh_from_push();
