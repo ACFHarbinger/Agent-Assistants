@@ -19,7 +19,7 @@
     "cypress:smoke": "cypress run --config-file tests/cypress/cypress.config.js --spec 'tests/cypress/smoke/**/*.cy.js'"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.1.1",
+    "@fontsource/inter": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "github-slugger": "^2.0.0",
     "gray-matter": "^4.0.3",
