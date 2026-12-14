@@ -19,12 +19,13 @@ from src.shared.errors import JobError
 class SyntheticCatalogSession:
     """One operator grant per server, with domain edits retained until server exit.
 
-    The host fixture is injected (``catalog_factory`` / ``receipt``). Control never
-    imports the pipeline package; a missing fixture is ImportError → 503.
+    The host fixture is injected (``catalog_factory`` / ``receipt``). Hybrid prep
+    calls the factory with ``hybrid=True``. Control never imports the pipeline
+    package; a missing fixture is ImportError → 503.
     """
 
     def __init__(self, receipt_account: str | None, *, lifetime: int = 300,
-                 catalog_factory: Callable[[], Any] | None = None,
+                 catalog_factory: Callable[..., Any] | None = None,
                  receipt: Callable[[str], dict] | None = None):
         self.receipt_account = receipt_account
         self.lifetime = lifetime
@@ -39,7 +40,7 @@ class SyntheticCatalogSession:
         self._closed = False
 
     @classmethod
-    def configured(cls, host: str, *, catalog_factory: Callable[[], Any] | None = None,
+    def configured(cls, host: str, *, catalog_factory: Callable[..., Any] | None = None,
                    receipt: Callable[[str], dict] | None = None) -> SyntheticCatalogSession | None:
         if os.environ.get("RP_SYNTHETIC_CATALOG") == "1" and is_loopback(host):
             return cls(os.environ.get("RP_SYNTHETIC_RECEIPT_ACCOUNT") or None,
@@ -48,12 +49,12 @@ class SyntheticCatalogSession:
 
     def prepare_hybrid(self) -> None:
         """Only the disposable launcher can opt in, before serving any requests."""
-        from pipeline.src.assets.provenance.dashboard_pilot import SyntheticCatalog
-
+        if self._catalog_factory is None:
+            raise ImportError("synthetic host unavailable")
         with self._changed:
             if self._closed or self._catalog is not None:
                 raise ValueError("catalog already started or closed")
-            self._catalog = SyntheticCatalog(hybrid=True)
+            self._catalog = self._catalog_factory(hybrid=True)
 
     def close(self) -> None:
         with self._changed:

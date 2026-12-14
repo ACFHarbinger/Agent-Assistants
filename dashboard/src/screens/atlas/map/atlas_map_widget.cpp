@@ -967,16 +967,6 @@ void AtlasMapWidget::set_plate_path_async(const QString& file_path) {
   });
 }
 
-void AtlasMapWidget::set_plate_unavailable(const std::string& reason) {
-  const uint64_t gen = load_generation_.fetch_add(1) + 1;
-  PlateValidation validation;
-  validation.expected_sha256 = model_.plate.sha256;
-  validation.expected_width = model_.plate.width;
-  validation.expected_height = model_.plate.height;
-  validation.reason = reason;
-  apply_plate_result(gen, validation, {});
-}
-
 void AtlasMapWidget::load_plate_direct(const QImage& image, const std::string& sha256_hex) {
   const uint64_t gen = load_generation_.fetch_add(1) + 1;
   if (loader_thread_.joinable()) loader_thread_.join();

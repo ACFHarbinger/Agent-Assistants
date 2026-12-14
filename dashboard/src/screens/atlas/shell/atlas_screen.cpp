@@ -2630,6 +2630,8 @@ void AtlasWidget::resolve_and_load_plate() {
     const auto resolved = resolve_source_path(repo_root_, index_.plate.path);
     if (resolved.ok && resolved.exists) {
       plate_file = QString::fromStdString(resolved.absolute_path.string());
+    } else if (resolved.ok && !resolved.absolute_path.empty()) {
+      miss = "Locked map plate was not found: " + resolved.absolute_path.string();
     } else {
       miss = resolved.reason.empty() ? "Locked map plate was not found: " + index_.plate.path
                                      : resolved.reason;
