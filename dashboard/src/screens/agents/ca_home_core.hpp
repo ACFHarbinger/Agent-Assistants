@@ -1,8 +1,7 @@
 #pragma once
 
-// Qt-free core of the "ca-home" screen (plan §5, lane P3): what the CA control
-// /health reply says, and the Agents screens still to come. The real screens
-// arrive in lanes S1-S5 and replace the planned list one by one.
+// Qt-free core of the "ca-home" screen (Agents Home): what the CA control
+// /health reply says, and the live Agents screens available in the sidebar.
 
 #include <string>
 #include <utility>
@@ -17,8 +16,18 @@ struct PlannedScreen {
   std::string replaces; // the React view it replaces
 };
 
-// The Agents screens from docs/planning/dashboard-migration.md §5, in nav order.
+struct LiveAgentScreen {
+  std::string id;       // screen id, e.g. "ca-chat"
+  std::string label;    // sidebar nav label
+  std::string summary;  // concise description of what the screen provides
+};
+
+// Remaining unbuilt Agents screens from docs/planning/dashboard-migration.md §5.
+// Empty once all planned Agents screens are live in the sidebar.
 std::vector<PlannedScreen> planned_screens();
+
+// All live Agents screens registered in the sidebar (excluding ca-home itself), in nav order.
+std::vector<LiveAgentScreen> live_agent_screens();
 
 enum class HealthState {
   kUnreachable,  // no HTTP reply (connection refused, timeout)

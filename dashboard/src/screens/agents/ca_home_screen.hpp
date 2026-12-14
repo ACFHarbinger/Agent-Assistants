@@ -1,13 +1,15 @@
 #pragma once
 
-// Qt 6 "Agents Home" screen (id "ca-home", lane P3): a placeholder that shows
-// CA control's GET /health and lists the Agents screens still to come.
+// Qt 6 "Agents Home" screen (id "ca-home"): shows CA control's GET /health
+// and lists the live Agents screens available in the sidebar.
 
 #include <QLabel>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QWidget>
+
+#include <functional>
 
 #include "ca_home_core.hpp"
 #include "core/screen.h"
@@ -26,6 +28,7 @@ class CaHomeWidget : public QWidget {
   explicit CaHomeWidget(QWidget* parent = nullptr);
 
   void set_api(rp::dashboard::ApiClient* api);
+  void set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> navigate);
   void refresh();  // one GET /health
   void show_health(const HealthView& view);
 
@@ -33,19 +36,20 @@ class CaHomeWidget : public QWidget {
   QLabel* health_label() const { return health_label_; }
   QLabel* endpoint_label() const { return endpoint_label_; }
   QTableWidget* health_table() const { return health_table_; }
-  QTreeWidget* planned_tree() const { return planned_tree_; }
+  QTreeWidget* screens_tree() const { return screens_tree_; }
   QPushButton* refresh_button() const { return refresh_btn_; }
 
  private:
   void build_ui();
 
   rp::dashboard::ApiClient* api_ = nullptr;
+  std::function<void(const rp::dashboard::NavigationRequest&)> navigate_;
   bool in_flight_ = false;
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
   QLabel* health_label_ = nullptr;
   QLabel* endpoint_label_ = nullptr;
   QTableWidget* health_table_ = nullptr;
-  QTreeWidget* planned_tree_ = nullptr;
+  QTreeWidget* screens_tree_ = nullptr;
   QPushButton* refresh_btn_ = nullptr;
 };
 

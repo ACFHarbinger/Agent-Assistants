@@ -41,8 +41,8 @@ did not are verbatim at the new pin.
 | `src/app/shortcut_help_dialog.hpp` | verbatim | |
 | `src/app/single_instance.cpp` | adapted | Socket prefix `ca-dashboard-` so it never collides with an RP dashboard. |
 | `src/app/single_instance.hpp` | verbatim | |
-| `src/app/task_tray_widget.cpp` | verbatim | |
-| `src/app/task_tray_widget.hpp` | verbatim | |
+| `src/app/task_tray_widget.cpp` | adapted | Initializes panel child visibility from `collapsed_` and clamps `reposition()` top offset (UI-UPGRADE Phase 1). |
+| `src/app/task_tray_widget.hpp` | adapted | Defaults `collapsed_` to `true` so the Open Tasks tray starts collapsed (UI-UPGRADE Phase 1). |
 | `src/core/agent_colors.cpp` | verbatim | |
 | `src/core/agent_colors.hpp` | verbatim | |
 | `src/core/auth.cpp` | adapted | Reads the control server's store `<root>/control/accounts.json` (lane P2) and the `CA_DASHBOARD_TOKEN` override, not RP's `accounts/accounts.json` or `ROGUE_PLAY_DASHBOARD_TOKEN`: the merged control server has one store. |

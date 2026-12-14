@@ -109,6 +109,10 @@ TaskTrayWidget::TaskTrayWidget(QWidget* parent) : QFrame(parent) {
   connect(footer_btn_, &QPushButton::clicked, this, [this]() { emit open_all_tasks_requested(); });
   layout->addWidget(footer_btn_);
 
+  panel_header_->setVisible(!collapsed_);
+  scroll_->setVisible(!collapsed_);
+  footer_btn_->setVisible(!collapsed_);
+
   rebuild();
 }
 
@@ -243,7 +247,7 @@ void TaskTrayWidget::rebuild() {
 }
 
 void TaskTrayWidget::reposition(int top) {
-  top_ = top;
+  top_ = std::max(0, top);
   QWidget* p = parentWidget();
   if (!p) return;
   ensurePolished();

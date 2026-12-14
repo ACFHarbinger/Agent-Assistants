@@ -540,9 +540,17 @@ int main(int argc, char* argv[]) {
   window.show();
   app.processEvents();
   if (auto* tray = window.task_tray()) {
+    check(tray->is_collapsed() && !tray->isVisible(),
+          "task tray starts collapsed and covers nothing");
+    tray->set_collapsed(false);
+    app.processEvents();
     check(tray->isVisible() && tray->x() > 0 &&
-              tray->geometry().right() < tray->parentWidget()->width(),
-          "task tray is visible top-right inside the content area");
+              tray->geometry().right() < tray->parentWidget()->width() &&
+              window.header_bar() != nullptr &&
+              tray->geometry().top() > window.header_bar()->geometry().bottom(),
+          "expanded task tray is visible top-right below the header bar");
+    tray->set_collapsed(true);
+    app.processEvents();
   }
   app.processEvents();
   const int saved_w = window.width();

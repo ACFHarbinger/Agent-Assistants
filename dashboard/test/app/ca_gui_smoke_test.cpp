@@ -5,6 +5,7 @@
 // Every server here is in-process on a port picked free.
 
 #include <QApplication>
+#include <QFontMetrics>
 #include <QHostAddress>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -147,15 +148,109 @@ int main(int argc, char* argv[]) {
   window.set_nav_filter("");
   app.processEvents();
 
-  // 2. ca-home: planned screens, and an unreachable control on a closed port.
+  // 2. ca-home: live Agents screens (no stale "still to come"), and unreachable control.
   auto* home = dynamic_cast<rp::dashboard::agents::CaHomeScreen*>(window.screen_by_id("ca-home"));
   check(home != nullptr && home->home_widget() != nullptr, "ca-home is a CaHomeScreen");
   if (home && home->home_widget()) {
     auto* hw = home->home_widget();
-    check(hw->planned_tree()->topLevelItemCount() == 13, "ca-home lists the 13 planned screens");
+    check(hw->screens_tree()->topLevelItemCount() == 15, "ca-home lists all 15 live Agents screens");
+    bool all_in_sidebar = true;
+    for (int i = 0; i < hw->screens_tree()->topLevelItemCount(); ++i) {
+      const std::string sid = hw->screens_tree()->topLevelItem(i)->text(1).toStdString();
+      if (window.nav_item_text(sid).isEmpty()) all_in_sidebar = false;
+    }
+    check(all_in_sidebar, "every screen listed on ca-home exists in the sidebar");
+    bool has_stale_still_to_come =
+        home->descriptor().summary.find("still to come") != std::string::npos;
+    for (QLabel* lbl : hw->findChildren<QLabel*>()) {
+      if (lbl->text().contains(QStringLiteral("still to come"), Qt::CaseInsensitive)) {
+        has_stale_still_to_come = true;
+      }
+    }
+    check(!has_stale_still_to_come, "ca-home has no stale 'still to come' text");
     hw->refresh();
     check(wait_for(app, [&] { return hw->health_label()->text().contains("not reachable"); }),
           "ca-home reports CA control unreachable on a closed port");
+  }
+
+  // 2b. Phase 1 layout invariants:
+  //     (a) Open Tasks tray defaults collapsed and never overlaps the header bar when expanded.
+  //     (b) Header title & subtitle render in full without truncation at default window size.
+  //     (c) Header reserves a clean account badge slot for MULTI-ACCOUNT (brief 7).
+  {
+    window.show();
+    app.processEvents();
+
+    auto* tray = window.task_tray();
+    auto* hdr = window.header_bar();
+    check(tray != nullptr && hdr != nullptr, "task tray and header bar exist");
+    if (tray && hdr) {
+      check(tray->is_collapsed(), "Open Tasks tray defaults to collapsed on fresh settings");
+      check(!tray->panel_shown(), "collapsed Open Tasks tray hides its panel");
+
+      // Populate an open task and expand: tray must sit strictly below the header bar.
+      rp::dashboard::tasks::TaskList list;
+      const std::string json = R"({"tasks":[
+        {"id":"p1-1","title":"Check header non-overlap","status":"pending","where":"Header",
+         "created_by":"gemini","description":"Verify tray clears header buttons and subtitle"}],
+        "unread":1,"pending":1,"open":1})";
+      check(rp::dashboard::tasks::parse_task_list_json(json, list), "phase 1 tray fixture parses");
+      tray->set_task_list(list);
+      tray->set_collapsed(false);
+      app.processEvents();
+      check(tray->panel_shown(), "expanded tray with open task is visible");
+      check(!tray->geometry().intersects(hdr->geometry()),
+            "expanded Open Tasks tray never overlaps the header bar");
+      check(tray->geometry().top() > hdr->geometry().bottom(),
+            "expanded Open Tasks tray sits strictly below the header bar");
+      tray->set_collapsed(true);
+      app.processEvents();
+    }
+
+    // Header title and subtitle must fit without truncation across representative Agents screens.
+    auto* title_lbl = window.header_title_label();
+    auto* summary_lbl = window.header_summary_label();
+    check(title_lbl != nullptr && summary_lbl != nullptr, "header title and summary labels exist");
+    if (title_lbl && summary_lbl) {
+      for (const char* sid : {"ca-home", "ca-board", "ca-overview", "ca-settings"}) {
+        check(window.navigate_to(sid), sid);
+        app.processEvents();
+        const QFontMetrics title_fm(title_lbl->font());
+        const QFontMetrics sum_fm(summary_lbl->font());
+        check(title_lbl->width() >= title_fm.horizontalAdvance(title_lbl->text()),
+              "header title fits without horizontal truncation at default window size");
+        const int needed_sum_w = sum_fm.horizontalAdvance(summary_lbl->text());
+        const bool sum_fits_one_line = summary_lbl->width() >= needed_sum_w;
+        const bool sum_wraps_cleanly =
+            summary_lbl->wordWrap() &&
+            summary_lbl->height() >= summary_lbl->heightForWidth(summary_lbl->width());
+        check(sum_fits_one_line || sum_wraps_cleanly,
+              "header subtitle fits in full (single line or clean wrap) at default window size");
+        check(summary_lbl->width() >= 700,
+              "header subtitle receives full content-pane width");
+      }
+    }
+
+    // Header account badge slot starts hidden and cleanly mounts/replaces/clears a badge.
+    check(window.header_account_slot() != nullptr && window.header_account_slot()->isHidden(),
+          "header account badge slot starts hidden when empty");
+    auto* fake_badge = new QLabel(QStringLiteral("Account: gemini-test"));
+    window.set_header_account_badge(fake_badge);
+    app.processEvents();
+    check(!window.header_account_slot()->isHidden() &&
+              fake_badge->parentWidget() == window.header_account_slot(),
+          "set_header_account_badge mounts and shows badge in reserved header slot");
+    if (tray && hdr) {
+      tray->set_collapsed(false);
+      app.processEvents();
+      check(tray->geometry().top() > hdr->geometry().bottom(),
+            "expanded tray still sits strictly below header when account badge is mounted");
+      tray->set_collapsed(true);
+    }
+    window.set_header_account_badge(nullptr);
+    app.processEvents();
+    check(window.header_account_slot()->isHidden(),
+          "clearing header account badge hides the slot again");
   }
 
   // 3. Server screen defaults: loopback, port 8878, auto-start off.

@@ -322,7 +322,7 @@ void MainWindow::register_default_screens() {
 
   // The Agents group (Agent-Assistants, plan §5): talks to the control server's /ca/ routes.
   reg(desc_or(ca::kHomeScreenId, "Agents Home", "Agents",
-              "CA control health and the agent screens still to come"),
+              "CA control health and the live Agents screens"),
       [this]() { return agents::create_ca_home_screen(stack_); });
   reg(desc_or("ca-chat", "Chat", "Agents", "Team channels: read, search, reply and post as human"),
       [this]() { return agents::create_ca_chat_screen(stack_); });
@@ -554,13 +554,17 @@ void MainWindow::build_ui() {
   right_layout->setContentsMargins(0, 0, 0, 0);
   right_layout->setSpacing(0);
 
-  auto* header = new QFrame(right);
-  header->setObjectName("headerBar");
-  auto* header_layout = new QHBoxLayout(header);
-  header_layout->setContentsMargins(12, 10, 16, 10);
-  header_layout->setSpacing(6);
+  header_bar_ = new QFrame(right);
+  header_bar_->setObjectName("headerBar");
+  auto* header_root = new QVBoxLayout(header_bar_);
+  header_root->setContentsMargins(12, 8, 16, 8);
+  header_root->setSpacing(4);
 
-  sidebar_toggle_btn_ = new QPushButton(QStringLiteral("☰"), header);
+  auto* header_top_row = new QHBoxLayout();
+  header_top_row->setContentsMargins(0, 0, 0, 0);
+  header_top_row->setSpacing(6);
+
+  sidebar_toggle_btn_ = new QPushButton(QStringLiteral("☰"), header_bar_);
   sidebar_toggle_btn_->setObjectName(QStringLiteral("headerNavBtn"));
   sidebar_toggle_btn_->setFixedWidth(32);
   sidebar_toggle_btn_->setCursor(Qt::PointingHandCursor);
@@ -568,9 +572,9 @@ void MainWindow::build_ui() {
   sidebar_toggle_btn_->setAccessibleName(QStringLiteral("Toggle navigation sidebar"));
   QObject::connect(sidebar_toggle_btn_, &QPushButton::clicked, this,
                    [this]() { toggle_sidebar(); });
-  header_layout->addWidget(sidebar_toggle_btn_);
+  header_top_row->addWidget(sidebar_toggle_btn_);
 
-  nav_back_btn_ = new QPushButton(QStringLiteral("<"), header);
+  nav_back_btn_ = new QPushButton(QStringLiteral("<"), header_bar_);
   nav_back_btn_->setObjectName(QStringLiteral("headerNavBtn"));
   nav_back_btn_->setFixedWidth(30);
   nav_back_btn_->setEnabled(false);
@@ -578,9 +582,9 @@ void MainWindow::build_ui() {
   nav_back_btn_->setToolTip(QStringLiteral("Back (Alt+Left)"));
   nav_back_btn_->setAccessibleName(QStringLiteral("Back"));
   QObject::connect(nav_back_btn_, &QPushButton::clicked, this, [this]() { navigate_back(); });
-  header_layout->addWidget(nav_back_btn_);
+  header_top_row->addWidget(nav_back_btn_);
 
-  nav_forward_btn_ = new QPushButton(QStringLiteral(">"), header);
+  nav_forward_btn_ = new QPushButton(QStringLiteral(">"), header_bar_);
   nav_forward_btn_->setObjectName(QStringLiteral("headerNavBtn"));
   nav_forward_btn_->setFixedWidth(30);
   nav_forward_btn_->setEnabled(false);
@@ -589,48 +593,63 @@ void MainWindow::build_ui() {
   nav_forward_btn_->setAccessibleName(QStringLiteral("Forward"));
   QObject::connect(nav_forward_btn_, &QPushButton::clicked, this,
                    [this]() { navigate_forward(); });
-  header_layout->addWidget(nav_forward_btn_);
+  header_top_row->addWidget(nav_forward_btn_);
 
-  header_layout->addSpacing(6);
+  header_top_row->addStretch(1);
 
+  // Reserved layout slot for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
+  header_account_slot_ = new QWidget(header_bar_);
+  header_account_slot_->setObjectName(QStringLiteral("headerAccountSlot"));
+  header_account_slot_layout_ = new QHBoxLayout(header_account_slot_);
+  header_account_slot_layout_->setContentsMargins(0, 0, 0, 0);
+  header_account_slot_layout_->setSpacing(4);
+  header_account_slot_->hide();
+  header_top_row->addWidget(header_account_slot_);
+
+  health_pill_ = new QLabel("Control: checking...", header_bar_);
+  header_top_row->addWidget(health_pill_);
+
+  palette_btn_ = new QPushButton("Commands (Ctrl+K)", header_bar_);
+  palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");
+  QObject::connect(palette_btn_, &QPushButton::clicked, this,
+                   [this]() { open_command_palette(); });
+  header_top_row->addWidget(palette_btn_);
+
+  shortcuts_btn_ = new QPushButton("Shortcuts (F1)", header_bar_);
+  shortcuts_btn_->setToolTip("Show keyboard shortcuts for the active screen and global bindings (F1)");
+  QObject::connect(shortcuts_btn_, &QPushButton::clicked, this,
+                   [this]() { open_shortcut_help(); });
+  header_top_row->addWidget(shortcuts_btn_);
+
+  check_dashboard_btn_ = new QPushButton("Check dashboard", header_bar_);
+  QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
+                   [this]() { check_control_health(); });
+  header_top_row->addWidget(check_dashboard_btn_);
+
+  header_root->addLayout(header_top_row);
+
+  // Second row: full-width title and subtitle so neither truncates at default window size.
   auto* title_col = new QVBoxLayout();
+  title_col->setContentsMargins(0, 0, 0, 0);
   title_col->setSpacing(2);
-  header_title_ = new QLabel("Overview", header);
+  header_title_ = new QLabel("Overview", header_bar_);
   QFont hf = header_title_->font();
   hf.setPointSize(hf.pointSize() + 3);
   hf.setBold(true);
   header_title_->setFont(hf);
-  header_title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  header_title_->setMinimumWidth(80);
-  header_summary_ = new QLabel("", header);
+  header_title_->setWordWrap(true);
+  header_title_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  header_summary_ = new QLabel("", header_bar_);
   header_summary_->setObjectName("mutedLabel");
-  header_summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  header_summary_->setMinimumWidth(60);
+  header_summary_->setWordWrap(true);
+  header_summary_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  header_summary_->hide();
   title_col->addWidget(header_title_);
   title_col->addWidget(header_summary_);
-  header_layout->addLayout(title_col, 1);
+  header_root->addLayout(title_col);
 
-  health_pill_ = new QLabel("Control: checking...", header);
-  header_layout->addWidget(health_pill_);
-
-  palette_btn_ = new QPushButton("Commands (Ctrl+K)", header);
-  palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");
-  QObject::connect(palette_btn_, &QPushButton::clicked, this,
-                   [this]() { open_command_palette(); });
-  header_layout->addWidget(palette_btn_);
-
-  shortcuts_btn_ = new QPushButton("Shortcuts (F1)", header);
-  shortcuts_btn_->setToolTip("Show keyboard shortcuts for the active screen and global bindings (F1)");
-  QObject::connect(shortcuts_btn_, &QPushButton::clicked, this,
-                   [this]() { open_shortcut_help(); });
-  header_layout->addWidget(shortcuts_btn_);
-
-  check_dashboard_btn_ = new QPushButton("Check dashboard", header);
-  QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
-                   [this]() { check_control_health(); });
-  header_layout->addWidget(check_dashboard_btn_);
-
-  right_layout->addWidget(header);
+  header_bar_->installEventFilter(this);
+  right_layout->addWidget(header_bar_);
 
   offline_banner_ = new QFrame(right);
   offline_banner_->setObjectName("offlineBanner");
@@ -664,15 +683,16 @@ void MainWindow::build_ui() {
   stack_ = new QStackedWidget(right);
   right_layout->addWidget(stack_, 1);
 
-  // Floating open-tasks tray: overlays the top-right of the screen area on every
-  // screen; the header click drops it down / rolls it up (state kept in settings).
+  // Floating open-tasks tray: overlays the top-right of the screen area below the
+  // header on every screen; defaults collapsed so it never blocks controls on startup.
   task_tray_ = new TaskTrayWidget(right);
-  // The toggle sits in the header bar next to Commands; the panel drops below it.
-  header_layout->insertWidget(header_layout->indexOf(palette_btn_), task_tray_->header_button());
-  task_tray_->set_collapsed(settings_ ? settings_->get_bool("ui.task_tray_collapsed", false)
-                                      : false);
+  // The toggle sits in the header bar next to Commands; the panel drops below the header.
+  header_top_row->insertWidget(header_top_row->indexOf(palette_btn_), task_tray_->header_button());
+  task_tray_->set_collapsed(settings_ ? settings_->get_bool("ui.task_tray_collapsed", true)
+                                      : true);
   QObject::connect(task_tray_, &TaskTrayWidget::collapsed_changed, this, [this](bool collapsed) {
     if (settings_) settings_->set_bool("ui.task_tray_collapsed", collapsed);
+    place_task_tray();
   });
   QObject::connect(task_tray_, &TaskTrayWidget::task_activated, this, [this](const QString& id) {
     navigate_to(NavigationRequest{"tasks", {{"open", id.toStdString()}}});
@@ -992,6 +1012,8 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
   }
   header_title_->setText(QString::fromStdString(desc.label));
   header_summary_->setText(QString::fromStdString(desc.summary));
+  header_summary_->setVisible(!desc.summary.empty());
+  place_task_tray();
 
   NavigationRequest normalized = request;
   normalized.screen_id = resolved_id;
@@ -1284,8 +1306,38 @@ void MainWindow::refresh_tasks_unread() {
   });
 }
 
+void MainWindow::set_header_account_badge(QWidget* badge) {
+  if (!header_account_slot_ || !header_account_slot_layout_) return;
+  while (QLayoutItem* item = header_account_slot_layout_->takeAt(0)) {
+    if (QWidget* w = item->widget()) {
+      if (w != badge) {
+        w->setParent(nullptr);
+        w->deleteLater();
+      }
+    }
+    delete item;
+  }
+  if (badge) {
+    badge->setParent(header_account_slot_);
+    header_account_slot_layout_->addWidget(badge);
+    badge->show();
+    header_account_slot_->show();
+  } else {
+    header_account_slot_->hide();
+  }
+  place_task_tray();
+}
+
 void MainWindow::place_task_tray() {
-  if (task_tray_ && stack_) task_tray_->reposition(stack_->y() + 8);
+  if (!task_tray_ || !stack_) return;
+  int top = stack_->y() + 8;
+  if (header_bar_) {
+    top = std::max(top, header_bar_->geometry().bottom() + 9);
+  }
+  if (offline_banner_ && offline_banner_->isVisible()) {
+    top = std::max(top, offline_banner_->geometry().bottom() + 9);
+  }
+  task_tray_->reposition(top);
 }
 
 void MainWindow::place_toast_overlay() {
@@ -1302,9 +1354,9 @@ void MainWindow::place_toast_overlay() {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-  if (watched == stack_ &&
+  if ((watched == stack_ || watched == header_bar_) &&
       (event->type() == QEvent::Resize || event->type() == QEvent::Move ||
-       event->type() == QEvent::Show)) {
+       event->type() == QEvent::Show || event->type() == QEvent::LayoutRequest)) {
     place_task_tray();
     place_toast_overlay();
   }
@@ -1361,6 +1413,7 @@ void MainWindow::update_offline_banner(BannerMode mode, const QString& detail) {
   if (!offline_banner_ || !offline_banner_label_) return;
   if (mode == BannerMode::Hidden) {
     offline_banner_->hide();
+    place_task_tray();
     return;
   }
   const QString reason =
@@ -1389,6 +1442,7 @@ void MainWindow::update_offline_banner(BannerMode mode, const QString& detail) {
     }
   }
   offline_banner_->show();
+  place_task_tray();
 }
 
 void MainWindow::check_control_health() {
@@ -1486,6 +1540,7 @@ void MainWindow::apply_theme(const std::string& theme_id) {
     settings_->set_string("ui.theme", clean);
     settings_->save();
   }
+  place_task_tray();
 }
 
 void MainWindow::set_font_scale(double scale) {
@@ -1498,6 +1553,7 @@ void MainWindow::set_font_scale(double scale) {
     settings_->set_string("ui.font_scale", std::to_string(font_scale_));
     settings_->save();
   }
+  place_task_tray();
 }
 
 void MainWindow::step_font_scale_by(int delta_steps) {

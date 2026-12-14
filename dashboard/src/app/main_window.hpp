@@ -3,6 +3,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -106,6 +107,16 @@ class MainWindow : public QMainWindow {
   int tasks_unread_count() const { return tasks_unread_count_; }
   // Floating open-tasks tray over every screen (collapsible).
   TaskTrayWidget* task_tray() const { return task_tray_; }
+
+  // Header layout inspection and extension points.
+  QFrame* header_bar() const { return header_bar_; }
+  QLabel* header_title_label() const { return header_title_; }
+  QLabel* header_summary_label() const { return header_summary_; }
+  // Reserved slot in the header bar for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
+  QWidget* header_account_slot() const { return header_account_slot_; }
+  // Places (or replaces) the who-am-I badge widget inside the reserved header slot.
+  // Passing nullptr clears and hides the slot.
+  void set_header_account_badge(QWidget* badge);
 
   void apply_theme(const std::string& theme_id);
   std::string current_theme() const { return current_theme_; }
@@ -222,6 +233,9 @@ class MainWindow : public QMainWindow {
   QLineEdit* nav_filter_ = nullptr;
   QTreeWidget* nav_tree_ = nullptr;
   QComboBox* theme_box_ = nullptr;
+  QFrame* header_bar_ = nullptr;
+  QWidget* header_account_slot_ = nullptr;
+  QHBoxLayout* header_account_slot_layout_ = nullptr;
   QPushButton* sidebar_toggle_btn_ = nullptr;
   QPushButton* nav_back_btn_ = nullptr;
   QPushButton* nav_forward_btn_ = nullptr;

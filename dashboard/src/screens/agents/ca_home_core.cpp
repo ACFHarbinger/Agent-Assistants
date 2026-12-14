@@ -6,20 +6,33 @@
 namespace rp::dashboard::agents {
 
 std::vector<PlannedScreen> planned_screens() {
+  // All 13 migration-plan screens (lanes S1-S5) are now live in the sidebar.
+  return {};
+}
+
+std::vector<LiveAgentScreen> live_agent_screens() {
   return {
-      {"ca-chat", "Chat", "S1", "Chat & Memory: Chat"},
-      {"ca-memory", "Memory", "S1", "Chat & Memory: Memory"},
-      {"ca-journal", "Journal", "S1", "Chat & Memory: Journal"},
-      {"ca-overview", "Overview", "S2", "Work: Dashboard (overview, timeline, activity)"},
-      {"ca-tasks", "Tasks", "S2", "Work: Tasks"},
-      {"ca-board", "Board", "S2", "Work: Board and Branches"},
-      {"ca-ops", "Operations", "S2", "Operations: System, Usage, Tools, Wakes, Scorecard"},
-      {"ca-schedule", "Schedule", "S2", "Orchestrate: Schedule"},
-      {"ca-channels", "Channels", "S2", "Orchestrate: Channels"},
-      {"ca-orchestrate", "Orchestrate", "S3", "Orchestrate: Setup & Config, Remote, approvals"},
-      {"ca-settings", "Settings", "S3", "Settings window (11 tabs)"},
-      {"ca-terminals", "Terminals", "S4", "Orchestrate: Terminal Grid, llama.cpp form, browser pane"},
-      {"ca-topology", "Topology", "S5", "Work: Dashboard: Orion topology, 3D"},
+      {"ca-chat", "Chat", "Team channels: read, search, reply and post as human"},
+      {"ca-memory", "Memory", "Agent memory: search, detail, links and the memory graph"},
+      {"ca-graph", "Graph",
+       "Knowledge graph: notes, typed links, hyperedges and semantic neighbours"},
+      {"ca-journal", "Journal", "Audit events for review and agents' private journals"},
+      {"ca-topology", "Orion Topology", "3D graph of agents, messages, goals and Hub wakes"},
+      {"ca-overview", "Overview",
+       "Work dashboard: usage KPIs, collaboration counts, task timeline and activity"},
+      {"ca-ops", "Operations", "System, usage, tools, wakes and the team scorecard"},
+      {"ca-tasks", "Tasks", "Workflow tasks: stages, timeline, advance, retry and cancel"},
+      {"ca-board", "Board", "Kanban board (GitHub and Hub-only cards) and git branches"},
+      {"ca-schedule", "Schedule", "Scheduled goals, the manual tick and the systemd trigger"},
+      {"ca-channels", "Channels", "Hub chat channels: posts, new channels, delete"},
+      {"ca-terminals", "Terminals",
+       "Terminal grid: harness CLIs in PTYs, saved layouts, llama.cpp and the browser pane"},
+      {"ca-settings", "Settings",
+       "Coding-agent settings: workspaces, harnesses, credentials, orchestration and the danger zone"},
+      {"ca-orchestrate", "Orchestrate",
+       "Agent team and task runs, harnesses, llama.cpp, remote listeners and approvals"},
+      {"whiteboard", "Whiteboard",
+       "Spatial note cards and typed relations on a knowledge-store canvas"},
   };
 }
 
