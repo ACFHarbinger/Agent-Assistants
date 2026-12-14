@@ -55,6 +55,8 @@ Sources are under `src/` (includes are written from there: `core/...`, `net/...`
   start/stop/restart with the Server screen's launch options; attaches to a healthy control server
   already on the port instead of launching a second one; stopped on exit only if started by us),
   `LauncherServerControl`, `main.cpp`.
+- `src/screens/server_path/`: the picker behind the browse button in path fields. It lists the
+  control server's files, not this computer's, and needs an overseer account.
 - `src/ui/`: widgets shared by screens: `frame/` (status strip, `LayoutStore`) and `data/`.
 - `cmake/DashboardScreen.cmake`: the screen build helpers (`add_screen`, `add_screen_test`,
   `add_screen_demo`). `src/screens/CMakeLists.txt` lists the screens; the `atlas`, `extract` and

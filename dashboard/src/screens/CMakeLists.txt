@@ -18,6 +18,13 @@ add_screen(screen_common DIR ../ui/frame ANY_QT
   QT layout_store.cpp layout_store.hpp screen_status_strip.cpp screen_status_strip.hpp
   QT_LINK Qt6::Widgets dashboard_core)
 
+# The picker for paths on the control server, used by screens in several families.
+add_screen(server_path ANY_QT
+  QT server_path_dialog.cpp server_path_dialog.hpp
+  QT_LINK Qt6::Widgets dashboard_core)
+add_screen_test(NAME server_path_dialog_test DIR server_path SOURCES server_path_dialog_test.cpp
+  LINK server_path_qt GUI ANY_QT)
+
 add_subdirectory(extract)
 
 # ---- stitch ------------------------------------------------------------------
@@ -726,4 +733,15 @@ add_screen_test(NAME whiteboard_gui_smoke_test DIR whiteboard SOURCES whiteboard
   LINK whiteboard_qt GUI ANY_QT)
 if(TARGET agents_qt AND TARGET whiteboard_qt)
   target_link_libraries(agents_qt PUBLIC whiteboard_qt)
+endif()
+
+# Screens whose path fields open the server picker.
+foreach(screen ca_ops ca_settings ca_orchestrate ca_terminals)
+  if(TARGET ${screen}_qt)
+    target_link_libraries(${screen}_qt PUBLIC server_path_qt)
+  endif()
+endforeach()
+if(TARGET ca_ops_qt AND TARGET ca_settings_qt AND TARGET ca_orchestrate_qt AND TARGET ca_terminals_qt)
+  add_screen_test(NAME server_path_fields_test DIR server_path SOURCES server_path_fields_test.cpp
+    LINK ca_ops_qt ca_settings_qt ca_orchestrate_qt ca_terminals_qt GUI)
 endif()

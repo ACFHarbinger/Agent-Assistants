@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <memory>
 #include <string>
 
 #include "core/screen.h"
@@ -28,6 +29,10 @@ class QListWidget;
 class QSplitter;
 class QTabWidget;
 class QTimer;
+
+namespace rp::dashboard::ca_overview_ops {
+class ApiTransport;
+}
 
 namespace rp::dashboard {
 
@@ -172,6 +177,7 @@ class ExtractScreenWidget : public QWidget {
   bool restoring_session_ = false;
 
   ApiClient* api_ = nullptr;
+  std::unique_ptr<ca_overview_ops::ApiTransport> server_files_;
 };
 
 // `rp::dashboard::Screen` adapter registered with MainWindow under id `"extract"`.

@@ -13,6 +13,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_ops/ca_ops_tabs.hpp"
+#include "screens/server_path/server_path_dialog.hpp"
 
 namespace rp::dashboard::ca_overview_ops {
 
@@ -41,6 +42,7 @@ OpsToolsTab::OpsToolsTab(CaTransport* transport, QWidget* parent) : OpsTabBase(t
   workspace_edit_->setObjectName("caOpsToolsWorkspace");
   workspace_edit_->setPlaceholderText(QStringLiteral("Absolute workspace path"));
   connect(workspace_edit_, &QLineEdit::returnPressed, this, [this] { load(); });
+  server_path::add_server_browse(workspace_edit_, transport_, server_path::Pick::Folder, [this] { load(); });
   ws_row->addWidget(workspace_edit_, 1);
   auto* load_btn = new QPushButton(QStringLiteral("Load"), page);
   load_btn->setObjectName("caOpsToolsLoad");

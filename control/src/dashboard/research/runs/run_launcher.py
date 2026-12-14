@@ -4,7 +4,6 @@ Part of :mod:`src.dashboard.research.runs` (split from one module; the package r
 
 from __future__ import annotations
 
-import argparse
 import collections
 import json
 import logging
@@ -520,12 +519,6 @@ def run_cli(args) -> int:
         print(str(exc), file=sys.stderr)
         return 1
 
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m src.dashboard.research.runs")
-    sub = parser.add_subparsers(dest="command", required=True)
-    add_cli_parser(sub)
-    return run_cli(parser.parse_args(["research-runs", *(argv if argv is not None else sys.argv[1:])]))
 
 
 # Sibling imports come last so the modules can import each other in any order.

@@ -188,7 +188,11 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_saved_views_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_screen.cpp` | adapted | Loads the indexed plate from the host checkout, reports missing or invalid paths, and clears stale map data when the index cannot supply a model. |
-| `src/screens/atlas/shell/atlas_screen.hpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_screen.hpp` | adapted | Adds the Timeline drawer tab. |
+| `src/screens/atlas/shell/atlas_timeline_model.cpp` | ca-only | Backstory timeline tab: parser and search for `/lore/timeline`. |
+| `src/screens/atlas/shell/atlas_timeline_model.hpp` | ca-only | |
+| `src/screens/atlas/shell/atlas_timeline_panel.cpp` | ca-only | Backstory timeline tab in the Atlas drawer. |
+| `src/screens/atlas/shell/atlas_timeline_panel.hpp` | ca-only | |
 | `src/screens/atlas/shell/register.cpp` | verbatim | |
 | `src/screens/atlas/shell/register.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_export.cpp` | verbatim | |
@@ -457,8 +461,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/export/export_panel.hpp` | verbatim | |
 | `src/screens/extract/export/frame_picker_dialog.cpp` | verbatim | |
 | `src/screens/extract/export/frame_picker_dialog.hpp` | verbatim | |
-| `src/screens/extract/extract_screen.cpp` | verbatim | |
-| `src/screens/extract/extract_screen.hpp` | verbatim | |
+| `src/screens/extract/extract_screen.cpp` | adapted | Source field can browse the control server. |
+| `src/screens/extract/extract_screen.hpp` | adapted | Holds the transport for that picker. |
 | `src/screens/extract/extract_screen_session.cpp` | verbatim | |
 | `src/screens/extract/extract_screen_session.hpp` | verbatim | |
 | `src/screens/extract/folder/folder_media_grid.cpp` | verbatim | |
@@ -667,6 +671,8 @@ did not are verbatim at the new pin.
 | `src/screens/server/server_core.hpp` | merged | Comments name port 8878 and both pin variables. |
 | `src/screens/server/server_screen.cpp` | merged | RP's launch form (cpu cap, session kind) and host warning; default port 8878; `CA_CONTROL_URL` or `ROGUE_PLAY_CONTROL_URL` pins the URL. |
 | `src/screens/server/server_screen.hpp` | verbatim | |
+| `src/screens/server_path/server_path_dialog.cpp` | ca-only | Picker for files and folders on the control server (`/fs/roots`, `/fs/list`). |
+| `src/screens/server_path/server_path_dialog.hpp` | ca-only | |
 | `src/screens/stats/README.md` | verbatim | |
 | `src/screens/stats/register.cpp` | verbatim | |
 | `src/screens/stats/register.hpp` | verbatim | |
@@ -741,6 +747,9 @@ did not are verbatim at the new pin.
 | `test/app/run_account_session_test.py` | ca-only | Serves a throwaway control server for it and checks bus senders and headers. |
 | `test/app/token_store_test.cpp` | ca-only | No keyring: the token stays in memory and in no file. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
+| `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
+| `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
+| `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
 | `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. |
@@ -998,6 +1007,8 @@ did not are verbatim at the new pin.
 | `test/screens/search/search_live_test.cpp` | verbatim | |
 | `test/screens/server/server_core_test.cpp` | merged | RP's tests with default port 8878; a saved port 8877 is kept (it is a setting). |
 | `test/screens/server/server_gui_smoke_test.cpp` | merged | RP's tests with default port 8878. |
+| `test/screens/server_path/server_path_dialog_test.cpp` | ca-only | Fake transport. |
+| `test/screens/server_path/server_path_fields_test.cpp` | ca-only | Each Agents path field opens the picker. |
 | `test/screens/stats/stats_core_test.cpp` | verbatim | |
 | `test/screens/stats/stats_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/stitch/stitch_core_test.cpp` | verbatim | |

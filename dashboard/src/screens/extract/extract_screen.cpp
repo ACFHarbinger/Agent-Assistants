@@ -1,6 +1,8 @@
 #include "screens/extract/extract_screen.hpp"
 
 #include "screens/extract/export/frame_picker_dialog.hpp"
+#include "screens/ca_overview/ca_api_transport.hpp"
+#include "screens/server_path/server_path_dialog.hpp"
 
 #include <QDateTime>
 #include <QDesktopServices>
@@ -109,6 +111,9 @@ void ExtractScreenWidget::build_ui() {
   connect(load_btn, &QPushButton::clicked, this, &ExtractScreenWidget::on_load_path_clicked);
   connect(source_edit_, &QLineEdit::returnPressed, this,
           &ExtractScreenWidget::on_load_path_clicked);
+  server_files_ = std::make_unique<ca_overview_ops::ApiTransport>(this);
+  server_path::add_server_browse(source_edit_, server_files_.get(), server_path::Pick::Any,
+                                 [this] { on_load_path_clicked(); });
   connect(probe_btn, &QPushButton::clicked, this, &ExtractScreenWidget::on_probe_clicked);
 
   // Lane 31: Vertical drag-resizable splitter holding Available Media gallery (top)
@@ -525,6 +530,7 @@ QString ExtractScreenWidget::active_source_path() const {
 
 void ExtractScreenWidget::set_api_client(ApiClient* api) {
   api_ = api;
+  if (server_files_) server_files_->use(api);
   if (api_) poll_server_jobs();
 }
 
