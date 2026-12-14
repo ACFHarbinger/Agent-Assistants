@@ -226,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         gui_env["ROGUE_PLAY_DATA"] = str(sandbox_root)
         gui_env["ROGUE_PLAY_PACKS"] = str(packs_dir)
         gui_env["ROGUE_PLAY_CONTROL_URL"] = base_url
+        gui_env["CA_TEST_CONTROL_URL"] = base_url  # support/no_live_control.hpp
         if not args.real_window:
             gui_env["QT_QPA_PLATFORM"] = "offscreen"
 

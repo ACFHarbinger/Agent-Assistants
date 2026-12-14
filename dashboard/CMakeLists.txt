@@ -345,6 +345,44 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# Keeps test programs off live control servers: every program built from test/ also gets
+# test/support/no_live_control.cpp, which points CA_CONTROL_URL at a closed port of its own
+# and refuses a live port named by the operator (see no_live_control.hpp). Deferred, so it
+# sees the targets of every folder.
+# ---------------------------------------------------------------------------
+function(dashboard_guard_test_programs directory)
+  get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(sources ${target} SOURCES)
+    if(type STREQUAL "EXECUTABLE" AND sources MATCHES "(^|;|${PROJECT_SOURCE_DIR}/)test/")
+      target_sources(${target} PRIVATE "${PROJECT_SOURCE_DIR}/test/support/no_live_control.cpp")
+      target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/test")
+    endif()
+  endforeach()
+  get_property(folders DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+  foreach(folder IN LISTS folders)
+    dashboard_guard_test_programs("${folder}")
+  endforeach()
+endfunction()
+
+if(BUILD_TESTING)
+  add_executable(no_live_control_test test/support/no_live_control_test.cpp)
+  target_link_libraries(no_live_control_test PRIVATE dashboard_core)
+  target_compile_options(no_live_control_test PRIVATE -Wall -Wextra -Wpedantic)
+  # It starts from the URL it must never be left with.
+  add_test(NAME no_live_control_test COMMAND no_live_control_test)
+  set_tests_properties(no_live_control_test PROPERTIES ENVIRONMENT
+    "CA_CONTROL_URL=http://127.0.0.1:8878;ROGUE_PLAY_CONTROL_URL=http://127.0.0.1:8877")
+  add_test(NAME no_live_control_refuses_test COMMAND no_live_control_test --port 8878)
+  set_tests_properties(no_live_control_refuses_test PROPERTIES PASS_REGULAR_EXPRESSION "refusing to run")
+  add_test(NAME no_live_control_runner_test COMMAND no_live_control_test)
+  set_tests_properties(no_live_control_runner_test PROPERTIES ENVIRONMENT
+    "CA_CONTROL_URL=http://127.0.0.1:8878;CA_TEST_CONTROL_URL=http://127.0.0.1:9")
+  cmake_language(DEFER CALL dashboard_guard_test_programs "${PROJECT_SOURCE_DIR}")
+endif()
+
+# ---------------------------------------------------------------------------
 # Sanitizer exception for the Qt WebEngine tests (overseer's call, 2026-12-01).
 # Creating a QWebEngineProfile makes ASan report a sized new/delete mismatch
 # inside libQt6WebEngineCore (Chromium), which is third-party code we cannot

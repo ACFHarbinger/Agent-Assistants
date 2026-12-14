@@ -86,6 +86,8 @@ def main() -> int:
                 except ValueError as exc:
                     parser.error(str(exc))
             os.environ["CA_CONTROL_URL"] = f"http://127.0.0.1:{server.server_port}"
+            # The test program uses only the server its runner names (test/support/no_live_control.hpp).
+            os.environ["CA_TEST_CONTROL_URL"] = os.environ["CA_CONTROL_URL"]
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
