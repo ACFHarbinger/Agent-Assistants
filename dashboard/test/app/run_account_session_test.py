@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -25,11 +26,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 MODES = ("full", "override", "saved", "open", "unreachable", "handover", "bootstrap", "remote", "late", "hang",
-         "owned", "moved")
+         "owned", "moved", "override-down", "override-remote", "roots", "autostart")
 MARK = "AA-TEST-EVENT"
 # Modes that start with no accounts, and modes whose server this script does not run itself.
-NO_ACCOUNTS = ("open", "bootstrap", "hang")
-NOT_SERVED = ("unreachable", "hang", "owned", "late")
+NO_ACCOUNTS = ("open", "bootstrap", "hang", "override-down", "autostart")
+NOT_SERVED = ("unreachable", "hang", "owned", "late", "override-down", "autostart")
 # Never one of the ports a real install listens on.
 LIVE_PORTS = (8877, 8878, 5555, 18931)
 
@@ -58,7 +59,42 @@ class Other(BaseHTTPRequestHandler):
         pass
 
 
-def run_mode(binary: str, mode: str) -> int:
+def listening(port: int) -> bool:
+    with socket.socket() as probe:
+        probe.settimeout(0.3)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def auto_start(app: str, data_root: Path, cwd: Path, port: int, env: dict[str, str]) -> list[str]:
+    """The real program, with auto-start on, no accounts and CA_DASHBOARD_TOKEN set."""
+    saved = data_root / "dashboard" / "native_settings.json"
+    saved.parent.mkdir(parents=True)
+    saved.write_text(json.dumps({"server.auto_start": "true", "server.port": str(port)}))
+    env = dict(env, CA_CONTROL_URL=f"http://127.0.0.1:{port}", CA_DASHBOARD_TOKEN=f"{MARK}-no-such-token")
+    # Its own process group, so the server it starts goes with it.
+    proc = subprocess.Popen([app, "--new-instance"], env=env, cwd=cwd, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and proc.poll() is None:
+            if listening(port):
+                return []
+            time.sleep(0.2)
+        return ["the dashboard did not start the control server"]
+    finally:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(proc.pid, sig)
+            except ProcessLookupError:
+                break
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and (proc.poll() is None or listening(port)):
+                time.sleep(0.1)
+            if proc.poll() is not None and not listening(port):
+                break
+        proc.wait(timeout=10)
+
+
+def run_mode(binary: str, mode: str, app: str) -> int:
     base = Path(tempfile.mkdtemp(prefix="account_session_"))
     for key, sub in (
         ("ROGUE_PLAY_DATA", "data"), ("ROGUE_PLAY_HOT", "hot"), ("HOME", "home"),
@@ -99,8 +135,10 @@ def run_mode(binary: str, mode: str) -> int:
         tokens["partner1"] = accounts.save_account("partner1", "partner")["token"]
         env.update(AA_LEAD_TOKEN=tokens["lead"], AA_LEAD2_TOKEN=tokens["lead2"],
                    AA_PARTNER_TOKEN=tokens["partner1"])
-    if mode in ("override", "late"):
+    if mode in ("override", "late", "override-remote"):
         env["CA_DASHBOARD_TOKEN"] = tokens["lead"]
+    if mode == "override-down":
+        env["CA_DASHBOARD_TOKEN"] = f"{MARK}-no-such-token"
 
     seen: list[tuple[str, str, int, str]] = []
 
@@ -111,9 +149,14 @@ def run_mode(binary: str, mode: str) -> int:
     helpers = []
     stop = threading.Event()
     data_root = base / "ca"
-    if mode == "remote":  # the accounts are the server's; this data root has no store
+    if mode in ("remote", "override-remote"):  # the accounts are the server's; no store here
         data_root = base / "client"
         data_root.mkdir()
+    if mode == "roots":  # a second data root on this machine; its store is only ever stat'ed
+        store = base / "ca2" / "control" / "accounts.json"
+        store.parent.mkdir(parents=True)
+        store.touch(mode=0o600)
+        env["AA_ROOT_B"] = str(base / "ca2")
     if mode in NOT_SERVED:
         port = free_port()  # nothing answers there yet
     else:
@@ -153,11 +196,14 @@ def run_mode(binary: str, mode: str) -> int:
     problems: list[str] = []
     try:
         assert port not in LIVE_PORTS
-        proc = subprocess.run(
-            [binary, mode, f"http://127.0.0.1:{port}", str(data_root), str(base / "repo")],
-            env=env, timeout=200, check=False)
-        if proc.returncode != 0:
-            problems.append(f"driver exited {proc.returncode}")
+        if mode == "autostart":
+            problems += auto_start(app, data_root, base, port, env)
+        else:
+            proc = subprocess.run(
+                [binary, mode, f"http://127.0.0.1:{port}", str(data_root), str(base / "repo")],
+                env=env, timeout=200, check=False)
+            if proc.returncode != 0:
+                problems.append(f"driver exited {proc.returncode}")
         events = bus_log.read_events(bus)[1:]
         sent = [(e["type"], e["from"]) for e in events]
         expected = {"full": [("answer", "lead"), ("task", "lead")], "open": [("task", "overseer")]}.get(mode, [])
@@ -202,13 +248,16 @@ def run_mode(binary: str, mode: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bin", required=True, help="the account_session_test binary")
+    parser.add_argument("--app", required=True, help="the ca_dashboard binary")
     parser.add_argument("--mode", choices=MODES, help="run one mode only")
     args = parser.parse_args()
     binary = str(Path(args.bin).resolve())
+    app = str(Path(args.app).resolve())
     if args.mode:
-        return run_mode(binary, args.mode)
+        return run_mode(binary, args.mode, app)
     # A fresh process per mode: the control modules keep state from their environment.
-    codes = [subprocess.run([sys.executable, __file__, "--bin", binary, "--mode", mode], check=False).returncode
+    codes = [subprocess.run([sys.executable, __file__, "--bin", binary, "--app", app, "--mode", mode],
+                            check=False).returncode
              for mode in MODES]
     if all(code == 77 for code in codes):
         return 77

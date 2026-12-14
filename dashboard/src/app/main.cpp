@@ -192,8 +192,7 @@ int main(int argc, char* argv[]) {
   // With accounts (on this machine, or signed in to before), the server has to answer before
   // anyone can sign in, so it is started first. Otherwise it starts after the window has
   // painted, as before.
-  const bool sign_in_first = api.auth().accounts_initialized ||
-                             !settings.get_string(rp::dashboard::account::kProfilesSetting, "").empty();
+  const bool sign_in_first = rp::dashboard::accounts_expected(api.auth(), settings);
   if (auto_start_server && sign_in_first) launcher.ensure_running();
 
   const bool print_startup =

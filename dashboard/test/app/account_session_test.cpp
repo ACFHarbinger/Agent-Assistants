@@ -125,21 +125,32 @@ void leave_work(Context& c, const char* who) {
 }
 
 // Each of those keys holds `who`'s value, or, for an empty `who`, nothing that any account left.
-// The window has its own say about ui.last_screen, so only the account's mark is looked for.
-void require_work(Context& c, const char* who, const std::string& when) {
-  const auto expect = [&](const QString& value, const char* key) {
-    const bool ok = who[0] ? value == marked(who, key) : !value.contains("AA-TEST-EVENT");
-    require(ok, when + ": " + key + " holds '" + value.toStdString() + "'");
-  };
-  for (const char* key : kWorkKeys) expect(work(key), key);
+void require_marked(const QString& value, const char* who, const char* key, const std::string& when) {
+  const bool ok = who[0] ? value == marked(who, key) : !value.contains("AA-TEST-EVENT");
+  require(ok, when + ": " + key + " holds '" + value.toStdString() + "'");
+}
+
+// What every data root of this OS user shares.
+void require_user_work(const char* who, const std::string& when) {
+  for (const char* key : kWorkKeys) require_marked(work(key), who, key, when);
   QSettings search = search_settings();
-  expect(search.value("search.queryPresets").toString(), "presets");
+  require_marked(search.value("search.queryPresets").toString(), who, "presets", when);
+}
+
+// What belongs to the data root in use. The window has its own say about ui.last_screen, so
+// only the account's mark is looked for.
+void require_root_work(Context& c, const char* who, const std::string& when) {
   const auto layout = LayoutStore::make_settings();
-  for (const char* key : kLayoutKeys) expect(layout->value(key).toString(), key);
+  for (const char* key : kLayoutKeys) require_marked(layout->value(key).toString(), who, key, when);
   for (const char* key : kStoreKeys) {
     if (who[0] && std::string(key) == "ui.last_screen") continue;
-    expect(QString::fromStdString(c.settings->get_string(key, "")), key);
+    require_marked(QString::fromStdString(c.settings->get_string(key, "")), who, key, when);
   }
+}
+
+void require_work(Context& c, const char* who, const std::string& when) {
+  require_user_work(who, when);
+  require_root_work(c, who, when);
 }
 
 bool pane_exists(const Context& c) {
@@ -747,6 +758,30 @@ void broken_keyring_script(Context& c) {
   quit_from_chooser(c);
 }
 
+// CA_DASHBOARD_TOKEN with no sign of accounts and no server: as without it.
+void override_down_script(Context& c) {
+  c.add("the window is up at once, with no chooser", [&c] {
+    if (!window() && !dialog()) return false;
+    require(!dialog() && window(), "no chooser");
+    require(badge_text().isEmpty() && c.api->auth().authorization_header.empty(), "nobody is signed in");
+    require(c.first_window_ms >= 0 && c.first_window_ms < 1500,
+            "first window after " + std::to_string(c.first_window_ms) + " ms");
+    window()->close();
+    return true;
+  });
+}
+
+// CA_DASHBOARD_TOKEN and accounts only a running server knows of: signed in before any window.
+void override_remote_script(Context& c) {
+  c.add("the override signs in without the chooser", [&c] {
+    require(!dialog(), "no chooser");
+    if (!window() || badge_text().isEmpty()) return false;
+    require(badge_text() == "lead · overseer" && c.windows == 1, "lead, in the first window");
+    window()->close();
+    return true;
+  });
+}
+
 // Runs one start of the program through run_account_app; every step must have run.
 void run_once(Context& c, const std::function<void(Context&)>& script) {
   script(c);
@@ -785,6 +820,72 @@ void run_once(Context& c, const std::function<void(Context&)>& script) {
   const int code = run_account_app(app, *c.settings, *c.tokens);
   require(code == 0, "exit code " + std::to_string(code));
   require(c.steps.empty(), std::string("ended early, before: ") + (c.steps.empty() ? "" : c.steps.front().what));
+}
+
+// The program is pointed at another data root, as the same OS user.
+void use_root(Context& c, const std::filesystem::path& root) {
+  c.data_root = root;
+  c.settings = std::make_unique<SettingsStore>(SettingsStore::default_path(root));
+  c.settings->load();
+  LayoutStore::set_backing_file(LayoutStore::backing_file_for_data_root(root.string()));
+}
+
+// Two data roots, A and B, under one OS user. What each root holds stays with whoever made it
+// there; what the roots share follows the account that signed in last.
+void two_roots(Context& c) {
+  const std::filesystem::path a = c.data_root;
+  const std::filesystem::path b = env("AA_ROOT_B").toStdString();
+
+  run_once(c, lead_leaves_work_script);  // lead on A
+
+  use_root(c, b);
+  run_once(c, [](Context& c) {
+    sign_in_as(c, "lead2", "AA_LEAD2_TOKEN", "lead2 · overseer");
+    c.add("lead2 sees nothing of lead's on B", [&c] {
+      require_work(c, "", "lead2 on root B");
+      leave_work(c, "lead2");
+      window()->close();
+      return true;
+    });
+  });
+
+  use_root(c, a);
+  qputenv("CA_DASHBOARD_TOKEN", env("AA_LEAD2_TOKEN").toUtf8());
+  run_once(c, [](Context& c) {
+    c.add("lead2 sees nothing of lead's on A", [&c] {
+      if (!window()) return false;
+      require(badge_text() == "lead2 · overseer", "lead2 by override");
+      require_root_work(c, "", "lead2 on root A");
+      require(!pane_exists(c), "lead's browser pane storage on A removed");
+      require_user_work("lead2", "lead2 on root A");
+      window()->close();
+      return true;
+    });
+  });
+
+  qputenv("CA_DASHBOARD_TOKEN", env("AA_LEAD_TOKEN").toUtf8());
+  run_once(c, [](Context& c) {
+    c.add("lead gets lead's work back on A", [&c] {
+      if (!window()) return false;
+      require(badge_text() == "lead · overseer", "lead by override");
+      require_work(c, "lead", "lead back on root A");
+      window()->close();
+      return true;
+    });
+  });
+
+  use_root(c, b);
+  qunsetenv("CA_DASHBOARD_TOKEN");
+  run_once(c, [](Context& c) {
+    c.add("lead2 still has lead2's work on B", [&c] {
+      if (!window()) return false;
+      require(!dialog() && badge_text() == "lead2 · overseer", "B's saved token");
+      require_work(c, "lead2", "lead2 back on root B");
+      require(pane_exists(c), "B's browser pane storage was not another root's to remove");
+      window()->close();
+      return true;
+    });
+  });
 }
 
 }  // namespace
@@ -845,6 +946,15 @@ int main(int argc, char** argv) {
     run_once(c, late_script);
   } else if (mode == "hang") {
     run_once(c, hang_script);
+  } else if (mode == "override-down") {
+    run_once(c, override_down_script);
+  } else if (mode == "override-remote") {
+    run_once(c, override_remote_script);
+    // Someone has signed in on this root, so the next start asks the server first.
+    ApiClient api(c.data_root);
+    require(accounts_expected(api.auth(), *c.settings), "a root someone signed in on expects accounts");
+  } else if (mode == "roots") {
+    two_roots(c);
   } else if (mode == "owned") {
     const auto url = validate_control_url(c.url.toStdString()).url;
     ServerLauncher launcher(env("AA_APP_ROOT").toStdString(), url.host, url.port, c.data_root);

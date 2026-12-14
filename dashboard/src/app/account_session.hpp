@@ -32,6 +32,11 @@ struct AccountApp {
   std::function<std::unique_ptr<QMainWindow>(ApiClient&)> make_window;
 };
 
+// True when this data root is known to use accounts, so the server is started and asked before
+// any window is shown. CA_DASHBOARD_TOKEN alone is no such sign: without accounts the
+// dashboard behaves as before, whether or not it is set. Reads LayoutStore's backing file.
+bool accounts_expected(const AuthResolution& auth, const SettingsStore& settings);
+
 // Signs in, runs the window in the application's event loop, and repeats for as long as the
 // window asks for another account. Returns the exit code.
 int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& tokens);
@@ -39,6 +44,8 @@ int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& 
 // Unsaved review drafts, review positions, saved searches and views, and what a person had
 // open are work, not cache. run_account_app sets them aside under the account's name when it
 // leaves, out of every screen's sight, and brings them back the next time it signs in here.
+// What QSettings holds is shared by every data root of the OS user; the rest is per data root,
+// and each has its own record of whose it is.
 
 // Removes what one account leaves behind under the data root: cached pixmaps, the browser
 // pane's cookies and storage, and the remembered screen with its filters and sorts.

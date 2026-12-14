@@ -140,7 +140,8 @@ the old one is signed out.
   you. Building needs `qtkeychain-qt6-dev`; without it everything else works and nothing is
   saved. `CA_DASHBOARD_KEYRING=off` turns the keyring off.
 - `CA_DASHBOARD_TOKEN` signs in without the chooser and is never saved, for automation. If the
-  server is not answering yet, it is used as soon as it does.
+  server is not answering yet, it is used as soon as it does. Setting it changes nothing while
+  there are no accounts.
 - Answers and tasks posted to the agent bus carry the signed-in account's name. Bus questions,
   answers, tasks and the project board need the overseer role; a partner is told so. An account name the bus cannot
   carry (over 32 characters, or starting with `_` or `-`) cannot post.
@@ -151,7 +152,8 @@ the old one is signed out.
   again: unsaved review drafts and positions, saved search presets and Atlas views, the
   orchestration form, the Extract session and folder, the board and terminal workspaces, and the
   last screen. Work made before accounts existed goes to the first account that signs in. Other
-  settings (theme, window, server) stay shared on this machine.
+  settings (theme, window, server) stay shared on this machine. With several data roots, review
+  drafts, positions and search presets are shared between them; the rest stays with its root.
 
 ## Rogue Play credit
 

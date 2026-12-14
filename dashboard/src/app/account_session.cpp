@@ -36,8 +36,10 @@ QString key_for(const AccountApp& app, const ParsedControlUrl& url, const std::s
   return QString::fromStdString(account::token_key(app.data_root, url.host, url.port, name));
 }
 
-// The account whose work is under the live keys. It is kept beside that work, not with the
-// sign-in settings, because it must hold however the last run ended and whoever signs in next.
+// Whose work is under the live keys, kept beside that work, not with the sign-in settings,
+// because it must hold however the last run ended and whoever signs in next. There are two
+// records because there are two scopes: QSettings is shared by every data root of this OS
+// user, while layout.ini, native_settings.json and the browser pane belong to one data root.
 constexpr const char* kWorkOwnerKey = "account-work/owner";
 
 // SettingsStore keys that hold what a person was doing, not how this machine is set up.
@@ -52,50 +54,81 @@ bool is_account_work(const QString& key) {
          key.startsWith(QLatin1String("atlas/saved_views/")) || key.startsWith(QLatin1String("ca_orchestrate/"));
 }
 
-// Moves `name`'s work out of every screen's sight (`aside`), or brings it back.
-void move_account_work(const std::string& name, bool aside, SettingsStore& store) {
-  if (name.empty()) return;
-  const QString tag = QString::fromLatin1(QByteArray::fromStdString(name).toHex()) + QLatin1Char('/');
-  const QString prefix = QStringLiteral("set-aside/") + tag;
-  const auto move = [&](QSettings& settings) {
-    for (const QString& key : settings.allKeys()) {
-      if (aside ? !is_account_work(key) : !key.startsWith(prefix)) continue;
-      settings.setValue(aside ? prefix + key : key.mid(prefix.size()), settings.value(key));
-      settings.remove(key);
-    }
-    settings.sync();
-  };
+QString tag_of(const std::string& name) {
+  return QString::fromLatin1(QByteArray::fromStdString(name).toHex()) + QLatin1Char('/');
+}
+
+// Moves `name`'s keys out of every screen's sight (`aside`), or brings them back.
+void move_keys(QSettings& settings, const std::string& name, bool aside) {
+  const QString prefix = QStringLiteral("set-aside/") + tag_of(name);
+  for (const QString& key : settings.allKeys()) {
+    if (aside ? !is_account_work(key) : !key.startsWith(prefix)) continue;
+    settings.setValue(aside ? prefix + key : key.mid(prefix.size()), settings.value(key));
+    settings.remove(key);
+  }
+  settings.sync();
+}
+
+// The work every data root shares.
+void move_user_work(const std::string& name, bool aside) {
   QSettings general;
-  move(general);
+  move_keys(general, name, aside);
   QSettings search(QCoreApplication::organizationName(),
                    QCoreApplication::applicationName() + QStringLiteral("-search"));
-  move(search);
-  const auto layout = common::LayoutStore::make_settings();
-  move(*layout);
+  move_keys(search, name, aside);
+}
 
+// The work of the data root in use. It is set aside inside that root's layout.ini.
+void move_root_work(const std::string& name, bool aside, SettingsStore& store) {
+  const auto layout = common::LayoutStore::make_settings();
+  move_keys(*layout, name, aside);
   for (const char* key : kAccountStoreKeys) {
-    const QString held = QStringLiteral("set-aside-store/") + tag + QLatin1String(key);
+    const QString held = QStringLiteral("set-aside-store/") + tag_of(name) + QLatin1String(key);
     if (aside && store.contains(key)) {
-      general.setValue(held, QString::fromStdString(store.get_string(key)));
+      layout->setValue(held, QString::fromStdString(store.get_string(key)));
       store.remove(key);
-    } else if (!aside && general.contains(held)) {
-      store.set_string(key, general.value(held).toString().toStdString());
-      general.remove(held);
+    } else if (!aside && layout->contains(held)) {
+      store.set_string(key, layout->value(held).toString().toStdString());
+      layout->remove(held);
     }
   }
-  general.sync();
+  layout->sync();
   store.save();
 }
 
-std::string work_owner() { return QSettings().value(QLatin1String(kWorkOwnerKey)).toString().toStdString(); }
+std::string owner_in(const QSettings& settings) {
+  return settings.value(QLatin1String(kWorkOwnerKey)).toString().toStdString();
+}
 
-// The account leaves: its work is set aside and what it leaves behind is removed.
-void release_account_work(const std::filesystem::path& data_root, SettingsStore& settings) {
-  const std::string owner = work_owner();
+std::string user_owner() { return owner_in(QSettings()); }
+
+std::string root_owner() { return owner_in(*common::LayoutStore::make_settings()); }
+
+void record_owner(const std::string& name) {
+  const QString value = QString::fromStdString(name);
+  QSettings().setValue(QLatin1String(kWorkOwnerKey), value);
+  const auto layout = common::LayoutStore::make_settings();
+  layout->setValue(QLatin1String(kWorkOwnerKey), value);
+  layout->sync();
+}
+
+// The shared work's owner leaves: it is set aside.
+void release_user_work() {
+  const std::string owner = user_owner();
   if (owner.empty()) return;
-  move_account_work(owner, true, settings);
-  clear_account_state(data_root);
+  move_user_work(owner, true);
   QSettings().remove(QLatin1String(kWorkOwnerKey));
+}
+
+// This data root's owner leaves: its work is set aside and what it leaves behind is removed.
+void release_root_work(const std::filesystem::path& data_root, SettingsStore& settings) {
+  const std::string owner = root_owner();
+  if (owner.empty()) return;
+  move_root_work(owner, true, settings);
+  clear_account_state(data_root);
+  const auto layout = common::LayoutStore::make_settings();
+  layout->remove(QLatin1String(kWorkOwnerKey));
+  layout->sync();
 }
 
 // Every way of signing in ends here. Another account's work, left by a run that ended without
@@ -103,10 +136,11 @@ void release_account_work(const std::filesystem::path& data_root, SettingsStore&
 // stays and becomes this account's.
 AuthResolution signed_in(const AccountApp& app, SettingsStore& settings, const std::string& token,
                          const account::HealthIdentity& who) {
-  const std::string owner = work_owner();
-  if (!owner.empty() && owner != who.name) release_account_work(app.data_root, settings);
-  move_account_work(who.name, false, settings);
-  QSettings().setValue(QLatin1String(kWorkOwnerKey), QString::fromStdString(who.name));
+  if (user_owner() != who.name) release_user_work();
+  if (root_owner() != who.name) release_root_work(app.data_root, settings);
+  move_user_work(who.name, false);
+  move_root_work(who.name, false, settings);
+  record_owner(who.name);
 
   AuthResolution auth;
   auth.accounts_initialized = true;
@@ -138,9 +172,9 @@ bool sign_in(const AccountApp& app, SettingsStore& settings, TokenStore& tokens,
   const auto profiles = account::parse_profiles(settings.get_string(account::kProfilesSetting, ""));
   // Nothing says there are accounts: show the window at once, without asking a server first,
   // as before accounts existed. Its health check brings the chooser if the server has them.
-  const bool accounts_expected = gate.choose || gate.accounts_seen || api.auth().accounts_initialized ||
-                                 !override_token.empty() || !profiles.empty();
-  if (!accounts_expected) {
+  // The override is for a server that has accounts, so a running one is asked first.
+  const bool known = gate.choose || gate.accounts_seen || accounts_expected(api.auth(), settings);
+  if (!known && override_token.empty()) {
     api.set_session(local_session());
     return true;
   }
@@ -158,7 +192,10 @@ bool sign_in(const AccountApp& app, SettingsStore& settings, TokenStore& tokens,
       }
       wait_for_server = false;
     }
-    if (who.kind == Kind::kNoAccounts) {
+    // The override alone is no sign of accounts: a silent server then gets the window, not
+    // the chooser, and the caller starts the server as it does without the override.
+    const bool silent = who.kind == Kind::kUnreachable || who.kind == Kind::kNotControl;
+    if (who.kind == Kind::kNoAccounts || (silent && !known)) {
       api.set_session(local_session());
       return true;
     }
@@ -207,8 +244,7 @@ bool sign_in(const AccountApp& app, SettingsStore& settings, TokenStore& tokens,
     options.forget_token = [&](const QString& name) { tokens.remove(key_for(app, url, name.toStdString())); };
     options.start_server = app.start_server;
     // The server did not answer, so the override and the saved token have not been tried.
-    options.hand_back_when_answered =
-        !gate.choose && (who.kind == Kind::kUnreachable || who.kind == Kind::kNotControl);
+    options.hand_back_when_answered = !gate.choose && silent;
     tokens.check();  // the chooser must not promise a keyring that does not work
     if (!tokens.persistent()) options.storage_note = tokens.unavailable_reason();
 
@@ -244,6 +280,12 @@ void clear_account_state(const std::filesystem::path& data_root) {
   layout->remove(QStringLiteral("layout/nav"));
   layout->remove(QStringLiteral("layout/screens"));
   layout->sync();
+}
+
+bool accounts_expected(const AuthResolution& auth, const SettingsStore& settings) {
+  return auth.accounts_initialized ||
+         !account::parse_profiles(settings.get_string(account::kProfilesSetting, "")).empty() ||
+         !root_owner().empty();
 }
 
 int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& tokens) {
@@ -294,7 +336,10 @@ int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& 
     window.reset();  // every screen, and every header it copied, goes with it
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     // A window nobody was signed in to has no account's work: it stays where it is.
-    if (!old.role.empty()) release_account_work(run.data_root, settings);
+    if (!old.role.empty()) {
+      release_user_work();
+      release_root_work(run.data_root, settings);
+    }
 
     gate = Gate{};
     gate.choose = true;
