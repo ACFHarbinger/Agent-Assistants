@@ -922,6 +922,20 @@ void AtlasMapWidget::clear_portrait_cache() {
   portrait_in_flight_.clear();
 }
 
+void AtlasMapWidget::report_plate_unavailable(int expected_width, int expected_height,
+                                              const std::string& expected_sha256,
+                                              const std::string& reason) {
+  const uint64_t gen = load_generation_.fetch_add(1) + 1;
+  if (loader_thread_.joinable()) loader_thread_.join();
+  PlateValidation val;
+  val.ok = false;
+  val.reason = reason.empty() ? "No validated locked map plate loaded." : reason;
+  val.expected_width = expected_width;
+  val.expected_height = expected_height;
+  val.expected_sha256 = expected_sha256;
+  apply_plate_result(gen, val, QImage());
+}
+
 void AtlasMapWidget::set_plate_path_async(const QString& file_path) {
   const uint64_t gen = load_generation_.fetch_add(1) + 1;
   if (loader_thread_.joinable()) loader_thread_.join();

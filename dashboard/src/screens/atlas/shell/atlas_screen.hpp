@@ -180,6 +180,9 @@ class AtlasWidget : public QWidget {
 
   // Data loading: live async fetch from GET /lore/index or direct injection (tests/demo).
   void reload();
+  // Fetch /lore/index when it is missing or the status strip is in Error, and
+  // retry the locked plate when the index is already loaded but the map refused it.
+  void ensure_loaded();
   bool load_index_json(const std::string& json_text, std::string* error_out = nullptr);
   void refresh_entity_changes();
   bool load_entity_changes_json(const std::string& json_text, std::string* error_out = nullptr);
@@ -392,6 +395,9 @@ class AtlasWidget : public QWidget {
   AtlasIndex index_;
   bool index_loaded_ = false;
   bool fetch_in_flight_ = false;
+  // Set when Atlas is shown again while a /lore/index fetch is already running
+  // (typically the one that started before the control server was up).
+  bool reload_after_inflight_ = false;
   uint64_t fetch_generation_ = 0;
   uint64_t portrait_generation_ = 0;
   LoreEntityChangesFeed entity_changes_;
@@ -584,7 +590,6 @@ class AtlasScreen final : public rp::dashboard::Screen {
 
  private:
   AtlasWidget* widget_ = nullptr;
-  bool activated_once_ = false;
 };
 
 }  // namespace rp::dashboard::atlas_shell

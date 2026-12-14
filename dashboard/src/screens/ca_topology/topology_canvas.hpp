@@ -40,8 +40,9 @@ class CanvasDelegate {
 
 enum class CanvasBackend { kAuto, kPainter, kOpenGl };
 
-// True when this build has Qt OpenGLWidgets and runs on a desktop platform (xcb,
-// wayland, windows, cocoa). CA_TOPOLOGY_CANVAS=painter forces the painter host.
+// True when this build has Qt OpenGLWidgets and a QOpenGLWidget will not recreate
+// the top-level window. Wayland does that on first show, so it stays on the painter.
+// CA_TOPOLOGY_CANVAS=painter forces the painter host.
 bool opengl_canvas_available();
 
 // Makes the host. kAuto picks OpenGL when available; kOpenGl falls back to the painter
