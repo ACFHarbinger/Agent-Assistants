@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QImage>
@@ -53,7 +54,7 @@ void check(bool cond, const std::string& msg) {
 }
 
 std::string iso(int64_t ms) {
-  return QDateTime::fromMSecsSinceEpoch(ms, Qt::UTC).toString(Qt::ISODateWithMs).toStdString();
+  return QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::utc()).toString(Qt::ISODateWithMs).toStdString();
 }
 
 TopologyData seeded(int64_t now) {

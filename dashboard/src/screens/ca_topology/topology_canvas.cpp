@@ -127,9 +127,12 @@ bool opengl_canvas_available() {
   if (qEnvironmentVariable("CA_TOPOLOGY_CANVAS") == QStringLiteral("painter")) return false;
   // Desktop platforms only: elsewhere (offscreen, minimal, vnc, eglfs...) a
   // QOpenGLWidget can come up empty with no error to fall back on.
+  // Wayland recreates the top-level window when a QOpenGLWidget is shown, which
+  // looks like the app closing and opening again. The painter draws the same frame.
   const QString platform = QGuiApplication::platformName();
-  return platform == QStringLiteral("xcb") || platform.startsWith(QStringLiteral("wayland")) ||
-         platform == QStringLiteral("windows") || platform == QStringLiteral("cocoa");
+  if (platform.startsWith(QStringLiteral("wayland"))) return false;
+  return platform == QStringLiteral("xcb") || platform == QStringLiteral("windows") ||
+         platform == QStringLiteral("cocoa");
 #else
   return false;
 #endif

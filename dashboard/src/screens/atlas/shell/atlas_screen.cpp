@@ -1851,6 +1851,10 @@ void AtlasWidget::reload() {
       status_strip_->set_error(QString::fromStdString(msg));
       if (status_cb_) status_cb_(msg);
       emit index_load_completed(false);
+      if (reload_after_inflight_) {
+        reload_after_inflight_ = false;
+        QMetaObject::invokeMethod(this, [this]() { reload(); }, Qt::QueuedConnection);
+      }
       return;
     }
 
@@ -1863,6 +1867,7 @@ void AtlasWidget::reload() {
       emit index_load_completed(false);
       return;
     }
+    reload_after_inflight_ = false;
     emit index_load_completed(true);
   });
 
@@ -2618,14 +2623,44 @@ void AtlasWidget::on_graph_entity_clicked(const QString& id) {
 
 void AtlasWidget::resolve_and_load_plate() {
   QString plate_file = plate_path_override_;
+  std::string miss;
   if (plate_file.isEmpty() && !index_.plate.path.empty()) {
     const auto resolved = resolve_source_path(repo_root_, index_.plate.path);
     if (resolved.ok && resolved.exists) {
       plate_file = QString::fromStdString(resolved.absolute_path.string());
+    } else {
+      miss = resolved.reason.empty() ? "Locked map plate was not found: " + index_.plate.path
+                                     : resolved.reason;
     }
+  } else if (plate_file.isEmpty()) {
+    miss = "No locked map plate path in the lore index.";
   }
-  if (map_widget_ && !plate_file.isEmpty()) {
+  if (!map_widget_) return;
+  if (!plate_file.isEmpty()) {
     map_widget_->set_plate_path_async(plate_file);
+    return;
+  }
+  map_widget_->report_plate_unavailable(index_.plate.width, index_.plate.height, index_.plate.sha256,
+                                        miss);
+}
+
+void AtlasWidget::ensure_loaded() {
+  const bool in_error =
+      status_strip_ &&
+      status_strip_->state() == rp::dashboard::common::ScreenStatusStrip::State::Error;
+  if (!index_loaded_ || in_error) {
+    if (fetch_in_flight_) {
+      // The in-flight fetch often left before the server was listening. Retry
+      // once it fails, instead of starting a second request on top of it.
+      reload_after_inflight_ = true;
+      return;
+    }
+    reload();
+    return;
+  }
+  reload_after_inflight_ = false;
+  if (map_widget_ && !map_widget_->plate_valid() && !map_widget_->plate_loading()) {
+    resolve_and_load_plate();
   }
 }
 
@@ -4844,15 +4879,7 @@ void AtlasScreen::on_activated(const rp::dashboard::NavigationRequest& request) 
     }
     widget_->open_scene_deep_link(QString::fromStdString("rogueplay://atlas/scene?" + qs));
   }
-  const bool in_error =
-      widget_->status_strip() &&
-      widget_->status_strip()->state() == rp::dashboard::common::ScreenStatusStrip::State::Error;
-  if (!activated_once_ || in_error) {
-    activated_once_ = true;
-    if (!widget_->index_loaded() || in_error) {
-      widget_->reload();
-    }
-  }
+  widget_->ensure_loaded();
 }
 
 std::vector<rp::dashboard::ScreenCommand> AtlasScreen::commands() {
