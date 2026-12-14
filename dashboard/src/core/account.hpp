@@ -43,8 +43,9 @@ std::vector<std::string> parse_profiles(const std::string& joined);
 // `joined` with `name` added once; invalid names are dropped.
 std::string add_profile(const std::string& joined, const std::string& name);
 
-// The keyring key of `name`'s token. The data root keeps installs and test homes apart. A
-// server elsewhere gets its own entry, so a saved token is never sent to another machine.
+// The keyring key of `name`'s token. The data root keeps installs and test homes apart. Each
+// server (host and port) gets its own entry, so a saved token is sent only where it was
+// signed in.
 std::string token_key(const std::filesystem::path& data_root, const std::string& host, int port,
                       const std::string& name);
 

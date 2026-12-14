@@ -68,6 +68,14 @@ bool ApiClient::set_base_url(const std::string& raw_url, std::string* error_out)
   }
   if (base_url_.origin != res.url.origin) {
     base_url_ = res.url;
+    // A token belongs to the server it was signed in to: it is never carried to another.
+    if (signed_in_ && !auth_.authorization_header.empty()) {
+      auth_.authorization_header.clear();
+      if (watching_ && !rejected_) {
+        rejected_ = true;
+        emit session_rejected();
+      }
+    }
     emit target_changed();
   }
   return true;
@@ -83,10 +91,12 @@ void ApiClient::set_session(AuthResolution session) {
 
 // Every reply passes here before its callback.
 void ApiClient::inspect_reply(const QString& path, ApiResponse& out) {
-  // Bus routes are overseer-only; say so in words a partner can act on.
-  if (out.status == 403 && auth_.role == "partner" && path.startsWith(QStringLiteral("/bus/"))) {
-    out.error = QStringLiteral("partner accounts cannot use this; bus questions, answers and tasks "
-                               "need an overseer (you are %1)").arg(QString::fromStdString(auth_.account_name));
+  // Bus and board routes are overseer-only; say so in words a partner can act on.
+  if (out.status == 403 && auth_.role == "partner" &&
+      (path.startsWith(QStringLiteral("/bus/")) || path.startsWith(QStringLiteral("/board/")))) {
+    out.error = QStringLiteral("partner accounts cannot use this; bus questions, answers, tasks and the "
+                               "project board need an overseer (you are %1)")
+                    .arg(QString::fromStdString(auth_.account_name));
   }
   if (!watching_ || rejected_) return;
   if (path == QStringLiteral("/health")) {

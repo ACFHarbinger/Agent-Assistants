@@ -36,11 +36,9 @@ struct AccountApp {
 // window asks for another account. Returns the exit code.
 int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& tokens);
 
-// Unsaved review drafts, review positions and saved search presets are work, not cache: when
-// an account leaves they are set aside under its name, out of every screen's sight, and
-// brought back the next time it signs in here.
-void set_aside_account_work(const std::string& name);
-void bring_back_account_work(const std::string& name);
+// Unsaved review drafts, review positions, saved searches and views, and what a person had
+// open are work, not cache. run_account_app sets them aside under the account's name when it
+// leaves, out of every screen's sight, and brings them back the next time it signs in here.
 
 // Removes what one account leaves behind under the data root: cached pixmaps, the browser
 // pane's cookies and storage, and the remembered screen with its filters and sorts.

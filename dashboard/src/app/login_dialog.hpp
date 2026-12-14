@@ -34,7 +34,13 @@ class LoginDialog : public QDialog {
     std::function<QString(const QString& name)> saved_token;   // "" when none
     std::function<void(const QString& name)> forget_token;     // the saved one was refused
     std::function<void()> start_server;                        // empty: no such button
+    // Close with kServerAnswered once the server answers, so the caller can try the tokens
+    // it already holds before asking the person.
+    bool hand_back_when_answered = false;
   };
+
+  // exec() result besides Accepted and Rejected.
+  static constexpr int kServerAnswered = 2;
 
   explicit LoginDialog(Options options, QWidget* parent = nullptr);
 

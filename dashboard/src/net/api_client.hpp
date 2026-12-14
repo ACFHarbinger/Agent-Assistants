@@ -75,8 +75,8 @@ class ApiClient : public QObject {
   const AuthResolution& auth() const { return auth_; }
   // Who requests are sent as from now on (app/account_session).
   void set_session(AuthResolution session);
-  // With watching on, a 401, or a /health that no longer knows the token, raises
-  // `session_rejected` once. A 403 is a role, not the end of a session.
+  // With watching on, a 401, a /health that no longer knows the token, or a move to another
+  // server raises `session_rejected` once. A 403 is a role, not the end of a session.
   void watch_session(bool on) { watching_ = on; }
 
   void get_json(const QString& path, ApiCallback callback);

@@ -22,6 +22,7 @@
 #include "app/server_launcher.hpp"
 #include "app/single_instance.hpp"
 #include "net/api_client.hpp"
+#include "core/account.hpp"
 #include "core/auth.hpp"
 #include "core/ca_control.hpp"
 #include "core/server_config.hpp"
@@ -188,10 +189,12 @@ int main(int argc, char* argv[]) {
   // (default off); --no-autostart still forces it off for this run.
   const bool auto_start_server = server_form.auto_start && !parser.isSet(no_autostart) && !one_shot;
 
-  // With accounts on this machine, the server has to answer before anyone can sign in, so
-  // it is started first. Without them it starts after the window has painted, as before.
-  const bool accounts_here = api.auth().accounts_initialized;
-  if (auto_start_server && accounts_here) launcher.ensure_running();
+  // With accounts (on this machine, or signed in to before), the server has to answer before
+  // anyone can sign in, so it is started first. Otherwise it starts after the window has
+  // painted, as before.
+  const bool sign_in_first = api.auth().accounts_initialized ||
+                             !settings.get_string(rp::dashboard::account::kProfilesSetting, "").empty();
+  if (auto_start_server && sign_in_first) launcher.ensure_running();
 
   const bool print_startup =
       parser.isSet(measure_startup) ||
@@ -212,7 +215,7 @@ int main(int argc, char* argv[]) {
   account_app.control_url = control_url;
   // --screenshot closes whatever it grabbed, so it may show the chooser; --smoke-exit may not.
   account_app.interactive = !parser.isSet(smoke_exit);
-  account_app.expect_server = auto_start_server && accounts_here;
+  account_app.expect_server = auto_start_server && sign_in_first;
   // A pinned URL is what is polled, not what the launcher would start.
   if (pinned.empty()) account_app.start_server = [&launcher]() { launcher.ensure_running(); };
   account_app.make_window = [&](rp::dashboard::ApiClient& client) -> std::unique_ptr<QMainWindow> {
@@ -231,7 +234,7 @@ int main(int argc, char* argv[]) {
       });
     }
     window->show();
-    if (first_window && auto_start_server && !accounts_here) {
+    if (first_window && auto_start_server && !sign_in_first) {
       // Defer server launch by one event-loop turn so the window paints immediately.
       QTimer::singleShot(0, &launcher, &rp::dashboard::ServerLauncher::ensure_running);
     } else if (!parser.isSet(smoke_exit)) {

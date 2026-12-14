@@ -25,6 +25,11 @@ class KeychainTokenStore : public TokenStore {
   bool persistent() const override { return error_.isEmpty(); }
   QString unavailable_reason() const override { return error_; }
 
+  // A read of an entry nothing writes: "not found" means the keyring answers.
+  void check() override {
+    run(new QKeychain::ReadPasswordJob(QLatin1String(kKeyringService)), QStringLiteral("availability-check"), {});
+  }
+
   QString read(const QString& key) override {
     if (const QString held = memory_.read(key); !held.isEmpty()) return held;
     auto* job = new QKeychain::ReadPasswordJob(QLatin1String(kKeyringService));
@@ -58,7 +63,9 @@ class KeychainTokenStore : public TokenStore {
       if (finished->error() == QKeychain::NoError) {
         error_.clear();
         if (on_success) on_success();
-      } else if (finished->error() != QKeychain::EntryNotFound) {
+      } else if (finished->error() == QKeychain::EntryNotFound) {
+        error_.clear();
+      } else {
         error_ = QStringLiteral("The system keyring is not usable (%1).").arg(finished->errorString());
       }
       loop.quit();

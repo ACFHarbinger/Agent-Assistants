@@ -122,6 +122,10 @@ void LoginDialog::probe() {
     busy_ = false;
     if (report_unusable(who)) return;
     retry_timer_->stop();
+    if (options_.hand_back_when_answered) {
+      done(kServerAnswered);
+      return;
+    }
     if (who.kind == Kind::kNoAccounts) {
       identity_ = who;
       accept();

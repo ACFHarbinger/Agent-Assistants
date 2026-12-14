@@ -86,7 +86,8 @@ std::string token_key(const std::filesystem::path& data_root, const std::string&
   std::error_code ec;
   const auto canonical = std::filesystem::weakly_canonical(data_root, ec);
   const std::string root = ec || canonical.empty() ? data_root.string() : canonical.string();
-  const std::string server = is_loopback_host(host) ? "loopback" : url_host(host) + ":" + std::to_string(port);
+  // Every spelling of this machine is one host; the port still tells servers apart.
+  const std::string server = (is_loopback_host(host) ? "loopback" : url_host(host)) + ":" + std::to_string(port);
   return name + "@" + server + "|" + root;
 }
 

@@ -11,6 +11,9 @@
 
 namespace rp::dashboard {
 
+// A window property: it is closing for another account, not because the program ends.
+inline constexpr const char* kAccountChangeProperty = "rp.accountChange";
+
 class AccountBadge : public QPushButton {
   Q_OBJECT
 

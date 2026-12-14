@@ -1,8 +1,8 @@
 #pragma once
 
 // A screen's way to the control server: the app's shared ApiClient, or, for a widget built
-// without one (as the screen tests do), a client of its own on the default URL that sends
-// no token. Header-only; needs the `dashboard_api` library.
+// without one (as the screen tests do), a client of its own on CA_CONTROL_URL (else the
+// default URL) that sends no token. Header-only; needs the `dashboard_api` library.
 
 #include <QObject>
 #include <QPointer>
@@ -25,7 +25,9 @@ class ApiLink {
   ApiClient* client() {
     if (shared_) return shared_;
     if (!own_) {
-      own_ = new ApiClient(ApiTarget{validate_control_url(kDefaultControlUrl).url, {}}, owner_);
+      auto url = resolve_control_url();
+      if (!url.ok) url = validate_control_url(kDefaultControlUrl);
+      own_ = new ApiClient(ApiTarget{url.url, {}}, owner_);
     }
     return own_;
   }

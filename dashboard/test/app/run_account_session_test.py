@@ -14,14 +14,48 @@ import argparse
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-MODES = ("full", "override", "saved", "open", "unreachable")
+MODES = ("full", "override", "saved", "open", "unreachable", "handover", "bootstrap", "remote", "late", "hang",
+         "owned", "moved")
 MARK = "AA-TEST-EVENT"
+# Modes that start with no accounts, and modes whose server this script does not run itself.
+NO_ACCOUNTS = ("open", "bootstrap", "hang")
+NOT_SERVED = ("unreachable", "hang", "owned", "late")
+# Never one of the ports a real install listens on.
+LIVE_PORTS = (8877, 8878, 5555, 18931)
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+class Other(BaseHTTPRequestHandler):
+    """Something that is not control, noting every Authorization header it is sent."""
+
+    seen: list[str] = []
+
+    def do_GET(self):
+        Other.seen.append(self.headers.get("Authorization") or "")
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    do_POST = do_GET
+
+    def log_message(self, *args):
+        pass
 
 
 def run_mode(binary: str, mode: str) -> int:
@@ -57,17 +91,15 @@ def run_mode(binary: str, mode: str) -> int:
     bus_log.append_event(bus, bus_log.make_event(
         sender="tester", ev_type="question", title=f"{MARK} which one?",
         options=["a:first", "b:second"], body=f"{MARK} pick one"))
-    server = serve("127.0.0.1", 0)
-    port = server.server_address[1]
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", CUDA_VISIBLE_DEVICES="")
     tokens: dict[str, str] = {}
-    if mode != "open":
+    if mode not in NO_ACCOUNTS:
         tokens["lead"] = accounts.bootstrap_overseer("lead")
         tokens["lead2"] = accounts.save_account("lead2", "overseer")["token"]
         tokens["partner1"] = accounts.save_account("partner1", "partner")["token"]
         env.update(AA_LEAD_TOKEN=tokens["lead"], AA_LEAD2_TOKEN=tokens["lead2"],
                    AA_PARTNER_TOKEN=tokens["partner1"])
-    if mode == "override":
+    if mode in ("override", "late"):
         env["CA_DASHBOARD_TOKEN"] = tokens["lead"]
 
     seen: list[tuple[str, str, int, str]] = []
@@ -75,15 +107,54 @@ def run_mode(binary: str, mode: str) -> int:
     def log_request(handler, code="-", size="-"):
         seen.append((handler.command, handler.path, int(code), handler.headers.get("Authorization") or ""))
 
-    server.RequestHandlerClass.log_request = log_request
+    server = None
+    helpers = []
+    stop = threading.Event()
+    data_root = base / "ca"
+    if mode == "remote":  # the accounts are the server's; this data root has no store
+        data_root = base / "client"
+        data_root.mkdir()
+    if mode in NOT_SERVED:
+        port = free_port()  # nothing answers there yet
+    else:
+        server = serve("127.0.0.1", 0)
+        server.RequestHandlerClass.log_request = log_request
+        port = server.server_address[1]
+    if mode == "hang":
+        silent = socket.socket()
+        silent.bind(("127.0.0.1", port))
+        silent.listen(16)  # connections are accepted by the kernel and never answered
+        helpers.append(silent.close)
+    if mode == "owned":
+        env["AA_APP_ROOT"] = str(REPO)
+    if mode == "moved":
+        other = ThreadingHTTPServer(("127.0.0.1", 0), Other)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        env["AA_OTHER_URL"] = f"http://127.0.0.1:{other.server_address[1]}"
+        helpers += [other.shutdown, other.server_close]
+    late: list = []
+    if mode == "late":
+        flag = base / "serve-now"
+        env["AA_SERVE_FLAG"] = str(flag)
+
+        def serve_when_asked():
+            while not flag.exists():
+                if stop.wait(0.1):
+                    return
+            time.sleep(0.5)
+            started = serve("127.0.0.1", port)
+            started.RequestHandlerClass.log_request = log_request
+            late.append(started)
+
+        waiter = threading.Thread(target=serve_when_asked, daemon=True)
+        waiter.start()
+        helpers.append(lambda: waiter.join(5))
+
     problems: list[str] = []
     try:
-        assert port not in (8877, 8878)
-        if mode == "unreachable":
-            server.shutdown()
-            server.server_close()  # nothing answers on this port now
+        assert port not in LIVE_PORTS
         proc = subprocess.run(
-            [binary, mode, f"http://127.0.0.1:{port}", str(base / "ca"), str(base / "repo")],
+            [binary, mode, f"http://127.0.0.1:{port}", str(data_root), str(base / "repo")],
             env=env, timeout=200, check=False)
         if proc.returncode != 0:
             problems.append(f"driver exited {proc.returncode}")
@@ -94,6 +165,11 @@ def run_mode(binary: str, mode: str) -> int:
             problems.append(f"bus events were {sent}, expected {expected}")
         if mode == "open" and any(auth for *_, auth in seen):
             problems.append("a token was sent although no accounts exist")
+        if mode == "moved" and (not Other.seen or any(Other.seen)):
+            problems.append(f"the other server saw {len(Other.seen)} requests, "
+                            f"{sum(map(bool, Other.seen))} with a token")
+        if mode == "late" and not any(auth == f"Bearer {tokens['lead']}" for *_, auth in seen):
+            problems.append("the override never reached the server")
         if mode == "full" and not problems:
             paths = [p for _, p, _, _ in seen]
             start, end = paths.index("/health?mark=after-switch"), paths.index("/health?mark=end-partner")
@@ -107,9 +183,13 @@ def run_mode(binary: str, mode: str) -> int:
             if refused != [403]:
                 problems.append(f"partner task post answers: {refused}")
     finally:
-        if mode != "unreachable":
-            server.shutdown()
-            server.server_close()
+        stop.set()
+        for close in helpers:
+            close()
+        for running in [server, *late]:
+            if running is not None:
+                running.shutdown()
+                running.server_close()
         shutil.rmtree(base, ignore_errors=True)
 
     for line in problems:

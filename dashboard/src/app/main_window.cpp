@@ -1574,6 +1574,7 @@ void MainWindow::refresh_status_bar() {
     }
   });
   api_->get_json("/bus/claims", [this](const ApiResponse& res) {
+    status_bus_pill_->setVisible(res.status != 403);  // no count for a role without the bus
     if (res.ok) {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
@@ -1970,7 +1971,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     toast_timer_->stop();
   }
   save_window_geometry();
-  if (launcher_) {
+  // A window closing for another account leaves the server it started running.
+  if (launcher_ && !property(kAccountChangeProperty).toBool()) {
     launcher_->stop_if_owned();
   }
   event->accept();

@@ -17,7 +17,7 @@ AccountBadge::AccountBadge(const AuthResolution& auth, QWidget* parent) : QPushB
   setAccessibleName(tr("Signed in as %1, %2").arg(name, role));
 
   const bool partner = auth.role != "overseer";
-  const QString limit = tr("Bus questions, answers and tasks need an overseer.");
+  const QString limit = tr("Bus questions, answers, tasks and the project board need an overseer.");
   setToolTip(partner ? accessibleName() + QStringLiteral(". ") + limit : accessibleName());
 
   auto* menu = new QMenu(this);

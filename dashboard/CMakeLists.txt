@@ -293,7 +293,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME account_session_test
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/app/run_account_session_test.py
                      --bin $<TARGET_FILE:account_session_test>)
-    set_tests_properties(account_session_test PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    set_tests_properties(account_session_test PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
     # #257: Offscreen end-to-end test over seeded throwaway sandbox flows on a spare port.
     add_executable(dashboard_sandbox_e2e test/app/sandbox_e2e_test.cpp)

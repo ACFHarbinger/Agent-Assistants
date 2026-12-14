@@ -121,23 +121,38 @@ account name, paste that account's token (from the person who created the accoun
 server decides whose token it is. The header badge shows the name and role; its menu switches
 account or logs out.
 
+**Upgrading an install that already has accounts.** Earlier builds read the first overseer's
+token from `accounts.json` themselves; now you paste it once. It was printed when the account
+was created. If you did not keep it, your own entry in `<root>/control/accounts.json` (readable
+only by you) has it under `token`. `python3 -m src.main accounts add <name>` (run in `control/`)
+prints a new one instead, but that rotates the token: every other client still holding the old
+one is signed out.
+
 - The token is saved in the system keyring (service `agent-assistants-dashboard`, one entry per
   data root and account) and used again at the next start. "Log out" removes it; "Switch
   account" keeps it.
 - A wrong token, a rotated one or a disabled account is refused. If it happens while the
   dashboard is open, the window closes and the chooser returns. Editing, enabling or disabling an
   account rotates its token.
+- A token is sent only to the server (host and port) it was signed in to. Moving the dashboard to
+  another one from the Server screen asks you to sign in there.
 - Without a usable keyring the token is kept in memory only, and the chooser says why. There is
   deliberately no file fallback: a token in a plain file could be read by anything running as
   you. Building needs `qtkeychain-qt6-dev`; without it everything else works and nothing is
   saved. `CA_DASHBOARD_KEYRING=off` turns the keyring off.
-- `CA_DASHBOARD_TOKEN` signs in without the chooser and is never saved, for automation.
+- `CA_DASHBOARD_TOKEN` signs in without the chooser and is never saved, for automation. If the
+  server is not answering yet, it is used as soon as it does.
 - Answers and tasks posted to the agent bus carry the signed-in account's name. Bus questions,
-  answers and tasks need the overseer role; a partner is told so. An account name the bus cannot
+  answers, tasks and the project board need the overseer role; a partner is told so. An account name the bus cannot
   carry (over 32 characters, or starting with `_` or `-`) cannot post.
-- Switching or logging out closes every screen and clears remembered screen state and the
-  browser pane's storage. Unsaved review drafts and saved search presets are set aside and come
-  back when the same account signs in. Other settings stay shared on this machine.
+- Switching or logging out closes every screen (a server the dashboard started keeps running),
+  and clears the screens' filters and sorts, cached pictures and the browser pane's storage. So
+  does signing in as someone else than the last run, however it ended.
+- What a person was working on is set aside under their name and comes back when they sign in
+  again: unsaved review drafts and positions, saved search presets and Atlas views, the
+  orchestration form, the Extract session and folder, the board and terminal workspaces, and the
+  last screen. Work made before accounts existed goes to the first account that signs in. Other
+  settings (theme, window, server) stay shared on this machine.
 
 ## Rogue Play credit
 

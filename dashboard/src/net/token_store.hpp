@@ -24,6 +24,8 @@ class TokenStore {
   virtual bool persistent() const = 0;
   // Why not, for the person signing in; empty when persistent.
   virtual QString unavailable_reason() const = 0;
+  // Asks the store, if it has not been used yet, whether it works at all.
+  virtual void check() {}
   // Empty when there is none.
   virtual QString read(const QString& key) = 0;
   virtual void write(const QString& key, const QString& token) = 0;

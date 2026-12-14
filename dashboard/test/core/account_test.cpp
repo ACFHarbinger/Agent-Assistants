@@ -56,7 +56,8 @@ int main() {
   check(account::add_profile("lead,bad name,,lead", "lead2") == "lead,lead2", "bad entries dropped");
 
   const std::string a = account::token_key("/data/one", "127.0.0.1", 8878, "lead");
-  check(a == account::token_key("/data/one", "localhost", 9999, "lead"), "this machine is one server");
+  check(a == account::token_key("/data/one", "localhost", 8878, "lead"), "every spelling of this machine");
+  check(a != account::token_key("/data/one", "127.0.0.1", 9999, "lead"), "per server port on this machine too");
   check(a != account::token_key("/data/two", "127.0.0.1", 8878, "lead"), "per data root");
   check(a != account::token_key("/data/one", "127.0.0.1", 8878, "lead2"), "per account");
   check(a != account::token_key("/data/one", "example.test", 8878, "lead"), "per remote server");
