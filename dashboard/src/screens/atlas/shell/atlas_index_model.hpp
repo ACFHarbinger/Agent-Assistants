@@ -282,6 +282,12 @@ std::string format_atlas_pin_uri(std::string_view pin_id,
 std::string format_atlas_character_uri(std::string_view who_id,
                                        AtlasViewMode view = AtlasViewMode::Map);
 
+// The checkout that holds game/data/world_map/world_map.json. `configured` is used
+// when it already contains that file. Otherwise walk its parents (the dashboard
+// repo root is often the Agent-Assistants submodule), then ROGUE_PLAY_HOST_ROOT
+// and ROGUE_PLAY_REPO. Returns `configured` when no host is found.
+std::filesystem::path host_repo_root(const std::filesystem::path& configured);
+
 // Resolves a cited source file strictly inside repo_root (rejecting "..", absolute paths,
 // and box-only "/workspace/..." paths).
 ResolvedSourcePath resolve_source_path(const std::filesystem::path& repo_root,

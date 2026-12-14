@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -353,6 +354,51 @@ void test_source_resolution_and_sha256() {
   std::filesystem::remove_all(tmp, ec);
 }
 
+void test_host_repo_root_walks_to_world_map() {
+  using namespace rp::dashboard::atlas_shell;
+  const auto host = std::filesystem::temp_directory_path() / "rp_atlas_host_repo_test";
+  const auto nested = host / "submodules" / "agent-assistants";
+  const auto elsewhere = std::filesystem::temp_directory_path() / "rp_atlas_host_repo_elsewhere";
+  std::error_code ec;
+  std::filesystem::remove_all(host, ec);
+  std::filesystem::remove_all(elsewhere, ec);
+  std::filesystem::create_directories(host / "game" / "data" / "world_map", ec);
+  std::filesystem::create_directories(host / "game" / "art" / "concepts" / "world-map", ec);
+  std::filesystem::create_directories(nested, ec);
+  std::filesystem::create_directories(elsewhere / "empty", ec);
+  {
+    std::ofstream out(host / "game" / "data" / "world_map" / "world_map.json");
+    out << "{}\n";
+  }
+  {
+    std::ofstream out(host / "game" / "art" / "concepts" / "world-map" / "base-map-locked.png");
+  }
+
+  check(host_repo_root(host) == host, "host_repo_root keeps a checkout that already has the world map");
+  check(host_repo_root(nested) == host,
+        "host_repo_root walks from the Agent-Assistants submodule up to the host");
+  const auto plate = resolve_source_path(host_repo_root(nested),
+                                          "game/art/concepts/world-map/base-map-locked.png");
+  check(plate.ok && plate.exists, "plate path resolves inside the discovered host");
+
+  const char* host_env = std::getenv("ROGUE_PLAY_HOST_ROOT");
+  const char* repo_env = std::getenv("ROGUE_PLAY_REPO");
+  const bool env_points_at_map =
+      (host_env && host_env[0] &&
+       std::filesystem::is_regular_file(
+           std::filesystem::path(host_env) / "game" / "data" / "world_map" / "world_map.json")) ||
+      (repo_env && repo_env[0] &&
+       std::filesystem::is_regular_file(
+           std::filesystem::path(repo_env) / "game" / "data" / "world_map" / "world_map.json"));
+  if (!env_points_at_map) {
+    check(host_repo_root(elsewhere / "empty") == elsewhere / "empty",
+          "host_repo_root leaves an unrelated directory alone");
+  }
+
+  std::filesystem::remove_all(host, ec);
+  std::filesystem::remove_all(elsewhere, ec);
+}
+
 void test_u3_portraits_prose_gaps_and_motion() {
   using namespace rp::dashboard::atlas_shell;
   AtlasIndex idx;
@@ -420,6 +466,7 @@ int main() {
   test_parse_and_lookups();
   test_deep_links_and_errors();
   test_source_resolution_and_sha256();
+  test_host_repo_root_walks_to_world_map();
   test_u3_portraits_prose_gaps_and_motion();
   if (g_failures > 0) {
     std::cerr << "atlas_shell_core_tests FAILED (" << g_failures << " failures)\n";

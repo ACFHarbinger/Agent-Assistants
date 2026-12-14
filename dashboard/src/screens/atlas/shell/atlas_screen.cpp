@@ -1796,7 +1796,9 @@ void AtlasWidget::open_cast_export_dialog() {
 }
 
 void AtlasWidget::set_repo_root(std::filesystem::path repo_root) {
-  repo_root_ = std::move(repo_root);
+  // ca_dashboard's ScreenContext root is the Agent-Assistants checkout. The locked
+  // plate, pins and region art are cited relative to the Rogue Play host.
+  repo_root_ = host_repo_root(repo_root);
   if (map_widget_) map_widget_->set_repo_root(QString::fromStdString(repo_root_.string()));
   if (workbench_) workbench_->set_world_map_path(repo_root_ / rp::dashboard::atlas_tiles::kWorldMapRelPath);
 #ifdef RP_ATLAS_HAS_GRAPH_3D

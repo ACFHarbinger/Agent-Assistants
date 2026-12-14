@@ -831,6 +831,33 @@ std::string format_atlas_character_uri(std::string_view who_id, AtlasViewMode vi
   return rp::dashboard::format_navigation_uri(req);
 }
 
+std::filesystem::path host_repo_root(const std::filesystem::path& configured) {
+  const auto marker =
+      std::filesystem::path("game") / "data" / "world_map" / "world_map.json";
+  auto holds_map = [&](const std::filesystem::path& root) {
+    if (root.empty()) return false;
+    std::error_code ec;
+    return std::filesystem::is_regular_file(root / marker, ec);
+  };
+  if (holds_map(configured)) return configured;
+
+  std::filesystem::path cursor = configured;
+  for (int i = 0; i < 8 && !cursor.empty(); ++i) {
+    const auto parent = cursor.parent_path();
+    if (parent.empty() || parent == cursor) break;
+    cursor = parent;
+    if (holds_map(cursor)) return cursor;
+  }
+
+  for (const char* key : {"ROGUE_PLAY_HOST_ROOT", "ROGUE_PLAY_REPO"}) {
+    const char* env = std::getenv(key);
+    if (env == nullptr || env[0] == '\0') continue;
+    const std::filesystem::path root(env);
+    if (holds_map(root)) return root;
+  }
+  return configured;
+}
+
 ResolvedSourcePath resolve_source_path(const std::filesystem::path& repo_root,
                                        std::string_view relative_file) {
   ResolvedSourcePath res;
