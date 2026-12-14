@@ -86,6 +86,8 @@ struct Question {
   std::vector<QuestionOption> options;
   bool answered = false;
   std::vector<QuestionAnswer> answers;
+  std::vector<std::string> to;
+  bool addressed_to_overseer = true;
 };
 
 struct QuestionsReport {
@@ -95,6 +97,8 @@ struct QuestionsReport {
   int64_t waiting_count = 0;
   std::vector<Question> questions;
 };
+
+using BusState = QuestionsReport;
 
 struct FeedEvent {
   std::string id;
@@ -137,6 +141,15 @@ std::string board_summary_line(const BoardReport& board);
 
 // "2 waiting on Cross (5 total)"
 std::string questions_summary_line(const QuestionsReport& report);
+
+// True when `to` is empty (defaulting to overseer) or targets overseer / Cross.
+bool is_addressed_to_overseer(const std::vector<std::string>& to);
+
+// Count of unanswered questions addressed to Cross / overseer.
+int waiting_on_cross_count(const BusState& state);
+
+// Newest unanswered question addressed to Cross / overseer (nullptr if none).
+const Question* newest_waiting_question(const BusState& state);
 
 // "12 events"
 std::string feed_summary_line(const FeedReport& feed);

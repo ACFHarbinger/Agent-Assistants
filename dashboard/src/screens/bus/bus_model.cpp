@@ -1,5 +1,6 @@
 #include "bus_model.hpp"
 
+#include <cctype>
 #include <cstddef>
 
 namespace rp::dashboard::bus {
@@ -18,6 +19,17 @@ void parse_string_array(const json_lite::Value* arr, std::vector<std::string>& o
   for (const auto& v : arr->arr_val) {
     if (v.is_string()) out.push_back(v.str_val);
   }
+}
+
+std::string canonical_handle(const std::string& raw) {
+  std::string out;
+  out.reserve(raw.size());
+  for (unsigned char ch : raw) {
+    if (std::isalnum(ch)) {
+      out.push_back(static_cast<char>(std::tolower(ch)));
+    }
+  }
+  return out;
 }
 
 Claim parse_claim(const json_lite::Value& v) {
@@ -114,7 +126,7 @@ bool parse_questions_report(const json_lite::Value& root, QuestionsReport& out) 
   out.bus_path_name = root.string_or("bus_path_name");
   out.posts = root.int_or("posts");
   out.all_count = root.int_or("all_count", static_cast<int64_t>(arr->arr_val.size()));
-  out.waiting_count = root.int_or("waiting_count", -1);
+  out.waiting_count = root.int_or("waiting_for_overseer_count", root.int_or("waiting_count", -1));
   int64_t computed_waiting = 0;
   for (const auto& v : arr->arr_val) {
     if (!v.is_object()) continue;
@@ -126,7 +138,19 @@ bool parse_questions_report(const json_lite::Value& root, QuestionsReport& out) 
     q.title = v.string_or("title");
     q.body = v.string_or("body");
     q.answered = v.bool_or("answered");
-    if (!q.answered) ++computed_waiting;
+    if (const auto* to_val = v.find("to")) {
+      if (to_val->is_array()) {
+        parse_string_array(to_val, q.to);
+      } else if (to_val->is_string() && !to_val->str_val.empty()) {
+        q.to.push_back(to_val->str_val);
+      }
+    }
+    if (const auto* ato = v.find("addressed_to_overseer"); ato && ato->is_bool()) {
+      q.addressed_to_overseer = ato->bool_val;
+    } else {
+      q.addressed_to_overseer = is_addressed_to_overseer(q.to);
+    }
+    if (!q.answered && q.addressed_to_overseer) ++computed_waiting;
     if (const auto* opts = v.find("options")) {
       if (opts->is_array()) {
         for (const auto& o : opts->arr_val) {
@@ -265,8 +289,40 @@ std::string board_summary_line(const BoardReport& board) {
   return out;
 }
 
+bool is_addressed_to_overseer(const std::vector<std::string>& to) {
+  if (to.empty()) return true;
+  for (const auto& recipient : to) {
+    const std::string key = canonical_handle(recipient);
+    if (key == "overseer" || key == "cross" || key == "overseercross") {
+      return true;
+    }
+  }
+  return false;
+}
+
+int waiting_on_cross_count(const BusState& state) {
+  int count = 0;
+  for (const auto& q : state.questions) {
+    if (!q.answered && q.addressed_to_overseer) ++count;
+  }
+  return count;
+}
+
+const Question* newest_waiting_question(const BusState& state) {
+  const Question* best = nullptr;
+  for (const auto& q : state.questions) {
+    if (q.answered || !q.addressed_to_overseer) continue;
+    if (!best || q.ts >= best->ts) {
+      best = &q;
+    }
+  }
+  return best;
+}
+
 std::string questions_summary_line(const QuestionsReport& report) {
-  return std::to_string(report.waiting_count) + " waiting on Cross (" +
+  const int64_t waiting =
+      report.questions.empty() ? report.waiting_count : waiting_on_cross_count(report);
+  return std::to_string(waiting) + " waiting on Cross (" +
          std::to_string(report.all_count) + " total)";
 }
 

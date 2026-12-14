@@ -12,6 +12,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_ops/ca_ops_tabs.hpp"
+#include "ui/charts/hub_charts.hpp"
 
 namespace rp::dashboard::ca_overview_ops {
 
@@ -30,33 +31,41 @@ void OpsTabBase::set_notice(const std::string& text, Tone tone) {
 
 namespace {
 
-// A stat card: caption, big value, a sub line; returns the value label.
-QLabel* stat_card(QWidget* parent, QHBoxLayout* row, const QString& caption, QLabel** sub_out,
-                  QProgressBar** bar_out = nullptr) {
+// A radial-gauge card: RadialGaugeWidget + sub line, while keeping the legacy QLabel /
+// QProgressBar widgets alive (hidden) so existing ca_ops test hooks and objectNames remain intact.
+QLabel* gauge_card(QWidget* parent, QHBoxLayout* row, const QString& caption, const char* gauge_obj_name,
+                   QLabel** sub_out, QProgressBar** bar_out = nullptr) {
   auto* card = new QFrame(parent);
   card->setObjectName("statCard");
+  card->setProperty("card", true);
   card->setFrameShape(QFrame::StyledPanel);
   auto* layout = new QVBoxLayout(card);
-  auto* cap = new QLabel(caption, card);
-  cap->setObjectName("statCaption");
+  layout->setContentsMargins(10, 10, 10, 10);
+  layout->setSpacing(4);
+
+  auto* gauge = new rp::dashboard::ui::RadialGaugeWidget(card);
+  gauge->setObjectName(QString::fromLatin1(gauge_obj_name));
+  gauge->set_label(caption);
+  gauge->set_unknown(true);
+  layout->addWidget(gauge, 0, Qt::AlignHCenter);
+
+  // Legacy value label + optional progress bar kept for API/test compatibility;
+  // the radial ring replaces them visually.
   auto* value = new QLabel(QStringLiteral("-"), card);
   value->setObjectName("statValue");
-  QFont f = value->font();
-  f.setBold(true);
-  f.setPointSizeF(f.pointSizeF() * 1.5);
-  value->setFont(f);
-  layout->addWidget(cap);
-  layout->addWidget(value);
+  value->hide();
   if (bar_out) {
     auto* bar = new QProgressBar(card);
     bar->setRange(0, 100);
     bar->setTextVisible(false);
     bar->setMaximumHeight(8);
-    layout->addWidget(bar);
+    bar->hide();
     *bar_out = bar;
   }
+
   auto* sub = new QLabel(card);
   sub->setObjectName("statSub");
+  sub->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
   sub->setWordWrap(true);
   layout->addWidget(sub);
   if (sub_out) *sub_out = sub;
@@ -81,11 +90,11 @@ OpsSystemTab::OpsSystemTab(CaTransport* transport, QWidget* parent) : OpsTabBase
   notice_->hide();
 
   auto* cards = new QHBoxLayout();
-  cpu_value_ = stat_card(page, cards, QStringLiteral("CPU"), &cpu_sub_);
-  mem_value_ = stat_card(page, cards, QStringLiteral("Memory"), &mem_sub_, &mem_bar_);
+  cpu_value_ = gauge_card(page, cards, QStringLiteral("Host CPU"), "caOpsCpuGauge", &cpu_sub_);
+  mem_value_ = gauge_card(page, cards, QStringLiteral("RAM"), "caOpsMemoryGauge", &mem_sub_, &mem_bar_);
   mem_bar_->setObjectName("caOpsMemoryBar");
-  swap_value_ = stat_card(page, cards, QStringLiteral("Swap"), &swap_sub_, &swap_bar_);
-  gpu_value_ = stat_card(page, cards, QStringLiteral("GPU"), &gpu_label_);
+  swap_value_ = gauge_card(page, cards, QStringLiteral("Swap"), "caOpsSwapGauge", &swap_sub_, &swap_bar_);
+  gpu_value_ = gauge_card(page, cards, QStringLiteral("GPU VRAM"), "caOpsGpuGauge", &gpu_label_);
   gpu_label_->setObjectName("caOpsGpuLabel");
   layout->addLayout(cards);
 
@@ -170,9 +179,22 @@ void OpsSystemTab::refresh() {
 }
 
 void OpsSystemTab::show_snapshot(const SystemSnapshot& s) {
+  using rp::dashboard::ui::Provenance;
+  using rp::dashboard::ui::RadialGaugeWidget;
+
   cpu_value_->setText(qs(format_percent(s.cpu_total_percent)));
   set_label_tone(cpu_value_, load_tone(s.cpu_total_percent));
   cpu_sub_->setText(QStringLiteral("%1 cores").arg(s.cpus.size()));
+  if (auto* gauge = findChild<RadialGaugeWidget*>(QStringLiteral("caOpsCpuGauge"))) {
+    if (!s.cpus.empty() || s.fetched_at > 0) {
+      gauge->set_value(s.cpu_total_percent);
+      gauge->set_provenance(Provenance::Measured);
+      gauge->set_sublabel(QStringLiteral("%1 cores").arg(s.cpus.size()));
+    } else {
+      gauge->set_unknown(true);
+      gauge->set_sublabel(QStringLiteral("Unavailable"));
+    }
+  }
 
   const double mem_pct = ratio_percent(s.mem_used, s.mem_total);
   mem_value_->setText(qs(format_percent(mem_pct)));
@@ -180,21 +202,68 @@ void OpsSystemTab::show_snapshot(const SystemSnapshot& s) {
   mem_bar_->setValue(static_cast<int>(std::lround(mem_pct)));
   mem_sub_->setText(qs(format_bytes(s.mem_used) + " of " + format_bytes(s.mem_total) + ", " +
                        format_bytes(s.mem_available) + " available"));
+  if (auto* gauge = findChild<RadialGaugeWidget*>(QStringLiteral("caOpsMemoryGauge"))) {
+    if (s.mem_total > 0) {
+      gauge->set_value(mem_pct);
+      gauge->set_provenance(Provenance::Measured);
+      gauge->set_sublabel(qs(format_bytes(s.mem_used) + " / " + format_bytes(s.mem_total)));
+    } else {
+      gauge->set_unknown(true);
+      gauge->set_sublabel(QStringLiteral("Unavailable"));
+    }
+  }
+
   const double swap_pct = ratio_percent(s.swap_used, s.swap_total);
   swap_value_->setText(s.swap_total > 0 ? qs(format_percent(swap_pct)) : QStringLiteral("none"));
   swap_bar_->setValue(static_cast<int>(std::lround(swap_pct)));
   swap_sub_->setText(qs(format_bytes(s.swap_used) + " of " + format_bytes(s.swap_total)));
+  if (auto* gauge = findChild<RadialGaugeWidget*>(QStringLiteral("caOpsSwapGauge"))) {
+    if (s.swap_total > 0) {
+      gauge->set_value(swap_pct);
+      gauge->set_value_text(QString());
+      gauge->set_provenance(Provenance::Measured);
+      gauge->set_sublabel(qs(format_bytes(s.swap_used) + " / " + format_bytes(s.swap_total)));
+    } else {
+      gauge->set_unknown(true);
+      gauge->set_value_text(QStringLiteral("none"));
+      gauge->set_sublabel(QStringLiteral("No swap"));
+    }
+  }
 
   if (s.gpu_available && !s.gpus.empty()) {
     double peak = 0;
-    for (const auto& g : s.gpus) peak = std::max(peak, g.usage_percent);
+    double vram_used = 0;
+    double vram_total = 0;
+    for (const auto& g : s.gpus) {
+      peak = std::max(peak, g.usage_percent);
+      vram_used += std::max(0.0, g.mem_used_bytes);
+      vram_total += std::max(0.0, g.mem_total_bytes);
+    }
     gpu_value_->setText(qs(format_percent(peak)));
     set_label_tone(gpu_value_, load_tone(peak));
     gpu_label_->setText(QStringLiteral("%1 GPU(s), busiest shown").arg(s.gpus.size()));
+    if (auto* gauge = findChild<RadialGaugeWidget*>(QStringLiteral("caOpsGpuGauge"))) {
+      if (vram_total > 0) {
+        gauge->set_value(ratio_percent(vram_used, vram_total));
+        gauge->set_value_text(QString());
+        gauge->set_provenance(Provenance::Measured);
+        gauge->set_sublabel(qs(format_bytes(vram_used) + " / " + format_bytes(vram_total)));
+      } else {
+        gauge->set_value(peak);
+        gauge->set_value_text(QString());
+        gauge->set_provenance(Provenance::Measured);
+        gauge->set_sublabel(QStringLiteral("%1 GPU(s) util").arg(s.gpus.size()));
+      }
+    }
   } else {
     gpu_value_->setText(QStringLiteral("n/a"));
     set_label_tone(gpu_value_, Tone::kMuted);
     gpu_label_->setText(s.gpu_detail.empty() ? QStringLiteral("No GPU telemetry") : qs(s.gpu_detail));
+    if (auto* gauge = findChild<RadialGaugeWidget*>(QStringLiteral("caOpsGpuGauge"))) {
+      gauge->set_unknown(true);
+      gauge->set_value_text(QString());
+      gauge->set_sublabel(s.gpu_detail.empty() ? QStringLiteral("No GPU telemetry") : qs(s.gpu_detail));
+    }
   }
 
   cores_table_->setRowCount(static_cast<int>(s.cpus.size()));

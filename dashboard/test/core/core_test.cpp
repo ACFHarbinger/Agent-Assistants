@@ -756,27 +756,27 @@ void test_theme_palettes() {
   check(normalize_theme_id("velvet") == "velvet", "velvet id");
   check(normalize_theme_id("obsidian") == "obsidian", "obsidian id");
   check(normalize_theme_id("parchment") == "parchment", "parchment id");
-  check(normalize_theme_id("nope") == "velvet", "unknown theme falls back to velvet");
+  check(normalize_theme_id("nope") == "obsidian", "unknown theme falls back to obsidian");
   check(known_theme_ids().size() == 3, "three shipped themes");
 
   const auto& velvet = palette_for("velvet");
   const auto& obsidian = palette_for("obsidian");
   const auto& parchment = palette_for("parchment");
-  check(std::string(velvet.bg) == "#140d0a" && std::string(velvet.accent) == "#d15648",
+  check(std::string(velvet.bg) == "#131116" && std::string(velvet.accent) == "#d95d50",
         "velvet tokens");
-  check(std::string(obsidian.bg) == "#0d1017" && std::string(obsidian.accent) == "#c06cf5",
+  check(std::string(obsidian.bg) == "#090e1a" && std::string(obsidian.accent) == "#6366f1",
         "obsidian tokens");
-  check(std::string(parchment.bg) == "#f4ece0" && std::string(parchment.accent) == "#b33b2e",
+  check(std::string(parchment.bg) == "#f6f2ea" && std::string(parchment.accent) == "#4f46e5",
         "parchment tokens");
 
   const std::string css = stylesheet_for_theme("velvet");
-  check(css.find("#140d0a") != std::string::npos, "velvet QSS uses bg");
+  check(css.find("#131116") != std::string::npos, "velvet QSS uses bg");
   check(css.find("QPushButton#statCard") != std::string::npos, "QSS styles overview stat cards");
   check(css.find("QLabel#mutedLabel") != std::string::npos, "QSS styles muted labels");
   check(css.find('@') == std::string::npos, "QSS placeholders fully substituted");
 
   const std::string css_obs = stylesheet_for_theme("obsidian");
-  check(css_obs.find("#0d1017") != std::string::npos && css_obs.find("#c06cf5") != std::string::npos,
+  check(css_obs.find("#090e1a") != std::string::npos && css_obs.find("#6366f1") != std::string::npos,
         "obsidian QSS uses its own tokens");
 }
 

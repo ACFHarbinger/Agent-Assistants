@@ -3,6 +3,8 @@
 #include "ca_overview_screen.hpp"
 
 #include <algorithm>
+#include <array>
+#include <unordered_map>
 
 #include <QDateTime>
 #include <QFont>
@@ -11,6 +13,7 @@
 #include <QHeaderView>
 #include <QScrollArea>
 #include <QSplitter>
+#include <QStyle>
 #include <QVBoxLayout>
 
 #include "screens/ca_overview/ca_api_transport.hpp"
@@ -100,6 +103,7 @@ QWidget* CaOverviewWidget::build_overview_tab() {
   for (int i = 0; i < 4; ++i) {
     auto* card = new QFrame(page);
     card->setObjectName("statCard");
+    card->setProperty("card", true);
     card->setFrameShape(QFrame::StyledPanel);
     auto* card_layout = new QVBoxLayout(card);
     auto* title = new QLabel(card);
@@ -121,7 +125,77 @@ QWidget* CaOverviewWidget::build_overview_tab() {
     kpi_captions_.push_back(caption);
     kpi_row->addWidget(card, 1);
   }
+
+  // Clickable "Waiting on Cross" KPI counter card styled consistently with task-assignment highlights.
+  waiting_questions_btn_ = new QPushButton(page);
+  waiting_questions_btn_->setObjectName("caOverviewWaitingCrossCard");
+  waiting_questions_btn_->setProperty("card", true);
+  waiting_questions_btn_->setCursor(Qt::PointingHandCursor);
+  waiting_questions_btn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  waiting_questions_btn_->setToolTip(QStringLiteral("Open questions waiting for Overseer Cross"));
+  auto* wq_layout = new QVBoxLayout(waiting_questions_btn_);
+  wq_layout->setContentsMargins(12, 10, 12, 10);
+  auto* wq_title = new QLabel(QStringLiteral("Waiting on Cross"), waiting_questions_btn_);
+  wq_title->setObjectName("statCaption");
+  wq_title->setAttribute(Qt::WA_TransparentForMouseEvents);
+  waiting_questions_value_ = new QLabel(QStringLiteral("0"), waiting_questions_btn_);
+  waiting_questions_value_->setObjectName("statValue");
+  waiting_questions_value_->setAttribute(Qt::WA_TransparentForMouseEvents);
+  QFont wf = waiting_questions_value_->font();
+  wf.setBold(true);
+  wf.setPointSizeF(wf.pointSizeF() * 1.6);
+  waiting_questions_value_->setFont(wf);
+  waiting_questions_caption_ = new QLabel(QStringLiteral("All caught up"), waiting_questions_btn_);
+  waiting_questions_caption_->setObjectName("statSub");
+  waiting_questions_caption_->setWordWrap(true);
+  waiting_questions_caption_->setAttribute(Qt::WA_TransparentForMouseEvents);
+  wq_layout->addWidget(wq_title);
+  wq_layout->addWidget(waiting_questions_value_);
+  wq_layout->addWidget(waiting_questions_caption_);
+  connect(waiting_questions_btn_, &QPushButton::clicked, this,
+          &CaOverviewWidget::open_questions_requested);
+  kpi_row->addWidget(waiting_questions_btn_, 1);
+  set_waiting_questions_count(0);
   layout->addLayout(kpi_row);
+
+  // Hub Visuals: Mirrored Throughput Bars, 24h x Agents Dot-Matrix Heatmap, and Activity Replay Scrubber.
+  QVBoxLayout* visuals_layout = nullptr;
+  auto* visuals_card = make_card(page, QStringLiteral("Hub Visuals"), &visuals_layout);
+  visuals_card->setObjectName("caOverviewHubVisuals");
+  visuals_card->setProperty("card", true);
+  visuals_layout->addWidget(muted_label(visuals_card, QStringLiteral(
+      "Live Hub telemetry from already-fetched overview data. Left-click an agent to highlight in "
+      "the roster; right-click to filter Activity.")));
+
+  auto* charts_row = new QHBoxLayout();
+  charts_row->setSpacing(10);
+  throughput_chart_ = new rp::dashboard::ui::MirroredThroughputWidget(visuals_card);
+  throughput_chart_->setObjectName("caOverviewThroughputChart");
+  heatmap_chart_ = new rp::dashboard::ui::DotMatrixHeatmapWidget(visuals_card);
+  heatmap_chart_->setObjectName("caOverviewHeatmapChart");
+  charts_row->addWidget(throughput_chart_, 1);
+  charts_row->addWidget(heatmap_chart_, 1);
+  visuals_layout->addLayout(charts_row);
+
+  activity_scrubber_ = new rp::dashboard::ui::ActivityScrubberWidget(visuals_card);
+  activity_scrubber_->setObjectName("caOverviewActivityScrubber");
+  visuals_layout->addWidget(activity_scrubber_);
+
+  connect(throughput_chart_, &rp::dashboard::ui::MirroredThroughputWidget::agent_clicked, this,
+          &CaOverviewWidget::select_agent_in_roster);
+  connect(throughput_chart_, &rp::dashboard::ui::MirroredThroughputWidget::agent_filter_requested, this,
+          &CaOverviewWidget::filter_activity_by_agent);
+  connect(heatmap_chart_, &rp::dashboard::ui::DotMatrixHeatmapWidget::agent_clicked, this,
+          &CaOverviewWidget::select_agent_in_roster);
+  connect(heatmap_chart_, &rp::dashboard::ui::DotMatrixHeatmapWidget::agent_filter_requested, this,
+          &CaOverviewWidget::filter_activity_by_agent);
+  connect(activity_scrubber_, &rp::dashboard::ui::ActivityScrubberWidget::window_changed, this,
+          [this](const QString& win) {
+            if (throughput_chart_) throughput_chart_->set_window_label(win);
+            if (heatmap_chart_) heatmap_chart_->set_window_label(win);
+            rebuild_scrubber_events();
+          });
+  layout->addWidget(visuals_card);
 
   auto* middle = new QHBoxLayout();
   QVBoxLayout* collab_layout = nullptr;
@@ -419,6 +493,179 @@ void CaOverviewWidget::show_overview(const OverviewModel& model) {
     ++row;
   }
   fit_columns(roster_table_);
+  update_hub_visuals(model);
+}
+
+void CaOverviewWidget::set_waiting_questions_count(int count) {
+  waiting_questions_count_ = std::max(0, count);
+  if (!waiting_questions_btn_ || !waiting_questions_value_ || !waiting_questions_caption_) return;
+  waiting_questions_value_->setText(QString::number(waiting_questions_count_));
+  const bool has_waiting = waiting_questions_count_ > 0;
+  waiting_questions_caption_->setText(
+      has_waiting ? QStringLiteral("Needs Cross's reply · click to open")
+                  : QStringLiteral("All caught up · click to view"));
+  waiting_questions_btn_->setProperty("pillTone",
+                                      has_waiting ? QStringLiteral("warn") : QStringLiteral("muted"));
+  waiting_questions_btn_->setProperty("attention", has_waiting);
+  set_label_tone(waiting_questions_value_, has_waiting ? Tone::kWarn : Tone::kNormal);
+  const auto& pal = active_palette(this);
+  const QColor border = has_waiting ? QColor(pal.warn) : QColor(pal.border);
+  const QColor bg = has_waiting ? QColor(pal.warn) : QColor(pal.bg_raised);
+  QColor tinted = bg;
+  if (has_waiting) tinted.setAlpha(36);
+  waiting_questions_btn_->setStyleSheet(
+      QStringLiteral("QPushButton#caOverviewWaitingCrossCard { text-align: left; border: %1px solid %2; "
+                     "border-radius: 8px; background: rgba(%3, %4, %5, %6); }")
+          .arg(has_waiting ? 2 : 1)
+          .arg(border.name())
+          .arg(tinted.red())
+          .arg(tinted.green())
+          .arg(tinted.blue())
+          .arg(tinted.alpha()));
+  if (waiting_questions_btn_->style()) {
+    waiting_questions_btn_->style()->unpolish(waiting_questions_btn_);
+    waiting_questions_btn_->style()->polish(waiting_questions_btn_);
+  }
+}
+
+namespace {
+
+int parse_iso_utc_hour(const std::string& iso) {
+  if (iso.empty()) return -1;
+  const QDateTime dt = QDateTime::fromString(QString::fromStdString(iso), Qt::ISODate);
+  if (!dt.isValid()) return -1;
+  return dt.toUTC().time().hour();
+}
+
+int64_t parse_iso_utc_secs(const std::string& iso) {
+  if (iso.empty()) return -1;
+  const QDateTime dt = QDateTime::fromString(QString::fromStdString(iso), Qt::ISODate);
+  if (!dt.isValid()) return -1;
+  return static_cast<int64_t>(dt.toUTC().toSecsSinceEpoch());
+}
+
+}  // namespace
+
+void CaOverviewWidget::update_hub_visuals(const OverviewModel& model) {
+  if (throughput_chart_) {
+    std::vector<rp::dashboard::ui::AgentThroughput> bars;
+    bars.reserve(model.roster.size());
+    for (const auto& agent : model.roster) {
+      rp::dashboard::ui::AgentThroughput row;
+      row.agent_id = qs(agent.agent_id);
+      row.display_name = qs(agent.display_name);
+      if (agent.has_metrics) {
+        row.provider_calls = agent.metrics.provider_calls;
+        row.lines_written = agent.metrics.lines_written;
+      }
+      bars.push_back(std::move(row));
+    }
+    throughput_chart_->set_data(bars);
+  }
+
+  if (heatmap_chart_) {
+    std::vector<rp::dashboard::ui::HeatmapRow> rows;
+    rows.reserve(model.roster.size());
+    for (const auto& agent : model.roster) {
+      rp::dashboard::ui::HeatmapRow hrow;
+      hrow.agent_id = qs(agent.agent_id);
+      hrow.display_name = qs(agent.display_name);
+      hrow.provenance = agent.has_metrics ? rp::dashboard::ui::Provenance::Estimated
+                                          : rp::dashboard::ui::Provenance::Unknown;
+      if (agent.has_metrics) {
+        const int hour = parse_iso_utc_hour(agent.metrics.updated_at);
+        if (hour >= 0 && hour < 24) {
+          const int weight = static_cast<int>(std::clamp<int64_t>(agent.metrics.provider_calls, 1, 999));
+          hrow.hourly_counts[static_cast<size_t>(hour)] += weight;
+        }
+      }
+      rows.push_back(std::move(hrow));
+    }
+    heatmap_chart_->set_rows(rows);
+  }
+
+  rebuild_scrubber_events();
+}
+
+void CaOverviewWidget::rebuild_scrubber_events() {
+  if (!activity_scrubber_) return;
+  const std::string win = activity_scrubber_->current_window().toStdString();
+  const auto span = range_seconds(win);
+  const int64_t now_secs = now_ ? now_() : static_cast<int64_t>(QDateTime::currentSecsSinceEpoch());
+
+  struct TimedTask {
+    const TaskRow* task = nullptr;
+    int64_t ts = -1;
+  };
+  std::vector<TimedTask> filtered;
+  filtered.reserve(tasks_.size());
+  for (const auto& task : tasks_) {
+    const int64_t ts = parse_iso_utc_secs(task.updated_at.empty() ? task.created_at : task.updated_at);
+    if (span.has_value() && ts >= 0 && now_secs > 0 && ts < now_secs - *span) {
+      continue;
+    }
+    filtered.push_back({&task, ts});
+  }
+  std::sort(filtered.begin(), filtered.end(), [](const TimedTask& a, const TimedTask& b) {
+    if (a.ts != b.ts) return a.ts < b.ts;
+    return a.task->id < b.task->id;
+  });
+
+  int64_t min_ts = -1;
+  int64_t max_ts = -1;
+  for (const auto& item : filtered) {
+    if (item.ts < 0) continue;
+    if (min_ts < 0 || item.ts < min_ts) min_ts = item.ts;
+    if (max_ts < 0 || item.ts > max_ts) max_ts = item.ts;
+  }
+
+  std::vector<rp::dashboard::ui::ScrubberEvent> events;
+  events.reserve(filtered.size());
+  for (size_t i = 0; i < filtered.size(); ++i) {
+    const TaskRow& t = *filtered[i].task;
+    rp::dashboard::ui::ScrubberEvent ev;
+    ev.id = qs(t.id);
+    ev.label = qs(t.title.empty() ? t.id : t.title);
+    ev.actor = QStringLiteral("task");
+    ev.status = qs(t.status);
+    ev.timestamp_text = qs(t.updated_at.empty() ? t.created_at : t.updated_at);
+    ev.provenance = rp::dashboard::ui::Provenance::Measured;
+    if (filtered[i].ts >= 0 && min_ts >= 0 && max_ts > min_ts) {
+      ev.normalized_pos =
+          static_cast<double>(filtered[i].ts - min_ts) / static_cast<double>(max_ts - min_ts);
+    } else if (filtered.size() > 1) {
+      ev.normalized_pos = static_cast<double>(i) / static_cast<double>(filtered.size() - 1);
+    } else {
+      ev.normalized_pos = 0.5;
+    }
+    events.push_back(std::move(ev));
+  }
+  activity_scrubber_->set_events(events);
+}
+
+void CaOverviewWidget::select_agent_in_roster(const QString& agent_id) {
+  if (throughput_chart_) throughput_chart_->set_selected_agent(agent_id);
+  if (heatmap_chart_) heatmap_chart_->set_selected_agent(agent_id);
+  if (roster_table_) {
+    for (int r = 0; r < roster_table_->rowCount(); ++r) {
+      auto* item = roster_table_->item(r, 1);
+      if (item && item->text() == agent_id) {
+        roster_table_->selectRow(r);
+        roster_table_->scrollToItem(item);
+        break;
+      }
+    }
+  }
+  emit agent_selected(agent_id);
+}
+
+void CaOverviewWidget::filter_activity_by_agent(const QString& agent_id) {
+  if (activity_agent_box_) {
+    const int idx = activity_agent_box_->findData(agent_id);
+    if (idx >= 0) activity_agent_box_->setCurrentIndex(idx);
+  }
+  select_tab("activity");
+  refresh_activity();
 }
 
 void CaOverviewWidget::fill_task_box() {
@@ -584,6 +831,55 @@ void CaOverviewWidget::show_activity(const std::vector<ActivityItem>& items) {
                           .arg(files)
                           .arg(commands));
   set_label_tone(activity_note_, items.empty() ? Tone::kMuted : Tone::kNormal);
+
+  // Enrich the 24h x Agents heatmap from observed activity timestamps when available.
+  if (heatmap_chart_ && !items.empty()) {
+    std::unordered_map<std::string, rp::dashboard::ui::HeatmapRow> by_agent;
+    for (const auto& existing : heatmap_chart_->rows()) {
+      by_agent[existing.agent_id.toStdString()] = existing;
+    }
+    bool any_observed = false;
+    for (const auto& item : items) {
+      const int item_hour = parse_iso_utc_hour(item.updated_at.empty() ? item.started_at : item.updated_at);
+      for (const auto& agent_id : item.agents) {
+        auto& row = by_agent[agent_id];
+        if (row.agent_id.isEmpty()) {
+          row.agent_id = qs(agent_id);
+          row.display_name = qs(agent_id);
+        }
+        if (item_hour >= 0 && item_hour < 24) {
+          row.hourly_counts[static_cast<size_t>(item_hour)] += 1;
+          row.provenance = rp::dashboard::ui::Provenance::Measured;
+          any_observed = true;
+        }
+      }
+      for (const auto& cmd : item.commands) {
+        if (cmd.attribution.empty()) continue;
+        const int h = parse_iso_utc_hour(cmd.observed_at);
+        if (h >= 0 && h < 24) {
+          auto& row = by_agent[cmd.attribution];
+          if (row.agent_id.isEmpty()) {
+            row.agent_id = qs(cmd.attribution);
+            row.display_name = qs(cmd.attribution);
+          }
+          row.hourly_counts[static_cast<size_t>(h)] += 1;
+          row.provenance = rp::dashboard::ui::Provenance::Measured;
+          any_observed = true;
+        }
+      }
+    }
+    if (any_observed) {
+      std::vector<rp::dashboard::ui::HeatmapRow> updated;
+      updated.reserve(by_agent.size());
+      for (auto& entry : by_agent) {
+        updated.push_back(std::move(entry.second));
+      }
+      std::sort(updated.begin(), updated.end(), [](const auto& a, const auto& b) {
+        return a.agent_id < b.agent_id;
+      });
+      heatmap_chart_->set_rows(updated);
+    }
+  }
 }
 
 void CaOverviewWidget::select_tab(const std::string& id) {

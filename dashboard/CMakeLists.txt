@@ -94,6 +94,11 @@ if(BUILD_TESTING)
   target_compile_options(ca_control_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME ca_control_tests COMMAND ca_control_tests)
 
+  add_executable(theme_tests test/core/theme_test.cpp)
+  target_link_libraries(theme_tests PRIVATE dashboard_core)
+  target_compile_options(theme_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME theme_tests COMMAND theme_tests)
+
   # Every verbatim file under dashboard/ still matches Rogue Play at the pin (UPSTREAM.md).
   # Prints "skipped" and passes when the RP repo or the pinned commit is not available.
   find_package(Python3 COMPONENTS Interpreter)
@@ -241,6 +246,20 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     target_compile_options(dashboard_ca_gui_smoke PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME dashboard_ca_gui_smoke COMMAND dashboard_ca_gui_smoke)
     set_tests_properties(dashboard_ca_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
+    target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)
+    target_include_directories(hybrid_chrome_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(hybrid_chrome_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME hybrid_chrome_test COMMAND hybrid_chrome_test)
+    set_tests_properties(hybrid_chrome_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(hub_charts_test test/ui/hub_charts_test.cpp)
+    target_link_libraries(hub_charts_test PRIVATE screen_common_qt Qt6::Widgets)
+    target_include_directories(hub_charts_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(hub_charts_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME hub_charts_test COMMAND hub_charts_test)
+    set_tests_properties(hub_charts_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Lane 29: start/attach/stop/crash-restart of the control server child
     # process against a fake `src.main` (skips when python3 is absent).

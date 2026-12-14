@@ -47,7 +47,10 @@
 #include "screens/ca_graph/register.hpp"
 #include "screens/ca_topology/register.hpp"
 #include "screens/ca_ops/register.hpp"
+#include "screens/ca_overview/ca_overview_screen.hpp"
 #include "screens/ca_overview/register.hpp"
+#include "screens/bus/bus_model.hpp"
+#include "core/json/json_lite.hpp"
 #include "screens/ca_tasks/register.hpp"
 #include "screens/ca_board/register.hpp"
 #include "screens/ca_schedule/register.hpp"
@@ -216,17 +219,29 @@ MainWindow::MainWindow(ApiClient* api,
   server_control_ = std::make_shared<LauncherServerControl>(launcher_);
   register_default_screens();
 
-  const std::string saved_theme =
-      settings_ ? settings_->get_string("ui.theme", "velvet") : "velvet";
+  ThemeOptions initial_opts = ui::ThemeStudioWidget::load_saved_options();
   if (settings_) {
-    const std::string saved_scale = settings_->get_string("ui.font_scale", "1.0");
-    try {
-      font_scale_ = clamp_font_scale(std::stod(saved_scale));
-    } catch (...) {
-      font_scale_ = 1.0;
+    const std::string st_theme = settings_->get_string("ui.theme", "");
+    if (!st_theme.empty()) {
+      initial_opts.theme_id = normalize_theme_id(st_theme);
+    }
+    const std::string saved_scale = settings_->get_string("ui.font_scale", "");
+    if (!saved_scale.empty()) {
+      try {
+        initial_opts.font_scale = clamp_font_scale(std::stod(saved_scale));
+      } catch (...) {
+      }
     }
   }
-  apply_theme(saved_theme);
+  apply_theme_options(initial_opts);
+
+  auto* next_q_sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Q")), this);
+  QObject::connect(next_q_sc, &QShortcut::activated, this,
+                   [this]() { open_next_waiting_question(); });
+  auto* inspector_sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+I")), this);
+  QObject::connect(inspector_sc, &QShortcut::activated, this, [this]() {
+    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
+  });
 
   restore_window_geometry();
   const bool start_sidebar_collapsed =
@@ -338,8 +353,18 @@ void MainWindow::register_default_screens() {
               "3D graph of agents, messages, goals and Hub wakes"),
       [this]() { return ca_topology::create_ca_topology_screen(stack_); });
   reg(desc_or("ca-overview", "Overview", "Agents",
-              "Work dashboard: usage KPIs, collaboration counts, task timeline and activity"),
-      [this]() { return ca_overview_ops::create_ca_overview_screen(stack_); });
+              "Work dashboard: usage KPIs, waiting questions, live Hub charts, task timeline and activity"),
+      [this]() {
+        auto scr = ca_overview_ops::create_ca_overview_screen(stack_);
+        if (auto* ov = dynamic_cast<ca_overview_ops::CaOverviewScreen*>(scr.get())) {
+          ov->set_waiting_questions_count(questions_waiting_count_);
+          if (auto* w = qobject_cast<ca_overview_ops::CaOverviewWidget*>(ov->widget())) {
+            QObject::connect(w, &ca_overview_ops::CaOverviewWidget::open_questions_requested,
+                             this, [this]() { open_next_waiting_question(); });
+          }
+        }
+        return scr;
+      });
   reg(desc_or("ca-ops", "Operations", "Agents",
               "System, usage, tools, wakes and the team scorecard"),
       [this]() { return ca_overview_ops::create_ca_ops_screen(stack_); });
@@ -383,8 +408,17 @@ void MainWindow::register_default_screens() {
   reg(desc_or("playtests", "Playtests", "Command & Telemetry",
               "Playtest sessions: notes, scores, media, telemetry, and build comparison"),
       []() { return std::make_unique<playtests::PlaytestsScreen>(); });
-  reg(desc_or("bus", "Agent Bus", "Command & Telemetry", "Open claims, GPU slots and stale claims"),
-      []() { return std::make_unique<bus::BusScreen>(); });
+  reg(desc_or("bus", "Agent Bus & Questions", "Command & Telemetry",
+              "Questions waiting on Cross (answer in place), task board, claims & GPU slots, and raw feed"),
+      [this]() {
+        auto scr = std::make_unique<bus::BusScreen>();
+        QObject::connect(scr.get(), &bus::BusScreen::questions_waiting_changed, this,
+                         [this](int count, const QString& newest_id,
+                                const QString& newest_title, const QString& newest_from) {
+                           set_questions_waiting_count(count, newest_id, newest_title, newest_from);
+                         });
+        return scr;
+      });
   reg(desc_or("telemetry", "Command Telemetry", "Command & Telemetry",
               "Dense live view: GPU slots, job queue, HPO studies, bench trends, agent bus (read-only)"),
       []() { return telemetry::create_telemetry_screen(); });
@@ -537,8 +571,8 @@ void MainWindow::build_ui() {
   auto* theme_row = new QHBoxLayout();
   theme_row->addWidget(new QLabel("Theme:", sidebar_));
   theme_box_ = new QComboBox(sidebar_);
-  theme_box_->addItem("Velvet", "velvet");
   theme_box_->addItem("Obsidian", "obsidian");
+  theme_box_->addItem("Velvet", "velvet");
   theme_box_->addItem("Parchment", "parchment");
   QObject::connect(theme_box_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
                    [this](int idx) {
@@ -626,6 +660,28 @@ void MainWindow::build_ui() {
                    [this]() { check_control_health(); });
   header_top_row->addWidget(check_dashboard_btn_);
 
+  questions_header_btn_ = new QPushButton(QStringLiteral("Questions (0)"), header_bar_);
+  questions_header_btn_->setObjectName(QStringLiteral("questionsHeaderBtn"));
+  questions_header_btn_->setProperty("role", QStringLiteral("primary"));
+  questions_header_btn_->setCursor(Qt::PointingHandCursor);
+  questions_header_btn_->setToolTip(
+      QStringLiteral("Jump to next question waiting on Cross (Ctrl+Shift+Q)"));
+  questions_header_btn_->hide();
+  QObject::connect(questions_header_btn_, &QPushButton::clicked, this,
+                   [this]() { open_next_waiting_question(); });
+  header_top_row->addWidget(questions_header_btn_);
+
+  inspector_toggle_btn_ = new QPushButton(QStringLiteral("Studio"), header_bar_);
+  inspector_toggle_btn_->setObjectName(QStringLiteral("inspectorToggleBtn"));
+  inspector_toggle_btn_->setProperty("role", QStringLiteral("ghost"));
+  inspector_toggle_btn_->setCursor(Qt::PointingHandCursor);
+  inspector_toggle_btn_->setToolTip(
+      QStringLiteral("Toggle docked Inspector & Theme Studio drawer (Ctrl+Shift+I)"));
+  QObject::connect(inspector_toggle_btn_, &QPushButton::clicked, this, [this]() {
+    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
+  });
+  header_top_row->addWidget(inspector_toggle_btn_);
+
   header_root->addLayout(header_top_row);
 
   // Second row: full-width title and subtitle so neither truncates at default window size.
@@ -708,7 +764,27 @@ void MainWindow::build_ui() {
   splitter->setStretchFactor(0, 0);
   splitter->setStretchFactor(1, 1);
   common::LayoutStore::bind_splitter("window", "main", splitter, {240, 1120});
-  root_layout->addWidget(splitter, 1);
+
+  auto* body_row = new QHBoxLayout();
+  body_row->setContentsMargins(0, 0, 0, 0);
+  body_row->setSpacing(0);
+
+  workspace_rail_ = new ui::WorkspaceAccentRail(central);
+  const QString ws_id = repo_root_.empty()
+                            ? QStringLiteral("Agent-Assistants")
+                            : QString::fromStdString(repo_root_);
+  workspace_rail_->set_workspace(ws_id);
+  body_row->addWidget(workspace_rail_, 0);
+  body_row->addWidget(splitter, 1);
+
+  inspector_drawer_ = new ui::InspectorDrawer(central);
+  theme_studio_ = new ui::ThemeStudioWidget(inspector_drawer_);
+  inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Theme, theme_studio_);
+  QObject::connect(theme_studio_, &ui::ThemeStudioWidget::theme_changed, this,
+                   [this](const ThemeOptions& opts) { apply_theme_options(opts); });
+  body_row->addWidget(inspector_drawer_, 0);
+
+  root_layout->addLayout(body_row, 1);
 
   // Lane 28: Persistent status bar (server, GPU slots, running jobs, bus activity, font scale).
   persistent_status_bar_ = new QFrame(central);
@@ -1214,6 +1290,7 @@ void MainWindow::rebuild_nav_tree(const QString& query) {
     }
   }
   update_tasks_nav_badge();
+  update_questions_nav_badge();
   sync_nav_selection(active_screen_id_);
 }
 
@@ -1275,6 +1352,99 @@ void MainWindow::update_tasks_nav_badge() {
         return;
       }
     }
+  }
+}
+
+void MainWindow::update_questions_nav_badge() {
+  if (!nav_tree_) return;
+  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
+    for (int j = 0; j < group->childCount(); ++j) {
+      QTreeWidgetItem* child = group->child(j);
+      if (child->data(0, kRoleScreenId).toString() == "bus") {
+        QFont f = child->font(0);
+        if (questions_waiting_count_ > 0) {
+          child->setText(0, QStringLiteral("Agent Bus & Questions (%1)").arg(questions_waiting_count_));
+          f.setBold(true);
+          const QColor accent =
+              (current_theme_ == "parchment") ? QColor("#b33b2e") : QColor("#f5b041");
+          child->setForeground(0, QBrush(accent));
+        } else {
+          child->setText(0, QStringLiteral("Agent Bus & Questions"));
+          f.setBold(false);
+          child->setData(0, Qt::ForegroundRole, QVariant());
+        }
+        child->setFont(0, f);
+        return;
+      }
+    }
+  }
+}
+
+void MainWindow::set_questions_waiting_count(int count,
+                                             const QString& newest_id,
+                                             const QString& newest_title,
+                                             const QString& newest_from) {
+  const int clamped = std::max(0, count);
+  const bool is_new_question =
+      clamped > 0 && !newest_id.isEmpty() && newest_id != last_notified_question_id_;
+  const bool count_changed = (questions_waiting_count_ != clamped);
+  questions_waiting_count_ = clamped;
+  if (!newest_id.isEmpty()) {
+    newest_question_id_ = newest_id;
+  } else if (clamped == 0) {
+    newest_question_id_.clear();
+  }
+  update_questions_nav_badge();
+
+  if (questions_header_btn_) {
+    if (clamped > 0) {
+      questions_header_btn_->setText(
+          QStringLiteral("Questions (%1)").arg(clamped));
+      questions_header_btn_->show();
+    } else {
+      questions_header_btn_->hide();
+    }
+  }
+
+  if (auto it = screens_.find("ca-overview"); it != screens_.end() && it->second) {
+    if (auto* ov = dynamic_cast<ca_overview_ops::CaOverviewScreen*>(it->second.get())) {
+      ov->set_waiting_questions_count(clamped);
+    }
+  }
+
+  if (count_changed) {
+    if (auto it = screens_.find("bus"); it != screens_.end() && it->second) {
+      if (auto* bs = dynamic_cast<bus::BusScreen*>(it->second.get())) {
+        bs->refresh_from_push();
+      }
+    }
+  }
+
+  if (is_new_question) {
+    last_notified_question_id_ = newest_id;
+    JobNotification note;
+    note.severity = NotificationSeverity::Info;
+    note.target_screen = "bus";
+    note.title = "Question waiting on Cross";
+    const QString from_part = newest_from.isEmpty() ? QStringLiteral("agent") : newest_from;
+    const QString title_part =
+        newest_title.isEmpty() ? newest_id : newest_title;
+    note.detail = QStringLiteral("%1: %2").arg(from_part, title_part).toStdString();
+    push_notification(note);
+  }
+}
+
+void MainWindow::open_next_waiting_question() {
+  NavigationRequest req;
+  req.screen_id = "bus";
+  req.params["tab"] = "questions";
+  if (!newest_question_id_.isEmpty()) {
+    req.params["question_id"] = newest_question_id_.toStdString();
+  }
+  navigate_to(req);
+  if (auto* bs = dynamic_cast<bus::BusScreen*>(screen_by_id("bus"))) {
+    bs->focus_questions_tab(newest_question_id_);
   }
 }
 
@@ -1520,40 +1690,48 @@ void MainWindow::check_control_health() {
   });
 }
 
-void MainWindow::apply_theme(const std::string& theme_id) {
-  const std::string clean = normalize_theme_id(theme_id);
-  current_theme_ = clean;
+void MainWindow::apply_theme_options(const ThemeOptions& options) {
+  const ThemeOptions clean = normalize_theme_options(options);
+  theme_options_ = clean;
+  current_theme_ = clean.theme_id;
+  font_scale_ = clean.font_scale;
   // Painted widgets read the palette from this; set it before the restyle repaints them.
-  setProperty("theme_id", QString::fromStdString(clean));
-  setStyleSheet(QString::fromStdString(stylesheet_for_theme(clean, font_scale_)));
+  setProperty("theme_id", QString::fromStdString(clean.theme_id));
+  setStyleSheet(QString::fromStdString(stylesheet_for_theme(clean)));
   update_tasks_nav_badge();
+  update_questions_nav_badge();
   update_status_bar_pills();
   if (theme_box_) {
-    const int idx = theme_box_->findData(QString::fromStdString(clean));
+    const int idx = theme_box_->findData(QString::fromStdString(clean.theme_id));
     if (idx >= 0 && theme_box_->currentIndex() != idx) {
       theme_box_->blockSignals(true);
       theme_box_->setCurrentIndex(idx);
       theme_box_->blockSignals(false);
     }
   }
+  if (theme_studio_ && theme_studio_->current_options() != clean) {
+    theme_studio_->set_options(clean, false, false);
+  }
   if (settings_) {
-    settings_->set_string("ui.theme", clean);
+    settings_->set_string("ui.theme", clean.theme_id);
+    settings_->set_string("ui.font_scale", std::to_string(clean.font_scale));
     settings_->save();
   }
   place_task_tray();
 }
 
+void MainWindow::apply_theme(const std::string& theme_id) {
+  ThemeOptions next = theme_options_;
+  next.theme_id = normalize_theme_id(theme_id);
+  apply_theme_options(next);
+}
+
 void MainWindow::set_font_scale(double scale) {
   const double clamped = clamp_font_scale(scale);
   if (std::fabs(clamped - font_scale_) < 1e-4) return;
-  font_scale_ = clamped;
-  setStyleSheet(QString::fromStdString(stylesheet_for_theme(current_theme_, font_scale_)));
-  update_status_bar_pills();
-  if (settings_) {
-    settings_->set_string("ui.font_scale", std::to_string(font_scale_));
-    settings_->save();
-  }
-  place_task_tray();
+  ThemeOptions next = theme_options_;
+  next.font_scale = clamped;
+  apply_theme_options(next);
 }
 
 void MainWindow::step_font_scale_by(int delta_steps) {
@@ -1632,6 +1810,20 @@ void MainWindow::refresh_status_bar() {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
     }
+  });
+  api_->get_json("/bus/questions", [this](const ApiResponse& res) {
+    if (!res.ok) return;
+    json_lite::Value root;
+    if (!json_lite::parse(res.raw_body.toStdString(), root)) return;
+    bus::QuestionsReport qrep;
+    if (!bus::parse_questions_report(root, qrep)) return;
+    const int waiting = bus::waiting_on_cross_count(qrep);
+    const bus::Question* newest = bus::newest_waiting_question(qrep);
+    set_questions_waiting_count(
+        waiting,
+        newest ? QString::fromStdString(newest->id) : QString(),
+        newest ? QString::fromStdString(newest->title) : QString(),
+        newest ? QString::fromStdString(newest->from) : QString());
   });
   api_->get_json("/ca/reminders/status", [this](const ApiResponse& res) {
     if (res.ok && parse_reminder_status(res.raw_body.toStdString(), reminder_status_)) {

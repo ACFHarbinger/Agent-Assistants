@@ -308,7 +308,7 @@ int main(int argc, char* argv[]) {
   // 7. Theme and screen cycling.
   window.apply_theme("obsidian");
   check(settings.get_string("ui.theme") == "obsidian", "theme persisted in SettingsStore");
-  check(window.styleSheet().contains("#0d1017"), "obsidian QSS applied from shared palette");
+  check(window.styleSheet().contains("#090e1a"), "obsidian QSS applied from shared palette");
   {
     const std::string before = window.active_screen_id();
     window.cycle_screen(1);

@@ -9,8 +9,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QList>
+#include <QObject>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QString>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -42,7 +44,18 @@ class BusWidget : public QWidget {
   void set_api(ApiClient* api);
   void set_answer_handler(AnswerHandler handler);
   void reload();
+  void focus_questions_tab(const QString& question_id = {});
 
+ public slots:
+  void refresh_from_push();
+
+ signals:
+  void questions_waiting_changed(int waiting_count,
+                                 const QString& newest_id,
+                                 const QString& newest_title,
+                                 const QString& newest_from);
+
+ public:
   void set_report(const Report& report);
   void set_board_report(const BoardReport& report);
   void set_questions_report(const QuestionsReport& report);
@@ -78,6 +91,8 @@ class BusWidget : public QWidget {
   void render_summary();
   void render_questions();
   void render_selected_question(int row);
+  bool select_question_by_id(const std::string& question_id);
+  void emit_questions_waiting_if_changed();
   void clear_option_buttons();
   void render_claims();
   void render_feed();
@@ -118,6 +133,13 @@ class BusWidget : public QWidget {
   QPushButton* send_reply_btn_ = nullptr;
   QLabel* answer_status_ = nullptr;
   std::string selected_question_id_;
+  std::string pending_focus_question_id_;
+  bool questions_in_flight_ = false;
+  bool questions_refresh_pending_ = false;
+  int last_waiting_count_ = -1;
+  QString last_newest_question_id_;
+  QString last_newest_question_title_;
+  QString last_newest_question_from_;
 
   // Tab 2: Claims & GPU
   QTableWidget* gpu_table_ = nullptr;
@@ -129,14 +151,27 @@ class BusWidget : public QWidget {
   QPlainTextEdit* feed_body_ = nullptr;
 };
 
-class BusScreen : public rp::dashboard::Screen {
+class BusScreen : public QObject, public rp::dashboard::Screen {
+  Q_OBJECT
+
  public:
   explicit BusScreen(QWidget* parent = nullptr);
 
   rp::dashboard::ScreenDescriptor descriptor() const override;
   QWidget* widget() override { return widget_; }
+  BusWidget* bus_widget() const { return widget_; }
   void attach(const rp::dashboard::ScreenContext& ctx) override;
   void on_activated(const rp::dashboard::NavigationRequest& request) override;
+  void focus_questions_tab(const QString& question_id = {});
+
+ public slots:
+  void refresh_from_push();
+
+ signals:
+  void questions_waiting_changed(int waiting_count,
+                                 const QString& newest_id,
+                                 const QString& newest_title,
+                                 const QString& newest_from);
 
  private:
   BusWidget* widget_ = nullptr;
