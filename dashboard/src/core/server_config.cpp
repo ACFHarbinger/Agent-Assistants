@@ -173,6 +173,28 @@ std::filesystem::path resolve_repo_root(const std::filesystem::path& start_dir,
   return {};
 }
 
+std::filesystem::path resolve_host_root(const std::filesystem::path& app_root) {
+  if (const char* value = std::getenv("ROGUE_PLAY_HOST_ROOT")) {
+    const std::string raw(value);
+    const auto first = raw.find_first_not_of(" \t\n\r");
+    if (first != std::string::npos) {
+      auto configured = raw.substr(first, raw.find_last_not_of(" \t\n\r") - first + 1);
+      if (configured == "~" || configured.compare(0, 2, "~/") == 0) {
+        if (const char* home = std::getenv("HOME"); home && *home) configured.replace(0, 1, home);
+      }
+      return std::filesystem::absolute(configured).lexically_normal();
+    }
+  }
+
+  for (auto dir = app_root; !dir.empty(); dir = dir.parent_path()) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(dir / "game" / "project.godot", ec) &&
+        std::filesystem::is_directory(dir / "pipeline", ec)) return dir;
+    if (dir == dir.root_path()) break;
+  }
+  return app_root;
+}
+
 bool is_loopback_port_open(const std::string& host, int port, int timeout_ms) {
   const int fd = connect_nonblocking(host, port, timeout_ms);
   if (fd < 0) return false;

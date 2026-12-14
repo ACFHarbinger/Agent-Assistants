@@ -2374,7 +2374,7 @@ bool AtlasWidget::load_index_json(const std::string& json_text, std::string* err
 
 void AtlasWidget::apply_index_to_views() {
   if (map_widget_) {
-    map_widget_->set_index_json(index_.raw_json);
+    if (!map_widget_->set_index_json(index_.raw_json)) map_widget_->set_model({});
     if (workbench_ && workbench_->pending_count() == 0) map_widget_->clear_pin_uv_overrides();
     map_widget_->set_undecided_only(undecided_only_);
     map_widget_->set_search_query(search_query());

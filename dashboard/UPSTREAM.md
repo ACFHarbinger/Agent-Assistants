@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -32,9 +32,9 @@ did not are verbatim at the new pin.
 | `src/app/command_palette_dialog.hpp` | verbatim | |
 | `src/app/launcher_server_control.cpp` | verbatim | |
 | `src/app/launcher_server_control.hpp` | verbatim | |
-| `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; art screens get `$ROGUE_PLAY_DATA`; drops RP's one-time `desk/` move. |
-| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). |
-| `src/app/main_window.hpp` | adapted | RP's header plus `set_screen_data_root()`. |
+| `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. |
+| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. |
+| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
 | `src/app/shortcut_help_dialog.cpp` | verbatim | |
@@ -59,9 +59,9 @@ did not are verbatim at the new pin.
 | `src/core/layout_keys.hpp` | verbatim | |
 | `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
-| `src/core/screen.h` | adapted | `ScreenContext::ca_data_root` (the dashboard's own root); `data_root` stays `$ROGUE_PLAY_DATA` for the art screens. |
-| `src/core/server_config.cpp` | merged | RP's R1 host rules and launch options; repo marker `control/src/agents/routes/__init__.py` and `CA_REPO`; the probe attaches only to a JSON `/health` with `"service": "ca-control"` and stops reading at the end of the body (Content-Length or chunked). |
-| `src/core/server_config.hpp` | merged | RP's R1 options (`cpu_job_cap`, `session_kind`, any valid host) with default port 8878 and the CA repo marker; comments. |
+| `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. |
+| `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. |
+| `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. |
 | `src/core/settings_store.cpp` | verbatim | |
 | `src/core/settings_store.hpp` | verbatim | |
 | `src/core/reminder_status.cpp` | ca-only | Second-Mind ReminderStatus: parse GET /ca/reminders/status and format the status-bar pill. |
@@ -84,7 +84,7 @@ did not are verbatim at the new pin.
 | `src/screens/agents/ca_home_screen.hpp` | ca-only |  |
 | `src/screens/agents/register.cpp` | ca-only |  |
 | `src/screens/agents/register.hpp` | ca-only |  |
-| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. |
+| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. |
 | `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. |
 | `src/screens/atlas/buildings/atlas_building_mesh.cpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_building_mesh.hpp` | verbatim | |
@@ -111,8 +111,8 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph3d/qml/AtlasGraph3D.qml` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.cpp` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.hpp` | verbatim | |
-| `src/screens/atlas/map/atlas_map_widget.cpp` | adapted | Building icons fall back to the bare landmark PNGs: models override root, repo game/art/models/atlas, then the data dir (@2x first). |
-| `src/screens/atlas/map/atlas_map_widget.hpp` | adapted | Header comment names the icon lookup order. |
+| `src/screens/atlas/map/atlas_map_widget.cpp` | adapted | Building icons fall back to the bare landmark PNGs: models override root, repo game/art/models/atlas, then the data dir (@2x first). Shows a waiting state until plate metadata arrives. A missing plate invalidates pending loads and displays the cause with any known dimensions and hash. |
+| `src/screens/atlas/map/atlas_map_widget.hpp` | adapted | Header comment names the icon lookup order. Adds a way to report an unavailable plate and excludes in-progress loads from the valid image state. |
 | `src/screens/atlas/map/atlas_model.cpp` | adapted | Adds building_sprite_rel_path_repo / _repo_2x. |
 | `src/screens/atlas/map/atlas_model.hpp` | adapted | Declares the repo icon paths and their lookup order. |
 | `src/screens/atlas/scene/scene_models.cpp` | verbatim | |
@@ -173,7 +173,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_saved_views.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_screen.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_screen.cpp` | adapted | Loads the indexed plate from the host checkout, reports missing or invalid paths, and clears stale map data when the index cannot supply a model. |
 | `src/screens/atlas/shell/atlas_screen.hpp` | verbatim | |
 | `src/screens/atlas/shell/register.cpp` | verbatim | |
 | `src/screens/atlas/shell/register.hpp` | verbatim | |
@@ -183,7 +183,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/tiles/atlas_poster_model.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_tiles_model.cpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_tiles_model.hpp` | verbatim | |
-| `src/screens/atlas/tiles/atlas_tiles_widget.cpp` | verbatim | |
+| `src/screens/atlas/tiles/atlas_tiles_widget.cpp` | adapted | Invalidating the plate also invalidates pending tile builds so an older image cannot repopulate the overlay. |
 | `src/screens/atlas/tiles/atlas_tiles_widget.hpp` | verbatim | |
 | `src/screens/bench_review/bench_review_model.cpp` | verbatim | |
 | `src/screens/bench_review/bench_review_model.hpp` | verbatim | |
@@ -596,7 +596,7 @@ did not are verbatim at the new pin.
 | `src/screens/research/benchlab/bench_web.hpp` | adapted | Default base URL is port 8878 (RP: 8877). |
 | `src/screens/research/benchlab/bench_widgets.cpp` | adapted | rebuild_grid unparents tiles before deleteLater so findChildren does not count dying widgets. |
 | `src/screens/research/benchlab/bench_widgets.hpp` | verbatim | |
-| `src/screens/research/graphs/research_graph_editor.cpp` | verbatim | |
+| `src/screens/research/graphs/research_graph_editor.cpp` | adapted | Opens workflow file dialogs in the host project's ComfyUI workflows directory. |
 | `src/screens/research/graphs/research_graph_editor.hpp` | verbatim | |
 | `src/screens/research/graphs/research_graphs_core.cpp` | verbatim | |
 | `src/screens/research/graphs/research_graphs_core.hpp` | verbatim | |
@@ -727,6 +727,7 @@ did not are verbatim at the new pin.
 | `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
+| `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames on desktop platforms. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. |
@@ -735,7 +736,7 @@ did not are verbatim at the new pin.
 | `test/app/server_launcher_test.cpp` | adapted | Fake `src.main` is a `ca-control` server with free ports; checks the argv (`--cpu-job-cap`, `--session-kind` included), cwd, `PYTHONPATH=.`, `CA_HOME`; skips (77) without python3; a foreign `/health` service is port busy. |
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
 | `test/core/core_json_test.cpp` | verbatim | |
-| `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. |
+| `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. Checks host overrides, mounted and standalone app roots. |
 | `test/core/reminder_status_test.cpp` | ca-only |  |
 | `test/core/status_bar_model_test.cpp` | verbatim | |
 | `test/core/taskbar_overflow_test.cpp` | ca-only |  |
@@ -771,7 +772,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_retired_names_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_saved_views_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_shell_core_test.cpp` | verbatim | |
-| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Exercises unavailable, restored and hash-mismatched map plates, plus cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. |
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_sample.json` | verbatim | |
@@ -957,7 +958,7 @@ did not are verbatim at the new pin.
 | `test/screens/research/graphs/fixtures/runner_shape_api.json` | verbatim | |
 | `test/screens/research/graphs/fixtures/small_api.json` | verbatim | |
 | `test/screens/research/graphs/fixtures/ui_format.json` | verbatim | |
-| `test/screens/research/graphs/research_graph_editor_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/research/graphs/research_graph_editor_gui_smoke_test.cpp` | adapted | Checks that the graph editor starts its workflow file dialogs in the configured host project. |
 | `test/screens/research/graphs/research_graphs_core_test.cpp` | verbatim | |
 | `test/screens/research/research_core_test.cpp` | verbatim | |
 | `test/screens/research/research_evidence_gui_smoke_test.cpp` | verbatim | |

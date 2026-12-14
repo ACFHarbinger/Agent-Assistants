@@ -181,7 +181,7 @@ if(TARGET atlas_shell_qt)
   add_screen_demo(atlas_shell_demo DIR shell LINK atlas_shell_qt)
 endif()
 add_screen_test(NAME atlas_shell_gui_smoke DIR shell SOURCES atlas_shell_gui_smoke_test.cpp
-  LINK atlas_shell_qt GUI)
+  LINK atlas_shell_qt DEFINES ${atlas_repo_define} GUI)
 add_screen_test(NAME atlas_char_sheet_gui_smoke DIR shell SOURCES atlas_char_sheet_gui_smoke_test.cpp
   LINK atlas_shell_qt GUI)
 add_screen_test(NAME atlas_cast_export_gui_smoke DIR shell SOURCES atlas_cast_export_gui_smoke_test.cpp

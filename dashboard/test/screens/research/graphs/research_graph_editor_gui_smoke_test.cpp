@@ -74,10 +74,15 @@ int main(int argc, char** argv) {
   QTemporaryDir tmp;
   check(tmp.isValid(), "temp dir");
 
+  const QString workflows = tmp.filePath("pipeline/data/comfyui/workflows");
+  check(QDir().mkpath(workflows), "create host workflow folder");
+  qputenv("ROGUE_PLAY_HOST_ROOT", QFile::encodeName(tmp.path()));
+
   std::unique_ptr<QWidget> host(rg::create_research_graph_editor(nullptr));
   auto* ed = qobject_cast<rg::ResearchGraphEditor*>(host.get());
   check(ed != nullptr, "factory returns ResearchGraphEditor");
   if (!ed) return 1;
+  check(ed->workflows_dir() == workflows, "open and save dialogs start in the host workflow folder");
   ed->resize(1280, 800);
   ed->show();
 

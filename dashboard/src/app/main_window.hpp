@@ -55,11 +55,8 @@ class MainWindow : public QMainWindow {
              std::string data_root,
              std::string repo_root,
              std::optional<NavigationRequest> initial_nav = std::nullopt,
+             std::string screen_data_root = {},
              QWidget* parent = nullptr);
-
-  // ScreenContext::data_root for the screens created afterwards (the art screens read
-  // $ROGUE_PLAY_DATA through it); the dashboard's own files stay under `data_root`.
-  void set_screen_data_root(std::string root) { screen_data_root_ = std::move(root); }
 
   // Registers (or replaces) an already-instantiated screen behind the Screen interface.
   // Screens remain alive inside the QStackedWidget across tab switches.

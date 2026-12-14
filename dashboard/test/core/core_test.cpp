@@ -257,6 +257,22 @@ void test_server_config_and_port_probe(const std::filesystem::path& tmp_root) {
   check(std::filesystem::equivalent(found, fake_repo),
         "find_repo_root locates control/src/agents/routes/__init__.py");
 
+  {
+    ScopedEnv unset_host("ROGUE_PLAY_HOST_ROOT", nullptr);
+    std::filesystem::create_directories(rp_like / "game");
+    std::filesystem::create_directories(rp_like / "pipeline");
+    std::ofstream(rp_like / "game" / "project.godot") << "config_version=5\n";
+    const auto mounted = rp_like / "submodules" / "agent-assistants";
+    std::filesystem::create_directories(mounted);
+    check(rp::dashboard::resolve_host_root(mounted) == rp_like,
+          "mounted app resolves art from its enclosing Rogue Play checkout");
+    check(rp::dashboard::resolve_host_root(fake_repo) == fake_repo,
+          "standalone app uses its own checkout");
+    ScopedEnv host_override("ROGUE_PLAY_HOST_ROOT", tmp_root.c_str());
+    check(rp::dashboard::resolve_host_root(mounted) == tmp_root,
+          "explicit host takes precedence over the enclosing checkout");
+  }
+
   auto spec = rp::dashboard::build_server_launch_spec(fake_repo, "127.0.0.1", 8878);
   check(spec.program == "python3", "launch spec python3");
   check(spec.working_directory == fake_repo / "control", "launch spec runs in <repo>/control");

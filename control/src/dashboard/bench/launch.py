@@ -265,9 +265,9 @@ def merged_config(request: dict) -> Path:
 
 
 def command(job: dict) -> list[str]:
-    """The child command for one benchmark job (see ``bench_job.py``)."""
+    """Run the bundled job script against the host repository's benchmark inputs."""
     req = job["request"]
-    cmd = [rr.style_python(), str(repo_root() / "control" / "src" / "dashboard" / "bench" / "job.py"),
+    cmd = [rr.style_python(), str(Path(__file__).with_name("job.py")),
            "--config", str(merged_config(req)), "--out-dir", str(rr.runs_root() / req["run"]),
            "--split", req["split"], "--tier", req["tier"], "--seeds", ",".join(str(s) for s in req["seeds"]),
            "--score-device", req["score_device"]]

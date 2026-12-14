@@ -321,6 +321,11 @@ class StaticAndRouteTests(BenchBase):
             return exc.code, "", body
 
     def test_static_panel_files(self):
+        # A host without the legacy desktop snapshot still gets the bundled web panels.
+        with patch.dict(os.environ, {"ROGUE_PLAY_HOST_ROOT": str(self.tmp)}):
+            status, _, body = self._get("/benchlab/insights/index.html", auth=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Insights", body)
         status, ctype, body = self._get("/benchlab/analytics.html", auth=False)
         self.assertEqual((status, ctype), (200, "text/html; charset=utf-8"))
         self.assertIn(b"Bench Lab", body)
