@@ -206,7 +206,7 @@ QWidget* CatalogWorkspace::make_references(bool personal) {
   reviewed_tags_->setPlaceholderText(tr("Separate tags with commas"));
   form->addRow(tr("Label"), label_);
   form->addRow(tr("Curator note"), note_);
-  form->addRow(personal ? tr("Reviewed tags (this session)") : tr("Reviewed tags"), reviewed_tags_);
+  form->addRow(tr("Reviewed tags"), reviewed_tags_);
   detail->addLayout(form);
 
   auto* actions = new QHBoxLayout;
