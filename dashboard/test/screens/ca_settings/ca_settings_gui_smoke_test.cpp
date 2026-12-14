@@ -627,6 +627,26 @@ int main(int argc, char* argv[]) {
           "no client: the tab says why it is empty (" + lone.tab("general")->notice_text() + ")");
   }
 
+  // ---- Destroyed while a field is being edited --------------------------------------------------
+  // A screen that is its own window is hidden by ~QWidget, after its members are gone. The focused
+  // field then emits editingFinished, which nothing may answer.
+  {
+    FakeTransport closing;
+    script_ok(closing);
+    auto* cw = new CaSettingsWidget(nullptr, &closing);
+    cw->show();
+    cw->activateWindow();
+    cw->set_active(true);
+    QLineEdit* typed = cw->workspace_box()->lineEdit();
+    typed->setFocus();
+    app.processEvents();
+    typed->setText("/typed/not/entered");
+    check(typed->hasFocus(), "closing: the workspace field has the focus");
+    const size_t before = closing.sent.size();
+    delete cw;
+    check(closing.sent.size() == before, "closing with a half-typed workspace sends nothing");
+  }
+
   dashboard_tab(app);
 
   // ---- Themes ------------------------------------------------------------------------------------

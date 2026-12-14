@@ -124,7 +124,12 @@ CaOrchestrateWidget::CaOrchestrateWidget(QWidget* parent, CaTransport* transport
   build_ui();
 }
 
-CaOrchestrateWidget::~CaOrchestrateWidget() = default;
+CaOrchestrateWidget::~CaOrchestrateWidget() {
+  // ~QWidget closes a still-visible window after the members are gone, and the focus moving
+  // out of a child then emits signals (editingFinished on the workspace and endpoint fields)
+  // into handlers that use them. Cut every child's connections to this widget first.
+  for (QObject* child : findChildren<QObject*>()) disconnect(child, nullptr, this, nullptr);
+}
 
 void CaOrchestrateWidget::set_api(rp::dashboard::ApiClient* api) {
   if (own_transport_) own_transport_->use(api);
