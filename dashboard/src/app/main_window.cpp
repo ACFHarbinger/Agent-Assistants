@@ -233,6 +233,24 @@ MainWindow::MainWindow(ApiClient* api,
       settings_ ? settings_->get_bool("ui.sidebar_collapsed", false) : false;
   apply_sidebar_collapsed(start_sidebar_collapsed, false);
 
+  if (settings_) {
+    // Preferences changed elsewhere (Settings > Dashboard, reload, account switch) apply live.
+    const int subscription = settings_->subscribe([this](const std::string& key,
+                                                         const std::string& value) {
+      if (key == "ui.theme" && normalize_theme_id(value) != current_theme_) {
+        apply_theme(value);
+      } else if (key == "ui.font_scale") {
+        set_font_scale(QString::fromStdString(value).toDouble());
+      } else if (key == "ui.sidebar_collapsed" && (value == "true") != sidebar_collapsed_) {
+        apply_sidebar_collapsed(value == "true", false);
+      } else if (key == "ui.task_tray_collapsed" && task_tray_) {
+        task_tray_->set_collapsed(value == "true");
+      }
+    });
+    QObject::connect(this, &QObject::destroyed,
+                     [store = settings_, subscription] { store->unsubscribe(subscription); });
+  }
+
   health_timer_ = new QTimer(this);
   health_timer_->setInterval(2000);
   QObject::connect(health_timer_, &QTimer::timeout, this, [this]() { check_control_health(); });
@@ -981,6 +999,10 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
   if (!active_screen_id_.empty() && active_screen_id_ != resolved_id) {
     const auto prev = screens_.find(active_screen_id_);
     if (prev != screens_.end()) {
+      if (!prev->second->can_leave()) {
+        sync_nav_selection(active_screen_id_);
+        return false;
+      }
       prev->second->on_deactivated();
     }
   }

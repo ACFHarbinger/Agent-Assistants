@@ -1,0 +1,575 @@
+// CA-only: the preference catalog and SettingsStore (scopes, coercion, validators, migration
+// from the flat native_settings.json, reset, reload, corrupt files, accounts, two instances).
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "core/json/json_util.hpp"
+#include "core/preference_catalog.hpp"
+#include "core/server_config.hpp"
+#include "core/settings_store.hpp"
+
+namespace fs = std::filesystem;
+namespace json = rp::dashboard::json_util;
+using rp::dashboard::PreferenceDefinition;
+using rp::dashboard::PreferenceScope;
+using rp::dashboard::PreferenceType;
+using rp::dashboard::SettingsStore;
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool ok, const std::string& what) {
+  if (!ok) {
+    std::cerr << "FAIL: " << what << "\n";
+    ++g_failures;
+  }
+}
+
+std::string slurp(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  std::ostringstream out;
+  out << in.rdbuf();
+  return out.str();
+}
+
+void spit(const fs::path& file, const std::string& text) {
+  fs::create_directories(file.parent_path());
+  std::ofstream(file, std::ios::binary) << text;
+}
+
+// The "values" object of a preference file.
+std::map<std::string, std::string> stored(const fs::path& file) {
+  std::map<std::string, std::string> out;
+  json::JsonValue root;
+  if (!json::json_parse(slurp(file), root)) return out;
+  const json::JsonValue* values = root.find("values");
+  if (!values || !values->is_object()) return out;
+  for (const auto& [key, value] : *values->as_object()) {
+    out[key] = value.is_string() ? value.as_string() : json::json_stringify(value);
+  }
+  return out;
+}
+
+int mode_of(const fs::path& path) {
+  struct stat info{};
+  if (::stat(path.c_str(), &info) != 0) return -1;
+  return static_cast<int>(info.st_mode & 0777);
+}
+
+std::vector<std::string> backups(const fs::path& preferences, const std::string& prefix) {
+  std::vector<std::string> out;
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(preferences / "backup", ec)) {
+    if (entry.path().filename().string().rfind(prefix, 0) == 0) out.push_back(entry.path().string());
+  }
+  return out;
+}
+
+struct Key {
+  const char* name;
+  PreferenceScope scope;
+  const char* sample;  // a valid, non-default value
+};
+
+// Every key the dashboard persisted before the catalog, plus the accounts lane's two.
+const std::vector<Key>& keys() {
+  constexpr auto D = PreferenceScope::kDevice;
+  constexpr auto A = PreferenceScope::kAccount;
+  static const std::vector<Key> all = {
+      {"window.x", D, "-12"},
+      {"window.y", D, "34"},
+      {"window.width", D, "1440"},
+      {"window.height", D, "900"},
+      {"window.maximized", D, "true"},
+      {"window.has_pos", D, "true"},
+      {"ui.sidebar_collapsed", D, "true"},
+      {"ui.task_tray_collapsed", D, "true"},
+      {"ui.last_screen", D, "ca-board"},
+      {"ui.theme", A, "obsidian"},
+      {"ui.font_scale", A, "1.2"},
+      {"server.host", D, "localhost"},
+      {"server.port", D, "8890"},
+      {"server.cpu_job_cap", D, "4"},
+      {"server.session_kind", D, "ssh-forwarded"},
+      {"server.auto_start", D, "true"},
+      {"auth.profiles", D, "lead,partner1"},
+      {"auth.last_account", D, "partner1"},
+      {"extract.screen_session_v1", A, "v1\ttab=2\nrange=\"1-9\"\\x \x01 end"},
+      {"extract.last_browse_dir", D, "/media/clips"},
+      {"ca.board.workspace", A, "/work/demo-project"},
+      {"ca.terminals.workspace", A, "/work/other-project"},
+  };
+  return all;
+}
+
+void test_catalog() {
+  const auto& catalog = rp::dashboard::builtin_preferences();
+  check(catalog.size() == keys().size(), "catalog holds exactly the known keys");
+  SettingsStore store("unused/preferences/device.json");
+  for (const Key& key : keys()) {
+    const auto* row = store.definition(key.name);
+    check(row != nullptr, std::string(key.name) + " is in the catalog");
+    if (!row) continue;
+    check(row->scope == key.scope, std::string(key.name) + " scope");
+    check(!row->label.empty(), std::string(key.name) + " has a label");
+    const auto standard = rp::dashboard::accept_preference(*row, row->default_value);
+    check(standard && *standard == row->default_value,
+          std::string(key.name) + " default is valid and canonical");
+    const auto sample = rp::dashboard::accept_preference(*row, key.sample);
+    check(sample && *sample == key.sample, std::string(key.name) + " sample accepted as is");
+  }
+  const rp::dashboard::ServerLaunchOptions launch;
+  check(store.value("server.host") == launch.host &&
+            store.value("server.port") == std::to_string(launch.port) &&
+            store.value("server.cpu_job_cap") == std::to_string(launch.cpu_job_cap) &&
+            store.value("server.session_kind") == launch.session_kind,
+        "server defaults match ServerLaunchOptions");
+}
+
+void test_coercion_and_validators() {
+  using rp::dashboard::coerce_preference;
+  const auto is = [](PreferenceType type, const char* raw, const char* want) {
+    const auto got = coerce_preference(type, raw);
+    return got && *got == want;
+  };
+  check(is(PreferenceType::kBool, " YES ", "true") && is(PreferenceType::kBool, "1", "true") &&
+            is(PreferenceType::kBool, "On", "true") && is(PreferenceType::kBool, "0", "false") &&
+            is(PreferenceType::kBool, "False", "false"),
+        "bool coercion");
+  check(!coerce_preference(PreferenceType::kBool, "maybe") &&
+            !coerce_preference(PreferenceType::kBool, ""),
+        "bool rejects other text");
+  check(is(PreferenceType::kInt, " 042 ", "42") && is(PreferenceType::kInt, "-7", "-7"),
+        "int coercion");
+  for (const char* bad : {"", "12px", "1.5", "99999999999", "0x10"}) {
+    check(!coerce_preference(PreferenceType::kInt, bad), std::string("int rejects ") + bad);
+  }
+  check(is(PreferenceType::kDouble, "1.100000", "1.1") && is(PreferenceType::kDouble, "1", "1"),
+        "double coercion");
+  for (const char* bad : {"", "nan", "inf", "1,5", "1.0x"}) {
+    check(!coerce_preference(PreferenceType::kDouble, bad), std::string("double rejects ") + bad);
+  }
+  check(is(PreferenceType::kString, " as is ", " as is "), "text is kept as is");
+
+  SettingsStore store("unused/preferences/device.json");
+  const std::vector<std::pair<const char*, const char*>> invalid = {
+      {"window.width", "0"},          {"window.x", "9999999"},
+      {"ui.font_scale", "3.0"},       {"ui.font_scale", "0.5"},
+      {"ui.theme", "../etc"},         {"ui.last_screen", ""},
+      {"ui.sidebar_collapsed", "2"},  {"auth.profiles", "lead,,partner1"},
+      {"auth.profiles", "lead token=x"}, {"auth.last_account", "a b"},
+  };
+  for (const auto& [key, value] : invalid) {
+    check(!store.set_value(key, value), std::string("rejects ") + key + "=" + value);
+    check(!store.contains(key), std::string("rejected value is not stored: ") + key);
+  }
+  for (const char* bad : {"", "a/b", "..", "a.b", "name with space"}) {
+    check(!rp::dashboard::valid_account_key(bad), std::string("account key rejects '") + bad + "'");
+  }
+  check(rp::dashboard::valid_account_key(std::string(64, 'a')) &&
+            !rp::dashboard::valid_account_key(std::string(65, 'a')),
+        "account key length limit");
+}
+
+void test_round_trip(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  check(device == root / "dashboard" / "preferences" / "device.json", "default path");
+  SettingsStore store(device);
+  check(!store.load(), "nothing to load on a fresh root");
+  check(!fs::exists(device), "loading a fresh root writes no file");
+  for (const Key& key : keys()) store.set_string(key.name, key.sample);
+  check(store.save(), "save");
+
+  SettingsStore reloaded(device);
+  check(reloaded.load(), "reload from disk");
+  const auto device_values = stored(device);
+  const auto local_values = stored(reloaded.account_path("local"));
+  for (const Key& key : keys()) {
+    const std::string name = key.name;
+    check(reloaded.value(name) == key.sample, name + " round-trips");
+    check(reloaded.get_string(name, "?") == key.sample, name + " get_string round-trips");
+    const bool account = key.scope == PreferenceScope::kAccount;
+    check(local_values.count(name) == (account ? 1U : 0U) &&
+              device_values.count(name) == (account ? 0U : 1U),
+          name + " is in the file of its scope only");
+  }
+  check(reloaded.get_int("window.x", 0) == -12 && reloaded.get_bool("window.maximized", false),
+        "typed getters");
+  check(slurp(device).find("\"schema\": 1") != std::string::npos &&
+            slurp(reloaded.account_path("local")).find("\"schema\": 1") != std::string::npos,
+        "each file has a schema number");
+  check(mode_of(device) == 0600 && mode_of(reloaded.account_path("local")) == 0600, "files 0600");
+  check(mode_of(device.parent_path()) == 0700 && mode_of(device.parent_path() / "accounts") == 0700,
+        "directories 0700");
+  for (const auto& entry : fs::recursive_directory_iterator(device.parent_path())) {
+    check(entry.path().extension() != ".tmp", "no .tmp file left");
+  }
+}
+
+void test_invalid_stored_values_and_unknown_keys(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  spit(device, R"({"schema": 7, "later": {"a": 1}, "values": {
+    "window.width": "wide", "window.height": 700, "window.maximized": true,
+    "window.x": [1], "ui.sidebar_collapsed": null,
+    "future.list": [1, "two"], "future.flag": false, "future.text": "kept"}})");
+  spit(device.parent_path() / "accounts" / "local.json",
+       R"({"schema": 1, "values": {"ui.font_scale": "huge", "ui.theme": "a b"}})");
+  SettingsStore store(device);
+  check(store.load(), "a newer schema still loads");
+  check(store.get_int("window.width", 1360) == 1360 && store.value("window.width") == "1360",
+        "bad int falls back to the default");
+  check(store.get_int("window.height", 0) == 700 && store.get_bool("window.maximized", false),
+        "a hand-written JSON number or boolean is read");
+  check(store.value("window.x") == "80" && store.value("ui.sidebar_collapsed") == "false",
+        "array and null fall back");
+  check(store.value("ui.font_scale") == "1" && store.get_string("ui.theme", "velvet") == "velvet",
+        "invalid account values fall back");
+  check(store.get_string("future.text") == "kept", "unknown key readable");
+
+  store.set_bool("window.has_pos", true);
+  check(store.save(), "save over a newer file");
+  const std::string text = slurp(device);
+  const auto values = stored(device);
+  check(values.at("future.list") == "[1,\"two\"]" && values.at("future.flag") == "false" &&
+            values.at("future.text") == "kept",
+        "unknown values are written back with their JSON types");
+  check(values.at("window.width") == "wide", "an invalid value is not silently dropped");
+  check(text.find("\"schema\": 7") != std::string::npos && text.find("\"later\"") != std::string::npos,
+        "a newer schema number and unknown members survive");
+}
+
+std::string legacy_json() {
+  // As the old store wrote it: one flat object of strings.
+  return R"({
+  "auth.last_account": "partner1",
+  "auth.profiles": "lead,partner1",
+  "ca.board.workspace": "/work/demo-project",
+  "ca.terminals.workspace": "/work/other-project",
+  "extract.last_browse_dir": "/media/clips",
+  "extract.screen_session_v1": "v1\ttab=2\nrange=\"1-9\"\\x \u0001 end",
+  "server.auto_start": "true",
+  "server.cpu_job_cap": "4",
+  "server.host": "localhost",
+  "server.port": "8890",
+  "server.session_kind": "ssh-forwarded",
+  "someone.elses.key": "still here",
+  "ui.font_scale": "1.200000",
+  "ui.last_screen": "ca-board",
+  "ui.sidebar_collapsed": "true",
+  "ui.task_tray_collapsed": "true",
+  "ui.theme": "obsidian",
+  "window.has_pos": "true",
+  "window.height": "900",
+  "window.maximized": "true",
+  "window.width": "1440",
+  "window.x": "-12",
+  "window.y": "34"
+}
+)";
+}
+
+void check_migrated(SettingsStore& store, const std::string& when) {
+  for (const Key& key : keys()) {
+    check(store.value(key.name) == key.sample, when + ": " + key.name + " kept");
+  }
+  check(store.get_string("someone.elses.key") == "still here", when + ": unknown key kept");
+}
+
+void test_migration(const fs::path& root) {
+  const fs::path dashboard = root / "dashboard";
+  const fs::path device = SettingsStore::default_path(root);
+  const fs::path preferences = device.parent_path();
+  const std::string layout = "[layout]\nwindow\\width=1440\n";
+  spit(dashboard / "native_settings.json", legacy_json());
+  spit(dashboard / "layout.ini", layout);
+
+  SettingsStore store(device);
+  check(store.load(), "migration loads");
+  check_migrated(store, "after migration");
+  check(slurp(dashboard / "native_settings.json") == legacy_json() &&
+            slurp(dashboard / "layout.ini") == layout,
+        "originals are left in place");
+  const auto legacy_backup = backups(preferences, "native_settings.json.pre-migration");
+  const auto layout_backup = backups(preferences, "layout.ini.pre-migration");
+  check(legacy_backup.size() == 1 && slurp(legacy_backup.front()) == legacy_json(),
+        "native_settings.json backed up");
+  check(layout_backup.size() == 1 && slurp(layout_backup.front()) == layout, "layout.ini backed up");
+  check(mode_of(legacy_backup.front()) == 0600 && mode_of(preferences / "backup") == 0700,
+        "backup permissions");
+  check(stored(store.account_path("local")).count("ui.theme") == 1 &&
+            stored(device).count("ui.theme") == 0 && stored(device).count("window.x") == 1,
+        "values are split by scope");
+
+  // Idempotent: a second start neither backs up again nor brings old values back.
+  store.set_string("ui.theme", "parchment");
+  store.set_int("window.width", 1000);
+  check(store.save(), "save after migration");
+  SettingsStore again(device);
+  check(again.load(), "second start");
+  check(again.get_string("ui.theme") == "parchment" && again.get_int("window.width", 0) == 1000,
+        "second start keeps the newer values");
+  check(backups(preferences, "native_settings.json").size() == 1, "no second backup");
+
+  // Interrupted after local.json and before device.json: it runs again, and what local.json
+  // already holds wins over the old file.
+  fs::remove(device);
+  SettingsStore resumed(device);
+  check(resumed.load(), "resumed migration");
+  check(fs::exists(device), "resumed migration writes device.json");
+  check(resumed.get_string("ui.theme") == "parchment", "local.json is not overwritten");
+  check(resumed.get_int("window.width", 0) == 1440, "device values come back from the old file");
+}
+
+void test_migration_that_cannot_complete(const fs::path& root) {
+  const fs::path dashboard = root / "dashboard";
+  const fs::path device = SettingsStore::default_path(root);
+  const fs::path preferences = device.parent_path();
+  spit(dashboard / "native_settings.json", legacy_json());
+  spit(preferences / "backup", "a file where the backup directory should be");
+
+  SettingsStore store(device);
+  check(store.load(), "old values are shown when the backup cannot be written");
+  check_migrated(store, "failed migration");
+  store.set_string("ui.theme", "parchment");
+  check(!store.save(), "save reports the failure");
+  check(!fs::exists(device), "device.json is not written, so the migration stays due");
+
+  fs::remove(preferences / "backup");
+  check(store.save(), "save completes the migration once it can");
+  SettingsStore next(device);
+  check(next.load(), "load after the late migration");
+  check(next.get_string("ui.theme") == "parchment", "the change made meanwhile is kept");
+  check(next.get_int("window.width", 0) == 1440 &&
+            next.get_string("someone.elses.key") == "still here",
+        "and so are the old values");
+  check(backups(preferences, "native_settings.json").size() == 1, "one backup");
+}
+
+void test_corrupt_files(const fs::path& root) {
+  {
+    const fs::path base = root / "legacy";
+    spit(base / "dashboard" / "native_settings.json", "{corrupt");
+    const fs::path device = SettingsStore::default_path(base);
+    SettingsStore store(device);
+    check(store.load() && store.value("ui.theme") == "velvet" && store.size() == 0,
+          "corrupt old file: defaults");
+    check(backups(device.parent_path(), "native_settings.json.pre-migration").size() == 1 &&
+              slurp(base / "dashboard" / "native_settings.json") == "{corrupt",
+          "corrupt old file: backed up and left in place");
+    check(fs::exists(device), "corrupt old file: migration is done");
+  }
+  {
+    const fs::path base = root / "device";
+    const fs::path device = SettingsStore::default_path(base);
+    spit(base / "dashboard" / "native_settings.json", legacy_json());
+    spit(device, "{\"schema\": 1, \"values\"");
+    SettingsStore store(device);
+    check(!store.load(), "corrupt device file returns false");
+    check(store.get_int("window.width", 1360) == 1360, "corrupt device file: defaults");
+    const auto saved = backups(device.parent_path(), "device.json.corrupt");
+    check(saved.size() == 1 && slurp(saved.front()) == "{\"schema\": 1, \"values\"",
+          "corrupt device file is backed up");
+    SettingsStore next(device);
+    check(next.load() && next.get_int("window.width", 1360) == 1360,
+          "the old flat file is not brought back over a lost device.json");
+
+    spit(next.account_path("local"), "[]");
+    check(next.load() && next.value("ui.theme") == "velvet", "corrupt account file: defaults");
+    check(backups(device.parent_path(), "account-local.json.corrupt").size() == 1,
+          "corrupt account file is backed up");
+
+    spit(device, "damaged while running");
+    next.set_int("window.width", 1234);
+    check(next.save() && stored(device).at("window.width") == "1234", "save repairs a damaged file");
+    check(backups(device.parent_path(), "device.json.corrupt").size() == 2, "after backing it up");
+  }
+}
+
+void test_reset_reload_subscribers_session(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  SettingsStore store(device);
+  store.load();
+  std::vector<std::string> seen;
+  const int id = store.subscribe(
+      [&](const std::string& key, const std::string& value) { seen.push_back(key + "=" + value); });
+  store.set_string("ui.theme", "obsidian");
+  store.set_string("ui.theme", "obsidian");
+  store.set_string("ui.font_scale", "1.000000");  // the default, not yet stored
+  check(seen == std::vector<std::string>{"ui.theme=obsidian"},
+        "subscribers hear effective changes once");
+  store.save();
+
+  seen.clear();
+  store.reset_to_default("ui.theme");
+  check(store.value("ui.theme") == "velvet" && !store.contains("ui.theme"), "reset to default");
+  check(seen == std::vector<std::string>{"ui.theme=velvet"}, "reset is announced");
+  check(store.save() && stored(store.account_path("local")).count("ui.theme") == 0,
+        "reset is persisted");
+
+  store.set_int("window.width", 1500);
+  store.save();
+  spit(device, R"({"schema": 1, "values": {"window.width": "1600"}})");
+  store.set_int("window.height", 999);  // unsaved
+  seen.clear();
+  check(store.reload(), "reload");
+  check(store.get_int("window.width", 0) == 1600 && store.get_int("window.height", 860) == 860,
+        "reload takes the disk and drops unsaved changes");
+  check(seen.size() == 2, "reload announces both differences");
+
+  store.define({"session.peek", PreferenceScope::kSession, PreferenceType::kBool, "false", {},
+                "Peek"});
+  seen.clear();
+  store.set_bool("session.peek", true);
+  check(store.get_bool("session.peek", false) && seen.size() == 1, "session value held");
+  check(store.save() && slurp(device).find("session.peek") == std::string::npos &&
+            slurp(store.account_path("local")).find("session.peek") == std::string::npos,
+        "session values are never written");
+  SettingsStore other(device);
+  other.load();
+  check(!other.contains("session.peek"), "and do not reach another instance");
+
+  store.unsubscribe(id);
+  seen.clear();
+  store.set_string("ui.theme", "parchment");
+  check(seen.empty(), "unsubscribe");
+}
+
+void test_accounts(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  SettingsStore store(device);
+  store.load();
+  check(store.account() == "local", "starts on local");
+  store.set_string("ui.theme", "obsidian");
+  store.set_string("ca.board.workspace", "/work/demo-project");
+  store.set_int("window.width", 1500);  // nothing saved yet: set_account saves first
+
+  std::map<std::string, std::string> seen;
+  store.subscribe([&](const std::string& key, const std::string& value) { seen[key] = value; });
+  for (const char* bad : {"", "../lead", "a/b", "lead.json"}) {
+    check(!store.set_account(bad) && store.account() == "local",
+          std::string("set_account rejects '") + bad + "'");
+  }
+  check(store.account_path("../x").empty(), "no path for an invalid key");
+
+  check(store.set_account("lead"), "switch to lead");
+  check(store.account_path("lead") == device.parent_path() / "accounts" / "lead.json" &&
+            fs::exists(store.account_path("lead")) && fs::exists(store.account_path("local")),
+        "lead is seeded from local, which stays");
+  check(store.get_string("ui.theme") == "obsidian" && seen.empty(),
+        "a seeded account has local's values: nothing to announce");
+  check(mode_of(store.account_path("lead")) == 0600, "seeded file is 0600");
+
+  store.set_string("ui.theme", "parchment");
+  store.set_string("ca.board.workspace", "/work/lead-project");
+  seen.clear();
+  check(store.set_account("local"), "back to local");
+  check(store.get_string("ui.theme") == "obsidian" && seen.count("ui.theme") &&
+            seen["ui.theme"] == "obsidian" && seen["ca.board.workspace"] == "/work/demo-project",
+        "switching announces what changed");
+  check(stored(store.account_path("lead")).at("ui.theme") == "parchment",
+        "the account left behind was saved");
+  check(seen.count("window.width") == 0 && store.get_int("window.width", 0) == 1500,
+        "device values do not move with the account");
+
+  check(store.set_account("lead") && store.get_string("ui.theme") == "parchment",
+        "an existing account file is not seeded again");
+  store.reset_to_default("ui.theme");
+  check(store.set_account("partner1"), "switch to a new account");
+  check(store.get_string("ui.theme") == "obsidian", "partner1 is seeded from local, not from lead");
+  check(store.set_account("lead") && !store.contains("ui.theme"),
+        "a reset in one account does not bring local's value back");
+
+  SettingsStore restarted(device);
+  restarted.load();
+  check(restarted.account() == "local" && restarted.get_string("ui.theme") == "obsidian",
+        "a restart begins on local until the identity is set");
+
+  // Before any local.json exists, a new account starts from defaults.
+  SettingsStore fresh(SettingsStore::default_path(root / "fresh"));
+  check(fresh.set_account("lead2") && fresh.value("ui.theme") == "velvet", "no local to seed from");
+
+  // Upgrading and logging in before anything else still carries the old values over.
+  const fs::path upgraded = root / "upgraded";
+  spit(upgraded / "dashboard" / "native_settings.json", legacy_json());
+  SettingsStore early(SettingsStore::default_path(upgraded));
+  check(early.set_account("lead") && early.get_string("ui.theme") == "obsidian",
+        "set_account migrates first");
+}
+
+void test_two_instances(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  SettingsStore first(device);
+  first.set_string("ui.theme", "velvet");
+  first.set_int("window.width", 1360);
+  first.set_string("server.host", "127.0.0.1");
+  first.save();
+  first.load();
+  SettingsStore second(device);
+  second.load();
+
+  second.set_string("ui.theme", "obsidian");
+  second.set_string("server.host", "localhost");
+  second.set_string("extract.last_browse_dir", "/media/clips");
+  check(second.save(), "second saves");
+  first.set_int("window.width", 1600);
+  first.set_string("ui.theme", "velvet");  // what it already holds: not a change
+  check(first.save(), "first saves");
+
+  SettingsStore result(device);
+  result.load();
+  check(result.get_string("ui.theme") == "obsidian" &&
+            result.get_string("server.host") == "localhost" &&
+            result.get_string("extract.last_browse_dir") == "/media/clips",
+        "the other instance's changes survive");
+  check(result.get_int("window.width", 0) == 1600, "and this one's change is there");
+  check(first.get_string("server.host") == "localhost", "a save adopts the other's values");
+
+  second.remove("server.host");
+  second.save();
+  first.set_int("window.height", 900);
+  first.save();
+  result.load();
+  check(!result.contains("server.host"), "a removal by one is not undone by the other");
+
+  first.set_string("ui.theme", "velvet");  // now differs from what it adopted
+  first.save();
+  result.load();
+  check(result.get_string("ui.theme") == "velvet", "for the same key the last change wins");
+}
+
+}  // namespace
+
+int main() {
+  const fs::path root =
+      fs::temp_directory_path() / ("ca_settings_store_test_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+
+  test_catalog();
+  test_coercion_and_validators();
+  test_round_trip(root / "round_trip");
+  test_invalid_stored_values_and_unknown_keys(root / "invalid");
+  test_migration(root / "migration");
+  test_migration_that_cannot_complete(root / "blocked");
+  test_corrupt_files(root / "corrupt");
+  test_reset_reload_subscribers_session(root / "reset");
+  test_accounts(root / "accounts");
+  test_two_instances(root / "two");
+
+  fs::remove_all(root);
+  if (g_failures == 0) {
+    std::cout << "settings_store_tests: all checks passed\n";
+    return 0;
+  }
+  std::cerr << "settings_store_tests: " << g_failures << " failure(s)\n";
+  return 1;
+}

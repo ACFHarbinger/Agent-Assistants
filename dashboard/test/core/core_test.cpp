@@ -228,9 +228,9 @@ void test_settings_store(const std::filesystem::path& tmp_root) {
   }
   check(tmp_count == 0, "atomic save leaves zero .tmp files");
 
-  // Corrupt file falls back cleanly to empty defaults.
-  {
-    std::ofstream bad(file);
+  // Corrupt files (device, and the account's beside it) fall back cleanly to empty defaults.
+  for (const auto& broken : {file, reloaded.account_path("local")}) {
+    std::ofstream bad(broken);
     bad << "{corrupt";
   }
   check(!reloaded.load() && reloaded.size() == 0, "corrupt file falls back cleanly");

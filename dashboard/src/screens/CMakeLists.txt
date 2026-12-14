@@ -669,6 +669,7 @@ add_screen(ca_settings
   CORE_LINK ca_ops_core ca_overview_core dashboard_core
   QT register.cpp register.hpp ca_settings_screen.cpp ca_settings_screen.hpp ca_settings_tabs.hpp
      ca_settings_widgets.hpp ca_settings_base.cpp ca_settings_agents.cpp ca_settings_mcp.cpp
+     ca_settings_dashboard.cpp
      ca_settings_credentials.cpp ca_settings_sync.cpp ca_settings_orchestration.cpp ca_settings_danger.cpp)
 add_screen_test(NAME ca_settings_core_tests DIR ca_settings SOURCES ca_settings_core_test.cpp
   LINK ca_settings_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")

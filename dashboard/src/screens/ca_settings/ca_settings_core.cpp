@@ -93,6 +93,7 @@ std::vector<SettingsTab> settings_tabs() {
       {"orchestration", "Orchestration", "Task/wake confirmation, auto-enrollment, budgets, tool/sandbox policy.", false},
       {"memory", "Memory & storage", "Retention, export, and settings-backup policy.", false},
       {"diagnostics", "Diagnostics", "Log level, configuration health, redacted diagnostics export.", false},
+      {"dashboard", "Dashboard", "This dashboard's own preferences: theme, text size and panels.", false},
       {"danger", "Danger zone", "Confirmed reset, removal, and purge operations.", true},
   };
 }

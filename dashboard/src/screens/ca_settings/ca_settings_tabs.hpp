@@ -25,6 +25,10 @@
 #include "screens/ca_ops/ca_ops_core.hpp"
 #include "screens/ca_settings/ca_settings_core.hpp"
 
+namespace rp::dashboard {
+class SettingsStore;
+}
+
 namespace rp::dashboard::ca_settings {
 
 // Which workspace the screen is looking at, and whether writes target it or the global scope.
@@ -74,6 +78,72 @@ class SettingsTabBase : public QWidget {
   Tone notice_tone_ = Tone::kNormal;
   QVBoxLayout* page_ = nullptr;
   QWidget* page_widget_ = nullptr;
+};
+
+// ---- Dashboard -----------------------------------------------------------------------------
+
+enum class UnsavedChoice { kSave, kDiscard, kCancel };
+
+// The dashboard's own preferences (SettingsStore), not control's settings: a form that changes
+// nothing until Save. The workspace and scope of the header do not apply, and no server or
+// account role is needed.
+class DashboardTab : public SettingsTabBase {
+  Q_OBJECT
+ public:
+  DashboardTab(CaTransport* transport, QWidget* parent);
+  ~DashboardTab() override;
+  void set_store(rp::dashboard::SettingsStore* store);
+  void refresh() override;  // shows stored values; edited fields keep their edits
+
+  bool dirty() const;
+  bool save();
+  void discard();           // back to the stored values
+  void fill_defaults();     // edits the form; Save applies it
+  void reload();            // asks about edits, then reads the files again
+  // True when it is all right to leave: nothing edited, or the user chose Save or Discard.
+  bool confirm_leave();
+  // Replaces the Save / Discard / Cancel dialog (tests).
+  void set_unsaved_prompt(std::function<UnsavedChoice()> prompt) { prompt_ = std::move(prompt); }
+
+  QComboBox* theme_box() const { return theme_; }
+  QSpinBox* font_scale_spin() const { return font_scale_; }
+  QCheckBox* sidebar_check() const { return sidebar_; }
+  QCheckBox* task_tray_check() const { return task_tray_; }
+  QPushButton* save_button() const { return save_; }
+  QPushButton* discard_button() const { return discard_; }
+  QPushButton* defaults_button() const { return defaults_; }
+  QPushButton* reload_button() const { return reload_; }
+  QLabel* account_label() const { return account_; }
+
+ private:
+  struct Row {
+    std::string key;
+    std::function<std::string()> draft;              // what the editor holds
+    std::function<void(const std::string&)> show;    // puts a stored value in the editor
+    std::string baseline;                            // the draft that matches the store
+  };
+
+  // Edits never carry over to another account: they are dropped when the account changed.
+  void sync(bool keep_edits);
+  void follow_account();
+  void update_buttons();
+
+  rp::dashboard::SettingsStore* store_ = nullptr;
+  int subscription_ = 0;
+  std::string shown_account_;
+  bool asking_ = false;
+  std::vector<Row> rows_;
+  std::function<UnsavedChoice()> prompt_;
+  QWidget* form_ = nullptr;
+  QLabel* account_ = nullptr;
+  QComboBox* theme_ = nullptr;
+  QSpinBox* font_scale_ = nullptr;
+  QCheckBox* sidebar_ = nullptr;
+  QCheckBox* task_tray_ = nullptr;
+  QPushButton* save_ = nullptr;
+  QPushButton* discard_ = nullptr;
+  QPushButton* defaults_ = nullptr;
+  QPushButton* reload_ = nullptr;
 };
 
 // ---- General ------------------------------------------------------------------------------

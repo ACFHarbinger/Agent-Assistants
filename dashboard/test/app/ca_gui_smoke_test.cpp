@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include <clocale>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -21,6 +22,7 @@
 #include "support/isolated_settings.hpp"
 #include "app/main_window.hpp"
 #include "app/server_launcher.hpp"
+#include "screens/ca_settings/ca_settings_screen.hpp"
 #include "app/single_instance.hpp"
 #include "net/api_client.hpp"
 #include "core/screen.h"
@@ -365,6 +367,62 @@ int main(int argc, char* argv[]) {
           "toast notification shows");
     window3.dismiss_notification();
     check(!window3.notification_visible(), "toast notification dismisses");
+  }
+
+  // 11. Dashboard preferences: unsaved edits hold the screen and the window; saved ones, and an
+  // account switch, apply to the running window.
+  {
+    const auto prefs_root = tmp_root / "prefs";
+    rp::dashboard::SettingsStore prefs(rp::dashboard::SettingsStore::default_path(prefs_root));
+    prefs.load();
+    rp::dashboard::MainWindow shell(&api, &prefs, &launcher, prefs_root.string(),
+                                    prefs_root.string());
+    shell.show();
+    check(shell.navigate_to(rp::dashboard::NavigationRequest{"ca-settings", {{"tab", "dashboard"}}}),
+          "open the Dashboard preferences");
+    auto* screen = dynamic_cast<rp::dashboard::ca_settings::CaSettingsScreen*>(
+        shell.screen_by_id("ca-settings"));
+    check(screen != nullptr, "ca-settings screen");
+    if (screen) {
+      auto* tab = static_cast<rp::dashboard::ca_settings::DashboardTab*>(
+          screen->settings_widget()->tab("dashboard"));
+      auto answer = rp::dashboard::ca_settings::UnsavedChoice::kCancel;
+      tab->set_unsaved_prompt([&answer] { return answer; });
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+      check(!shell.navigate_to("server") && shell.active_screen_id() == "ca-settings",
+            "Cancel keeps the screen");
+      shell.navigate_back();
+      check(shell.active_screen_id() == "ca-settings", "history navigation is held too");
+      shell.close();
+      app.processEvents();
+      check(shell.isVisible(), "Cancel keeps the window open");
+
+      tab->save_button()->click();
+      check(shell.property("theme_id").toString() == "parchment", "a saved theme applies at once");
+      tab->sidebar_check()->setChecked(true);
+      tab->font_scale_spin()->setValue(120);
+      tab->save_button()->click();
+      check(shell.is_sidebar_collapsed() && std::fabs(shell.font_scale() - 1.2) < 1e-6,
+            "saved sidebar and text size apply at once");
+
+      prefs.set_account("lead");
+      prefs.set_string("ui.theme", "obsidian");
+      check(shell.property("theme_id").toString() == "obsidian", "a new value applies at once");
+      prefs.set_account("local");
+      check(shell.property("theme_id").toString() == "parchment",
+            "switching account applies that account's theme");
+
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("velvet"));
+      answer = rp::dashboard::ca_settings::UnsavedChoice::kSave;
+      check(shell.navigate_to("server") && shell.active_screen_id() == "server",
+            "Save leaves the screen");
+      check(prefs.value("ui.theme") == "velvet" &&
+                shell.property("theme_id").toString() == "velvet",
+            "and applies what it saved");
+    }
+    shell.close();
+    app.processEvents();
+    check(!shell.isVisible(), "a clean window closes");
   }
 
   std::filesystem::remove_all(tmp_root, ec);

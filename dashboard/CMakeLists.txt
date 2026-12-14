@@ -38,6 +38,7 @@ add_library(dashboard_core STATIC
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
   src/core/nav_registry.cpp
+  src/core/preference_catalog.cpp
   src/core/server_config.cpp
   src/core/settings_store.cpp
   src/core/status_bar_model.cpp
@@ -67,6 +68,11 @@ if(BUILD_TESTING)
   target_link_libraries(dashboard_core_tests PRIVATE dashboard_core)
   target_compile_options(dashboard_core_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME dashboard_core_tests COMMAND dashboard_core_tests)
+
+  add_executable(settings_store_tests test/core/settings_store_test.cpp)
+  target_link_libraries(settings_store_tests PRIVATE dashboard_core)
+  target_compile_options(settings_store_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME settings_store_tests COMMAND settings_store_tests)
 
   add_executable(core_json_tests test/core/core_json_test.cpp)
   target_link_libraries(core_json_tests PRIVATE dashboard_core)

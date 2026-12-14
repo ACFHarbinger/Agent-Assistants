@@ -100,6 +100,12 @@ The optional Rogue Play credit tab uses the separate connection described below.
   settings, layout, accounts lookup and server PID file live in `<root>/dashboard/` and
   `<root>/control/`. The Rogue Play screens get `$ROGUE_PLAY_DATA` (default `~/RoguePlay-Data`) as
   their screen context root.
+- Preferences (`src/core/settings_store`, typed by `src/core/preference_catalog`):
+  `<root>/dashboard/preferences/device.json` for this machine and `preferences/accounts/<name>.json`
+  per account (`local` without accounts). The first start after an upgrade copies the old
+  `native_settings.json` into them, backs it and `layout.ini` up in `preferences/backup/`, and leaves
+  the originals. Splitters and the last route stay in `layout.ini`. Settings > Dashboard edits the
+  theme, text size and panels.
 - Control: the Server screen runs `python3 -m src.main serve --host H --port P --cpu-job-cap C
   --session-kind K` in `<repo>/control` with `PYTHONPATH=.` and `CA_HOME=<root>`. The dashboard
   attaches only to a server whose `/health` returns `"service": "ca-control"`; any other reply on
