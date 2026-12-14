@@ -60,6 +60,7 @@ def main() -> int:
             "ROGUE_PLAY_HOST_ROOT": str(host),
             "XDG_CONFIG_HOME": str(root / "config"),
             "XDG_CACHE_HOME": str(root / "cache"),
+            "CA_DASHBOARD_KEYRING": "off",
         }
         # The host must see the real configured storage roots, while the
         # disposable dashboard must never inherit existing settings or a shared token.
