@@ -150,7 +150,7 @@ The store is `<data root>/control/accounts.json` (mode 0600), the CA data root. 
 whose accounts are in `$ROGUE_PLAY_DATA/accounts/accounts.json` and that has no CA store yet
 has that file copied once into the CA store (mode 0600; the original is left alone and never
 read again; nothing is copied when `CA_HOME` is set; a legacy file with the wrong mode or bad
-JSON is refused with 503). The dashboard reads only the CA store, so both see the same accounts. Two logs, by route family:
+JSON is refused with 503). Both use the CA store; the dashboard reads no token from it and asks the person to sign in (`dashboard/README.md`). Two logs, by route family:
 `/ca/` calls go to `<data root>/control/access.jsonl`; RP's go to `$ROGUE_PLAY_HOT/audit.jsonl`
 (default `$ROGUE_PLAY_DATA/hot/`). Both get one line before a privileged call runs
 (`attempt`) and one with the status when it ends; a refused call gets only the status line.

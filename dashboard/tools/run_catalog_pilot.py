@@ -50,8 +50,6 @@ def main() -> int:
             "XDG_CACHE_HOME": str(root / "cache"),
             "RP_SYNTHETIC_CATALOG": "1",
         })
-        # Let the shared client resolve the new account in this pilot's CA_HOME.
-        os.environ.pop("CA_DASHBOARD_TOKEN", None)
         from src.server.accounts import save_account
         from src.server.handler import ControlHandler
         from src.server.serving import ControlHTTPServer
@@ -64,7 +62,8 @@ def main() -> int:
                 else:
                     self.send_error(404)
 
-        save_account("pilot-curator", "overseer")
+        # The dashboard never reads accounts.json; hand it the new account's token.
+        os.environ["CA_DASHBOARD_TOKEN"] = save_account("pilot-curator", "overseer")["token"]
         try:
             host_pilot = importlib.import_module("pipeline.src.assets.provenance.dashboard_pilot")
         except ModuleNotFoundError as exc:

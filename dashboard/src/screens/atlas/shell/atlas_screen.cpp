@@ -61,6 +61,7 @@
 #include "screens/atlas/shell/atlas_changes_panel.hpp"
 #include "screens/atlas/shell/atlas_commit_diff_dialog.hpp"
 #include "screens/atlas/shell/atlas_decisions_panel.hpp"
+#include "screens/atlas/shell/atlas_timeline_panel.hpp"
 #include "screens/atlas/shell/atlas_open_questions_panel.hpp"
 #include "screens/atlas/tiles/atlas_poster_export.hpp"
 #include "screens/atlas/tiles/atlas_tiles_widget.hpp"
@@ -410,6 +411,7 @@ void AtlasWidget::set_api_client(rp::dashboard::ApiClient* api) {
   api_ = api;
   if (changes_panel_) changes_panel_->set_api_client(api_);
   if (decisions_panel_) decisions_panel_->set_api_client(api_);
+  if (timeline_panel_) timeline_panel_->set_api_client(api_);
   if (active_commit_diff_dialog_) active_commit_diff_dialog_->set_api_client(api_);
   if (map_widget_) map_widget_->set_api_client(api_);  // U4 pin portraits via /lore/portrait
 #ifdef RP_ATLAS_HAS_GRAPH_3D
@@ -506,6 +508,7 @@ void AtlasWidget::build_ui() {
     if (open_questions_panel_) open_questions_panel_->set_search_query(q);
     if (docs_health_panel_) docs_health_panel_->set_search_query(q);
     if (decisions_panel_) decisions_panel_->set_search_query(q);
+    if (timeline_panel_) timeline_panel_->set_search_query(q);
     if (retired_names_panel_) retired_names_panel_->set_search_query(q);
   });
   bar->addWidget(search_edit_, 1);
@@ -805,6 +808,17 @@ void AtlasWidget::build_ui() {
   connect(tab_decisions_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::Decisions); });
   tab_lay->addWidget(tab_decisions_btn_);
+
+  tab_timeline_btn_ = new QPushButton(QStringLiteral("Timeline"), tab_bar);
+  tab_timeline_btn_->setObjectName("atlasTimelineTab");
+  tab_timeline_btn_->setCheckable(true);
+  tab_timeline_btn_->setCursor(Qt::PointingHandCursor);
+  tab_timeline_btn_->setToolTip(QStringLiteral("Backstory events in the order the lore bible states"));
+  tab_timeline_btn_->setStyleSheet(
+      compact_tab_style("#261a14", "#f0d79a", "#4e3729", "#332a14", "#ffe9ad", "#c9a85a"));
+  connect(tab_timeline_btn_, &QPushButton::clicked, this,
+          [this]() { set_drawer_tab(DrawerTab::Timeline); });
+  tab_lay->addWidget(tab_timeline_btn_);
 
   tab_lay->addStretch(1);
 
@@ -1457,6 +1471,16 @@ void AtlasWidget::build_ui() {
           });
   drawer_stack_->addWidget(decisions_panel_);
 
+  // ---- Drawer Tab 5: Backstory timeline ----
+  timeline_panel_ = new AtlasTimelinePanel(drawer_stack_);
+  connect(timeline_panel_, &AtlasTimelinePanel::entity_selected, decisions_panel_,
+          &AtlasDecisionsPanel::entity_selected);  // one handler for "show who it names"
+  connect(timeline_panel_, &AtlasTimelinePanel::open_source_requested, this,
+          [this](const QString& file_rel, const QString& anchor, int line) {
+            open_source_location(file_rel, anchor, line, true);
+          });
+  drawer_stack_->addWidget(timeline_panel_);
+
   drawer_root->addWidget(drawer_stack_, 1);
 
   main_splitter_->addWidget(view_stack_);
@@ -1602,6 +1626,7 @@ void AtlasWidget::sync_drawer_tabs() {
   if (tab_gaps_btn_) tab_gaps_btn_->setChecked(drawer_tab_ == DrawerTab::OpenGaps);
   if (tab_changes_btn_) tab_changes_btn_->setChecked(drawer_tab_ == DrawerTab::Changes);
   if (tab_decisions_btn_) tab_decisions_btn_->setChecked(drawer_tab_ == DrawerTab::Decisions);
+  if (tab_timeline_btn_) tab_timeline_btn_->setChecked(drawer_tab_ == DrawerTab::Timeline);
 }
 
 void AtlasWidget::set_nudge_mode(bool on) {
@@ -1884,6 +1909,9 @@ void AtlasWidget::reload() {
   if (decisions_panel_ &&
       (drawer_tab_ == DrawerTab::Decisions || decisions_panel_->loaded_once())) {
     decisions_panel_->refresh();
+  }
+  if (timeline_panel_ && (drawer_tab_ == DrawerTab::Timeline || timeline_panel_->loaded_once())) {
+    timeline_panel_->refresh();
   }
   // Fetch read-only concordance once per index load and cache client-side (#301).
   refresh_concordance();
@@ -2972,6 +3000,8 @@ void AtlasWidget::set_drawer_tab(DrawerTab tab) {
     changes_panel_->ensure_loaded();
   } else if (tab == DrawerTab::Decisions && decisions_panel_) {
     decisions_panel_->ensure_loaded();
+  } else if (tab == DrawerTab::Timeline && timeline_panel_) {
+    timeline_panel_->ensure_loaded();
   }
 }
 

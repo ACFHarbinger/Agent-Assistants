@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "screens/extract/extract_screen.hpp"
+#include "app/account_badge.hpp"
 #include "app/launcher_server_control.hpp"
 #include "core/ca_control.hpp"
 #include "core/layout_keys.hpp"
@@ -226,12 +227,32 @@ MainWindow::MainWindow(ApiClient* api,
       font_scale_ = 1.0;
     }
   }
-  apply_theme(saved_theme);
+  apply_theme(saved_theme, false);
 
   restore_window_geometry();
   const bool start_sidebar_collapsed =
       settings_ ? settings_->get_bool("ui.sidebar_collapsed", false) : false;
   apply_sidebar_collapsed(start_sidebar_collapsed, false);
+
+  if (settings_) {
+    // Preferences changed elsewhere (Settings > Dashboard, reload, account switch) apply live.
+    // Nothing is written back: a reset key has to stay unset.
+    const int subscription = settings_->subscribe([this](const std::string& key,
+                                                         const std::string& value) {
+      if (key == "ui.theme" && normalize_theme_id(value) != current_theme_) {
+        apply_theme(value, false);
+      } else if (key == "ui.font_scale") {
+        set_font_scale(QString::fromStdString(value).toDouble(), false);
+      } else if (key == "ui.sidebar_collapsed" && (value == "true") != sidebar_collapsed_) {
+        apply_sidebar_collapsed(value == "true", false);
+      } else if (key == "ui.task_tray_collapsed" && task_tray_) {
+        const QSignalBlocker block(task_tray_);  // collapsed_changed persists
+        task_tray_->set_collapsed(value == "true");
+      }
+    });
+    QObject::connect(this, &QObject::destroyed,
+                     [store = settings_, subscription] { store->unsubscribe(subscription); });
+  }
 
   health_timer_ = new QTimer(this);
   health_timer_->setInterval(2000);
@@ -629,6 +650,7 @@ void MainWindow::build_ui() {
   QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
                    [this]() { check_control_health(); });
   header_layout->addWidget(check_dashboard_btn_);
+  header_layout->addWidget(new AccountBadge(api_ ? api_->auth() : AuthResolution{}, header));
 
   right_layout->addWidget(header);
 
@@ -961,6 +983,9 @@ void MainWindow::cycle_screen(int delta) {
       }
     }
   }
+  // Ask about unsaved changes once, not once for every screen the loop tries.
+  const auto active = screens_.find(active_screen_id_);
+  if (active != screens_.end() && !active->second->can_leave()) return;
   int next = idx % n;
   // Skip unknown ids; wrap at most once around the list.
   for (int step = 0; step < n; ++step) {
@@ -981,6 +1006,10 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
   if (!active_screen_id_.empty() && active_screen_id_ != resolved_id) {
     const auto prev = screens_.find(active_screen_id_);
     if (prev != screens_.end()) {
+      if (!prev->second->can_leave()) {
+        sync_nav_selection(active_screen_id_);
+        return false;
+      }
       prev->second->on_deactivated();
     }
   }
@@ -1116,8 +1145,9 @@ void MainWindow::activate_from_external(const QString& video_path, const QString
   activateWindow();
 
   if (!video_path.isEmpty()) {
-    navigate_to(NavigationRequest{"extract", {{"video", video_path.toStdString()}}});
-    footer_status_->setText("Opened video in existing dashboard window");
+    if (navigate_to(NavigationRequest{"extract", {{"video", video_path.toStdString()}}})) {
+      footer_status_->setText("Opened video in existing dashboard window");
+    }
   } else if (!screen_uri.isEmpty()) {
     navigate_to(screen_uri.toStdString());
   }
@@ -1466,7 +1496,7 @@ void MainWindow::check_control_health() {
   });
 }
 
-void MainWindow::apply_theme(const std::string& theme_id) {
+void MainWindow::apply_theme(const std::string& theme_id, bool persist) {
   const std::string clean = normalize_theme_id(theme_id);
   current_theme_ = clean;
   // Painted widgets read the palette from this; set it before the restyle repaints them.
@@ -1482,19 +1512,19 @@ void MainWindow::apply_theme(const std::string& theme_id) {
       theme_box_->blockSignals(false);
     }
   }
-  if (settings_) {
+  if (persist && settings_) {
     settings_->set_string("ui.theme", clean);
     settings_->save();
   }
 }
 
-void MainWindow::set_font_scale(double scale) {
+void MainWindow::set_font_scale(double scale, bool persist) {
   const double clamped = clamp_font_scale(scale);
   if (std::fabs(clamped - font_scale_) < 1e-4) return;
   font_scale_ = clamped;
   setStyleSheet(QString::fromStdString(stylesheet_for_theme(current_theme_, font_scale_)));
   update_status_bar_pills();
-  if (settings_) {
+  if (persist && settings_) {
     settings_->set_string("ui.font_scale", std::to_string(font_scale_));
     settings_->save();
   }
@@ -1572,6 +1602,7 @@ void MainWindow::refresh_status_bar() {
     }
   });
   api_->get_json("/bus/claims", [this](const ApiResponse& res) {
+    status_bus_pill_->setVisible(res.status != 403);  // no count for a role without the bus
     if (res.ok) {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
@@ -1806,8 +1837,7 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
       [this, callbacks](const PaletteEntry& chosen) {
         if (chosen.kind == PaletteKind::ScreenJump) {
           if (!chosen.screen_id.empty()) {
-            navigate_to(NavigationRequest{chosen.screen_id, {}});
-            if (footer_status_) {
+            if (navigate_to(NavigationRequest{chosen.screen_id, {}}) && footer_status_) {
               footer_status_->setText(
                   QString("Jumped to %1").arg(QString::fromStdString(chosen.label)));
             }
@@ -1968,7 +1998,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     toast_timer_->stop();
   }
   save_window_geometry();
-  if (launcher_) {
+  // A window closing for another account leaves the server it started running.
+  if (launcher_ && !property(kAccountChangeProperty).toBool()) {
     launcher_->stop_if_owned();
   }
   event->accept();

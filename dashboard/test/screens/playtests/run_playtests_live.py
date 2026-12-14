@@ -76,7 +76,7 @@ def main() -> int:
         fixture = (ROOT / "control" / "test" / "fixtures" / "playtests" / "telemetry_sample.jsonl").read_bytes()
         call("POST", f"/playtests/sessions/{a['id']}/telemetry", raw=fixture,
              headers={"Content-Type": "application/octet-stream", "X-File-Name": "telemetry_sample.jsonl"})
-        env = dict(os.environ, ROGUE_PLAY_DASHBOARD_TOKEN=token, QT_QPA_PLATFORM="offscreen")
+        env = dict(os.environ, CA_DASHBOARD_TOKEN=token, QT_QPA_PLATFORM="offscreen")
         proc = subprocess.run([args.bin, f"http://{host}:{port}", a["id"], str(shots), notes],
                               env=env, timeout=90, check=False)
         print(f"screenshots in {shots}")

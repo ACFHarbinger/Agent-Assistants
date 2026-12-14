@@ -419,7 +419,7 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             elif method in {"POST", "PUT", "PATCH"}:
                 limit = _ANNOTATIONS_LIMIT if (method == "PUT" and path.startswith("/research/bench/runs/") and path.endswith("/annotations")) else _JSON_LIMIT
                 body = self._read_json(limit)
-            dashboard = routes.handle(method, path, query, body, raw, image_name)
+            dashboard = routes.handle(method, path, query, body, raw, image_name, account=self.account)
             if dashboard is None:
                 raise JobError("not found", 404)
             if path == "/overview" and isinstance(dashboard[1], dict):

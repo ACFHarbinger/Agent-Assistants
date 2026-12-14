@@ -22,19 +22,25 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. |
 | `CMakePresets.json` | verbatim | |
-| `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. |
+| `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
 | `cmake/DashboardIcons.cmake` | ca-only | Generates the icon qrc from the host repository's `game/art/ui` and leaves out what is not there. |
 | `cmake/DashboardScreen.cmake` | verbatim | |
+| `src/app/account_badge.cpp` | ca-only | Header badge: who is signed in, switch account, log out. |
+| `src/app/account_badge.hpp` | ca-only | |
+| `src/app/account_session.cpp` | ca-only | Sign-in gate, switch, log out, rejected token, and what is cleared between accounts. |
+| `src/app/account_session.hpp` | ca-only | |
 | `src/app/command_palette_dialog.cpp` | verbatim | |
 | `src/app/command_palette_dialog.hpp` | verbatim | |
 | `src/app/launcher_server_control.cpp` | verbatim | |
 | `src/app/launcher_server_control.hpp` | verbatim | |
-| `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. |
-| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. |
-| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). |
+| `src/app/login_dialog.cpp` | ca-only | The account chooser. |
+| `src/app/login_dialog.hpp` | ca-only | |
+| `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. Signs in before the window exists and rebuilds it after a switch or log out (`app/account_session`). |
+| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. |
+| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
 | `src/app/shortcut_help_dialog.cpp` | verbatim | |
@@ -43,10 +49,12 @@ did not are verbatim at the new pin.
 | `src/app/single_instance.hpp` | verbatim | |
 | `src/app/task_tray_widget.cpp` | verbatim | |
 | `src/app/task_tray_widget.hpp` | verbatim | |
+| `src/core/account.cpp` | ca-only | Qt-free account helpers: `/health` identity, profile names, keyring keys. |
+| `src/core/account.hpp` | ca-only | |
 | `src/core/agent_colors.cpp` | verbatim | |
 | `src/core/agent_colors.hpp` | verbatim | |
-| `src/core/auth.cpp` | adapted | Reads the control server's store `<root>/control/accounts.json` (lane P2) and the `CA_DASHBOARD_TOKEN` override, not RP's `accounts/accounts.json` or `ROGUE_PLAY_DASHBOARD_TOKEN`: the merged control server has one store. |
-| `src/core/auth.hpp` | adapted | Comment names the CA store path and `CA_DASHBOARD_TOKEN`. |
+| `src/core/auth.cpp` | adapted | Reads the control server's store `<root>/control/accounts.json` (lane P2) and the `CA_DASHBOARD_TOKEN` override, not RP's `accounts/accounts.json` or `ROGUE_PLAY_DASHBOARD_TOKEN`: the merged control server has one store. No token is read from the store (a mode check only): the person signs in (`app/account_session`). |
+| `src/core/auth.hpp` | adapted | Comment names the CA store path and `CA_DASHBOARD_TOKEN`. Adds `role`, filled from the server's answer after sign-in. |
 | `src/core/ca_control.cpp` | ca-only | CA data root, the `/health` recogniser, HTTP reply framing for the port probe, and the control-URL choice that refuses port 8877. |
 | `src/core/ca_control.hpp` | ca-only | CA port, service name, app/QSettings names, `CA_CONTROL_URL`, accounts store and token env var, home screen id. |
 | `src/core/command_palette.cpp` | verbatim | |
@@ -59,11 +67,13 @@ did not are verbatim at the new pin.
 | `src/core/layout_keys.hpp` | verbatim | |
 | `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
-| `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. |
+| `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
+| `src/core/preference_catalog.hpp` | ca-only |  |
+| `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
 | `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. |
 | `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. |
-| `src/core/settings_store.cpp` | verbatim | |
-| `src/core/settings_store.hpp` | verbatim | |
+| `src/core/settings_store.cpp` | adapted | Typed, scoped preferences: `preferences/device.json` and `preferences/accounts/<key>.json`, migration from the flat `native_settings.json`, merge on save for two instances, account switching and subscribers. RP's public API is unchanged. |
+| `src/core/settings_store.hpp` | adapted | See `settings_store.cpp`. |
 | `src/core/reminder_status.cpp` | ca-only | Second-Mind ReminderStatus: parse GET /ca/reminders/status and format the status-bar pill. |
 | `src/core/reminder_status.hpp` | ca-only |  |
 | `src/core/status_bar_model.cpp` | verbatim | |
@@ -74,9 +84,13 @@ did not are verbatim at the new pin.
 | `src/core/theme.hpp` | verbatim | |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
 | `src/core/url_policy.hpp` | merged | Default control URL and port 8878 (RP: 8877); comments. |
-| `src/net/api_client.cpp` | adapted | Private provenance requests bypass and evict disk cache entries, disable cookies and omit private details from errors. |
-| `src/net/api_client.hpp` | adapted | Documents port 8878 and gives the network manager the client lifetime. |
-| `src/net/api_link.hpp` | verbatim | |
+| `src/net/account_probe.cpp` | ca-only | Asks `/health` whose a token is, on a client of its own. |
+| `src/net/account_probe.hpp` | ca-only | |
+| `src/net/api_client.cpp` | adapted | Private provenance requests bypass and evict disk cache entries, disable cookies and omit private details from errors. A signed-in session replaces the resolved one; a rejected token, or a move to another server, raises `session_rejected` (the token is dropped before anything is sent there); a partner's refused `/bus/` or `/board/` call says why. |
+| `src/net/api_client.hpp` | adapted | Documents port 8878 and gives the network manager the client lifetime. Adds `set_session`, `watch_session` and `session_rejected`. |
+| `src/net/api_link.hpp` | adapted | A widget's own client (none shared, as in tests) honours `CA_CONTROL_URL` instead of always dialling the default port. |
+| `src/net/token_store.cpp` | ca-only | System keyring through QtKeychain, else memory; never a file. |
+| `src/net/token_store.hpp` | ca-only | |
 | `src/screens/CMakeLists.txt` | merged | RP's screens, then the Agents screens (`agents`, `ca_*`, `whiteboard`) and their shell links; the icon qrc is generated by `cmake/DashboardIcons.cmake`. |
 | `src/screens/agents/ca_home_core.cpp` | ca-only | Planned Agents screens and `/health` description. |
 | `src/screens/agents/ca_home_core.hpp` | ca-only |  |
@@ -174,7 +188,11 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_saved_views_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_screen.cpp` | adapted | Loads the indexed plate from the host checkout, reports missing or invalid paths, and clears stale map data when the index cannot supply a model. |
-| `src/screens/atlas/shell/atlas_screen.hpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_screen.hpp` | adapted | Adds the Timeline drawer tab. |
+| `src/screens/atlas/shell/atlas_timeline_model.cpp` | ca-only | Backstory timeline tab: parser and search for `/lore/timeline`. |
+| `src/screens/atlas/shell/atlas_timeline_model.hpp` | ca-only | |
+| `src/screens/atlas/shell/atlas_timeline_panel.cpp` | ca-only | Backstory timeline tab in the Atlas drawer. |
+| `src/screens/atlas/shell/atlas_timeline_panel.hpp` | ca-only | |
 | `src/screens/atlas/shell/register.cpp` | verbatim | |
 | `src/screens/atlas/shell/register.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_export.cpp` | verbatim | |
@@ -206,7 +224,7 @@ did not are verbatim at the new pin.
 | `src/screens/bus/bus_model.hpp` | verbatim | |
 | `src/screens/bus/bus_row_style.cpp` | verbatim | |
 | `src/screens/bus/bus_row_style.hpp` | verbatim | |
-| `src/screens/bus/bus_screen.cpp` | verbatim | |
+| `src/screens/bus/bus_screen.cpp` | adapted | A 403 on the claims read shows the reason without the "start the server" hint or Retry. |
 | `src/screens/bus/bus_screen.hpp` | verbatim | |
 | `src/screens/bus/kanban_board.cpp` | verbatim | |
 | `src/screens/bus/kanban_board.hpp` | verbatim | |
@@ -297,9 +315,10 @@ did not are verbatim at the new pin.
 | `src/screens/ca_schedule/register.hpp` | ca-only |  |
 | `src/screens/ca_settings/ca_settings_agents.cpp` | ca-only | Agents & harnesses tab. |
 | `src/screens/ca_settings/ca_settings_base.cpp` | ca-only | Tab base; General, Workspace, Memory and Diagnostics tabs. |
-| `src/screens/ca_settings/ca_settings_core.cpp` | ca-only | Lane S3: `ca-settings` parsers, request bodies, React checks and texts (11 tabs). |
+| `src/screens/ca_settings/ca_settings_core.cpp` | ca-only | Lane S3: `ca-settings` parsers, request bodies, React checks and texts (React's 11 tabs and Dashboard). |
 | `src/screens/ca_settings/ca_settings_core.hpp` | ca-only |  |
 | `src/screens/ca_settings/ca_settings_credentials.cpp` | ca-only | Credentials tab (write-only values). |
+| `src/screens/ca_settings/ca_settings_dashboard.cpp` | ca-only | Dashboard tab: the dashboard's own preferences with save, discard, reset to default and reload. |
 | `src/screens/ca_settings/ca_settings_danger.cpp` | ca-only | Danger zone (typed confirmation). |
 | `src/screens/ca_settings/ca_settings_mcp.cpp` | ca-only | Creative Tools and External MCP tabs. |
 | `src/screens/ca_settings/ca_settings_orchestration.cpp` | ca-only | Orchestration tab. |
@@ -652,6 +671,8 @@ did not are verbatim at the new pin.
 | `src/screens/server/server_core.hpp` | merged | Comments name port 8878 and both pin variables. |
 | `src/screens/server/server_screen.cpp` | merged | RP's launch form (cpu cap, session kind) and host warning; default port 8878; `CA_CONTROL_URL` or `ROGUE_PLAY_CONTROL_URL` pins the URL. |
 | `src/screens/server/server_screen.hpp` | verbatim | |
+| `src/screens/server_path/server_path_dialog.cpp` | ca-only | Picker for files and folders on the control server (`/fs/roots`, `/fs/list`). |
+| `src/screens/server_path/server_path_dialog.hpp` | ca-only | |
 | `src/screens/stats/README.md` | verbatim | |
 | `src/screens/stats/register.cpp` | verbatim | |
 | `src/screens/stats/register.hpp` | verbatim | |
@@ -722,6 +743,13 @@ did not are verbatim at the new pin.
 | `src/ui/frame/layout_store.hpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.cpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
+| `test/app/account_session_test.cpp` | ca-only | Sign-in flows through the real window, chooser and badge. |
+| `test/app/run_account_session_test.py` | ca-only | Serves a throwaway control server for it and checks bus senders and headers. |
+| `test/app/token_store_test.cpp` | ca-only | No keyring: the token stays in memory and in no file. |
+| `test/core/account_test.cpp` | ca-only | `core/account` checks. |
+| `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
+| `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
+| `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
 | `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. |
@@ -730,13 +758,14 @@ did not are verbatim at the new pin.
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. |
-| `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. |
-| `test/app/sandbox_e2e_test.cpp` | adapted | The client reads the token from the CA data root, as above. |
-| `test/app/screen_token_test.cpp` | adapted | The client reads the token from the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts. |
+| `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
+| `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
+| `test/app/screen_token_test.cpp` | adapted | The client takes the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts, and the token from `CA_DASHBOARD_TOKEN`. |
 | `test/app/server_launcher_test.cpp` | adapted | Fake `src.main` is a `ca-control` server with free ports; checks the argv (`--cpu-job-cap`, `--session-kind` included), cwd, `PYTHONPATH=.`, `CA_HOME`; skips (77) without python3; a foreign `/health` service is port busy. |
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
 | `test/core/core_json_test.cpp` | verbatim | |
-| `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. Checks host overrides, mounted and standalone app roots. |
+| `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. Checks host overrides, mounted and standalone app roots. The corrupt-settings case corrupts the account file too. Auth cases assert that no token or name is read from the store. |
+| `test/core/settings_store_test.cpp` | ca-only | Catalog, coercion, migration, reset, corrupt files, accounts and two instances. |
 | `test/core/reminder_status_test.cpp` | ca-only |  |
 | `test/core/status_bar_model_test.cpp` | verbatim | |
 | `test/core/taskbar_overflow_test.cpp` | ca-only |  |
@@ -904,8 +933,8 @@ did not are verbatim at the new pin.
 | `test/screens/overview/overview_live_test.cpp` | verbatim | |
 | `test/screens/playtests/playtests_core_test.cpp` | verbatim | |
 | `test/screens/playtests/playtests_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/playtests/playtests_live_driver.cpp` | adapted | The client reads the token from the CA data root, as above. |
-| `test/screens/playtests/run_playtests_live.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` (CA data root is `$ROGUE_PLAY_DATA/ca`); imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import). |
+| `test/screens/playtests/playtests_live_driver.cpp` | adapted | The client takes the CA data root as above and the token from `CA_DASHBOARD_TOKEN`. |
+| `test/screens/playtests/run_playtests_live.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` (CA data root is `$ROGUE_PLAY_DATA/ca`); imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import). Passes the token in `CA_DASHBOARD_TOKEN`. |
 | `test/screens/presets/presets_core_test.cpp` | verbatim | |
 | `test/screens/presets/presets_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/presets/presets_live_test.cpp` | verbatim | |
@@ -978,6 +1007,8 @@ did not are verbatim at the new pin.
 | `test/screens/search/search_live_test.cpp` | verbatim | |
 | `test/screens/server/server_core_test.cpp` | merged | RP's tests with default port 8878; a saved port 8877 is kept (it is a setting). |
 | `test/screens/server/server_gui_smoke_test.cpp` | merged | RP's tests with default port 8878. |
+| `test/screens/server_path/server_path_dialog_test.cpp` | ca-only | Fake transport. |
+| `test/screens/server_path/server_path_fields_test.cpp` | ca-only | Each Agents path field opens the picker. |
 | `test/screens/stats/stats_core_test.cpp` | verbatim | |
 | `test/screens/stats/stats_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/stitch/stitch_core_test.cpp` | verbatim | |

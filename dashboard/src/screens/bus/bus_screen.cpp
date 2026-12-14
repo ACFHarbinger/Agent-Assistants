@@ -221,6 +221,11 @@ void BusWidget::reload() {
 
   api_->get_json("/bus/claims", [this](const ApiResponse& resp) {
     if (!resp.ok) {
+      if (resp.status == 403) {  // the server answered: nothing to start or retry
+        status_strip_->set_empty(resp.error, QString());
+        error_label_->clear();
+        return;
+      }
       status_strip_->set_error(resp.error.isEmpty() ? QStringLiteral("Cannot reach the control server")
                                                     : resp.error);
       error_label_->setText("bus failed: " + resp.error);

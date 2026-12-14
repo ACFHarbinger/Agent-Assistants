@@ -21,6 +21,7 @@
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_tasks/ca_widgets.hpp"
 #include "screens/ca_terminals/terminal_grid_model.hpp"
+#include "screens/server_path/server_path_dialog.hpp"
 #include "ui/frame/layout_store.hpp"
 
 namespace rp::dashboard::ca_orchestrate {
@@ -377,6 +378,10 @@ QWidget* CaOrchestrateWidget::build_run_card(QWidget* parent) {
     save_form();
     load_sessions();
   });
+  server_path::add_server_browse(work_dir_, transport_, server_path::Pick::Folder, [this] {
+    save_form();
+    load_sessions();
+  });
   connect(run_btn_, &QPushButton::clicked, this, [this] { run_task(); });
   connect(cancel_btn_, &QPushButton::clicked, this, [this] { cancel_run(); });
   return card;
@@ -428,6 +433,7 @@ QWidget* CaOrchestrateWidget::build_llama_card(QWidget* parent) {
   llama_model_ = new QLineEdit(card);
   llama_model_->setObjectName(QStringLiteral("caOrchestrateLlamaModel"));
   llama_model_->setPlaceholderText(QStringLiteral("Absolute path to the model file"));
+  server_path::add_server_browse(llama_model_, transport_, server_path::Pick::File);
   row->addWidget(llama_model_, 1);
   row->addWidget(ov::muted_label(card, QStringLiteral("Port")));
   llama_port_ = new QLineEdit(QStringLiteral("8080"), card);
