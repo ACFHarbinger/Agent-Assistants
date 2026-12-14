@@ -113,6 +113,16 @@ int main(int argc, char** argv) {
     Parts(*dialog).choose->click();
     check(edit->text() == "/srv/work" && done == 1, "the field has the choice and was told once");
   }
+  {  // The picker goes with its field: it keeps a reference to the transport the field's screen owns.
+    FakeServer server;
+    QWidget window;
+    auto* screen = new QWidget(&window);
+    auto* edit = new QLineEdit(screen);
+    server_path::add_server_browse(edit, &server, Pick::Folder)->trigger();
+    check(window.findChild<ServerPathDialog*>() != nullptr, "the picker opened");
+    delete screen;
+    check(window.findChild<ServerPathDialog*>() == nullptr, "no picker is left once its field is gone");
+  }
   std::puts("server_path_dialog_test: PASS");
   return 0;
 }
