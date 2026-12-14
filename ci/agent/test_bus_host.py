@@ -21,7 +21,7 @@ class BusHostTest(unittest.TestCase):
             main, host, caller = root / "main", root / "linked", root / "caller"
             caller.mkdir()
             env = {k: v for k, v in os.environ.items()
-                   if not k.startswith(("ROGUE_PLAY_", "GIT_")) and k != "PYTHONPATH"}
+                   if not k.startswith(("ROGUE_PLAY_", "GIT_")) and k not in ("PYTHONPATH", "PYTEST_CURRENT_TEST")}
 
             def run(*args, cwd=caller, **overrides):
                 result = subprocess.run(args, cwd=cwd, env={**env, **overrides}, timeout=15,

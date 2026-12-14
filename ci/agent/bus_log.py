@@ -29,14 +29,14 @@ from typing import Any
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from common.paths import main_checkout
+from common.paths import TEST_NO_REAL_BUS_ENV, in_test_run, main_checkout, real_bus_logs
 
 BUS_LOG_RELATIVE = Path(".agent") / "bus" / "events.jsonl"
 BUS_ARCHIVE_RELATIVE = Path(".agent") / "bus" / "archive"
 SCHEMA_PATH = Path(__file__).resolve().with_name("bus_event.schema.json")
 ENV_BUS_LOG = "ROGUE_PLAY_BUS_LOG"
 ENV_BUS = "ROGUE_PLAY_BUS"
-ENV_TEST_NO_REAL_BUS = "ROGUE_PLAY_TEST_NO_REAL_BUS"
+ENV_TEST_NO_REAL_BUS = TEST_NO_REAL_BUS_ENV
 
 DEFAULT_GPU_SLOTS = (0, 1)
 STALE_AFTER = timedelta(hours=2)
@@ -114,19 +114,17 @@ def default_bus_log_path(start: Path | None = None) -> Path:
 
 
 def is_test_context() -> bool:
-    """True when running inside a test runner or with the test-bus guard marker set."""
-    marker = os.environ.get(ENV_TEST_NO_REAL_BUS, "").strip().lower()
-    if marker in {"1", "true", "yes"}:
-        return True
-    if os.environ.get("PYTEST_CURRENT_TEST", "").strip():
-        return True
-    return "_pytest" in sys.modules or "unittest.runner" in sys.modules
+    """See :func:`common.paths.in_test_run`."""
+    return in_test_run()
 
 
 def is_real_bus_log(path: str | os.PathLike[str], start: Path | None = None) -> bool:
-    """True when ``path`` resolves to the real main-checkout ``.agent/bus/events.jsonl``."""
+    """True when ``path`` is a real bus log: that of ``start`` when given, else any of
+    :func:`common.paths.real_bus_logs`, which starts no process."""
     try:
-        return Path(path).expanduser().resolve() == default_bus_log_path(start).resolve()
+        target = Path(path).expanduser().resolve()
+        real = [default_bus_log_path(start)] if start is not None else real_bus_logs()
+        return any(target == log.resolve() for log in real)
     except (OSError, ValueError):
         return False
 
