@@ -32,6 +32,7 @@ include(cmake/DashboardIcons.cmake)
 # ---------------------------------------------------------------------------
 add_library(dashboard_core STATIC
   src/core/agent_colors.cpp
+  src/core/account.cpp
   src/core/auth.cpp
   src/core/ca_control.cpp
   src/core/command_palette.cpp
@@ -94,6 +95,11 @@ if(BUILD_TESTING)
   target_link_libraries(taskbar_overflow_tests PRIVATE dashboard_core)
   target_compile_options(taskbar_overflow_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME taskbar_overflow_tests COMMAND taskbar_overflow_tests)
+
+  add_executable(account_core_tests test/core/account_test.cpp)
+  target_link_libraries(account_core_tests PRIVATE dashboard_core)
+  target_compile_options(account_core_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME account_core_tests COMMAND account_core_tests)
 
   add_executable(ca_control_tests test/core/ca_control_test.cpp)
   target_link_libraries(ca_control_tests PRIVATE dashboard_core)
@@ -159,6 +165,16 @@ add_subdirectory(src/screens screens)
 # ---------------------------------------------------------------------------
 if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
   add_library(dashboard_shell STATIC
+    src/app/account_badge.cpp
+    src/app/account_badge.hpp
+    src/app/account_session.cpp
+    src/app/account_session.hpp
+    src/app/login_dialog.cpp
+    src/app/login_dialog.hpp
+    src/net/account_probe.cpp
+    src/net/account_probe.hpp
+    src/net/token_store.cpp
+    src/net/token_store.hpp
     src/app/command_palette_dialog.cpp
     src/app/command_palette_dialog.hpp
     src/app/launcher_server_control.cpp
@@ -218,6 +234,15 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     Qt6::Widgets
   )
   target_compile_options(dashboard_shell PRIVATE -Wall -Wextra -Wpedantic)
+  # Saved sign-ins go to the system keyring. Without QtKeychain the dashboard still builds
+  # and keeps a token for the run only (net/token_store).
+  find_package(Qt6Keychain QUIET)
+  if(Qt6Keychain_FOUND)
+    target_link_libraries(dashboard_shell PRIVATE Qt6Keychain::Qt6Keychain)
+    target_compile_definitions(dashboard_shell PRIVATE RP_HAS_QTKEYCHAIN=1)
+  else()
+    message(STATUS "Qt6Keychain not found: saved sign-ins are off (sudo apt install qtkeychain-qt6-dev)")
+  endif()
 
   add_executable(ca_dashboard src/app/main.cpp)
   target_link_libraries(ca_dashboard PRIVATE dashboard_shell)
@@ -258,6 +283,23 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     set_tests_properties(dashboard_server_launcher_test PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120
                          SKIP_RETURN_CODE 77)
+
+    # Keyring handling with the session bus unreachable (skips without QtKeychain).
+    add_executable(token_store_test test/app/token_store_test.cpp)
+    target_link_libraries(token_store_test PRIVATE dashboard_shell)
+    target_compile_options(token_store_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME token_store_test COMMAND token_store_test)
+    set_tests_properties(token_store_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+
+    # Sign-in, switch, log out and rejected tokens against a throwaway control server.
+    add_executable(account_session_test test/app/account_session_test.cpp)
+    target_link_libraries(account_session_test PRIVATE dashboard_shell)
+    target_include_directories(account_session_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(account_session_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME account_session_test
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/app/run_account_session_test.py
+                     --bin $<TARGET_FILE:account_session_test> --app $<TARGET_FILE:ca_dashboard>)
+    set_tests_properties(account_session_test PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
     # #257: Offscreen end-to-end test over seeded throwaway sandbox flows on a spare port.
     add_executable(dashboard_sandbox_e2e test/app/sandbox_e2e_test.cpp)

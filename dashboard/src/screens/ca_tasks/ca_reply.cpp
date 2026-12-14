@@ -21,7 +21,7 @@ ReplyView describe_reply(int http_status, const std::string& server_error,
   } else if (http_status == 401) {
     view.problem = Problem::kUnauthorized;
     view.text = "CA control wants a valid token (" + code + said +
-                "). Set CA_DASHBOARD_TOKEN or add an account.";
+                "). Sign in again from the account badge, or check CA_DASHBOARD_TOKEN.";
   } else if (http_status == 403) {
     view.problem = Problem::kRefused;
     view.text = "Refused by CA control (" + code + said + ").";

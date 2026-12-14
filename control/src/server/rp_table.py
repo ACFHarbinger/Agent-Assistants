@@ -23,6 +23,7 @@ from __future__ import annotations
 import importlib
 
 from src.agents.routes import ANY, OPEN, OVERSEER, Route
+from src.server.bus_sender import bus_sender_for
 from src.shared.errors import JobError
 
 
@@ -390,8 +391,10 @@ _STUDIES = (
     ("GET", "/bus/board", OVERSEER, lambda r: agent_bus.board_report()),
     ("GET", "/bus/questions", OVERSEER, lambda r: agent_bus.questions_report(
         include_answered=r.q("all") in ("1", "true", "yes"))),
-    ("POST", "/bus/answer", OVERSEER, lambda r: agent_bus.post_answer(r.body), 201),
-    ("POST", "/bus/task", OVERSEER, lambda r: agent_bus.post_task(r.body), 201),
+    ("POST", "/bus/answer", OVERSEER,
+     lambda r: agent_bus.post_answer(r.body, actor=bus_sender_for(r.account)), 201),
+    ("POST", "/bus/task", OVERSEER,
+     lambda r: agent_bus.post_task(r.body, actor=bus_sender_for(r.account)), 201),
     ("GET", "/board/project", OVERSEER, lambda r: project_board.report()),
     ("POST", "/board/project/move", OVERSEER, lambda r: project_board.move(r.body)),
 )

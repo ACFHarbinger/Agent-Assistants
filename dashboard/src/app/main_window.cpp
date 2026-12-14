@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "screens/extract/extract_screen.hpp"
+#include "app/account_badge.hpp"
 #include "app/launcher_server_control.hpp"
 #include "core/ca_control.hpp"
 #include "core/layout_keys.hpp"
@@ -649,6 +650,7 @@ void MainWindow::build_ui() {
   QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
                    [this]() { check_control_health(); });
   header_layout->addWidget(check_dashboard_btn_);
+  header_layout->addWidget(new AccountBadge(api_ ? api_->auth() : AuthResolution{}, header));
 
   right_layout->addWidget(header);
 
@@ -1600,6 +1602,7 @@ void MainWindow::refresh_status_bar() {
     }
   });
   api_->get_json("/bus/claims", [this](const ApiResponse& res) {
+    status_bus_pill_->setVisible(res.status != 403);  // no count for a role without the bus
     if (res.ok) {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
@@ -1995,7 +1998,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     toast_timer_->stop();
   }
   save_window_geometry();
-  if (launcher_) {
+  // A window closing for another account leaves the server it started running.
+  if (launcher_ && !property(kAccountChangeProperty).toBool()) {
     launcher_->stop_if_owned();
   }
   event->accept();
