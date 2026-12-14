@@ -801,7 +801,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_retired_names_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_saved_views_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_shell_core_test.cpp` | verbatim | |
-| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Exercises unavailable, restored and hash-mismatched map plates, plus cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. |
+| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Exercises unavailable, restored and hash-mismatched map plates, plus cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. The mock server waits for a request before serving a connection, so a silent one cannot stall it or hang `stop()`. |
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_sample.json` | verbatim | |

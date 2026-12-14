@@ -13,6 +13,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -544,14 +545,19 @@ class MockLoreServer {
     normal_png_ = std::move(normal_png);
     masked_png_ = std::move(masked_png);
     running_ = true;
-    thread_ = std::thread([this]() {
+    thread_ = std::thread([this, listener = fd_]() {
       size_t idx_pos = 0;
+      std::vector<pollfd> waiting{{listener, POLLIN, 0}};
       while (running_) {
-        const int client = ::accept(fd_, nullptr, nullptr);
+        const int client = next_request(waiting);
         if (client < 0) break;
         char buf[2048] = {};
         const ssize_t n = ::recv(client, buf, sizeof(buf) - 1, 0);
-        const std::string req(n > 0 ? buf : "", n > 0 ? static_cast<size_t>(n) : 0);
+        if (n <= 0) {  // closed without asking for anything
+          ::close(client);
+          continue;
+        }
+        const std::string req(buf, static_cast<size_t>(n));
 
         int code = 200;
         std::string content_type = "application/json";
@@ -707,20 +713,55 @@ class MockLoreServer {
         (void)::send(client, reply.data(), reply.size(), 0);
         ::close(client);
       }
+      for (size_t i = 1; i < waiting.size(); ++i) ::close(waiting[i].fd);
     });
+  }
+
+  // Connects and sends nothing, as a spare QNetworkAccessManager connection does. Caller closes.
+  int connect_silently() const {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(port_));
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    if (fd >= 0 && ::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+      ::close(fd);
+      return -1;
+    }
+    return fd;
   }
 
   void stop() {
     running_ = false;
+    if (thread_.joinable()) thread_.join();
     if (fd_ >= 0) {
-      ::shutdown(fd_, SHUT_RDWR);
       ::close(fd_);
       fd_ = -1;
     }
-    if (thread_.joinable()) thread_.join();
   }
 
  private:
+  // The next connection with something to read, or -1 once stop() is called. A silent one
+  // (QNetworkAccessManager keeps spares) stays in `waiting` and holds up nothing.
+  // waiting[0] is the listening socket.
+  int next_request(std::vector<pollfd>& waiting) const {
+    while (running_) {
+      for (size_t i = 1; i < waiting.size(); ++i) {
+        if (waiting[i].revents == 0) continue;
+        const int client = waiting[i].fd;
+        waiting.erase(waiting.begin() + static_cast<std::ptrdiff_t>(i));
+        return client;
+      }
+      if (::poll(waiting.data(), waiting.size(), 50) <= 0) continue;
+      if (waiting[0].revents != 0) {
+        waiting[0].revents = 0;
+        const int client = ::accept(waiting[0].fd, nullptr, nullptr);
+        if (client >= 0) waiting.push_back({client, POLLIN, 0});
+      }
+    }
+    return -1;
+  }
+
   int fd_ = -1;
   int port_ = 0;
   std::atomic<bool> running_{false};
@@ -780,6 +821,9 @@ int main(int argc, char* argv[]) {
           {200, R"({"index_version":0,"regions":[],"characters":[],"factions":[],"graph":{"nodes":[],"edges":[]}})"},
       },
       make_tiny_png(QColor("#3e9b78")), make_tiny_png(QColor("#ee9442")));
+  // A client that connects and sends nothing must not stall the requests behind it, or stop().
+  const int silent_client = server.connect_silently();
+  check(silent_client >= 0, "a silent client connects to the mock server");
 
   rp::dashboard::ApiClient api(tmp);
   api.set_base_url("http://127.0.0.1:" + std::to_string(server.port()));
@@ -2222,7 +2266,12 @@ int main(int argc, char* argv[]) {
             w->map_widget()->plate_validation().expected_sha256.empty(),
         "An index without plate metadata clears the previous pins and expected hash");
 
+  // stop() must return with silent clients still connected (the hang this test used to have).
+  const int late_client = server.connect_silently();
+  ::usleep(100000);  // let the server thread accept it
   server.stop();
+  ::close(late_client);
+  ::close(silent_client);
 
   // 9. Server-down transport error on closed port (both /lore/index and /lore/changes).
   w->reload();
