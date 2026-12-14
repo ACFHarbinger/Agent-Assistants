@@ -107,12 +107,37 @@ The optional Rogue Play credit tab uses the separate connection described below.
 - Host: loopback by default. Any valid host is allowed; a non-loopback host shows a warning on the
   Server screen (bearer tokens travel over plain HTTP). The server still checks the Host header.
 - Auth: once the control server has accounts (`<root>/control/accounts.json`, mode 0600), the
-  dashboard sends the first enabled overseer's token, or `CA_DASHBOARD_TOKEN` when set.
+  dashboard asks who is using it (see "Signing in"). It never reads a token from that file.
 - Environment: `CA_CONTROL_URL` (or Rogue Play's older `ROGUE_PLAY_CONTROL_URL`) pins the polled
   URL; the Server form then only controls what gets launched. `CA_REPO` names the repo; without it
   the dashboard looks for `control/src/agents/` above the working directory, then above the
   executable.
 - QSettings and the single-instance socket use the `ca-dashboard` names.
+
+## Signing in
+
+With no accounts the dashboard works as before. Once accounts exist it shows a chooser: pick an
+account name, paste that account's token (from the person who created the account), sign in. The
+server decides whose token it is. The header badge shows the name and role; its menu switches
+account or logs out.
+
+- The token is saved in the system keyring (service `agent-assistants-dashboard`, one entry per
+  data root and account) and used again at the next start. "Log out" removes it; "Switch
+  account" keeps it.
+- A wrong token, a rotated one or a disabled account is refused. If it happens while the
+  dashboard is open, the window closes and the chooser returns. Editing, enabling or disabling an
+  account rotates its token.
+- Without a usable keyring the token is kept in memory only, and the chooser says why. There is
+  deliberately no file fallback: a token in a plain file could be read by anything running as
+  you. Building needs `qtkeychain-qt6-dev`; without it everything else works and nothing is
+  saved. `CA_DASHBOARD_KEYRING=off` turns the keyring off.
+- `CA_DASHBOARD_TOKEN` signs in without the chooser and is never saved, for automation.
+- Answers and tasks posted to the agent bus carry the signed-in account's name. Bus questions,
+  answers and tasks need the overseer role; a partner is told so. An account name the bus cannot
+  carry (over 32 characters, or starting with `_` or `-`) cannot post.
+- Switching or logging out closes every screen and clears remembered screen state and the
+  browser pane's storage. Unsaved review drafts and saved search presets are set aside and come
+  back when the same account signs in. Other settings stay shared on this machine.
 
 ## Rogue Play credit
 

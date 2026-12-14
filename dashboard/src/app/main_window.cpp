@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "screens/extract/extract_screen.hpp"
+#include "app/account_badge.hpp"
 #include "app/launcher_server_control.hpp"
 #include "core/ca_control.hpp"
 #include "core/layout_keys.hpp"
@@ -629,6 +630,7 @@ void MainWindow::build_ui() {
   QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
                    [this]() { check_control_health(); });
   header_layout->addWidget(check_dashboard_btn_);
+  header_layout->addWidget(new AccountBadge(api_ ? api_->auth() : AuthResolution{}, header));
 
   right_layout->addWidget(header);
 

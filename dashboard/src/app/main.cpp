@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QDialog>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QElapsedTimer>
@@ -13,8 +14,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <optional>
 
+#include "app/account_session.hpp"
 #include "app/main_window.hpp"
 #include "app/server_launcher.hpp"
 #include "app/single_instance.hpp"
@@ -24,6 +27,7 @@
 #include "core/server_config.hpp"
 #include "core/settings_store.hpp"
 #include "core/url_policy.hpp"
+#include "net/token_store.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "screens/server/server_core.hpp"
 
@@ -180,49 +184,84 @@ int main(int argc, char* argv[]) {
 
   rp::dashboard::ServerLauncher launcher(app_root, url.host, url.port, data_root);
   launcher.set_options(server_form.options);
-  rp::dashboard::MainWindow window(&api, &settings, &launcher, data_root.string(), host_root.string(),
-                                   initial_nav, rp::dashboard::resolve_data_root().string());
+  // Lane 29: auto-start is opt-in via the Server screen's persisted setting
+  // (default off); --no-autostart still forces it off for this run.
+  const bool auto_start_server = server_form.auto_start && !parser.isSet(no_autostart) && !one_shot;
 
-  if (use_single_instance) {
-    QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested,
-                     &window, &rp::dashboard::MainWindow::activate_from_external);
-  }
+  // With accounts on this machine, the server has to answer before anyone can sign in, so
+  // it is started first. Without them it starts after the window has painted, as before.
+  const bool accounts_here = api.auth().accounts_initialized;
+  if (auto_start_server && accounts_here) launcher.ensure_running();
 
   const bool print_startup =
       parser.isSet(measure_startup) ||
       (std::getenv("ROGUE_PLAY_MEASURE_STARTUP") != nullptr &&
        std::string(std::getenv("ROGUE_PLAY_MEASURE_STARTUP")) == "1");
-  if (print_startup) {
-    QObject::connect(&window, &rp::dashboard::MainWindow::first_painted, &app, [&startup_timer]() {
-      std::cout << "startup_first_paint_ms=" << startup_timer.elapsed() << std::endl;
-    });
-  }
 
-  window.show();
-  // Lane 29: auto-start is opt-in via the Server screen's persisted setting
-  // (default off); --no-autostart still forces it off for this run.
-  const bool auto_start_server = server_form.auto_start && !parser.isSet(no_autostart) && !one_shot;
-  if (auto_start_server) {
-    // Defer server launch by one event-loop turn so the window paints immediately.
-    QTimer::singleShot(0, &launcher, &rp::dashboard::ServerLauncher::ensure_running);
-  } else if (!parser.isSet(smoke_exit)) {
-    QTimer::singleShot(0, &window, &rp::dashboard::MainWindow::check_control_health);
-  }
+  // A second launch while the account chooser is up brings it forward.
+  QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested, &app, []() {
+    if (QWidget* dialog = QApplication::activeModalWidget()) {
+      dialog->raise();
+      dialog->activateWindow();
+    }
+  });
 
-  if (parser.isSet(smoke_exit)) {
-    QTimer::singleShot(100, &app, &QApplication::quit);
-  }
+  bool first_window = true;
+  rp::dashboard::AccountApp account_app;
+  account_app.data_root = data_root;
+  account_app.control_url = control_url;
+  // --screenshot closes whatever it grabbed, so it may show the chooser; --smoke-exit may not.
+  account_app.interactive = !parser.isSet(smoke_exit);
+  account_app.expect_server = auto_start_server && accounts_here;
+  // A pinned URL is what is polled, not what the launcher would start.
+  if (pinned.empty()) account_app.start_server = [&launcher]() { launcher.ensure_running(); };
+  account_app.make_window = [&](rp::dashboard::ApiClient& client) -> std::unique_ptr<QMainWindow> {
+    // Per-account settings (SettingsStore::set_account) take
+    // rp::dashboard::account::identity_key(client.auth()) here, before any screen reads them.
+    auto window = std::make_unique<rp::dashboard::MainWindow>(
+        &client, &settings, &launcher, data_root.string(), host_root.string(),
+        first_window ? initial_nav : std::nullopt, rp::dashboard::resolve_data_root().string());
+    if (use_single_instance) {
+      QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested,
+                       window.get(), &rp::dashboard::MainWindow::activate_from_external);
+    }
+    if (first_window && print_startup) {
+      QObject::connect(window.get(), &rp::dashboard::MainWindow::first_painted, &app, [&startup_timer]() {
+        std::cout << "startup_first_paint_ms=" << startup_timer.elapsed() << std::endl;
+      });
+    }
+    window->show();
+    if (first_window && auto_start_server && !accounts_here) {
+      // Defer server launch by one event-loop turn so the window paints immediately.
+      QTimer::singleShot(0, &launcher, &rp::dashboard::ServerLauncher::ensure_running);
+    } else if (!parser.isSet(smoke_exit)) {
+      QTimer::singleShot(0, window.get(), &rp::dashboard::MainWindow::check_control_health);
+    }
+    if (first_window && parser.isSet(smoke_exit)) {
+      QTimer::singleShot(100, &app, &QApplication::quit);
+    }
+    first_window = false;
+    return window;
+  };
 
   int screenshot_status = 0;
   if (!screenshot_path.isEmpty()) {
     bool delay_ok = false;
     const int delay_ms = parser.value(screenshot_delay_opt).toInt(&delay_ok);
     QTimer::singleShot(delay_ok && delay_ms >= 0 ? delay_ms : 1500, &app,
-                       [&app, &window, &screenshot_path, &screenshot_status]() {
+                       [&app, &screenshot_path, &screenshot_status]() {
+                         // The account chooser when it is up, else the window.
+                         QWidget* target = QApplication::activeModalWidget();
+                         for (QWidget* top : QApplication::topLevelWidgets()) {
+                           if (!target && top->isVisible() &&
+                               qobject_cast<rp::dashboard::MainWindow*>(top)) {
+                             target = top;
+                           }
+                         }
                          const QFileInfo info(screenshot_path);
                          QDir().mkpath(info.absolutePath());
-                         const QPixmap shot = window.grab();
-                         if (shot.save(info.absoluteFilePath(), "PNG")) {
+                         const QPixmap shot = target ? target->grab() : QPixmap();
+                         if (!shot.isNull() && shot.save(info.absoluteFilePath(), "PNG")) {
                            std::cout << "screenshot=" << info.absoluteFilePath().toStdString()
                                      << " size=" << shot.width() << "x" << shot.height()
                                      << std::endl;
@@ -231,11 +270,16 @@ int main(int argc, char* argv[]) {
                                      << info.absoluteFilePath().toStdString() << std::endl;
                            screenshot_status = 1;
                          }
-                         app.quit();
+                         if (auto* dialog = qobject_cast<QDialog*>(target)) {
+                           dialog->reject();
+                         } else {
+                           app.quit();
+                         }
                        });
   }
 
-  const int code = app.exec();
+  const auto tokens = rp::dashboard::make_token_store();
+  const int code = rp::dashboard::run_account_app(account_app, settings, *tokens);
   launcher.stop_if_owned();
   return code != 0 ? code : screenshot_status;
 }

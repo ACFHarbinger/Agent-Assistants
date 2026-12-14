@@ -1,5 +1,7 @@
 #include "net/api_client.hpp"
 
+#include "core/account.hpp"
+
 #include <QAbstractNetworkCache>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -71,7 +73,40 @@ bool ApiClient::set_base_url(const std::string& raw_url, std::string* error_out)
   return true;
 }
 
+void ApiClient::set_session(AuthResolution session) {
+  const bool changed = session.authorization_header != auth_.authorization_header;
+  auth_ = std::move(session);
+  signed_in_ = true;
+  rejected_ = false;
+  if (changed) emit target_changed();
+}
+
+// Every reply passes here before its callback.
+void ApiClient::inspect_reply(const QString& path, ApiResponse& out) {
+  // Bus routes are overseer-only; say so in words a partner can act on.
+  if (out.status == 403 && auth_.role == "partner" && path.startsWith(QStringLiteral("/bus/"))) {
+    out.error = QStringLiteral("partner accounts cannot use this; bus questions, answers and tasks "
+                               "need an overseer (you are %1)").arg(QString::fromStdString(auth_.account_name));
+  }
+  if (!watching_ || rejected_) return;
+  if (path == QStringLiteral("/health")) {
+    using Kind = account::HealthIdentity::Kind;
+    const auto who = account::parse_health_identity(out.status, out.raw_body.toStdString());
+    // Accounts gone while we still send a token ends the session too: the server refuses it.
+    if (who.kind == Kind::kSignInNeeded ||
+        (who.kind == Kind::kNoAccounts && !auth_.authorization_header.empty())) {
+      rejected_ = true;
+      emit session_rejected();
+    }
+  } else if (out.status == 401 && !confirming_) {
+    // Ask the server who we are before giving up the session.
+    confirming_ = true;
+    check_health([this](const ApiResponse&) { confirming_ = false; });
+  }
+}
+
 AuthResolution ApiClient::refresh_auth() {
+  if (signed_in_) return auth_;
   auto next = resolve_auth(data_root_);
   const bool changed = next.authorization_header != auth_.authorization_header;
   auth_ = std::move(next);
@@ -157,7 +192,7 @@ QNetworkReply* ApiClient::get_to_device(const QString& path, QIODevice* device,
                      });
   }
   QObject::connect(reply, &QNetworkReply::finished, this,
-                   [reply, device, err_body, write_failed, cb = std::move(callback)]() {
+                   [this, reply, device, err_body, write_failed, cb = std::move(callback)]() {
                      ApiResponse out;
                      out.status =
                          reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -186,6 +221,7 @@ QNetworkReply* ApiClient::get_to_device(const QString& path, QIODevice* device,
                      }
                      if (!out.ok) out.transport_error = reply->errorString();
                      sanitize_private_error(reply->url(), out);
+                     inspect_reply(reply->url().path(), out);
                      reply->deleteLater();
                      if (cb) cb(out);
                    });
@@ -243,7 +279,7 @@ void ApiClient::send_request(const QByteArray& verb,
 
   const bool guarded = context != nullptr;
   QObject::connect(reply, &QNetworkReply::finished, this,
-                   [reply, parse_json, guarded, timeout_ms, guard = QPointer<QObject>(context),
+                   [this, reply, parse_json, guarded, timeout_ms, guard = QPointer<QObject>(context),
                     cb = std::move(callback)]() {
                      ApiResponse out;
                      out.status =
@@ -275,6 +311,7 @@ void ApiClient::send_request(const QByteArray& verb,
                                         reply->error() == QNetworkReply::OperationCanceledError);
                      }
                      sanitize_private_error(reply->url(), out);
+                     inspect_reply(reply->url().path(), out);
                      reply->deleteLater();
                      if (cb && (!guarded || guard)) cb(out);
                    });
