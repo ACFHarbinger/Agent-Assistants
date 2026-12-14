@@ -3,6 +3,7 @@
 #include "private_catalog_workspace.hpp"
 
 class QPushButton;
+class QSpinBox;
 class QTimer;
 
 namespace rp::dashboard::private_catalog {
@@ -13,13 +14,14 @@ class DiscoveryPage final : public QWidget {
   enum class Destination { Reference, Trace, Review };
   using Navigate = std::function<void(const QString&, Destination)>;
   DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, QWidget* parent);
-  void set_choices(const QJsonArray& refs, const QJsonArray& cards);
+  void set_choices(const QJsonArray& refs, const QJsonArray& cards, bool hybrid_available);
   void use_seed(const QString& ref);
   QString selected_card() const;
   void invalidate();
   void search();
 
  private:
+  void update_blend();
   void schedule();
   void populate(const QJsonObject& response);
   void compare(int row);
@@ -29,6 +31,10 @@ class DiscoveryPage final : public QWidget {
   QTimer* debounce_;
   QLineEdit *include_, *exclude_;
   QComboBox *seed_, *family_, *card_, *vocabulary_;
+  QWidget* blend_;
+  QCheckBox* hybrid_;
+  QSpinBox *tags_, *dino_, *siglip_;
+  QJsonObject weights_;
   QTableWidget* results_;
   QLabel *status_, *seed_image_, *result_image_, *details_, *heading_;
   QPushButton *open_, *trace_, *review_;

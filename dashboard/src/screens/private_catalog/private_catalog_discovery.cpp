@@ -1,8 +1,10 @@
 #include "private_catalog_discovery.hpp"
 
+#include <QCheckBox>
 #include <QGridLayout>
 #include <QScrollArea>
 #include <QSet>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -69,7 +71,7 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   seed_ = filter("catalogSearchSeed");
   family_ = filter("catalogExcludeFamily");
   card_ = filter("catalogSearchCard");
-  field(0, 0, tr("Match any"), include_);
+  field(0, 0, tr("Query tags"), include_);
   field(0, 2, tr("Exclude tags"), exclude_);
   field(1, 0, tr("Similar to"), seed_);
   field(1, 2, tr("Exclude family"), family_);
@@ -96,9 +98,39 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   actions->addWidget(run);
   form->addLayout(actions, 2, 2, 1, 2);
   layout->addLayout(form);
+
+  blend_ = new QWidget(this);
+  blend_->hide();
+  auto* mix = new QHBoxLayout(blend_);
+  mix->setContentsMargins(0, 0, 0, 0);
+  hybrid_ = new QCheckBox(blend_);
+  hybrid_->setObjectName("catalogHybrid");
+  mix->addWidget(hybrid_);
+  mix->addStretch();
+  auto weight = [this, mix](const char* name, const QString& text, int initial) {
+    auto* box = new QSpinBox(blend_);
+    box->setObjectName(name);
+    box->setRange(0, 100);
+    box->setValue(initial);
+    box->setAccessibleName(tr("%1 weight").arg(text));
+    auto* label = new QLabel(text, blend_);
+    label->setBuddy(box);
+    mix->addWidget(label);
+    mix->addWidget(box);
+    connect(box, &QSpinBox::valueChanged, this, &DiscoveryPage::schedule);
+    return box;
+  };
+  tags_ = weight("catalogTagsWeight", tr("Tags"), 50);
+  dino_ = weight("catalogDinoWeight", tr("DINOv2"), 25);
+  siglip_ = weight("catalogSiglipWeight", tr("SigLIP"), 25);
+  layout->addWidget(blend_);
+  connect(hybrid_, &QCheckBox::toggled, this, &DiscoveryPage::schedule);
   connect(run, &QPushButton::clicked, this, &DiscoveryPage::search);
   connect(clear, &QPushButton::clicked, this, [this] {
     use_seed({});
+    tags_->setValue(50);
+    dino_->setValue(25);
+    siglip_->setValue(25);
     search();
     include_->setFocus();
   });
@@ -109,7 +141,7 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   auto* split = new QSplitter(Qt::Horizontal, this);
   split->setChildrenCollapsible(false);
   results_ = table({tr("Reference"), tr("Score"), tr("Matched tags")}, "catalogSearchResults", split);
-  results_->setAccessibleName(tr("References ranked by reviewed tags"));
+  results_->setAccessibleName(tr("Ranked references"));
   results_->setSelectionMode(QAbstractItemView::SingleSelection);
   results_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
   results_->setColumnWidth(0, 165);
@@ -162,7 +194,7 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   invalidate();
 }
 
-void DiscoveryPage::set_choices(const QJsonArray& refs, const QJsonArray& cards) {
+void DiscoveryPage::set_choices(const QJsonArray& refs, const QJsonArray& cards, bool hybrid_available) {
   invalidate();
   QSet<QString> seen;
   QSet<QString> vocabulary;
@@ -183,6 +215,19 @@ void DiscoveryPage::set_choices(const QJsonArray& refs, const QJsonArray& cards)
   filter_choices(seed_, tr("No starting reference"), refs, "ref_id");
   filter_choices(family_, tr("Keep all families"), families, "family_id");
   filter_choices(card_, tr("Show all decisions"), cards, "asset_id");
+  blend_->setVisible(hybrid_available);
+  update_blend();
+}
+
+void DiscoveryPage::update_blend() {
+  const bool ready = !blend_->isHidden() && seed_->currentIndex() > 0;
+  hybrid_->setText(ready ? tr("Hybrid ranking") : tr("Choose a reference for hybrid ranking"));
+  hybrid_->setEnabled(ready);
+  if (!ready) {
+    const QSignalBlocker block(hybrid_);
+    hybrid_->setChecked(false);
+  }
+  for (auto* weight : {tags_, dino_, siglip_}) weight->setEnabled(hybrid_->isChecked());
 }
 
 QString DiscoveryPage::selected_card() const {
@@ -202,6 +247,7 @@ void DiscoveryPage::invalidate() {
   debounce_->stop();
   ++search_serial_;
   query_tags_.clear();
+  weights_ = {};
   status_->clear();
   seed_image_->clear();
   seed_image_->hide();
@@ -212,6 +258,7 @@ void DiscoveryPage::invalidate() {
 
 void DiscoveryPage::schedule() {
   // Retire old matches immediately, even during the typing delay.
+  update_blend();
   invalidate();
   status_->setText(tr("Searching…"));
   debounce_->start();
@@ -223,6 +270,14 @@ void DiscoveryPage::search() {
   QJsonObject request{{"op", "discover"}, {"tags", tag_list(include_)},
                       {"exclude_tags", tag_list(exclude_)}};
   if (seed_->currentIndex() > 0) request.insert("seed_ref_id", seed_->currentData().toString());
+  if (hybrid_->isChecked()) {
+    if (!dino_->value() && !siglip_->value()) {
+      status_->setText(tr("Give DINOv2 or SigLIP a positive weight, or turn off hybrid ranking."));
+      return;
+    }
+    request.insert("weights", QJsonObject{{"tags", tags_->value()}, {"dinov2", dino_->value()},
+                                          {"siglip", siglip_->value()}});
+  }
   if (!selected_card().isEmpty()) request.insert("asset_id", selected_card());
   if (family_->currentIndex() > 0)
     request.insert("exclude_family_ids", QJsonArray{family_->currentData().toString()});
@@ -233,6 +288,10 @@ void DiscoveryPage::search() {
       status_->setText(tr("Search unavailable. Check the filters and use up to 32 tags per field."));
       return;
     }
+    if (hybrid_->isChecked() != r.json.object().value("weights").isObject()) {
+      status_->setText(tr("The requested ranking is unavailable."));
+      return;
+    }
     populate(r.json.object());
   });
 }
@@ -240,7 +299,8 @@ void DiscoveryPage::search() {
 void DiscoveryPage::populate(const QJsonObject& response) {
   const auto rows = response.value("rows").toArray();
   query_tags_ = tag_names(response.value("query_tags").toArray());
-  const bool browse = query_tags_.isEmpty();
+  weights_ = response.value("weights").toObject();
+  const bool browse = query_tags_.isEmpty() && weights_.isEmpty();
   results_->horizontalHeaderItem(2)->setText(browse ? tr("Reviewed tags") : tr("Matched tags"));
   results_->setColumnHidden(1, browse);
   if (rows.isEmpty()) {
@@ -251,13 +311,18 @@ void DiscoveryPage::populate(const QJsonObject& response) {
   }
   const auto total = response.value("total").toInt();
   const auto count = rows.size() == total ? QString::number(total) : tr("%1 of %2").arg(rows.size()).arg(total);
-  status_->setText(browse
-      ? tr("%1 found · Browse all eligible references or enter a tag to rank them.").arg(count)
-      : tr("%1 found · Score is the share of unique tags in common.").arg(count));
+  if (!weights_.isEmpty()) {
+    status_->setText(tr("%1 found · Relative weights let images match even without shared tags.").arg(count));
+  } else {
+    status_->setText(browse
+        ? tr("%1 found · Browse all eligible references or enter a tag to rank them.").arg(count)
+        : tr("%1 found · Score is the share of unique tags in common.").arg(count));
+  }
   for (const auto& entry : rows) {
     const auto row = entry.toObject();
+    const auto percent = row.value("score").toDouble() * 100;
     const auto score = browse ? QStringLiteral("—")
-        : tr("%1%").arg(qRound(row.value("score").toDouble() * 100));
+        : tr("%1%").arg(percent, 0, 'f', weights_.isEmpty() ? 0 : 2);
     add_row(results_, {row.value("label").toString(), score,
                        tag_names(row.value(browse ? "tags" : "matched_tags").toArray()).join(", ")});
     auto* item = results_->item(results_->rowCount() - 1, 0);
@@ -294,6 +359,17 @@ void DiscoveryPage::compare(int row) {
   heading_->setText(seed_->currentIndex() > 0
       ? tr("%1  →  %2").arg(seed_->currentText(), item->text()) : item->text());
   QStringList lines;
+  if (!weights_.isEmpty()) {
+    const auto parts = match.value("components").toObject();
+    auto part = [&](const QString& name, const QString& key) {
+      return tr("%1 %2 (%3%)").arg(name).arg(parts.value(key).toDouble(), 0, 'f', 3)
+          .arg(weights_.value(key).toDouble() * 100, 0, 'f', 1);
+    };
+    lines.append(part(tr("Tag overlap"), "tags"));
+    lines.append(part(tr("DINOv2 cosine"), "dinov2"));
+    lines.append(part(tr("SigLIP cosine"), "siglip"));
+    lines.append(tr("Weights in parentheses. Cosines scale from −1…1 to 0…1 before blending."));
+  }
   if (!families.isEmpty()) lines.append(tr("Source · %1").arg(families.join(", ")));
   if (!query_tags_.isEmpty()) {
     const auto common = match.value("matched_tags").toArray().size();

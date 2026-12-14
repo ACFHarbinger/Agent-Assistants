@@ -46,6 +46,15 @@ class SyntheticCatalogSession:
                        catalog_factory=catalog_factory, receipt=receipt)
         return None
 
+    def prepare_hybrid(self) -> None:
+        """Only the disposable launcher can opt in, before serving any requests."""
+        from pipeline.src.assets.provenance.dashboard_pilot import SyntheticCatalog
+
+        with self._changed:
+            if self._closed or self._catalog is not None:
+                raise ValueError("catalog already started or closed")
+            self._catalog = SyntheticCatalog(hybrid=True)
+
     def close(self) -> None:
         with self._changed:
             self._closed = True
