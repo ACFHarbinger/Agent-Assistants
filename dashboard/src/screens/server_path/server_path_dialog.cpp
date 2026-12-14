@@ -184,7 +184,7 @@ void ServerPathDialog::sync_choose() {
   bool is_folder = false;
   const QString selected = selected_path(&is_folder);
   // With nothing selected, "Choose" takes the folder being shown, where folders are wanted.
-  const bool here = !folder_.isEmpty() && pick_ != Pick::File;
+  const bool here = !folder_.isEmpty() && pick_ == Pick::Folder;
   choose_->setEnabled(selected.isEmpty() ? here : true);
   up_->setEnabled(!parent_.isEmpty());
   choose_->setText(!selected.isEmpty() && is_folder && pick_ == Pick::File ? QStringLiteral("Open")

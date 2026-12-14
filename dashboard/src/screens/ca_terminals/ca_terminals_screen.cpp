@@ -112,8 +112,6 @@ void CaTerminalsWidget::build_ui() {
   workspace_edit_->setObjectName("caTerminalsWorkspace");
   workspace_edit_->setPlaceholderText(QStringLiteral("Absolute workspace root, e.g. /home/me/project"));
   connect(workspace_edit_, &QLineEdit::editingFinished, this, [this] { set_workspace(workspace_edit_->text()); });
-  server_path::add_server_browse(workspace_edit_, transport_, server_path::Pick::Folder,
-                                 [this] { set_workspace(workspace_edit_->text()); });
   top->addWidget(workspace_edit_, 1);
   canvas_label_ = muted(this, QString());
   top->addWidget(canvas_label_);

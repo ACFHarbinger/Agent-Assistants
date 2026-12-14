@@ -461,8 +461,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/export/export_panel.hpp` | verbatim | |
 | `src/screens/extract/export/frame_picker_dialog.cpp` | verbatim | |
 | `src/screens/extract/export/frame_picker_dialog.hpp` | verbatim | |
-| `src/screens/extract/extract_screen.cpp` | adapted | Source field can browse the control server. |
-| `src/screens/extract/extract_screen.hpp` | adapted | Holds the transport for that picker. |
+| `src/screens/extract/extract_screen.cpp` | verbatim | |
+| `src/screens/extract/extract_screen.hpp` | verbatim | |
 | `src/screens/extract/extract_screen_session.cpp` | verbatim | |
 | `src/screens/extract/extract_screen_session.hpp` | verbatim | |
 | `src/screens/extract/folder/folder_media_grid.cpp` | verbatim | |

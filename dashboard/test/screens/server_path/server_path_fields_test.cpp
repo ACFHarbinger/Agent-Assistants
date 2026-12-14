@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
   rp::dashboard::ca_orchestrate::CaOrchestrateWidget orchestrate(nullptr, &server, &server);
   press_all(orchestrate, server, 2, "ca_orchestrate");
   rp::dashboard::ca_terminals::CaTerminalsWidget terminals(nullptr, &server);
-  press_all(terminals, server, 2, "ca_terminals");
+  press_all(terminals, server, 1, "ca_terminals");  // not the workspace: shells start on this computer
   std::puts("server_path_fields_test: PASS");
   return 0;
 }

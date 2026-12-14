@@ -21,12 +21,14 @@ class QPushButton;
 
 namespace rp::dashboard::server_path {
 
-enum class Pick { Folder, File, Any };
+enum class Pick { Folder, File };
 
 class ServerPathDialog : public QDialog {
   Q_OBJECT
 
  public:
+  // Only for fields whose value goes to the server. A path this computer opens itself (the
+  // Extract source, a terminal's folder) must not be chosen here.
   // `start` is opened first: a folder, or a file whose folder is opened. Empty starts at the
   // server's first root. `transport` must outlive the dialog.
   ServerPathDialog(ca_overview_ops::CaTransport& transport, Pick pick, const QString& start, QWidget* parent = nullptr);

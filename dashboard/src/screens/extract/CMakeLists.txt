@@ -49,7 +49,7 @@ add_screen(extract_side DIR .
     gallery/lightbox_dialog.cpp gallery/lightbox_dialog.hpp folder/folder_media_grid.cpp
     folder/folder_media_grid.hpp image_cutter/image_cutter_panel.cpp image_cutter/image_cutter_panel.hpp
     extract_screen.cpp extract_screen.hpp
-  QT_LINK screen_common_qt extract_side_core Qt6::Widgets extract_player_qt server_path_qt
+  QT_LINK screen_common_qt extract_side_core Qt6::Widgets extract_player_qt
   API)
 
 add_screen_test(NAME extract_side_core_tests DIR . SOURCES extract_side_core_test.cpp
