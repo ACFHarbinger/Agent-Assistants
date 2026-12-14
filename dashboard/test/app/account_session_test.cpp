@@ -206,6 +206,20 @@ void screenshot(QWidget* widget, const char* name) {
   require(widget->grab().save(dir + "/" + name), "screenshot saved");
 }
 
+// A header screenshot, taken on a screen the throwaway host can fill.
+void shoot_on_home(Context& c, const char* name) {
+  c.add("open Agents Home", [] {
+    require(window()->navigate_to("ca-home"), "home screen opens");
+    return true;
+  });
+  auto ticks = std::make_shared<int>(0);
+  c.add("screenshot", [ticks, name] {
+    if (++*ticks < 15) return false;  // let the screen fill
+    screenshot(window(), name);
+    return true;
+  });
+}
+
 QString saved_token(Context& c, const char* name) {
   const auto url = validate_control_url(c.url.toStdString()).url;
   return c.tokens->read(QString::fromStdString(account::token_key(c.data_root, url.host, url.port, name)));
@@ -295,7 +309,10 @@ void full_script(Context& c) {
     require(c.settings->get_string("auth.last_account", "") == "lead", "last account is the server's name");
     require(c.settings->get_string("auth.profiles", "") == "lead", "profiles hold names only");
     require(saved_token(c, "lead") == env("AA_LEAD_TOKEN"), "token saved under the server's name");
-    screenshot(window(), "badge-overseer.png");
+    return true;
+  });
+  shoot_on_home(c, "badge-overseer.png");
+  c.add("open the bus screen", [] {
     require(window()->navigate_to("bus"), "bus screen opens");
     return true;
   });
@@ -368,7 +385,10 @@ void full_script(Context& c) {
   c.add("the partner badge says what it cannot do", [] {
     auto* badge = window()->findChild<AccountBadge*>();
     require(badge->toolTip().contains("need an overseer"), "partner tooltip");
-    screenshot(window(), "badge-partner.png");
+    return true;
+  });
+  shoot_on_home(c, "badge-partner.png");
+  c.add("open the bus screen as the partner", [] {
     require(window()->navigate_to("bus"), "bus screen opens");
     return true;
   });

@@ -123,10 +123,9 @@ account or logs out.
 
 **Upgrading an install that already has accounts.** Earlier builds read the first overseer's
 token from `accounts.json` themselves; now you paste it once. It was printed when the account
-was created. If you did not keep it, your own entry in `<root>/control/accounts.json` (readable
-only by you) has it under `token`. `python3 -m src.main accounts add <name>` (run in `control/`)
-prints a new one instead, but that rotates the token: every other client still holding the old
-one is signed out.
+was created. If you did not keep it, `PYTHONPATH=. python3 -m src.main accounts add <name>`
+(run in `control/`) prints a new one. That rotates the token: every other client still holding
+the old one is signed out.
 
 - The token is saved in the system keyring (service `agent-assistants-dashboard`, one entry per
   data root and account) and used again at the next start. "Log out" removes it; "Switch
