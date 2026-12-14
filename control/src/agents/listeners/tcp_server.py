@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import socket
 import struct
 import sys
@@ -60,8 +61,38 @@ TOPIC_INPUT = "android-input"
 CANCEL_WAIT = 10.0  # how long a CancelTask waits for its task to reach the orchestrator
 CANCEL_POLL = 0.02
 LOCAL_IP_PROBE = ("8.8.8.8", 80)  # a UDP connect picks the outbound interface; nothing is sent
+MAX_MESSAGE_PREVIEW_CHARS = 200
 
 AUTH_REQUIRED = "authentication required"
+
+_PEM_KEY_RE = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)"
+)
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((?:https?://|mailto:|file://)[^)\s]+\)")
+_URL_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@")
+_QUERY_SECRET_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|key|secret|password|passwd|auth|signature|sig)=)([^&\s#]+)"
+)
+_AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+_KV_SECRET_RE = re.compile(
+    r"(?i)\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|pairing[_-]?token|"
+    r"secret[_-]?key|client[_-]?secret|private[_-]?key|password|passwd|secret|token|authorization)"
+    r"\s*[:=]\s*)(?:Bearer\s+|Basic\s+)?([\"']?)([^\s,\"'`;]+)\2"
+)
+_KNOWN_SECRET_RE = re.compile(
+    r"\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}"
+    r"|ya29\.[A-Za-z0-9._-]{10,}"
+    r"|AIza[0-9A-Za-z_-]{20,}"
+    r"|gh[pousr]_[A-Za-z0-9]{16,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}"
+    r"|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|(?:AKIA|ASIA)[0-9A-Z]{16}"
+    r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b"
+)
+_WS_CONTROL_RE = re.compile(r"[\r\n\t\v\f]+")
+_STRIP_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_CODE_FENCE_RE = re.compile(r"```[A-Za-z0-9_+-]*")
+_COLLAPSE_WS_RE = re.compile(r"\s+")
 
 Runner = Callable[[AgentConfig, str, str], dict]
 
@@ -389,7 +420,7 @@ class TcpServer:
             return wire.status(True, "Input submitted")
         if variant == "GetPendingWakes":
             return _store_reply(lambda hub: wire.response_line("PendingWakesList",
-                                                               wakes=list_wakes(hub, None, True)))
+                                                               wakes=pending_wakes_payload(hub)))
         if variant == "ResolveWake":
             status = "delivered" if request["approve"] else "cancelled"
 
@@ -441,6 +472,72 @@ def task_event_line(event: dict) -> str | None:
         return None
     source, event_type, content = fields
     return wire.response_line("TaskEvent", source=source, event_type=event_type, content=content)
+
+
+def _clean_agent_id(value: str | None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = _WS_CONTROL_RE.sub(" ", value)
+    cleaned = _STRIP_CONTROL_RE.sub("", cleaned)
+    cleaned = _COLLAPSE_WS_RE.sub(" ", cleaned).strip()
+    return cleaned or None
+
+
+def sanitize_message_preview(text: str | None, max_len: int = MAX_MESSAGE_PREVIEW_CHARS) -> str | None:
+    """Return a plain-text, secret-redacted, length-capped preview for ``PendingWakesList``."""
+    if not isinstance(text, str):
+        return None
+    cleaned = _PEM_KEY_RE.sub("[REDACTED]", text)
+    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
+    cleaned = _URL_CREDS_RE.sub(r"\1[REDACTED]@", cleaned)
+    cleaned = _QUERY_SECRET_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _AUTH_HEADER_RE.sub(r"\1 [REDACTED]", cleaned)
+    cleaned = _KV_SECRET_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _KNOWN_SECRET_RE.sub("[REDACTED]", cleaned)
+    cleaned = _CODE_FENCE_RE.sub(" ", cleaned)
+    cleaned = cleaned.replace("`", "")
+    cleaned = _WS_CONTROL_RE.sub(" ", cleaned)
+    cleaned = _STRIP_CONTROL_RE.sub("", cleaned)
+    cleaned = _COLLAPSE_WS_RE.sub(" ", cleaned).strip()
+    if not cleaned:
+        return None
+    if max_len > 0 and len(cleaned) > max_len:
+        if max_len <= 3:
+            return cleaned[:max_len]
+        return cleaned[:max_len - 3].rstrip() + "..."
+    return cleaned
+
+
+def pending_wakes_payload(hub) -> list[dict]:
+    """Pending wakes enriched with optional ``from_agent`` and ``message_preview`` joined by ``message_id``."""
+    wakes = list_wakes(hub, None, True)
+    message_ids = list({
+        wake["message_id"]
+        for wake in wakes
+        if isinstance(wake.get("message_id"), str) and wake["message_id"].strip()
+    })
+    messages_by_id: dict[str, tuple[str | None, str | None]] = {}
+    if message_ids:
+        placeholders = ",".join("?" for _ in message_ids)
+        rows = hub.conn.execute(
+            f"SELECT id, from_agent, body FROM messages WHERE id IN ({placeholders})",
+            message_ids,
+        ).fetchall()
+        messages_by_id = {row[0]: (row[1], row[2]) for row in rows}
+    out: list[dict] = []
+    for wake in wakes:
+        entry = dict(wake)
+        message_id = wake.get("message_id")
+        if isinstance(message_id, str) and message_id in messages_by_id:
+            raw_from, raw_body = messages_by_id[message_id]
+            from_agent = _clean_agent_id(raw_from)
+            if from_agent is not None:
+                entry["from_agent"] = from_agent
+            preview = sanitize_message_preview(raw_body)
+            if preview is not None:
+                entry["message_preview"] = preview
+        out.append(entry)
+    return out
 
 
 def _store_reply(work: Callable) -> str:
