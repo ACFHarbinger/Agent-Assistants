@@ -425,7 +425,7 @@ void MainWindow::register_default_screens() {
   reg(desc_or("training", "Training", "Creation & Pipeline",
               "Training plan, network variants, and dataset browser"),
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
-  reg(desc_or("private_catalog", "Private Catalog", "Creation & Pipeline", "Curator notes, asset traces and receipts"),
+  reg(desc_or("private_catalog", "Private Catalog", "Creation & Pipeline", "Curator notes and asset traces"),
       [this]() { return std::make_unique<private_catalog::PrivateCatalogScreen>(stack_); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });

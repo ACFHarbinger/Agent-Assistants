@@ -26,7 +26,7 @@ from src.agents.routes import Route
 from src.config import allowed as config_allowed
 from src.server import routes
 from src.server.accounts import accounts_initialized
-from src.server.synthetic_catalog import SyntheticCatalogSession
+from src.server.synthetic_catalog import CatalogSession
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8878
@@ -108,7 +108,7 @@ class ControlHTTPServer(ThreadingHTTPServer):
                  params: dict[str, str] | None = None,
                  allowed_hosts: Iterable[str] = (), allowed_origins: Iterable[str] = (),
                  supervisor=None, cpu_job_cap: int = 2, catalog_bridge=None,
-                 catalog_factory=None, catalog_receipt=None):
+                 catalog_factory=None, catalog_token=None, catalog_mode="synthetic"):
         address = (bind_host(address[0]), *address[1:])
         host = address[0]
         if ":" in host:
@@ -132,8 +132,8 @@ class ControlHTTPServer(ThreadingHTTPServer):
         self._rp_lock = threading.RLock()
         self._supervisor = supervisor
         self._catalog_bridge = catalog_bridge
-        self.synthetic_catalog = SyntheticCatalogSession.configured(
-            host, catalog_factory=catalog_factory, receipt=catalog_receipt)
+        self.catalog_session = CatalogSession.configured(
+            host, catalog_factory=catalog_factory, catalog_token=catalog_token, catalog_mode=catalog_mode)
         super().__init__(address, ControlHandler)
         if supervisor is not None:  # one the caller made is started now, as Rogue Play's server did
             try:
@@ -195,8 +195,8 @@ class ControlHTTPServer(ThreadingHTTPServer):
 
     def server_close(self) -> None:
         # Safe when __init__ failed before these existed (e.g. the port was already in use).
-        if getattr(self, "synthetic_catalog", None) is not None:
-            self.synthetic_catalog.close()
+        if getattr(self, "catalog_session", None) is not None:
+            self.catalog_session.close()
         if getattr(self, "_catalog_bridge", None) is not None:
             self._catalog_bridge.close()
         if getattr(self, "_supervisor", None) is not None:
@@ -235,7 +235,7 @@ def serve(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, *, session_kind: s
 
     ``options`` are the server class's: ``rows``, ``params``, ``allowed_hosts``,
     ``allowed_origins``, ``supervisor``, ``cpu_job_cap``, ``catalog_bridge``,
-    ``catalog_factory``, ``catalog_receipt``."""
+    ``catalog_factory``, ``catalog_token``, ``catalog_mode``."""
     kind = session_kind_for(host, session_kind)  # refuses a contradicting kind before binding
     check_start(host)
     _print_bind_warnings(host)

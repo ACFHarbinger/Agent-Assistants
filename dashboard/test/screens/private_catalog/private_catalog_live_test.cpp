@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -343,11 +344,53 @@ class CatalogPilotTest : public QObject {
   }
 };
 
-// run_catalog_pilot.py supplies a disposable CA_HOME, service and account.
+class PersonalCatalogTest : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void desktopReferencePersistsAcrossRelock() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.show();
+
+    auto* unlock = panel.findChild<QPushButton*>("catalogUnlock");
+    auto* lock = panel.findChild<QPushButton*>("catalogRelock");
+    unlock->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+    QVERIFY(panel.findChild<QLabel*>("catalogStatus")->text().contains("Personal catalog"));
+    auto* add = panel.findChild<QPushButton*>("catalogAddReference");
+    QVERIFY(add);
+    add->click();
+    auto* prompt = panel.findChild<QInputDialog*>();
+    QVERIFY(prompt);
+    const auto label = QStringLiteral("Disposable desktop reference");
+    prompt->setTextValue(label);
+    prompt->accept();
+    QPointer list = panel.findChild<QListWidget*>("catalogReferences");
+    QTRY_COMPARE(list->findItems(label, Qt::MatchExactly).size(), 1);
+    lock->click();
+    QVERIFY(!list);
+
+    unlock->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+    list = panel.findChild<QListWidget*>("catalogReferences");
+    QTRY_COMPARE(list->findItems(label, Qt::MatchExactly).size(), 1);
+    lock->click();
+  }
+};
+
+// run_catalog_pilot.py supplies a disposable CA_HOME, service and launch capability.
 int main(int argc, char** argv) {
-  if (qgetenv("RP_SYNTHETIC_CATALOG") != "1" || qEnvironmentVariableIsEmpty("CA_HOME") ||
-      qEnvironmentVariableIsEmpty("CA_CONTROL_URL")) return 77;
+  if (qEnvironmentVariableIsEmpty("CA_HOME") || qEnvironmentVariableIsEmpty("CA_CONTROL_URL"))
+    return 77;
   QApplication app(argc, argv);
+  const auto mode = qgetenv("RP_CATALOG_SESSION_MODE");
+  if (mode == "personal" && qgetenv("CA_TEST_DISPOSABLE_CATALOG") == "1") {
+    PersonalCatalogTest test;
+    return QTest::qExec(&test, 1, argv);
+  }
+  if (mode != "synthetic") return 77;
   CatalogPilotTest test;
   return QTest::qExec(&test, 1, argv);
 }

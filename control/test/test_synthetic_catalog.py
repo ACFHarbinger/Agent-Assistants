@@ -1,4 +1,4 @@
-"""Private pilot through the real HTTP gate, with a temporary account store."""
+"""Private pilot through the real HTTP gate, with a disposable launch capability."""
 
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from src.server.accounts import accounts_path, audit_log_path, save_account, set_enabled
-from src.server.synthetic_catalog import SyntheticCatalogSession
+from src.server.synthetic_catalog import CatalogSession
 
 from support import ServerCase
 
 MODULE = "pipeline.src.assets.provenance.dashboard_pilot"
 HANDLE = "00000000-0000-4000-8000-000000000001"
+TOKEN = "fixture-launch-capability"
 CANARY = "fixture-visible-only-with-active-lease"
 
 
@@ -40,27 +40,20 @@ class Fixture:
         return b"\x89PNG\r\n\x1a\n"
 
     def close(self):
-        pass
-
-
-def receipt(handle):
-    if handle != HANDLE:
-        raise KeyError(CANARY)
-    return {"schema": "receipt-v1", "asset_handle": HANDLE, "evidence": "observed", "private": CANARY}
+        self.label = "Closed"
 
 
 class PilotTransport(ServerCase):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.dict(os.environ, {
-            "RP_SYNTHETIC_CATALOG": "1", "RP_SYNTHETIC_RECEIPT_ACCOUNT": "reader",
             "ROGUE_PLAY_HOT": str(self.home / "hot"), "ROGUE_PLAY_DATA": str(self.home / "data"),
         }))
         self.start()
 
     def start(self, rows=None, params=None, **options):
         options.setdefault("catalog_factory", Fixture)
-        options.setdefault("catalog_receipt", receipt)
+        options.setdefault("catalog_token", TOKEN)
         return super().start(rows=rows, params=params, **options)
 
     def post(self, operation, body=None, token=None, lease=None):
@@ -70,50 +63,65 @@ class PilotTransport(ServerCase):
         self.assertEqual(response.headers.get_all("Cache-Control"), ["private, no-store"])
         return status, data
 
-    def operator(self, name="operator"):
-        return save_account(name, "overseer")["token"]
-
     def unlock(self, operator):
         status, data = self.post("unlock", token=operator)
         self.assertEqual(status, 200)
         self.assertEqual((data["mode"], data["expires_in"]), ("synthetic", 300))
         return data["lease"]
 
-    def test_explicit_mode_named_accounts_and_receipt_projection(self):
+    def test_explicit_mode_restricts_access_and_other_routes(self):
         self.assertEqual(self.post("unlock")[0], 401)
-        self.assertEqual(self.post("receipt", {"asset_handle": HANDLE})[0], 401)
-        operator = self.operator()
-        reader = save_account("reader", "partner")["token"]
-        other = save_account("other", "partner")["token"]
-        self.assertEqual(self.post("unlock", token=reader)[0], 403)
-        self.assertEqual(self.post("query", {"op": "overview"}, reader, "planted")[0], 403)
-        self.assertEqual(self.post("receipt", {"asset_handle": HANDLE}, other)[0], 403)
-        self.assertEqual(self.post("receipt", {"asset_handle": HANDLE}, reader),
-                         (200, {"schema": "receipt-v1", "asset_handle": HANDLE, "evidence": "observed"}))
-        self.assertIsNone(self.server.synthetic_catalog._catalog)
-        self.assertEqual(self.post("receipt", {"asset_handle": HANDLE, "evidence": "gap"}, reader)[0], 400)
-        self.assertEqual(self.post("receipt", {"asset_handle": "unknown"}, reader)[0], 404)
-        self.assertEqual(self.post("status", token=operator)[0], 423)
-        with patch.dict(os.environ, {"RP_SYNTHETIC_CATALOG": "0"}):
-            self.start()
-            self.assertEqual(self.post("unlock", token=operator)[0], 404)
-        self.assertIsNone(SyntheticCatalogSession.configured("0.0.0.0"))
+        self.assertEqual(self.post("unlock", token="other")[0], 401)
+        self.assertIsNone(self.server.catalog_session._catalog)
+        for method, path in (("GET", "/ca/health"), ("GET", "/catalog"), ("OPTIONS", "/catalog")):
+            self.assertEqual(self.call(method, path, token=TOKEN)[0], 404)
+        status, _, info = self.call("GET", "/health")
+        self.assertEqual((status, info), (200, {"ok": True, "service": "ca-control"}))
+        self.assertEqual(self.post("status", token=TOKEN)[0], 423)
+        self.assertEqual(self.call("POST", "/private/provenance/unlock", {}, token=TOKEN,
+                                   headers={"Origin": "http://example.test"})[0], 403)
+        with patch.dict(os.environ, {"RP_SYNTHETIC_CATALOG": "1"}):
+            self.start(catalog_factory=None, catalog_token=None)
+            self.assertEqual(self.post("unlock", token=TOKEN)[0], 404)
+        with self.assertRaises(ValueError):
+            CatalogSession.configured("0.0.0.0", catalog_factory=Fixture, catalog_token=TOKEN)
 
-    def test_unlock_without_host_module_is_503(self):
-        self.start(catalog_factory=None, catalog_receipt=None)
-        operator = self.operator()
-        self.assertEqual(self.post("unlock", token=operator)[0], 503)
+    def test_missing_host_key_is_generic_and_only_read_on_unlock(self):
+        def open_catalog():
+            raise FileNotFoundError(CANARY)
+
+        self.start(catalog_factory=open_catalog, catalog_mode="personal")
+        logs = io.StringIO()
+        with redirect_stderr(logs):
+            self.assertEqual(self.post("unlock", token="other")[0], 401)
+            self.assertEqual(self.post("unlock", token=TOKEN)[0], 503)
+        self.assertNotIn(CANARY, logs.getvalue())
+
+    def test_personal_backend_closes_on_relock_and_idle_expiry(self):
+        fixture = Fixture()
+        with patch.object(fixture, "close", wraps=fixture.close) as closed:
+            self.start(catalog_factory=lambda: fixture, catalog_mode="personal")
+            status, data = self.post("unlock", token=TOKEN)
+            self.assertEqual((status, data["mode"]), (200, "personal"))
+            self.assertEqual(self.post("lock", token=TOKEN, lease=data["lease"])[0], 200)
+            closed.assert_called_once()
+            self.assertIsNone(self.server.catalog_session._catalog)
+            self.server.catalog_session.lifetime = 0.1
+            self.assertEqual(self.post("unlock", token=TOKEN)[0], 200)
+            self.server.catalog_session._timer.join(2)
+            self.assertEqual(closed.call_count, 2)
+            self.assertIsNone(self.server.catalog_session._catalog)
 
     def test_stale_replies_replacement_and_mutations_across_lock(self):
-        operator = self.operator()
-        other = self.operator("other")
+        operator = TOKEN
+        other = "other"
         lease = self.unlock(operator)
         status, current = self.post("status", token=operator, lease=lease)
         self.assertEqual(status, 200)
         self.assertFalse(current["locked"])
         self.assertTrue(0 < current["expires_in"] <= 300)
         self.assertEqual(self.post("query", {"label": CANARY}, operator, lease)[0], 200)
-        self.assertEqual(self.post("query", {"op": "overview"}, other, lease)[0], 423)
+        self.assertEqual(self.post("query", {"op": "overview"}, other, lease)[0], 401)
         self.assertEqual(self.post("preview", {"ref_id": HANDLE}, operator, lease)[0], 200)
         self.assertEqual(self.post("lock", token=operator, lease=lease), (200, {"locked": True}))
         for operation, body in (("query", {"label": "stale write"}), ("preview", {"ref_id": HANDLE})):
@@ -125,11 +133,10 @@ class PilotTransport(ServerCase):
         self.assertEqual(self.post("status", token=operator, lease=new)[0], 423)
         self.assertEqual(self.post("query", {"op": "overview"}, operator, self.unlock(operator)),
                          (200, {"label": "Synthetic"}))
-        self.assertNotIn(CANARY, audit_log_path().read_text())
 
     def test_only_launcher_enables_hybrid_and_it_still_requires_a_lease(self):
-        session = self.server.synthetic_catalog
-        operator = self.operator()
+        session = self.server.catalog_session
+        operator = TOKEN
         with patch.object(session, "_catalog_factory", return_value=Fixture()) as prepare:
             self.assertEqual(self.post("unlock", {"hybrid": True}, operator)[0], 400)
             prepare.assert_not_called()
@@ -144,13 +151,8 @@ class PilotTransport(ServerCase):
                 session.prepare_hybrid()
             prepare.assert_called_once_with(hybrid=True)
 
-    def test_prepare_hybrid_without_host_fixture_is_import_error(self):
-        self.start(catalog_factory=None, catalog_receipt=None)
-        with self.assertRaises(ImportError):
-            self.server.synthetic_catalog.prepare_hybrid()
-
     def observe_watch(self):
-        session = self.server.synthetic_catalog
+        session = self.server.catalog_session
         entered = threading.Event()
         original = session._watch
 
@@ -162,7 +164,7 @@ class PilotTransport(ServerCase):
         return entered
 
     def test_external_relock_wakes_watcher_and_expiry_is_enforced(self):
-        operator = self.operator()
+        operator = TOKEN
         lease = self.unlock(operator)
         watching = self.observe_watch()
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -176,28 +178,8 @@ class PilotTransport(ServerCase):
             self.assertEqual(self.post("watch", token=operator, lease=new)[0], 423)
             self.assertEqual(self.post("query", {"op": "overview"}, operator, new)[0], 423)
 
-    def test_idle_lease_closes_on_rotation_disable_or_corrupt_account_store(self):
-        self.operator("backup-operator")
-        for change in ("rotate", "disable", "corrupt"):
-            with self.subTest(change=change):
-                operator = self.operator()
-                lease = self.unlock(operator)
-                watching = self.observe_watch()
-                with ThreadPoolExecutor(max_workers=1) as pool:
-                    held = pool.submit(self.post, "watch", {}, operator, lease)
-                    self.assertTrue(watching.wait(2))
-                    if change == "corrupt":
-                        # Syntactically valid JSON, structurally invalid account store.
-                        accounts_path().write_text("[]")
-                    elif change == "disable":
-                        set_enabled("operator", False)
-                    else:
-                        self.operator()
-                    self.assertEqual(held.result(timeout=4)[0], 423)
-                    self.assertEqual(self.server.synthetic_catalog._lease, "")
-
     def test_malformed_input_and_private_errors_are_generic(self):
-        operator = self.operator()
+        operator = TOKEN
         lease = self.unlock(operator)
         log = io.StringIO()
         with redirect_stderr(log):
@@ -208,7 +190,6 @@ class PilotTransport(ServerCase):
                 self.assertEqual((status, result), (400, {"error": "Bad Request"}))
             self.assertEqual(self.post("query", b" " * 65537, operator, lease)[0], 413)
         self.assertNotIn(CANARY, log.getvalue())
-        self.assertNotIn(CANARY, audit_log_path().read_text())
 
 
 class HostPilotIntegration(ServerCase):
@@ -221,11 +202,11 @@ class HostPilotIntegration(ServerCase):
             raise
 
         self.enterContext(patch.dict(os.environ, {
-            "RP_SYNTHETIC_CATALOG": "1", "ROGUE_PLAY_HOT": str(self.home / "hot"),
+            "ROGUE_PLAY_HOT": str(self.home / "hot"),
             "ROGUE_PLAY_DATA": str(self.home / "data"),
         }))
-        self.start(catalog_factory=host.SyntheticCatalog, catalog_receipt=host.synthetic_receipt)
-        operator = save_account("fixture-operator", "overseer")["token"]
+        self.start(catalog_factory=host.SyntheticCatalog, catalog_token=TOKEN)
+        operator = TOKEN
 
         def post(operation, body, lease=None):
             headers = {"X-Catalog-Lease": lease} if lease else None
@@ -255,4 +236,3 @@ class HostPilotIntegration(ServerCase):
         self.assertEqual(post("preview", {"ref_id": ref}, lease)[0], 423)
         fresh = post("unlock", {})[2]["lease"]
         self.assertEqual(query(fresh, "show", ref_id=ref)["label"], CANARY)
-        self.assertNotIn(CANARY, audit_log_path().read_text())

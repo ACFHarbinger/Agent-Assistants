@@ -1,17 +1,15 @@
 #include "private_catalog_screen.hpp"
 
 #include <QApplication>
+#include <optional>
 #include <utility>
 #include <QElapsedTimer>
 #include <QHideEvent>
 #include <QHostAddress>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPushButton>
-#include <QTabWidget>
 #include <QTimer>
-#include <QUuid>
 #include <QVBoxLayout>
 
 #include "private_catalog_workspace.hpp"
@@ -31,12 +29,6 @@ ApiRequest post(const QString& route, const QJsonObject& body, const QByteArray&
   return request;
 }
 
-bool local_named_client(ApiClient* api) {
-  if (!api || api->auth().authorization_header.empty()) return false;
-  const auto host = QString::fromStdString(api->base_url().host);
-  return host.compare("localhost", Qt::CaseInsensitive) == 0 || QHostAddress(host).isLoopback();
-}
-
 bool valid_lease(const QByteArray& token) {
   if (token.isEmpty() || token.size() > 256) return false;
   for (char c : token) {
@@ -44,6 +36,19 @@ bool valid_lease(const QByteArray& token) {
           (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
   }
   return true;
+}
+
+std::optional<ApiTarget> launch_target(ApiClient* api) {
+  if (!api) return std::nullopt;
+  const auto token = qgetenv("RP_CATALOG_SESSION_TOKEN");
+  auto target = api->target();
+  const auto host = QString::fromStdString(target.url.host);
+  if (!QHostAddress(host).isLoopback() || !valid_lease(token) ||
+      QByteArray::fromStdString(target.url.origin) != qgetenv("RP_CATALOG_SESSION_ORIGIN")) {
+    return std::nullopt;
+  }
+  target.auth = {false, "Bearer " + token.toStdString(), {}, {}};
+  return target;
 }
 
 // The client is pinned to one authenticated origin. A late unlock can still be
@@ -66,49 +71,21 @@ QLabel* text_label(QWidget* parent) {
 }  // namespace
 
 PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
-  auto* root = new QVBoxLayout(this);
-  modes_ = new QTabWidget(this);
-  modes_->setObjectName("catalogModes");
-  root->addWidget(modes_);
-
-  auto* curator = new QWidget(modes_);
-  curator_layout_ = new QVBoxLayout(curator);
+  curator_layout_ = new QVBoxLayout(this);
   auto* toolbar = new QHBoxLayout;
-  status_ = text_label(curator);
+  status_ = text_label(this);
   status_->setObjectName("catalogStatus");
-  status_->setText(tr("Locked · Synthetic catalog"));
+  status_->setText(locked_label());
   toolbar->addWidget(status_, 1);
-  unlock_ = new QPushButton(tr("Unlock synthetic catalog"), curator);
+  unlock_ = new QPushButton(tr("Unlock catalog"), this);
   unlock_->setObjectName("catalogUnlock");
   toolbar->addWidget(unlock_);
-  lock_ = new QPushButton(tr("Relock"), curator);
+  lock_ = new QPushButton(tr("Relock"), this);
   lock_->setObjectName("catalogRelock");
   lock_->hide();
   toolbar->addWidget(lock_);
   curator_layout_->addLayout(toolbar);
   curator_layout_->addStretch(1);
-  modes_->addTab(curator, tr("Curator"));
-
-  auto* reader = new QWidget(modes_);
-  auto* reader_layout = new QVBoxLayout(reader);
-  auto* inputs = new QHBoxLayout;
-  auto* handle_label = new QLabel(tr("Asset handle"), reader);
-  inputs->addWidget(handle_label);
-  handle_ = new QLineEdit(reader);
-  handle_->setObjectName("catalogReceiptHandle");
-  handle_->setPlaceholderText(tr("Opaque asset UUID"));
-  handle_->setMaxLength(36);
-  handle_label->setBuddy(handle_);
-  inputs->addWidget(handle_, 1);
-  auto* read = new QPushButton(tr("Read receipt"), reader);
-  read->setObjectName("catalogReadReceipt");
-  inputs->addWidget(read);
-  reader_layout->addLayout(inputs);
-  receipt_ = text_label(reader);
-  receipt_->setObjectName("catalogReceipt");
-  reader_layout->addWidget(receipt_);
-  reader_layout->addStretch();
-  modes_->addTab(reader, tr("Receipt reader"));
 
   expiry_ = new QTimer(this);
   expiry_->setSingleShot(true);
@@ -116,10 +93,6 @@ PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
   connect(expiry_, &QTimer::timeout, this, [this] { close_session(tr("Locked · Session expired")); });
   connect(unlock_, &QPushButton::clicked, this, &PrivateCatalogWidget::unlock);
   connect(lock_, &QPushButton::clicked, this, &PrivateCatalogWidget::relock);
-  connect(read, &QPushButton::clicked, this, &PrivateCatalogWidget::read_receipt);
-  connect(handle_, &QLineEdit::returnPressed, this, &PrivateCatalogWidget::read_receipt);
-  connect(handle_, &QLineEdit::textChanged, this, [this] { ++receipt_request_; receipt_->clear(); });
-  connect(modes_, &QTabWidget::currentChanged, this, [this] { relock(); });
 }
 
 PrivateCatalogWidget::~PrivateCatalogWidget() { relock(); }
@@ -136,16 +109,17 @@ void PrivateCatalogWidget::set_api(ApiClient* api) {
 }
 
 void PrivateCatalogWidget::unlock() {
-  if (pinned_ || modes_->currentIndex() != 0) return;
-  if (!local_named_client(api_)) {
-    status_->setText(tr("Connect to local control with a named overseer account to unlock."));
+  if (pinned_) return;
+  auto target = launch_target(api_);
+  if (!target) {
+    status_->setText(tr("Open the catalog with the local launcher to unlock."));
     return;
   }
-  auto* client = new ApiClient(api_->target(), qApp);
+  auto* client = new ApiClient(std::move(*target), qApp);
   pinned_ = client;
   unlock_->hide();
   lock_->show();
-  status_->setText(tr("Opening synthetic catalog…"));
+  status_->setText(tr("Opening catalog…"));
   QElapsedTimer started;
   started.start();
   client->send(post("unlock", {}), client,
@@ -158,21 +132,23 @@ void PrivateCatalogWidget::unlock() {
     }
     const auto seconds = grant.value("expires_in").toInt();
     const auto remaining = qint64(seconds) * 1000 - started.elapsed();
-    if (!r.ok || grant.value("mode").toString() != "synthetic" || !valid_lease(lease) ||
+    const auto mode = grant.value("mode").toString();
+    if (!r.ok || (mode != "personal" && mode != "synthetic") || !valid_lease(lease) ||
         seconds > 300 || remaining <= 0) {
       guard->pinned_ = nullptr;
-      guard->close_session(guard->tr("Locked · Synthetic catalog unavailable for this account"));
+      guard->close_session(guard->tr("Locked · Catalog unavailable"));
       retire(client, lease);
       return;
     }
     guard->lease_ = lease;
     guard->deadline_ = QDeadlineTimer(remaining, Qt::PreciseTimer);
     guard->expiry_->start(static_cast<int>(remaining));
-    guard->status_->setText(guard->tr("Unlocked · Synthetic catalog"));
+    guard->status_->setText(mode == "personal" ? guard->tr("Unlocked · Personal catalog")
+                                               : guard->tr("Unlocked · Synthetic catalog"));
     guard->workspace_ = new CatalogWorkspace(
         [guard](const QString& route, const QJsonObject& body, ApiCallback done) {
           if (guard) guard->fetch(route, body, std::move(done));
-        }, guard->modes_->widget(0));
+        }, guard, mode == "personal");
     guard->curator_layout_->insertWidget(1, guard->workspace_, 100);
     client->send(post("watch", {}, lease), guard->workspace_, [guard](const ApiResponse&) {
       if (guard) guard->close_session(guard->tr("Locked · Session ended"));
@@ -199,13 +175,6 @@ void PrivateCatalogWidget::fetch(const QString& route, const QJsonObject& body, 
   });
 }
 
-void PrivateCatalogWidget::clear_receipt() {
-  ++receipt_request_;
-  // This editor survives the workspace. clear() leaves a recoverable undo entry.
-  handle_->setText({});
-  receipt_->clear();
-}
-
 void PrivateCatalogWidget::close_session(const QString& message) {
   auto* client = pinned_.data();
   pinned_.clear();
@@ -214,49 +183,31 @@ void PrivateCatalogWidget::close_session(const QString& message) {
   // Delete the entire private widget tree, hence its undo stacks, pixels, item
   // models, drafts and pending callback context, before sending the lock request.
   delete std::exchange(workspace_, nullptr);
-  clear_receipt();
   status_->setText(message);
   lock_->hide();
   unlock_->show();
   if (client && !closing_lease.isEmpty()) retire(client, closing_lease);
 }
 
-void PrivateCatalogWidget::relock() { close_session(tr("Locked · Synthetic catalog")); }
+QString PrivateCatalogWidget::locked_label() const {
+  const auto mode = qgetenv("RP_CATALOG_SESSION_MODE");
+  if (mode == "personal") return tr("Locked · Personal catalog");
+  if (mode == "synthetic") return tr("Locked · Synthetic catalog");
+  return tr("Locked · Private catalog");
+}
+
+void PrivateCatalogWidget::relock() { close_session(locked_label()); }
 
 void PrivateCatalogWidget::hideEvent(QHideEvent* event) {
   relock();
   QWidget::hideEvent(event);
 }
 
-void PrivateCatalogWidget::read_receipt() {
-  if (modes_->currentIndex() != 1) return;
-  const auto id = QUuid::fromString(handle_->text());
-  if (!local_named_client(api_) || id.isNull()) {
-    receipt_->setText(tr("Enter a valid asset handle and connect with a named local account."));
-    return;
-  }
-  const auto serial = ++receipt_request_;
-  const auto handle = id.toString(QUuid::WithoutBraces);
-  receipt_->setText(tr("Reading receipt…"));
-  api_->send(post("receipt", {{"asset_handle", handle}}), this, [this, serial, handle](const ApiResponse& r) {
-    if (serial != receipt_request_) return;
-    const auto row = r.json.object();
-    const auto evidence = row.value("evidence").toString();
-    if (!r.ok || row.value("schema").toString() != "receipt-v1" ||
-        row.value("asset_handle").toString() != handle ||
-        (evidence != "observed" && evidence != "attested" && evidence != "gap")) {
-      receipt_->setText(tr("Receipt unavailable for this handle or account."));
-      return;
-    }
-    receipt_->setText(tr("%1\nEvidence: %2").arg(handle, evidence));
-  });
-}
-
 PrivateCatalogScreen::PrivateCatalogScreen(QWidget* parent) : widget_(new PrivateCatalogWidget(parent)) {}
 
 ScreenDescriptor PrivateCatalogScreen::descriptor() const {
   return {"private_catalog", "Private catalog", "Creation & Pipeline",
-          "Synthetic reference catalog, curator decisions and evidence tracing."};
+          "Reference catalog, curator decisions and evidence tracing."};
 }
 
 }  // namespace rp::dashboard::private_catalog
