@@ -29,7 +29,7 @@ CLI twin (from ``control/`` with ``PYTHONPATH=.``)::
     python3 -m src.dashboard.lore.changes [--repo PATH] [--since REV] [--diff SHA]
 
 Performance: one ``git log --name-only`` call per computation, then results
-are cached under ``$ROGUE_PLAY_DATA/lore/changes-<headsha>-<since>.json`` and
+are cached under ``$ROGUE_PLAY_DATA/lore/changes-<headsha>-<since commit>.json`` and
 invalidated purely by the HEAD sha, so repeat calls are instant.
 """
 
@@ -69,6 +69,8 @@ class CommitNotFoundError(LoreChangesError):
 # --- #316: GET /lore/changes/<sha>/diff --------------------------------------
 
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{4,40}$")
+_OBJECT_ID_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+_MAX_SINCE_CHARS = 200
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _DIFF_GIT_RE = re.compile(r"^diff --git a/(.*?) b/(.*)$")
 # Size caps: raw patch text and per-file hunk count. Past the cap the response
@@ -195,6 +197,20 @@ def head_sha(repo: Path) -> str:
     return _git(repo, "rev-parse", "HEAD").strip()
 
 
+def _resolve_since(repo: Path, since: str) -> str:
+    """The commit id ``since`` names. ``since`` comes from the request, so only the id
+    returned here may go into a git argument or a file name."""
+    if since and len(since) <= _MAX_SINCE_CHARS and "\x00" not in since:
+        try:
+            commit = _git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options",
+                          f"{since}^{{commit}}").strip()
+        except LoreChangesError:
+            commit = ""
+        if _OBJECT_ID_RE.fullmatch(commit):
+            return commit
+    raise LoreChangesError("since must name a revision in this repository")
+
+
 def entity_files(index: dict) -> dict[str, tuple[str, str]]:
     """Map every index entity to (kind, source file), per-file granularity."""
     out: dict[str, tuple[str, str]] = {}
@@ -255,10 +271,12 @@ def change_feed(repo: Path, since: str | None = None) -> dict:
     files = sorted({f for _, f in ents.values()})
     head = head_sha(repo)
 
-    cache = _cache_dir() / f"changes-{head}-{'all' if since is None else since}.json"
+    start = None if since is None else _resolve_since(repo, since)
+    cache = _cache_dir() / f"changes-{head}-{start or 'all'}.json"
     cached = _load_cache(cache)
     if cached is not None and cached.get("head") == head:
-        return cached
+        # Two spellings of one commit share a cache file; answer with the one asked.
+        return cached if since is None else {**cached, "since": since}
 
     if since is None:
         entries = _parse_log(_git(repo, "log",
@@ -283,7 +301,7 @@ def change_feed(repo: Path, since: str | None = None) -> dict:
     else:
         entries = _parse_log(_git(repo, "log",
                                   "--format=%H%x1f%cI%x1f%an%x1f%s",
-                                  f"{since}..HEAD", "--name-only", "--", *files))
+                                  f"{start}..HEAD", "--name-only", "--", *files))
         feed = {
             "since": since,
             "head": head,
