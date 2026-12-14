@@ -204,16 +204,19 @@ class AskAgentTest(LoopCase):
             "\n\nAgent: [[ASK_AGENT:dev]]  how to X?\n\nAgent dev: do Y"))
 
     def test_denied(self) -> None:
-        client = ScriptedClient(["[[ASK_AGENT:Dev]]", "alone", "s"])
+        client = ScriptedClient(["[[ASK_AGENT:Dev]]", "alone", "dev work", "s"])
         thread, out = self.start_thread(client, "Planner", "Dev", task_id="aa-2")
         auth = ("System", "authorization", '{"question":"Can you help me with this?","role":"Dev"}')
         self.assertTrue(wait_for(lambda: auth in self.agent_events()))
+        self.assertEqual(client.sources(), ["Planner"])
         commands.submit_user_input("aa-2", "approved")  # only the exact word approves
-        self.assertTrue(wait_for(lambda: len(client.calls) >= 2))
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertIn("result", out)
+        # Dev runs its scheduled turn after Planner, with no separate peer call.
+        self.assertEqual(client.sources(), ["Planner", "Planner", "Dev", "System"])
         self.assertIn(("System", "thought", "Authorization DENIED for asking Dev"), self.agent_events())
         self.assertTrue(client.calls[1]["prompt"].endswith("\n\nSystem: User DENIED the request to ask Dev."))
-        client.replies.extend(["dev work", "s"])
-        thread.join(5)
 
     def test_unknown_and_malformed(self) -> None:
         client = ScriptedClient(["[[ASK_AGENT:Ghost]] hi", "[[ASK_AGENT:Dev] oops", "fine", "s"])
