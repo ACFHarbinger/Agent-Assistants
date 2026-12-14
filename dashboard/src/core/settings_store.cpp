@@ -24,6 +24,7 @@ constexpr const char* kPreferencesDir = "preferences";
 constexpr const char* kLegacyFile = "native_settings.json";
 constexpr const char* kLayoutFile = "layout.ini";
 // A member of device.json: a source of the migration could not be read, so load() tries again.
+// true: nothing was copied yet. "account": only local.json's half is still to do.
 constexpr const char* kPendingMember = "legacy_pending";
 // Preference files are shallow. The parser, the printer and the destructor all recurse, and
 // pretty printing grows with the square of the depth, so deeper input counts as corrupt.
@@ -322,9 +323,13 @@ bool SettingsStore::migrate(bool retry_pending) const {
     local = Document{};
   }
 
-  split_legacy(catalog_, legacy, device.values, local.values);
+  // Device values are copied once: copying again would undo a reset made since.
+  const auto pending = device.members.find(kPendingMember);
+  JsonObject copied_before;
+  const bool account_only = pending != device.members.end() && pending->second.is_string();
+  split_legacy(catalog_, legacy, account_only ? copied_before : device.values, local.values);
   if (local_status == ReadStatus::kUnreadable) {
-    device.members[kPendingMember] = JsonValue(true);  // the account values wait
+    device.members[kPendingMember] = JsonValue("account");  // the account values wait
   } else {
     if (!local.values.empty() &&
         (!ensure_dir(accounts_dir_, true) || !write_document(local_file, local))) {

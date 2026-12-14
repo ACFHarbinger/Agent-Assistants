@@ -415,6 +415,8 @@ void test_unreadable_sources(const fs::path& root) {
       SettingsStore store(device);
       check(store.load() && store.get_int("window.width", 0) == 1440,
             "unreadable local.json: device values migrate");
+      if (i == 0) store.reset_to_default("window.x");
+      check(!store.contains("window.x"), "unreadable local.json: a reset device value stays reset");
       store.set_int("window.height", 700 + i);
       check(store.save(), "unreadable local.json: device saves work");
     }
@@ -423,7 +425,7 @@ void test_unreadable_sources(const fs::path& root) {
     fs::remove(local);
     SettingsStore later(device);
     check(later.load() && later.get_string("ui.theme") == "obsidian" &&
-              later.get_int("window.height", 0) == 704,
+              later.get_int("window.height", 0) == 704 && !later.contains("window.x"),
           "the account values arrive once local.json can be written");
   }
   {
