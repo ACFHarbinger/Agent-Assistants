@@ -469,8 +469,11 @@ void MainWindow::build_ui() {
   // Qt chooses the native window's surface type from its widget tree at first show.
   // Adding Extract's first OpenGL widget later would destroy and recreate that window.
   // A hidden child selects GL composition up front while the media screens stay lazy.
-  auto* gl_surface = new QOpenGLWidget(this);
-  gl_surface->hide();
+  // Offscreen / minimal QPA cannot host QOpenGLWidget (it SIGSEGVs).
+  if (rp::dashboard::extract::MpvWidget::desktop_opengl_available()) {
+    auto* gl_surface = new QOpenGLWidget(this);
+    gl_surface->hide();
+  }
 
   auto* central = new QWidget(this);
   auto* root_layout = new QVBoxLayout(central);

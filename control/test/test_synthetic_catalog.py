@@ -22,8 +22,9 @@ CANARY = "fixture-visible-only-with-active-lease"
 
 
 class Fixture:
-    def __init__(self):
+    def __init__(self, hybrid=False):
         self.label = "Synthetic"
+        self.hybrid = hybrid
 
     def request(self, body):
         if body == {"op": "overview"}:
@@ -129,7 +130,7 @@ class PilotTransport(ServerCase):
     def test_only_launcher_enables_hybrid_and_it_still_requires_a_lease(self):
         session = self.server.synthetic_catalog
         operator = self.operator()
-        with patch(MODULE + ".SyntheticCatalog", return_value=Fixture()) as prepare:
+        with patch.object(session, "_catalog_factory", return_value=Fixture()) as prepare:
             self.assertEqual(self.post("unlock", {"hybrid": True}, operator)[0], 400)
             prepare.assert_not_called()
             session.prepare_hybrid()
@@ -142,6 +143,11 @@ class PilotTransport(ServerCase):
             with self.assertRaises(ValueError):
                 session.prepare_hybrid()
             prepare.assert_called_once_with(hybrid=True)
+
+    def test_prepare_hybrid_without_host_fixture_is_import_error(self):
+        self.start(catalog_factory=None, catalog_receipt=None)
+        with self.assertRaises(ImportError):
+            self.server.synthetic_catalog.prepare_hybrid()
 
     def observe_watch(self):
         session = self.server.synthetic_catalog

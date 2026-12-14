@@ -23,6 +23,13 @@ project's GitHub Releases page.
 
 - Imported Second-Mind research (lab proposals, ADR-001, knowledge-graph report), module capability tracks, work packages, Sphinx/API stubs, and applicable `.agent` skills into this repo. Canonical order is `docs/moon/ROADMAP.md` item 5; the feature map is `docs/moon/roadmaps/second_mind_merge.md`. Cozo schemas and Qt screens are other lanes. ADR 0005 records the native-port decision.
 
+### Fixed — 2026-12-14 (merge-green after vault-cache / atlas-extract)
+
+- Hybrid synthetic catalog prep calls the injected host factory with `hybrid=True`; control never imports `pipeline`.
+- Extract navigation test uses `MpvWidget::grab_current_frame()` so it builds against the offscreen `QWidget` player. MainWindow only pre-creates a hidden `QOpenGLWidget` on desktop QPA.
+- Docs website GitHub header icon is an inline SVG; lucide-react 1.x removed brand icons.
+- Unused Atlas `set_plate_unavailable` removed. Plate Integrity Guard still uses `resolve_and_load_plate` / `report_plate_unavailable`, and a missing plate reason includes the attempted host path.
+
 ### Fixed — 2026-12-12 (dashboard and control CI, #478)
 
 - Control's synthetic catalog takes an injected host fixture (`catalog_factory` / `receipt`) so it never imports the pipeline package; missing fixture still answers 503.
