@@ -27,7 +27,7 @@ namespace rp::dashboard {
 // Two dashboards may share the files (--new-instance): save() takes a lock, re-reads the file
 // and applies only the keys this instance changed, so it cannot undo the other's changes to
 // other keys. For the same key the last save wins. Setting a key to the value this instance
-// already holds is not a change.
+// already holds is not a change. An instance sees the other's changes after reload().
 //
 // The first load() of a root that has no device.json migrates the old flat
 // dashboard/native_settings.json: that file and layout.ini are copied to preferences/backup/,
@@ -123,8 +123,7 @@ class SettingsStore {
   std::filesystem::path accounts_dir_;
   std::string account_key_ = kLocalAccount;
   std::vector<PreferenceDefinition> catalog_;
-  // save() is const for existing callers; it clears dirty marks and adopts the other
-  // instance's values.
+  // save() is const for existing callers; it clears the dirty marks.
   mutable Layer device_;
   mutable Layer account_;
   Layer session_;

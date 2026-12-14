@@ -324,10 +324,7 @@ bool SettingsStore::save_layer(Layer& layer, const fs::path& file, bool create_e
   const ReadStatus status = read_document(file, document, &raw);
   if (status == ReadStatus::kUnreadable) return false;  // never overwrite what we cannot read
   if (status == ReadStatus::kOk) {
-    if (layer.dirty.empty()) {
-      layer.values = std::move(document.values);
-      return true;
-    }
+    if (layer.dirty.empty()) return true;
     for (const auto& key : layer.dirty) {
       const auto it = layer.values.find(key);
       if (it == layer.values.end()) {
@@ -353,11 +350,12 @@ bool SettingsStore::save_layer(Layer& layer, const fs::path& file, bool create_e
       !write_document(file, document)) {
     return false;
   }
-  layer.values = std::move(document.values);
   layer.dirty.clear();
   return true;
 }
 
+// The merged file is not read back into memory: what this instance holds is what its window
+// shows, and load() / reload() pick up the other instance's changes and announce them.
 bool SettingsStore::save() const {
   if (!ensure_dir(path_.parent_path(), standard_layout())) return false;
   const FileLock lock(path_.string() + ".lock");

@@ -532,7 +532,16 @@ void test_two_instances(const fs::path& root) {
             result.get_string("extract.last_browse_dir") == "/media/clips",
         "the other instance's changes survive");
   check(result.get_int("window.width", 0) == 1600, "and this one's change is there");
-  check(first.get_string("server.host") == "localhost", "a save adopts the other's values");
+  check(first.get_string("server.host") == "127.0.0.1" && first.get_string("ui.theme") == "velvet",
+        "a save does not change what this instance holds");
+  std::map<std::string, std::string> heard;
+  const int id = first.subscribe(
+      [&](const std::string& key, const std::string& value) { heard[key] = value; });
+  first.reload();
+  check(heard["ui.theme"] == "obsidian" && heard["server.host"] == "localhost" &&
+            first.get_string("server.host") == "localhost",
+        "reload picks up the other's values and announces them, after a save too");
+  first.unsubscribe(id);
 
   second.remove("server.host");
   second.save();
@@ -541,7 +550,7 @@ void test_two_instances(const fs::path& root) {
   result.load();
   check(!result.contains("server.host"), "a removal by one is not undone by the other");
 
-  first.set_string("ui.theme", "velvet");  // now differs from what it adopted
+  first.set_string("ui.theme", "velvet");  // now differs from what it reloaded
   first.save();
   result.load();
   check(result.get_string("ui.theme") == "velvet", "for the same key the last change wins");

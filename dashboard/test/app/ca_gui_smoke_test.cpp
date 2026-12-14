@@ -412,6 +412,19 @@ int main(int argc, char* argv[]) {
       check(shell.property("theme_id").toString() == "parchment",
             "switching account applies that account's theme");
 
+      {
+        // Reload applies what another instance wrote to this window.
+        rp::dashboard::SettingsStore other(rp::dashboard::SettingsStore::default_path(prefs_root));
+        other.load();
+        other.set_string("ui.theme", "obsidian");
+        other.save();
+        tab->reload_button()->click();
+        check(shell.property("theme_id").toString() == "obsidian",
+              "Reload settings applies the other instance's theme");
+        tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+        tab->save_button()->click();
+      }
+
       tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("velvet"));
       answer = rp::dashboard::ca_settings::UnsavedChoice::kSave;
       check(shell.navigate_to("server") && shell.active_screen_id() == "server",
