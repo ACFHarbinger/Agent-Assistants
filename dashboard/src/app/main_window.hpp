@@ -130,13 +130,21 @@ class MainWindow : public QMainWindow {
   void step_font_scale_by(int delta_steps);
   double font_scale() const { return font_scale_; }
 
-  // Questions badge, live notification, and one-click jump (SWARM-GEMINI-AA-UI-2).
+  // Questions badge, live notification, and one-click jump (SWARM-GEMINI-AA-UI-2 / R3).
   void set_questions_waiting_count(int count,
                                    const QString& newest_id = {},
                                    const QString& newest_title = {},
-                                   const QString& newest_from = {});
+                                   const QString& newest_from = {},
+                                   int64_t oldest_age_minutes = -1);
   int questions_waiting_count() const { return questions_waiting_count_; }
+  int64_t oldest_waiting_question_age_minutes() const {
+    return oldest_waiting_question_age_minutes_;
+  }
   void open_next_waiting_question();
+  void open_timeline_drawer(const QString& focus_id,
+                            const QString& title,
+                            const QString& summary,
+                            const QString& provenance_tag);
 
   // Hybrid Option B chrome: 4px workspace accent rail + docked right inspector drawer.
   ui::WorkspaceAccentRail* workspace_rail() const { return workspace_rail_; }
@@ -275,6 +283,11 @@ class MainWindow : public QMainWindow {
   ui::WorkspaceAccentRail* workspace_rail_ = nullptr;
   ui::InspectorDrawer* inspector_drawer_ = nullptr;
   ui::ThemeStudioWidget* theme_studio_ = nullptr;
+  QLabel* timeline_drawer_title_ = nullptr;
+  QLabel* timeline_drawer_provenance_ = nullptr;
+  QLabel* timeline_drawer_summary_ = nullptr;
+  QString timeline_drawer_focus_id_;
+  int64_t oldest_waiting_question_age_minutes_ = -1;
   QFrame* offline_banner_ = nullptr;
   QLabel* offline_banner_label_ = nullptr;
   QPushButton* start_server_btn_ = nullptr;

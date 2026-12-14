@@ -171,11 +171,22 @@ int main() {
   const Question* mnewest = newest_waiting_question(mqr);
   expect(mnewest != nullptr && mnewest->id == "ev-new" && mnewest->from == "claude",
          "newest waiting skips peer and answered");
+  const Question* moldest = oldest_waiting_question(mqr);
+  expect(moldest != nullptr && moldest->id == "ev-old" && moldest->from == "gemini-1",
+         "oldest waiting skips peer and answered");
+  // 2026-12-14T13:10:00Z = 1797253800; ev-old is 2026-12-14T10:00:00Z -> 190m (3h 10m).
+  expect(oldest_waiting_age_minutes(mqr, 1797253800) == 190, "oldest waiting age 190m");
+  expect(format_waiting_age(0) == "<1m" && format_waiting_age(42) == "42m" &&
+             format_waiting_age(190) == "3h 10m" && format_waiting_age(1560) == "1d 2h" &&
+             format_waiting_age(-1) == "?",
+         "format_waiting_age cases");
   expect(questions_summary_line(mqr) == "2 waiting on Cross (4 total)", "mixed summary");
 
   BusState empty_qr;
   expect(waiting_on_cross_count(empty_qr) == 0, "empty waiting count 0");
   expect(newest_waiting_question(empty_qr) == nullptr, "empty newest nullptr");
+  expect(oldest_waiting_question(empty_qr) == nullptr, "empty oldest nullptr");
+  expect(oldest_waiting_age_minutes(empty_qr, 1797253800) == -1, "empty oldest age -1");
 
   // Feed report (/bus/feed)
   const std::string feed_json = R"({

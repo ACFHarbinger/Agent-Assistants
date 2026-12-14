@@ -127,6 +127,9 @@ bool parse_feed_report(const json_lite::Value& root, FeedReport& out);
 // "2h05", "45m", "?" for unknown (< 0).
 std::string format_age(int64_t minutes);
 
+// Human-friendly waiting age for Overview KPI badges: "<1m", "42m", "3h 10m", "1d 2h", "?" (< 0).
+std::string format_waiting_age(int64_t minutes);
+
 // "slot 0: free" / "slot 1: held by claude since 2026-12-02 02:45 (0h15) - title"
 std::string slot_line(const GpuSlot& slot);
 
@@ -150,6 +153,14 @@ int waiting_on_cross_count(const BusState& state);
 
 // Newest unanswered question addressed to Cross / overseer (nullptr if none).
 const Question* newest_waiting_question(const BusState& state);
+
+// Oldest unanswered question addressed to Cross / overseer (nullptr if none).
+const Question* oldest_waiting_question(const BusState& state);
+
+// Age in whole minutes of the oldest waiting question relative to `now_utc_secs`
+// (epoch seconds). Returns -1 if there is no waiting question or its timestamp
+// cannot be parsed.
+int64_t oldest_waiting_age_minutes(const BusState& state, int64_t now_utc_secs);
 
 // "12 events"
 std::string feed_summary_line(const FeedReport& feed);

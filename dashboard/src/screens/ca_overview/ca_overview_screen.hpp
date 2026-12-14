@@ -52,9 +52,13 @@ class CaOverviewWidget : public QWidget {
   void show_timeline(const std::string& task_id);  // GET /ca/activity/timeline
   void select_tab(const std::string& id);          // overview, timeline, activity
 
-  // Updates the clickable "Waiting on Cross" KPI counter card on Overview.
-  void set_waiting_questions_count(int count);
+  // Updates the clickable "Waiting on Cross" KPI counter card on Overview,
+  // including the oldest waiting question's age in minutes (-1 if unknown).
+  void set_waiting_questions_count(int count, int64_t oldest_age_minutes = -1);
   int waiting_questions_count() const { return waiting_questions_count_; }
+  int64_t oldest_waiting_question_age_minutes() const { return oldest_waiting_age_minutes_; }
+  void set_reduced_motion(bool reduced);
+  bool reduced_motion() const { return reduced_motion_; }
 
   // Introspection for the offscreen GUI smoke test.
   QTabWidget* tabs() const { return tabs_; }
@@ -62,6 +66,9 @@ class CaOverviewWidget : public QWidget {
   QLabel* updated_label() const { return updated_label_; }
   const std::vector<QLabel*>& kpi_values() const { return kpi_values_; }
   QPushButton* waiting_questions_card() const { return waiting_questions_btn_; }
+  QLabel* waiting_questions_age_label() const { return waiting_questions_age_label_; }
+  rp::dashboard::ui::OrionConstellationWidget* orion_chart() const { return orion_chart_; }
+  rp::dashboard::ui::HandoffRibbonWidget* ribbon_chart() const { return ribbon_chart_; }
   rp::dashboard::ui::MirroredThroughputWidget* throughput_chart() const { return throughput_chart_; }
   rp::dashboard::ui::DotMatrixHeatmapWidget* heatmap_chart() const { return heatmap_chart_; }
   rp::dashboard::ui::ActivityScrubberWidget* activity_scrubber() const { return activity_scrubber_; }
@@ -81,6 +88,8 @@ class CaOverviewWidget : public QWidget {
  signals:
   void open_questions_requested();
   void agent_selected(const QString& agent_id);
+  void timeline_drawer_requested(const QString& focus_id, const QString& title,
+                                 const QString& summary, const QString& provenance_tag);
 
  private:
   void build_ui();
@@ -113,6 +122,10 @@ class CaOverviewWidget : public QWidget {
   std::vector<TimelineEvent> timeline_events_;
   std::string pending_timeline_task_;
   int waiting_questions_count_ = 0;
+  int64_t oldest_waiting_age_minutes_ = -1;
+  bool reduced_motion_ = false;
+  SendCounts last_sends_{};
+  int64_t last_pending_wakes_ = -1;
 
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
   QLabel* error_label_ = nullptr;
@@ -125,7 +138,10 @@ class CaOverviewWidget : public QWidget {
   std::vector<QLabel*> kpi_captions_;
   QPushButton* waiting_questions_btn_ = nullptr;
   QLabel* waiting_questions_value_ = nullptr;
+  QLabel* waiting_questions_age_label_ = nullptr;
   QLabel* waiting_questions_caption_ = nullptr;
+  rp::dashboard::ui::OrionConstellationWidget* orion_chart_ = nullptr;
+  rp::dashboard::ui::HandoffRibbonWidget* ribbon_chart_ = nullptr;
   rp::dashboard::ui::MirroredThroughputWidget* throughput_chart_ = nullptr;
   rp::dashboard::ui::DotMatrixHeatmapWidget* heatmap_chart_ = nullptr;
   rp::dashboard::ui::ActivityScrubberWidget* activity_scrubber_ = nullptr;
@@ -158,8 +174,11 @@ class CaOverviewScreen : public rp::dashboard::Screen {
   void on_activated(const rp::dashboard::NavigationRequest& request) override;
   std::vector<rp::dashboard::ScreenCommand> commands() override;
 
-  void set_waiting_questions_count(int count) {
-    if (widget_) widget_->set_waiting_questions_count(count);
+  void set_waiting_questions_count(int count, int64_t oldest_age_minutes = -1) {
+    if (widget_) widget_->set_waiting_questions_count(count, oldest_age_minutes);
+  }
+  void set_reduced_motion(bool reduced) {
+    if (widget_) widget_->set_reduced_motion(reduced);
   }
   CaOverviewWidget* overview_widget() const { return widget_; }
 

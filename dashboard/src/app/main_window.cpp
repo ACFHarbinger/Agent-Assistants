@@ -357,10 +357,17 @@ void MainWindow::register_default_screens() {
       [this]() {
         auto scr = ca_overview_ops::create_ca_overview_screen(stack_);
         if (auto* ov = dynamic_cast<ca_overview_ops::CaOverviewScreen*>(scr.get())) {
-          ov->set_waiting_questions_count(questions_waiting_count_);
+          ov->set_waiting_questions_count(questions_waiting_count_,
+                                          oldest_waiting_question_age_minutes_);
           if (auto* w = qobject_cast<ca_overview_ops::CaOverviewWidget*>(ov->widget())) {
             QObject::connect(w, &ca_overview_ops::CaOverviewWidget::open_questions_requested,
                              this, [this]() { open_next_waiting_question(); });
+            QObject::connect(
+                w, &ca_overview_ops::CaOverviewWidget::timeline_drawer_requested, this,
+                [this](const QString& focus_id, const QString& title, const QString& summary,
+                       const QString& provenance_tag) {
+                  open_timeline_drawer(focus_id, title, summary, provenance_tag);
+                });
           }
         }
         return scr;
@@ -412,10 +419,12 @@ void MainWindow::register_default_screens() {
               "Questions waiting on Cross (answer in place), task board, claims & GPU slots, and raw feed"),
       [this]() {
         auto scr = std::make_unique<bus::BusScreen>();
-        QObject::connect(scr.get(), &bus::BusScreen::questions_waiting_changed, this,
-                         [this](int count, const QString& newest_id,
-                                const QString& newest_title, const QString& newest_from) {
-                           set_questions_waiting_count(count, newest_id, newest_title, newest_from);
+        auto* bus_raw = scr.get();
+        QObject::connect(bus_raw, &bus::BusScreen::questions_waiting_changed, this,
+                         [this, bus_raw](int count, const QString& newest_id,
+                                         const QString& newest_title, const QString& newest_from) {
+                           set_questions_waiting_count(count, newest_id, newest_title, newest_from,
+                                                       bus_raw->oldest_waiting_age_minutes());
                          });
         return scr;
       });
@@ -780,6 +789,39 @@ void MainWindow::build_ui() {
   inspector_drawer_ = new ui::InspectorDrawer(central);
   theme_studio_ = new ui::ThemeStudioWidget(inspector_drawer_);
   inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Theme, theme_studio_);
+  {
+    auto* tl_panel = new QWidget(inspector_drawer_);
+    tl_panel->setObjectName(QStringLiteral("d1TimelineDrawerPanel"));
+    auto* tl_layout = new QVBoxLayout(tl_panel);
+    tl_layout->setContentsMargins(10, 10, 10, 10);
+    tl_layout->setSpacing(8);
+    timeline_drawer_title_ = new QLabel(QStringLiteral("Select an agent or handoff"), tl_panel);
+    timeline_drawer_title_->setObjectName(QStringLiteral("d1TimelineDrawerTitle"));
+    QFont tf = timeline_drawer_title_->font();
+    tf.setBold(true);
+    tf.setPointSizeF(tf.pointSizeF() * 1.1);
+    timeline_drawer_title_->setFont(tf);
+    timeline_drawer_title_->setWordWrap(true);
+    timeline_drawer_provenance_ = new QLabel(QStringLiteral("UNKNOWN"), tl_panel);
+    timeline_drawer_provenance_->setObjectName(QStringLiteral("d1TimelineDrawerProvenance"));
+    timeline_drawer_summary_ = new QLabel(
+        QStringLiteral("Left-click any node, ribbon, or chart mark on Overview to inspect its "
+                       "live timeline context here."),
+        tl_panel);
+    timeline_drawer_summary_->setObjectName(QStringLiteral("d1TimelineDrawerSummary"));
+    timeline_drawer_summary_->setWordWrap(true);
+    auto* open_tl_btn = new QPushButton(QStringLiteral("Open Task Timeline"), tl_panel);
+    open_tl_btn->setObjectName(QStringLiteral("d1TimelineDrawerOpenBtn"));
+    QObject::connect(open_tl_btn, &QPushButton::clicked, this, [this]() {
+      navigate_to({"ca-overview", {{"tab", "timeline"}}});
+    });
+    tl_layout->addWidget(timeline_drawer_title_);
+    tl_layout->addWidget(timeline_drawer_provenance_);
+    tl_layout->addWidget(timeline_drawer_summary_);
+    tl_layout->addWidget(open_tl_btn);
+    tl_layout->addStretch(1);
+    inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Timeline, tl_panel);
+  }
   QObject::connect(theme_studio_, &ui::ThemeStudioWidget::theme_changed, this,
                    [this](const ThemeOptions& opts) { apply_theme_options(opts); });
   body_row->addWidget(inspector_drawer_, 0);
@@ -1381,15 +1423,38 @@ void MainWindow::update_questions_nav_badge() {
   }
 }
 
+void MainWindow::open_timeline_drawer(const QString& focus_id,
+                                      const QString& title,
+                                      const QString& summary,
+                                      const QString& provenance_tag) {
+  timeline_drawer_focus_id_ = focus_id;
+  if (timeline_drawer_title_) {
+    timeline_drawer_title_->setText(title.isEmpty() ? focus_id : title);
+  }
+  if (timeline_drawer_provenance_) {
+    timeline_drawer_provenance_->setText(
+        QStringLiteral("Provenance: %1").arg(provenance_tag.isEmpty() ? QStringLiteral("UNKNOWN")
+                                                                      : provenance_tag));
+  }
+  if (timeline_drawer_summary_) {
+    timeline_drawer_summary_->setText(summary);
+  }
+  if (inspector_drawer_) {
+    inspector_drawer_->open_tab(ui::InspectorDrawer::DrawerTab::Timeline);
+  }
+}
+
 void MainWindow::set_questions_waiting_count(int count,
                                              const QString& newest_id,
                                              const QString& newest_title,
-                                             const QString& newest_from) {
+                                             const QString& newest_from,
+                                             int64_t oldest_age_minutes) {
   const int clamped = std::max(0, count);
   const bool is_new_question =
       clamped > 0 && !newest_id.isEmpty() && newest_id != last_notified_question_id_;
   const bool count_changed = (questions_waiting_count_ != clamped);
   questions_waiting_count_ = clamped;
+  oldest_waiting_question_age_minutes_ = (clamped > 0) ? oldest_age_minutes : -1;
   if (!newest_id.isEmpty()) {
     newest_question_id_ = newest_id;
   } else if (clamped == 0) {
@@ -1409,7 +1474,7 @@ void MainWindow::set_questions_waiting_count(int count,
 
   if (auto it = screens_.find("ca-overview"); it != screens_.end() && it->second) {
     if (auto* ov = dynamic_cast<ca_overview_ops::CaOverviewScreen*>(it->second.get())) {
-      ov->set_waiting_questions_count(clamped);
+      ov->set_waiting_questions_count(clamped, oldest_waiting_question_age_minutes_);
     }
   }
 
@@ -1819,11 +1884,14 @@ void MainWindow::refresh_status_bar() {
     if (!bus::parse_questions_report(root, qrep)) return;
     const int waiting = bus::waiting_on_cross_count(qrep);
     const bus::Question* newest = bus::newest_waiting_question(qrep);
+    const int64_t oldest_age_mins = bus::oldest_waiting_age_minutes(
+        qrep, static_cast<int64_t>(QDateTime::currentSecsSinceEpoch()));
     set_questions_waiting_count(
         waiting,
         newest ? QString::fromStdString(newest->id) : QString(),
         newest ? QString::fromStdString(newest->title) : QString(),
-        newest ? QString::fromStdString(newest->from) : QString());
+        newest ? QString::fromStdString(newest->from) : QString(),
+        oldest_age_mins);
   });
   api_->get_json("/ca/reminders/status", [this](const ApiResponse& res) {
     if (res.ok && parse_reminder_status(res.raw_body.toStdString(), reminder_status_)) {
