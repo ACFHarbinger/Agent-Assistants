@@ -248,7 +248,8 @@ int main() {
         "creative tools parse");
   check(creative.tools.size() == 3 && creative.tools[0].gated_flag == "--allow-python" && !creative.tools[0].port &&
             creative.tools[1].port == 9877 && !creative.tools[1].binary_found && creative.tools[0].enabled &&
-            !creative.tools[0].off_device_data && creative.tools[2].off_device_data,
+            !creative.tools[0].off_device_data && creative.tools[2].off_device_data &&
+            creative.tools[2].display_name == "Google Colab (off-device data)",
         "creative tool fields");
   ExternalMcpStatus external;
   check(parse_external_mcp(R"({"workspace":"/w","writtenConfigs":["/w/.mcp.json"],"servers":[

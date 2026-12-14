@@ -402,6 +402,7 @@ bool parse_creative_tools(const std::string& body, CreativeToolsStatus& out) {
     tool.binary_path = str_at(t, "binaryPath");
     tool.app_running = bool_at(t, "appRunning");
     tool.off_device_data = bool_at(t, "offDeviceData");
+    if (tool.off_device_data) tool.display_name += " (off-device data)";
     tool.enabled = bool_at(t, "enabled");
     out.tools.push_back(std::move(tool));
   }
