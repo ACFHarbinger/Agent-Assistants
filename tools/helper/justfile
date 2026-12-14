@@ -19,3 +19,13 @@ help: _print_header
 # Show project statistics
 stats: _print_header
     @echo "Lines of code:"; tokei || true
+
+# Back up the CA store and Rogue Play's state now (--dest DIR, --keep N)
+[no-cd]
+backup *args:
+    python3 common/data_backup.py run {{args}}
+
+# Install and start the daily backup timer (same options as backup)
+[no-cd]
+backup-daily *args:
+    python3 common/data_backup.py install {{args}}
