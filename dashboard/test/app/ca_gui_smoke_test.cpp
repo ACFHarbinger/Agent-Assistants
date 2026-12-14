@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QHostAddress>
+#include <QLabel>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTreeWidget>
@@ -432,10 +433,73 @@ int main(int argc, char* argv[]) {
       check(prefs.value("ui.theme") == "velvet" &&
                 shell.property("theme_id").toString() == "velvet",
             "and applies what it saved");
+
+      // Cycling screens asks once, not once per screen, and a held switch reports nothing.
+      shell.navigate_to("ca-settings");
+      int asked = 0;
+      tab->set_unsaved_prompt([&] {
+        ++asked;
+        return answer;
+      });
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+      answer = rp::dashboard::ca_settings::UnsavedChoice::kCancel;
+      shell.cycle_screen(1);
+      check(asked == 1 && shell.active_screen_id() == "ca-settings",
+            "cycling with Cancel asks once and stays");
+      shell.cycle_screen(-1);
+      check(asked == 2 && shell.active_screen_id() == "ca-settings", "and backwards");
+      QLabel* footer = nullptr;
+      for (auto* label : shell.findChildren<QLabel*>()) {
+        if (label->accessibleName() == "Status message") footer = label;
+      }
+      check(footer != nullptr, "footer label");
+      if (footer) {
+        footer->setText("unchanged");
+        shell.activate_from_external("/media/clips/a.mp4", QString());
+        check(shell.active_screen_id() == "ca-settings" && footer->text() == "unchanged",
+              "a held video hand-off does not report success");
+      }
+      answer = rp::dashboard::ca_settings::UnsavedChoice::kDiscard;
+      asked = 0;
+      shell.cycle_screen(1);
+      check(asked == 1 && shell.active_screen_id() != "ca-settings", "Discard cycles on");
+
+      // Reset to default then Save leaves every key unset; applying it writes nothing back.
+      shell.navigate_to("ca-settings");
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+      tab->font_scale_spin()->setValue(120);
+      tab->sidebar_check()->setChecked(true);
+      tab->task_tray_check()->setChecked(true);
+      tab->save_button()->click();
+      check(shell.task_tray()->is_collapsed(), "the saved task tray state applies");
+      tab->defaults_button()->click();
+      tab->save_button()->click();
+      check(!shell.task_tray()->is_collapsed() && !shell.is_sidebar_collapsed() &&
+                std::fabs(shell.font_scale() - 1.0) < 1e-6 &&
+                shell.property("theme_id").toString() == "velvet",
+            "the defaults apply to the window");
+      for (const char* key :
+           {"ui.theme", "ui.font_scale", "ui.sidebar_collapsed", "ui.task_tray_collapsed"}) {
+        check(!prefs.contains(key), "a reset key stays unset");
+      }
+      prefs.set_account("partner1");
+      check(!prefs.contains("ui.theme"), "an account switch writes no default");
+      prefs.set_account("local");
     }
     shell.close();
     app.processEvents();
     check(!shell.isVisible(), "a clean window closes");
+  }
+
+  // 12. Opening the window on a fresh profile stores no theme or text size default.
+  {
+    const auto fresh_root = tmp_root / "fresh";
+    rp::dashboard::SettingsStore fresh(rp::dashboard::SettingsStore::default_path(fresh_root));
+    fresh.load();
+    rp::dashboard::MainWindow shell(&api, &fresh, &launcher, fresh_root.string(),
+                                    fresh_root.string());
+    check(!fresh.contains("ui.theme") && !fresh.contains("ui.font_scale"),
+          "startup writes no default");
   }
 
   std::filesystem::remove_all(tmp_root, ec);

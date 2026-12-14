@@ -43,7 +43,8 @@ bool token(const std::string& text) { return valid_account_key(text); }
 
 bool empty_or_account(const std::string& text) { return text.empty() || valid_account_key(text); }
 
-// "a,b,c": account names only, so a token can never be stored here by mistake.
+// "a,b,c": account names, comma separated with no spaces. This checks the shape only: a
+// url-safe token also fits the account-name rule, so callers must never pass one.
 bool account_list(const std::string& text) {
   if (text.empty()) return true;
   size_t start = 0;

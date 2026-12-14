@@ -226,7 +226,7 @@ MainWindow::MainWindow(ApiClient* api,
       font_scale_ = 1.0;
     }
   }
-  apply_theme(saved_theme);
+  apply_theme(saved_theme, false);
 
   restore_window_geometry();
   const bool start_sidebar_collapsed =
@@ -235,15 +235,17 @@ MainWindow::MainWindow(ApiClient* api,
 
   if (settings_) {
     // Preferences changed elsewhere (Settings > Dashboard, reload, account switch) apply live.
+    // Nothing is written back: a reset key has to stay unset.
     const int subscription = settings_->subscribe([this](const std::string& key,
                                                          const std::string& value) {
       if (key == "ui.theme" && normalize_theme_id(value) != current_theme_) {
-        apply_theme(value);
+        apply_theme(value, false);
       } else if (key == "ui.font_scale") {
-        set_font_scale(QString::fromStdString(value).toDouble());
+        set_font_scale(QString::fromStdString(value).toDouble(), false);
       } else if (key == "ui.sidebar_collapsed" && (value == "true") != sidebar_collapsed_) {
         apply_sidebar_collapsed(value == "true", false);
       } else if (key == "ui.task_tray_collapsed" && task_tray_) {
+        const QSignalBlocker block(task_tray_);  // collapsed_changed persists
         task_tray_->set_collapsed(value == "true");
       }
     });
@@ -979,6 +981,9 @@ void MainWindow::cycle_screen(int delta) {
       }
     }
   }
+  // Ask about unsaved changes once, not once for every screen the loop tries.
+  const auto active = screens_.find(active_screen_id_);
+  if (active != screens_.end() && !active->second->can_leave()) return;
   int next = idx % n;
   // Skip unknown ids; wrap at most once around the list.
   for (int step = 0; step < n; ++step) {
@@ -1138,8 +1143,9 @@ void MainWindow::activate_from_external(const QString& video_path, const QString
   activateWindow();
 
   if (!video_path.isEmpty()) {
-    navigate_to(NavigationRequest{"extract", {{"video", video_path.toStdString()}}});
-    footer_status_->setText("Opened video in existing dashboard window");
+    if (navigate_to(NavigationRequest{"extract", {{"video", video_path.toStdString()}}})) {
+      footer_status_->setText("Opened video in existing dashboard window");
+    }
   } else if (!screen_uri.isEmpty()) {
     navigate_to(screen_uri.toStdString());
   }
@@ -1488,7 +1494,7 @@ void MainWindow::check_control_health() {
   });
 }
 
-void MainWindow::apply_theme(const std::string& theme_id) {
+void MainWindow::apply_theme(const std::string& theme_id, bool persist) {
   const std::string clean = normalize_theme_id(theme_id);
   current_theme_ = clean;
   // Painted widgets read the palette from this; set it before the restyle repaints them.
@@ -1504,19 +1510,19 @@ void MainWindow::apply_theme(const std::string& theme_id) {
       theme_box_->blockSignals(false);
     }
   }
-  if (settings_) {
+  if (persist && settings_) {
     settings_->set_string("ui.theme", clean);
     settings_->save();
   }
 }
 
-void MainWindow::set_font_scale(double scale) {
+void MainWindow::set_font_scale(double scale, bool persist) {
   const double clamped = clamp_font_scale(scale);
   if (std::fabs(clamped - font_scale_) < 1e-4) return;
   font_scale_ = clamped;
   setStyleSheet(QString::fromStdString(stylesheet_for_theme(current_theme_, font_scale_)));
   update_status_bar_pills();
-  if (settings_) {
+  if (persist && settings_) {
     settings_->set_string("ui.font_scale", std::to_string(font_scale_));
     settings_->save();
   }
@@ -1828,8 +1834,7 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
       [this, callbacks](const PaletteEntry& chosen) {
         if (chosen.kind == PaletteKind::ScreenJump) {
           if (!chosen.screen_id.empty()) {
-            navigate_to(NavigationRequest{chosen.screen_id, {}});
-            if (footer_status_) {
+            if (navigate_to(NavigationRequest{chosen.screen_id, {}}) && footer_status_) {
               footer_status_->setText(
                   QString("Jumped to %1").arg(QString::fromStdString(chosen.label)));
             }

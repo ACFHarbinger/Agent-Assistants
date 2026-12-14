@@ -167,6 +167,8 @@ void test_coercion_and_validators() {
       {"ui.font_scale", "3.0"},       {"ui.font_scale", "0.5"},
       {"ui.theme", "../etc"},         {"ui.last_screen", ""},
       {"ui.sidebar_collapsed", "2"},  {"auth.profiles", "lead,,partner1"},
+      // The accounts lane's format: names joined by a bare comma.
+      {"auth.profiles", "lead, partner1"}, {"auth.profiles", "lead,"},
       {"auth.profiles", "lead token=x"}, {"auth.last_account", "a b"},
   };
   for (const auto& [key, value] : invalid) {
@@ -353,6 +355,191 @@ void test_migration_that_cannot_complete(const fs::path& root) {
             next.get_string("someone.elses.key") == "still here",
         "and so are the old values");
   check(backups(preferences, "native_settings.json").size() == 1, "one backup");
+}
+
+// Reading a directory fails for every user, root included, so it stands in for a file that
+// cannot be read.
+void test_unreadable_sources(const fs::path& root) {
+  {
+    const fs::path base = root / "layout";
+    spit(base / "dashboard" / "native_settings.json", legacy_json());
+    fs::create_directories(base / "dashboard" / "layout.ini");
+    SettingsStore store(SettingsStore::default_path(base));
+    check(store.load(), "unreadable layout.ini: migration still runs");
+    check_migrated(store, "unreadable layout.ini");
+    store.set_string("ui.theme", "parchment");
+    check(store.save(), "unreadable layout.ini: save works");
+    SettingsStore next(store.path());
+    check(next.load() && next.get_string("ui.theme") == "parchment",
+          "unreadable layout.ini: the change is kept");
+  }
+  {
+    const fs::path base = root / "legacy";
+    const fs::path legacy = base / "dashboard" / "native_settings.json";
+    const fs::path device = SettingsStore::default_path(base);
+    fs::create_directories(legacy);
+    SettingsStore store(device);
+    check(store.load() && store.value("ui.theme") == "velvet", "unreadable old file: defaults");
+    store.set_string("ui.theme", "parchment");
+    check(store.save() && store.set_account("lead") && store.set_account("local"),
+          "unreadable old file: save and account switches work");
+    SettingsStore next(device);
+    check(next.load() && next.get_string("ui.theme") == "parchment",
+          "unreadable old file: the change survives a restart");
+    check(backups(device.parent_path(), "native_settings").empty(), "nothing to back up yet");
+
+    // Once it can be read, the values not set since come across.
+    fs::remove(legacy);
+    spit(legacy, legacy_json());
+    SettingsStore later(device);
+    check(later.load(), "load after the old file became readable");
+    check(later.get_string("ui.theme") == "parchment", "the newer value wins over the old one");
+    check(later.get_int("window.width", 0) == 1440 && later.value("ui.font_scale") == "1.2" &&
+              later.get_string("someone.elses.key") == "still here",
+          "the other old values arrive");
+    check(backups(device.parent_path(), "native_settings.json.pre-migration").size() == 1 &&
+              slurp(legacy) == legacy_json(),
+          "backed up first, and left in place");
+    later.reset_to_default("window.width");
+    check(later.save(), "save after the late migration");
+    SettingsStore last(device);
+    check(last.load() && !last.contains("window.width"), "it does not run again");
+  }
+  {
+    const fs::path base = root / "local";
+    const fs::path device = SettingsStore::default_path(base);
+    const fs::path local = device.parent_path() / "accounts" / "local.json";
+    spit(base / "dashboard" / "native_settings.json", legacy_json());
+    fs::create_directories(local);
+    for (int i = 0; i < 5; ++i) {
+      SettingsStore store(device);
+      check(store.load() && store.get_int("window.width", 0) == 1440,
+            "unreadable local.json: device values migrate");
+      store.set_int("window.height", 700 + i);
+      check(store.save(), "unreadable local.json: device saves work");
+    }
+    check(backups(device.parent_path(), "native_settings.json").size() == 1,
+          "unreadable local.json: one backup however often it is tried");
+    fs::remove(local);
+    SettingsStore later(device);
+    check(later.load() && later.get_string("ui.theme") == "obsidian" &&
+              later.get_int("window.height", 0) == 704,
+          "the account values arrive once local.json can be written");
+  }
+  {
+    // The new account file cannot be written: the migration stays due, with one backup.
+    const fs::path base = root / "unwritable";
+    const fs::path device = SettingsStore::default_path(base);
+    spit(base / "dashboard" / "native_settings.json", legacy_json());
+    spit(base / "dashboard" / "layout.ini", "[layout]\n");
+    fs::create_directories(device.parent_path());
+    fs::create_symlink("missing/target", device.parent_path() / "accounts");
+    SettingsStore store(device);
+    store.load();
+    for (int i = 0; i < 20; ++i) {
+      store.set_int("window.height", 500 + i);
+      check(!store.save(), "save reports that the migration cannot be written");
+    }
+    check(backups(device.parent_path(), "native_settings.json").size() == 1 &&
+              backups(device.parent_path(), "layout.ini").size() == 1,
+          "retries do not pile up identical backups");
+  }
+}
+
+void test_deep_nesting(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  const std::string deep =
+      "{\"a\":" + std::string(20000, '[') + std::string(20000, ']') + "}";
+  spit(root / "dashboard" / "native_settings.json", deep);
+  for (int start = 0; start < 2; ++start) {
+    SettingsStore store(device);
+    check(store.load() && !store.contains("a"), "a deeply nested old file gives defaults");
+  }
+  check(fs::file_size(device) < 1024, "and is not copied into device.json");
+  check(backups(device.parent_path(), "native_settings.json.pre-migration").size() == 1,
+        "and is backed up once");
+
+  spit(device, "{\"schema\": 1, \"values\": {\"a\": " + std::string(20000, '[') +
+                   std::string(20000, ']') + "}}");
+  SettingsStore store(device);
+  check(!store.load(), "a deeply nested device file is corrupt");
+  check(backups(device.parent_path(), "device.json.corrupt").size() == 1, "and is backed up");
+
+  // Brackets inside text do not count.
+  const std::string brackets = std::string(100, '[') + "\\\"" + std::string(100, '{');
+  store.set_string("extract.screen_session_v1", brackets);
+  check(store.save(), "save text full of brackets");
+  SettingsStore next(device);
+  next.load();
+  check(next.value("extract.screen_session_v1") == brackets, "text full of brackets round-trips");
+}
+
+void test_unreadable_account(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  SettingsStore store(device);
+  store.load();
+  store.set_string("ui.theme", "obsidian");
+  store.save();
+  fs::create_directories(store.account_path("lead"));
+
+  check(store.set_account("lead") && store.value("ui.theme") == "velvet",
+        "an unreadable account file shows defaults");
+  check(store.save(), "nothing to write to it is not a failure");
+  check(store.set_account("lead2") && store.account() == "lead2", "and does not hold the store");
+
+  check(store.set_account("lead"), "back to the unreadable account");
+  store.set_string("ca.board.workspace", "/work/lead-project");
+  store.set_int("window.width", 1234);
+  check(!store.save(), "a change that cannot be written is reported");
+  check(store.set_account("lead2"), "the next person still gets their own settings");
+  check(store.value("ca.board.workspace").empty() && store.get_string("ui.theme") == "obsidian" &&
+            store.get_int("window.width", 0) == 1234,
+        "without the previous account's values");
+  check(fs::is_directory(store.account_path("lead")), "the unreadable file is left alone");
+
+  // A failure that may pass still keeps the account and its changes.
+  const fs::path lead2 = store.account_path("lead2");
+  const fs::path accounts = lead2.parent_path();
+  const fs::path aside = accounts.parent_path() / "accounts.aside";
+  store.set_string("ui.theme", "parchment");
+  fs::rename(accounts, aside);
+  fs::create_symlink("missing/target", accounts);
+  check(!store.set_account("local") && store.account() == "lead2" &&
+            store.get_string("ui.theme") == "parchment",
+        "an unwritable account file keeps the account");
+  fs::remove(accounts);
+  fs::rename(aside, accounts);
+  check(store.set_account("local") && stored(lead2).at("ui.theme") == "parchment",
+        "and saves it once it can");
+
+  std::vector<std::string> switched;
+  const int id = store.subscribe_account([&](const std::string& key) { switched.push_back(key); });
+  store.set_account("partner1");  // seeded from local: no value changes
+  store.set_account("partner1");
+  check(switched == std::vector<std::string>{"partner1"}, "a switch is announced once");
+  store.unsubscribe(id);
+  store.set_account("local");
+  check(switched.size() == 1, "unsubscribe from account switches");
+}
+
+void test_unknown_key_scope(const fs::path& root) {
+  const fs::path device = SettingsStore::default_path(root);
+  const fs::path lead = device.parent_path() / "accounts" / "lead.json";
+  spit(lead, R"({"schema": 1, "values": {"x.pref": "from-lead"}})");
+  SettingsStore store(device);
+  store.load();
+  store.set_account("lead2");
+  store.set_string("x.pref", "from-lead2");
+  store.save();
+  store.set_account("partner1");
+  const std::string seen = store.get_string("x.pref");
+  store.set_account("lead");
+  check(store.get_string("x.pref") == seen && seen == "from-lead2" &&
+            store.scope_of("x.pref") == PreferenceScope::kDevice,
+        "a key with no row is device scope whatever the account holds");
+  store.set_string("ui.theme", "obsidian");
+  store.save();
+  check(stored(lead).at("x.pref") == "from-lead", "the account file keeps what it held");
 }
 
 void test_corrupt_files(const fs::path& root) {
@@ -569,6 +756,10 @@ int main() {
   test_invalid_stored_values_and_unknown_keys(root / "invalid");
   test_migration(root / "migration");
   test_migration_that_cannot_complete(root / "blocked");
+  test_unreadable_sources(root / "unreadable");
+  test_deep_nesting(root / "deep");
+  test_unreadable_account(root / "unreadable_account");
+  test_unknown_key_scope(root / "unknown_scope");
   test_corrupt_files(root / "corrupt");
   test_reset_reload_subscribers_session(root / "reset");
   test_accounts(root / "accounts");

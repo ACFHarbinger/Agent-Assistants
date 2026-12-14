@@ -136,11 +136,16 @@ DashboardTab::DashboardTab(CaTransport* transport, QWidget* parent)
 }
 
 DashboardTab::~DashboardTab() {
-  if (store_) store_->unsubscribe(subscription_);
+  if (!store_) return;
+  store_->unsubscribe(subscription_);
+  store_->unsubscribe(account_subscription_);
 }
 
 void DashboardTab::set_store(rp::dashboard::SettingsStore* store) {
-  if (store_) store_->unsubscribe(subscription_);
+  if (store_) {
+    store_->unsubscribe(subscription_);
+    store_->unsubscribe(account_subscription_);
+  }
   store_ = store;
   form_->setEnabled(store_ != nullptr);
   if (!store_) {
@@ -151,6 +156,7 @@ void DashboardTab::set_store(rp::dashboard::SettingsStore* store) {
   // Another part of the dashboard changed a value (a shortcut, a reload, an account switch).
   subscription_ = store_->subscribe(
       [this](const std::string&, const std::string&) { sync(true); });
+  account_subscription_ = store_->subscribe_account([this](const std::string&) { sync(true); });
   set_notice({});
   sync(false);
 }
@@ -162,23 +168,21 @@ void DashboardTab::refresh() {
 
 void DashboardTab::sync(bool keep_edits) {
   if (!store_) return;
-  if (store_->account() != shown_account_) keep_edits = false;
+  const bool switched = store_->account() != shown_account_;
   shown_account_ = store_->account();
   account_->setText(qs("Account: " + shown_account_));
   account_->setToolTip(qs(store_->path().parent_path().string()));
   for (auto& row : rows_) {
     const std::string draft = row.draft();
-    const bool edited = keep_edits && draft != row.baseline;
+    // An edit of a per-account value never carries over to another account.
+    const bool edited =
+        keep_edits && draft != row.baseline &&
+        !(switched && store_->scope_of(row.key) == PreferenceScope::kAccount);
     row.show(store_->value(row.key));
     row.baseline = row.draft();
     if (edited) row.show(draft);
   }
   update_buttons();
-}
-
-// An account switch that changed no value is not announced, so check before acting on edits.
-void DashboardTab::follow_account() {
-  if (store_ && store_->account() != shown_account_) sync(false);
 }
 
 bool DashboardTab::dirty() const {
@@ -197,7 +201,6 @@ void DashboardTab::update_buttons() {
 
 bool DashboardTab::save() {
   if (!store_) return false;
-  follow_account();
   // Taken first: storing one value refreshes the others from the store.
   std::vector<std::pair<std::string, std::string>> edits;
   for (const auto& row : rows_) {
@@ -248,7 +251,6 @@ void DashboardTab::reload() {
 }
 
 bool DashboardTab::confirm_leave() {
-  follow_account();
   if (!dirty()) return true;
   if (asking_) return false;  // the question is already on screen
   asking_ = true;

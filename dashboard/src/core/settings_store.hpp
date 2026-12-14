@@ -32,12 +32,16 @@ namespace rp::dashboard {
 // The first load() of a root that has no device.json migrates the old flat
 // dashboard/native_settings.json: that file and layout.ini are copied to preferences/backup/,
 // the values are copied into device.json and accounts/local.json, and the originals stay.
-// device.json is written last, so an interrupted migration runs again.
+// device.json is written last, so an interrupted migration runs again; values already in
+// local.json then win over the old file's. If the old file or local.json cannot be read,
+// device.json is written without them and marked, and a later load() copies them in (values
+// saved meanwhile win). Files nested deeper than a preference file can be are corrupt.
 class SettingsStore {
  public:
   // The effective value after a change: the stored one when valid, else the default ("" for
   // a key outside the catalog that was removed).
   using ChangeCallback = std::function<void(const std::string& key, const std::string& value)>;
+  using AccountCallback = std::function<void(const std::string& account)>;
 
   static constexpr int kSchemaVersion = 1;
   static constexpr const char* kLocalAccount = "local";  // when no accounts exist
@@ -89,14 +93,18 @@ class SettingsStore {
   // ---- Accounts ------------------------------------------------------------------------
   // Saves, then switches the ACCOUNT scope to `key` and tells subscribers what changed. An
   // account with no file starts from a copy of accounts/local.json. False (nothing changed) for
-  // a key that is not [A-Za-z0-9_-]{1,64} or when the current file cannot be saved.
+  // a key that is not [A-Za-z0-9_-]{1,64} or when the current account's changes could not be
+  // written. An account file that cannot be read never holds the store: it shows defaults, is
+  // not overwritten, and is left even though changes made on it are lost.
   bool set_account(const std::string& key);
   const std::string& account() const { return account_key_; }
   // The account's file; empty for an invalid key.
   std::filesystem::path account_path(const std::string& key) const;
 
   int subscribe(ChangeCallback callback);
-  void unsubscribe(int id);
+  // Called after every account switch, also one that changes no value.
+  int subscribe_account(AccountCallback callback);
+  void unsubscribe(int id);  // either kind
 
  private:
   struct Layer {
@@ -112,7 +120,8 @@ class SettingsStore {
   void notify(const std::string& key) const;
 
   bool migration_due() const;
-  bool migrate() const;  // under the lock; false when it has to be tried again
+  // Under the lock; false when the first migration has to be tried again before any save.
+  bool migrate(bool retry_pending) const;
   bool save_layer(Layer& layer, const std::filesystem::path& file, bool create_empty) const;
   bool read_layer(Layer& layer, const std::filesystem::path& file) const;
   std::filesystem::path backup_dir() const;
@@ -128,6 +137,7 @@ class SettingsStore {
   mutable Layer account_;
   Layer session_;
   std::vector<std::pair<int, ChangeCallback>> subscribers_;
+  std::vector<std::pair<int, AccountCallback>> account_subscribers_;
   int next_subscriber_ = 1;
 };
 

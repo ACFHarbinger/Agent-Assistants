@@ -23,6 +23,11 @@ constexpr const char* kDeviceFile = "device.json";
 constexpr const char* kPreferencesDir = "preferences";
 constexpr const char* kLegacyFile = "native_settings.json";
 constexpr const char* kLayoutFile = "layout.ini";
+// A member of device.json: a source of the migration could not be read, so load() tries again.
+constexpr const char* kPendingMember = "legacy_pending";
+// Preference files are shallow. The parser, the printer and the destructor all recurse, and
+// pretty printing grows with the square of the depth, so deeper input counts as corrupt.
+constexpr int kMaxDepth = 32;
 
 // ---- Files -----------------------------------------------------------------------------------
 
@@ -92,9 +97,23 @@ bool write_atomic(const fs::path& file, const std::string& payload) {
   return true;
 }
 
-// Copies `content` to a new, timestamped file in `dir`; never overwrites an earlier backup.
+bool has_backup(const fs::path& dir, const std::string& name, const std::string& content) {
+  std::error_code ec;
+  for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+    std::string existing;
+    if (it->path().filename().string().rfind(name + ".", 0) == 0 &&
+        read_file(it->path(), existing) == ReadStatus::kOk && existing == content) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Copies `content` to a new, timestamped file in `dir`; never overwrites an earlier backup, and
+// writes none when an earlier one already holds the same content.
 bool write_backup(const fs::path& dir, const std::string& name, const std::string& content) {
   if (!ensure_dir(dir, true)) return false;
+  if (has_backup(dir, name, content)) return true;
   const std::time_t now = std::time(nullptr);
   std::tm utc{};
   ::gmtime_r(&now, &utc);
@@ -145,9 +164,32 @@ struct Document {
   JsonObject values;
 };
 
+// json_parse for input no deeper than kMaxDepth.
+bool parse_shallow(const std::string& text, JsonValue& out) {
+  int depth = 0;
+  bool in_string = false;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (in_string) {
+      if (c == '\\') {
+        ++i;
+      } else if (c == '"') {
+        in_string = false;
+      }
+    } else if (c == '"') {
+      in_string = true;
+    } else if (c == '[' || c == '{') {
+      if (++depth > kMaxDepth) return false;
+    } else if (c == ']' || c == '}') {
+      --depth;
+    }
+  }
+  return json_util::json_parse(text, out);
+}
+
 bool parse_document(const std::string& text, Document& out) {
   JsonValue root;
-  if (!json_util::json_parse(text, root) || !root.is_object()) return false;
+  if (!parse_shallow(text, root) || !root.is_object()) return false;
   const JsonValue* schema = root.find("schema");
   const JsonValue* values = root.find("values");
   if (!schema || !schema->is_int() || schema->as_int() < 1 || !values || !values->is_object()) {
@@ -184,7 +226,7 @@ std::optional<std::string> text_of(const JsonValue& value) {
 // The old flat file: one object of values. False when it is not that.
 bool parse_legacy(const std::string& text, JsonObject& out) {
   JsonValue root;
-  if (!json_util::json_parse(text, root) || !root.is_object()) return false;
+  if (!parse_shallow(text, root) || !root.is_object()) return false;
   out = *root.as_object();
   return true;
 }
@@ -234,22 +276,38 @@ bool SettingsStore::migration_due() const {
   return fs::exists(path_.parent_path().parent_path() / kLegacyFile, ec);
 }
 
-bool SettingsStore::migrate() const {
-  if (!migration_due()) return true;
+// A source that cannot be read must not block saving for good: device.json is written without
+// it and marked, the originals stay, and `retry_pending` picks the values up once they can be
+// read. Values already in the new files win over the old ones, here and after an interruption
+// (the other way round, a lost device.json would let the old file undo newer account edits).
+bool SettingsStore::migrate(bool retry_pending) const {
+  const bool first = migration_due();
+  Document device;
+  if (!first) {
+    if (!retry_pending || !standard_layout() ||
+        read_document(path_, device) != ReadStatus::kOk || !device.members.count(kPendingMember)) {
+      return true;
+    }
+  }
   const fs::path dashboard = path_.parent_path().parent_path();
 
   std::string legacy_text;
-  if (read_file(dashboard / kLegacyFile, legacy_text) != ReadStatus::kOk) return false;
-  // Backups first; without them nothing new is written and the next start tries again.
-  if (!write_backup(backup_dir(), std::string(kLegacyFile) + ".pre-migration", legacy_text)) {
-    return false;
+  const ReadStatus source = read_file(dashboard / kLegacyFile, legacy_text);
+  if (source == ReadStatus::kUnreadable) {
+    if (!first) return true;
+    device.members[kPendingMember] = JsonValue(true);
+    return write_document(path_, device);
   }
+  // Backups first; without them nothing new is written and the next start tries again. After
+  // device.json exists a failure here never blocks a save.
+  if (source == ReadStatus::kOk &&
+      !write_backup(backup_dir(), std::string(kLegacyFile) + ".pre-migration", legacy_text)) {
+    return !first;
+  }
+  // Nothing is moved out of layout.ini and it stays where it is, so its copy is best effort.
   std::string layout_text;
-  const ReadStatus layout = read_file(dashboard / kLayoutFile, layout_text);
-  if (layout == ReadStatus::kUnreadable ||
-      (layout == ReadStatus::kOk &&
-       !write_backup(backup_dir(), std::string(kLayoutFile) + ".pre-migration", layout_text))) {
-    return false;
+  if (read_file(dashboard / kLayoutFile, layout_text) == ReadStatus::kOk) {
+    write_backup(backup_dir(), std::string(kLayoutFile) + ".pre-migration", layout_text);
   }
 
   JsonObject legacy;
@@ -259,19 +317,23 @@ bool SettingsStore::migrate() const {
   Document local;
   std::string local_raw;
   const ReadStatus local_status = read_document(local_file, local, &local_raw);
-  if (local_status == ReadStatus::kUnreadable) return false;
   if (local_status == ReadStatus::kCorrupt) {
-    if (!write_backup(backup_dir(), "account-local.json.corrupt", local_raw)) return false;
+    if (!write_backup(backup_dir(), "account-local.json.corrupt", local_raw)) return !first;
     local = Document{};
   }
 
-  Document device;
   split_legacy(catalog_, legacy, device.values, local.values);
-  if (!local.values.empty() &&
-      (!ensure_dir(accounts_dir_, true) || !write_document(local_file, local))) {
-    return false;
+  if (local_status == ReadStatus::kUnreadable) {
+    device.members[kPendingMember] = JsonValue(true);  // the account values wait
+  } else {
+    if (!local.values.empty() &&
+        (!ensure_dir(accounts_dir_, true) || !write_document(local_file, local))) {
+      return !first;
+    }
+    device.members.erase(kPendingMember);
   }
-  return write_document(path_, device);  // last: its presence says the migration is done
+  // Last: its presence says the migration ran.
+  return write_document(path_, device) || !first;
 }
 
 std::string SettingsStore::corrupt_name(const fs::path& file) const {
@@ -300,7 +362,7 @@ bool SettingsStore::read_layer(Layer& layer, const fs::path& file) const {
 bool SettingsStore::load() {
   ensure_dir(path_.parent_path(), standard_layout());
   const FileLock lock(path_.string() + ".lock");
-  if (!migrate()) {
+  if (!migrate(true)) {
     // The migration could not complete (see save()). Show the old values meanwhile.
     device_ = Layer{};
     account_ = Layer{};
@@ -322,7 +384,8 @@ bool SettingsStore::save_layer(Layer& layer, const fs::path& file, bool create_e
   Document document;
   std::string raw;
   const ReadStatus status = read_document(file, document, &raw);
-  if (status == ReadStatus::kUnreadable) return false;  // never overwrite what we cannot read
+  // Never overwrite what we cannot read; with nothing to write that is no failure.
+  if (status == ReadStatus::kUnreadable) return layer.dirty.empty();
   if (status == ReadStatus::kOk) {
     if (layer.dirty.empty()) return true;
     for (const auto& key : layer.dirty) {
@@ -359,7 +422,7 @@ bool SettingsStore::save_layer(Layer& layer, const fs::path& file, bool create_e
 bool SettingsStore::save() const {
   if (!ensure_dir(path_.parent_path(), standard_layout())) return false;
   const FileLock lock(path_.string() + ".lock");
-  if (!migrate()) return false;
+  if (!migrate(false)) return false;
   const bool account_ok = save_layer(account_, account_path(account_key_), false);
   const bool device_ok = save_layer(device_, path_, true);
   return account_ok && device_ok;
@@ -385,8 +448,10 @@ const PreferenceDefinition* SettingsStore::definition(const std::string& key) co
 }
 
 PreferenceScope SettingsStore::scope_of(const std::string& key) const {
-  if (const auto* row = definition(key)) return row->scope;
-  return account_.values.count(key) ? PreferenceScope::kAccount : PreferenceScope::kDevice;
+  // Never depends on the current account: what an account file holds under a key this build
+  // has no row for is written back as it was, and not read.
+  const auto* row = definition(key);
+  return row ? row->scope : PreferenceScope::kDevice;
 }
 
 SettingsStore::Layer& SettingsStore::layer_for(const std::string& key) {
@@ -485,10 +550,19 @@ size_t SettingsStore::size() const {
 bool SettingsStore::set_account(const std::string& key) {
   if (!valid_account_key(key)) return false;
   if (key == account_key_) return true;
-  if (!save()) return false;
+  if (!ensure_dir(path_.parent_path(), standard_layout())) return false;
   const auto before = snapshot();
   {
     const FileLock lock(path_.string() + ".lock");
+    if (!migrate(false)) return false;
+    const fs::path current = account_path(account_key_);
+    if (!save_layer(account_, current, false)) {
+      // An unreadable file can never take these changes, and staying would hand this
+      // account's values to the next person. Any other failure may pass, so stay.
+      std::string ignored;
+      if (read_file(current, ignored) != ReadStatus::kUnreadable) return false;
+    }
+    save_layer(device_, path_, true);  // if it fails the changes stay held here
     const fs::path target = account_path(key);
     std::error_code ec;
     if (key != kLocalAccount && !fs::exists(target, ec)) {
@@ -502,6 +576,8 @@ bool SettingsStore::set_account(const std::string& key) {
     read_layer(account_, target);
   }
   notify_changes(before);
+  const auto listeners = account_subscribers_;  // a callback may unsubscribe
+  for (const auto& listener : listeners) listener.second(account_key_);
   return true;
 }
 
@@ -517,10 +593,18 @@ int SettingsStore::subscribe(ChangeCallback callback) {
   return next_subscriber_++;
 }
 
+int SettingsStore::subscribe_account(AccountCallback callback) {
+  account_subscribers_.emplace_back(next_subscriber_, std::move(callback));
+  return next_subscriber_++;
+}
+
 void SettingsStore::unsubscribe(int id) {
-  subscribers_.erase(std::remove_if(subscribers_.begin(), subscribers_.end(),
-                                    [id](const auto& s) { return s.first == id; }),
+  const auto matches = [id](const auto& s) { return s.first == id; };
+  subscribers_.erase(std::remove_if(subscribers_.begin(), subscribers_.end(), matches),
                      subscribers_.end());
+  account_subscribers_.erase(
+      std::remove_if(account_subscribers_.begin(), account_subscribers_.end(), matches),
+      account_subscribers_.end());
 }
 
 std::map<std::string, std::string> SettingsStore::snapshot() const {

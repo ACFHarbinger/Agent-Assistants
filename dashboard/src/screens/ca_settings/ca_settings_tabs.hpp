@@ -123,13 +123,13 @@ class DashboardTab : public SettingsTabBase {
     std::string baseline;                            // the draft that matches the store
   };
 
-  // Edits never carry over to another account: they are dropped when the account changed.
+  // On another account, edits of per-account values are dropped; device edits are kept.
   void sync(bool keep_edits);
-  void follow_account();
   void update_buttons();
 
   rp::dashboard::SettingsStore* store_ = nullptr;
   int subscription_ = 0;
+  int account_subscription_ = 0;
   std::string shown_account_;
   bool asking_ = false;
   std::vector<Row> rows_;

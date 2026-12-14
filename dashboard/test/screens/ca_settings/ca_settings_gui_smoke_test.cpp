@@ -324,6 +324,17 @@ void dashboard_tab(QApplication& app) {
   check(real.save() && store.value("ui.font_scale") == "1.1" &&
             real.font_scale_spin()->value() == 110 && !real.dirty(),
         "dashboard: edits do not move to another account");
+  // A switch shows at once, even one that changes no value; per-computer edits come along.
+  real.font_scale_spin()->setValue(130);
+  real.sidebar_check()->setChecked(true);
+  store.set_account("lead2");  // seeded from local: nothing to announce
+  check(real.account_label()->text() == "Account: lead2" &&
+            real.font_scale_spin()->value() == 110 && real.sidebar_check()->isChecked() &&
+            real.dirty(),
+        "dashboard: a switch drops account edits and keeps device edits");
+  check(real.save() && store.value("ui.sidebar_collapsed") == "true" &&
+            store.value("ui.font_scale") == "1.1",
+        "dashboard: and Save stores the device edit");
   real.set_store(nullptr);
   std::filesystem::remove_all(root);
 }

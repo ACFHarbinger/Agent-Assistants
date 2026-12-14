@@ -5,7 +5,8 @@
 // optional validator. SettingsStore reads and writes through it. Qt-free.
 //
 // A screen that needs to remember something adds one row to builtin_preferences() (or calls
-// SettingsStore::define() at run time). A key with no row is still stored, as DEVICE scope.
+// SettingsStore::define() at run time). A key with no row is still stored, as DEVICE scope,
+// whatever the account files hold under that name.
 
 #include <functional>
 #include <optional>
