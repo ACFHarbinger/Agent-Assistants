@@ -249,12 +249,12 @@ void dashboard_tab(QApplication& app) {
   {
     SettingsStore other(SettingsStore::default_path(root));
     other.load();
-    other.set_bool("ui.task_tray_collapsed", true);
+    other.set_bool("ui.task_tray_collapsed", false);
     other.save();
   }
-  check(!tab->task_tray_check()->isChecked(), "dashboard: not seen before Reload");
+  check(tab->task_tray_check()->isChecked(), "dashboard: still collapsed before Reload");
   tab->reload_button()->click();
-  check(tab->task_tray_check()->isChecked() && !tab->dirty(), "dashboard: Reload reads the files");
+  check(!tab->task_tray_check()->isChecked() && !tab->dirty(), "dashboard: Reload reads the saved expanded tray");
 
   // Leaving the tab with an edit asks first.
   tab->set_unsaved_prompt([&] {
