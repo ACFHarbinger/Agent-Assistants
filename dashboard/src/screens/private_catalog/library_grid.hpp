@@ -26,6 +26,7 @@ class LibraryGrid : public QWidget {
   std::function<void(QString)> selected;
   std::function<void(QString)> gallery, remove;
   std::function<void()> add, importDir;
+  std::function<void(int)> reset;
   std::function<void(QLabel*, QString)> thumbnail;
 
  protected:
@@ -45,6 +46,7 @@ class LibraryGrid : public QWidget {
   QHash<int, QPushButton*> visible_;
   QLineEdit* search_;
   QLabel* stats_;
+  QPushButton* reset_ = nullptr;
   QComboBox *type_ = nullptr, *status_ = nullptr, *sort_ = nullptr, *order_ = nullptr;
   QWidget* filters_ = nullptr;
   QScrollArea* scroll_;

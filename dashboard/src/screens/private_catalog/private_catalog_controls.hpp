@@ -17,6 +17,10 @@
 
 namespace rp::dashboard::private_catalog {
 
+inline QStringList sourceTypes() {
+  return {"Anime", "Hentai", "Manga", "Game", "Doujinshi", "Other"};
+}
+
 inline QPushButton* button(const QString& caption, const char* name, QWidget* parent) {
   auto* out = new QPushButton(caption, parent);
   out->setObjectName(name);

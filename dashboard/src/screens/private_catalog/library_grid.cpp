@@ -1,5 +1,7 @@
 #include "screens/private_catalog/library_grid.hpp"
 
+#include "private_catalog_controls.hpp"
+
 #include <QComboBox>
 #include <QGridLayout>
 #include <QLabel>
@@ -124,7 +126,19 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
   }
   stats_ = new QLabel(this);
   stats_->setObjectName("libraryStats");
-  root->addWidget(stats_);
+  auto* summary = new QHBoxLayout;
+  summary->addWidget(stats_, 1);
+  if (!images_) {
+    reset_ = new QPushButton(kind_ == "source" ? tr("Clear all sources…") : tr("Clear all characters…"));
+    reset_->setObjectName("libraryReset");
+    reset_->setProperty("role", "danger");
+    reset_->setEnabled(false);
+    summary->addWidget(reset_);
+    connect(reset_, &QPushButton::clicked, this, [this] {
+      if (reset && !rows_.isEmpty()) reset(rows_.size());
+    });
+  }
+  root->addLayout(summary);
   scroll_ = new QScrollArea(this);
   scroll_->setObjectName("libraryScroll");
   scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -161,7 +175,10 @@ void LibraryGrid::setRows(QJsonArray rows) {
   }
   if (!images_) {
     QStringList types, statuses;
-    if (kind_ == "source") types = {"anime", "hentai", "manga", "other"};
+    reset_->setEnabled(!rows_.isEmpty());
+    if (kind_ == "source") {
+      for (const auto& type : sourceTypes()) types << type.toLower();
+    }
     for (const auto& value : rows_) {
       const auto row = value.toObject();
       types << row.value("type").toString();

@@ -133,7 +133,7 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   name_ = edit("libraryName", page);
   type_ = new QComboBox;
   type_->setObjectName("libraryType");
-  const auto types = source ? QStringList{"Anime", "Hentai", "Manga", "Other"}
+  const auto types = source ? sourceTypes()
                             : QStringList{"Character", "Person", "Organization", "Other"};
   for (const auto& type : types) type_->addItem(type, type.toLower());
   status_ = new QComboBox;
@@ -189,8 +189,8 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   category_->setObjectName("libraryCategory");
   category_->setEditable(true);
   category_->setInsertPolicy(QComboBox::NoInsert);
-  category_->addItems(source ? QStringList{"Genre", "Copyright"}
-                             : QStringList{"Character", "Copyright", "Physical traits", "Outfit", "Role"});
+  category_->addItems(source ? QStringList{"Genre", "Copyright", "Other"}
+                             : QStringList{"Personality", "Copyright", "Physical traits", "Outfit", "Role", "Other"});
   category_->setAccessibleName(tr("Tag category"));
   fields->addWidget(category_);
   tag_ = edit("libraryTag", page);
@@ -512,7 +512,11 @@ void LibraryEditor::update_images() {
 }
 
 void LibraryEditor::add_tag() {
-  const auto category = category_->currentText().trimmed();
+  auto category = category_->currentText().trimmed();
+  if (kind_ == "character" && category == "Character") {
+    category = "Personality";
+    category_->setCurrentText(category);
+  }
   const auto text = tag_->text().trimmed();
   if (text.isEmpty()) return;
   if (category.isEmpty()) {

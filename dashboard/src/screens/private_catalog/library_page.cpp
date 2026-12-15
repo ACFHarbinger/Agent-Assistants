@@ -15,7 +15,7 @@
 
 namespace rp::dashboard::private_catalog {
 
-LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidget* parent)
+LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool personal, QWidget* parent)
     : QStackedWidget(parent), fetch_(std::move(fetch)) {
   setObjectName("library");
   tabs_ = new QTabWidget(this);
@@ -41,6 +41,7 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidge
     grid->thumbnail = editor->thumbnail = thumb;
     grid->selected = [this, index](QString id) { choose(sections_[index], id); };
     grid->add = [this, index] { choose(sections_[index], {}); };
+    grid->reset = [this, index, personal](int count) { confirmReset(index, count, personal); };
     grid->importDir = [this, editor] {
       if (editor->dirty()) {
         auto* box = new QMessageBox(QMessageBox::Information, tr("Unsaved changes"),
@@ -75,7 +76,53 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidge
   wrap(images_);
 }
 
-void LibraryPage::saved(const QString& id, const QString& deleted) {
+void LibraryPage::confirmReset(int index, int count, bool personal) {
+  if (index != tabs_->currentIndex() || count <= 0) return;
+  const auto kind = sections_[index].kind;
+  const bool sources = kind == "source";
+  auto* box = new QMessageBox(QMessageBox::Warning,
+      sources ? tr("Clear all sources") : tr("Clear all characters"),
+      tr("Are you sure you want to proceed?"), QMessageBox::NoButton, this);
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->setObjectName("libraryResetConfirm");
+  box->setTextFormat(Qt::PlainText);
+  QString warning = sources
+      ? tr("All %1 entries in Sources will be permanently deleted, including their episode paths, covers and links. Characters will remain.")
+      : tr("All %1 entries in Characters will be permanently deleted, including their covers and links. Sources will remain.");
+  warning = warning.arg(count) + tr(" This includes entries hidden by filters. Original files and reference records will remain.");
+  if (sections_[index].editor->dirty())
+    warning += tr("\n\nUnsaved changes in this tab will be discarded and cannot be backed up.");
+  warning += personal
+      ? tr("\n\nBack up and delete saves the entire encrypted catalog first. Restoring it replaces the entire catalog. Backups expire after 30 days.")
+      : tr("\n\nThis synthetic catalog keeps its backup in memory only for this session.");
+  box->setInformativeText(warning);
+  auto* cancel = box->addButton(QMessageBox::Cancel);
+  auto* backup = box->addButton(tr("Back up and delete"), QMessageBox::ActionRole);
+  auto* remove = box->addButton(tr("Delete without backup"), QMessageBox::DestructiveRole);
+  backup->setObjectName("libraryBackupReset");
+  remove->setObjectName("libraryDeleteAll");
+  remove->setProperty("role", "danger");
+  box->setDefaultButton(cancel);
+  box->setEscapeButton(cancel);
+  connect(box, &QMessageBox::buttonClicked, this,
+          [this, backup, remove, index, count, kind](QAbstractButton* chosen) {
+    if ((chosen != backup && chosen != remove) || tabs_->currentIndex() != index) return;
+    write({{"op", "reset-listings"}, {"kind", kind}, {"count", count}, {"backup", chosen == backup}});
+  });
+  box->open();
+}
+
+void LibraryPage::saved(const QString& id, const QString& deleted, const QString& resetKind) {
+  if (!resetKind.isEmpty()) {
+    for (int i = 0; i < sections_.size(); ++i) {
+      auto& section = sections_[i];
+      if (section.kind != resetKind) continue;
+      savedTab_ = i;
+      section.current.clear();
+      section.grid->clearFilters();
+      return;
+    }
+  }
   // A context menu can target a different card while the editor holds a draft.
   if (!deleted.isEmpty() && sections_[tabs_->currentIndex()].current != deleted) return;
   savedTab_ = tabs_->currentIndex();

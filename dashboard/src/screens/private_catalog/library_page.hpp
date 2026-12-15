@@ -15,10 +15,10 @@ class LibraryGrid;
 
 class LibraryPage final : public QStackedWidget {
  public:
-  LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidget* parent);
+  LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool personal, QWidget* parent);
   void populate(const QJsonArray& listings, const QJsonArray& references);
   void showRecords();
-  void saved(const QString& id, const QString& deleted);
+  void saved(const QString& id, const QString& deleted, const QString& resetKind);
   std::function<void(const QJsonObject&)> write;
 
  private:
@@ -32,6 +32,7 @@ class LibraryPage final : public QStackedWidget {
     QPointer<QLabel> target;
     QString id;
   };
+  void confirmReset(int index, int count, bool personal);
   void choose(Tab& tab, const QString& id);
   void select(Tab& tab, const QJsonObject& row);
   void gallery(const QString& id);

@@ -50,40 +50,53 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
   root->setContentsMargins(0, 0, 0, 0);
   pages_ = new QTabWidget(this);
   pages_->setObjectName("catalogPages");
-  library_ = new LibraryPage(fetch_, make_references(personal), pages_);
+  library_ = new LibraryPage(fetch_, make_references(personal), personal, pages_);
   pages_->addTab(library_, tr("References"));
   library_->write = [this](const QJsonObject& request) {
     if (writing_) return;
     writing_ = true;
     setEnabled(false);
     const bool importing = request.value("op") == "import-listings";
-    message_->setText(importing ? tr("Importing series…") : tr("Saving…"));
+    const auto resetKind = request["op"] == "reset-listings" ? request["kind"].toString() : QString{};
+    if (!resetKind.isEmpty())
+      message_->setText(request["backup"].toBool() ? tr("Backing up before deletion…") : tr("Deleting entries…"));
+    else
+      message_->setText(importing ? tr("Importing series…") : tr("Saving…"));
     const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
-    fetch_("query", request, [this, importing, deleted](const ApiResponse& response) {
+    fetch_("query", request, [this, importing, deleted, resetKind](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
       if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
         writing_ = false;
         setEnabled(true);
+        if (!resetKind.isEmpty()) {
+          message_->setText(tr("Reset could not be confirmed. Reopen the catalog to check its state before retrying."));
+          return;
+        }
         message_->setText(importing ? tr("Import failed. Check the selected series and metadata.")
                                     : tr("Could not save this listing. Check the fields and linked items."));
         return;
       }
-      const auto notice = importing
+      auto notice = importing
           ? tr("Imported %1 series · skipped %2 existing").arg(result["imported"].toInt())
                                                          .arg(result["skipped"].toInt())
           : tr("Changes saved.");
+      if (!resetKind.isEmpty()) {
+        notice = tr("Deleted %1 entries.").arg(result["deleted"].toInt());
+        const auto backup = result["backup"].toString();
+        if (!backup.isEmpty()) notice += tr(" Backup saved — %1").arg(backup);
+      }
       ++overview_request_;
-      fetch_("query", {{"op", "overview"}}, [this, id, notice, deleted](const ApiResponse& refreshed) {
+      fetch_("query", {{"op", "overview"}}, [this, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
         writing_ = false;
         setEnabled(true);
         const auto rows = refreshed.json.object().value("listings");
         if (!refreshed.ok || !rows.isArray()) {
           library_->setEnabled(false);
-          message_->setText(tr("Saved. Reopen the catalog to refresh the listings."));
+          message_->setText(notice + tr(" Reopen the catalog to refresh the listings."));
           return;
         }
-        library_->saved(id, deleted);
+        library_->saved(id, deleted, resetKind);
         library_->populate(rows.toArray(), refs_);
         message_->setText(notice);
       });
@@ -124,6 +137,8 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
   root->addWidget(pages_, 1);
   message_ = plain_label(this);
   message_->setObjectName("catalogNotice");
+  message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  message_->setWordWrap(true);
   root->addWidget(message_);
   connect(pages_, &QTabWidget::currentChanged, this, [this] { refresh_visible_report(); });
 }

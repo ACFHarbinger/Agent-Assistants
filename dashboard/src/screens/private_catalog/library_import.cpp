@@ -95,7 +95,7 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
   form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   auto* type = new QComboBox;
   type->setObjectName("importType");
-  type->addItems({"Anime", "Hentai", "Manga", "Other"});
+  type->addItems(sourceTypes());
   auto* status = new QComboBox;
   status->setObjectName("importStatus");
   status->setEditable(true);

@@ -194,11 +194,15 @@ class CatalogPilotTest : public QObject {
     QVERIFY(!dialog->findChild<QPushButton*>("importSubmit")->isEnabled());
     dialog->findChild<QPushButton*>("importAll")->click();
     QVERIFY(dialog->findChild<QPushButton*>("importSubmit")->isEnabled());
+    auto* importType = dialog->findChild<QComboBox*>("importType");
+    QVERIFY(importType->findText("Game") >= 0);
+    importType->setCurrentText("Doujinshi");
     dialog->findChild<QLineEdit*>("importGenres")->setText("Adventure, Travel");
     const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
     if (!root.isEmpty()) QVERIFY(dialog->grab().save(root + "/import.png"));
     dialog->findChild<QPushButton*>("importSubmit")->click();
     QTRY_COMPARE(sourceName->text(), "Sky Rail");
+    QCOMPARE(editor->findChild<QComboBox*>("libraryType")->currentText(), "Doujinshi");
     auto* episodes = editor->findChild<QListWidget*>("libraryEpisodes");
     QCOMPARE(episodes->count(), 2);
     QCOMPARE(editor->findChild<QLineEdit*>("libraryLocalFile")->text(), directory.filePath("Sky Rail - 02.mp4"));
@@ -283,6 +287,76 @@ class CatalogPilotTest : public QObject {
     QVERIFY(editor->findChild<QLabel*>("libraryPortrait")->pixmap().isNull());
     panel.findChild<QPushButton*>("catalogRelock")->click();
     QVERIFY(!panel.findChild<QWidget*>("libraryTabs"));
+  }
+
+  void resetListings() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
+    panel.resize(1580, 1050);
+    panel.show();
+    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
+    auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
+    auto* sources = panel.findChild<QWidget*>("sourceGrid");
+    auto* characters = panel.findChild<QWidget*>("characterGrid");
+    auto* editor = panel.findChild<QWidget*>("sourceEditor");
+    auto* type = editor->findChild<QComboBox*>("libraryType");
+    auto* filter = sources->findChild<QComboBox*>("libraryType");
+    auto* reset = sources->findChild<QPushButton*>("libraryReset");
+    auto* other = characters->findChild<QPushButton*>("libraryReset");
+    QTRY_VERIFY(reset->isEnabled());
+    const int total = sources->findChild<QLabel*>("libraryStats")->text().section(' ', 0, 0).toInt();
+    QVERIFY(total > 1);
+    QVERIFY(editor->findChild<QComboBox*>("libraryCategory")->findText("Other") >= 0);
+    auto* categories = panel.findChild<QWidget*>("characterEditor")->findChild<QComboBox*>("libraryCategory");
+    QVERIFY(categories->findText("Other") >= 0);
+    QVERIFY(categories->findText("Personality") >= 0);
+    QCOMPARE(categories->findText("Character"), -1);
+    QVERIFY(filter->findData("doujinshi") >= 0);
+    type->setCurrentText("Game");
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(editor->isEnabled());
+    QCOMPARE(type->currentData().toString(), "game");
+    filter->setCurrentIndex(filter->findData("game"));
+    QTRY_COMPARE(sources->findChildren<QPushButton*>("libraryCard").size(), 1);
+    auto* draft = panel.findChild<QWidget*>("characterEditor")->findChild<QPlainTextEdit*>("libraryNotes");
+    draft->setPlainText("Keep my other tab");
+    auto prompt = [&panel](QPushButton* button) {
+      button->click();
+      return panel.findChild<QMessageBox*>("libraryResetConfirm");
+    };
+    auto* box = prompt(reset);
+    QVERIFY(box);
+    QCOMPARE(box->defaultButton(), box->button(QMessageBox::Cancel));
+    QVERIFY(box->informativeText().contains(QString("All %1 entries in Sources").arg(total)));
+    const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+    if (!root.isEmpty()) QVERIFY(box->grab().save(root + "/reset.png"));
+    QTest::keyClick(box, Qt::Key_Escape);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(filter->currentData().toString(), "game");
+    QVERIFY(reset->isEnabled());
+    box = prompt(reset);
+    QVERIFY(box);
+    box->findChild<QPushButton*>("libraryBackupReset")->click();
+    QTRY_VERIFY(editor->isEnabled() && !reset->isEnabled());
+    QVERIFY(panel.findChild<QLabel*>("catalogNotice")->text().contains("synthetic-memory"));
+    QCOMPARE(filter->currentIndex(), 0);
+    QVERIFY(sources->findChildren<QPushButton*>("libraryCard").isEmpty());
+    QVERIFY(editor->findChild<QLineEdit*>("libraryName")->text().isEmpty());
+    QCOMPARE(draft->toPlainText(), "Keep my other tab");
+    tabs->setCurrentIndex(1);
+    QVERIFY(other->isEnabled());
+    box = prompt(other);
+    QVERIFY(box && box->informativeText().contains("Unsaved changes"));
+    box->findChild<QPushButton*>("libraryDeleteAll")->click();
+    QTRY_VERIFY(characters->isEnabled() && !other->isEnabled());
+    QVERIFY(draft->toPlainText().isEmpty());
+    QVERIFY(!panel.findChild<QLabel*>("catalogNotice")->text().contains("Backup saved"));
+    characters->findChild<QPushButton*>("libraryAdd")->click();
+    QVERIFY(panel.findChild<QWidget*>("characterEditor")->findChild<QLabel*>("libraryNewEntry")->isVisible());
+    panel.findChild<QPushButton*>("catalogRelock")->click();
   }
 
   void reviewQueuePreservesDraftsUntilRelock() {
