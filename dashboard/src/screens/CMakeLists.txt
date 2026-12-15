@@ -115,9 +115,11 @@ add_subdirectory(research)
 # ---- workbench ---------------------------------------------------------------
 # Node editor: spec, graph validation, auto-layout, persistence and config export.
 add_screen(workbench
-  CORE workbench_json.cpp workbench_json.hpp workbench_spec.cpp workbench_spec.hpp
-    workbench_graph.cpp workbench_graph.hpp
-  QT workbench_canvas.cpp workbench_canvas.hpp workbench_widget.cpp workbench_widget.hpp
+  CORE workbench_json.cpp workbench_json.hpp workbench_spec.cpp workbench_spec_json.cpp workbench_spec.hpp
+    workbench_graph.cpp workbench_graph_layout_json.cpp workbench_graph_starters.cpp
+    workbench_graph.hpp
+  QT workbench_canvas.cpp workbench_canvas_input.cpp workbench_canvas.hpp
+    workbench_widget.cpp workbench_widget_inspector.cpp workbench_widget_run.cpp workbench_widget.hpp
     register.cpp register.hpp
   QT_LINK workbench_core Qt6::Widgets
   API)
