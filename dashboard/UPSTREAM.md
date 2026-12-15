@@ -175,8 +175,8 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_docs_health_model.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_index_model.cpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_index_model.hpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_index_model.cpp` | adapted | Find the host world map from a nested dashboard submodule or an explicit host checkout. |
+| `src/screens/atlas/shell/atlas_index_model.hpp` | adapted | Declare host_repo_root for host-relative Atlas data access. |
 | `src/screens/atlas/shell/atlas_mentions_section.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_mentions_section.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_open_questions_model.cpp` | verbatim | |
@@ -450,11 +450,11 @@ did not are verbatim at the new pin.
 | `src/screens/economy/economy_screen.hpp` | verbatim | |
 | `src/screens/economy/register.cpp` | verbatim | |
 | `src/screens/economy/register.hpp` | verbatim | |
-| `src/screens/editor/README.md` | verbatim | |
-| `src/screens/editor/editor_model.cpp` | verbatim | |
-| `src/screens/editor/editor_model.hpp` | verbatim | |
-| `src/screens/editor/editor_screen.cpp` | verbatim | |
-| `src/screens/editor/editor_screen.hpp` | verbatim | |
+| `src/screens/editor/README.md` | adapted | Document the Notes tab and the vault routes used by the shared editor. |
+| `src/screens/editor/editor_model.cpp` | adapted | Parse vault notes, wiki links, math spans and backlinks and construct vault requests. |
+| `src/screens/editor/editor_model.hpp` | adapted | Expose note, link and math types and the vault request helpers. |
+| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. |
+| `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
 | `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. |
@@ -544,11 +544,11 @@ did not are verbatim at the new pin.
 | `src/screens/jobs/jobs_screen.hpp` | verbatim | |
 | `src/screens/jobs/register.cpp` | verbatim | |
 | `src/screens/jobs/register.hpp` | verbatim | |
-| `src/screens/library/README.md` | verbatim | |
-| `src/screens/library/library_model.cpp` | verbatim | |
-| `src/screens/library/library_model.hpp` | verbatim | |
-| `src/screens/library/library_screen.cpp` | verbatim | |
-| `src/screens/library/library_screen.hpp` | verbatim | |
+| `src/screens/library/README.md` | adapted | Document vault browsing and opening notes in Editor. |
+| `src/screens/library/library_model.cpp` | adapted | Parse, group and filter vault notes alongside recipes. |
+| `src/screens/library/library_model.hpp` | adapted | Declare vault note summaries, filtering and folder helpers. |
+| `src/screens/library/library_screen.cpp` | adapted | Display the vault list and open selected notes in Editor. |
+| `src/screens/library/library_screen.hpp` | adapted | Declare controls and state for the vault list and note navigation. |
 | `src/screens/library/register.cpp` | verbatim | |
 | `src/screens/library/register.hpp` | verbatim | |
 | `src/screens/media/README.md` | verbatim | |
@@ -657,11 +657,11 @@ did not are verbatim at the new pin.
 | `src/screens/review/meta_panel_widget.cpp` | verbatim | |
 | `src/screens/review/meta_panel_widget.hpp` | verbatim | |
 | `src/screens/review/review_model.cpp` | verbatim | |
-| `src/screens/review/review_model.hpp` | verbatim | |
+| `src/screens/review/review_model.hpp` | adapted | Clarify in the header that the spaced review queue and RP media review use separate routes. |
 | `src/screens/review/spaced_review.cpp` | ca-only | Second-Mind FSRS queue parser for GET `/ca/review/queue` on the review screen. |
 | `src/screens/review/spaced_review.hpp` | ca-only | |
 | `src/screens/review/review_screen.cpp` | verbatim | |
-| `src/screens/review/review_screen.hpp` | verbatim | |
+| `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. |
 | `src/screens/review/review_thumb_provider.cpp` | verbatim | |
 | `src/screens/review/review_thumb_provider.hpp` | verbatim | |
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
@@ -782,7 +782,7 @@ did not are verbatim at the new pin.
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. |
-| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
 | `test/screens/atlas/graph/atlas_graph_core_test.cpp` | verbatim | |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | verbatim | |
@@ -810,7 +810,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_open_questions_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_retired_names_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_saved_views_core_test.cpp` | verbatim | |
-| `test/screens/atlas/shell/atlas_shell_core_test.cpp` | verbatim | |
+| `test/screens/atlas/shell/atlas_shell_core_test.cpp` | adapted | Exercise host world-map discovery from a nested submodule. |
 | `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Exercises unavailable, restored and hash-mismatched map plates, plus cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. |
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
@@ -914,8 +914,8 @@ did not are verbatim at the new pin.
 | `test/screens/drafts/drafts_live_test.cpp` | verbatim | |
 | `test/screens/economy/economy_core_test.cpp` | verbatim | |
 | `test/screens/economy/economy_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/editor/editor_core_test.cpp` | verbatim | |
-| `test/screens/editor/editor_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/editor/editor_core_test.cpp` | adapted | Check note payloads, wiki links, math spans and vault paths. |
+| `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
@@ -932,8 +932,8 @@ did not are verbatim at the new pin.
 | `test/screens/jobs/jobs_core_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_live_test.cpp` | verbatim | |
-| `test/screens/library/library_core_test.cpp` | verbatim | |
-| `test/screens/library/library_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/library/library_core_test.cpp` | adapted | Cover parsing and filtering notes, folder names and the vault endpoint. |
+| `test/screens/library/library_gui_smoke_test.cpp` | adapted | Verify the vault list reflects the notes supplied to the widget. |
 | `test/screens/library/library_live_test.cpp` | verbatim | |
 | `test/screens/media/media_core_test.cpp` | verbatim | |
 | `test/screens/media/media_gui_smoke_test.cpp` | verbatim | |
