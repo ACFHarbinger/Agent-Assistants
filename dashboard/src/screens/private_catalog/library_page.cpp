@@ -57,6 +57,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
     };
     grid->gallery = [this](QString id) { gallery(id); };
     editor->save = [this](QJsonObject row) { write({{"op","save-listing"},{"listing",row}}); };
+    editor->addEpisodes = [this](QString id, QJsonArray rows) {
+      write({{"op", "add-episodes"}, {"source", id}, {"episodes", rows}});
+    };
     grid->remove = [editor](QString id) { editor->confirmDelete(id); };
     editor->remove = [this](QString id) { write({{"op","delete-listing"},{"id",id}}); };
   }

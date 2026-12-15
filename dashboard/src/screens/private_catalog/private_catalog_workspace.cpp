@@ -58,13 +58,14 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     setEnabled(false);
     const bool tagging = request["op"] == "add-library-tag";
     const bool importing = request.value("op") == "import-listings";
+    const bool adding = request.value("op") == "add-episodes";
     const auto resetKind = request["op"] == "reset-listings" ? request["kind"].toString() : QString{};
     if (!resetKind.isEmpty())
       message_->setText(request["backup"].toBool() ? tr("Backing up before deletion…") : tr("Deleting entries…"));
     else
-      message_->setText(importing ? tr("Importing series…") : tr("Saving…"));
+      message_->setText(importing ? tr("Importing series…") : adding ? tr("Adding episodes…") : tr("Saving…"));
     const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
-    fetch_("query", request, [this, tagging, importing, deleted, resetKind](const ApiResponse& response) {
+    fetch_("query", request, [this, tagging, importing, adding, deleted, resetKind](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
       if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
@@ -75,12 +76,15 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           return;
         }
         message_->setText(tagging ? tr("Could not save this category or tag.") : importing ? tr("Import failed. Check the selected series and metadata.")
+                                    : adding ? tr("Could not add these episode files. Check for episode numbers already used by this series.")
                                     : tr("Could not save this listing. Check the fields and linked items."));
         return;
       }
       auto notice = tagging ? tr("Tag library updated.") : importing
           ? tr("Imported %1 series · skipped %2 existing").arg(result["imported"].toInt())
                                                          .arg(result["skipped"].toInt())
+          : adding ? tr("Added %1 episode files · skipped %2 already registered").arg(result["added"].toInt())
+                                                                                .arg(result["skipped"].toInt())
           : tr("Changes saved.");
       if (!resetKind.isEmpty()) {
         notice = tr("Deleted %1 entries.").arg(result["deleted"].toInt());

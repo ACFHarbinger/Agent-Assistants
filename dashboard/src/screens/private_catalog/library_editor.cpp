@@ -1,5 +1,6 @@
 #include "library_editor.hpp"
 #include "library_frame.hpp"
+#include "library_import.hpp"
 #include "library_mal.hpp"
 
 #include <limits>
@@ -11,6 +12,10 @@
 #include <QPainter>
 
 #include <QDialog>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
 #include <QFileInfo>
 #include <QTextDocument>
 #include <QDialogButtonBox>
@@ -225,10 +230,22 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
     auto* files = new QFormLayout;
     files->addRow(tr("Local file"), local_file_);
     layout->addLayout(files);
+    auto* add_row_layout = new QHBoxLayout;
+    auto* drop_hint = plain_label(episode_box_);
+    drop_hint->setText(tr("Drop video files here or choose them to add episodes to this series."));
+    add_row_layout->addWidget(drop_hint, 1);
+    add_episodes_button_ = button(tr("Add episode files…"), "libraryAddEpisodes", episode_box_);
+    add_episodes_button_->setToolTip(tr("Pick one or more video files to register as episodes of this series"));
+    add_row_layout->addWidget(add_episodes_button_);
+    layout->addLayout(add_row_layout);
+    connect(add_episodes_button_, &QPushButton::clicked, this, [this] { chooseEpisodeFiles(); });
     episodes_ = new QListWidget;
     episodes_->setObjectName("libraryEpisodes");
     episodes_->setMinimumHeight(100);
     layout->addWidget(episodes_);
+    // Dropped files may land on any child, so watch the whole box and let its list pass them up.
+    episode_box_->setAcceptDrops(true);
+    episode_box_->installEventFilter(this);
   }
   auto* tags = section(main, tr("All Tags (by Category)"));
   auto* fields = new QHBoxLayout;
@@ -307,6 +324,51 @@ void LibraryEditor::confirmDelete(const QString& id) {
     box->open();
     return;
   }
+}
+
+void LibraryEditor::chooseEpisodeFiles() {
+  auto* picker = new QFileDialog(this, tr("Choose episode files"));
+  picker->setObjectName("libraryEpisodePicker");
+  picker->setAttribute(Qt::WA_DeleteOnClose);
+  picker->setFileMode(QFileDialog::ExistingFiles);
+  QStringList patterns;
+  for (const auto& extension : videoExtensions()) patterns << "*." + extension;
+  picker->setNameFilters({tr("Video files (%1)").arg(patterns.join(' ')), tr("All files (*)")});
+  connect(picker, &QFileDialog::filesSelected, this, [this, id = id_](const QStringList& files) {
+    if (id == id_) addEpisodeFiles(files);
+  });
+  picker->open();
+}
+
+void LibraryEditor::addEpisodeFiles(const QStringList& files) {
+  if (!episode_box_ || id_.isEmpty() || files.isEmpty() || !addEpisodes) return;
+  if (dirty()) {
+    auto* box = new QMessageBox(QMessageBox::Information, tr("Unsaved changes"),
+        tr("Save or discard your source edits before adding episode files."), QMessageBox::Ok, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+    return;
+  }
+  openLibraryAddEpisodes(this, name_->text(), known_episodes_, files,
+                         [this, id = id_](QJsonArray rows) { if (addEpisodes) addEpisodes(id, rows); });
+}
+
+bool LibraryEditor::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == episode_box_ && !id_.isEmpty()) {
+    const auto type = event->type();
+    if (type == QEvent::DragEnter || type == QEvent::DragMove || type == QEvent::Drop) {
+      auto* drag = static_cast<QDropEvent*>(event);
+      QStringList files;
+      for (const auto& url : drag->mimeData()->urls())
+        if (url.isLocalFile()) files << url.toLocalFile();
+      if (files.isEmpty()) return false;
+      drag->setDropAction(Qt::CopyAction);
+      drag->accept();
+      if (type == QEvent::Drop) addEpisodeFiles(files);
+      return true;
+    }
+  }
+  return QWidget::eventFilter(watched, event);
 }
 
 QJsonArray LibraryEditor::videos() const {
@@ -416,7 +478,9 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
     const auto episodes = entry.value("episodes").toArray();
     local_file_->setText(episodes.isEmpty() ? QString{} : episodes.first().toObject()["path"].toString());
     local_file_->setCursorPosition(local_file_->text().size());
-    episode_box_->setVisible(!episodes.isEmpty());
+    known_episodes_ = episodes;
+    // An existing series always shows the box so files can be added to an empty one.
+    episode_box_->setVisible(!entry.value("id").toString().isEmpty());
     episode_box_->setTitle(tr("Episodes (%1)").arg(episodes.size()));
     for (const auto& value : episodes) {
       const auto episode = value.toObject();

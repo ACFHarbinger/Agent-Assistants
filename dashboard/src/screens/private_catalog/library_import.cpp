@@ -4,14 +4,21 @@
 #include <QDialog>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSpinBox>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <limits>
+#include <memory>
 
 namespace rp::dashboard::private_catalog {
 namespace {
@@ -23,28 +30,40 @@ struct Series {
 };
 
 QMap<QString, Series> scanDirectory(const QDir& dir) {
-  // Match the final episode delimiter so titles may contain hyphens and numbers.
-  static const QRegularExpression pattern(
-      R"(^(.+)\s+-\s+(\d+)(?:v\d+)?(?:\s.*|\[.*\]|\(.*\))?\.(?:mkv|mp4|m4v|avi|webm|mov|wmv|flv|mpg|mpeg|ts|m2ts|ogv)$)",
-      QRegularExpression::CaseInsensitiveOption);
   QMap<QString, Series> groups;
   const auto entries = dir.entryInfoList(QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name);
   for (const auto& file : entries) {
-    const auto match = pattern.match(file.fileName());
-    if (!match.hasMatch()) continue;
-    const auto title = match.captured(1).trimmed();
-    bool valid = false;
-    const int number = match.captured(2).toInt(&valid);
-    if (!valid || title.isEmpty()) continue;
-    auto& series = groups[title.toCaseFolded()];
-    if (series.title.isEmpty()) series.title = title;
-    if (series.files.contains(number)) series.ambiguous = true;
-    series.files.insert(number, file.absoluteFilePath());
+    const auto parsed = parseEpisodeFilename(file.fileName());
+    if (!parsed) continue;
+    auto& series = groups[parsed->title.toCaseFolded()];
+    if (series.title.isEmpty()) series.title = parsed->title;
+    if (series.files.contains(parsed->number)) series.ambiguous = true;
+    series.files.insert(parsed->number, file.absoluteFilePath());
   }
   return groups;
 }
 
 }  // namespace
+
+const QStringList& videoExtensions() {
+  static const QStringList extensions{"mkv", "mp4", "m4v", "avi", "webm", "mov", "wmv",
+                                      "flv", "mpg", "mpeg", "ts", "m2ts", "ogv"};
+  return extensions;
+}
+
+std::optional<EpisodeName> parseEpisodeFilename(const QString& fileName) {
+  // Match the final episode delimiter so titles may contain hyphens and numbers.
+  static const QRegularExpression pattern(
+      R"(^(.+)\s+-\s+(\d+)(?:v\d+)?(?:\s.*|\[.*\]|\(.*\))?\.()" + videoExtensions().join('|') + R"()$)",
+      QRegularExpression::CaseInsensitiveOption);
+  const auto match = pattern.match(fileName);
+  if (!match.hasMatch()) return std::nullopt;
+  const auto title = match.captured(1).trimmed();
+  bool valid = false;
+  const int number = match.captured(2).toInt(&valid);
+  if (!valid || title.isEmpty()) return std::nullopt;
+  return EpisodeName{title, number};
+}
 
 void openLibraryImport(QWidget* parent, const QJsonArray& listings,
                        std::function<void(QJsonArray)> submit) {
@@ -247,6 +266,163 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
     if (rows.isEmpty()) return;
     dialog->accept();
     submit(rows);
+  });
+  dialog->open();
+}
+
+void openLibraryAddEpisodes(QWidget* parent, const QString& seriesName, const QJsonArray& existing,
+                            const QStringList& files, std::function<void(QJsonArray)> submit) {
+  // The catalog receives requests of at most 64 KiB; stay well below that.
+  static constexpr int kMaxRequestBytes = 56 * 1024;
+  auto* dialog = new QDialog(parent);
+  dialog->setObjectName("libraryAddEpisodesDialog");
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(QObject::tr("Add episode files"));
+  dialog->resize(860, 520);
+  auto* root = new QVBoxLayout(dialog);
+  auto* heading = plain_label(dialog);
+  heading->setText(QObject::tr("Add video files to “%1”").arg(seriesName));
+  root->addWidget(heading);
+  auto* notice = plain_label(dialog);
+  notice->setObjectName("addEpisodeNotice");
+  root->addWidget(notice);
+  auto* rows = table({QObject::tr("File"), QObject::tr("Episode"), QObject::tr("Status")},
+                     "addEpisodeFiles", dialog);
+  rows->setAlternatingRowColors(false);
+  rows->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+  rows->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  rows->horizontalHeader()->setStretchLastSection(false);
+  root->addWidget(rows, 1);
+  auto* actions = new QHBoxLayout;
+  root->addLayout(actions);
+  actions->addStretch();
+  auto* cancel = button(QObject::tr("Cancel"), "addEpisodeCancel", dialog);
+  auto* apply = button(QObject::tr("Add selected"), "addEpisodeSubmit", dialog);
+  apply->setDefault(true);
+  actions->addWidget(cancel);
+  actions->addWidget(apply);
+
+  QMap<int, QString> usedNumbers;
+  QSet<QString> usedPaths;
+  int highest = -1;
+  for (const auto& value : existing) {
+    const auto episode = value.toObject();
+    const int number = episode.value("number").toInt();
+    usedNumbers.insert(number, episode.value("path").toString());
+    usedPaths.insert(episode.value("path").toString());
+    highest = std::max(highest, number);
+  }
+
+  // Rows keep the registered path in column 0 and the episode number in a spin box, so the
+  // user can correct a number Import Dir's filename rule could not read or got wrong.
+  QSet<QString> seen;
+  int ignored = 0, guessed = 0;
+  for (const auto& file : files) {
+    const QFileInfo info(file);
+    const auto path = info.absoluteFilePath();
+    if (!info.isFile() || !videoExtensions().contains(info.suffix().toLower()) || seen.contains(path)) {
+      ++ignored;
+      continue;
+    }
+    seen.insert(path);
+    const auto parsed = parseEpisodeFilename(info.fileName());
+    int number = parsed ? parsed->number : -1;
+    if (!parsed) {
+      number = ++highest;  // Continue after the series' last episode.
+      ++guessed;
+    } else {
+      highest = std::max(highest, number);
+    }
+    add_row(rows, {info.fileName(), {}, {}});
+    const int row = rows->rowCount() - 1;
+    auto* item = rows->item(row, 0);
+    item->setToolTip(Qt::convertFromPlainText(path));
+    item->setData(Qt::UserRole, path);
+    item->setCheckState(Qt::Checked);
+    auto* spin = new QSpinBox(rows);
+    spin->setObjectName("addEpisodeNumber");
+    spin->setRange(0, std::numeric_limits<int>::max());
+    spin->setValue(number);
+    spin->setAccessibleName(QObject::tr("Episode number"));
+    rows->setCellWidget(row, 1, spin);
+  }
+
+  // Recompute every row's state: a file is New unless its path or episode number is already
+  // registered for the series (the catalog rejects both) or an earlier checked row claims it.
+  auto refresh = std::make_shared<std::function<void()>>();
+  *refresh = [=] {
+    const QSignalBlocker block(rows);
+    QSet<int> claimed;
+    int checked = 0;
+    bool conflict = false;
+    QJsonArray payload;
+    for (int i = 0; i < rows->rowCount(); ++i) {
+      auto* item = rows->item(i, 0);
+      const auto path = item->data(Qt::UserRole).toString();
+      const int number = qobject_cast<QSpinBox*>(rows->cellWidget(i, 1))->value();
+      QString state;
+      bool ok = false;
+      if (usedPaths.contains(path)) {
+        state = QObject::tr("Already added");
+        item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+        item->setData(Qt::CheckStateRole, QVariant());
+      } else if (usedNumbers.contains(number)) {
+        state = QObject::tr("Episode number taken");
+      } else if (claimed.contains(number)) {
+        state = QObject::tr("Duplicate number in selection");
+      } else {
+        state = QObject::tr("New");
+        ok = true;
+      }
+      if (item->checkState() == Qt::Checked) {
+        if (ok) {
+          claimed.insert(number);
+          ++checked;
+          payload.append(QJsonObject{{"number", number}, {"path", path}});
+        } else {
+          conflict = true;
+        }
+      }
+      rows->item(i, 2) ? rows->item(i, 2)->setText(state) : rows->setItem(i, 2, new QTableWidgetItem(state));
+    }
+    const bool tooLarge = QJsonDocument(payload).toJson(QJsonDocument::Compact).size() > kMaxRequestBytes;
+    apply->setEnabled(checked > 0 && !conflict && !tooLarge);
+    auto text = QObject::tr("%1 files · %2 will be added").arg(rows->rowCount()).arg(checked);
+    if (conflict) text += QObject::tr(" · fix the episode numbers marked as taken or duplicate, or untick those files");
+    if (tooLarge) text += QObject::tr(" · too many files for one request, add them in smaller batches");
+    if (ignored) text += QObject::tr(" · %1 not video files or duplicates ignored").arg(ignored);
+    if (guessed) text += QObject::tr(" · %1 numbered after the last episode").arg(guessed);
+    notice->setText(text);
+  };
+  // The first pass leaves conflicting files unticked so Add is ready for the New ones.
+  QSet<int> firstClaims;
+  for (int i = 0; i < rows->rowCount(); ++i) {
+    auto* item = rows->item(i, 0);
+    const auto path = item->data(Qt::UserRole).toString();
+    const int number = qobject_cast<QSpinBox*>(rows->cellWidget(i, 1))->value();
+    if (usedPaths.contains(path) || usedNumbers.contains(number) || firstClaims.contains(number))
+      item->setCheckState(Qt::Unchecked);
+    else
+      firstClaims.insert(number);
+    QObject::connect(qobject_cast<QSpinBox*>(rows->cellWidget(i, 1)), &QSpinBox::valueChanged, dialog,
+                     [refresh](int) { (*refresh)(); });
+  }
+  QObject::connect(rows, &QTableWidget::itemChanged, dialog, [refresh](QTableWidgetItem*) { (*refresh)(); });
+  (*refresh)();
+  if (rows->rowCount() == 0) notice->setText(QObject::tr("No video files were selected."));
+
+  QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+  QObject::connect(apply, &QPushButton::clicked, dialog, [=] {
+    QJsonArray payload;
+    for (int i = 0; i < rows->rowCount(); ++i) {
+      const auto* item = rows->item(i, 0);
+      if (!(item->flags() & Qt::ItemIsUserCheckable) || item->checkState() != Qt::Checked) continue;
+      payload.append(QJsonObject{{"number", qobject_cast<QSpinBox*>(rows->cellWidget(i, 1))->value()},
+                                 {"path", item->data(Qt::UserRole).toString()}});
+    }
+    if (payload.isEmpty()) return;
+    dialog->accept();
+    submit(payload);
   });
   dialog->open();
 }
