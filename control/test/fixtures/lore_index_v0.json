@@ -187,51 +187,51 @@
         "anchor": "#",
         "file": "docs/design/characters/playable/yuzuki.md",
         "line": null,
-        "quote": "**Squad 2**, with Aurora, Tsubaki and Melisande"
+        "quote": "**Squad 2**, with Aurora, Rin and Melisande"
       }
     },
     {
       "aliases": [
-        "Tsubaki",
-        "Tsubaki Kurogane"
+        "Rin",
+        "Rin Kurogane"
       ],
       "brief": {
-        "anchor": "#tsubaki-kurogane",
-        "file": "docs/design/characters/playable/tsubaki-kurogane.md",
+        "anchor": "#rin-kurogane",
+        "file": "docs/design/characters/playable/rin-kurogane.md",
         "line": null,
-        "quote": "Tsubaki Kurogane"
+        "quote": "Rin Kurogane"
       },
       "confidence": "doc",
-      "id": "tsubaki",
+      "id": "rin",
       "kind": "playable",
       "links": [
         {
           "confidence": "overseer",
           "region_id": "eastern_empire",
           "role": "origin",
-          "source": "docs/design/characters/playable/tsubaki-kurogane.md §9.1 hook (overseer)"
+          "source": "docs/design/characters/playable/rin-kurogane.md §9.1 hook (overseer)"
         }
       ],
       "lore": null,
-      "name": "Tsubaki Kurogane",
+      "name": "Rin Kurogane",
       "portrait": {
         "available": true,
         "crop": null,
         "path": "game/art/concepts/character-6/final.jpg",
         "source": {
           "file": "game/art/concepts/character-6/final.jpg",
-          "manifest": "concept.portrait.tsubaki"
+          "manifest": "concept.portrait.rin"
         },
         "tier": "T1",
-        "url_full": "/lore/portrait/tsubaki?size=full&safe=0",
-        "url_thumb": "/lore/portrait/tsubaki?size=thumb&safe=0"
+        "url_full": "/lore/portrait/rin?size=full&safe=0",
+        "url_thumb": "/lore/portrait/rin?size=thumb&safe=0"
       },
       "squad": 2,
       "squad_source": {
         "anchor": "#",
         "file": "docs/design/characters/playable/yuzuki.md",
         "line": null,
-        "quote": "**Squad 2**, with Aurora, Tsubaki and Melisande"
+        "quote": "**Squad 2**, with Aurora, Rin and Melisande"
       }
     },
     {
@@ -267,7 +267,7 @@
         "anchor": "#",
         "file": "docs/design/characters/playable/yuzuki.md",
         "line": null,
-        "quote": "**Squad 2**, with Aurora, Tsubaki and Melisande"
+        "quote": "**Squad 2**, with Aurora, Rin and Melisande"
       }
     },
     {
@@ -311,7 +311,7 @@
         "anchor": "#",
         "file": "docs/design/characters/playable/yuzuki.md",
         "line": null,
-        "quote": "**Squad 2**, with Aurora, Tsubaki and Melisande"
+        "quote": "**Squad 2**, with Aurora, Rin and Melisande"
       }
     },
     {
@@ -941,7 +941,7 @@
           "confidence": "doc",
           "region_id": "iron_conservatory",
           "role": "encounter",
-          "source": "docs/design/characters/playable/tsubaki-kurogane.md (stage-1 mob); docs/design/bibles/lore_bible.md §4.2 (salon enforcer)"
+          "source": "docs/design/characters/playable/rin-kurogane.md (stage-1 mob); docs/design/bibles/lore_bible.md §4.2 (salon enforcer)"
         },
         {
           "confidence": "overseer",
@@ -1149,10 +1149,10 @@
           "anchor": "#7-relationship-map",
           "file": "docs/design/bibles/lore_bible.md",
           "line": null,
-          "quote": "c_aurora <-->|\"Set and Drawn gate;\\nromance optional\"| c_tsubaki"
+          "quote": "c_aurora <-->|\"Set and Drawn gate;\\nromance optional\"| c_rin"
         },
         "style": "bidirectional",
-        "to": "tsubaki"
+        "to": "rin"
       },
       {
         "from": "aurora",
@@ -1317,10 +1317,10 @@
           "anchor": "#7-relationship-map",
           "file": "docs/design/bibles/lore_bible.md",
           "line": null,
-          "quote": "c_melisande <-->|\"Sunlit Edge gate;\\nromance optional\"| c_tsubaki"
+          "quote": "c_melisande <-->|\"Sunlit Edge gate;\\nromance optional\"| c_rin"
         },
         "style": "bidirectional",
-        "to": "tsubaki"
+        "to": "rin"
       },
       {
         "from": "melisande",
@@ -1359,10 +1359,10 @@
           "anchor": "#7-relationship-map",
           "file": "docs/design/bibles/lore_bible.md",
           "line": null,
-          "quote": "c_michiko -.->|\"spared her: born poor,\\nrose through the ranks\"| c_tsubaki"
+          "quote": "c_michiko -.->|\"spared her: born poor,\\nrose through the ranks\"| c_rin"
         },
         "style": "dashed",
-        "to": "tsubaki"
+        "to": "rin"
       },
       {
         "from": "nyxara",
@@ -1533,7 +1533,7 @@
         "to": "charlotte"
       },
       {
-        "from": "tsubaki",
+        "from": "rin",
         "id": "e33",
         "key": "88545d8188fa9996",
         "label": "Rain on Steel gate; fallen mainland, surviving island",
@@ -1541,7 +1541,7 @@
           "anchor": "#7-relationship-map",
           "file": "docs/design/bibles/lore_bible.md",
           "line": null,
-          "quote": "c_tsubaki <-->|\"Rain on Steel gate;\\nfallen mainland, surviving island\"| c_yuzuki"
+          "quote": "c_rin <-->|\"Rain on Steel gate;\\nfallen mainland, surviving island\"| c_yuzuki"
         },
         "style": "bidirectional",
         "to": "yuzuki"
@@ -1631,11 +1631,11 @@
         "subgraph": "squad2"
       },
       {
-        "display": "Tsubaki Kurogane",
-        "id": "tsubaki",
+        "display": "Rin Kurogane",
+        "id": "rin",
         "kind": "playable",
         "line": null,
-        "mermaid_id": "c_tsubaki",
+        "mermaid_id": "c_rin",
         "subgraph": "squad2"
       },
       {
@@ -1760,7 +1760,7 @@
         "label": "Squad 2",
         "members": [
           "c_aurora",
-          "c_tsubaki",
+          "c_rin",
           "c_melisande",
           "c_yuzuki"
         ]
@@ -1930,13 +1930,13 @@
         },
         {
           "confidence": "overseer",
-          "id": "tsubaki",
+          "id": "rin",
           "role": "origin",
-          "source": "docs/design/characters/playable/tsubaki-kurogane.md §9.1 hook (overseer)"
+          "source": "docs/design/characters/playable/rin-kurogane.md §9.1 hook (overseer)"
         }
       ],
       "coord_confidence": "overseer_reviewed",
-      "description": "Former empire beyond the Sanctum. Its capital is the dead city Michiko raised (court, nobles, privileged) and the source of the zombie menace; the provinces live on as a free country with no emperor; the Sanctum absorbed only the border (overseer 2026-11-28). Tsubaki's homeland.",
+      "description": "Former empire beyond the Sanctum. Its capital is the dead city Michiko raised (court, nobles, privileged) and the source of the zombie menace; the provinces live on as a free country with no emperor; the Sanctum absorbed only the border (overseer 2026-11-28). Rin's homeland.",
       "id": "eastern_empire",
       "placement_confidence": "overseer",
       "source": "overseer (lore_bible.md 6.4; elites/michiko-kawashima.md)",
@@ -2180,7 +2180,7 @@
           "confidence": "doc",
           "id": "cord_bound_bailiff",
           "role": "encounter",
-          "source": "docs/design/characters/playable/tsubaki-kurogane.md (stage-1 mob); docs/design/bibles/lore_bible.md §4.2 (salon enforcer)"
+          "source": "docs/design/characters/playable/rin-kurogane.md (stage-1 mob); docs/design/bibles/lore_bible.md §4.2 (salon enforcer)"
         }
       ],
       "coord_confidence": "drafted",

@@ -29,7 +29,7 @@ FIXTURE_REL = "control/test/fixtures/lore_index_v0.json"
 
 EXPECTED_CHARACTER_IDS = [
     "charlotte", "scarlett", "sabine", "seraphine",
-    "aurora", "tsubaki", "melisande", "yuzuki",
+    "aurora", "rin", "melisande", "yuzuki",
     "thalassa", "aster", "circlet_guard",
     "louise", "maelis", "kestra", "victoria",
     "vaelen", "nyxara",
@@ -107,7 +107,7 @@ class LoreIndexShapeTests(unittest.TestCase):
 
     def test_squad2_has_no_bible_section_but_has_squad_source(self) -> None:
         by_id = {c["id"]: c for c in self.index["characters"]}
-        for cid in ("aurora", "tsubaki", "melisande", "yuzuki"):
+        for cid in ("aurora", "rin", "melisande", "yuzuki"):
             self.assertIsNone(by_id[cid]["lore"], cid)
             self.assertIsNotNone(by_id[cid]["squad_source"], cid)
             self.assertEqual(by_id[cid]["squad_source"]["file"], SQUAD2_DOC_REL)
@@ -186,7 +186,7 @@ class LoreIndexShapeTests(unittest.TestCase):
         self.assertEqual(subgraphs["playable"]["members"],
                          ["c_charlotte", "c_scarlett", "c_sabine", "c_seraphine"])
         self.assertEqual(subgraphs["squad2"]["members"],
-                         ["c_aurora", "c_tsubaki", "c_melisande", "c_yuzuki"])
+                         ["c_aurora", "c_rin", "c_melisande", "c_yuzuki"])
 
     def test_character_links_collected_from_world_map(self) -> None:
         by_id = {c["id"]: c for c in self.index["characters"]}

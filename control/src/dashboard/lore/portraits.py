@@ -43,7 +43,7 @@ PORTRAITS = {
     "sabine": {"path": "game/art/concepts/character-3/character_3-concept.jpg"},
     "seraphine": {"path": "game/art/concepts/character-4/character_4-concept.jpg"},
     "aurora": {"path": "game/art/concepts/character-5/thigh-slimmed/armour.jpg"},
-    "tsubaki": {"path": "game/art/concepts/character-6/final.jpg"},
+    "rin": {"path": "game/art/concepts/character-6/final.jpg"},
     "melisande": {"path": "game/art/concepts/character-7/combat.jpg"},
     "yuzuki": {"path": "game/art/concepts/character-8/final.jpg"},
     "thalassa": {"path": "game/art/concepts/boss-1/thalassa-combat.jpg"},

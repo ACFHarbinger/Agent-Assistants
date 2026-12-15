@@ -33,7 +33,7 @@ _CHARACTERS = (
      "### 5.4 Seraphine — draft", "Rose Halo's former star student", "doc"),
     ("aurora", "Aurora Snowden", "playable", 2, "playable/aurora-snowden.md",
      None, None, "doc"),
-    ("tsubaki", "Tsubaki Kurogane", "playable", 2, "playable/tsubaki-kurogane.md",
+    ("rin", "Rin Kurogane", "playable", 2, "playable/rin-kurogane.md",
      None, None, "doc"),
     ("melisande", "Melisande", "playable", 2, "playable/melisande.md",
      None, None, "doc"),
@@ -118,7 +118,7 @@ _FACTIONS = (
 )
 
 # Squad 2 has no lore_bible §5 section; membership evidence is the roster doc.
-_SQUAD2_QUOTE = "**Squad 2**, with Aurora, Tsubaki and Melisande"
+_SQUAD2_QUOTE = "**Squad 2**, with Aurora, Rin and Melisande"
 
 # Retired fiction (lore_bible §1 canon rule 5): names that used to belong to a
 # slot and must stay retired. They are NOT aliases (search never resolves them)
@@ -166,8 +166,8 @@ _ALIASES = {
     "Aurora": "aurora",
     "Aurora Snowden": "aurora",
     "Rory": "aurora",
-    "Tsubaki": "tsubaki",
-    "Tsubaki Kurogane": "tsubaki",
+    "Rin": "rin",
+    "Rin Kurogane": "rin",
     "Melisande": "melisande",
     "Yuzuki": "yuzuki",
     "Yuzuki, the Hydra": "yuzuki",
