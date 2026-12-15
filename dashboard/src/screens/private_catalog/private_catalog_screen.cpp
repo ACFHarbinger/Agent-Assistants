@@ -1,15 +1,12 @@
 #include "private_catalog_screen.hpp"
 
 #include <QApplication>
-#include <QElapsedTimer>
-#include <QHideEvent>
 #include <QHostAddress>
 #include <QHBoxLayout>
 #include <QJsonObject>
 #include <QLabel>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QPushButton>
 #include <QShowEvent>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -85,43 +82,26 @@ PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
   auto* toolbar = new QHBoxLayout;
   status_ = text_label(this);
   status_->setObjectName("catalogStatus");
-  status_->setText(locked_label());
+  status_->setText(closed_label());
   toolbar->addWidget(status_, 1);
-  unlock_ = new QPushButton(tr("Unlock catalog"), this);
-  unlock_->setObjectName("catalogUnlock");
-  toolbar->addWidget(unlock_);
-  lock_ = new QPushButton(tr("Relock"), this);
-  lock_->setObjectName("catalogRelock");
-  lock_->setToolTip(tr("Lock the catalog"));
-  lock_->hide();
-  toolbar->addWidget(lock_);
   curator_layout_->addLayout(toolbar);
   curator_layout_->addStretch(1);
-
-  expiry_ = new QTimer(this);
-  expiry_->setSingleShot(true);
-  expiry_->setTimerType(Qt::PreciseTimer);
-  connect(expiry_, &QTimer::timeout, this, [this] { close_session(tr("Locked · Session expired")); });
-  connect(unlock_, &QPushButton::clicked, this, [this] {
-    manually_locked_ = false;
-    unlock();
-  });
-  connect(lock_, &QPushButton::clicked, this, [this] {
-    manually_locked_ = true;
-    relock();
-  });
 }
 
-PrivateCatalogWidget::~PrivateCatalogWidget() { relock(); }
+PrivateCatalogWidget::~PrivateCatalogWidget() { end_session(); }
 
 void PrivateCatalogWidget::set_api(ApiClient* api) {
   if (api == api_) return;
   if (api_) disconnect(api_, nullptr, this, nullptr);
-  relock();
+  end_session();
   api_ = api;
   if (api) {
-    connect(api, &ApiClient::target_changed, this, &PrivateCatalogWidget::relock);
-    connect(api, &QObject::destroyed, this, &PrivateCatalogWidget::relock);
+    // A new control target gets a fresh session; the destroyed client cannot be reused.
+    connect(api, &ApiClient::target_changed, this, [this] {
+      end_session();
+      consider_auto_unlock();
+    });
+    connect(api, &QObject::destroyed, this, &PrivateCatalogWidget::end_session);
   }
 }
 
@@ -130,15 +110,14 @@ void PrivateCatalogWidget::apply_local_access(bool access, const std::string& ke
   local_gate_ = true;
   local_access_ = access;
   key_path_ = key_file;
-  if (changed) {
-    manually_locked_ = false;
-    relock();
-  }
+  if (changed) end_session();
   consider_auto_unlock();
 }
 
 void PrivateCatalogWidget::consider_auto_unlock() {
-  if (local_gate_ && isVisible() && !manually_locked_) unlock();
+  // Launcher sessions and account-gated local sessions both open on their own; there is no
+  // manual unlock. Failures leave a status message and retry the next time the screen shows.
+  if (isVisible()) open_catalog();
 }
 
 QProcess* PrivateCatalogWidget::make_catalog_server() const {
@@ -176,12 +155,12 @@ QProcess* PrivateCatalogWidget::make_catalog_server() const {
 void PrivateCatalogWidget::start_catalog_server() {
   auto* process = make_catalog_server();
   if (!process) {
-    close_session(tr("Locked · Catalog launcher unavailable"));
+    close_session(tr("Catalog launcher unavailable"));
     return;
   }
   catalog_serve_ = process;
   const auto failed = [this, process] {
-    if (catalog_serve_ == process) close_session(tr("Locked · Catalog unavailable"));
+    if (catalog_serve_ == process) close_session(tr("Catalog unavailable"));
   };
   connect(process, &QProcess::errorOccurred, this, failed);
   connect(process, &QProcess::finished, this, failed);
@@ -238,10 +217,10 @@ void PrivateCatalogWidget::stop_catalog_server() {
   });
 }
 
-void PrivateCatalogWidget::unlock() {
+void PrivateCatalogWidget::open_catalog() {
   if (pinned_ || catalog_serve_) return;
   if (local_gate_ && !local_access_) {
-    status_->setText(locked_label());
+    status_->setText(closed_label());
     return;
   }
   // An explicit launcher must match the current control origin. A normal
@@ -251,18 +230,16 @@ void PrivateCatalogWidget::unlock() {
   if (launched || !local_gate_) {
     auto target = launch_target(api_);
     if (!target) {
-      status_->setText(tr("Open the catalog with the local launcher to unlock."));
+      status_->setText(tr("Open the catalog with the local launcher."));
       return;
     }
     open_session(std::move(*target));
     return;
   }
   if (!catalog_auto_unlocks(local_access_, inspect_catalog_key(key_path_))) {
-    status_->setText(tr("Locked · Catalog key is not available"));
+    status_->setText(tr("Catalog key is not available"));
     return;
   }
-  unlock_->hide();
-  lock_->show();
   status_->setText(tr("Starting personal catalog…"));
   start_catalog_server();
 }
@@ -270,42 +247,33 @@ void PrivateCatalogWidget::unlock() {
 void PrivateCatalogWidget::open_session(ApiTarget target) {
   auto* client = new ApiClient(std::move(target), qApp);
   pinned_ = client;
-  unlock_->hide();
-  lock_->show();
   status_->setText(tr("Opening catalog…"));
-  QElapsedTimer started;
-  started.start();
   const bool owned = catalog_serve_ != nullptr;
   client->send(post("unlock", {}), client,
-               [guard = QPointer<PrivateCatalogWidget>(this), client, started, owned](const ApiResponse& r) {
+               [guard = QPointer<PrivateCatalogWidget>(this), client, owned](const ApiResponse& r) {
     const auto grant = r.json.object();
     const auto lease = grant.value("lease").toString().toLatin1();
     if (!guard || guard->pinned_ != client) {
       if (!owned) retire(client, lease);
       return;
     }
-    const auto seconds = grant.value("expires_in").toInt();
-    const auto remaining = qint64(seconds) * 1000 - started.elapsed();
     const auto mode = grant.value("mode").toString();
     const bool expected_mode = mode == "personal" || (!owned && mode == "synthetic");
-    if (!r.ok || !expected_mode || !valid_lease(lease) ||
-        seconds > 300 || remaining <= 0) {
-      guard->close_session(guard->tr("Locked · Catalog unavailable"));
+    if (!r.ok || !expected_mode || !valid_lease(lease)) {
+      guard->close_session(guard->tr("Catalog unavailable"));
       if (!owned) retire(client, lease);
       return;
     }
     guard->lease_ = lease;
-    guard->deadline_ = QDeadlineTimer(remaining, Qt::PreciseTimer);
-    guard->expiry_->start(static_cast<int>(remaining));
-    guard->status_->setText(mode == "personal" ? guard->tr("Unlocked · Personal catalog")
-                                               : guard->tr("Unlocked · Synthetic catalog"));
+    guard->status_->setText(mode == "personal" ? guard->tr("Open · Personal catalog")
+                                               : guard->tr("Open · Synthetic catalog"));
     guard->workspace_ = new CatalogWorkspace(
         [guard](const QString& route, const QJsonObject& body, ApiCallback done) {
           if (guard) guard->fetch(route, body, std::move(done));
         }, guard, mode == "personal");
     guard->curator_layout_->insertWidget(1, guard->workspace_, 100);
     client->send(post("watch", {}, lease), guard->workspace_, [guard](const ApiResponse&) {
-      if (guard) guard->close_session(guard->tr("Locked · Session ended"));
+      if (guard) guard->close_session(guard->tr("Session ended · reopen References to reconnect"));
     });
     guard->workspace_->open();
   });
@@ -313,16 +281,11 @@ void PrivateCatalogWidget::open_session(ApiTarget target) {
 
 void PrivateCatalogWidget::fetch(const QString& route, const QJsonObject& body, ApiCallback done) {
   if (!pinned_ || !workspace_) return;
-  if (deadline_.hasExpired()) {
-    // Defer widget destruction until the current button/selection handler returns.
-    workspace_->hide();
-    QTimer::singleShot(0, workspace_, [this] { relock(); });
-    return;
-  }
   pinned_->send(post(route, body, lease_), workspace_, [this, done = std::move(done)](const ApiResponse& r) {
-    if (deadline_.hasExpired() || r.status == 0 || r.status == 401 || r.status == 403 ||
-        r.status == 423 || r.status >= 500) {
-      close_session(tr("Locked · Session unavailable"));
+    // Only a lost or replaced session ends it. A server error on one request (for example a save
+    // the catalog rejects) reaches the caller, which reports it and leaves the session open.
+    if (r.status == 0 || r.status == 401 || r.status == 403 || r.status == 423) {
+      close_session(tr("Session unavailable · reopen References to reconnect"));
       return;
     }
     done(r);
@@ -333,13 +296,10 @@ void PrivateCatalogWidget::close_session(const QString& message) {
   auto* client = pinned_.data();
   pinned_.clear();
   const auto closing_lease = std::exchange(lease_, {});
-  expiry_->stop();
   // Delete the entire private widget tree, hence its undo stacks, pixels, item
   // models, drafts and pending callback context, before sending the lock request.
   delete std::exchange(workspace_, nullptr);
   status_->setText(message);
-  lock_->hide();
-  unlock_->setVisible(!local_gate_ || local_access_);
   if (catalog_serve_) {
     // Terminating the private child closes its lease. Do not retry a lock
     // against a port that a crashed child could already have released.
@@ -350,20 +310,15 @@ void PrivateCatalogWidget::close_session(const QString& message) {
   }
 }
 
-QString PrivateCatalogWidget::locked_label() const {
-  if (local_gate_ && !local_access_) return tr("Locked · References are disabled for this account");
+QString PrivateCatalogWidget::closed_label() const {
+  if (local_gate_ && !local_access_) return tr("References are disabled for this account");
   const auto mode = qgetenv("RP_CATALOG_SESSION_MODE");
-  if (mode == "personal") return tr("Locked · Personal catalog");
-  if (mode == "synthetic") return tr("Locked · Synthetic catalog");
-  return tr("Locked · Private catalog");
+  if (mode == "personal") return tr("Closed · Personal catalog");
+  if (mode == "synthetic") return tr("Closed · Synthetic catalog");
+  return tr("Closed · Private catalog");
 }
 
-void PrivateCatalogWidget::relock() { close_session(locked_label()); }
-
-void PrivateCatalogWidget::hideEvent(QHideEvent* event) {
-  relock();
-  QWidget::hideEvent(event);
-}
+void PrivateCatalogWidget::end_session() { close_session(closed_label()); }
 
 void PrivateCatalogWidget::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);

@@ -99,10 +99,10 @@ work on a shared desktop. They do not isolate files from the same OS user.
 
 With access enabled, open **Dataset & Models → References** or launch
 `build/debug/ca_dashboard --screen private_catalog`. A separate loopback service
-opens the verified catalog on demand, leaving the dashboard's art server alone.
-**Relock** clears previews and drafts and keeps the catalog locked until you
-click **Unlock catalog** again. If the key is unavailable, check the selected
-drive and retry. The key stays outside the profile.
+opens the verified catalog once, when the screen is first shown, and keeps it open
+while the dashboard runs; there is no lock timer, Relock or Unlock button, and
+switching screens leaves drafts alone. If the key is unavailable, check the selected
+drive and reopen the screen to retry. The key stays outside the profile.
 
 The normal launch and the host's `just provenance::dashboard` use the same
 account root and catalog lookup. `RP_PROVENANCE_HOME` takes precedence over
@@ -124,7 +124,7 @@ On **Discovery**, choose **Add reviewed tag…** to see the vocabulary. Type or 
 
 For optional image comparison, follow the host's discovery setup in `docs/planning/provenance-db.md` and add `--hybrid` to the pilot launcher. The host computes the synthetic previews' features in a separate CPU process before the server starts. Select **Similar to** and enable **Hybrid ranking**. Adjust the relative weights of reviewed tags, DINOv2 and SigLIP. The comparison pane shows each score and its weight. Uncheck the box to compare with the original tag search. Ordinary launches never start the worker.
 
-On **Curator cards → Review queue**, choose a card and filter its references by saved decision. Each row shows the saved reason. **Open review** also works for a passed reference hidden by the candidate filter. Switching cards or saving a different field keeps your unsaved decisions, attributions and pair distinctions in this session. Use **Revert edits** beside a field to restore its saved value. Relocking discards drafts on every card.
+On **Curator cards → Review queue**, choose a card and filter its references by saved decision. Each row shows the saved reason. **Open review** also works for a passed reference hidden by the candidate filter. Switching cards or saving a different field keeps your unsaved decisions, attributions and pair distinctions in this session. Use **Revert edits** beside a field to restore its saved value. Drafts on every card last until the dashboard closes or the session ends.
 
 ## One control server, one port
 

@@ -66,7 +66,7 @@ class PilotTransport(ServerCase):
     def unlock(self, operator):
         status, data = self.post("unlock", token=operator)
         self.assertEqual(status, 200)
-        self.assertEqual((data["mode"], data["expires_in"]), ("synthetic", 300))
+        self.assertEqual(data, {"mode": "synthetic", "lease": data["lease"]})
         return data["lease"]
 
     def test_explicit_mode_restricts_access_and_other_routes(self):
@@ -97,7 +97,7 @@ class PilotTransport(ServerCase):
             self.assertEqual(self.post("unlock", token=TOKEN)[0], 503)
         self.assertNotIn(CANARY, logs.getvalue())
 
-    def test_personal_backend_closes_on_relock_and_idle_expiry(self):
+    def test_personal_backend_closes_when_the_client_closes_its_session(self):
         fixture = Fixture()
         with patch.object(fixture, "close", wraps=fixture.close) as closed:
             self.start(catalog_factory=lambda: fixture, catalog_mode="personal")
@@ -106,11 +106,17 @@ class PilotTransport(ServerCase):
             self.assertEqual(self.post("lock", token=TOKEN, lease=data["lease"])[0], 200)
             closed.assert_called_once()
             self.assertIsNone(self.server.catalog_session._catalog)
-            self.server.catalog_session.lifetime = 0.1
-            self.assertEqual(self.post("unlock", token=TOKEN)[0], 200)
-            self.server.catalog_session._timer.join(2)
-            self.assertEqual(closed.call_count, 2)
-            self.assertIsNone(self.server.catalog_session._catalog)
+
+    def test_lease_never_expires_on_a_timer(self):
+        operator = TOKEN
+        lease = self.unlock(operator)
+        session = self.server.catalog_session
+        self.assertFalse(hasattr(session, "lifetime"))
+        self.assertFalse(hasattr(session, "_timer"))
+        # Even a much later monotonic clock leaves the lease and its catalog usable.
+        with patch("time.monotonic", return_value=time.monotonic() + 86400):
+            self.assertEqual(self.post("status", token=operator, lease=lease), (200, {"locked": False}))
+            self.assertEqual(self.post("query", {"op": "overview"}, operator, lease)[0], 200)
 
     def test_stale_replies_replacement_and_mutations_across_lock(self):
         operator = TOKEN
@@ -118,8 +124,7 @@ class PilotTransport(ServerCase):
         lease = self.unlock(operator)
         status, current = self.post("status", token=operator, lease=lease)
         self.assertEqual(status, 200)
-        self.assertFalse(current["locked"])
-        self.assertTrue(0 < current["expires_in"] <= 300)
+        self.assertEqual(current, {"locked": False})
         self.assertEqual(self.post("query", {"label": CANARY}, operator, lease)[0], 200)
         self.assertEqual(self.post("query", {"op": "overview"}, other, lease)[0], 401)
         self.assertEqual(self.post("preview", {"ref_id": HANDLE}, operator, lease)[0], 200)
@@ -163,7 +168,7 @@ class PilotTransport(ServerCase):
         self.enterContext(patch.object(session, "_watch", side_effect=watch))
         return entered
 
-    def test_external_relock_wakes_watcher_and_expiry_is_enforced(self):
+    def test_replacing_the_lease_wakes_the_watcher(self):
         operator = TOKEN
         lease = self.unlock(operator)
         watching = self.observe_watch()
@@ -174,9 +179,8 @@ class PilotTransport(ServerCase):
             new = self.unlock(operator)
             self.assertNotEqual(lease, new)
             self.assertEqual(held.result(timeout=2)[0], 423)
-        with patch("src.server.synthetic_catalog.time.monotonic", return_value=time.monotonic() + 301):
-            self.assertEqual(self.post("watch", token=operator, lease=new)[0], 423)
-            self.assertEqual(self.post("query", {"op": "overview"}, operator, new)[0], 423)
+        self.assertEqual(self.post("query", {"op": "overview"}, operator, new)[0], 200)
+        self.assertEqual(self.post("query", {"op": "overview"}, operator, lease)[0], 423)
 
     def test_malformed_input_and_private_errors_are_generic(self):
         operator = TOKEN

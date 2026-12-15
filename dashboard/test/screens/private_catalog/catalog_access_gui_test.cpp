@@ -27,7 +27,7 @@ using rp::dashboard::private_catalog::PrivateCatalogWidget;
 namespace {
 
 int g_failures = 0;
-const QByteArray kGrant = R"({"mode":"synthetic","lease":"fixture-lease","expires_in":300})";
+const QByteArray kGrant = R"({"mode":"synthetic","lease":"fixture-lease"})";
 
 void check(bool ok, const std::string& what) {
   if (!ok) {
@@ -150,16 +150,22 @@ int main(int argc, char* argv[]) {
     const bool opened = wait_for(
         [&] {
           return origin.count("POST", "/private/provenance/unlock") >= 1 && status &&
-                 status->text().contains(QStringLiteral("Unlocked"));
+                 status->text().contains(QStringLiteral("Open"));
         },
         2000);
-    check(opened, "catalog access on auto-unlocks");
+    check(opened, "catalog access on opens the catalog automatically");
     check(status && !status->text().contains(QChar(0xA5)), "status does not contain key material");
-    auto* lock = panel.findChild<QPushButton*>("catalogRelock");
-    check(lock && lock->isVisible(), "manual lock stays in the toolbar");
-    save_shot(&panel, QStringLiteral("references-unlocked.png"));
-    if (lock) lock->click();
-    check(status && status->text().contains(QStringLiteral("Locked")), "manual lock closes the catalog");
+    check(!panel.findChild<QPushButton*>("catalogRelock") && !panel.findChild<QPushButton*>("catalogUnlock"),
+          "the toolbar has no lock or unlock action");
+    save_shot(&panel, QStringLiteral("references-open.png"));
+    // Switching away and back must leave the open catalog alone.
+    panel.hide();
+    panel.show();
+    QTest::qWait(150);
+    check(origin.count("POST", "/private/provenance/lock") == 0 &&
+              origin.count("POST", "/private/provenance/unlock") == 1 &&
+              status->text().contains(QStringLiteral("Open")),
+          "hiding and showing References keeps the catalog open");
   }
   {
     rp::dashboard::test::FakeControl origin;
@@ -173,14 +179,14 @@ int main(int argc, char* argv[]) {
     panel.apply_local_access(false, key.string());
     panel.show();
     QTest::qWait(200);
-    check(origin.count("POST", "/private/provenance/unlock") == 0, "access off does not unlock");
+    check(origin.count("POST", "/private/provenance/unlock") == 0, "access off does not open the catalog");
     auto* status = panel.findChild<QLabel*>("catalogStatus");
-    check(status && status->text().contains(QStringLiteral("Locked")), "access off stays locked");
-    auto* unlock = panel.findChild<QPushButton*>("catalogUnlock");
-    if (unlock) unlock->click();
+    check(status && status->text().contains(QStringLiteral("disabled")), "access off stays closed");
+    check(!panel.findChild<QPushButton*>("catalogUnlock"), "access off shows no Unlock action");
+    panel.consider_auto_unlock();
     QTest::qWait(100);
-    check(origin.count("POST", "/private/provenance/unlock") == 0, "unlock click does nothing without access");
-    save_shot(&panel, QStringLiteral("references-locked.png"));
+    check(origin.count("POST", "/private/provenance/unlock") == 0, "re-showing does nothing without access");
+    save_shot(&panel, QStringLiteral("references-disabled.png"));
   }
 
   fs::remove_all(root);

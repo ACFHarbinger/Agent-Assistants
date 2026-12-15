@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import math
 import secrets
 import threading
-import time
 from collections.abc import Callable
 from typing import Any
 
@@ -14,18 +12,19 @@ from src.shared.errors import JobError
 
 
 class CatalogSession:
-    """One desktop lease at a time, with an injected host catalog."""
+    """One desktop lease at a time, with an injected host catalog.
 
-    def __init__(self, token: str, catalog_factory: Callable[..., Any], mode: str, *, lifetime: int = 300):
+    A lease never expires on a timer. It ends when the client closes it, opens a new one,
+    or the server closes.
+    """
+
+    def __init__(self, token: str, catalog_factory: Callable[..., Any], mode: str):
         self.mode = mode
-        self.lifetime = lifetime
         self._authorization = f"Bearer {token}"
         self._catalog_factory = catalog_factory
         self._changed = threading.Condition()
         self._catalog = None
         self._lease = ""
-        self._expires = 0.0
-        self._timer: threading.Timer | None = None
         self._watching = ""
         self._closed = False
 
@@ -54,48 +53,26 @@ class CatalogSession:
             self._relock()
 
     def _relock(self) -> None:
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
         self._lease = ""
-        self._expires = 0.0
         self._changed.notify_all()
         if self._closed or self.mode == "personal":
             catalog, self._catalog = self._catalog, None
             if catalog is not None:
                 catalog.close()
 
-    def _require_lease(self, lease: str) -> float:
-        remaining = self._expires - time.monotonic()
-        if self._lease and remaining <= 0:
-            self._relock()
+    def _require_lease(self, lease: str) -> None:
         if not self._lease or not lease.isascii() or not secrets.compare_digest(self._lease, lease):
             raise JobError("catalog locked", 423)
-        return remaining
 
     def _unlock(self) -> dict:
-        if self._lease and self._expires <= time.monotonic():
-            self._relock()
         if self._catalog is None:
             try:
                 self._catalog = self._catalog_factory()
             except (ImportError, OSError, RuntimeError, ValueError) as exc:
                 raise JobError("catalog unavailable", 503) from exc
         self._lease = secrets.token_urlsafe(32)
-        self._expires = time.monotonic() + self.lifetime
-        if self.mode == "personal":
-            if self._timer is not None:
-                self._timer.cancel()
-            self._timer = threading.Timer(self.lifetime, self._expire, (self._lease,))
-            self._timer.daemon = True
-            self._timer.start()
         self._changed.notify_all()
-        return {"mode": self.mode, "lease": self._lease, "expires_in": self.lifetime}
-
-    def _expire(self, lease: str) -> None:
-        with self._changed:
-            if lease == self._lease:
-                self._relock()
+        return {"mode": self.mode, "lease": self._lease}
 
     def _watch(self, lease: str) -> None:
         if self._watching == lease:
@@ -103,7 +80,8 @@ class CatalogSession:
         self._watching = lease
         try:
             while True:
-                self._changed.wait(self._require_lease(lease))
+                self._require_lease(lease)
+                self._changed.wait()
         finally:
             if self._watching == lease:
                 self._watching = ""
@@ -114,9 +92,9 @@ class CatalogSession:
                 raise JobError("catalog unavailable", 503)
             if operation == "unlock":
                 return self._unlock()
-            remaining = self._require_lease(lease)
+            self._require_lease(lease)
             if operation == "status":
-                return {"locked": False, "expires_in": math.ceil(remaining)}
+                return {"locked": False}
             if operation == "lock":
                 self._relock()
                 return {"locked": True}

@@ -43,7 +43,7 @@ class CatalogPilotTest : public QObject {
     panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
     panel.resize(1580, 1050);
     panel.show();
-    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
     auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
     auto* sources = panel.findChild<QWidget*>("sourceGrid");
@@ -289,7 +289,7 @@ class CatalogPilotTest : public QObject {
     editor->findChild<QPushButton*>("librarySave")->click();
     QTRY_VERIFY(editor->isEnabled());
     QVERIFY(editor->findChild<QLabel*>("libraryPortrait")->pixmap().isNull());
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
     QVERIFY(!panel.findChild<QWidget*>("libraryTabs"));
   }
 
@@ -300,7 +300,7 @@ class CatalogPilotTest : public QObject {
     panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
     panel.resize(1280, 900);
     panel.show();
-    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
     auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
     auto* sources = panel.findChild<QWidget*>("sourceGrid");
@@ -391,7 +391,7 @@ class CatalogPilotTest : public QObject {
     QTRY_COMPARE(grid->findChildren<QPushButton*>("libraryCard").size(), 1);
     grid->findChild<QPushButton*>("libraryCard")->click();
     QTRY_COMPARE(character->findChild<QPlainTextEdit*>("libraryLinkedEntities")->toPlainText(), first);
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
   }
 
   void resetListings() {
@@ -401,7 +401,7 @@ class CatalogPilotTest : public QObject {
     panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
     panel.resize(1580, 1050);
     panel.show();
-    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
     auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
     auto* sources = panel.findChild<QWidget*>("sourceGrid");
@@ -461,7 +461,7 @@ class CatalogPilotTest : public QObject {
     QVERIFY(!panel.findChild<QLabel*>("catalogNotice")->text().contains("Backup saved"));
     characters->findChild<QPushButton*>("libraryAdd")->click();
     QVERIFY(panel.findChild<QWidget*>("characterEditor")->findChild<QLabel*>("libraryNewEntry")->isVisible());
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
   }
 
   void reviewQueuePreservesDraftsUntilRelock() {
@@ -471,7 +471,7 @@ class CatalogPilotTest : public QObject {
     panel.resize(900, 620);
     panel.show();
     auto unlock_card = [&panel] {
-      panel.findChild<QPushButton*>("catalogUnlock")->click();
+      panel.consider_auto_unlock();
       QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
       panel.findChild<QTabWidget*>("catalogPages")->setCurrentIndex(1);
       auto* cards = panel.findChild<QComboBox*>("catalogCards");
@@ -553,13 +553,13 @@ class CatalogPilotTest : public QObject {
     QCOMPARE(reason->text(), "Pending decision note");
     QCOMPARE(distinction->text(), "Unpublished difference");
     tabs->setCurrentIndex(2);
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
     QVERIFY(!totals && !queue && !filter);
     unlock_card();
     QVERIFY(!QTest::currentTestFailed());
     QCOMPARE(panel.findChild<QLineEdit*>("catalogReason")->text(), saved_reason);
     QCOMPARE(panel.findChild<QLineEdit*>("catalogDistinction")->text(), saved_pair);
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
   }
 
   void editTraceAndRelock() {
@@ -568,8 +568,7 @@ class CatalogPilotTest : public QObject {
     panel.set_api(&api);
     panel.resize(900, 650);
     panel.show();
-    auto* unlock = panel.findChild<QPushButton*>("catalogUnlock");
-    unlock->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
     auto* list = panel.findChild<QListWidget*>("catalogReferences");
     QTRY_COMPARE(list->count(), 6);
@@ -644,12 +643,12 @@ class CatalogPilotTest : public QObject {
     private_catalog::PrivateCatalogWidget second;
     second.set_api(&api);
     second.show();
-    second.findChild<QPushButton*>("catalogUnlock")->click();
+    second.consider_auto_unlock();
     QTRY_VERIFY(second.findChild<QWidget*>("catalogSession"));
     QTRY_VERIFY(!panel.findChild<QWidget*>("catalogSession") && !old_preview);
     auto* second_list = second.findChild<QListWidget*>("catalogReferences");
     QTRY_COMPARE(second_list->findItems("Revised synthetic swatch", Qt::MatchExactly).size(), 1);
-    second.findChild<QPushButton*>("catalogRelock")->click();
+    second.end_session();
     QVERIFY(!second.findChild<QWidget*>("catalogSession"));
   }
 
@@ -659,7 +658,7 @@ class CatalogPilotTest : public QObject {
     panel.set_api(&api);
     panel.resize(900, 650);
     panel.show();
-    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
     auto* list = panel.findChild<QListWidget*>("catalogReferences");
     QTRY_COMPARE(list->count(), 6);
@@ -780,16 +779,87 @@ class CatalogPilotTest : public QObject {
       QTRY_COMPARE(results->rowCount(), 3);
       QTRY_VERIFY(!seed->pixmap().isNull() && !match->pixmap().isNull());
     }
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
     QVERIFY(!tags && !query && !results && !seed && !match && !picker && !hybrid && !details);
-    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
     list = panel.findChild<QListWidget*>("catalogReferences");
     QTRY_COMPARE(list->findItems("Winter foil study", Qt::MatchExactly).size(), 1);
     list->setCurrentItem(list->findItems("Winter foil study", Qt::MatchExactly).first());
     note = panel.findChild<QLineEdit*>("catalogNote");
     QTRY_VERIFY(note->isEnabled() && note->text() == saved_note);
-    panel.findChild<QPushButton*>("catalogRelock")->click();
+    panel.end_session();
+  }
+
+  void addEpisodeFilesToExistingSeries() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.resize(1580, 1050);
+    panel.show();
+    QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
+    auto* sources = panel.findChild<QWidget*>("sourceGrid");
+    auto* editor = panel.findChild<QWidget*>("sourceEditor");
+    auto* name = editor->findChild<QLineEdit*>("libraryName");
+    sources->findChild<QPushButton*>("libraryAdd")->click();
+    name->setText("Paper Moon");
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(editor->isEnabled() && name->text() == "Paper Moon");
+    auto* add = editor->findChild<QPushButton*>("libraryAddEpisodes");
+    QTRY_VERIFY(add->isVisible());
+    auto* episodes = editor->findChild<QListWidget*>("libraryEpisodes");
+    QCOMPARE(episodes->count(), 0);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QStringList paths;
+    for (const auto* file : {"Paper Moon - 03.mp4", "Paper Moon - 04 [test].mkv", "Paper Moon - 03v2.mp4",
+                             "readme.txt"}) {
+      QFile out(directory.filePath(file));
+      QVERIFY(out.open(QIODevice::WriteOnly));
+      paths << directory.filePath(file);
+    }
+    auto* picker = static_cast<private_catalog::LibraryEditor*>(editor);
+    picker->addEpisodeFiles(paths);
+    auto* dialog = panel.findChild<QDialog*>("libraryAddEpisodesDialog");
+    QVERIFY(dialog);
+    auto* rows = dialog->findChild<QTableWidget*>("addEpisodeFiles");
+    QCOMPARE(rows->rowCount(), 3);  // the .txt file is ignored
+    auto* submit = dialog->findChild<QPushButton*>("addEpisodeSubmit");
+    auto statusOf = [rows](const QString& file) {
+      for (int i = 0; i < rows->rowCount(); ++i)
+        if (rows->item(i, 0)->text() == file) return rows->item(i, 2)->text();
+      return QString{};
+    };
+    QCOMPARE(statusOf("Paper Moon - 03.mp4"), "New");
+    QCOMPARE(statusOf("Paper Moon - 04 [test].mkv"), "New");
+    QCOMPARE(statusOf("Paper Moon - 03v2.mp4"), "Duplicate number in selection");
+    QVERIFY(submit->isEnabled());
+    // Fix the clash by renumbering the duplicate, then add all three in one request.
+    for (int i = 0; i < rows->rowCount(); ++i) {
+      if (rows->item(i, 0)->text() != "Paper Moon - 03v2.mp4") continue;
+      qobject_cast<QSpinBox*>(rows->cellWidget(i, 1))->setValue(5);
+      rows->item(i, 0)->setCheckState(Qt::Checked);
+    }
+    QCOMPARE(statusOf("Paper Moon - 03v2.mp4"), "New");
+    submit->click();
+    QTRY_COMPARE(episodes->count(), 3);
+    QVERIFY(episodes->item(0)->text().startsWith("#3 "));
+    QVERIFY(episodes->item(1)->text().startsWith("#4 "));
+    QVERIFY(episodes->item(2)->text().startsWith("#5 "));
+    QCOMPARE(editor->findChild<QLineEdit*>("libraryLocalFile")->text(), directory.filePath("Paper Moon - 03.mp4"));
+    QTRY_VERIFY(editor->isEnabled());
+
+    // The same files again are recognised as registered, so nothing can be submitted twice.
+    picker->addEpisodeFiles({directory.filePath("Paper Moon - 03.mp4"), directory.filePath("Paper Moon - 04 [test].mkv")});
+    dialog = panel.findChild<QDialog*>("libraryAddEpisodesDialog");
+    QVERIFY(dialog);
+    rows = dialog->findChild<QTableWidget*>("addEpisodeFiles");
+    QCOMPARE(rows->item(0, 2)->text(), "Already added");
+    QVERIFY(!dialog->findChild<QPushButton*>("addEpisodeSubmit")->isEnabled());
+    dialog->findChild<QPushButton*>("addEpisodeCancel")->click();
+    QTRY_VERIFY(!panel.findChild<QDialog*>("libraryAddEpisodesDialog"));
+    QCOMPARE(episodes->count(), 3);
   }
 };
 
@@ -803,9 +873,7 @@ class PersonalCatalogTest : public QObject {
     panel.set_api(&api);
     panel.show();
 
-    auto* unlock = panel.findChild<QPushButton*>("catalogUnlock");
-    auto* lock = panel.findChild<QPushButton*>("catalogRelock");
-    unlock->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
     QVERIFY(panel.findChild<QLabel*>("catalogStatus")->text().contains("Personal catalog"));
     auto* add = panel.findChild<QPushButton*>("catalogAddReference");
@@ -818,14 +886,14 @@ class PersonalCatalogTest : public QObject {
     prompt->accept();
     QPointer list = panel.findChild<QListWidget*>("catalogReferences");
     QTRY_COMPARE(list->findItems(label, Qt::MatchExactly).size(), 1);
-    lock->click();
+    panel.end_session();
     QVERIFY(!list);
 
-    unlock->click();
+    panel.consider_auto_unlock();
     QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
     list = panel.findChild<QListWidget*>("catalogReferences");
     QTRY_COMPARE(list->findItems(label, Qt::MatchExactly).size(), 1);
-    lock->click();
+    panel.end_session();
   }
 };
 

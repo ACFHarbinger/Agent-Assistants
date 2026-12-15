@@ -151,32 +151,29 @@ void check_catalog_grants(QApplication& app, const std::filesystem::path& root,
         "first operator can grant References from Dashboard settings");
   check(no_grants(viewer), "guest cannot edit catalog permissions");
   check(viewer.navigate_to("private_catalog"), "guest navigates to References");
-  auto* unlock = viewer.findChild<QPushButton*>("catalogUnlock");
   auto* status = viewer.findChild<QLabel*>("catalogStatus");
-  check(unlock && unlock->isHidden() && status && status->isVisible(),
-        "guest starts locked without an Unlock action");
+  check(!viewer.findChild<QPushButton*>("catalogUnlock") && status && status->isVisible(),
+        "guest starts closed with no Unlock action");
 
   // The two windows do not share an account store. Only the on-disk update
   // can change the still-open References screen in the guest window.
-  if (grant() && unlock && status) {
+  if (grant() && status) {
     grant()->click();
     check(wait_for(app, [&] {
-            return unlock->isVisible() && unlock->isEnabled() &&
-                   status->text().contains("key is not available");
+            return status->text().contains("key is not available");
           }), "grant reaches the open guest window with no key installed");
     // The settings pane may have rebuilt its checkboxes after the atomic write.
     if (grant() && grant()->isChecked()) grant()->click();
     else check(false, "guest grant persisted in the operator window");
-    check(wait_for(app, [&] { return unlock->isHidden() && status->text().contains("Locked"); }),
-          "revocation removes Unlock without reopening References");
+    check(wait_for(app, [&] { return status->text().contains("disabled"); }),
+          "revocation disables References without reopening it");
   }
 
   demo_api.set_session({true, {}, "partner1", {}, "partner"});
   admin.set_local_operator(&first, demo.account);
   check(no_grants(admin), "control partner cannot manage grants as the first local operator");
   check(admin.navigate_to("private_catalog"), "partner navigates to locked References");
-  auto* partner_unlock = admin.findChild<QPushButton*>("catalogUnlock");
-  check(partner_unlock && partner_unlock->isHidden() && !admin.findChild<QWidget*>("catalogSession"),
+  check(!admin.findChild<QPushButton*>("catalogUnlock") && !admin.findChild<QWidget*>("catalogSession"),
         "control partner cannot open the first operator's catalog");
   viewer.close();
   admin.close();
