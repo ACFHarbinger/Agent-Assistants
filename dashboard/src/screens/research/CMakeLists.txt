@@ -4,19 +4,19 @@
 # ---- research ----------------------------------------------------------------
 # Core: journals, runs, filters, colouring decisions, form validation.
 add_screen(research DIR .
-  CORE research_model.cpp research_model.hpp research_insights.cpp research_insights.hpp
-    research_evidence.cpp research_evidence.hpp
+  CORE research_model.cpp research_model_misc.cpp research_model_runs.cpp research_model.hpp research_insights.cpp research_insights.hpp
+    research_evidence.cpp research_evidence_missing.cpp research_evidence.hpp
     research_lab_core.cpp research_lab_core.hpp
     benchlab/bench_model.cpp benchlab/bench_model.hpp
     benchlab/bench_annotate_model.cpp benchlab/bench_annotate_model.hpp
     benchlab/bench_pixels.cpp benchlab/bench_pixels.hpp
   QT research_net.cpp research_net.hpp paper_briefing.cpp
-    research_journals_panel.cpp research_journals_panel.hpp
-    research_runs_panel.cpp research_runs_panel.hpp
-    research_insights_panels.cpp research_insights_panels.hpp
+    research_journals_panel.cpp research_journals_panel_set_journal_detail.cpp research_journals_panel.hpp
+    research_runs_panel.cpp research_runs_panel_build_ui.cpp research_runs_panel_open_t1_batch.cpp research_runs_panel_rebuild_metrics.cpp research_runs_panel_set_runs.cpp research_runs_panel.hpp
+    research_insights_panels.cpp research_insights_panels_refresh_slots.cpp research_insights_panels.hpp
     research_lab_panel.cpp research_lab_panel.hpp
     research_screen.cpp research_screen.hpp register.cpp register.hpp
-    benchlab/bench_widgets.cpp benchlab/bench_widgets.hpp
+    benchlab/bench_widgets.cpp benchlab/bench_widgets_refresh_pair_view.cpp benchlab/bench_widgets.hpp
     benchlab/bench_annotate.cpp benchlab/bench_annotate.hpp
     benchlab/bench_inspect.cpp benchlab/bench_inspect.hpp
     benchlab/bench_web.cpp benchlab/bench_web.hpp)
@@ -91,8 +91,8 @@ endif()
 # ComfyUI API-format workflow viewer/editor. Core: JSON, parse, validate, layout, edit,
 # diff. Qt: ResearchGraphEditor and the create_research_graph_editor() factory.
 add_screen(research_graphs DIR graphs
-  CORE research_graphs_core.cpp research_graphs_core.hpp research_graphs_json.cpp research_graphs_json.hpp
-  QT research_graph_editor.cpp research_graph_editor.hpp
+  CORE research_graphs_core.cpp research_graphs_core_layout.cpp research_graphs_core.hpp research_graphs_json.cpp research_graphs_json.hpp
+  QT research_graph_editor.cpp research_graph_editor_open_file.cpp research_graph_editor_apply_object_info.cpp research_graph_editor.hpp
   QT_LINK research_graphs_core dashboard_core Qt6::Widgets Qt6::Network)
 
 add_screen_test(NAME research_graphs_core_tests DIR graphs SOURCES research_graphs_core_test.cpp
