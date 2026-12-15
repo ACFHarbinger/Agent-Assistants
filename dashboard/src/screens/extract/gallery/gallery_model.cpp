@@ -1,114 +1,20 @@
 #include "gallery_model.hpp"
 
 #include "screens/extract/options/options_model.hpp"
-
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include "gallery_model_detail.hpp"
+
+
+
 
 namespace rp::dashboard::extract {
+using namespace detail_gallery_model;
 
-namespace {
 
-std::string to_lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
-std::string trim(const std::string& s) {
-    size_t b = 0;
-    while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
-    size_t e = s.size();
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
-    return s.substr(b, e - b);
-}
-
-std::string basename_of(const std::string& path) {
-    std::string norm = path;
-    for (char& c : norm) {
-        if (c == '\\') c = '/';
-    }
-    while (!norm.empty() && norm.back() == '/') norm.pop_back();
-    size_t pos = norm.find_last_of('/');
-    return pos == std::string::npos ? norm : norm.substr(pos + 1);
-}
-
-std::string csv_escape(const std::string& field) {
-    bool needs_quote = false;
-    for (char c : field) {
-        if (c == ',' || c == '"' || c == '\n' || c == '\r') {
-            needs_quote = true;
-            break;
-        }
-    }
-    if (!needs_quote) return field;
-    std::string out = "\"";
-    for (char c : field) {
-        if (c == '"') out += "\"\"";
-        else out.push_back(c);
-    }
-    out.push_back('"');
-    return out;
-}
-
-struct SearchToken {
-    bool negated{false};
-    std::vector<std::string> alternatives;  // OR alternatives (lowercase)
-};
-
-std::vector<SearchToken> tokenize_search(const std::string& query) {
-    std::vector<SearchToken> tokens;
-    size_t i = 0;
-    const size_t n = query.size();
-    while (i < n) {
-        while (i < n && std::isspace(static_cast<unsigned char>(query[i]))) ++i;
-        if (i >= n) break;
-
-        bool neg = false;
-        if (query[i] == '-' && i + 1 < n && !std::isspace(static_cast<unsigned char>(query[i + 1]))) {
-            neg = true;
-            ++i;
-        }
-
-        std::string raw;
-        if (query[i] == '"') {
-            ++i;
-            while (i < n && query[i] != '"') {
-                raw.push_back(query[i++]);
-            }
-            if (i < n && query[i] == '"') ++i;
-            if (!raw.empty()) {
-                tokens.push_back({neg, {to_lower(raw)}});
-            }
-            continue;
-        }
-
-        while (i < n && !std::isspace(static_cast<unsigned char>(query[i]))) {
-            raw.push_back(query[i++]);
-        }
-        if (raw.empty()) continue;
-
-        SearchToken tok;
-        tok.negated = neg;
-        size_t start = 0;
-        while (start <= raw.size()) {
-            size_t bar = raw.find('|', start);
-            std::string part = (bar == std::string::npos) ? raw.substr(start) : raw.substr(start, bar - start);
-            part = to_lower(trim(part));
-            if (!part.empty()) tok.alternatives.push_back(std::move(part));
-            if (bar == std::string::npos) break;
-            start = bar + 1;
-        }
-        if (!tok.alternatives.empty()) {
-            tokens.push_back(std::move(tok));
-        }
-    }
-    return tokens;
-}
-
-}  // namespace
 
 std::string GalleryItem::extension() const {
     const std::string base = name.empty() ? basename_of(path) : name;
@@ -576,56 +482,6 @@ std::string build_stitch_inputs_param(const std::string& run_id,
         paths += item.path;
     }
     return paths;
-}
-
-void LightboxState::open(size_t index, size_t count) {
-    total_count = count;
-    current_index = count == 0 ? 0 : std::min(index, count - 1);
-    zoom = 1.0;
-    fit_to_view = true;
-    rotation_deg = 0;
-}
-
-void LightboxState::next() {
-    if (total_count == 0) return;
-    current_index = (current_index + 1) % total_count;
-}
-
-void LightboxState::prev() {
-    if (total_count == 0) return;
-    current_index = (current_index == 0) ? (total_count - 1) : (current_index - 1);
-}
-
-void LightboxState::zoom_in() {
-    fit_to_view = false;
-    zoom = std::clamp(zoom * 1.25, 0.1, 16.0);
-}
-
-void LightboxState::zoom_out() {
-    fit_to_view = false;
-    zoom = std::clamp(zoom / 1.25, 0.1, 16.0);
-}
-
-void LightboxState::zoom_1_to_1() {
-    fit_to_view = false;
-    zoom = 1.0;
-}
-
-void LightboxState::zoom_fit() {
-    fit_to_view = true;
-    zoom = 1.0;
-}
-
-void LightboxState::rotate_cw() {
-    rotation_deg = (rotation_deg + 90) % 360;
-}
-
-void LightboxState::rotate_ccw() {
-    rotation_deg = (rotation_deg + 270) % 360;
-}
-
-void LightboxState::toggle_fullscreen() {
-    fullscreen = !fullscreen;
 }
 
 }  // namespace rp::dashboard::extract

@@ -16,10 +16,10 @@ else()
 endif()
 
 add_screen(extract_player DIR player
-  CORE mpv_capi.hpp mpv_engine.cpp mpv_engine.hpp mpv_loader.cpp mpv_loader.hpp
+  CORE mpv_capi.hpp mpv_engine.cpp mpv_engine_subtitle_tracks.cpp mpv_engine.hpp mpv_loader.cpp mpv_loader.hpp
     player_session.cpp player_session.hpp shortcuts.cpp shortcuts.hpp time_format.cpp time_format.hpp
   CORE_LINK ${player_mpv_lib}
-  QT extract_player_widget.cpp extract_player_widget.hpp mpv_widget.cpp mpv_widget.hpp
+  QT extract_player_widget.cpp extract_player_widget_open_video.cpp extract_player_widget_rebuild_chips_bar.cpp extract_player_widget.hpp mpv_widget.cpp mpv_widget.hpp
     scrub_bar_widget.cpp scrub_bar_widget.hpp time_input_widget.cpp time_input_widget.hpp
     video_tabs_widget.cpp video_tabs_widget.hpp
   QT_LINK extract_player_core Qt6::Widgets Qt6::OpenGLWidgets)
@@ -40,15 +40,15 @@ add_screen_test(NAME extract_player_gui_smoke DIR player SOURCES player_gui_smok
 # ---- screen and side panels --------------------------------------------------
 add_screen(extract_side DIR .
   CORE options/options_model.cpp export/export_model.cpp queue/queue_model.cpp
-    recents/recents_model.cpp gallery/gallery_model.cpp folder/folder_thumb_cache.cpp
+    recents/recents_model.cpp gallery/gallery_model.cpp gallery/gallery_model_open.cpp folder/folder_thumb_cache.cpp
     image_cutter/image_cutter_model.cpp extract_screen_session.cpp
   CORE_LINK dashboard_core
   QT options/options_panel.cpp options/options_panel.hpp export/export_panel.cpp export/export_panel.hpp
     export/frame_picker_dialog.cpp export/frame_picker_dialog.hpp queue/queue_panel.cpp queue/queue_panel.hpp
-    recents/recents_panel.cpp recents/recents_panel.hpp gallery/gallery_panel.cpp gallery/gallery_panel.hpp
+    recents/recents_panel.cpp recents/recents_panel.hpp gallery/gallery_panel.cpp gallery/gallery_panel_on_delete_selected.cpp gallery/gallery_panel.hpp
     gallery/lightbox_dialog.cpp gallery/lightbox_dialog.hpp folder/folder_media_grid.cpp
     folder/folder_media_grid.hpp image_cutter/image_cutter_panel.cpp image_cutter/image_cutter_panel.hpp
-    extract_screen.cpp extract_screen.hpp
+    extract_screen.cpp extract_screen_on_export_job_requested.cpp extract_screen_restore_session.cpp extract_screen.hpp
   QT_LINK screen_common_qt extract_side_core Qt6::Widgets extract_player_qt
   API)
 
