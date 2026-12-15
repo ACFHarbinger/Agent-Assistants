@@ -229,7 +229,8 @@ std::string sha256_hex(std::string_view data) {
 CatalogKeyStatus inspect_catalog_key(const fs::path& path) {
   if (path.empty()) return CatalogKeyStatus::kMissing;
   std::error_code ec;
-  const auto kind = fs::symlink_status(path, ec);
+  // status follows a symlink. A link to the key file is the key file.
+  const auto kind = fs::status(path, ec);
   if (ec || !fs::is_regular_file(kind)) return CatalogKeyStatus::kMissing;
   std::ifstream in(path, std::ios::binary);
   if (!in) return CatalogKeyStatus::kMissing;
@@ -245,10 +246,32 @@ CatalogKeyStatus inspect_catalog_key(const fs::path& path) {
   return CatalogKeyStatus::kReady;
 }
 
+namespace {
+
+fs::path home_dir() {
+  const char* home = std::getenv("HOME");
+  return (home == nullptr || home[0] == '\0') ? fs::path{} : fs::path(home);
+}
+
+bool key_ready(const fs::path& home) {
+  if (home.empty()) return false;
+  return inspect_catalog_key(home / "catalog.key") == CatalogKeyStatus::kReady;
+}
+
+}  // namespace
+
 fs::path catalog_key_path() {
-  const char* home = std::getenv("RP_PROVENANCE_HOME");
-  if (home == nullptr || home[0] == '\0') return {};
-  return fs::path(home) / "catalog.key";
+  const char* env = std::getenv("RP_PROVENANCE_HOME");
+  if (env != nullptr && env[0] != '\0') return fs::path(env) / "catalog.key";
+  const fs::path local = home_dir() / "RoguePlay-Data" / "provenance";
+  if (key_ready(local)) return local / "catalog.key";
+  // The just recipes use the same fallback when the variable is unset and the
+  // home copy is not a ready key. This is the machine catalog Cross uses.
+  const fs::path drive{"/run/media/pkhunter/3d451180-2fa3-4340-a650-d16d05c4b491/"
+                       "Rogue-Play-Datasets/Provenance"};
+  if (key_ready(drive)) return drive / "catalog.key";
+  if (!local.empty()) return local / "catalog.key";
+  return {};
 }
 
 bool catalog_auto_unlocks(bool catalog_access, CatalogKeyStatus key) {
@@ -416,7 +439,13 @@ AccountResult LocalAccountStore::create(const std::string& name, const std::stri
     last_id_ = previous_last;
     return result;
   }
-  if (first && !migrate_layout(data_root_, account.id)) return result;
+  if (first && !migrate_layout(data_root_, account.id)) {
+    accounts_.pop_back();
+    secrets_.pop_back();
+    last_id_ = previous_last;
+    save();
+    return result;
+  }
   result.status = AccountStatus::kOk;
   result.account = std::move(account);
   return result;

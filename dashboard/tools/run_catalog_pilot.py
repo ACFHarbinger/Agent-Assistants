@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
 import os
 import secrets
 import subprocess
@@ -13,6 +14,22 @@ import threading
 from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parents[2]
+DRIVE_CATALOG = Path(
+    "/run/media/pkhunter/3d451180-2fa3-4340-a650-d16d05c4b491/Rogue-Play-Datasets/Provenance"
+)
+
+
+def provenance_home() -> Path:
+    """Same order as the dashboard and `just provenance::dashboard`."""
+    env = os.environ.get("RP_PROVENANCE_HOME", "").strip()
+    if env:
+        return Path(env)
+    local = Path.home() / "RoguePlay-Data" / "provenance"
+    if (local / "catalog.key").is_file():
+        return local
+    if (DRIVE_CATALOG / "catalog.key").is_file():
+        return DRIVE_CATALOG
+    return local
 
 
 def main() -> int:
@@ -25,6 +42,10 @@ def main() -> int:
     parser.add_argument("--directory", type=Path, help="override the personal catalog directory")
     parser.add_argument("--key-file", type=Path, help="override the personal catalog key file")
     parser.add_argument("--skip-without-host", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--serve", action="store_true",
+                        help="serve the personal catalog and print one origin line, no window")
+    parser.add_argument("--disposable", action="store_true",
+                        help="keep accounts in a temp directory (tests only)")
     args = parser.parse_args()
     if args.directory is not None or args.key_file is not None:
         if not args.personal or any(not path.is_absolute() for path in
@@ -52,16 +73,22 @@ def main() -> int:
     if args.hybrid:
         cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
         os.environ.setdefault("HF_HOME", str(cache / "huggingface"))
-    mode = "personal" if args.personal else "synthetic"
+    mode = "personal" if args.personal or args.serve else "synthetic"
+    if args.serve:
+        args.personal = True
     with tempfile.TemporaryDirectory(prefix=f"{mode}-catalog-") as directory:
         root = Path(directory)
+        real_ca = Path.home() / "RoguePlay-Data" / "ca"
         isolated = {
-            "CA_HOME": str(root / "settings"),
             "ROGUE_PLAY_HOST_ROOT": str(host),
-            "XDG_CONFIG_HOME": str(root / "config"),
-            "XDG_CACHE_HOME": str(root / "cache"),
             "CA_DASHBOARD_KEYRING": "off",
         }
+        if args.disposable or not args.personal:
+            isolated["CA_HOME"] = str(root / "settings")
+            isolated["XDG_CONFIG_HOME"] = str(root / "config")
+            isolated["XDG_CACHE_HOME"] = str(root / "cache")
+        else:
+            isolated["CA_HOME"] = os.environ.get("CA_HOME", str(real_ca))
         # The host must see the real configured storage roots, while the
         # disposable dashboard must never inherit existing settings or a shared token.
         os.environ.update(isolated)
@@ -84,6 +111,7 @@ def main() -> int:
 
         from src.server.serving import ControlHTTPServer
 
+        os.environ["RP_PROVENANCE_HOME"] = str(provenance_home())
         launch_token = secrets.token_urlsafe(32)
         with ControlHTTPServer(
             ("127.0.0.1", 0), catalog_factory=catalog_factory,
@@ -96,6 +124,7 @@ def main() -> int:
                 except (ImportError, TypeError, ValueError):
                     parser.error("synthetic image search unavailable")
             origin = f"http://127.0.0.1:{server.server_port}"
+            child_environment["RP_PROVENANCE_HOME"] = str(provenance_home())
             child_environment.update({
                 "CA_CONTROL_URL": origin,
                 "RP_CATALOG_SESSION_ORIGIN": origin,
@@ -105,6 +134,12 @@ def main() -> int:
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
+                if args.serve:
+                    # One line for the dashboard. The token is a session lease, not the key.
+                    print(json.dumps({"origin": origin, "token": launch_token, "mode": mode}),
+                          flush=True)
+                    sys.stdin.read()
+                    return 0
                 return subprocess.run([binary, "--screen", "private_catalog"], check=False,
                                       env=child_environment).returncode
             finally:

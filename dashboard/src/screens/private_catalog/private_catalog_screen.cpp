@@ -5,21 +5,58 @@
 #include <utility>
 #include <QCheckBox>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QHideEvent>
 #include <QHostAddress>
 #include <QHBoxLayout>
+#include <QJsonObject>
 #include <QLabel>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <filesystem>
+
 #include "core/local_account.hpp"
 #include "private_catalog_workspace.hpp"
 
 namespace rp::dashboard::private_catalog {
 namespace {
+
+namespace fs = std::filesystem;
+
+fs::path walk_for_file(fs::path cursor, const fs::path& relative) {
+  for (int i = 0; i < 8 && !cursor.empty(); ++i) {
+    std::error_code ec;
+    const fs::path candidate = cursor / relative;
+    if (fs::is_regular_file(candidate, ec)) return candidate;
+    const fs::path parent = cursor.parent_path();
+    if (parent.empty() || parent == cursor) break;
+    cursor = parent;
+  }
+  return {};
+}
+
+fs::path host_checkout(const fs::path& start) {
+  fs::path cursor = start;
+  for (int i = 0; i < 8 && !cursor.empty(); ++i) {
+    std::error_code ec;
+    if (fs::is_regular_file(cursor / "game" / "project.godot", ec) &&
+        fs::is_directory(cursor / "pipeline", ec)) {
+      return cursor;
+    }
+    const fs::path parent = cursor.parent_path();
+    if (parent.empty() || parent == cursor) break;
+    cursor = parent;
+  }
+  const char* env = std::getenv("ROGUE_PLAY_HOST_ROOT");
+  if (env != nullptr && env[0] != '\0') return fs::path(env);
+  return {};
+}
 
 ApiRequest post(const QString& route, const QJsonObject& body, const QByteArray& lease = {}) {
   ApiRequest request;
@@ -152,20 +189,129 @@ void PrivateCatalogWidget::consider_auto_unlock() {
   unlock();
 }
 
-std::optional<ApiTarget> PrivateCatalogWidget::session_target() const {
-  if (auto launched = launch_target(api_)) return launched;
-  if (!local_gate_ || !local_access_ || !api_) return std::nullopt;
-  if (!catalog_auto_unlocks(true, inspect_catalog_key(key_path_))) return std::nullopt;
-  auto target = api_->target();
-  const auto host = QString::fromStdString(target.url.host);
-  if (!QHostAddress(host).isLoopback()) return std::nullopt;
+std::optional<ApiTarget> catalog_target_from_env() {
+  const auto origin = qgetenv("RP_CATALOG_SESSION_ORIGIN");
+  const auto token = qgetenv("RP_CATALOG_SESSION_TOKEN");
+  if (origin.isEmpty() || !valid_lease(token)) return std::nullopt;
+  const auto parsed = validate_control_url(origin.toStdString());
+  if (!parsed.ok) return std::nullopt;
+  if (!QHostAddress(QString::fromStdString(parsed.url.host)).isLoopback()) return std::nullopt;
+  ApiTarget target;
+  target.url = parsed.url;
+  target.auth = {false, "Bearer " + token.toStdString(), {}, {}};
   return target;
+}
+
+bool PrivateCatalogWidget::uses_real_catalog_key() const {
+  const fs::path real = catalog_key_path();
+  if (key_path_.empty() || real.empty()) return false;
+  std::error_code left_ec;
+  std::error_code right_ec;
+  const fs::path left = fs::weakly_canonical(fs::path(key_path_), left_ec);
+  const fs::path right = fs::weakly_canonical(real, right_ec);
+  if (left_ec || right_ec) return fs::path(key_path_) == real;
+  return left == right;
+}
+
+bool PrivateCatalogWidget::start_catalog_server() {
+  if (catalog_target_from_env()) return true;
+  if (starting_server_ || !uses_real_catalog_key()) return false;
+  const QString exe = QCoreApplication::applicationFilePath();
+  if (QFileInfo(exe).fileName() != QStringLiteral("ca_dashboard")) return false;
+  const fs::path binary(exe.toStdString());
+  fs::path script = walk_for_file(binary.parent_path(), fs::path("tools") / "run_catalog_pilot.py");
+  if (script.empty()) {
+    script = walk_for_file(binary.parent_path(),
+                           fs::path("dashboard") / "tools" / "run_catalog_pilot.py");
+  }
+  if (script.empty()) {
+    script = walk_for_file(binary.parent_path(), fs::path("submodules") / "agent-assistants" /
+                                                     "dashboard" / "tools" / "run_catalog_pilot.py");
+  }
+  if (script.empty()) return false;
+  const fs::path home = fs::path(key_path_).parent_path();
+  fs::path python = home / ".venv" / "bin" / "python";
+  std::error_code ec;
+  if (!fs::is_regular_file(python, ec)) python = "python3";
+  if (catalog_serve_) {
+    catalog_serve_->kill();
+    catalog_serve_->deleteLater();
+    catalog_serve_.clear();
+  }
+  auto* process = new QProcess(qApp);
+  catalog_serve_ = process;
+  process->setProcessChannelMode(QProcess::SeparateChannels);
+  QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+  env.insert(QStringLiteral("RP_PROVENANCE_HOME"), QString::fromStdString(home.string()));
+  env.remove(QStringLiteral("CA_DASHBOARD_TOKEN"));
+  env.remove(QStringLiteral("PYTHONPATH"));
+  const fs::path host = host_checkout(binary.parent_path());
+  if (!host.empty()) {
+    env.insert(QStringLiteral("ROGUE_PLAY_HOST_ROOT"), QString::fromStdString(host.string()));
+  }
+  process->setProcessEnvironment(env);
+  if (!host.empty()) process->setWorkingDirectory(QString::fromStdString(host.string()));
+  starting_server_ = true;
+  process->start(QString::fromStdString(python.string()),
+                 {QString::fromStdString(script.string()), QStringLiteral("--personal"),
+                  QStringLiteral("--serve"), QStringLiteral("--dashboard"), exe,
+                  QStringLiteral("--directory"),
+                  QString::fromStdString((home / "catalog").string()),
+                  QStringLiteral("--key-file"), QString::fromStdString(key_path_)});
+  QElapsedTimer timer;
+  timer.start();
+  QByteArray line;
+  while (timer.elapsed() < 45000 && process->state() != QProcess::NotRunning) {
+    if (process->canReadLine() || process->waitForReadyRead(200)) {
+      if (process->canReadLine()) {
+        line = process->readLine().trimmed();
+        break;
+      }
+    }
+  }
+  starting_server_ = false;
+  const QJsonDocument doc = QJsonDocument::fromJson(line);
+  const QJsonObject body = doc.object();
+  const QByteArray origin = body.value(QStringLiteral("origin")).toString().toUtf8();
+  const QByteArray token = body.value(QStringLiteral("token")).toString().toLatin1();
+  const QByteArray mode = body.value(QStringLiteral("mode")).toString().toUtf8();
+  line.fill('\0');
+  if (origin.isEmpty() || !valid_lease(token) ||
+      (mode != "personal" && mode != "synthetic")) {
+    process->kill();
+    process->deleteLater();
+    catalog_serve_.clear();
+    return false;
+  }
+  qputenv("RP_PROVENANCE_HOME", QByteArray(home.string().c_str()));
+  qputenv("RP_CATALOG_SESSION_ORIGIN", origin);
+  qputenv("RP_CATALOG_SESSION_TOKEN", token);
+  qputenv("RP_CATALOG_SESSION_MODE", mode);
+  return catalog_target_from_env().has_value();
+}
+
+std::optional<ApiTarget> PrivateCatalogWidget::session_target() const {
+  // A catalog session is the personal server. The art server is used only when
+  // a test injected one and the key is a fixture, not the machine catalog.
+  if (auto catalog = catalog_target_from_env()) return catalog;
+  if (uses_real_catalog_key()) return std::nullopt;
+  if (local_gate_) {
+    if (!api_) return std::nullopt;
+    auto target = api_->target();
+    if (!QHostAddress(QString::fromStdString(target.url.host)).isLoopback()) return std::nullopt;
+    return target;
+  }
+  return launch_target(api_);
 }
 
 void PrivateCatalogWidget::unlock() {
   if (pinned_) return;
   if (local_gate_ && !local_access_) {
     status_->setText(tr("Locked · Private catalog"));
+    return;
+  }
+  if (!session_target() && uses_real_catalog_key() && !start_catalog_server()) {
+    status_->setText(tr("Locked · Catalog unavailable"));
     return;
   }
   auto target = session_target();

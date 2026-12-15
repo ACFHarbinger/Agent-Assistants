@@ -14,6 +14,7 @@
 class QCheckBox;
 class QHideEvent;
 class QLabel;
+class QProcess;
 class QPushButton;
 class QShowEvent;
 class QTimer;
@@ -41,6 +42,10 @@ class PrivateCatalogWidget : public QWidget {
 
  private:
   void unlock();
+  // The art server has no catalog session. A normal launch starts the personal
+  // catalog server instead, and only for the real catalog.key.
+  bool start_catalog_server();
+  bool uses_real_catalog_key() const;
   QString locked_label() const;
   void close_session(const QString& message);
   void fetch(const QString& route, const QJsonObject& body, ApiCallback callback);
@@ -61,6 +66,8 @@ class PrivateCatalogWidget : public QWidget {
   bool local_access_ = false;
   std::string key_path_;
   std::function<void(bool)> on_access_;
+  QPointer<QProcess> catalog_serve_;
+  bool starting_server_ = false;
 };
 
 class PrivateCatalogScreen : public Screen {

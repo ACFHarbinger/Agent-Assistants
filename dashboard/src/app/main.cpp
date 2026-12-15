@@ -285,7 +285,10 @@ int main(int argc, char* argv[]) {
                        });
   }
 
-  if (!parser.isSet(smoke_exit)) {
+  // The account-session autostart check has no local account. It sets this so the
+  // control server can still start. A normal launch leaves it unset and signs in.
+  const bool skip_login = qgetenv("CA_DASHBOARD_SKIP_LOGIN") == "1";
+  if (!parser.isSet(smoke_exit) && !skip_login) {
     rp::dashboard::LocalLoginWindow login(local_accounts, settings);
     login.setWindowIcon(rp::dashboard::MainWindow::make_app_icon());
     if (login.exec() != QDialog::Accepted) {

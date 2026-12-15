@@ -21,7 +21,9 @@ enum class CatalogKeyStatus { kMissing, kInvalid, kReady };
 // The bytes are discarded. Nothing about the contents is returned or logged.
 CatalogKeyStatus inspect_catalog_key(const std::filesystem::path& path);
 
-// $RP_PROVENANCE_HOME/catalog.key, or empty when the variable is unset.
+// catalog.key under RP_PROVENANCE_HOME, else under ~/RoguePlay-Data/provenance,
+// else under the machine catalog on the datasets drive. Empty when none of
+// those homes is set.
 std::filesystem::path catalog_key_path();
 
 // The catalog opens on its own only when this account may use it and the key

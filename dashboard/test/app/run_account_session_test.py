@@ -70,7 +70,8 @@ def auto_start(app: str, data_root: Path, cwd: Path, port: int, env: dict[str, s
     saved = data_root / "dashboard" / "native_settings.json"
     saved.parent.mkdir(parents=True)
     saved.write_text(json.dumps({"server.auto_start": "true", "server.port": str(port)}))
-    env = dict(env, CA_CONTROL_URL=f"http://127.0.0.1:{port}", CA_DASHBOARD_TOKEN=f"{MARK}-no-such-token")
+    env = dict(env, CA_CONTROL_URL=f"http://127.0.0.1:{port}", CA_DASHBOARD_TOKEN=f"{MARK}-no-such-token",
+               CA_DASHBOARD_SKIP_LOGIN="1")
     # Its own process group, so the server it starts goes with it.
     proc = subprocess.Popen([app, "--new-instance"], env=env, cwd=cwd, start_new_session=True)
     try:
