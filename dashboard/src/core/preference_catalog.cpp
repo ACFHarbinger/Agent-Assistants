@@ -133,7 +133,7 @@ const std::vector<PreferenceDefinition>& builtin_preferences() {
       {"window.maximized", S::kDevice, T::kBool, "false", {}, "Window maximized"},
       {"window.has_pos", S::kDevice, T::kBool, "false", {}, "Window position saved"},
       {"ui.sidebar_collapsed", S::kDevice, T::kBool, "false", {}, "Sidebar hidden"},
-      {"ui.task_tray_collapsed", S::kDevice, T::kBool, "false", {}, "Task tray collapsed"},
+      {"ui.task_tray_collapsed", S::kDevice, T::kBool, "true", {}, "Task tray collapsed"},
       // DEVICE: only the fallback for layout.ini's last route, which is per machine; two
       // scopes for one "where was I" would let them disagree.
       {"ui.last_screen", S::kDevice, T::kString, "overview", token, "Last screen"},

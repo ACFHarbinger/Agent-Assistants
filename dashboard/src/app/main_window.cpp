@@ -836,8 +836,7 @@ void MainWindow::build_ui() {
   task_tray_ = new TaskTrayWidget(right);
   // The toggle sits in the header bar next to Commands; the panel drops below the header.
   header_top_row->insertWidget(header_top_row->indexOf(palette_btn_), task_tray_->header_button());
-  task_tray_->set_collapsed(settings_ ? settings_->get_bool("ui.task_tray_collapsed", true)
-                                      : true);
+  task_tray_->set_collapsed(!settings_ || settings_->value("ui.task_tray_collapsed") == "true");
   QObject::connect(task_tray_, &TaskTrayWidget::collapsed_changed, this, [this](bool collapsed) {
     if (settings_) settings_->set_bool("ui.task_tray_collapsed", collapsed);
     place_task_tray();

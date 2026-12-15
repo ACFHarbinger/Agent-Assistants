@@ -647,12 +647,13 @@ int main(int argc, char* argv[]) {
       tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
       tab->font_scale_spin()->setValue(120);
       tab->sidebar_check()->setChecked(true);
-      tab->task_tray_check()->setChecked(true);
+      check(tab->task_tray_check()->isChecked(), "the panel shows the collapsed startup default");
+      tab->task_tray_check()->setChecked(false);
       tab->save_button()->click();
-      check(shell.task_tray()->is_collapsed(), "the saved task tray state applies");
+      check(!shell.task_tray()->is_collapsed(), "the saved expanded task tray state applies");
       tab->defaults_button()->click();
       tab->save_button()->click();
-      check(!shell.task_tray()->is_collapsed() && !shell.is_sidebar_collapsed() &&
+      check(shell.task_tray()->is_collapsed() && !shell.is_sidebar_collapsed() &&
                 std::fabs(shell.font_scale() - 1.0) < 1e-6 &&
                 shell.property("theme_id").toString() == "velvet",
             "the defaults apply to the window");
