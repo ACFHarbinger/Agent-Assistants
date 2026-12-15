@@ -402,6 +402,14 @@ class RequestsTest(ListenerCase):
 
 
 class PendingWakesEnrichmentTest(ListenerCase):
+    def setUp(self) -> None:
+        super().setUp()
+        from src.agents.store import open_hub
+        from src.agents.store.wakes import set_wake_policy
+
+        with open_hub() as hub:
+            set_wake_policy(hub, {"default_requires_human_gate": False, "allow_auto_wake": True})
+
     def test_pending_wakes_joins_from_agent_and_message_preview(self) -> None:
         from src.agents.store import open_hub
         from src.agents.store.messages import send_message
@@ -421,7 +429,7 @@ class PendingWakesEnrichmentTest(ListenerCase):
                 "gemini",
                 "tagged send: channel:general:kind:wake",
                 msg["id"],
-                True,
+                False,
             )
 
         client = self.connect(self.serve())
@@ -458,6 +466,61 @@ class PendingWakesEnrichmentTest(ListenerCase):
             self.assertNotIn("from_agent", by_id[wake_id])
             self.assertNotIn("message_preview", by_id[wake_id])
 
+    def test_gated_message_keeps_requester_and_route_but_never_body_or_reason_payload(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.messages import send_message
+        from src.agents.store.wakes import request_wake
+
+        route = "tagged send: channel:general:kind:wake"
+        with open_hub() as hub:
+            msg = send_message(hub, "codex", "claude", "wake", "withheld body")
+            gated = request_wake(hub, "claude", route + " withheld summary", msg["id"], True)
+            duplicate = request_wake(hub, "claude", "withheld fallback", msg["id"], False)
+            payload = {item["id"]: item for item in tcp_server.pending_wakes_payload(hub)}
+        self.assertNotIn("withheld", json.dumps(payload))
+        self.assertEqual(payload[gated["id"]]["reason"], route)
+        self.assertIsNone(payload[duplicate["id"]]["reason"])
+        for item in payload.values():
+            self.assertEqual(item["from_agent"], "codex")
+            self.assertNotIn("message_preview", item)
+
+    def test_private_messages_and_unrelated_wakes_never_expose_linked_content(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.messages import send_message
+        from src.agents.store.wakes import request_wake
+
+        with open_hub() as hub:
+            for kind, subject, target, reason in (
+                ("wake", "Private:direct", "dev", "withheld"),
+                ("wake", "channel:general", "dev", "tagged send: pri\u200bvate:withheld"),
+                ("message", None, "dev", "withheld"),
+                ("wake", "channel:general", "reviewer", "withheld"),
+            ):
+                msg = send_message(hub, "codex", "dev", kind, "withheld", subject=subject)
+                request_wake(hub, target, reason, msg["id"], False)
+            payload = tcp_server.pending_wakes_payload(hub)
+        self.assertEqual(len(payload), 4)
+        self.assertNotIn("withheld", json.dumps(payload))
+        for item in payload:
+            self.assertNotIn("from_agent", item)
+            self.assertNotIn("message_preview", item)
+            self.assertIsNone(item["reason"])
+
+    def test_unlinked_reason_is_bounded_and_sanitized_for_client_fallback(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.wakes import request_wake
+
+        with open_hub() as hub:
+            secret = request_wake(hub, "dev", "MY_API_KEY=withheld", None, True)
+            long = request_wake(hub, "dev", "check\x00\n" + ("word " * 80), None, True)
+            private = request_wake(hub, "dev", "[PRIVATE] withheld", None, True)
+            payload = {item["id"]: item for item in tcp_server.pending_wakes_payload(hub)}
+        self.assertEqual(payload[secret["id"]]["reason"], "[REDACTED]")
+        self.assertIsNone(payload[private["id"]]["reason"])
+        reason = payload[long["id"]]["reason"]
+        self.assertTrue(reason.startswith("check word "))
+        self.assertLessEqual(len(reason), tcp_server.MAX_MESSAGE_PREVIEW_CHARS)
+
     def test_message_preview_sanitizes_control_chars_whitespace_markdown_and_caps_length(self) -> None:
         raw = (
             "  Check\x00\x07\u202e   `build`  [release notes](https://example.com/?token=shouldnotleak)\r\n\t"
@@ -490,6 +553,10 @@ class PendingWakesEnrichmentTest(ListenerCase):
             ("AWS AKIA1234567890ABCDEF key", "AKIA1234567890ABCDEF"),
             ("Google ya29.a0AfH6SMBx1234567890 token", "ya29.a0AfH6SMBx1234567890"),
             ("api_key=my-secret-value password: hunter2", "my-secret-value"),
+            ('{"password": "do not leak trailing words"}', "trailing words"),
+            ("export MY_API_KEY='sensitive words'", "sensitive words"),
+            ("pa\u200bssword\x00=hidden", "hidden"),
+            ("`token`=hidden", "hidden"),
             ("https://alice:topsecret@example.com/hook?api_key=abc123", "topsecret"),
             (
                 "Key:\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecret\n-----END RSA PRIVATE KEY-----\nDone",
@@ -513,7 +580,7 @@ class PendingWakesEnrichmentTest(ListenerCase):
                 "wake",
                 "Rotate token=very-secret-pairing-val and Bearer abcdefgh12345678 now",
             )
-            request_wake(hub, "claude", "secret rotation", msg["id"], True)
+            request_wake(hub, "claude", "secret rotation", msg["id"], False)
 
         client = self.connect(self.serve())
         reply = client.ask({"type": "GetPendingWakes"})

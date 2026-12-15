@@ -65,19 +65,19 @@ MAX_MESSAGE_PREVIEW_CHARS = 200
 
 AUTH_REQUIRED = "authentication required"
 
-_PEM_KEY_RE = re.compile(
-    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)"
+_MD_LINK_RE = re.compile(r"\[([^\[\]]+)\]\((?:https?://|mailto:|file://)[^)\s]+\)")
+_PRIVATE_RE = re.compile(r"(?i)\b(?:private|gated)\s*[:\]]|^(?:private|gated)$")
+_WAKE_ROUTE_RE = re.compile(
+    r"^(?:tagged send: (?:channel|tagged|team):[A-Za-z0-9_.:-]+|(?:schedule|task) [A-Za-z0-9_.-]+)"
 )
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((?:https?://|mailto:|file://)[^)\s]+\)")
-_URL_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@")
-_QUERY_SECRET_RE = re.compile(
-    r"(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|key|secret|password|passwd|auth|signature|sig)=)([^&\s#]+)"
+_CREDENTIAL_RE = re.compile(
+    r"(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|://[^/\s@]+@|[?&](?:key|auth|signature|sig)="
+    r"|\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+"
 )
-_AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}")
 _KV_SECRET_RE = re.compile(
-    r"(?i)\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|pairing[_-]?token|"
-    r"secret[_-]?key|client[_-]?secret|private[_-]?key|password|passwd|secret|token|authorization)"
-    r"\s*[:=]\s*)(?:Bearer\s+|Basic\s+)?([\"']?)([^\s,\"'`;]+)\2"
+    r"(?i)(?:\b|_)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|pairing[_-]?token|"
+    r"secret[_-]?key|client[_-]?secret|private[_-]?key|password|passwd|secret|token|authorization|cookie)"
+    r"[\"']?\s*[:=]"
 )
 _KNOWN_SECRET_RE = re.compile(
     r"\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}"
@@ -475,33 +475,30 @@ def task_event_line(event: dict) -> str | None:
 
 
 def _clean_agent_id(value: str | None) -> str | None:
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}", value):
         return None
-    cleaned = _WS_CONTROL_RE.sub(" ", value)
-    cleaned = _STRIP_CONTROL_RE.sub("", cleaned)
-    cleaned = _COLLAPSE_WS_RE.sub(" ", cleaned).strip()
-    return cleaned or None
+    return None if _KNOWN_SECRET_RE.search(value) else value
+
+
+def _plain_text(text: str) -> str:
+    cleaned = _STRIP_CONTROL_RE.sub("", _WS_CONTROL_RE.sub(" ", text))
+    cleaned = _CODE_FENCE_RE.sub(" ", cleaned).replace("`", "")
+    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
+    return _COLLAPSE_WS_RE.sub(" ", cleaned).strip()
 
 
 def sanitize_message_preview(text: str | None, max_len: int = MAX_MESSAGE_PREVIEW_CHARS) -> str | None:
     """Return a plain-text, secret-redacted, length-capped preview for ``PendingWakesList``."""
-    if not isinstance(text, str):
+    if not isinstance(text, str) or max_len <= 0:
         return None
-    cleaned = _PEM_KEY_RE.sub("[REDACTED]", text)
-    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
-    cleaned = _URL_CREDS_RE.sub(r"\1[REDACTED]@", cleaned)
-    cleaned = _QUERY_SECRET_RE.sub(r"\1[REDACTED]", cleaned)
-    cleaned = _AUTH_HEADER_RE.sub(r"\1 [REDACTED]", cleaned)
-    cleaned = _KV_SECRET_RE.sub(r"\1[REDACTED]", cleaned)
-    cleaned = _KNOWN_SECRET_RE.sub("[REDACTED]", cleaned)
-    cleaned = _CODE_FENCE_RE.sub(" ", cleaned)
-    cleaned = cleaned.replace("`", "")
-    cleaned = _WS_CONTROL_RE.sub(" ", cleaned)
-    cleaned = _STRIP_CONTROL_RE.sub("", cleaned)
-    cleaned = _COLLAPSE_WS_RE.sub(" ", cleaned).strip()
-    if not cleaned:
+    cleaned = _plain_text(text)
+    if not cleaned or _PRIVATE_RE.search(cleaned):
         return None
-    if max_len > 0 and len(cleaned) > max_len:
+    # A quoted or wrapped credential can span several words. Withhold the entire
+    # preview instead of trying to guess where its value ends.
+    if any(pattern.search(cleaned) for pattern in (_CREDENTIAL_RE, _KV_SECRET_RE, _KNOWN_SECRET_RE)):
+        cleaned = "[REDACTED]"
+    if len(cleaned) > max_len:
         if max_len <= 3:
             return cleaned[:max_len]
         return cleaned[:max_len - 3].rstrip() + "..."
@@ -516,27 +513,49 @@ def pending_wakes_payload(hub) -> list[dict]:
         for wake in wakes
         if isinstance(wake.get("message_id"), str) and wake["message_id"].strip()
     })
-    messages_by_id: dict[str, tuple[str | None, str | None]] = {}
+    messages_by_id: dict[str, tuple[str, str, str | None, str | None]] = {}
     if message_ids:
         placeholders = ",".join("?" for _ in message_ids)
+        # A second wake must not bypass an existing gate, even if the gated
+        # wake is older than list_wakes' 100-row window.
         rows = hub.conn.execute(
-            f"SELECT id, from_agent, body FROM messages WHERE id IN ({placeholders})",
+            f"""SELECT id, from_agent, to_agent, subject,
+                       CASE WHEN id IN (SELECT message_id FROM wake_requests
+                                        WHERE status = 'pending' AND requires_human_gate != 0)
+                            THEN NULL ELSE body END
+                FROM messages WHERE id IN ({placeholders}) AND status = 'pending'
+                AND (kind IN ('wake', 'handoff') OR subject LIKE 'channel:%' OR subject LIKE 'team:%')""",
             message_ids,
         ).fetchall()
-        messages_by_id = {row[0]: (row[1], row[2]) for row in rows}
+        messages_by_id = {row[0]: row[1:] for row in rows}
     out: list[dict] = []
     for wake in wakes:
         entry = dict(wake)
-        message_id = wake.get("message_id")
-        if isinstance(message_id, str) and message_id in messages_by_id:
-            raw_from, raw_body = messages_by_id[message_id]
-            from_agent = _clean_agent_id(raw_from)
-            if from_agent is not None:
-                entry["from_agent"] = from_agent
-            preview = sanitize_message_preview(raw_body)
-            if preview is not None:
-                entry["message_preview"] = preview
         out.append(entry)
+        # Android falls back to displaying reason when message_preview is absent.
+        reason = sanitize_message_preview(wake["reason"])
+        entry["reason"] = reason
+        if not wake["message_id"]:
+            continue
+        message = messages_by_id.get(wake["message_id"])
+        if (message is None or message[1] != wake["target_agent"]
+                or _PRIVATE_RE.search(_plain_text(message[2] or ""))
+                or _PRIVATE_RE.search(_plain_text(wake["reason"] or ""))):
+            entry["reason"] = None
+            continue
+        raw_from, _, _, raw_body = message
+        from_agent = _clean_agent_id(raw_from)
+        if from_agent is not None:
+            entry["from_agent"] = from_agent
+        if wake["requires_human_gate"] or raw_body is None:
+            route = _WAKE_ROUTE_RE.match(reason or "")
+            entry["reason"] = route.group() if route else None
+            continue
+        preview = sanitize_message_preview(raw_body)
+        if preview is not None:
+            entry["message_preview"] = preview
+        else:
+            entry["reason"] = None
     return out
 
 
