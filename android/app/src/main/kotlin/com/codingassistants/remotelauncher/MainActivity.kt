@@ -22,6 +22,7 @@ import com.codingassistants.remotelauncher.viewmodel.MainViewModel
 import com.codingassistants.remotelauncher.viewmodel.Screen
 import com.codingassistants.remotelauncher.viewmodel.SnapshotRestoreViewModel
 import com.codingassistants.remotelauncher.viewmodel.backDestination
+import com.codingassistants.remotelauncher.viewmodel.isInSession
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -63,6 +64,8 @@ class MainActivity : ComponentActivity() {
                                 onRemoveRole = { viewModel.removeRole(it) },
                                 onNext = { viewModel.navigateTo(Screen.TaskExecution) },
                                 onBack = { navigateBack(viewModel, Screen.ModelSelection, state.isConnected) },
+                                onRefreshResources = { viewModel.refreshModelsAndResources() },
+                                onReconnect = { viewModel.reconnect() },
                             )
                         is Screen.TaskExecution ->
                             TaskExecutionScreen(
@@ -72,16 +75,23 @@ class MainActivity : ComponentActivity() {
                                 onCancelTask = { viewModel.cancelTask() },
                                 onBack = { navigateBack(viewModel, Screen.TaskExecution, state.isConnected) },
                                 onDisconnect = { viewModel.disconnect() },
+                                onReconnect = { viewModel.reconnect() },
                             )
                         is Screen.SnapshotRestore ->
                             SnapshotScreen(
                                 state = snapshotState,
                                 onRestore = { snapshotViewModel.restore() },
                                 onBack = {
+                                    val inSession =
+                                        isInSession(
+                                            state.isConnected,
+                                            state.isConnectionLost,
+                                            state.isReconnecting,
+                                        )
                                     navigateBack(
                                         viewModel,
                                         Screen.SnapshotRestore,
-                                        state.isConnected,
+                                        inSession,
                                     )
                                 },
                             )

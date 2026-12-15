@@ -1,5 +1,8 @@
 package com.codingassistants.remotelauncher.network
 
+import com.codingassistants.remotelauncher.viewmodel.DEFAULT_HEARTBEAT_INTERVAL_MS
+import com.codingassistants.remotelauncher.viewmodel.DEFAULT_HEARTBEAT_TIMEOUT_MS
+import com.codingassistants.remotelauncher.viewmodel.isHeartbeatTimedOut
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +21,8 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
 sealed class ClientRequest {
@@ -170,6 +175,8 @@ data class WakeRecord(
     val status: String,
     val requires_human_gate: Boolean,
     val created_at: String,
+    val from_agent: String? = null,
+    val message_preview: String? = null,
 )
 
 class TcpClient(
@@ -187,6 +194,8 @@ class TcpClient(
 
     private var onConnectionLostListener: (() -> Unit)? = null
     private var userInitiatedDisconnect = false
+    private val connectionLostNotified = AtomicBoolean(false)
+    private val lastReceivedAtMs = AtomicLong(0L)
 
     private val json =
         Json {
@@ -207,7 +216,9 @@ class TcpClient(
                     )
                 }
                 userInitiatedDisconnect = false
+                connectionLostNotified.set(false)
                 socket = Socket(host, port)
+                socket?.soTimeout = DEFAULT_HEARTBEAT_TIMEOUT_MS.toInt()
                 writer = PrintWriter(socket!!.getOutputStream(), true)
                 reader = BufferedReader(InputStreamReader(socket!!.getInputStream()))
 
@@ -241,6 +252,7 @@ class TcpClient(
                     }
                 }
 
+                lastReceivedAtMs.set(System.currentTimeMillis())
                 startListening()
                 startHeartbeat()
 
@@ -256,6 +268,7 @@ class TcpClient(
             try {
                 while (isActive) {
                     val line = reader?.readLine() ?: break
+                    lastReceivedAtMs.set(System.currentTimeMillis())
                     if (line.isBlank()) continue
 
                     try {
@@ -276,8 +289,12 @@ class TcpClient(
     private fun startHeartbeat() {
         scope.launch {
             while (isActive && isConnected()) {
-                delay(5000)
+                delay(DEFAULT_HEARTBEAT_INTERVAL_MS)
                 if (!isActive || !isConnected()) break
+                if (isHeartbeatTimedOut(lastReceivedAtMs.get(), System.currentTimeMillis())) {
+                    handleSocketClosed()
+                    break
+                }
                 try {
                     val jsonString = json.encodeToString<ClientRequest>(ClientRequest.GetStatus())
                     writer?.println(jsonString)
@@ -296,7 +313,7 @@ class TcpClient(
     private fun handleSocketClosed() {
         val wasExplicit = userInitiatedDisconnect
         disconnectInternal()
-        if (!wasExplicit) {
+        if (!wasExplicit && connectionLostNotified.compareAndSet(false, true)) {
             onConnectionLostListener?.invoke()
         }
     }

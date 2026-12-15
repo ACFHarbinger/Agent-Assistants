@@ -12,6 +12,7 @@ import com.codingassistants.remotelauncher.network.RoleConfig
 import com.codingassistants.remotelauncher.network.ServerResponse
 import com.codingassistants.remotelauncher.network.TcpClient
 import com.codingassistants.remotelauncher.network.WakeRecord
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,6 +100,7 @@ class MainViewModel(
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     private var tcpClient: TcpClient? = null
+    private var reconnectJob: Job? = null
 
     private fun persistServerIp(ipAddress: String) {
         prefs.edit().putString(PREF_LAST_SERVER_IP, ipAddress).apply()
@@ -168,24 +170,24 @@ class MainViewModel(
     }
 
     private fun handleConnectionLost() {
-        _state.value =
-            _state.value.copy(
-                isConnected = false,
-                isConnectionLost = true,
-            )
+        _state.value = onConnectionLostState(_state.value)
         attemptAutoReconnect()
     }
 
     fun reconnect() {
-        viewModelScope.launch {
-            attemptReconnect(maxAttempts = 1)
-        }
+        launchReconnect(maxAttempts = 1)
     }
 
     private fun attemptAutoReconnect() {
-        viewModelScope.launch {
-            attemptReconnect(maxAttempts = 3)
-        }
+        launchReconnect(maxAttempts = 3)
+    }
+
+    private fun launchReconnect(maxAttempts: Int) {
+        if (reconnectJob?.isActive == true) return
+        reconnectJob =
+            viewModelScope.launch {
+                attemptReconnect(maxAttempts = maxAttempts)
+            }
     }
 
     private suspend fun attemptReconnect(maxAttempts: Int) {
@@ -199,8 +201,9 @@ class MainViewModel(
                 _state.value = _state.value.copy(isReconnecting = false)
                 return
             }
-            if (attempt > 1) {
-                delay(2000)
+            val backoffMs = reconnectBackoffMs(attempt)
+            if (backoffMs > 0L) {
+                delay(backoffMs)
             }
             try {
                 val (host, port) = parseHostPort(address)
@@ -317,6 +320,8 @@ class MainViewModel(
     }
 
     fun disconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = null
         tcpClient?.disconnect()
         tcpClient = null
         val preservedHost = _state.value.lastServerIp.ifBlank { prefs.getString(PREF_LAST_SERVER_IP, "") ?: "" }
@@ -331,30 +336,15 @@ class MainViewModel(
         index: Int,
         role: RoleConfig,
     ) {
-        val newRoles = _state.value.selectedRoles.toMutableList()
-        if (index < newRoles.size) {
-            newRoles[index] = role
-            _state.value = _state.value.copy(selectedRoles = newRoles)
-        }
+        _state.value = _state.value.copy(selectedRoles = updateRoleConfig(_state.value.selectedRoles, index, role))
     }
 
     fun addRole() {
-        val newRoles = _state.value.selectedRoles.toMutableList()
-        newRoles.add(
-            RoleConfig(
-                "New Role ${newRoles.size + 1}",
-                ModelConfig("openai", "gpt-4o-mini"),
-            ),
-        )
-        _state.value = _state.value.copy(selectedRoles = newRoles)
+        _state.value = _state.value.copy(selectedRoles = addRoleConfig(_state.value.selectedRoles))
     }
 
     fun removeRole(index: Int) {
-        val newRoles = _state.value.selectedRoles.toMutableList()
-        if (index < newRoles.size) {
-            newRoles.removeAt(index)
-            _state.value = _state.value.copy(selectedRoles = newRoles)
-        }
+        _state.value = _state.value.copy(selectedRoles = removeRoleConfig(_state.value.selectedRoles, index))
     }
 
     fun updateTask(task: String) {
@@ -435,6 +425,13 @@ class MainViewModel(
     ) {
         viewModelScope.launch {
             tcpClient?.resolveWake(wakeId, approve)
+        }
+    }
+
+    fun refreshModelsAndResources() {
+        viewModelScope.launch {
+            tcpClient?.getModels()
+            tcpClient?.getAgentResources()
         }
     }
 
