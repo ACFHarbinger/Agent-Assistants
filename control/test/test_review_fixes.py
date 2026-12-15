@@ -84,6 +84,35 @@ class OverseerGateTests(ServerCase):
             self.assertEqual(status, 201, (kind, body))  # overseer works without confirm
         self.assertEqual(self.call("POST", "/jobs/pipeline", {"kind": "crawl", "payload": {}}, self.partner)[0], 201)
 
+    def test_crawl_that_downloads_or_names_a_folder_needs_overseer(self):
+        live = {"kind": "crawl", "confirm": True, "payload": {"dry_run": False}}
+        placed = {"kind": "crawl", "payload": {"output_dir": str(self.root / "out")}}
+        for body in (live, placed):
+            self.assertEqual(self.call("POST", "/jobs/pipeline", body, self.partner)[0], 403, body)
+        self.assertEqual(self.supervisor.store.list(), [])
+
+        status, body = self.call("POST", "/jobs/pipeline",
+                                 {"kind": "crawl", "payload": {"dry_run": False}}, self.overseer)
+        self.assertEqual(status, 400, body)
+        self.assertIn("confirm", body["error"])
+        self.assertEqual(self.supervisor.store.list(), [])
+
+        status, row = self.call("POST", "/jobs/pipeline", {
+            "kind": "crawl", "confirm": True,
+            "payload": {"dry_run": False, "output_dir": str(self.root / "out")},
+        }, self.overseer)
+        self.assertEqual(status, 201, row)
+        self.assertEqual(row["payload"]["output_dir"], str(self.root / "out"))
+        status, row = self.call("POST", "/jobs/pipeline", placed, self.overseer)
+        self.assertEqual(status, 201, row)  # a dry run needs no confirm
+        self.assertTrue(row["payload"]["dry_run"])
+
+    def test_cancel_of_a_downloading_crawl_needs_overseer(self):
+        live = self.supervisor.enqueue("crawl", {"dry_run": False})
+        self.assertEqual(self.call("POST", f"/jobs/pipeline/{live['id']}/cancel", {}, self.partner)[0], 403)
+        dry = self.supervisor.enqueue("crawl", {})
+        self.assertEqual(self.call("POST", f"/jobs/pipeline/{dry['id']}/cancel", {}, self.partner)[0], 200)
+
     def test_cancel_extract_needs_overseer(self):
         job = self.supervisor.enqueue("extract", {})
         self.assertEqual(self.call("POST", f"/jobs/pipeline/{job['id']}/cancel", {}, self.partner)[0], 403)
@@ -93,6 +122,57 @@ class OverseerGateTests(ServerCase):
         path = f"/extract/runs/{job['id']}/frames"
         self.assertEqual(self.call("GET", path, token=self.partner)[0], 403)
         self.assertEqual(self.call("GET", path, token=self.overseer)[0], 200)
+
+
+class CrawlInterpreterTests(unittest.TestCase):
+    """A crawl reads encrypted credentials, so it needs a venv that has ``cryptography``."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for patch in (mock.patch.dict(os.environ),
+                      mock.patch("src.supervise.broker.repo_root", return_value=self.root)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop("ROGUE_PLAY_PIPELINE_PYTHON", None)
+
+    def venv(self, folder, *, cryptography):
+        python = self.root / folder / "bin/python"
+        python.parent.mkdir(parents=True)
+        python.touch()
+        site = self.root / folder / "lib/python3.12/site-packages"
+        site.mkdir(parents=True)
+        if cryptography:
+            (site / "cryptography").mkdir()
+            (site / "cryptography/__init__.py").touch()
+        return str(python)
+
+    def test_skips_a_pipeline_venv_without_cryptography(self):
+        from src.supervise.broker import pipeline_command
+        pipeline = self.venv("pipeline/.venv", cryptography=False)
+        host = self.venv(".venv", cryptography=True)
+        self.assertEqual(pipeline_command("crawl")[0], host)
+        self.assertEqual(pipeline_command("extract")[0], pipeline)
+        self.assertEqual(pipeline_command()[0], pipeline)
+
+    def test_keeps_the_pipeline_venv_when_it_can_run_the_crawler(self):
+        from src.supervise.broker import pipeline_command
+        pipeline = self.venv("pipeline/.venv", cryptography=True)
+        self.venv(".venv", cryptography=True)
+        self.assertEqual(pipeline_command("crawl")[0], pipeline)
+
+    def test_falls_back_to_the_usual_choice(self):
+        from src.supervise.broker import pipeline_command
+        self.assertEqual(pipeline_command("crawl")[0], sys.executable)
+        pipeline = self.venv("pipeline/.venv", cryptography=False)
+        self.assertEqual(pipeline_command("crawl")[0], pipeline)
+
+    def test_the_configured_interpreter_wins(self):
+        from src.supervise.broker import pipeline_command
+        self.venv(".venv", cryptography=True)
+        os.environ["ROGUE_PLAY_PIPELINE_PYTHON"] = "/example/python"
+        self.assertEqual(pipeline_command("crawl")[0], "/example/python")
 
 
 class OutDirTests(ServerCase):

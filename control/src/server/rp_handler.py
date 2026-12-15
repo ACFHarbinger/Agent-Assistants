@@ -143,6 +143,8 @@ class RPHandlerMixin:
                 if (job_id is None and (kind in CONFIRM_KINDS or canonical in CONFIRM_KINDS)
                         and body.get("confirm") is not True):
                     raise JobError("confirm: true is required for this pipeline job")
+            if canonical == "crawl":
+                self._gate_crawl(method, path, body, supervisor.store.get(job_id) if job_id else None)
             if job_id:
                 self._send(200, supervisor.cancel(job_id))
             else:
@@ -152,6 +154,21 @@ class RPHandlerMixin:
                 self._send(201, created)
             return True
         raise JobError("not found", 404)
+
+    def _gate_crawl(self, method: str, path: str, body: dict, row: dict | None) -> None:
+        """A dry-run crawl is open to partners. One that downloads files, or names the folder
+        they go to, is the overseer's, as is cancelling it; downloading also needs ``confirm``."""
+        payload = row["payload"] if row is not None else body.get("payload")
+        if not isinstance(payload, dict):
+            return
+        live = payload.get("dry_run") is False
+        if not live and not payload.get("output_dir"):
+            return
+        self.privileged_action = f"{method} {path}"
+        require_role(self.account)
+        audit(self.account["name"], self.privileged_action, "attempt")
+        if row is None and live and body.get("confirm") is not True:
+            raise JobError("confirm: true is required for a crawl that downloads files")
 
     def _pipeline_heartbeat(self, job_id: str) -> None:
         authorization = self.headers.get("Authorization", "")

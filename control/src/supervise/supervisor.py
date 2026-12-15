@@ -265,7 +265,7 @@ class Supervisor:
 
     def _spawn(self, row: dict, env: dict) -> subprocess.Popen:
         return subprocess.Popen(
-            [*pipeline_command(), row["kind"], "--job", row["id"]],
+            [*pipeline_command(row["kind"]), row["kind"], "--job", row["id"]],
             env=env, cwd=repo_root() / "pipeline", start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
