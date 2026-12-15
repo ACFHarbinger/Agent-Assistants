@@ -43,9 +43,10 @@ if(TARGET extract_player_qt)
   set(review_player_define RP_REVIEW_WITH_PLAYER=1)
 endif()
 add_screen(review
-  CORE review_model.cpp meta/meta_model.cpp spaced_review.cpp spaced_review.hpp
+  CORE review_model.cpp review_model_sync.cpp review_model_sync_steps.cpp meta/meta_model.cpp spaced_review.cpp spaced_review.hpp
   CORE_LINK dashboard_core
-  QT review_screen.cpp meta_panel_widget.cpp review_thumb_provider.cpp ${review_player_sources}
+  QT review_screen.cpp review_screen_build.cpp review_screen_data.cpp review_screen_library.cpp
+    review_screen_viewer.cpp review_screen_keys.cpp meta_panel_widget.cpp review_thumb_provider.cpp ${review_player_sources}
     ${dashboard_icons_qrc}
   QT_LINK screen_common_qt review_core Qt6::Widgets Qt6::Network ${review_player_lib}
   API)
