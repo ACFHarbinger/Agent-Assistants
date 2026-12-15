@@ -85,7 +85,7 @@ did not are verbatim at the new pin.
 | `src/core/taskbar_overflow.cpp` | ca-only | Second-Mind taskbar overflow math for strips. |
 | `src/core/taskbar_overflow.hpp` | ca-only |  |
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). |
-| `src/core/theme.hpp` | verbatim | |
+| `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls. |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
 | `src/core/url_policy.hpp` | merged | Default control URL and port 8878 (RP: 8877); comments. |
 | `src/net/account_probe.cpp` | ca-only | Asks `/health` whose a token is, on a client of its own. |
@@ -224,12 +224,12 @@ did not are verbatim at the new pin.
 | `src/screens/blind/blind_screen.hpp` | verbatim | |
 | `src/screens/blind/register.cpp` | verbatim | |
 | `src/screens/blind/register.hpp` | verbatim | |
-| `src/screens/bus/bus_model.cpp` | verbatim | |
-| `src/screens/bus/bus_model.hpp` | verbatim | |
+| `src/screens/bus/bus_model.cpp` | adapted | Resolve question recipients, count unanswered requests for Cross and pick the newest. |
+| `src/screens/bus/bus_model.hpp` | adapted | Expose the question recipient flag and waiting-question helpers. |
 | `src/screens/bus/bus_row_style.cpp` | verbatim | |
 | `src/screens/bus/bus_row_style.hpp` | verbatim | |
 | `src/screens/bus/bus_screen.cpp` | adapted | A 403 on the claims read shows the reason without the "start the server" hint or Retry. |
-| `src/screens/bus/bus_screen.hpp` | verbatim | |
+| `src/screens/bus/bus_screen.hpp` | adapted | Expose question focus, push refresh and waiting-count signals to the shell. |
 | `src/screens/bus/kanban_board.cpp` | verbatim | |
 | `src/screens/bus/kanban_board.hpp` | verbatim | |
 | `src/screens/bus/kanban_model.cpp` | verbatim | |
@@ -741,12 +741,20 @@ did not are verbatim at the new pin.
 | `src/screens/whiteboard/whiteboard_core.hpp` | ca-only |  |
 | `src/screens/whiteboard/whiteboard_screen.cpp` | ca-only | The `whiteboard` screen: picker, palette, canvas, `/ca/whiteboard`. |
 | `src/screens/whiteboard/whiteboard_screen.hpp` | ca-only | |
+| `src/ui/charts/hub_charts.cpp` | ca-only | Hub chart widgets and rendering. |
+| `src/ui/charts/hub_charts.hpp` | ca-only |  |
 | `src/ui/data/query_chips.hpp` | verbatim | |
 | `src/ui/data/query_desk.hpp` | verbatim | |
+| `src/ui/frame/inspector_drawer.cpp` | ca-only | Slide-out inspector for the active workspace. |
+| `src/ui/frame/inspector_drawer.hpp` | ca-only |  |
 | `src/ui/frame/layout_store.cpp` | adapted | QSettings organisation and application names come from `ca_control.hpp` so the dashboard never shares an RP dashboard's settings. |
 | `src/ui/frame/layout_store.hpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.cpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
+| `src/ui/frame/workspace_accent_rail.cpp` | ca-only | Workspace accent rail for the dashboard frame. |
+| `src/ui/frame/workspace_accent_rail.hpp` | ca-only |  |
+| `src/ui/theme/theme_studio_widget.cpp` | ca-only | Theme Studio controls and saved display options. |
+| `src/ui/theme/theme_studio_widget.hpp` | ca-only |  |
 | `test/app/account_session_test.cpp` | ca-only | Sign-in flows through the real window, chooser and badge. |
 | `test/app/local_login_driver.cpp` | ca-only | Test-only Qt plugin that signs in twice through the real local chooser and observes autostart. |
 | `test/app/local_login_driver.json` | ca-only | Qt plugin metadata for the chooser test. |
@@ -755,12 +763,15 @@ did not are verbatim at the new pin.
 | `test/app/token_store_test.cpp` | ca-only | No keyring: the token stays in memory and in no file. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
+| `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
 | `test/screens/private_catalog/catalog_access_gui_test.cpp` | ca-only | Catalog access on unlocks; access off stays locked. |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
+| `test/ui/hub_charts_test.cpp` | ca-only | Hub chart rendering and empty states. |
+| `test/ui/hybrid_chrome_test.cpp` | ca-only | Workspace frame, inspector and theme controls. |
 | `tools/test_run_catalog_pilot.py` | ca-only | Checks personal storage, key resolution, overrides and disposable launcher sessions. |
 | `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. `--serve` keeps a personal catalog up for a normal dashboard launch, and personal mode keeps accounts in `CA_HOME`. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
@@ -777,7 +788,7 @@ did not are verbatim at the new pin.
 | `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. Checks host overrides, mounted and standalone app roots. The corrupt-settings case corrupts the account file too. Auth cases assert that no token or name is read from the store. |
 | `test/core/settings_store_test.cpp` | ca-only | Catalog, coercion, migration, reset, corrupt files, accounts and two instances. |
 | `test/core/reminder_status_test.cpp` | ca-only |  |
-| `test/core/status_bar_model_test.cpp` | verbatim | |
+| `test/core/status_bar_model_test.cpp` | adapted | Check the revised parchment palette. |
 | `test/core/taskbar_overflow_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
@@ -827,8 +838,8 @@ did not are verbatim at the new pin.
 | `test/screens/blind/blind_core_test.cpp` | verbatim | |
 | `test/screens/blind/blind_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/bus/agent_colors_test.cpp` | verbatim | |
-| `test/screens/bus/bus_core_test.cpp` | verbatim | |
-| `test/screens/bus/bus_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/bus/bus_core_test.cpp` | adapted | Cover peer, overseer and legacy question recipients and newest unanswered selection. |
+| `test/screens/bus/bus_gui_smoke_test.cpp` | adapted | Exercise waiting indicators, focus and inline answers in the Questions tab. |
 | `test/screens/bus/fixtures/project_board_cache.json` | verbatim | |
 | `test/screens/bus/fixtures/project_board_live.json` | verbatim | |
 | `test/screens/bus/fixtures/project_board_none.json` | verbatim | |
