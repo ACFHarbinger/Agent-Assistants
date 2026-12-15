@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import list_agents
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
@@ -15,6 +16,7 @@ from src.agents.store.text import trim
 from src.agents.store.workspaces import get_work_session
 
 MAX_NAME_BYTES = 120
+_SQL = load_sql("sessions")
 
 __all__ = [
     "add_work_session_member",
@@ -39,15 +41,15 @@ def create_work_session(
     if workspace_id is not None:
         workspace_id = trim(workspace_id) or None
     if workspace_id is not None:
-        exists = hub.conn.execute("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?)", (workspace_id,)).fetchone()[0]
+        exists = hub.conn.execute(_SQL["workspace_exists"], (workspace_id,)).fetchone()[0]
         if not exists:
             raise not_found(workspace_id)
     session_id, created_at = str(uuid.uuid4()), now_rfc3339()
     conn = hub.conn
-    conn.execute("BEGIN")
+    conn.execute(_SQL["begin"])
     try:
         conn.execute(
-            "INSERT INTO work_sessions(id, name, created_at, workspace_id) VALUES (?, ?, ?, ?)",
+            _SQL["insert_work_session"],
             (session_id, name, created_at, workspace_id),
         )
         if members is not None:
@@ -55,22 +57,21 @@ def create_work_session(
                 member = trim(member)
                 if not member:
                     raise invalid("work-session member must not be empty")
-                if not conn.execute("SELECT EXISTS(SELECT 1 FROM agents WHERE id = ?)", (member,)).fetchone()[0]:
+                if not conn.execute(_SQL["agent_exists"], (member,)).fetchone()[0]:
                     raise not_found(member)
                 conn.execute(
-                    "INSERT OR IGNORE INTO work_session_members(session_id, agent_id, created_at) VALUES (?, ?, ?)",
+                    _SQL["insert_work_session_member"],
                     (session_id, member, created_at),
                 )
         else:
             conn.execute(
-                "INSERT INTO work_session_members(session_id, agent_id, created_at)"
-                " SELECT ?, id, ? FROM agents WHERE team_member = 1",
+                _SQL["copy_team_members_to_session"],
                 (session_id, created_at),
             )
     except BaseException:
-        conn.execute("ROLLBACK")
+        conn.execute(_SQL["rollback"])
         raise
-    conn.execute("COMMIT")
+    conn.execute(_SQL["commit"])
     found = get_work_session(hub, session_id)
     if found is None:
         raise not_found(session_id)
@@ -79,7 +80,7 @@ def create_work_session(
 
 def list_work_sessions(hub: Hub) -> list[dict]:
     """Newest first."""
-    ids = [r[0] for r in hub.conn.execute("SELECT id FROM work_sessions ORDER BY created_at DESC")]
+    ids = [r[0] for r in hub.conn.execute(_SQL["list_work_session_ids"])]
     return [s for s in (get_work_session(hub, i) for i in ids) if s is not None]
 
 
@@ -90,7 +91,7 @@ def add_work_session_member(hub: Hub, session_id: str, agent_id: str) -> dict:
     if not any(agent["id"] == agent_id for agent in list_agents(hub)):
         raise not_found(agent_id)
     hub.conn.execute(
-        "INSERT OR IGNORE INTO work_session_members(session_id, agent_id, created_at) VALUES (?, ?, ?)",
+        _SQL["insert_work_session_member"],
         (session_id, agent_id, now_rfc3339()),
     )
     found = get_work_session(hub, session_id)
@@ -101,5 +102,5 @@ def add_work_session_member(hub: Hub, session_id: str, agent_id: str) -> dict:
 
 def is_session_member(hub: Hub, session_id: str, agent_id: str) -> bool:
     return hub.conn.execute(
-        "SELECT 1 FROM work_session_members WHERE session_id = ? AND agent_id = ?", (session_id, agent_id)
+        _SQL["is_session_member"], (session_id, agent_id)
     ).fetchone() is not None

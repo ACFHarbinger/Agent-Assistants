@@ -19,7 +19,8 @@ import json
 import uuid
 from dataclasses import dataclass, field
 
-from src.agents.store import sync_lock
+from src.agents.store import guardrails, sync_lock, tasks_branch
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import upsert_agent
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
@@ -27,7 +28,6 @@ from src.agents.store.hub import Hub
 from src.agents.store.jsontext import to_compact
 from src.agents.store.messages import send_message
 from src.agents.store.oversight import sweep_oversight_exceptions
-from src.agents.store import guardrails, tasks_branch
 from src.agents.store.tasks_handoff import (
     PreparedHandoff,
     prepare_handoff,
@@ -35,8 +35,8 @@ from src.agents.store.tasks_handoff import (
     validate_step_handoff,
 )
 from src.agents.store.tasks_steps import (
-    INTERRUPTED,
     IN_PROGRESS,
+    INTERRUPTED,
     U32_MAX,
     after_local_dispatch,
     handoff_label,
@@ -54,11 +54,7 @@ from src.agents.store.wakes import request_wake
 from src.shared.errors import JobError
 
 NOT_PORTED = 501
-_COLUMNS = (
-    "id, title, workspace_path, status, step_index, steps_json, created_at, updated_at, last_message_id,"
-    " attempts_json, open_agents_json, pending_agents_json, max_parallel, require_human_approval,"
-    " output_watermark_id"
-)
+_SQL = load_sql("tasks")
 
 
 PEER_HINT = (
@@ -116,7 +112,7 @@ def _record(row: tuple) -> dict:
 
 
 def get_task(hub: Hub, task_id: str) -> dict | None:
-    row = hub.conn.execute(f"SELECT {_COLUMNS} FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_task"], (task_id,)).fetchone()
     return None if row is None else _record(row)
 
 
@@ -130,12 +126,9 @@ def must_get_task(hub: Hub, task_id: str) -> dict:
 def list_tasks(hub: Hub, status: str | None = None) -> list[dict]:
     """The 100 most recently updated tasks, optionally of one status."""
     if status is None:
-        rows = hub.conn.execute(f"SELECT {_COLUMNS} FROM tasks WHERE 1=1 ORDER BY updated_at DESC LIMIT 100")
+        rows = hub.conn.execute(_SQL["list_tasks"])
     else:
-        rows = hub.conn.execute(
-            f"SELECT {_COLUMNS} FROM tasks WHERE 1=1 AND status = ? ORDER BY updated_at DESC LIMIT 100",
-            (parse_status(status),),
-        )
+        rows = hub.conn.execute(_SQL["list_tasks_by_status"], (parse_status(status),))
     return [_record(r) for r in rows.fetchall()]
 
 
@@ -173,10 +166,7 @@ def create_task(
     task_id = str(uuid.uuid4())
     now = now_rfc3339()
     hub.conn.execute(
-        "INSERT INTO tasks(id, title, workspace_path, status, step_index, steps_json, created_at, updated_at,"
-        " last_message_id, output_watermark_id, attempts_json, open_agents_json, pending_agents_json,"
-        " max_parallel, require_human_approval)"
-        " VALUES (?, ?, ?, 'pending', 0, ?, ?, ?, NULL, NULL, '{}', '[]', '[]', ?, ?)",
+        _SQL["insert_task"],
         (task_id, title, workspace_path, steps_json(steps), now, now, max_parallel, 1 if require_human_approval else 0),
     )
     return must_get_task(hub, task_id)
@@ -206,8 +196,7 @@ def persist_task_runtime(
         output_watermark_id = None
     open_agents, pending_agents = sub.adjusted_sub_wait_sets(hub, task_id, status, stage_index, open_agents, pending_agents)
     hub.conn.execute(
-        "UPDATE tasks SET status = ?, step_index = ?, updated_at = ?, last_message_id = ?,"
-        " output_watermark_id = ?, attempts_json = ?, open_agents_json = ?, pending_agents_json = ? WHERE id = ?",
+        _SQL["persist_task_runtime"],
         (
             status,
             stage_index,
@@ -229,17 +218,12 @@ def persist_task_runtime(
 
 def _attempt_handoff_ids(hub: Hub, task_id: str, stage_index: int, stage_count: int, attempt: int) -> list[str]:
     like = f"[{stage_index + 1}/{max(stage_count, 1)}/a{attempt}/%"
-    rows = hub.conn.execute(
-        "SELECT id FROM messages WHERE task_id = ? AND kind = 'handoff' AND subject LIKE ?", (task_id, like)
-    )
+    rows = hub.conn.execute(_SQL["list_attempt_handoff_ids"], (task_id, like))
     return [r[0] for r in rows.fetchall()]
 
 
 def _latest_wake_for_message(hub: Hub, message_id: str) -> tuple[str, int] | None:
-    row = hub.conn.execute(
-        "SELECT status, requires_human_gate FROM wake_requests WHERE message_id = ? ORDER BY created_at DESC LIMIT 1",
-        (message_id,),
-    ).fetchone()
+    row = hub.conn.execute(_SQL["latest_wake_for_message"], (message_id,)).fetchone()
     return None if row is None else (row[0], row[1])
 
 
@@ -269,7 +253,7 @@ def apply_wake_resolution_to_task(hub: Hub, message_id: str | None, wake_status:
     message_id = trim(message_id) if message_id is not None else ""
     if not message_id or wake_status == "pending":
         return
-    row = hub.conn.execute("SELECT task_id FROM messages WHERE id = ?", (message_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_message_task_id"], (message_id,)).fetchone()
     if row is None or not row[0]:
         return
     task = get_task(hub, row[0])
@@ -285,8 +269,7 @@ def apply_wake_resolution_to_task(hub: Hub, message_id: str | None, wake_status:
     now = now_rfc3339()
     if following == "failed":
         changed = hub.conn.execute(
-            "UPDATE tasks SET status = ?, updated_at = ?, open_agents_json = '[]', pending_agents_json = '[]'"
-            " WHERE id = ? AND status = ?",
+            _SQL["fail_task_if_status"],
             (following, now, task["id"], task["status"]),
         ).rowcount
         if changed > 0:
@@ -295,7 +278,7 @@ def apply_wake_resolution_to_task(hub: Hub, message_id: str | None, wake_status:
             sub.reconcile_after_terminal(hub, task["id"])
     elif following != task["status"]:
         hub.conn.execute(
-            "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
+            _SQL["update_task_status_if_status"],
             (following, now, task["id"], task["status"]),
         )
 
@@ -604,11 +587,7 @@ def retry_task(hub: Hub, task_id: str, from_agent: str | None, note: str | None)
 def cancel_task(hub: Hub, task_id: str) -> dict:
     from src.agents.store import tasks_subflow as sub
 
-    changed = hub.conn.execute(
-        "UPDATE tasks SET status = 'cancelled', updated_at = ?, open_agents_json = '[]',"
-        " pending_agents_json = '[]' WHERE id = ?",
-        (now_rfc3339(), task_id),
-    ).rowcount
+    changed = hub.conn.execute(_SQL["cancel_task"], (now_rfc3339(), task_id)).rowcount
     if changed == 0:
         raise not_found(task_id)
     sub.reconcile_after_terminal(hub, task_id)

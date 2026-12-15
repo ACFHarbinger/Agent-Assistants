@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import list_agents
 from src.agents.store.errors import not_found
 from src.agents.store.hub import Hub
+
+_SQL = load_sql("team")
 
 
 def list_team_members(hub: Hub) -> list[dict]:
@@ -16,7 +19,7 @@ def list_team_members(hub: Hub) -> list[dict]:
 def set_team_member(hub: Hub, agent_id: str, enrolled: bool) -> dict:
     """Enroll or drop a known agent; an unknown id is not found."""
     changed = hub.conn.execute(
-        "UPDATE agents SET team_member = ? WHERE id = ?", (1 if enrolled else 0, agent_id)
+        _SQL["set_team_member"], (1 if enrolled else 0, agent_id)
     ).rowcount
     if changed == 0:
         raise not_found(agent_id)
@@ -27,5 +30,5 @@ def set_team_member(hub: Hub, agent_id: str, enrolled: bool) -> dict:
 
 
 def is_team_member(hub: Hub, agent_id: str) -> bool:
-    row = hub.conn.execute("SELECT team_member FROM agents WHERE id = ?", (agent_id,)).fetchone()
+    row = hub.conn.execute(_SQL["is_team_member"], (agent_id,)).fetchone()
     return row is not None and row[0] != 0

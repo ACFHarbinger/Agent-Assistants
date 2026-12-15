@@ -11,6 +11,7 @@ The one write is best effort: a probe disagreement is recorded once as a
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import sys
@@ -18,6 +19,7 @@ from collections import defaultdict
 from functools import cmp_to_key
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import insert_audit_event
 from src.agents.store.clock import Rfc3339Error, now_ns, now_rfc3339, parse_rfc3339
 from src.agents.store.hub import Hub
@@ -37,6 +39,7 @@ CURRENCY_EPSILON = 0.005
 DIVERGENCE_FACTOR = 2.0
 U64_MAX = 2**64 - 1
 _NS = 1_000_000_000
+_SQL = load_sql("scorecard")
 
 
 # ---------------------------------------------------------------------------- serde_json Value helpers
@@ -235,9 +238,7 @@ def _rows(hub: Hub, sql: str, args: tuple = ()) -> list[tuple]:
 def probe_quota_vs_cost(hub: Hub) -> list[dict]:
     """Measured per-request cost against balance movement between ``quota.snapshot`` rows."""
     snapshots: dict[str, list[tuple[str, float, str]]] = {}
-    for event_id, observed_at, raw in _rows(
-        hub, "SELECT id, observed_at, process_json FROM audit_events WHERE operation = 'quota.snapshot' ORDER BY rowid ASC"
-    ):
+    for event_id, observed_at, raw in _rows(hub, _SQL["list_quota_snapshots"]):
         value = loads(raw)
         if value is _FAIL:
             continue
@@ -246,9 +247,7 @@ def probe_quota_vs_cost(hub: Hub) -> list[dict]:
         if balance is not None:
             snapshots.setdefault(provider, []).append((observed_at, balance, event_id))
     usage: list[tuple[str, float, str, str]] = []
-    for event_id, observed_at, raw in _rows(
-        hub, "SELECT id, observed_at, process_json FROM audit_events WHERE operation = 'provider.usage' ORDER BY rowid ASC"
-    ):
+    for event_id, observed_at, raw in _rows(hub, _SQL["list_provider_usage_events"]):
         value = loads(raw)
         if value is _FAIL:
             continue
@@ -270,7 +269,7 @@ def probe_quota_vs_cost(hub: Hub) -> list[dict]:
         evaluated = 0
         evidence: list[str] = []
         disagreements: list[tuple[str, list[str]]] = []
-        for (prev_t, prev_b, prev_id), (curr_t, curr_b, curr_id) in zip(points, points[1:]):
+        for (prev_t, prev_b, prev_id), (curr_t, curr_b, curr_id) in itertools.pairwise(points):
             delta = prev_b - curr_b
             if delta < 0.0:
                 continue  # a top-up makes the window incomparable
@@ -333,35 +332,17 @@ def _assignment_evidence(hub: Hub, namespace: str, slice_id: str) -> dict[str, s
         if not agent:
             return
         existing = evidence.get(agent)
-        if existing is None:
-            evidence[agent] = at
-        elif _time_lte(at, existing) and at != existing:
+        if existing is None or _time_lte(at, existing) and at != existing:
             evidence[agent] = at
 
     if namespace == "task":
-        for agent, at in _rows(
-            hub,
-            "SELECT to_agent, created_at FROM messages WHERE task_id = ? AND kind = 'handoff'"
-            " AND to_agent IS NOT NULL AND to_agent != ''",
-            (slice_id,),
-        ):
+        for agent, at in _rows(hub, _SQL["list_task_handoff_evidence"], (slice_id,)):
             absorb(agent, at)
-        for agent, at, handoff_at in _rows(
-            hub,
-            "SELECT w.target_agent, w.created_at, m.created_at FROM wake_requests w"
-            " JOIN messages m ON m.id = w.message_id WHERE m.task_id = ? AND m.kind = 'handoff'"
-            " AND m.to_agent = w.target_agent AND w.target_agent IS NOT NULL AND w.target_agent != ''",
-            (slice_id,),
-        ):
+        for agent, at, handoff_at in _rows(hub, _SQL["list_task_wake_evidence"], (slice_id,)):
             if _time_lte(handoff_at, at):
                 absorb(agent, at)
     else:
-        for agent, at in _rows(
-            hub,
-            "SELECT agent_id, MIN(created_at) FROM work_session_members WHERE session_id = ? AND agent_id != ''"
-            " GROUP BY agent_id",
-            (slice_id,),
-        ):
+        for agent, at in _rows(hub, _SQL["list_session_member_evidence"], (slice_id,)):
             absorb(agent, at)
     return evidence
 
@@ -369,9 +350,7 @@ def _assignment_evidence(hub: Hub, namespace: str, slice_id: str) -> dict[str, s
 def probe_claimant_consistency(hub: Hub) -> list[dict]:
     """Action claims on a task or session against authority that existed when the work happened."""
     by_slice: dict[tuple[str, str], dict[str, list[tuple[str, str]]]] = {}
-    for event_id, operation, observed_at, raw in _rows(
-        hub, "SELECT id, operation, observed_at, process_json FROM audit_events ORDER BY rowid ASC"
-    ):
+    for event_id, operation, observed_at, raw in _rows(hub, _SQL["list_audit_events_for_claims"]):
         if not _is_claim_op(operation):
             continue
         value = loads(raw)
@@ -438,18 +417,16 @@ def persist_probe_disagreements(hub: Hub, probes: list[dict]) -> None:
         return
     try:
         sync_lock.ensure_mutable(hub.data_dir)
-    except Exception:
+    except Exception:  # noqa: BLE001 - best effort, never fails the read
         return
     conn = hub.conn
     try:
-        conn.execute("BEGIN IMMEDIATE")
-    except Exception:
+        conn.execute(_SQL["begin_immediate"])
+    except Exception:  # noqa: BLE001 - best effort, never fails the read
         return
     try:
         existing: set[tuple[str, str]] = set()
-        for (raw,) in _rows(
-            hub, "SELECT process_json FROM audit_events WHERE operation = ? AND status != 'approved'", (DISAGREEMENT_OP,)
-        ):
+        for (raw,) in _rows(hub, _SQL["list_unresolved_disagreements"], (DISAGREEMENT_OP,)):
             value = loads(raw)
             if value is not _FAIL:
                 existing.add((as_str(get(value, "probe")) or "", as_str(get(value, "subject")) or ""))
@@ -469,18 +446,16 @@ def persist_probe_disagreements(hub: Hub, probes: list[dict]) -> None:
             }
             try:
                 insert_audit_event(conn, root, root, DISAGREEMENT_OP, to_compact(process), None)
-            except Exception:
-                pass  # one bad insert must not poison the rest
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
+            except Exception:  # noqa: BLE001, S110 - one bad insert must not poison the rest
+                pass
+        conn.execute(_SQL["commit"])
+    except Exception:  # noqa: BLE001 - best effort, never fails the read
+        conn.execute(_SQL["rollback"])
 
 
 def unresolved_disagreement_counts(hub: Hub) -> dict[str, int]:
     counts: dict[str, int] = defaultdict(int)
-    for (raw,) in _rows(
-        hub, "SELECT process_json FROM audit_events WHERE operation = ? AND status != 'approved'", (DISAGREEMENT_OP,)
-    ):
+    for (raw,) in _rows(hub, _SQL["list_unresolved_disagreements"], (DISAGREEMENT_OP,)):
         agents = get(loads(raw), "agents")
         if isinstance(agents, list):
             for agent in agents:
@@ -494,8 +469,8 @@ def unresolved_disagreement_counts(hub: Hub) -> dict[str, int]:
 
 def _has_oversight_column(hub: Hub) -> bool:
     try:
-        hub.conn.execute("SELECT oversight_role FROM agents LIMIT 1")
-    except Exception:
+        hub.conn.execute(_SQL["probe_oversight_column"])
+    except Exception:  # noqa: BLE001 - legacy schema probe
         return False
     return True
 
@@ -504,14 +479,12 @@ def reviewer_signature(hub: Hub) -> list[dict]:
     """Per reviewer: findings recorded and corrected, each figure on its own, never a score."""
     reviewers: list[tuple[str, str]] = []
     if _has_oversight_column(hub):
-        reviewers += _rows(hub, "SELECT id, display_name FROM agents WHERE oversight_role = 'reviewer' ORDER BY id")
+        reviewers += _rows(hub, _SQL["list_reviewers"])
     recorded: dict[str, int] = defaultdict(int)
     tasks: dict[str, set[str]] = defaultdict(set)
     task_findings: dict[str, int] = defaultdict(int)
     finding_owner: dict[str, str] = {}
-    for event_id, raw in _rows(
-        hub, "SELECT id, process_json FROM audit_events WHERE operation = ? ORDER BY rowid ASC", (REVIEW_FINDING_OP,)
-    ):
+    for event_id, raw in _rows(hub, _SQL["list_review_findings"], (REVIEW_FINDING_OP,)):
         value = loads(raw)
         if value is _FAIL:
             continue
@@ -523,9 +496,7 @@ def reviewer_signature(hub: Hub) -> list[dict]:
             task_findings[reviewer] += 1
             tasks[reviewer].add(task)
     corrected: dict[str, set[str]] = defaultdict(set)
-    for (raw,) in _rows(
-        hub, "SELECT process_json FROM audit_events WHERE operation = ? ORDER BY rowid ASC", (REVIEW_FINDING_CORRECTED_OP,)
-    ):
+    for (raw,) in _rows(hub, _SQL["list_review_corrections"], (REVIEW_FINDING_CORRECTED_OP,)):
         value = loads(raw)
         if value is _FAIL:
             continue
@@ -602,7 +573,7 @@ def get_owner_digest(hub: Hub, now: int, window_days: int = DIGEST_WINDOW_DAYS) 
         at = _ts_ns(timestamp)
         return at is not None and at >= cutoff
 
-    sessions = {r[0]: (r[1], r[2]) for r in _rows(hub, "SELECT id, name, workspace_id FROM work_sessions")}
+    sessions = {r[0]: (r[1], r[2]) for r in _rows(hub, _SQL["list_work_sessions_brief"])}
     groups: dict[str | None, dict] = {}
 
     def group(key: str | None) -> dict:
@@ -632,17 +603,11 @@ def get_owner_digest(hub: Hub, now: int, window_days: int = DIGEST_WINDOW_DAYS) 
                 approval["id"], "gate_approval", approval["subject"], approval["from_agent"],
                 approval["created_at"], approval["task_id"],
             ))
-    for wake_id, target, reason, created_at in _rows(
-        hub,
-        "SELECT id, target_agent, reason, created_at FROM wake_requests WHERE status = 'pending'"
-        " AND requires_human_gate = 1 ORDER BY created_at ASC",
-    ):
+    for wake_id, target, reason, created_at in _rows(hub, _SQL["list_pending_gated_wakes"]):
         push(None, decision(wake_id, "wake", reason if reason is not None else "wake", target, created_at, None))
 
     summary = {"pending_count": 0, "oldest_pending_at": None, "unresolved_findings": 0, "resolved_window": _resolution_counts()}
-    for event_id, operation, observed_at, raw, status in _rows(
-        hub, "SELECT id, operation, observed_at, process_json, status FROM audit_events ORDER BY rowid ASC"
-    ):
+    for event_id, operation, observed_at, raw, status in _rows(hub, _SQL["list_audit_events_full"]):
         process = loads(raw)
         if process is _FAIL:
             process = None
@@ -773,31 +738,30 @@ def get_scorecard(hub: Hub, caller: str | None, visibility: str) -> dict:
     persist_probe_disagreements(hub, probes)
     badges = unresolved_disagreement_counts(hub)
 
-    role_column = "oversight_role" if _has_oversight_column(hub) else "role"
+    agents_query = (
+        _SQL["list_agents_with_oversight_role"] if _has_oversight_column(hub) else _SQL["list_agents_with_role"]
+    )
     agents_map: dict[str, tuple[str, str | None]] = {
-        r[0]: (r[1], r[2]) for r in _rows(hub, f"SELECT id, display_name, {role_column} FROM agents ORDER BY id")
+        r[0]: (r[1], r[2]) for r in _rows(hub, agents_query)
     }
     budgets = {
         r[0]: (float(r[1]), float(r[2]), r[3] != 0)
-        for r in _rows(hub, "SELECT agent_id, limit_units, spent_units, paused FROM agent_budgets")
+        for r in _rows(hub, _SQL["list_agent_budgets"])
     }
     oldest_decisions: dict[str, str] = {}
-    for from_a, to_json, created in _rows(
-        hub,
-        "SELECT from_agent, to_agents_json, created_at FROM pending_gate_approvals WHERE status = 'pending'"
-        " ORDER BY created_at ASC",
-    ):
+    for from_a, to_json, created in _rows(hub, _SQL["list_pending_gate_approvals_brief"]):
         targets = loads(to_json)
-        if isinstance(targets, list) and "human" in targets:
-            if from_a not in oldest_decisions or created < oldest_decisions[from_a]:
-                oldest_decisions[from_a] = created
+        if (
+            isinstance(targets, list)
+            and "human" in targets
+            and (from_a not in oldest_decisions or created < oldest_decisions[from_a])
+        ):
+            oldest_decisions[from_a] = created
 
     security: dict[str, list[dict]] = defaultdict(list)
     agent_usage: dict[str, Usage] = defaultdict(Usage)
     provider_usage: dict[tuple[str, str | None], Usage] = defaultdict(Usage)
-    for event_id, operation, observed_at, raw, status in _rows(
-        hub, "SELECT id, operation, observed_at, process_json, status FROM audit_events ORDER BY rowid ASC"
-    ):
+    for event_id, operation, observed_at, raw, status in _rows(hub, _SQL["list_audit_events_full"]):
         meta = loads(raw)
         if meta is _FAIL:
             meta = None
@@ -838,11 +802,7 @@ def get_scorecard(hub: Hub, caller: str | None, visibility: str) -> dict:
 
     harnesses = []
     workspaces: list[str] = []
-    for harness, workspace, session_id, mode, state in _rows(
-        hub,
-        "SELECT harness, workspace, disk_session_id, mode, state FROM harness_session_registrations"
-        " ORDER BY harness, workspace",
-    ):
+    for harness, workspace, session_id, mode, state in _rows(hub, _SQL["list_harness_registrations"]):
         if workspace not in workspaces:
             workspaces.append(workspace)
         harnesses.append({

@@ -10,10 +10,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import record_audit_event
 from src.agents.store.errors import StoreError, invalid
 from src.agents.store.handoff_filter import (
-    PriorLine, filter_attributed_prior, render_prior_lines, validate_context_filter, validate_handoff_metadata,
+    PriorLine,
+    filter_attributed_prior,
+    render_prior_lines,
+    validate_context_filter,
+    validate_handoff_metadata,
 )
 from src.agents.store.hub import Hub
 from src.agents.store.jsontext import to_compact
@@ -22,6 +27,7 @@ from src.agents.store.text import rust_lines, trim
 
 _PRIOR = "\n\n---\nPrior context:\n"
 _REMOTE = "\n\n---\nRemote result ("
+_SQL = load_sql("tasks_handoff")
 
 
 def _prefix_step(index: int, err: StoreError) -> StoreError:
@@ -57,11 +63,7 @@ def original_handoff_body(body: str) -> str:
 
 
 def prior_lines(hub: Hub, task_id: str, note: str | None) -> list[PriorLine]:
-    rows = hub.conn.execute(
-        "SELECT from_agent, to_agent, kind, body, context_body FROM messages"
-        " WHERE task_id = ? AND kind != 'system' ORDER BY created_at ASC, rowid ASC",
-        (task_id,),
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_prior_messages"], (task_id,)).fetchall()
     lines: list[PriorLine] = []
     for from_agent, to_agent, kind, body, original in rows:
         if original is None:

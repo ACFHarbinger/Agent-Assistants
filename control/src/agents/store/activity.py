@@ -8,20 +8,22 @@ wakes and matching audit rows in timestamp order. Timestamps compare as strings,
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import list_audit_events
 from src.agents.store.clock import Rfc3339Error, now_rfc3339, parse_rfc3339
 from src.agents.store.errors import not_found
 from src.agents.store.hub import Hub
 from src.agents.store.sessions import list_work_sessions
 from src.agents.store.tasks import get_task, list_tasks
-from src.agents.store.tasks_steps import TERMINAL, INTERRUPTED, try_status, workflow_stages
+from src.agents.store.tasks_steps import INTERRUPTED, TERMINAL, try_status, workflow_stages
 from src.agents.store.text import eq_ignore_ascii_case, rust_lines, trim
 
 ACTIVE = frozenset({"pending", "running", "input_required", "auth_required"})
 _META_TEXT = ("exe", "attribution", "agent", "task_id", "session_id", "work_session_id")
+_SQL = load_sql("activity")
 
 
 # ---------------------------------------------------------------------------- helpers
@@ -174,7 +176,7 @@ def _task_items(hub: Hub, flt: dict, audits: list[dict], matches, matched: set[s
         count = 0
         commands: list[dict] = []
         for from_a, to_a, body in hub.conn.execute(
-            "SELECT from_agent, to_agent, body FROM messages WHERE task_id = ?", (task["id"],)
+            _SQL["list_task_messages_brief"], (task["id"],)
         ).fetchall():
             count += 1
             if trim(from_a) and from_a != "human":
@@ -183,7 +185,7 @@ def _task_items(hub: Hub, flt: dict, audits: list[dict], matches, matched: set[s
                 agents.add(to_a)
             extract_commands_from_text(body, commands, task["created_at"])
         for (target,) in hub.conn.execute(
-            "SELECT target_agent FROM wake_requests WHERE reason LIKE ?", (f"%task {task['id']}%",)
+            _SQL["list_task_wake_targets"], (f"%task {task['id']}%",)
         ).fetchall():
             agents.add(target)
         names = sorted(agents)
@@ -222,32 +224,30 @@ def _session_items(hub: Hub, flt: dict, audits: list[dict], matches, matched: se
         commands: list[dict] = []
         latest = session["created_at"]
         for _id, _harness, agent_id, body, created_at in hub.conn.execute(
-            "SELECT id, harness, agent_id, body, created_at FROM harness_captures WHERE session_id = ?",
+            _SQL["list_session_captures"],
             (session["id"],),
         ).fetchall():
             captures += 1
             if trim(agent_id):
                 agents.add(agent_id)
-            if created_at > latest:
-                latest = created_at
+            latest = max(latest, created_at)
             extract_commands_from_text(body, commands, created_at)
         count = 0
         for from_a, _to_a, body, created_at in hub.conn.execute(
-            "SELECT from_agent, to_agent, body, created_at FROM messages WHERE to_agent = ? OR subject LIKE ?",
+            _SQL["list_session_messages"],
             (f"session:{session['id']}", f"channel:session:{session['id']}%"),
         ).fetchall():
             count += 1
             if trim(from_a) and from_a != "human":
                 agents.add(from_a)
-            if created_at > latest:
-                latest = created_at
+            latest = max(latest, created_at)
             extract_commands_from_text(body, commands, created_at)
         names = sorted(agents)
         if not matches(names):
             continue
         session_ws = None
         if session["workspace_id"] is not None:
-            row = hub.conn.execute("SELECT path FROM workspaces WHERE id = ?", (session["workspace_id"],)).fetchone()
+            row = hub.conn.execute(_SQL["get_workspace_path"], (session["workspace_id"],)).fetchone()
             session_ws = None if row is None else row[0]
         if ws is not None and not (session_ws is not None and workspace_paths_overlap(session_ws, ws)):
             continue
@@ -382,7 +382,7 @@ def _ts_seconds(text: str) -> int | None:
         naive = datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return None
-    return int(naive.replace(tzinfo=timezone.utc).timestamp())
+    return int(naive.replace(tzinfo=UTC).timestamp())
 
 
 def _event(
@@ -458,8 +458,7 @@ def get_task_timeline(hub: Hub, task_id: str) -> dict:
             },
         ))
     for m_id, from_a, to_a, body, created_at, kind, status, subject in hub.conn.execute(
-        "SELECT id, from_agent, to_agent, body, created_at, kind, status, subject"
-        " FROM messages WHERE task_id = ? ORDER BY created_at ASC",
+        _SQL["list_task_timeline_messages"],
         (task["id"],),
     ).fetchall():
         if from_a and from_a != "human":
@@ -481,8 +480,7 @@ def get_task_timeline(hub: Hub, task_id: str) -> dict:
             {"kind": kind, "status": status, "subject": subject},
         ))
     for w_id, target, reason, status, gate, created_at in hub.conn.execute(
-        "SELECT id, target_agent, reason, status, requires_human_gate, created_at FROM wake_requests"
-        " WHERE reason LIKE ? OR message_id IN (SELECT id FROM messages WHERE task_id = ?) ORDER BY created_at ASC",
+        _SQL["list_task_timeline_wakes"],
         (f"%task {task['id']}%", task["id"]),
     ).fetchall():
         involved.add(target)

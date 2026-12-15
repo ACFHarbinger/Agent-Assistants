@@ -16,6 +16,7 @@ import uuid
 from dataclasses import dataclass, replace
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import (
     list_audit_events,
     record_audit_event,
@@ -35,6 +36,7 @@ OP_AUTHORITY = "oversight.authority"
 AUTHORITY_META = "oversight_exception_authority"
 OWNER = "human"
 ROLES = ("implementer", "reviewer", "lead", "observer", "trial")
+_SQL = load_sql("oversight")
 
 
 @dataclass(frozen=True)
@@ -133,7 +135,7 @@ def active_grants(hub: Hub, facts: list[ExceptionFact], now: int) -> list[Except
 
 
 def standing_oversight_role(hub: Hub, agent_id: str) -> str | None:
-    row = hub.conn.execute("SELECT oversight_role FROM agents WHERE id = ?", (agent_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_standing_oversight_role"], (agent_id,)).fetchone()
     if row is None:
         raise not_found(agent_id)
     return row[0]
@@ -272,7 +274,7 @@ def set_oversight_role(hub: Hub, actor: str, agent_id: str, role: str | None) ->
         raise invalid("a trial agent leaves trial only through oversight.trial_graduated")
     if current == cleaned:
         return _agent_record(hub, agent_id)
-    hub.conn.execute("UPDATE agents SET oversight_role = ? WHERE id = ?", (cleaned, agent_id))
+    hub.conn.execute(_SQL["set_oversight_role"], (cleaned, agent_id))
     old = current if current is not None else "<none>"
     action = f"set_oversight_role:{old}->{cleaned}" if cleaned is not None else f"clear_oversight_role:{old}"
     record_settings_audit_event(hub, f"agent.{agent_id}.oversight_role", agent_id, action)
@@ -281,7 +283,7 @@ def set_oversight_role(hub: Hub, actor: str, agent_id: str, role: str | None) ->
 
 def oversight_exception_authority(hub: Hub) -> str:
     """``owner`` (the default) or ``delegated_lead``."""
-    row = hub.conn.execute("SELECT value FROM meta WHERE key = ?", (AUTHORITY_META,)).fetchone()
+    row = hub.conn.execute(_SQL["get_meta"], (AUTHORITY_META,)).fetchone()
     raw = None if row is None else row[0]
     if raw is None or raw == "owner":
         return "owner"
@@ -298,10 +300,7 @@ def set_oversight_exception_authority(hub: Hub, actor: str, delegated_lead: bool
     current = oversight_exception_authority(hub)
     if current == target:
         return
-    hub.conn.execute(
-        "INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (AUTHORITY_META, target),
-    )
+    hub.conn.execute(_SQL["upsert_meta"], (AUTHORITY_META, target))
     body = to_compact({"actor": actor, "from": current, "to": target})
     _record_oversight_event(hub, "exception_authority", OP_AUTHORITY, body)
 
@@ -366,7 +365,7 @@ def graduate_trial(hub: Hub, actor: str, agent_id: str, to_role: str, reason: st
     reason = clean_reason(reason)
     if standing_oversight_role(hub, agent_id) != "trial":
         raise invalid("only a trial agent can graduate")
-    hub.conn.execute("UPDATE agents SET oversight_role = ? WHERE id = ?", (to_role, agent_id))
+    hub.conn.execute(_SQL["set_oversight_role"], (to_role, agent_id))
     body = to_compact({"agent": agent_id, "granted_by": actor, "reason": reason, "to": to_role})
     _record_oversight_event(hub, f"agent.{agent_id}", OP_GRADUATED, body)
     return _agent_record(hub, agent_id)

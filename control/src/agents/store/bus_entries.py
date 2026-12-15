@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid
 from src.agents.store.hub import Hub
@@ -17,6 +18,7 @@ from src.agents.store.text import opt_trimmed, trim
 
 FIELDS = ("id", "agent", "topic", "body", "created_at", "issue_ref", "task_id")
 DEFAULT_LIMIT = 50
+_SQL = load_sql("bus_entries")
 
 
 def append_bus_entry(
@@ -44,8 +46,7 @@ def append_bus_entry(
         "task_id": opt_trimmed(task_id),
     }
     hub.conn.execute(
-        "INSERT INTO bus_entries(id, agent, topic, body, created_at, issue_ref, task_id)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        _SQL["insert_bus_entry"],
         tuple(record[f] for f in FIELDS),
     )
     return record
@@ -56,22 +57,14 @@ def list_bus_entries(hub: Hub, flt: dict) -> list[dict]:
     ``task_id`` (exact, trimmed, blank ignored), ``since`` (RFC 3339 lower bound on
     ``created_at``) and ``limit`` (an i64, default 50, at least 1). Every filter combines with AND.
     """
-    clauses: list[str] = []
-    values: list[str] = []
-    for column in ("agent", "topic", "issue_ref", "task_id"):
-        value = opt_trimmed(flt.get(column))
-        if value is not None:
-            clauses.append(f"{column} = ?{len(values) + 1}")
-            values.append(value)
-    since = opt_trimmed(flt.get("since"))
-    if since is not None:
-        clauses.append(f"created_at >= ?{len(values) + 1}")
-        values.append(since)
-    sql = "SELECT id, agent, topic, body, created_at, issue_ref, task_id FROM bus_entries"
-    if clauses:
-        sql += " WHERE " + " AND ".join(clauses)
-    sql += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
     limit = flt.get("limit")
     # Rust binds the limit as text, as every other value here.
-    values.append(str(max(DEFAULT_LIMIT if limit is None else limit, 1)))
-    return [dict(zip(FIELDS, row)) for row in hub.conn.execute(sql, values).fetchall()]
+    params = (
+        opt_trimmed(flt.get("agent")),
+        opt_trimmed(flt.get("topic")),
+        opt_trimmed(flt.get("issue_ref")),
+        opt_trimmed(flt.get("task_id")),
+        opt_trimmed(flt.get("since")),
+        str(max(DEFAULT_LIMIT if limit is None else limit, 1)),
+    )
+    return [dict(zip(FIELDS, row)) for row in hub.conn.execute(_SQL["list_bus_entries"], params).fetchall()]

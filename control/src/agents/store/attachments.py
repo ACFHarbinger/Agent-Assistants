@@ -14,6 +14,7 @@ import base64
 import uuid
 from pathlib import Path
 
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -22,7 +23,7 @@ from src.agents.store.text import trim
 
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 DEFAULT_MIME = "application/octet-stream"
-_COLUMNS = "id, filename, mime, byte_size, relative_path, created_at"
+_SQL = load_sql("attachments")
 
 
 def attachments_dir(hub: Hub) -> Path:
@@ -49,7 +50,7 @@ def _record(hub: Hub, row: tuple) -> dict:
 
 
 def get_attachment_record(hub: Hub, attachment_id: str) -> dict | None:
-    row = hub.conn.execute(f"SELECT {_COLUMNS} FROM attachments WHERE id = ?", (attachment_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_attachment"], (attachment_id,)).fetchone()
     return None if row is None else _record(hub, row)
 
 
@@ -70,7 +71,7 @@ def save_attachment(hub: Hub, filename: str, mime: str, data: bytes) -> dict:
     except OSError as exc:
         raise io_error(exc) from exc
     hub.conn.execute(
-        f"INSERT INTO attachments ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
+        _SQL["insert_attachment"],
         (attachment_id, safe_name, mime, len(data), relative_path, now_rfc3339()),
     )
     record = get_attachment_record(hub, attachment_id)

@@ -14,6 +14,7 @@ import sqlite3
 import uuid
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -22,11 +23,19 @@ from src.agents.store.text import trim
 
 SETTINGS_AUDIT_ROOT = "settings"
 STATUSES = ("approved", "quarantined", "pending")
-_COLUMNS = (
-    "id, root_path, path, operation, observed_at, process_json, content_hash, "
-    "previous_hash, event_hash, status"
+_FIELDS = (
+    "id",
+    "root_path",
+    "path",
+    "operation",
+    "observed_at",
+    "process_json",
+    "content_hash",
+    "previous_hash",
+    "event_hash",
+    "status",
 )
-_FIELDS = tuple(c.strip() for c in _COLUMNS.split(","))
+_SQL = load_sql("audit")
 
 
 def event_hash(event: dict) -> str:
@@ -58,7 +67,7 @@ def insert_audit_event(
     """Append one row inside the caller's transaction (``insert_audit_event``)."""
     if not trim(operation) or not trim(process_json):
         raise invalid("audit operation and process metadata are required")
-    row = conn.execute("SELECT event_hash FROM audit_events ORDER BY rowid DESC LIMIT 1").fetchone()
+    row = conn.execute(_SQL["last_event_hash"]).fetchone()
     event = {
         "id": str(uuid.uuid4()),
         "root_path": root_path,
@@ -72,8 +81,7 @@ def insert_audit_event(
     event["event_hash"] = event_hash(event)
     event["status"] = "pending"
     conn.execute(
-        "INSERT INTO audit_events(id, root_path, path, operation, observed_at, process_json,"
-        " content_hash, previous_hash, event_hash, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+        _SQL["insert_audit_event"],
         tuple(event[f] for f in _FIELDS[:9]),
     )
     return {f: event[f] for f in _FIELDS}
@@ -94,13 +102,13 @@ def record_audit_event(
     """
     sync_lock.ensure_mutable(hub.data_dir)
     conn = hub.conn
-    conn.execute("BEGIN IMMEDIATE")
+    conn.execute(_SQL["begin_immediate"])
     try:
         event = insert_audit_event(conn, root_path, path, operation, process_json, content_hash)
     except BaseException:
-        conn.execute("ROLLBACK")
+        conn.execute(_SQL["rollback"])
         raise
-    conn.execute("COMMIT")
+    conn.execute(_SQL["commit"])
     return event
 
 
@@ -119,34 +127,34 @@ def record_audit_for_sync(
     if not sync_lock.is_held(hub.data_dir):
         raise invalid("sync lock is required to record sync audit")
     conn = hub.conn
-    conn.execute("BEGIN IMMEDIATE")  # as record_audit_event: take the write lock before the tip
+    conn.execute(_SQL["begin_immediate"])  # as record_audit_event: take the write lock before the tip
     try:
         event = insert_audit_event(conn, root_path, path, operation, process_json, content_hash)
     except BaseException:
-        conn.execute("ROLLBACK")
+        conn.execute(_SQL["rollback"])
         raise
-    conn.execute("COMMIT")
+    conn.execute(_SQL["commit"])
     return event
 
 
 def set_audit_status(conn: sqlite3.Connection, event_id: str, status: str) -> None:
     if status not in STATUSES:
         raise invalid(f"unknown audit status: {status}")
-    changed = conn.execute("UPDATE audit_events SET status = ? WHERE id = ?", (status, event_id)).rowcount
+    changed = conn.execute(_SQL["set_audit_status"], (status, event_id)).rowcount
     if changed == 0:
         raise not_found(f"audit event {event_id}")
 
 
 def list_audit_events(conn: sqlite3.Connection, pending_only: bool = False) -> list[dict]:
     """The chain in rowid order (``AuditEvent`` field order); only pending rows if asked."""
-    where = " WHERE status = 'pending'" if pending_only else ""
-    rows = conn.execute(f"SELECT {_COLUMNS} FROM audit_events{where} ORDER BY rowid").fetchall()
+    query = _SQL["list_pending_audit_events"] if pending_only else _SQL["list_audit_events"]
+    rows = conn.execute(query).fetchall()
     return [dict(zip(_FIELDS, row)) for row in rows]
 
 
 def get_audit_event(conn: sqlite3.Connection, event_id: str) -> dict:
     """``get_audit_event``: one row, or ``not found: audit event <id>``."""
-    row = conn.execute(f"SELECT {_COLUMNS} FROM audit_events WHERE id = ?", (event_id,)).fetchone()
+    row = conn.execute(_SQL["get_audit_event"], (event_id,)).fetchone()
     if row is None:
         raise not_found(f"audit event {event_id}")
     return dict(zip(_FIELDS, row))

@@ -6,17 +6,17 @@ one provider call.
 
 from __future__ import annotations
 
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import upsert_agent
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
 
+_SQL = load_sql("metrics")
+
 
 def list_agent_metrics(hub: Hub) -> list[dict]:
-    rows = hub.conn.execute(
-        "SELECT agent_id, lines_written, tokens_used, tokens_cached, provider_calls, output_chars, updated_at"
-        " FROM agent_metrics ORDER BY agent_id"
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_agent_metrics"]).fetchall()
     return [
         {
             "agent_id": r[0],
@@ -39,15 +39,7 @@ def record_agent_metrics(
         raise invalid("metric increments must be non-negative")
     upsert_agent(hub, agent_id, agent_id)
     hub.conn.execute(
-        "INSERT INTO agent_metrics(agent_id, lines_written, tokens_used, tokens_cached, provider_calls,"
-        " output_chars, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)"
-        " ON CONFLICT(agent_id) DO UPDATE SET"
-        " lines_written = lines_written + excluded.lines_written,"
-        " tokens_used = tokens_used + excluded.tokens_used,"
-        " tokens_cached = tokens_cached + excluded.tokens_cached,"
-        " provider_calls = provider_calls + 1,"
-        " output_chars = output_chars + excluded.output_chars,"
-        " updated_at = excluded.updated_at",
+        _SQL["upsert_agent_metrics"],
         (agent_id, lines_written, tokens_used, tokens_cached, output_chars, now_rfc3339()),
     )
     found = next((m for m in list_agent_metrics(hub) if m["agent_id"] == agent_id), None)

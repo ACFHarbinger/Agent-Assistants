@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import SETTINGS_AUDIT_ROOT, insert_audit_event
 from src.agents.store.clock import now_ns, rfc3339
 from src.agents.store.errors import invalid, not_found
@@ -21,7 +22,11 @@ from src.agents.store.hub import Hub
 from src.agents.store.jsontext import to_compact
 from src.agents.store.text import trim
 
-_PURGE_TABLES = ("messages", "memories")
+_PURGE_QUERIES = {
+    "messages": "delete_messages_in_workspace",
+    "memories": "delete_memories_in_workspace",
+}
+_SQL = load_sql("purge")
 # ``Utc::now() - Duration::hours(h)`` panics when the cutoff falls before chrono 0.4.45's
 # DateTime::MIN_UTC (-262143-01-01T00:00:00Z, about 2.3e9 hours ago); Rust's command then
 # fails. That bound is far inside Duration::hours' own one (i64::MAX milliseconds).
@@ -31,7 +36,7 @@ _YEAR_ONE_NS = -62_135_596_800 * 1_000_000_000  # 0001-01-01T00:00:00Z
 
 def purge_stale_memories(hub: Hub) -> int:
     """Delete every memory marked stale; the number deleted."""
-    return hub.conn.execute("DELETE FROM memories WHERE stale = 1").rowcount
+    return hub.conn.execute(_SQL["purge_stale_memories"]).rowcount
 
 
 def mark_short_term_stale_older_than(hub: Hub, max_age_hours: int) -> int:
@@ -45,8 +50,7 @@ def mark_short_term_stale_older_than(hub: Hub, max_age_hours: int) -> int:
     # which compares below every digit just as this does.
     cutoff = rfc3339(cutoff_ns) if cutoff_ns >= _YEAR_ONE_NS else "-0001-01-01T00:00:00+00:00"
     return hub.conn.execute(
-        "UPDATE memories SET stale = 1, updated_at = ?"
-        " WHERE tier = 'short_term' AND stale = 0 AND created_at < ?",
+        _SQL["mark_short_term_stale_older_than"],
         (rfc3339(now_ns()), cutoff),
     ).rowcount
 
@@ -61,26 +65,26 @@ def workspace_purge_paths(workspace: str) -> list[str]:
 
 
 def _delete_where_workspace(hub: Hub, table: str, workspace: str) -> int:
-    assert table in _PURGE_TABLES  # fixed per call site, never caller input
+    query = _SQL[_PURGE_QUERIES[table]]  # fixed per call site, never caller input
     return sum(
-        hub.conn.execute(f"DELETE FROM {table} WHERE workspace_path = ?", (path,)).rowcount
+        hub.conn.execute(query, (path,)).rowcount
         for path in workspace_purge_paths(workspace)
     )
 
 
 def _purge(hub: Hub, workspace: str, tables: tuple[str, ...], field: str, operation) -> tuple[int, ...]:
     conn = hub.conn
-    conn.execute("BEGIN IMMEDIATE")
+    conn.execute(_SQL["begin_immediate"])
     try:
         counts = tuple(_delete_where_workspace(hub, table, workspace) for table in tables)
         process_json = to_compact({"field": field, "scope": workspace})
         event = insert_audit_event(conn, SETTINGS_AUDIT_ROOT, field, operation(*counts), process_json, None)
-        if conn.execute("UPDATE audit_events SET status = 'approved' WHERE id = ?", (event["id"],)).rowcount == 0:
+        if conn.execute(_SQL["approve_audit_event"], (event["id"],)).rowcount == 0:
             raise not_found(f"audit event {event['id']}")
     except BaseException:
-        conn.execute("ROLLBACK")
+        conn.execute(_SQL["rollback"])
         raise
-    conn.execute("COMMIT")
+    conn.execute(_SQL["commit"])
     return counts
 
 

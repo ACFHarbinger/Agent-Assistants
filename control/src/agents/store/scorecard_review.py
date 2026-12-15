@@ -13,19 +13,20 @@ import sqlite3
 from src.agents.serde_json import loads as serde_loads
 from src.agents.settings.text import rust_debug
 from src.agents.store import slice_stamp
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import get_audit_event, record_audit_event
 from src.agents.store.errors import invalid
 from src.agents.store.hub import Hub
 from src.agents.store.jsontext import to_compact
-from src.agents.store.scorecard import REVIEW_FINDING_CORRECTED_OP, REVIEW_FINDING_OP
+from src.agents.store.scorecard import REVIEW_FINDING_CORRECTED_OP, REVIEW_FINDING_OP, string_field
 from src.agents.store.scorecard import slice_stamp as read_slice_stamp
-from src.agents.store.scorecard import string_field
 from src.agents.store.text import trim
 
 # The only actor allowed to correct a finding's classification.
 REVIEW_CORRECTION_OWNER = "human"
 FINDING_ORIGINS = ("implementation_defect", "changed_requirement", "clarification", "reviewer_preference")
 FINDING_SEVERITIES = ("blocking", "major", "minor", "note")
+_SQL = load_sql("scorecard_review")
 
 
 def _debug_list(items: tuple[str, ...]) -> str:
@@ -55,7 +56,7 @@ def same_finding(value: object, finding: dict) -> bool:
 def _enrolled(hub: Hub, reviewer: str) -> bool:
     """``query_row(..).ok()``: any error reads as not enrolled."""
     try:
-        row = hub.conn.execute("SELECT id FROM agents WHERE id = ?", (reviewer,)).fetchone()
+        row = hub.conn.execute(_SQL["find_agent_id"], (reviewer,)).fetchone()
     except sqlite3.Error:
         return False
     return row is not None and isinstance(row[0], str)
@@ -78,9 +79,7 @@ def record_review_finding(hub: Hub, finding: dict) -> dict:
     if not _enrolled(hub, reviewer):
         raise invalid(f"reviewer {rust_debug(reviewer)} is not an enrolled roster agent")
 
-    rows = hub.conn.execute(
-        "SELECT id, process_json FROM audit_events WHERE operation = ? ORDER BY rowid DESC", (REVIEW_FINDING_OP,)
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_review_finding_events"], (REVIEW_FINDING_OP,)).fetchall()
     for event_id, raw in rows:
         if not isinstance(event_id, str) or not isinstance(raw, str):
             continue  # rusqlite's get::<String> fails; `rows.flatten()` skips the row

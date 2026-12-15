@@ -16,6 +16,7 @@ import uuid
 from src.agents.serde_json import loads as serde_loads
 from src.agents.settings.text import ascii_lower, rust_debug
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import record_audit_event
 from src.agents.store.clock import Rfc3339Error, now_rfc3339, parse_rfc3339
 from src.agents.store.errors import StoreError, invalid, not_found
@@ -27,10 +28,10 @@ from src.agents.store.text import _WHITE_SPACE, is_absolute, trim
 INPUT, OUTPUT = "input", "output"
 BLOCKING, PARALLEL = "blocking", "parallel"
 DETAIL_LIMIT = 240  # guardrails/mod.rs; gate.rs's 480 is a different constant
-_SELECT = "SELECT id, name, workspace_path, stage, mode, spec_json, enabled, created_at FROM guardrail_rules"
 _MESSAGE_KEYS = ("id", "from_agent", "to_agent", "workspace_path", "task_id", "kind", "status", "subject",
                  "body", "created_at", "acked_at")
 _KINDS = ("deny_phrases", "require_phrases", "max_chars", "no_secrets")
+_SQL = load_sql("guardrails")
 
 # (prefix, minimum total length) of credential-shaped tokens.
 SECRET_PREFIXES = (
@@ -189,18 +190,15 @@ def list_guardrails(hub: Hub, workspace: str | None) -> list[dict]:
     """Every rule (``None``) or the hub-wide rules plus one workspace's, in creation order."""
     workspace = _normalized_workspace(workspace)
     if workspace is None:
-        rows = hub.conn.execute(f"{_SELECT} ORDER BY created_at ASC, id ASC")
+        rows = hub.conn.execute(_SQL["list_guardrails"])
     else:
-        rows = hub.conn.execute(
-            f"{_SELECT} WHERE workspace_path IS NULL OR workspace_path = ? ORDER BY created_at ASC, id ASC",
-            (workspace,),
-        )
+        rows = hub.conn.execute(_SQL["list_guardrails_for_workspace"], (workspace,))
     return [_rule(r) for r in rows.fetchall()]
 
 
 def get_guardrail(hub: Hub, rule_id: str) -> dict | None:
     """One rule by id, or None."""
-    row = hub.conn.execute(f"{_SELECT} WHERE id = ?", (rule_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_guardrail"], (rule_id,)).fetchone()
     return None if row is None else _rule(row)
 
 
@@ -244,8 +242,7 @@ def add_guardrail(hub: Hub, name: str, workspace: str | None, stage: str, mode: 
         raise invalid("guardrail workspace must be an absolute path")
     rule_id = str(uuid.uuid4())
     hub.conn.execute(
-        "INSERT INTO guardrail_rules(id, name, workspace_path, stage, mode, spec_json, enabled, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+        _SQL["insert_guardrail"],
         (rule_id, name, workspace, stage, mode, spec_json(spec), now_rfc3339()),
     )
     rule = get_guardrail(hub, rule_id)
@@ -258,7 +255,7 @@ def set_guardrail_enabled(hub: Hub, rule_id: str, enabled: bool) -> dict:
     """Enable or disable a rule; ``not found: <id>`` when there is none."""
     sync_lock.ensure_mutable(hub.data_dir)
     changed = hub.conn.execute(
-        "UPDATE guardrail_rules SET enabled = ? WHERE id = ?", (1 if enabled else 0, rule_id)
+        _SQL["set_guardrail_enabled"], (1 if enabled else 0, rule_id)
     ).rowcount
     if changed == 0:
         raise not_found(rule_id)
@@ -271,7 +268,7 @@ def set_guardrail_enabled(hub: Hub, rule_id: str, enabled: bool) -> dict:
 def remove_guardrail(hub: Hub, rule_id: str) -> None:
     """Delete a rule; ``not found: <id>`` when there is none."""
     sync_lock.ensure_mutable(hub.data_dir)
-    if hub.conn.execute("DELETE FROM guardrail_rules WHERE id = ?", (rule_id,)).rowcount == 0:
+    if hub.conn.execute(_SQL["delete_guardrail"], (rule_id,)).rowcount == 0:
         raise not_found(rule_id)
 
 
@@ -335,7 +332,7 @@ def screen_content(hub: Hub, stage: str, workspace: str | None, subject_kind: st
         }
         try:
             record_audit_event(hub, root, root, "guardrail.tripped", to_compact(body))
-        except Exception:  # noqa: BLE001 - Rust ignores this write's result (`let _ =`)
+        except Exception:  # noqa: BLE001, S110 - Rust ignores this write's result (`let _ =`)
             pass
     return verdict
 
@@ -356,9 +353,7 @@ def replies_since(hub: Hub, task_id: str, agents: list[str], since: str | None) 
         since_ns = None if since is None else parse_rfc3339(since)
     except Rfc3339Error:
         since_ns = None
-    rows = hub.conn.execute(
-        f"SELECT {', '.join(_MESSAGE_KEYS)} FROM messages WHERE task_id = ? ORDER BY created_at ASC", (task_id,)
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_task_messages"], (task_id,)).fetchall()
     out = []
     for row in rows:
         message = dict(zip(_MESSAGE_KEYS, row))

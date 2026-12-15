@@ -33,6 +33,7 @@ import sys
 from src.agents import workers
 from src.agents.memory.text import f32, memory_text
 from src.agents.store import memories
+from src.agents.store._sql import load_sql
 from src.agents.store.errors import invalid
 from src.agents.store.hub import Hub
 from src.agents.store.text import trim
@@ -42,6 +43,7 @@ WORKER = "memory"
 TIMEOUT = 300.0  # the first call on a hub.db may re-embed every memory
 RRF_K = 60.0
 MIN_SIMILARITY = f32(0.05)
+_SQL = load_sql("memory_vectors")
 
 
 def embedder_params(hub: Hub) -> dict:
@@ -102,7 +104,7 @@ def _records(hub: Hub, ids: list[str]) -> dict[str, dict]:
     for start in range(0, len(unique), 500):
         chunk = unique[start:start + 500]
         marks = ",".join("?" * len(chunk))
-        for row in hub.conn.execute(f"SELECT {memories.COLUMNS} FROM memories WHERE id IN ({marks})", chunk):
+        for row in hub.conn.execute(_SQL["get_memories_by_ids"].format(marks=marks), chunk):
             found[row[0]] = memories.record(row)
     return found
 

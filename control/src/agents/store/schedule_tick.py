@@ -15,9 +15,11 @@ import uuid
 from collections.abc import Callable
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import upsert_agent
 from src.agents.store.clock import Rfc3339Error, parse_rfc3339
 from src.agents.store.errors import not_found
+from src.agents.store.guardrails import schedule_output_trip, screen_content, trip_message
 from src.agents.store.hub import Hub
 from src.agents.store.messages import get_message
 from src.agents.store.schedule import (
@@ -34,9 +36,11 @@ from src.agents.store.schedule import (
     try_audit,
 )
 from src.agents.store.schedule_gate import evaluate_gate_criteria
-from src.agents.store.guardrails import schedule_output_trip, screen_content, trip_message
 from src.agents.store.schedule_handoff import audit_schedule_handoff, schedule_handoff_body
 from src.agents.store.wakes import request_wake
+
+_SQL = load_sql("schedule_tick")
+
 
 def _outcome(task_id: str, action: str, detail: str) -> dict:
     return {"id": task_id, "action": action, "detail": detail}
@@ -49,11 +53,11 @@ class _Tx:
         self.conn = hub.conn
 
     def __enter__(self) -> sqlite3.Connection:
-        self.conn.execute("BEGIN IMMEDIATE")
+        self.conn.execute(_SQL["begin_immediate"])
         return self.conn
 
     def __exit__(self, exc_type, exc, tb) -> None:
-        self.conn.execute("ROLLBACK" if exc_type else "COMMIT")
+        self.conn.execute(_SQL["rollback"] if exc_type else _SQL["commit"])
 
 
 # ---------------------------------------------------------------------------- dispatch.rs
@@ -68,33 +72,28 @@ def claim_schedule_dispatch(hub: Hub, task: dict, now: str, body: str) -> int | 
     sync_lock.ensure_mutable(hub.data_dir)
     with _Tx(hub) as conn:
         updated = conn.execute(
-            "UPDATE scheduled_tasks SET attempts = attempts + 1, last_fired_at = ?1, next_fire_at = ?1, "
-            "status = CASE WHEN status = 'scheduled' THEN 'active' ELSE status END, updated_at = ?1 "
-            "WHERE id = ?2 AND status IN ('scheduled', 'active') AND attempts = ?3 AND attempts < max_attempts",
+            _SQL["claim_schedule_dispatch"],
             (now, task["id"], task["attempts"]),
         ).rowcount
         if updated == 0:
             return None
         attempt = task["attempts"] + 1
         conn.execute(
-            "INSERT INTO scheduled_dispatch_outbox(id, schedule_id, attempt, body, created_at, delivered_at) "
-            "VALUES (?, ?, ?, ?, ?, NULL)",
+            _SQL["insert_dispatch_outbox"],
             (str(uuid.uuid4()), task["id"], attempt, body, now),
         )
     return attempt
 
 
-def _outbox_rows(hub: Hub, where: str, params: tuple) -> list[dict]:
+def _outbox_rows(hub: Hub, query_name: str, params: tuple = ()) -> list[dict]:
     keys = ("id", "schedule_id", "attempt", "body", "delivered_at")
-    rows = hub.conn.execute(
-        f"SELECT id, schedule_id, attempt, body, delivered_at FROM scheduled_dispatch_outbox WHERE {where}", params
-    ).fetchall()
+    rows = hub.conn.execute(_SQL[query_name], params).fetchall()
     return [dict(zip(keys, row)) for row in rows]
 
 
 def deliver_pending_schedule_outbox(hub: Hub, now: str) -> list[dict]:
     outcomes = []
-    for row in _outbox_rows(hub, "delivered_at IS NULL ORDER BY created_at ASC", ()):
+    for row in _outbox_rows(hub, "list_pending_outbox"):
         outcome = _deliver_outbox_row(hub, row, now, True)
         if outcome is not None:
             outcomes.append(outcome)
@@ -102,14 +101,13 @@ def deliver_pending_schedule_outbox(hub: Hub, now: str) -> list[dict]:
 
 
 def deliver_claimed_attempt(hub: Hub, task: dict, attempt: int, now: str) -> None:
-    rows = _outbox_rows(hub, "schedule_id = ? AND attempt = ?", (task["id"], attempt))
+    rows = _outbox_rows(hub, "get_outbox_by_schedule_attempt", (task["id"], attempt))
     if rows:
         _deliver_outbox_row(hub, rows[0], now, False)
 
 
 def _mark_delivered(hub: Hub, outbox_id: str, now: str) -> None:
-    hub.conn.execute(
-        "UPDATE scheduled_dispatch_outbox SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL", (now, outbox_id))
+    hub.conn.execute(_SQL["mark_outbox_delivered"], (now, outbox_id))
 
 
 def _deliver_outbox_row(hub: Hub, row: dict, now: str, complete_one_shot: bool) -> dict | None:
@@ -144,7 +142,7 @@ def _deliver_live_outbox(hub: Hub, task: dict, row: dict, now: str) -> bool:
         if inserted:
             try:
                 audit_schedule_handoff(hub, task, agent_id)
-            except Exception:  # noqa: BLE001 - `let _ =`
+            except Exception:  # noqa: BLE001, S110 - `let _ =`
                 pass
             newly.append(message)
     if newly:
@@ -156,13 +154,10 @@ def _deliver_live_outbox(hub: Hub, task: dict, row: dict, now: str) -> bool:
 def _replay_schedule_wake(hub: Hub, message: dict, task_id: str) -> None:
     """A human-gated wake for a committed message, unless one already exists."""
     with _Tx(hub) as conn:
-        live = conn.execute(
-            "UPDATE scheduled_tasks SET updated_at = updated_at WHERE id = ? AND status IN ('scheduled', 'active')",
-            (task_id,),
-        ).rowcount
+        live = conn.execute(_SQL["touch_live_schedule"], (task_id,)).rowcount
         if live == 0:
             return
-        if conn.execute("SELECT EXISTS(SELECT 1 FROM wake_requests WHERE message_id = ?)", (message["id"],)).fetchone()[0]:
+        if conn.execute(_SQL["wake_exists_for_message"], (message["id"],)).fetchone()[0]:
             return
         request_wake(hub, message["to_agent"], f"schedule {task_id}", message["id"], True)
 
@@ -175,29 +170,23 @@ def _claim_and_insert_recipient(hub: Hub, task: dict, row: dict, agent_id: str, 
     message_id = str(uuid.uuid4())
     existing: str | None = None
     with _Tx(hub) as conn:
-        live = conn.execute(
-            "UPDATE scheduled_tasks SET updated_at = updated_at WHERE id = ? AND status IN ('scheduled', 'active')",
-            (task["id"],),
-        ).rowcount
+        live = conn.execute(_SQL["touch_live_schedule"], (task["id"],)).rowcount
         if live == 0:
             return None
         claimed = conn.execute(
-            "INSERT OR IGNORE INTO scheduled_dispatch_recipients(schedule_id, attempt, to_agent, claimed_at, message_id) "
-            "VALUES (?, ?, ?, ?, ?)",
+            _SQL["claim_dispatch_recipient"],
             (task["id"], row["attempt"], agent_id, now, message_id),
         ).rowcount
         if claimed == 0:
             found = conn.execute(
-                "SELECT message_id FROM scheduled_dispatch_recipients WHERE schedule_id = ? AND attempt = ? "
-                "AND to_agent = ?",
+                _SQL["get_dispatch_recipient_message"],
                 (task["id"], row["attempt"], agent_id),
             ).fetchone()
             existing = None if found is None else found[0]
             message_id = ""
         else:
             conn.execute(
-                "INSERT INTO messages(id, from_agent, to_agent, workspace_path, task_id, kind, status, subject, body, "
-                "created_at, acked_at, context_body) VALUES (?, 'system', ?, ?, ?, 'handoff', 'pending', ?, ?, ?, NULL, ?)",
+                _SQL["insert_schedule_message"],
                 (message_id, agent_id, task["workspace"], task["id"], subject, row["body"], now, task["instruction"]),
             )
     if not message_id:
@@ -239,8 +228,7 @@ def complete_recovered_one_shot(hub: Hub, schedule_id: str) -> dict | None:
     if task is None or task["repeat_interval_secs"] is not None or task["status"] != "active" or task["attempts"] == 0:
         return None
     delivered = hub.conn.execute(
-        "SELECT EXISTS(SELECT 1 FROM scheduled_dispatch_outbox WHERE schedule_id = ? AND attempt = ? "
-        "AND delivered_at IS NOT NULL)",
+        _SQL["is_outbox_attempt_delivered"],
         (task["id"], task["attempts"]),
     ).fetchone()[0]
     return _finish(hub, task, "completed", "one-shot dispatched") if delivered else None
@@ -287,7 +275,8 @@ def _target_responded(hub: Hub, task: dict, agents: list[str], since: str) -> bo
     since_ns = parse_utc("since", since)
     for agent_id in agents:
         rows = hub.conn.execute(
-            "SELECT created_at FROM messages WHERE from_agent = ? AND task_id = ?", (agent_id, task["id"])).fetchall()
+            _SQL["list_agent_task_reply_times"], (agent_id, task["id"])
+        ).fetchall()
         replied = False
         for (created,) in rows:
             try:

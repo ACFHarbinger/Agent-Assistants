@@ -11,6 +11,7 @@ import json
 import uuid
 
 from src.agents.github.project import board_from_json, card
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -18,6 +19,7 @@ from src.agents.store.schedule import struct_json
 from src.agents.store.text import trim
 
 UNSET = object()  # ``deadline: None`` (leave as is), versus ``Some(None)`` (clear)
+_SQL = load_sql("board")
 
 
 def _list_json(raw: object) -> list[str]:
@@ -30,10 +32,7 @@ def _list_json(raw: object) -> list[str]:
 
 
 def list_internal_board_cards(hub: Hub) -> list[dict]:
-    rows = hub.conn.execute(
-        "SELECT id, title, status, assignees_json, labels_json, deadline FROM board_internal_tasks "
-        "ORDER BY updated_at DESC"
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_internal_board_cards"]).fetchall()
     return [
         card(r[0], "internal", r[1], r[2], labels=_list_json(r[4]), roster_assignees=_list_json(r[3]), deadline=r[5])
         for r in rows
@@ -50,8 +49,7 @@ def upsert_internal_board_card(hub: Hub, title: str, status: str, assignees: lis
     card_id = str(uuid.uuid4())
     now = now_rfc3339()
     hub.conn.execute(
-        "INSERT INTO board_internal_tasks (id, title, status, assignees_json, labels_json, deadline, created_at, "
-        "updated_at) VALUES (?, ?, ?, ?, '[]', ?, ?, ?)",
+        _SQL["insert_internal_board_card"],
         (card_id, title, status, struct_json(list(assignees)), deadline, now, now),
     )
     return card(card_id, "internal", title, status, roster_assignees=assignees, deadline=deadline)
@@ -59,7 +57,7 @@ def upsert_internal_board_card(hub: Hub, title: str, status: str, assignees: lis
 
 def set_internal_board_status(hub: Hub, card_id: str, status: str) -> None:
     changed = hub.conn.execute(
-        "UPDATE board_internal_tasks SET status = ?, updated_at = ? WHERE id = ?",
+        _SQL["set_internal_board_status"],
         (trim(status), now_rfc3339(), card_id),
     ).rowcount
     if changed == 0:
@@ -68,9 +66,7 @@ def set_internal_board_status(hub: Hub, card_id: str, status: str) -> None:
 
 def set_board_overlay(hub: Hub, issue_number: int, assignees: list[str] | None, deadline: object = UNSET) -> None:
     """Upsert an issue's overlay. ``None`` assignees keep the stored ones; see ``UNSET``."""
-    existing = hub.conn.execute(
-        "SELECT assignees_json, deadline FROM board_overlays WHERE issue_number = ?", (issue_number,)
-    ).fetchone()
+    existing = hub.conn.execute(_SQL["get_board_overlay"], (issue_number,)).fetchone()
     if assignees is not None:
         assignees_json = struct_json(list(assignees))
     else:
@@ -78,9 +74,7 @@ def set_board_overlay(hub: Hub, issue_number: int, assignees: list[str] | None, 
     if deadline is UNSET:
         deadline = existing[1] if existing is not None else None
     hub.conn.execute(
-        "INSERT INTO board_overlays(issue_number, assignees_json, deadline) VALUES (?, ?, ?) "
-        "ON CONFLICT(issue_number) DO UPDATE SET assignees_json = excluded.assignees_json, "
-        "deadline = excluded.deadline",
+        _SQL["upsert_board_overlay"],
         (issue_number, assignees_json, deadline),
     )
 
@@ -89,7 +83,7 @@ def apply_overlays(hub: Hub, board: dict) -> None:
     """Roster assignees (and a set deadline) from each overlay onto its issue's cards."""
     overlays = [
         (row[0], _list_json(row[1]), row[2])
-        for row in hub.conn.execute("SELECT issue_number, assignees_json, deadline FROM board_overlays").fetchall()
+        for row in hub.conn.execute(_SQL["list_board_overlays"]).fetchall()
     ]
     for column in board["columns"]:
         for item in column["cards"]:
@@ -104,30 +98,27 @@ def apply_overlays(hub: Hub, board: dict) -> None:
 
 
 def set_internal_board_meta(hub: Hub, card_id: str, assignees: list[str] | None, deadline: object = UNSET) -> None:
-    existing = hub.conn.execute(
-        "SELECT assignees_json, deadline FROM board_internal_tasks WHERE id = ?", (card_id,)
-    ).fetchone()
+    existing = hub.conn.execute(_SQL["get_internal_board_meta"], (card_id,)).fetchone()
     if existing is None:
         raise not_found(f"internal card {card_id}")
     assignees_json = struct_json(list(assignees)) if assignees is not None else existing[0]
     if deadline is UNSET:
         deadline = existing[1]
     hub.conn.execute(
-        "UPDATE board_internal_tasks SET assignees_json = ?, deadline = ?, updated_at = ? WHERE id = ?",
+        _SQL["update_internal_board_meta"],
         (assignees_json, deadline, now_rfc3339(), card_id),
     )
 
 
 def save_github_board_cache(hub: Hub, board: dict) -> None:
     hub.conn.execute(
-        "INSERT INTO board_github_cache(id, fetched_at, payload_json) VALUES (1, ?, ?) "
-        "ON CONFLICT(id) DO UPDATE SET fetched_at = excluded.fetched_at, payload_json = excluded.payload_json",
+        _SQL["upsert_github_board_cache"],
         (now_rfc3339(), struct_json(board)),
     )
 
 
 def load_github_board_cache(hub: Hub) -> tuple[str, dict] | None:
-    row = hub.conn.execute("SELECT fetched_at, payload_json FROM board_github_cache WHERE id = 1").fetchone()
+    row = hub.conn.execute(_SQL["load_github_board_cache"]).fetchone()
     if row is None:
         return None
     try:

@@ -10,13 +10,21 @@ from __future__ import annotations
 
 import threading
 
+from src.agents.store._sql import load_sql
 from src.agents.store.errors import StoreError, invalid
 from src.agents.store.hub import Hub
-from src.agents.store.tasks_steps import TERMINAL, parse_status, sub_task_ref, try_status, workflow_stages
+from src.agents.store.tasks_steps import (
+    TERMINAL,
+    parse_status,
+    sub_task_ref,
+    try_status,
+    workflow_stages,
+)
 
 SUB_WAIT_PREFIX = "\x1fsub:"
 SUB_DISPATCH_TOKEN = "\x1fsub-workflow"
 MAX_SUB_LINKS = 8
+_SQL = load_sql("tasks_subflow")
 
 _depth = threading.local()
 
@@ -166,12 +174,7 @@ def _walk_sub_links(hub: Hub, task_id: str, visiting: list[str]) -> None:
 
 
 def _parents_waiting_on(hub: Hub, child_id: str) -> list[str]:
-    ids = [
-        r[0]
-        for r in hub.conn.execute(
-            "SELECT id FROM tasks WHERE status IN ('running', 'input_required', 'auth_required')"
-        ).fetchall()
-    ]
+    ids = [r[0] for r in hub.conn.execute(_SQL["list_active_task_ids"]).fetchall()]
     parents = []
     for task_id in ids:
         if task_id == child_id:

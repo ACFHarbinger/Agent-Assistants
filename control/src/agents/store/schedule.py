@@ -19,6 +19,7 @@ import math
 import uuid
 
 from src.agents.store import audit, sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import Rfc3339Error, now_ns, parse_rfc3339
 from src.agents.store.errors import StoreError, invalid, not_found
 from src.agents.store.hub import Hub
@@ -42,6 +43,7 @@ SELECT_COLUMNS = (
     "token_baseline_json, attempts, handoff_metadata_json, context_filter"
 )
 _ROW_FIELDS = tuple(c.strip() for c in SELECT_COLUMNS.split(","))
+_SQL = load_sql("schedule")
 
 # ---------------------------------------------------------------------------- time.rs
 
@@ -292,11 +294,10 @@ def _quarantine(hub: Hub, row: dict, reason: str) -> None:
     """Fail a corrupt live row and audit it; errors are ignored, as in Rust."""
     try:
         hub.conn.execute(
-            "UPDATE scheduled_tasks SET status = 'failed', next_fire_at = NULL, updated_at = ? "
-            "WHERE id = ? AND status IN ('scheduled', 'active')",
+            _SQL["quarantine_schedule"],
             (now_utc_rfc3339(), row["id"]),
         )
-    except Exception:  # noqa: BLE001 - `let _ =`
+    except Exception:  # noqa: BLE001, S110 - `let _ =`
         pass
     try_audit(hub, row["workspace"], "schedule.quarantined", {"schedule_id": row["id"], "reason": reason})
 
@@ -305,12 +306,12 @@ def try_audit(hub: Hub, workspace: str, operation: str, payload: dict) -> None:
     """``let _ = self.record_audit_event(ws, ws, op, &json!(..).to_string(), None)``."""
     try:
         audit.record_audit_event(hub, str(workspace), str(workspace), operation, to_compact(payload))
-    except Exception:  # noqa: BLE001 - Rust ignores the result
+    except Exception:  # noqa: BLE001, S110 - Rust ignores the result
         pass
 
 
 def get_scheduled_task(hub: Hub, schedule_id: str) -> dict | None:
-    rows = _rows(hub, f"SELECT {SELECT_COLUMNS} FROM scheduled_tasks WHERE id = ?", (schedule_id,))
+    rows = _rows(hub, _SQL["get_scheduled_task"], (schedule_id,))
     if not rows:
         return None
     try:
@@ -331,17 +332,13 @@ def _load(hub: Hub, sql: str) -> list[dict]:
 
 
 def list_scheduled_tasks(hub: Hub) -> list[dict]:
-    return _load(hub, f"SELECT {SELECT_COLUMNS} FROM scheduled_tasks ORDER BY created_at DESC")
+    return _load(hub, _SQL["list_scheduled_tasks"])
 
 
 def due_scheduled_tasks(hub: Hub, now: str) -> list[dict]:
     """Live tasks whose ``next_fire_at`` is at or before ``now`` (instants, not text)."""
     now = normalize_rfc3339("now", now)
-    live = _load(
-        hub,
-        f"SELECT {SELECT_COLUMNS} FROM scheduled_tasks "
-        "WHERE status IN ('scheduled', 'active') AND next_fire_at IS NOT NULL",
-    )
+    live = _load(hub, _SQL["list_live_scheduled_tasks"])
     due = []
     for task in live:
         try:
@@ -424,11 +421,7 @@ def create_scheduled_task(
     schedule_id = str(uuid.uuid4())
     now = now_utc_rfc3339()
     hub.conn.execute(
-        "INSERT INTO scheduled_tasks(id, name, instruction, target_json, workspace, fire_at, "
-        "repeat_interval_secs, response_timeout_secs, gate_criteria_json, gate_combinator, budget_json, "
-        "max_attempts, deadline, status, created_by, created_at, updated_at, last_fired_at, next_fire_at, "
-        "token_baseline_json, attempts, handoff_metadata_json, context_filter) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, NULL, ?, ?, 0, ?, ?)",
+        _SQL["insert_scheduled_task"],
         (
             schedule_id, name, instruction, struct_json(target), workspace, fire_at,
             repeat_interval_secs, response_timeout_secs, struct_json(gate_criteria), gate_combinator,
@@ -453,8 +446,7 @@ def cancel_scheduled_task(hub: Hub, schedule_id: str) -> dict:
     if task["status"] in TERMINAL:
         return task
     changed = hub.conn.execute(
-        "UPDATE scheduled_tasks SET status = 'cancelled', next_fire_at = NULL, updated_at = ? "
-        "WHERE id = ? AND status IN ('scheduled', 'active', 'paused')",
+        _SQL["cancel_scheduled_task"],
         (now_utc_rfc3339(), schedule_id),
     ).rowcount
     if changed:
@@ -470,15 +462,21 @@ def transition_live_schedule(
 ) -> bool:
     """Compare-and-set on a live row; never matches ``paused``, so a pause cannot be undone."""
     sync_lock.ensure_mutable(hub.data_dir)
-    sql = (
-        "UPDATE scheduled_tasks SET status = ?, next_fire_at = ?, updated_at = ? "
-        "WHERE id = ? AND status IN ('scheduled', 'active')"
-    )
-    params: tuple = (status, next_fire_at, now_utc_rfc3339(), schedule_id)
     if expected_attempts is not None:
-        sql += " AND attempts = ?"
-        params += (expected_attempts,)
-    return hub.conn.execute(sql, params).rowcount > 0
+        return (
+            hub.conn.execute(
+                _SQL["transition_live_schedule_with_attempts"],
+                (status, next_fire_at, now_utc_rfc3339(), schedule_id, expected_attempts),
+            ).rowcount
+            > 0
+        )
+    return (
+        hub.conn.execute(
+            _SQL["transition_live_schedule"],
+            (status, next_fire_at, now_utc_rfc3339(), schedule_id),
+        ).rowcount
+        > 0
+    )
 
 
 # ---------------------------------------------------------------------------- request bodies
