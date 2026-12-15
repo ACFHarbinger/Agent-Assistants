@@ -54,8 +54,8 @@ int main() {
   std::string err;
   check(parse_lore_index_json(json, idx, &err), "parse lore_index_v0.json: " + err);
   check(idx.index_version == 0, "index_version 0");
-  check(idx.graph_nodes.size() == 20, "fixture has 20 §7 nodes (squad 2 included)");
-  check(idx.graph_edges.size() == 33, "fixture has 33 §7 edges");
+  check(idx.graph_nodes.size() == 19, "fixture has 19 §7 nodes (squad 2 included, Annex staff left out)");
+  check(idx.graph_edges.size() == 36, "fixture has 36 §7 edges");
 
   const GraphLayout layout = layout_graph(idx);
   check(layout.nodes.size() == idx.graph_nodes.size(), "layout node count matches fixture");
@@ -99,7 +99,7 @@ int main() {
   check(mechanics >= 1, "mechanics labels detected via shared is_mechanics_text");
 
   check(find_layout_node(layout, "charlotte") != nullptr, "charlotte node");
-  check(find_layout_node(layout, "Charlotte") != nullptr, "mermaid id Charlotte");
+  check(find_layout_node(layout, "c_charlotte") != nullptr, "mermaid id c_charlotte (generated map)");
   check(find_layout_node(layout, "conservatory_faction") != nullptr, "faction node");
   check(find_layout_node(layout, "sovereign_sanctum") != nullptr, "region node");
   check(find_layout_node(layout, "client") != nullptr, "anonymous client");
