@@ -259,7 +259,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except bus_log.ClaimConflictError as exc:
         print(f"bus conflict: {exc}", file=sys.stderr)
         return 3
-    except (bus_log.BusLogError, FileNotFoundError) as exc:
+    # bus_log_archive raises from ``ci.agent.bus_log``, a second module object beside ``bus_log``.
+    except (bus_log.BusLogError, bus_log_archive.bus_log.BusLogError, FileNotFoundError) as exc:
         print(f"bus error: {exc}", file=sys.stderr)
         return 1
 

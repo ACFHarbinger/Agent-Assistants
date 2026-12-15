@@ -312,6 +312,9 @@ class BusLogTests(unittest.TestCase):
         rc_open = bus_cli.main(["open", "--log", str(self.log)])
         self.assertEqual(rc_open, 0)
 
+    def test_cli_reports_an_archive_error_instead_of_raising(self) -> None:
+        self.assertEqual(bus_cli.main(["archive", "--log", str(self.log), "--keep-month", "bogus"]), 1)
+
     def test_real_bus_write_guard_refuses_append_and_archive_in_tests(self) -> None:
         import os
         import subprocess
