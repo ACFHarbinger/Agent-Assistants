@@ -18,7 +18,9 @@
 #include <optional>
 
 #include "app/account_session.hpp"
+#include "app/local_login_window.hpp"
 #include "app/main_window.hpp"
+#include "core/local_account.hpp"
 #include "app/server_launcher.hpp"
 #include "app/single_instance.hpp"
 #include "net/api_client.hpp"
@@ -209,6 +211,9 @@ int main(int argc, char* argv[]) {
   });
 
   bool first_window = true;
+  rp::dashboard::LocalAccountStore local_accounts(data_root);
+  rp::dashboard::LocalAccount signed_in;
+  std::string account_layout;
   rp::dashboard::AccountApp account_app;
   account_app.data_root = data_root;
   account_app.control_url = control_url;
@@ -220,7 +225,9 @@ int main(int argc, char* argv[]) {
   account_app.make_window = [&](rp::dashboard::ApiClient& client) -> std::unique_ptr<QMainWindow> {
     auto window = std::make_unique<rp::dashboard::MainWindow>(
         &client, &settings, &launcher, data_root.string(), host_root.string(),
-        first_window ? initial_nav : std::nullopt, rp::dashboard::resolve_data_root().string());
+        first_window ? initial_nav : std::nullopt, rp::dashboard::resolve_data_root().string(),
+        account_layout);
+    if (!signed_in.id.empty()) window->set_local_operator(&local_accounts, signed_in);
     if (use_single_instance) {
       QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested,
                        window.get(), &rp::dashboard::MainWindow::activate_from_external);
@@ -276,6 +283,17 @@ int main(int argc, char* argv[]) {
                            app.quit();
                          }
                        });
+  }
+
+  if (!parser.isSet(smoke_exit)) {
+    rp::dashboard::LocalLoginWindow login(local_accounts, settings);
+    login.setWindowIcon(rp::dashboard::MainWindow::make_app_icon());
+    if (login.exec() != QDialog::Accepted) {
+      launcher.stop_if_owned();
+      return screenshot_status;
+    }
+    signed_in = login.account();
+    account_layout = rp::dashboard::account_layout_path(data_root, signed_in.id).string();
   }
 
   const auto tokens = rp::dashboard::make_token_store();

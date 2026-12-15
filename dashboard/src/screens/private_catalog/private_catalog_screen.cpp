@@ -3,15 +3,19 @@
 #include <QApplication>
 #include <optional>
 #include <utility>
+#include <QCheckBox>
 #include <QElapsedTimer>
 #include <QHideEvent>
 #include <QHostAddress>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QShowEvent>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "core/local_account.hpp"
 #include "private_catalog_workspace.hpp"
 
 namespace rp::dashboard::private_catalog {
@@ -82,8 +86,14 @@ PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
   toolbar->addWidget(unlock_);
   lock_ = new QPushButton(tr("Relock"), this);
   lock_->setObjectName("catalogRelock");
+  lock_->setToolTip(tr("Lock the catalog"));
   lock_->hide();
   toolbar->addWidget(lock_);
+  access_box_ = new QCheckBox(tr("Catalog access"), this);
+  access_box_->setObjectName("catalogAccess");
+  access_box_->setToolTip(tr("This account may open the reference catalog on this machine."));
+  access_box_->hide();
+  toolbar->addWidget(access_box_);
   curator_layout_->addLayout(toolbar);
   curator_layout_->addStretch(1);
 
@@ -93,6 +103,15 @@ PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
   connect(expiry_, &QTimer::timeout, this, [this] { close_session(tr("Locked · Session expired")); });
   connect(unlock_, &QPushButton::clicked, this, &PrivateCatalogWidget::unlock);
   connect(lock_, &QPushButton::clicked, this, &PrivateCatalogWidget::relock);
+  connect(access_box_, &QCheckBox::toggled, this, [this](bool on) {
+    local_access_ = on;
+    if (on_access_) on_access_(on);
+    if (!on) {
+      relock();
+      return;
+    }
+    consider_auto_unlock();
+  });
 }
 
 PrivateCatalogWidget::~PrivateCatalogWidget() { relock(); }
@@ -108,11 +127,51 @@ void PrivateCatalogWidget::set_api(ApiClient* api) {
   }
 }
 
+void PrivateCatalogWidget::apply_local_access(bool access, const std::string& key_file,
+                                              std::function<void(bool)> on_change) {
+  local_gate_ = true;
+  local_access_ = access;
+  key_path_ = key_file;
+  on_access_ = std::move(on_change);
+  access_box_->show();
+  unlock_->hide();
+  {
+    const QSignalBlocker block(access_box_);
+    access_box_->setChecked(access);
+  }
+  if (isVisible()) consider_auto_unlock();
+}
+
+void PrivateCatalogWidget::consider_auto_unlock() {
+  if (!local_gate_ || pinned_) return;
+  if (!catalog_auto_unlocks(local_access_, inspect_catalog_key(key_path_))) {
+    status_->setText(local_access_ ? tr("Locked · Catalog key is not available")
+                                   : tr("Locked · Private catalog"));
+    return;
+  }
+  unlock();
+}
+
+std::optional<ApiTarget> PrivateCatalogWidget::session_target() const {
+  if (auto launched = launch_target(api_)) return launched;
+  if (!local_gate_ || !local_access_ || !api_) return std::nullopt;
+  if (!catalog_auto_unlocks(true, inspect_catalog_key(key_path_))) return std::nullopt;
+  auto target = api_->target();
+  const auto host = QString::fromStdString(target.url.host);
+  if (!QHostAddress(host).isLoopback()) return std::nullopt;
+  return target;
+}
+
 void PrivateCatalogWidget::unlock() {
   if (pinned_) return;
-  auto target = launch_target(api_);
+  if (local_gate_ && !local_access_) {
+    status_->setText(tr("Locked · Private catalog"));
+    return;
+  }
+  auto target = session_target();
   if (!target) {
-    status_->setText(tr("Open the catalog with the local launcher to unlock."));
+    status_->setText(local_gate_ ? tr("Locked · Catalog key is not available")
+                                 : tr("Open the catalog with the local launcher to unlock."));
     return;
   }
   auto* client = new ApiClient(std::move(*target), qApp);
@@ -203,11 +262,20 @@ void PrivateCatalogWidget::hideEvent(QHideEvent* event) {
   QWidget::hideEvent(event);
 }
 
+void PrivateCatalogWidget::showEvent(QShowEvent* event) {
+  QWidget::showEvent(event);
+  consider_auto_unlock();
+}
+
 PrivateCatalogScreen::PrivateCatalogScreen(QWidget* parent) : widget_(new PrivateCatalogWidget(parent)) {}
 
 ScreenDescriptor PrivateCatalogScreen::descriptor() const {
-  return {"private_catalog", "Private catalog", "Creation & Pipeline",
-          "Reference catalog, curator decisions and evidence tracing."};
+  return {"private_catalog", "References", "Dataset & Models",
+          "Reference library: crawled and collected source art with tiers, sources and curator notes"};
+}
+
+void PrivateCatalogScreen::on_activated(const NavigationRequest&) {
+  widget_->consider_auto_unlock();
 }
 
 }  // namespace rp::dashboard::private_catalog

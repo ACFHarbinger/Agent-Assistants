@@ -30,6 +30,7 @@
 #include "app/task_tray_widget.hpp"
 #include "net/api_client.hpp"
 #include "core/command_palette.hpp"
+#include "core/local_account.hpp"
 #include "core/screen.h"
 #include "core/settings_store.hpp"
 #include "core/reminder_status.hpp"
@@ -56,7 +57,12 @@ class MainWindow : public QMainWindow {
              std::string repo_root,
              std::optional<NavigationRequest> initial_nav = std::nullopt,
              std::string screen_data_root = {},
+             std::string account_layout_ini = {},
              QWidget* parent = nullptr);
+
+  // Shows `who` in the window title and, when that account may open it,
+  // unlocks References from the local catalog key.
+  void set_local_operator(LocalAccountStore* store, const LocalAccount& who);
 
   // Registers (or replaces) an already-instantiated screen behind the Screen interface.
   // Screens remain alive inside the QStackedWidget across tab switches.
@@ -178,12 +184,16 @@ class MainWindow : public QMainWindow {
   void update_tasks_nav_badge();
   void update_offline_banner(BannerMode mode, const QString& detail);
   void restore_window_geometry();
+  void wire_catalog_screen(Screen* screen);
   void save_window_geometry();
   void place_task_tray();
   void place_toast_overlay();
   void update_status_bar_pills();
   ScreenContext make_context() const;
 
+  LocalAccountStore* local_accounts_ = nullptr;
+  LocalAccount local_operator_{};
+  bool has_local_operator_ = false;
   ApiClient* api_ = nullptr;
   SettingsStore* settings_ = nullptr;
   ServerLauncher* launcher_ = nullptr;

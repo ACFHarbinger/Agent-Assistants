@@ -245,6 +245,8 @@ add_screen(private_catalog
   QT_LINK dashboard_api Qt6::Widgets)
 add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp
   LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
+add_screen_test(NAME catalog_access_gui_test DIR private_catalog SOURCES catalog_access_gui_test.cpp
+  LINK private_catalog_qt screen_common_qt Qt6::Test GUI AUTOMOC)
 if(TARGET private_catalog_qt AND BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_screen_program(private_catalog_live_test DIR private_catalog SOURCES private_catalog_live_test.cpp
     LINK private_catalog_qt Qt6::Test AUTOMOC)

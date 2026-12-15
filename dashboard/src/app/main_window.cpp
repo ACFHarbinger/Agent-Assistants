@@ -190,6 +190,29 @@ QIcon MainWindow::make_app_icon() {
   return icon;
 }
 
+void MainWindow::set_local_operator(LocalAccountStore* store, const LocalAccount& who) {
+  local_accounts_ = store;
+  local_operator_ = who;
+  has_local_operator_ = store != nullptr && !who.id.empty();
+  if (has_local_operator_) {
+    setWindowTitle(QString("Dashboard — %1").arg(QString::fromStdString(who.name)));
+  }
+  auto existing = screens_.find("private_catalog");
+  if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+}
+
+void MainWindow::wire_catalog_screen(Screen* screen) {
+  auto* catalog = dynamic_cast<private_catalog::PrivateCatalogScreen*>(screen);
+  if (!catalog || !has_local_operator_ || local_accounts_ == nullptr) return;
+  catalog->apply_local_access(
+      local_operator_.catalog_access, catalog_key_path().string(), [this](bool on) {
+        if (local_accounts_ == nullptr) return;
+        if (local_accounts_->set_catalog_access(local_operator_.id, on)) {
+          local_operator_.catalog_access = on;
+        }
+      });
+}
+
 MainWindow::MainWindow(ApiClient* api,
                        SettingsStore* settings,
                        ServerLauncher* launcher,
@@ -197,6 +220,7 @@ MainWindow::MainWindow(ApiClient* api,
                        std::string repo_root,
                        std::optional<NavigationRequest> initial_nav,
                        std::string screen_data_root,
+                       std::string account_layout_ini,
                        QWidget* parent)
     : QMainWindow(parent),
       api_(api),
@@ -207,7 +231,9 @@ MainWindow::MainWindow(ApiClient* api,
       repo_root_(std::move(repo_root)) {
   setWindowTitle("Dashboard (Native)");
   setWindowIcon(make_app_icon());
-  if (!data_root_.empty()) {
+  if (!account_layout_ini.empty()) {
+    common::LayoutStore::set_backing_file(QString::fromStdString(account_layout_ini));
+  } else if (!data_root_.empty()) {
     common::LayoutStore::set_backing_file(common::LayoutStore::backing_file_for_data_root(data_root_));
   }
   build_ui();
@@ -446,8 +472,6 @@ void MainWindow::register_default_screens() {
   reg(desc_or("training", "Training", "Creation & Pipeline",
               "Training plan, network variants, and dataset browser"),
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
-  reg(desc_or("private_catalog", "Private Catalog", "Creation & Pipeline", "Curator notes and asset traces"),
-      [this]() { return std::make_unique<private_catalog::PrivateCatalogScreen>(stack_); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });
   reg(desc_or("research", "Research", "Creation & Pipeline",
@@ -479,6 +503,13 @@ void MainWindow::register_default_screens() {
       [this]() { return library::create_library_screen(stack_); });
   reg(desc_or("search", "Search", "Dataset & Models", "Tag query builder and catalog search"),
       [this]() { return std::make_unique<search::SearchScreen>(stack_); });
+  reg(desc_or("private_catalog", "References", "Dataset & Models",
+              "Reference library: crawled and collected source art with tiers, sources and curator notes"),
+      [this]() {
+        auto screen = std::make_unique<private_catalog::PrivateCatalogScreen>(stack_);
+        wire_catalog_screen(screen.get());
+        return screen;
+      });
   reg(desc_or("dataset", "Dataset", "Dataset & Models", "Catalog statistics and pass-rate health"),
       [this]() { return dataset::create_dataset_screen(stack_); });
 
