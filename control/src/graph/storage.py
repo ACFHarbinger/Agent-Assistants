@@ -7,29 +7,11 @@ import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
 
+from src.agents.store._sql import load_sql
+
 from .schema import Edge, GraphError, Node, NodeType, check_edge_rule
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS nodes (
-    id TEXT PRIMARY KEY,
-    type TEXT NOT NULL,
-    title TEXT NOT NULL,
-    summary TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL,
-    tags TEXT NOT NULL DEFAULT '[]',
-    data TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS edges (
-    id TEXT PRIMARY KEY,
-    type TEXT NOT NULL,
-    source TEXT NOT NULL REFERENCES nodes(id),
-    target TEXT NOT NULL REFERENCES nodes(id),
-    data TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_edges_source ON edges(source);
-CREATE INDEX IF NOT EXISTS idx_edges_target ON edges(target);
-CREATE INDEX IF NOT EXISTS idx_nodes_type ON nodes(type);
-"""
+_SQL = load_sql("storage", Path(__file__).resolve().parent / "sql")
 
 
 class SQLiteStore:
@@ -38,8 +20,8 @@ class SQLiteStore:
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.path)
-        self.conn.execute("PRAGMA foreign_keys = ON")
-        self.conn.executescript(_SCHEMA)
+        self.conn.execute(_SQL["pragma_foreign_keys"])
+        self.conn.executescript(_SQL["schema"])
 
     def close(self) -> None:
         self.conn.close()
@@ -51,11 +33,7 @@ class SQLiteStore:
 
     def _write_node(self, node: Node) -> None:
         cursor = self.conn.execute(
-            "INSERT INTO nodes (id, type, title, summary, status, tags, data)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT(id) DO UPDATE SET title=excluded.title, summary=excluded.summary,"
-            " status=excluded.status, tags=excluded.tags, data=excluded.data"
-            " WHERE nodes.type=excluded.type",
+            _SQL["upsert_node"],
             (
                 node.id,
                 node.type.value,
@@ -71,21 +49,19 @@ class SQLiteStore:
             raise GraphError(f"node type changed for {node.id}")
 
     def get_node(self, node_id: str) -> Node | None:
-        row = self.conn.execute("SELECT data FROM nodes WHERE id = ?", (node_id,)).fetchone()
+        row = self.conn.execute(_SQL["get_node"], (node_id,)).fetchone()
         return Node.model_validate_json(row[0]) if row else None
 
     def all_nodes(self, node_type: NodeType | None = None) -> list[Node]:
         if node_type is None:
-            rows = self.conn.execute("SELECT data FROM nodes ORDER BY id").fetchall()
+            rows = self.conn.execute(_SQL["all_nodes"]).fetchall()
         else:
-            rows = self.conn.execute(
-                "SELECT data FROM nodes WHERE type = ? ORDER BY id", (node_type.value,)
-            ).fetchall()
+            rows = self.conn.execute(_SQL["all_nodes_by_type"], (node_type.value,)).fetchall()
         return [Node.model_validate_json(r[0]) for r in rows]
 
     def delete_node(self, node_id: str) -> None:
-        self.conn.execute("DELETE FROM edges WHERE source = ? OR target = ?", (node_id, node_id))
-        self.conn.execute("DELETE FROM nodes WHERE id = ?", (node_id,))
+        self.conn.execute(_SQL["delete_node_edges"], (node_id, node_id))
+        self.conn.execute(_SQL["delete_node"], (node_id,))
         self.conn.commit()
 
     # --- edges ---
@@ -95,27 +71,24 @@ class SQLiteStore:
 
     def _write_edge(self, edge: Edge) -> None:
         self.conn.execute(
-            "INSERT OR REPLACE INTO edges (id, type, source, target, data) VALUES (?, ?, ?, ?, ?)",
+            _SQL["upsert_edge"],
             (edge.id, edge.type.value, edge.source, edge.target, edge.model_dump_json()),
         )
 
     def get_edge(self, edge_id: str) -> Edge | None:
-        row = self.conn.execute("SELECT data FROM edges WHERE id = ?", (edge_id,)).fetchone()
+        row = self.conn.execute(_SQL["get_edge"], (edge_id,)).fetchone()
         return Edge.model_validate_json(row[0]) if row else None
 
     def all_edges(self) -> list[Edge]:
-        rows = self.conn.execute("SELECT data FROM edges ORDER BY source, type, target").fetchall()
+        rows = self.conn.execute(_SQL["all_edges"]).fetchall()
         return [Edge.model_validate_json(r[0]) for r in rows]
 
     def edges_of(self, node_id: str) -> list[Edge]:
-        rows = self.conn.execute(
-            "SELECT data FROM edges WHERE source = ? OR target = ? ORDER BY type, source, target",
-            (node_id, node_id),
-        ).fetchall()
+        rows = self.conn.execute(_SQL["edges_of"], (node_id, node_id)).fetchall()
         return [Edge.model_validate_json(r[0]) for r in rows]
 
     def delete_edge(self, edge_id: str) -> None:
-        self.conn.execute("DELETE FROM edges WHERE id = ?", (edge_id,))
+        self.conn.execute(_SQL["delete_edge"], (edge_id,))
         self.conn.commit()
 
 
@@ -182,8 +155,8 @@ def import_json(
     nodes, edges = _read_graph(source, format or ("jsonl" if source.suffix == ".jsonl" else "json"))
     with store.conn:
         if replace:
-            store.conn.execute("DELETE FROM edges")
-            store.conn.execute("DELETE FROM nodes")
+            store.conn.execute(_SQL["clear_edges"])
+            store.conn.execute(_SQL["clear_nodes"])
         for node in nodes:
             store._write_node(node)
         for edge in edges:

@@ -18,6 +18,7 @@ import json
 import uuid
 from datetime import UTC, datetime
 
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -33,12 +34,13 @@ ROLE_COLUMNS = (
     "can_archive_messages, can_update_agent_roles, can_allocate_tasks, responsibilities_json, "
     "created_at, updated_at"
 )
-_ROLE_COLUMNS_R = ", ".join(f"r.{c}" for c in ROLE_COLUMNS.split(", "))
 
 PENDING_COLUMNS = (
     "id, subject, from_agent, to_agents_json, is_task, is_wake, body, "
     "workspace_path, task_id, session_id, reason, status, created_at, resolved_at"
 )
+
+_SQL = load_sql("roles")
 
 
 def _string_list(text: str) -> list[str]:
@@ -94,20 +96,7 @@ def upsert_role(
         raise invalid(f"role {role_id} is builtin and cannot be edited")
     now = now_rfc3339()
     hub.conn.execute(
-        """INSERT INTO roles(
-                id, display_name, is_builtin, daily_ungated_quota, max_broadcast_recipients,
-                can_archive_messages, can_update_agent_roles, can_allocate_tasks,
-                responsibilities_json, created_at, updated_at
-            ) VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
-            ON CONFLICT(id) DO UPDATE SET
-                display_name = excluded.display_name,
-                daily_ungated_quota = excluded.daily_ungated_quota,
-                max_broadcast_recipients = excluded.max_broadcast_recipients,
-                can_archive_messages = excluded.can_archive_messages,
-                can_update_agent_roles = excluded.can_update_agent_roles,
-                can_allocate_tasks = excluded.can_allocate_tasks,
-                responsibilities_json = excluded.responsibilities_json,
-                updated_at = excluded.updated_at""",
+        _SQL["upsert_role"],
         (
             role_id,
             display_name,
@@ -127,12 +116,12 @@ def upsert_role(
 
 
 def get_role(hub: Hub, role_id: str) -> dict | None:
-    row = hub.conn.execute(f"SELECT {ROLE_COLUMNS} FROM roles WHERE id = ?", (role_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_role"], (role_id,)).fetchone()
     return None if row is None else _role(row)
 
 
 def list_roles(hub: Hub) -> list[dict]:
-    rows = hub.conn.execute(f"SELECT {ROLE_COLUMNS} FROM roles ORDER BY display_name").fetchall()
+    rows = hub.conn.execute(_SQL["list_roles"]).fetchall()
     return [_role(row) for row in rows]
 
 
@@ -143,40 +132,28 @@ def delete_role(hub: Hub, role_id: str) -> None:
         raise not_found(role_id)
     if role["is_builtin"]:
         raise invalid(f"role {role_id} is builtin and cannot be deleted")
-    assignees = hub.conn.execute(
-        "SELECT COUNT(*) FROM agent_role_assignments WHERE role_id = ?", (role_id,)
-    ).fetchone()[0]
+    assignees = hub.conn.execute(_SQL["count_role_assignees"], (role_id,)).fetchone()[0]
     if assignees > 0:
         raise invalid(f"role {role_id} is still assigned to {assignees} agent(s); unassign first")
-    hub.conn.execute("DELETE FROM roles WHERE id = ?", (role_id,))
-    hub.conn.execute("DELETE FROM role_provider_defaults WHERE role_id = ?", (role_id,))
+    hub.conn.execute(_SQL["delete_role"], (role_id,))
+    hub.conn.execute(_SQL["delete_role_provider_defaults"], (role_id,))
 
 
 def assign_agent_role(hub: Hub, agent_id: str, role_id: str) -> None:
     if get_role(hub, role_id) is None:
         raise not_found(role_id)
-    hub.conn.execute(
-        "INSERT OR IGNORE INTO agent_role_assignments(agent_id, role_id, assigned_at) VALUES (?, ?, ?)",
-        (agent_id, role_id, now_rfc3339()),
-    )
+    hub.conn.execute(_SQL["assign_agent_role"], (agent_id, role_id, now_rfc3339()))
 
 
 def unassign_agent_role(hub: Hub, agent_id: str, role_id: str) -> None:
     """``human`` always keeps ``cto``."""
     if agent_id == "human" and role_id == CTO_ROLE_ID:
         raise invalid("the cto role cannot be unassigned from human")
-    hub.conn.execute(
-        "DELETE FROM agent_role_assignments WHERE agent_id = ? AND role_id = ?", (agent_id, role_id)
-    )
+    hub.conn.execute(_SQL["unassign_agent_role"], (agent_id, role_id))
 
 
 def list_agent_roles(hub: Hub, agent_id: str) -> list[dict]:
-    rows = hub.conn.execute(
-        f"SELECT {_ROLE_COLUMNS_R} FROM roles r "
-        "JOIN agent_role_assignments a ON a.role_id = r.id "
-        "WHERE a.agent_id = ? ORDER BY r.display_name",
-        (agent_id,),
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_agent_roles"], (agent_id,)).fetchall()
     return [_role(row) for row in rows]
 
 
@@ -184,10 +161,7 @@ def list_agent_roles(hub: Hub, agent_id: str) -> list[dict]:
 
 
 def _provider_default(hub: Hub, provider: str, workspace_path: str | None) -> str | None:
-    row = hub.conn.execute(
-        "SELECT role_id FROM role_provider_defaults WHERE provider = ? AND workspace_path = ?",
-        (provider, workspace_path or ""),
-    ).fetchone()
+    row = hub.conn.execute(_SQL["get_provider_default"], (provider, workspace_path or "")).fetchone()
     return None if row is None else row[0]
 
 
@@ -207,17 +181,11 @@ def set_role_provider_default(hub: Hub, provider: str, workspace_path: str | Non
     """``workspace_path`` None sets the global default."""
     if get_role(hub, role_id) is None:
         raise not_found(role_id)
-    hub.conn.execute(
-        "INSERT INTO role_provider_defaults(provider, workspace_path, role_id) VALUES (?, ?, ?) "
-        "ON CONFLICT(provider, workspace_path) DO UPDATE SET role_id = excluded.role_id",
-        (provider, workspace_path or "", role_id),
-    )
+    hub.conn.execute(_SQL["upsert_provider_default"], (provider, workspace_path or "", role_id))
 
 
 def list_role_provider_defaults(hub: Hub) -> list[dict]:
-    rows = hub.conn.execute(
-        "SELECT provider, workspace_path, role_id FROM role_provider_defaults ORDER BY provider, workspace_path"
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_provider_defaults"]).fetchall()
     return [{"provider": r[0], "workspace_path": r[1], "role_id": r[2]} for r in rows]
 
 
@@ -280,19 +248,12 @@ def _today() -> str:
 
 
 def gate_quota_used_today(hub: Hub, agent_id: str) -> int:
-    row = hub.conn.execute(
-        "SELECT ungated_sends_used FROM gate_quota_usage WHERE agent_id = ? AND usage_date = ?",
-        (agent_id, _today()),
-    ).fetchone()
+    row = hub.conn.execute(_SQL["get_quota_used"], (agent_id, _today())).fetchone()
     return 0 if row is None else row[0]
 
 
 def _record_quota_usage(hub: Hub, agent_id: str) -> None:
-    hub.conn.execute(
-        "INSERT INTO gate_quota_usage(agent_id, usage_date, ungated_sends_used) VALUES (?, ?, 1) "
-        "ON CONFLICT(agent_id, usage_date) DO UPDATE SET ungated_sends_used = ungated_sends_used + 1",
-        (agent_id, _today()),
-    )
+    hub.conn.execute(_SQL["record_quota_usage"], (agent_id, _today()))
 
 
 def check_broadcast_gate(hub: Hub, from_agent: str, workspace_path: str | None, recipient_count: int) -> str | None:
@@ -372,10 +333,7 @@ def _queue_gated_send(
 ) -> dict:
     approval_id = str(uuid.uuid4())
     hub.conn.execute(
-        """INSERT INTO pending_gate_approvals(
-                id, subject, from_agent, to_agents_json, is_task, is_wake, body,
-                workspace_path, task_id, session_id, reason, status, created_at, resolved_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)""",
+        _SQL["insert_pending_approval"],
         (
             approval_id,
             subject,
@@ -417,23 +375,16 @@ def _pending(row: tuple) -> dict:
 
 
 def get_pending_gate_approval(hub: Hub, approval_id: str) -> dict | None:
-    row = hub.conn.execute(
-        f"SELECT {PENDING_COLUMNS} FROM pending_gate_approvals WHERE id = ?", (approval_id,)
-    ).fetchone()
+    row = hub.conn.execute(_SQL["get_pending_approval"], (approval_id,)).fetchone()
     return None if row is None else _pending(row)
 
 
 def list_pending_gate_approvals(hub: Hub, status: str | None = None) -> list[dict]:
     """Every gate approval, or those with ``status``; newest first."""
     if status is None:
-        rows = hub.conn.execute(
-            f"SELECT {PENDING_COLUMNS} FROM pending_gate_approvals ORDER BY created_at DESC"
-        ).fetchall()
+        rows = hub.conn.execute(_SQL["list_pending_approvals"]).fetchall()
     else:
-        rows = hub.conn.execute(
-            f"SELECT {PENDING_COLUMNS} FROM pending_gate_approvals WHERE status = ? ORDER BY created_at DESC",
-            (status,),
-        ).fetchall()
+        rows = hub.conn.execute(_SQL["list_pending_approvals_by_status"], (status,)).fetchall()
     return [_pending(row) for row in rows]
 
 
@@ -449,10 +400,7 @@ def resolve_gate_approval(hub: Hub, approval_id: str, approve: bool) -> dict:
     if pending["status"] != "pending":
         raise invalid(f"gate approval {approval_id} was already {pending['status']}")
     status = "approved" if approve else "rejected"
-    hub.conn.execute(
-        "UPDATE pending_gate_approvals SET status = ?, resolved_at = ? WHERE id = ?",
-        (status, now_rfc3339(), approval_id),
-    )
+    hub.conn.execute(_SQL["resolve_pending_approval"], (status, now_rfc3339(), approval_id))
     if approve:
         send_tagged_message(
             hub,

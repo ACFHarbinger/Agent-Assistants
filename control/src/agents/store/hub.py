@@ -17,15 +17,18 @@ import os
 import sqlite3
 import threading
 from pathlib import Path
+from typing import Self
 
 from src.agents import paths
 from src.agents.store import schema
+from src.agents.store._sql import load_sql
 from src.agents.store.errors import StoreError
 from src.agents.store.text import parse_i64
 
 # Sub-directories HubStore::open creates beside hub.db.
 DATA_SUBDIRS = ("journals", "markdown", "wake", "attachments")
 BUSY_TIMEOUT_MS = 5000
+_SQL = load_sql("hub")
 
 _migrated: set[tuple[int, int]] = set()  # (st_dev, st_ino) of each hub.db migrated here
 _migrate_lock = threading.Lock()
@@ -45,7 +48,7 @@ class Hub:
     def close(self) -> None:
         self.conn.close()
 
-    def __enter__(self) -> Hub:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -66,9 +69,9 @@ def connect(db: Path) -> sqlite3.Connection:
         exc.add_note(_OPEN_FAILED)  # sqlite3_open_v2 itself failed (see _open_error_text)
         raise
     try:
-        conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL").fetchone()
+        conn.execute(_SQL["pragma_busy_timeout"].format(timeout_ms=BUSY_TIMEOUT_MS))
+        conn.execute(_SQL["pragma_foreign_keys"])
+        conn.execute(_SQL["pragma_journal_mode"]).fetchone()
     except BaseException:
         conn.close()
         raise
@@ -91,10 +94,10 @@ def _open_error_text(exc: sqlite3.Error, data_dir: object, root: Path) -> str:
 
 def stored_schema_version(conn: sqlite3.Connection) -> str | None:
     """``meta.schema_version`` as stored, or None when the table or the row is missing."""
-    has_meta = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone()
+    has_meta = conn.execute(_SQL["has_meta_table"]).fetchone()
     if not has_meta:
         return None
-    row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+    row = conn.execute(_SQL["get_schema_version"]).fetchone()
     return None if row is None else row[0]
 
 
@@ -143,13 +146,9 @@ def migrate(hub: Hub) -> None:
     raw = stored_schema_version(conn)
     version = parse_i64(raw) if isinstance(raw, str) else None
     if raw is None:
-        conn.execute(
-            "INSERT INTO meta(key, value) VALUES ('schema_version', ?)", (str(schema.SCHEMA_VERSION),)
-        )
+        conn.execute(_SQL["insert_schema_version"], (str(schema.SCHEMA_VERSION),))
     elif version is not None and version < schema.SCHEMA_VERSION:
-        conn.execute(
-            "UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(schema.SCHEMA_VERSION),)
-        )
+        conn.execute(_SQL["update_schema_version"], (str(schema.SCHEMA_VERSION),))
     seed.seed_identities_and_roster(hub)
     seed.seed_default_channels(hub)
     seed.ensure_builtin_roles(hub)

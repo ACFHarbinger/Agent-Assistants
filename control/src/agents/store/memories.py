@@ -12,6 +12,7 @@ import uuid
 
 from src.agents.memory.text import tags_from_json
 from src.agents.store import memory_vectors
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -26,6 +27,7 @@ GLOBAL, WORKSPACE = "global", "workspace"
 
 LIST_LIMIT = 200  # list_memories
 SEARCH_LIMIT = 100  # search_memories
+_SQL = load_sql("memories")
 
 
 def parse_tier(value: str) -> str:
@@ -64,7 +66,7 @@ def record(row: tuple) -> dict:
 
 
 def get_memory(hub: Hub, memory_id: str) -> dict | None:
-    row = hub.conn.execute(f"SELECT {COLUMNS} FROM memories WHERE id = ?", (memory_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_memory"], (memory_id,)).fetchone()
     return None if row is None else record(row)
 
 
@@ -94,12 +96,7 @@ def write_memory(
     memory_id = str(uuid.uuid4())
     now = now_rfc3339()
     hub.conn.execute(
-        """
-            INSERT INTO memories(
-                id, scope, workspace_path, tier, agent_id, title, body,
-                tags_json, created_at, updated_at, stale, source_event_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-            """,
+        _SQL["insert_memory"],
         (memory_id, scope, workspace_path, tier, agent_id, title, body, to_compact(list(tags)),
          now, now, source_event_id),
     )
@@ -115,12 +112,12 @@ def update_memory(hub: Hub, memory_id: str, title: str | None, body: str, tags: 
         raise invalid("memory body must not be empty")
     if tags is not None:
         changed = hub.conn.execute(
-            "UPDATE memories SET title = ?, body = ?, tags_json = ?, updated_at = ? WHERE id = ?",
+            _SQL["update_memory_with_tags"],
             (title, body, to_compact(list(tags)), now, memory_id),
         ).rowcount
     else:
         changed = hub.conn.execute(
-            "UPDATE memories SET title = ?, body = ?, updated_at = ? WHERE id = ?",
+            _SQL["update_memory_without_tags"],
             (title, body, now, memory_id),
         ).rowcount
     if changed == 0:
@@ -138,24 +135,11 @@ def list_memories(
     include_stale: bool = False,
 ) -> list[dict]:
     """Newest first, at most 200."""
-    sql = f"""
-            SELECT {COLUMNS}
-            FROM memories WHERE 1=1
-            """
-    params: list[object] = []
-    if not include_stale:
-        sql += " AND stale = 0"
-    if scope is not None:
-        sql += " AND scope = ?"
-        params.append(scope)
-    if tier is not None:
-        sql += " AND tier = ?"
-        params.append(tier)
-    if workspace_path is not None:
-        sql += " AND workspace_path = ?"
-        params.append(workspace_path)
-    sql += f" ORDER BY created_at DESC LIMIT {LIST_LIMIT}"
-    return [record(row) for row in hub.conn.execute(sql, params)]
+    rows = hub.conn.execute(
+        _SQL["list_memories"],
+        (1 if include_stale else 0, scope, tier, workspace_path, LIST_LIMIT),
+    )
+    return [record(row) for row in rows]
 
 
 def search_memories(hub: Hub, query: str, tool: str | None = None) -> list[dict]:
@@ -166,22 +150,16 @@ def search_memories(hub: Hub, query: str, tool: str | None = None) -> list[dict]
     pattern = f"%{trim(query)}%"
     if not trim(query):
         raise invalid("search query must not be empty")
-    sql = f"""
-            SELECT {COLUMNS}
-            FROM memories
-            WHERE stale = 0 AND (body LIKE ?1 OR IFNULL(title, '') LIKE ?1 OR tags_json LIKE ?1)
-            """
-    params: list[object] = [pattern]
     if tool is not None:
-        sql += " AND tool = ?2"
-        params.append(tool)
-    sql += f" ORDER BY created_at DESC LIMIT {SEARCH_LIMIT}"
-    return [record(row) for row in hub.conn.execute(sql, params)]
+        rows = hub.conn.execute(_SQL["search_memories_by_tool"], (pattern, tool, SEARCH_LIMIT))
+    else:
+        rows = hub.conn.execute(_SQL["search_memories"], (pattern, SEARCH_LIMIT))
+    return [record(row) for row in rows]
 
 
 def mark_memory_stale(hub: Hub, memory_id: str, stale: bool) -> None:
     changed = hub.conn.execute(
-        "UPDATE memories SET stale = ?, updated_at = ? WHERE id = ?",
+        _SQL["mark_memory_stale"],
         (1 if stale else 0, now_rfc3339(), memory_id),
     ).rowcount
     if changed == 0:
@@ -190,7 +168,7 @@ def mark_memory_stale(hub: Hub, memory_id: str, stale: bool) -> None:
 
 def delete_memory(hub: Hub, memory_id: str) -> None:
     """Deletes the row; its links cascade. Its vector stays, as in Rust (search skips it)."""
-    if hub.conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,)).rowcount == 0:
+    if hub.conn.execute(_SQL["delete_memory"], (memory_id,)).rowcount == 0:
         raise not_found(memory_id)
 
 
@@ -212,12 +190,7 @@ def promote_memory(hub: Hub, memory_id: str, to_tier: str) -> dict:
     title = source["title"] if source["title"] is not None else f"promoted from {from_tier}"
     body = f"{source['body']}\n\n---\n_Promoted from `{from_tier}` (`{memory_id}`) at {now}_\n"
     hub.conn.execute(
-        """
-            INSERT INTO memories(
-                id, scope, workspace_path, tier, agent_id, title, body,
-                tags_json, created_at, updated_at, stale, source_event_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-            """,
+        _SQL["insert_memory"],
         (new_id, source["scope"], source["workspace_path"], to_tier, source["agent_id"], title, body,
          source["tags_json"], now, now, memory_id),
     )

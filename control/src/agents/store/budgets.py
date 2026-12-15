@@ -11,8 +11,9 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from src.agents.store.agents import upsert_agent
 from src.agents.store import slice_stamp
+from src.agents.store._sql import load_sql
+from src.agents.store.agents import upsert_agent
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import StoreError, invalid, not_found
 from src.agents.store.hub import Hub
@@ -21,7 +22,7 @@ from src.agents.store.messages import send_message
 
 DEFAULT_PROVIDER_CALL_UNITS = 1.0
 
-_SELECT = "SELECT agent_id, limit_units, spent_units, paused, updated_at FROM agent_budgets"
+_SQL = load_sql("budgets")
 
 
 def _status(row: tuple) -> dict:
@@ -35,7 +36,7 @@ def _status(row: tuple) -> dict:
 
 
 def get_budget(hub: Hub, agent_id: str) -> dict | None:
-    row = hub.conn.execute(f"{_SELECT} WHERE agent_id = ?", (agent_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_budget"], (agent_id,)).fetchone()
     return None if row is None else _status(row)
 
 
@@ -51,13 +52,7 @@ def set_agent_budget(hub: Hub, agent_id: str, limit_units: float) -> dict:
     if limit_units <= 0.0:  # as Rust: NaN is not refused here (JSON cannot carry one)
         raise invalid("limit_units must be > 0")
     upsert_agent(hub, agent_id, agent_id)
-    hub.conn.execute(
-        "INSERT INTO agent_budgets(agent_id, limit_units, spent_units, paused, updated_at)"
-        " VALUES (?, ?, 0, 0, ?) ON CONFLICT(agent_id) DO UPDATE SET"
-        " limit_units = excluded.limit_units, spent_units = 0, paused = 0,"
-        " updated_at = excluded.updated_at",
-        (agent_id, float(limit_units), now_rfc3339()),
-    )
+    hub.conn.execute(_SQL["upsert_budget"], (agent_id, float(limit_units), now_rfc3339()))
     return _must_get(hub, agent_id)
 
 
@@ -68,10 +63,7 @@ def record_budget_usage(hub: Hub, agent_id: str, amount: float) -> dict:
         raise not_found(f"no budget set for {agent_id}")
     spent = budget["spent_units"] + float(amount)
     paused = budget["paused"] or spent >= budget["limit_units"]
-    hub.conn.execute(
-        "UPDATE agent_budgets SET spent_units = ?, paused = ?, updated_at = ? WHERE agent_id = ?",
-        (spent, 1 if paused else 0, now_rfc3339(), agent_id),
-    )
+    hub.conn.execute(_SQL["update_spend"], (spent, 1 if paused else 0, now_rfc3339(), agent_id))
     return _must_get(hub, agent_id)
 
 
@@ -91,15 +83,12 @@ def try_consume_budget(hub: Hub, agent_id: str, amount: float) -> dict:
         raise invalid(f"{agent_id} budget is paused")
     next_spent = budget["spent_units"] + amount
     if next_spent > budget["limit_units"]:
-        hub.conn.execute(
-            "UPDATE agent_budgets SET paused = 1, updated_at = ? WHERE agent_id = ?",
-            (now_rfc3339(), agent_id),
-        )
+        hub.conn.execute(_SQL["pause_budget"], (now_rfc3339(), agent_id))
         raise invalid(
             f"budget exceeded for {agent_id}: {f64_display(next_spent)}/{f64_display(budget['limit_units'])} units"
         )
     hub.conn.execute(
-        "UPDATE agent_budgets SET spent_units = ?, paused = ?, updated_at = ? WHERE agent_id = ?",
+        _SQL["update_spend"],
         (next_spent, 1 if next_spent >= budget["limit_units"] else 0, now_rfc3339(), agent_id),
     )
     return _must_get(hub, agent_id)
@@ -107,9 +96,7 @@ def try_consume_budget(hub: Hub, agent_id: str, amount: float) -> dict:
 
 def resume_agent(hub: Hub, agent_id: str) -> dict:
     """Clear a budget pause (an owner action)."""
-    changed = hub.conn.execute(
-        "UPDATE agent_budgets SET paused = 0, updated_at = ? WHERE agent_id = ?", (now_rfc3339(), agent_id)
-    ).rowcount
+    changed = hub.conn.execute(_SQL["resume_budget"], (now_rfc3339(), agent_id)).rowcount
     if changed == 0:
         raise not_found(agent_id)
     return _must_get(hub, agent_id)
@@ -146,7 +133,7 @@ def pause_for_budget(
     if get_budget(hub, agent_id) is None:
         raise not_found(f"no budget set for {agent_id}")
     now = now_rfc3339()
-    hub.conn.execute("UPDATE agent_budgets SET paused = 1, updated_at = ? WHERE agent_id = ?", (now, agent_id))
+    hub.conn.execute(_SQL["pause_budget"], (now, agent_id))
     status = _must_get(hub, agent_id)
     delegate = delegate_to if delegate_to is not None else "human"
     summary = (
@@ -177,9 +164,7 @@ def record_shutdown(
     delegate_to: str | None,
 ) -> dict:
     """Pause any budget, write a shutdown summary and hand the work on."""
-    hub.conn.execute(
-        "UPDATE agent_budgets SET paused = 1, updated_at = ? WHERE agent_id = ?", (now_rfc3339(), agent_id)
-    )
+    hub.conn.execute(_SQL["pause_budget"], (now_rfc3339(), agent_id))
     delegate = delegate_to if delegate_to is not None else "human"
     now = now_rfc3339()
     summary = (

@@ -7,6 +7,7 @@ or deleted. A deleted custom channel keeps its row; creating it again revives it
 
 from __future__ import annotations
 
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -16,6 +17,7 @@ from src.agents.store.text import trim
 MAX_SLUG_BYTES = 40
 _BUILTIN_IDS = tuple(channel_id for channel_id, _topic in BUILTIN_CHANNELS)
 _ASCII_ALNUM = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+_SQL = load_sql("channels")
 
 
 def slug_channel_id(name: str) -> str:
@@ -40,11 +42,7 @@ def slug_channel_id(name: str) -> str:
 def list_channels(hub: Hub) -> list[dict]:
     """Built-ins first, then by age."""
     seed_default_channels(hub)
-    rows = hub.conn.execute(
-        """SELECT id, name, topic, builtin, created_at FROM chat_channels
-             WHERE deleted_at IS NULL
-             ORDER BY builtin DESC, created_at ASC, id ASC"""
-    )
+    rows = hub.conn.execute(_SQL["list_channels"])
     return [
         {"id": r[0], "name": r[1], "topic": r[2], "builtin": r[3] != 0, "created_at": r[4]} for r in rows
     ]
@@ -54,9 +52,9 @@ def create_channel(hub: Hub, name: str, topic: str | None = None) -> dict:
     channel_id = slug_channel_id(name)
     if channel_id in _BUILTIN_IDS:
         raise invalid(f"#{channel_id} is a built-in channel and already exists")
-    if channel_id.startswith("session-") or channel_id.startswith("dm-"):
+    if channel_id.startswith(("session-", "dm-")):
         raise invalid("channel names cannot start with session or dm")
-    existing = hub.conn.execute("SELECT deleted_at FROM chat_channels WHERE id = ?", (channel_id,)).fetchone()
+    existing = hub.conn.execute(_SQL["get_deleted_at"], (channel_id,)).fetchone()
     now = now_rfc3339()
     display = f"#{channel_id}"
     if topic is not None:
@@ -64,15 +62,9 @@ def create_channel(hub: Hub, name: str, topic: str | None = None) -> dict:
     if existing is not None and existing[0] is None:
         raise invalid(f"#{channel_id} already exists")
     if existing is not None:
-        hub.conn.execute(
-            "UPDATE chat_channels SET name = ?, topic = ?, deleted_at = NULL, created_at = ? WHERE id = ?",
-            (display, topic, now, channel_id),
-        )
+        hub.conn.execute(_SQL["revive_channel"], (display, topic, now, channel_id))
     else:
-        hub.conn.execute(
-            "INSERT INTO chat_channels(id, name, topic, builtin, created_at, deleted_at) VALUES (?, ?, ?, 0, ?, NULL)",
-            (channel_id, display, topic, now),
-        )
+        hub.conn.execute(_SQL["insert_channel"], (channel_id, display, topic, now))
     found = next((c for c in list_channels(hub) if c["id"] == channel_id), None)
     if found is None:
         raise not_found(channel_id)
@@ -84,9 +76,6 @@ def delete_channel(hub: Hub, channel_id: str) -> None:
     channel_id = slug_channel_id(channel_id)
     if channel_id in _BUILTIN_IDS:
         raise invalid("built-in channels cannot be deleted")
-    changed = hub.conn.execute(
-        "UPDATE chat_channels SET deleted_at = ? WHERE id = ? AND builtin = 0 AND deleted_at IS NULL",
-        (now_rfc3339(), channel_id),
-    ).rowcount
+    changed = hub.conn.execute(_SQL["delete_channel"], (now_rfc3339(), channel_id)).rowcount
     if changed == 0:
         raise not_found(channel_id)

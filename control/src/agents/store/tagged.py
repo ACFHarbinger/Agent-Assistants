@@ -15,6 +15,7 @@ import uuid
 
 from src.agents.settings.store import SettingsStore
 from src.agents.store import slice_stamp
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import list_agents, upsert_agent
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import StoreError, invalid, not_found
@@ -30,6 +31,7 @@ _OUTCOME_FIELDS = (
     "wake_requested", "reason", "policy_decision", "message_id", "created_at",
 )
 _BOOL_FIELDS = frozenset({"is_task", "is_wake", "accepted", "enrolled", "wake_requested"})
+_SQL = load_sql("tagged")
 
 
 def _trim_start(text: str) -> str:
@@ -87,39 +89,18 @@ def record_send_outcome(
         str(uuid.uuid4()), subject, from_agent, to_agent, int(is_task), int(is_wake), int(accepted),
         int(enrolled), int(wake_requested), reason, policy_decision, message_id, now_rfc3339(),
     )
-    hub.conn.execute(
-        """INSERT INTO tagged_send_outcomes(
-                id, subject, from_agent, to_agent, is_task, is_wake,
-                accepted, enrolled, wake_requested, reason, policy_decision,
-                message_id, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        row,
-    )
+    hub.conn.execute(_SQL["insert_outcome"], row)
     return _outcome(row)
 
 
 def list_tagged_send_outcomes(hub: Hub, subject: str) -> list[dict]:
-    rows = hub.conn.execute(
-        """SELECT id, subject, from_agent, to_agent, is_task, is_wake,
-                   accepted, enrolled, wake_requested, reason,
-                   COALESCE(policy_decision, ''), message_id, created_at
-            FROM tagged_send_outcomes
-            WHERE subject = ?
-            ORDER BY created_at""",
-        (subject,),
-    )
+    rows = hub.conn.execute(_SQL["list_outcomes"], (subject,))
     return [_outcome(row) for row in rows]
 
 
 def tagged_send_counts(hub: Hub) -> dict:
     """Accepted sends only. A send that is both a goal and a wake counts once in ``tasks``."""
-    row = hub.conn.execute(
-        """SELECT
-                COALESCE(SUM(CASE WHEN accepted != 0 AND (is_task != 0 OR is_wake != 0) THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN accepted != 0 AND is_wake != 0 THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN accepted != 0 AND is_task != 0 THEN 1 ELSE 0 END), 0)
-            FROM tagged_send_outcomes"""
-    ).fetchone()
+    row = hub.conn.execute(_SQL["tagged_send_counts"]).fetchone()
     return {"tasks": row[0], "wakes": row[1], "goals": row[2]}
 
 

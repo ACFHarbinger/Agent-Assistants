@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import upsert_agent
 from src.agents.store.audit import insert_audit_event
 from src.agents.store.budgets import get_budget
@@ -37,7 +38,7 @@ CHANNELS = ("desktop", "telegram", "discord", "tcp")
 POLICY_FIELDS = ("default_requires_human_gate", "allow_auto_wake")
 DEFAULT_POLICY = {"default_requires_human_gate": True, "allow_auto_wake": True}
 
-_COLUMNS = "id, target_agent, message_id, reason, status, requires_human_gate, created_at"
+_SQL = load_sql("wakes")
 
 
 def _record(row: tuple) -> dict:
@@ -62,7 +63,7 @@ def wake_file(data_dir: Path, wake_id: str) -> Path:
 
 def get_wake_policy(hub: Hub) -> dict:
     """``get_wake_policy``: the stored policy, or the default when none is stored."""
-    row = hub.conn.execute("SELECT value FROM meta WHERE key = 'wake_policy'").fetchone()
+    row = hub.conn.execute(_SQL["get_wake_policy"]).fetchone()
     if row is None:
         return dict(DEFAULT_POLICY)
     try:
@@ -84,11 +85,7 @@ def policy_json(policy: dict) -> str:
 def set_wake_policy(hub: Hub, policy: dict) -> dict:
     """Store ``policy`` (both fields required, booleans) and return it."""
     clean = {key: policy[key] for key in POLICY_FIELDS}
-    hub.conn.execute(
-        "INSERT INTO meta(key, value) VALUES ('wake_policy', ?)"
-        " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (policy_json(clean),),
-    )
+    hub.conn.execute(_SQL["set_wake_policy"], (policy_json(clean),))
     return clean
 
 
@@ -119,18 +116,14 @@ def request_wake(
         raise invalid("wake policy forbids auto-wake without human gate")
 
     # A pending wake is edge-triggered: the same request again returns the same row.
-    row = hub.conn.execute(
-        f"SELECT {_COLUMNS} FROM wake_requests WHERE target_agent = ? AND status = 'pending'"
-        " AND message_id IS ? AND reason IS ? ORDER BY created_at DESC LIMIT 1",
-        (target_agent, message_id, reason),
-    ).fetchone()
+    row = hub.conn.execute(_SQL["find_matching_pending_wake"], (target_agent, message_id, reason)).fetchone()
     if row is not None:
         return _record(row)
 
     wake_id = str(uuid.uuid4())
     now = now_rfc3339()
     hub.conn.execute(
-        f"INSERT INTO wake_requests({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        _SQL["insert_wake"],
         (wake_id, target_agent, message_id, reason, PENDING, 1 if requires_human_gate else 0, now),
     )
     payload = {
@@ -167,15 +160,8 @@ def request_team_wakes(
 
 def list_wakes(hub: Hub, target_agent: str | None, pending_only: bool) -> list[dict]:
     """Newest first, at most 100."""
-    sql = f"SELECT {_COLUMNS} FROM wake_requests WHERE 1=1"
-    params: list[str] = []
-    if target_agent is not None:
-        sql += " AND target_agent = ?"
-        params.append(target_agent)
-    if pending_only:
-        sql += " AND status = 'pending'"
-    sql += " ORDER BY created_at DESC LIMIT 100"
-    return [_record(row) for row in hub.conn.execute(sql, params).fetchall()]
+    rows = hub.conn.execute(_SQL["list_wakes"], (target_agent, 1 if pending_only else 0)).fetchall()
+    return [_record(row) for row in rows]
 
 
 # ---------------------------------------------------------------------------- resolution
@@ -195,9 +181,7 @@ def set_wake_status(hub: Hub, wake_id: str, status: str, via: str = "desktop") -
         raise ValueError(f"unknown wake status {status!r}")
     sync_lock.ensure_mutable(hub.data_dir)
     conn = hub.conn
-    row = conn.execute(
-        "SELECT status, requires_human_gate, message_id FROM wake_requests WHERE id = ?", (wake_id,)
-    ).fetchone()
+    row = conn.execute(_SQL["get_wake_for_status"], (wake_id,)).fetchone()
     if row is None:
         raise not_found(wake_id)
     previous, human_gate, message_id = row
@@ -205,19 +189,13 @@ def set_wake_status(hub: Hub, wake_id: str, status: str, via: str = "desktop") -
         return  # an idempotent retry: nothing changed, no second audit row
 
     is_resolution = previous == PENDING and status != PENDING
-    conn.execute("BEGIN IMMEDIATE")
+    conn.execute(_SQL["begin_immediate"])
     try:
-        conn.execute("UPDATE wake_requests SET status = ? WHERE id = ?", (status, wake_id))
+        conn.execute(_SQL["update_wake_status"], (status, wake_id))
         if is_resolution and human_gate != 0:
-            already = conn.execute(
-                "SELECT EXISTS(SELECT 1 FROM audit_events WHERE operation = 'wake.resolved'"
-                " AND process_json LIKE '%\"wake_id\":\"' || ? || '\"%')",
-                (wake_id,),
-            ).fetchone()[0]
+            already = conn.execute(_SQL["has_wake_resolved_audit"], (wake_id,)).fetchone()[0]
             if not already:
-                target = conn.execute(
-                    "SELECT target_agent FROM wake_requests WHERE id = ?", (wake_id,)
-                ).fetchone()[0]
+                target = conn.execute(_SQL["get_wake_target"], (wake_id,)).fetchone()[0]
                 root = str(hub.data_dir)
                 process = to_compact({
                     "kind": "wake.resolved",
@@ -229,9 +207,9 @@ def set_wake_status(hub: Hub, wake_id: str, status: str, via: str = "desktop") -
                 })
                 insert_audit_event(conn, root, root, "wake.resolved", process, None)
     except BaseException:
-        conn.execute("ROLLBACK")
+        conn.execute(_SQL["rollback"])
         raise
-    conn.execute("COMMIT")
+    conn.execute(_SQL["commit"])
 
     path = wake_file(hub.data_dir, wake_id)
     if path.exists():
@@ -264,7 +242,7 @@ def _apply_wake_resolution_to_task(hub: Hub, message_id: str | None, status: str
     message_id = trim(message_id) if message_id is not None else ""
     if not message_id or status == PENDING:
         return
-    row = hub.conn.execute("SELECT task_id FROM messages WHERE id = ?", (message_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_message_task_id"], (message_id,)).fetchone()
     if row is None or not row[0]:
         return
     try:

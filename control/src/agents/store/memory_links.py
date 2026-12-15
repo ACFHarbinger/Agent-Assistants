@@ -12,6 +12,7 @@ import uuid
 from src.agents.memory.lowercase import to_lowercase
 from src.agents.memory.text import split_words, utf8_len
 from src.agents.store import memories
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
@@ -31,7 +32,7 @@ STOPWORDS = frozenset({
 })
 LINK_SUGGESTION_MODES = ("off", "suggest", "auto")
 
-_LINK_COLUMNS = "id, from_memory_id, to_memory_id, relation, created_by, created_at"
+_SQL = load_sql("memory_links")
 
 
 def parse_link_suggestion_mode(value: str) -> str | None:
@@ -45,7 +46,7 @@ def _link(row: tuple) -> dict:
 
 
 def get_memory_link(hub: Hub, link_id: str) -> dict | None:
-    row = hub.conn.execute(f"SELECT {_LINK_COLUMNS} FROM memory_links WHERE id = ?", (link_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_link"], (link_id,)).fetchone()
     return None if row is None else _link(row)
 
 
@@ -61,10 +62,7 @@ def link_memories(hub: Hub, from_memory_id: str, to_memory_id: str, relation: st
         raise invalid("created_by must not be empty")
     link_id = str(uuid.uuid4())
     hub.conn.execute(
-        """
-            INSERT INTO memory_links(id, from_memory_id, to_memory_id, relation, created_by, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
+        _SQL["insert_link"],
         (link_id, from_memory_id, to_memory_id, relation, created_by, now_rfc3339()),
     )
     found = get_memory_link(hub, link_id)
@@ -74,21 +72,13 @@ def link_memories(hub: Hub, from_memory_id: str, to_memory_id: str, relation: st
 
 
 def unlink_memories(hub: Hub, link_id: str) -> None:
-    if hub.conn.execute("DELETE FROM memory_links WHERE id = ?", (link_id,)).rowcount == 0:
+    if hub.conn.execute(_SQL["delete_link"], (link_id,)).rowcount == 0:
         raise not_found(link_id)
 
 
 def list_memory_links(hub: Hub, memory_id: str) -> list[dict]:
     """Every link touching the memory, either direction, newest first."""
-    rows = hub.conn.execute(
-        f"""
-            SELECT {_LINK_COLUMNS}
-            FROM memory_links
-            WHERE from_memory_id = ?1 OR to_memory_id = ?1
-            ORDER BY created_at DESC
-            """,
-        (memory_id,),
-    )
+    rows = hub.conn.execute(_SQL["list_links"], (memory_id,))
     return [_link(row) for row in rows]
 
 
@@ -96,30 +86,7 @@ def related_memories(hub: Hub, memory_id: str, depth: int) -> list[dict]:
     """Live memories up to ``depth`` hops away, ignoring link direction, newest first."""
     if depth == 0:
         return []
-    columns = ", ".join(f"m.{name.strip()}" for name in memories.COLUMNS.split(","))
-    rows = hub.conn.execute(
-        f"""
-            WITH RECURSIVE walk(memory_id, hops) AS (
-                SELECT ?1, 0
-                UNION
-                SELECT
-                    CASE WHEN l.from_memory_id = w.memory_id
-                         THEN l.to_memory_id ELSE l.from_memory_id END,
-                    w.hops + 1
-                FROM memory_links l
-                JOIN walk w
-                  ON l.from_memory_id = w.memory_id OR l.to_memory_id = w.memory_id
-                WHERE w.hops < ?2
-            )
-            SELECT DISTINCT
-                {columns}
-            FROM memories m
-            JOIN walk w ON w.memory_id = m.id
-            WHERE w.memory_id != ?1 AND m.stale = 0
-            ORDER BY m.created_at DESC
-            """,
-        (memory_id, depth),
-    )
+    rows = hub.conn.execute(_SQL["related_memories"], (memory_id, depth))
     return [memories.record(row) for row in rows]
 
 

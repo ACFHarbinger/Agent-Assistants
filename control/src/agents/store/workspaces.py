@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import uuid
 
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
 from src.agents.store.text import is_absolute, opt_trimmed, trim
 
 MAX_NAME_BYTES = 120
+_SQL = load_sql("workspaces")
 
 
 def _validate_name(name: str) -> str:
@@ -30,10 +32,7 @@ def _normalize_path(path: str) -> str:
 
 def _record(hub: Hub, row: tuple) -> dict:
     workspace_id, name, path, created_at = row
-    linked = hub.conn.execute(
-        "SELECT id, name FROM work_sessions WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 1",
-        (workspace_id,),
-    ).fetchone()
+    linked = hub.conn.execute(_SQL["get_linked_session"], (workspace_id,)).fetchone()
     return {
         "id": workspace_id,
         "name": name,
@@ -45,23 +44,17 @@ def _record(hub: Hub, row: tuple) -> dict:
 
 
 def _get(hub: Hub, workspace_id: str) -> dict | None:
-    row = hub.conn.execute(
-        "SELECT id, name, path, created_at FROM workspaces WHERE id = ?", (workspace_id,)
-    ).fetchone()
+    row = hub.conn.execute(_SQL["get_workspace"], (workspace_id,)).fetchone()
     return None if row is None else _record(hub, row)
 
 
 def list_workspaces(hub: Hub) -> list[dict]:
-    rows = hub.conn.execute(
-        "SELECT id, name, path, created_at FROM workspaces ORDER BY name COLLATE NOCASE, created_at"
-    ).fetchall()
+    rows = hub.conn.execute(_SQL["list_workspaces"]).fetchall()
     return [_record(hub, row) for row in rows]
 
 
 def _update(hub: Hub, workspace_id: str, name: str, path: str) -> dict:
-    changed = hub.conn.execute(
-        "UPDATE workspaces SET name = ?, path = ? WHERE id = ?", (name, path, workspace_id)
-    ).rowcount
+    changed = hub.conn.execute(_SQL["update_workspace"], (name, path, workspace_id)).rowcount
     found = _get(hub, workspace_id) if changed else None
     if found is None:
         raise not_found(workspace_id)
@@ -86,17 +79,12 @@ def save_workspace(
     if workspace_id is not None:
         record = _update(hub, workspace_id, name, path)
     else:
-        row = hub.conn.execute(
-            "SELECT id, name, path, created_at FROM workspaces WHERE path = ?", (path,)
-        ).fetchone()
+        row = hub.conn.execute(_SQL["get_workspace_by_path"], (path,)).fetchone()
         if row is not None:
             record = _update(hub, row[0], name, path)
         else:
             new_id, created_at = str(uuid.uuid4()), now_rfc3339()
-            hub.conn.execute(
-                "INSERT INTO workspaces(id, name, path, created_at) VALUES (?, ?, ?, ?)",
-                (new_id, name, path, created_at),
-            )
+            hub.conn.execute(_SQL["insert_workspace"], (new_id, name, path, created_at))
             record = _record(hub, (new_id, name, path, created_at))
     session_id = opt_trimmed(link_session_id)
     if session_id is not None:
@@ -112,22 +100,18 @@ def delete_workspace(hub: Hub, workspace_id: str) -> None:
     workspace_id = trim(workspace_id)
     if not workspace_id:
         raise invalid("workspace id is required")
-    hub.conn.execute("UPDATE work_sessions SET workspace_id = NULL WHERE workspace_id = ?", (workspace_id,))
-    if hub.conn.execute("DELETE FROM workspaces WHERE id = ?", (workspace_id,)).rowcount == 0:
+    hub.conn.execute(_SQL["unlink_workspace_sessions"], (workspace_id,))
+    if hub.conn.execute(_SQL["delete_workspace"], (workspace_id,)).rowcount == 0:
         raise not_found(workspace_id)
 
 
 def get_work_session(hub: Hub, session_id: str) -> dict | None:
-    row = hub.conn.execute(
-        "SELECT id, name, created_at, workspace_id FROM work_sessions WHERE id = ?", (session_id,)
-    ).fetchone()
+    row = hub.conn.execute(_SQL["get_work_session"], (session_id,)).fetchone()
     if row is None:
         return None
     members = [
         r[0]
-        for r in hub.conn.execute(
-            "SELECT agent_id FROM work_session_members WHERE session_id = ? ORDER BY agent_id", (row[0],)
-        )
+        for r in hub.conn.execute(_SQL["list_work_session_members"], (row[0],))
     ]
     return {"id": row[0], "name": row[1], "created_at": row[2], "member_ids": members, "workspace_id": row[3]}
 
@@ -140,9 +124,9 @@ def set_work_session_workspace(hub: Hub, session_id: str, workspace_id: str | No
     if workspace_id is not None:
         if _get(hub, workspace_id) is None:
             raise not_found(workspace_id)
-        hub.conn.execute("UPDATE work_sessions SET workspace_id = ? WHERE id = ?", (workspace_id, session_id))
+        hub.conn.execute(_SQL["set_session_workspace"], (workspace_id, session_id))
     else:
-        hub.conn.execute("UPDATE work_sessions SET workspace_id = NULL WHERE id = ?", (session_id,))
+        hub.conn.execute(_SQL["clear_session_workspace"], (session_id,))
     found = get_work_session(hub, session_id)
     if found is None:
         raise not_found(session_id)

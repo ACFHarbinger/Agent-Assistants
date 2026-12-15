@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from src.agents.store._sql import load_sql
 from src.agents.store.audit import record_settings_audit_event
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
@@ -19,36 +20,12 @@ from src.agents.store.text import eq_ignore_ascii_case, trim
 MAX_NAME_CHARS = 64
 MAX_AGENT_ID_LEN = 64
 _SEGMENT = re.compile(r"[a-z0-9][a-z0-9._-]*")
-
-_UPSERT_AGENT = """INSERT INTO agents (id, display_name, created_at, custom_display_name)
-             VALUES (:id, :name, :now, 0)
-             ON CONFLICT(id) DO UPDATE SET
-                display_name = CASE
-                    WHEN agents.custom_display_name = 1 THEN agents.display_name
-                    WHEN :name = agents.id THEN agents.display_name
-                    WHEN agents.display_name = agents.id THEN :name
-                    ELSE :name
-                END"""
-
-_UPSERT_CARD = """INSERT INTO agents (id, display_name, created_at, card_json, custom_display_name)
-             VALUES (:id, :name, :now, :card, 0)
-             ON CONFLICT(id) DO UPDATE SET
-                display_name = CASE
-                    WHEN agents.custom_display_name = 1 THEN agents.display_name
-                    ELSE :name
-                END,
-                card_json = :card"""
-
-_LIST = (
-    "SELECT id, display_name, created_at, card_json, team_member, avatar_attachment_id, role, "
-    "custom_display_name, animated_avatar, vtuber_character, oversight_role "
-    "FROM agents ORDER BY id ASC"
-)
+_SQL = load_sql("agents")
 
 
 def upsert_agent(hub: Hub, agent_id: str, display_name: str) -> None:
     """Create an agent, or refresh its name unless the owner renamed it (``upsert_agent``)."""
-    hub.conn.execute(_UPSERT_AGENT, {"id": agent_id, "name": display_name, "now": now_rfc3339()})
+    hub.conn.execute(_SQL["upsert_agent"], {"id": agent_id, "name": display_name, "now": now_rfc3339()})
 
 
 def agent_card(value: object) -> dict:
@@ -85,13 +62,13 @@ def upsert_agent_card(hub: Hub, agent_id: str, card: dict) -> None:
     """Store an agent's card; its name becomes the display name unless the owner renamed it."""
     card = agent_card(card)
     hub.conn.execute(
-        _UPSERT_CARD,
+        _SQL["upsert_card"],
         {"id": agent_id, "name": card["name"], "now": now_rfc3339(), "card": agent_card_json(card)},
     )
 
 
 def list_agents(hub: Hub) -> list[dict]:
-    rows = hub.conn.execute(_LIST).fetchall()
+    rows = hub.conn.execute(_SQL["list_agents"]).fetchall()
     effective = effective_oversight_roles(hub, [r[0] for r in rows])
     return [
         {
@@ -149,9 +126,7 @@ def set_agent_display_name(hub: Hub, agent_id: str, display_name: str) -> dict:
     if current["display_name"] == trimmed:
         return current
     old_name = current["display_name"]
-    hub.conn.execute(
-        "UPDATE agents SET display_name = ?, custom_display_name = 1 WHERE id = ?", (trimmed, agent_id)
-    )
+    hub.conn.execute(_SQL["set_display_name"], (trimmed, agent_id))
     record_settings_audit_event(hub, f"agent.{agent_id}.display_name", agent_id, f"rename:{old_name}->{trimmed}")
     return get_agent(hub, agent_id)
 
@@ -172,7 +147,7 @@ def set_agent_role(hub: Hub, agent_id: str, role: str | None) -> dict:
     if current["role"] == cleaned:
         return current
     old_role = current["role"] if current["role"] is not None else "<none>"
-    hub.conn.execute("UPDATE agents SET role = ? WHERE id = ?", (cleaned, agent_id))
+    hub.conn.execute(_SQL["set_role"], (cleaned, agent_id))
     action = f"set_role:{old_role}->{cleaned}" if cleaned is not None else f"clear_role:{old_role}"
     record_settings_audit_event(hub, f"agent.{agent_id}.role", agent_id, action)
     return get_agent(hub, agent_id)
@@ -205,9 +180,6 @@ def register_agent(hub: Hub, agent_id: str, display_name: str) -> dict:
     collision = next((a for a in agents if eq_ignore_ascii_case(a["display_name"], trimmed)), None)
     if collision is not None:
         raise invalid(f"display name '{trimmed}' is already in use by agent '{collision['id']}'")
-    hub.conn.execute(
-        "INSERT INTO agents (id, display_name, created_at, custom_display_name) VALUES (?, ?, ?, 1)",
-        (agent_id, trimmed, now_rfc3339()),
-    )
+    hub.conn.execute(_SQL["register_agent"], (agent_id, trimmed, now_rfc3339()))
     record_settings_audit_event(hub, f"agent.{agent_id}.register", agent_id, f"register:{trimmed}")
     return get_agent(hub, agent_id)

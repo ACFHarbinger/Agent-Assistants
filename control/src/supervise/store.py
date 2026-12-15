@@ -12,8 +12,11 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from src.agents.store._sql import load_sql
 from src.shared.errors import JobError
 from src.shared.paths import data_root
+
+_SQL = load_sql("store", Path(__file__).resolve().parent / "sql")
 
 # #202: "extract" and "stitch" are the Round 10 dashboard job kinds; "frames" stays
 # as a legacy alias for "extract" (normalized in Supervisor.enqueue).
@@ -58,30 +61,21 @@ class JobStore:
         self.path = (path or database_path()).resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS jobs (
-                    id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL,
-                    state TEXT NOT NULL, priority INTEGER NOT NULL, created TEXT NOT NULL,
-                    started TEXT, finished TEXT, error TEXT, gpu_request TEXT, gpu_lease TEXT,
-                    suspect INTEGER NOT NULL DEFAULT 0,
-                    result TEXT, progress REAL, status_text TEXT
-                );
-                CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(state, priority DESC, created);
-                CREATE TABLE IF NOT EXISTS worker_processes (
-                    job_id TEXT PRIMARY KEY, pid INTEGER NOT NULL, identity TEXT,
-                    token_hash TEXT
-                );
-            """)
-            job_cols = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
+            db.execute(_SQL["pragma_journal_mode"])
+            db.executescript(_SQL["schema"])
+            job_cols = {row["name"] for row in db.execute(_SQL["pragma_table_info_jobs"])}
             if "suspect" not in job_cols:
-                db.execute("ALTER TABLE jobs ADD COLUMN suspect INTEGER NOT NULL DEFAULT 0")
-            for column, ddl in (("result", "TEXT"), ("progress", "REAL"), ("status_text", "TEXT")):
+                db.execute(_SQL["alter_jobs_add_suspect"])
+            for column, query_id in (
+                ("result", "alter_jobs_add_result"),
+                ("progress", "alter_jobs_add_progress"),
+                ("status_text", "alter_jobs_add_status_text"),
+            ):
                 if column not in job_cols:
-                    db.execute(f"ALTER TABLE jobs ADD COLUMN {column} {ddl}")
-            worker_cols = {row["name"] for row in db.execute("PRAGMA table_info(worker_processes)")}
+                    db.execute(_SQL[query_id])
+            worker_cols = {row["name"] for row in db.execute(_SQL["pragma_table_info_worker_processes"])}
             if "token_hash" not in worker_cols:
-                db.execute("ALTER TABLE worker_processes ADD COLUMN token_hash TEXT")
+                db.execute(_SQL["alter_worker_processes_add_token_hash"])
 
     @contextmanager
     def connect(self):
@@ -97,8 +91,7 @@ class JobStore:
         job_id = uuid.uuid4().hex
         with self.connect() as db:
             db.execute(
-                "INSERT INTO jobs (id, kind, payload, state, priority, created, gpu_request) "
-                "VALUES (?, ?, ?, 'queued', ?, ?, ?)",
+                _SQL["insert_job"],
                 (job_id, kind, json.dumps(payload), priority, timestamp(),
                  json.dumps(gpu_request) if gpu_request is not None else None),
             )
@@ -106,27 +99,16 @@ class JobStore:
 
     def get(self, job_id: str) -> dict:
         with self.connect() as db:
-            row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            row = db.execute(_SQL["get_job"], (job_id,)).fetchone()
         if row is None:
             raise JobError("pipeline job not found", 404)
         return self.decode(row)
 
     def list(self, state: str | None = None, *, limit: int | None = 200,
              newest_first: bool = False) -> list[dict]:
-        sql = "SELECT * FROM jobs"
-        params = []
-        if state is not None:
-            sql += " WHERE state=?"
-            params.append(state)
-        if newest_first:
-            sql += " ORDER BY created DESC, rowid DESC"
-        else:
-            sql += " ORDER BY priority DESC, created, rowid"
-        if limit is not None:
-            sql += " LIMIT ?"
-            params.append(limit)
+        query = _SQL["list_jobs_newest"] if newest_first else _SQL["list_jobs_priority"]
         with self.connect() as db:
-            return [self.decode(row) for row in db.execute(sql, params)]
+            return [self.decode(row) for row in db.execute(query, (state, limit))]
 
     def update(self, job_id: str, **fields) -> None:
         allowed = {"state", "started", "finished", "error", "gpu_lease", "suspect",
@@ -139,15 +121,14 @@ class JobStore:
             fields["result"] = json.dumps(fields["result"])
         if isinstance(fields.get("suspect"), bool):
             fields["suspect"] = int(fields["suspect"])
+        assignments = ", ".join(f"{key}=?" for key in fields)
         with self.connect() as db:
-            db.execute("UPDATE jobs SET " + ", ".join(f"{key}=?" for key in fields) + " WHERE id=?",
+            db.execute(_SQL["update_job_template"].format(assignments=assignments),
                        (*fields.values(), job_id))
 
     def worker_token_hash(self, job_id: str) -> str | None:
         with self.connect() as db:
-            row = db.execute(
-                "SELECT token_hash FROM worker_processes WHERE job_id=?", (job_id,)
-            ).fetchone()
+            row = db.execute(_SQL["get_worker_token_hash"], (job_id,)).fetchone()
         return None if row is None else row["token_hash"]
 
     @staticmethod

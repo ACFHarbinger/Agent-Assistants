@@ -14,6 +14,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
+from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import StoreError, invalid, not_found
 from src.agents.store.hub import Hub
@@ -27,7 +28,7 @@ _FIELDS = (
     "harness", "workspace", "disk_session_id", "leader_socket", "registered_at", "mode", "state",
     "managed_pid", "writer_owner", "writer_acquired_at",
 )
-_SELECT = f"SELECT {', '.join(_FIELDS)} FROM harness_session_registrations"
+_SQL = load_sql("harness_sessions")
 _OPTIONAL_TEXT = {3, 8, 9}
 _TYPE_NAMES = {type(None): "Null", int: "Integer", float: "Real", str: "Text", bytes: "Blob"}
 
@@ -82,7 +83,7 @@ def _row(row: tuple) -> dict:
 
 
 def get_harness_session(hub: Hub, harness: str, workspace: str) -> dict | None:
-    row = hub.conn.execute(f"{_SELECT} WHERE harness = ? AND workspace = ?", (harness, workspace)).fetchone()
+    row = hub.conn.execute(_SQL["get_session"], (harness, workspace)).fetchone()
     if row is None:
         return None
     session = _row(row)
@@ -92,7 +93,7 @@ def get_harness_session(hub: Hub, harness: str, workspace: str) -> dict | None:
 
 def list_harness_sessions(hub: Hub) -> list[dict]:
     """Every registration, newest first, with ``pid_alive``."""
-    sessions = [_row(row) for row in hub.conn.execute(f"{_SELECT} ORDER BY registered_at DESC")]
+    sessions = [_row(row) for row in hub.conn.execute(_SQL["list_sessions"])]
     reconcile_pids(sessions)
     return sessions
 
@@ -107,18 +108,7 @@ def register_harness_session(hub: Hub, harness: str, workspace: str, disk_sessio
         raise invalid("harness session workspace must be an absolute path")
     registered_at = now_rfc3339()
     hub.conn.execute(
-        """INSERT INTO harness_session_registrations(
-               harness, workspace, disk_session_id, leader_socket, registered_at
-           ) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(harness, workspace) DO UPDATE SET
-               disk_session_id = excluded.disk_session_id,
-               leader_socket = excluded.leader_socket,
-               registered_at = excluded.registered_at,
-               mode = 'observed',
-               state = 'ready',
-               managed_pid = NULL,
-               writer_owner = NULL,
-               writer_acquired_at = NULL""",
+        _SQL["register_session"],
         (harness, workspace, disk_session_id, leader_socket, registered_at),
     )
     return {"harness": harness, "workspace": workspace, "disk_session_id": disk_session_id,
@@ -131,11 +121,7 @@ def register_managed_harness_session(hub: Hub, harness: str, workspace: str, dis
                                      managed_pid: int) -> dict:
     """A session control owns: managed, ready, with its worker pid."""
     registration = register_harness_session(hub, harness, workspace, disk_session_id, None)
-    hub.conn.execute(
-        "UPDATE harness_session_registrations SET mode = 'managed', state = 'ready', managed_pid = ?"
-        " WHERE harness = ? AND workspace = ?",
-        (managed_pid, trim(harness), trim(workspace)),
-    )
+    hub.conn.execute(_SQL["mark_managed_ready"], (managed_pid, trim(harness), trim(workspace)))
     registration.update(mode="managed", managed_pid=managed_pid)
     reconcile_pids([registration])
     return registration
@@ -148,8 +134,7 @@ def register_managed_harness_session_with_state(hub: Hub, harness: str, workspac
         raise ValueError(f"unknown harness session state {state!r}")
     registration = register_harness_session(hub, harness, workspace, disk_session_id, None)
     hub.conn.execute(
-        "UPDATE harness_session_registrations SET mode = 'managed', state = ?, managed_pid = ?"
-        " WHERE harness = ? AND workspace = ?",
+        _SQL["mark_managed_with_state"],
         (state, managed_pid, trim(harness), trim(workspace)),
     )
     registration.update(mode="managed", state=state, managed_pid=managed_pid)
@@ -159,11 +144,7 @@ def register_managed_harness_session_with_state(hub: Hub, harness: str, workspac
 
 def mark_harness_session_stopped(hub: Hub, harness: str, workspace: str) -> dict | None:
     """Clear the pid and writer lease and stamp ``stopped``; None when no row exists."""
-    changed = hub.conn.execute(
-        "UPDATE harness_session_registrations SET state = 'stopped', managed_pid = NULL,"
-        " writer_owner = NULL, writer_acquired_at = NULL WHERE harness = ? AND workspace = ?",
-        (trim(harness), trim(workspace)),
-    ).rowcount
+    changed = hub.conn.execute(_SQL["mark_stopped"], (trim(harness), trim(workspace))).rowcount
     if changed == 0:
         return None
     return get_harness_session(hub, harness, workspace)
@@ -174,9 +155,7 @@ def finish_managed_harness_process(hub: Hub, harness: str, workspace: str, pid: 
     ``unavailable``. The pid guard keeps an older reaper from clearing a newer run."""
     state = "queued" if succeeded else "unavailable"
     changed = hub.conn.execute(
-        "UPDATE harness_session_registrations SET state = ?, managed_pid = NULL,"
-        " writer_owner = NULL, writer_acquired_at = NULL"
-        " WHERE harness = ? AND workspace = ? AND mode = 'managed' AND managed_pid = ?",
+        _SQL["finish_managed_process"],
         (state, trim(harness), trim(workspace), pid),
     ).rowcount
     return changed == 1
@@ -188,8 +167,7 @@ def update_managed_harness_disk_session_id(hub: Hub, harness: str, workspace: st
     if not disk_session_id:
         raise invalid("managed harness disk session id must not be empty")
     changed = hub.conn.execute(
-        "UPDATE harness_session_registrations SET disk_session_id = ?, managed_pid = NULL"
-        " WHERE harness = ? AND workspace = ? AND mode = 'managed'",
+        _SQL["update_managed_disk_session_id"],
         (disk_session_id, trim(harness), trim(workspace)),
     ).rowcount
     if changed == 0:
@@ -202,8 +180,7 @@ def acquire_harness_writer(hub: Hub, harness: str, workspace: str, owner: str) -
     if not owner:
         raise invalid("harness writer owner must not be empty")
     changed = hub.conn.execute(
-        "UPDATE harness_session_registrations SET writer_owner = ?, writer_acquired_at = ?, state = 'busy'"
-        " WHERE harness = ? AND workspace = ? AND mode = 'managed' AND writer_owner IS NULL",
+        _SQL["acquire_writer"],
         (owner, now_rfc3339(), harness, workspace),
     ).rowcount
     if changed == 1:
@@ -221,8 +198,7 @@ def release_harness_writer(hub: Hub, harness: str, workspace: str, owner: str, n
     if next_state not in STATES:
         raise ValueError(f"unknown harness session state {next_state!r}")
     changed = hub.conn.execute(
-        "UPDATE harness_session_registrations SET writer_owner = NULL, writer_acquired_at = NULL, state = ?"
-        " WHERE harness = ? AND workspace = ? AND writer_owner = ?",
+        _SQL["release_writer"],
         (next_state, harness, workspace, trim(owner)),
     ).rowcount
     if changed != 1:

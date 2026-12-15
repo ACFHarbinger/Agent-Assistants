@@ -12,12 +12,14 @@ import sqlite3
 import uuid
 
 from src.agents.store import sync_lock
+from src.agents.store._sql import load_sql
 from src.agents.store.agents import upsert_agent
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
 from src.agents.store.jsontext import to_compact
-from src.agents.store.memories import COLUMNS as MEMORY_COLUMNS, get_memory, record as memory_record
+from src.agents.store.memories import get_memory
+from src.agents.store.memories import record as memory_record
 from src.agents.store.sessions import get_work_session, is_session_member
 from src.agents.store.team import list_team_members
 from src.agents.store.text import trim
@@ -32,6 +34,7 @@ _MESSAGE_COLUMNS = (
     "id, from_agent, to_agent, workspace_path, task_id, kind, status, subject, body, created_at, acked_at"
 )
 _MESSAGE_FIELDS = tuple(c.strip() for c in _MESSAGE_COLUMNS.split(","))
+_SQL = load_sql("messages")
 
 
 def parse_kind(raw: str) -> str:
@@ -58,7 +61,7 @@ def _message(row: tuple) -> dict:
 
 
 def get_message(hub: Hub, message_id: str) -> dict | None:
-    row = hub.conn.execute(f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE id = ?", (message_id,)).fetchone()
+    row = hub.conn.execute(_SQL["get_message"], (message_id,)).fetchone()
     return None if row is None else _message(row)
 
 
@@ -84,10 +87,7 @@ def send_message(
     upsert_agent(hub, to_agent, to_agent)
     message_id = str(uuid.uuid4())
     hub.conn.execute(
-        """INSERT INTO messages(
-                id, from_agent, to_agent, workspace_path, task_id,
-                kind, status, subject, body, created_at, acked_at, context_body
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)""",
+        _SQL["insert_message"],
         (message_id, from_agent, to_agent, workspace_path, task_id, kind, "pending", subject, body,
          now_rfc3339(), context_body),
     )
@@ -127,8 +127,7 @@ def reserve_recipient_subject(hub: Hub, base_subject: str, session_id: str | Non
     for _ in range(RECIPIENT_SUBJECT_MAX_ATTEMPTS):
         try:
             hub.conn.execute(
-                "INSERT INTO message_recipient_sets(subject, session_id, recipient_ids_json, created_at)"
-                " VALUES (?, ?, ?, ?)",
+                _SQL["insert_recipient_set"],
                 (subject, session_id, recipient_ids_json, now_rfc3339()),
             )
             return subject
@@ -173,31 +172,19 @@ def send_session_message(
 
 def list_messages(hub: Hub, to_agent: str | None = None, status: str | None = None) -> list[dict]:
     """Newest first, at most 200."""
-    sql = f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE 1=1"
-    params: list[str] = []
-    if to_agent is not None:
-        sql += " AND to_agent = ?"
-        params.append(to_agent)
-    if status is not None:
-        sql += " AND status = ?"
-        params.append(status)
-    sql += f" ORDER BY created_at DESC LIMIT {LIST_LIMIT}"
-    return [_message(row) for row in hub.conn.execute(sql, params)]
+    rows = hub.conn.execute(_SQL["list_messages"], (to_agent, status, LIST_LIMIT))
+    return [_message(row) for row in rows]
 
 
 def list_channel_messages(hub: Hub, channel: str, limit: int) -> list[dict]:
     """``channel:<name>`` posts and ``channel:<name>:...`` threads, newest first; limit 1..=200."""
     trimmed = trim(channel)
-    name = trimmed[len("channel:"):] if trimmed.startswith("channel:") else trimmed
+    name = trimmed.removeprefix("channel:")
     if not name:
         raise invalid("channel must not be empty")
     subject = f"channel:{name}"
     rows = hub.conn.execute(
-        f"""SELECT {_MESSAGE_COLUMNS}
-            FROM messages
-            WHERE subject = ? OR subject LIKE ?
-            ORDER BY created_at DESC
-            LIMIT ?""",
+        _SQL["list_channel_messages"],
         (subject, f"{subject}:%", min(max(limit, 1), LIST_LIMIT)),
     )
     return [_message(row) for row in rows]
@@ -210,9 +197,7 @@ def poll_messages(hub: Hub, to_agent: str, mark_acked: bool = True) -> list[dict
         return pending
     now = now_rfc3339()
     for message in pending:
-        hub.conn.execute(
-            "UPDATE messages SET status = ?, acked_at = ? WHERE id = ?", ("acked", now, message["id"])
-        )
+        hub.conn.execute(_SQL["ack_message"], ("acked", now, message["id"]))
     return [m for m in (get_message(hub, p["id"]) for p in pending) if m is not None]
 
 
@@ -222,10 +207,7 @@ def poll_messages(hub: Hub, to_agent: str, mark_acked: bool = True) -> list[dict
 def set_message_status(hub: Hub, message_id: str, status: str) -> dict:
     """``acked`` and ``done`` stamp ``acked_at``; other statuses keep the old stamp."""
     acked = now_rfc3339() if status in ("acked", "done") else None
-    changed = hub.conn.execute(
-        "UPDATE messages SET status = ?, acked_at = COALESCE(?, acked_at) WHERE id = ?",
-        (status, acked, message_id),
-    ).rowcount
+    changed = hub.conn.execute(_SQL["set_message_status"], (status, acked, message_id)).rowcount
     found = get_message(hub, message_id) if changed else None
     if found is None:
         raise not_found(message_id)
@@ -235,7 +217,7 @@ def set_message_status(hub: Hub, message_id: str, status: str) -> dict:
 def update_message_body(hub: Hub, message_id: str, body: str) -> dict:
     if not trim(body):
         raise invalid("message body must not be empty")
-    changed = hub.conn.execute("UPDATE messages SET body = ? WHERE id = ?", (body, message_id)).rowcount
+    changed = hub.conn.execute(_SQL["update_message_body"], (body, message_id)).rowcount
     found = get_message(hub, message_id) if changed else None
     if found is None:
         raise not_found(message_id)
@@ -244,7 +226,7 @@ def update_message_body(hub: Hub, message_id: str, body: str) -> dict:
 
 def delete_message(hub: Hub, message_id: str) -> None:
     """Soft delete: the row is cancelled, not removed."""
-    if hub.conn.execute("UPDATE messages SET status = ? WHERE id = ?", ("cancelled", message_id)).rowcount == 0:
+    if hub.conn.execute(_SQL["cancel_message"], ("cancelled", message_id)).rowcount == 0:
         raise not_found(message_id)
 
 
@@ -270,12 +252,9 @@ def broadcast_group_ids(hub: Hub, message_id: str) -> list[str]:
         raise not_found(message_id)
     subject = anchor["subject"]
     if subject is not None and subject.count(":") >= 2:
-        return [r[0] for r in hub.conn.execute("SELECT id FROM messages WHERE subject = ?", (subject,))]
+        return [r[0] for r in hub.conn.execute(_SQL["broadcast_ids_by_subject"], (subject,))]
     rows = hub.conn.execute(
-        """SELECT id FROM messages
-            WHERE from_agent = ? AND body = ?
-              AND subject IS ?
-              AND substr(created_at, 1, 19) = ?""",
+        _SQL["broadcast_ids_by_anchor"],
         (anchor["from_agent"], anchor["body"], subject, _created_second(anchor["created_at"])),
     )
     return [r[0] for r in rows]
@@ -304,24 +283,15 @@ def mark_read(hub: Hub, agent_id: str, scope: str, at: str | None = None) -> dic
     if not trim(agent_id) or not trim(scope):
         raise invalid("mark_read requires a non-empty agent_id and scope")
     hub.conn.execute(
-        """INSERT INTO read_markers(agent_id, scope, last_read_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(agent_id, scope) DO UPDATE SET
-                last_read_at = excluded.last_read_at
-            WHERE excluded.last_read_at > read_markers.last_read_at""",
+        _SQL["upsert_read_marker"],
         (agent_id, scope, at if at is not None else now_rfc3339()),
     )
-    row = hub.conn.execute(
-        "SELECT agent_id, scope, last_read_at FROM read_markers WHERE agent_id = ? AND scope = ?",
-        (agent_id, scope),
-    ).fetchone()
+    row = hub.conn.execute(_SQL["get_read_marker"], (agent_id, scope)).fetchone()
     return {"agent_id": row[0], "scope": row[1], "last_read_at": row[2]}
 
 
 def list_read_markers(hub: Hub, scope: str) -> list[dict]:
-    rows = hub.conn.execute(
-        "SELECT agent_id, scope, last_read_at FROM read_markers WHERE scope = ? ORDER BY agent_id", (scope,)
-    )
+    rows = hub.conn.execute(_SQL["list_read_markers"], (scope,))
     return [{"agent_id": r[0], "scope": r[1], "last_read_at": r[2]} for r in rows]
 
 
@@ -360,10 +330,7 @@ def list_message_memories(hub: Hub, message_id: str) -> list[dict]:
         if exact is not None:
             resolved.append(exact)
             continue
-        matches = hub.conn.execute(
-            f"SELECT {MEMORY_COLUMNS} FROM memories WHERE id LIKE ? ORDER BY id ASC LIMIT 2",
-            (f"{reference}%",),
-        ).fetchall()
+        matches = hub.conn.execute(_SQL["find_memories_by_prefix"], (f"{reference}%",)).fetchall()
         if len(matches) == 1:
             resolved.append(memory_record(matches[0]))
     return resolved
