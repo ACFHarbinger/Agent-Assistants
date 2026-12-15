@@ -55,6 +55,7 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidge
     };
     grid->gallery = [this](QString id) { gallery(id); };
     editor->save = [this](QJsonObject row) { write({{"op","save-listing"},{"listing",row}}); };
+    grid->remove = [editor](QString id) { editor->confirmDelete(id); };
     editor->remove = [this](QString id) { write({{"op","delete-listing"},{"id",id}}); };
   }
   auto wrap = [this](QWidget* content) {
@@ -74,7 +75,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidge
   wrap(images_);
 }
 
-void LibraryPage::saved(const QString& id) {
+void LibraryPage::saved(const QString& id, const QString& deleted) {
+  // A context menu can target a different card while the editor holds a draft.
+  if (!deleted.isEmpty() && sections_[tabs_->currentIndex()].current != deleted) return;
   savedTab_ = tabs_->currentIndex();
   auto& tab = sections_[savedTab_];
   if (!id.isEmpty() && id != tab.current) tab.grid->clearFilters();
@@ -202,7 +205,7 @@ void LibraryPage::next() {
     busy_ = true;
     fetch_("preview", {{"ref_id",request.id}}, [this, request](const ApiResponse& r) {
       const auto image = r.ok ? preview_image(r.raw_body, {360,360}) : QImage{};
-      if (!image.isNull()) {
+      if (request.target && !image.isNull()) {
         cache_.insert(request.id, new QPixmap(QPixmap::fromImage(image)));
         if (request.target) pending_.prepend(request);
       } else if (request.target && request.target->property("libraryRef") == request.id) {

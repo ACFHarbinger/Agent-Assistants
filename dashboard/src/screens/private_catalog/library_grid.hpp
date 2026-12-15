@@ -24,7 +24,7 @@ class LibraryGrid : public QWidget {
   void setSelected(QString id);
 
   std::function<void(QString)> selected;
-  std::function<void(QString)> gallery;
+  std::function<void(QString)> gallery, remove;
   std::function<void()> add, importDir;
   std::function<void(QLabel*, QString)> thumbnail;
 

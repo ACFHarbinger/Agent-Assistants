@@ -1,4 +1,8 @@
 #include "library_editor.hpp"
+#include "library_frame.hpp"
+
+#include <QFileDialog>
+#include <QPainter>
 
 #include <QDialog>
 #include <QFileInfo>
@@ -75,16 +79,48 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   portrait_ = new QHBoxLayout;
   top->addLayout(portrait_);
   auto* actions = new QVBoxLayout;
-  auto* browse = button(tr("Browse Image"), "libraryCover", page);
+  auto* browse = button(tr("Browse References"), "libraryCover", page);
+  auto* file = button(tr("Browse Files…"), "libraryCoverFile", page);
+  frame_button_ = button(tr("Extract Frame…"), "libraryFrame", page);
   auto* clear = button(tr("Clear Image"), "libraryClearCover", page);
   actions->addWidget(browse);
+  actions->addWidget(file);
+  actions->addWidget(frame_button_);
   actions->addWidget(clear);
   actions->addStretch();
   top->addLayout(actions);
   top->addStretch();
   main->addLayout(top);
   connect(browse, &QPushButton::clicked, this, [this] { choose(Picker::Cover); });
+  connect(file, &QPushButton::clicked, this, [this] {
+    auto* picker = new QFileDialog(this, tr("Choose a cover image"));
+    picker->setObjectName("libraryFilePicker");
+    picker->setAttribute(Qt::WA_DeleteOnClose);
+    picker->setFileMode(QFileDialog::ExistingFile);
+    picker->setNameFilter(tr("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
+    connect(picker, &QFileDialog::fileSelected, this, [this, id = id_](const QString& path) {
+      if (id != id_) return;
+      QImageReader reader(path);
+      reader.setAutoTransform(true);
+      const auto size = reader.size();
+      if (!QFileInfo(path).isFile() || size.isEmpty() || size.width() > 16384 ||
+          size.height() > 16384 || qint64(size.width()) * size.height() > 64 * 1024 * 1024) {
+        setCoverImage({});
+        return;
+      }
+      if (size.width() > 512 || size.height() > 512)
+        reader.setScaledSize(size.scaled(512, 512, Qt::KeepAspectRatio).expandedTo({1, 1}));
+      setCoverImage(reader.read());
+    });
+    picker->open();
+  });
+  connect(frame_button_, &QPushButton::clicked, this, [this] {
+    openLibraryFrame(this, videos(), [this, id = id_](const QImage& image) {
+      if (id == id_) setCoverImage(image);
+    });
+  });
   connect(clear, &QPushButton::clicked, this, [this] {
+    cover_data_.clear();
     cover_.clear();
     update_images();
   });
@@ -195,18 +231,68 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
     add_tag();
     if (save && tag_->text().trimmed().isEmpty()) save(values());
   });
-  connect(delete_button_, &QPushButton::clicked, this, [this] {
-    auto* box = new QMessageBox(QMessageBox::Question, tr("Delete entry"),
-                                tr("Delete this listing and its associations? Reference records will remain."),
+  connect(delete_button_, &QPushButton::clicked, this, [this] { confirmDelete(id_); });
+  setEntry({}, {}, {});
+}
+
+void LibraryEditor::confirmDelete(const QString& id) {
+  for (const auto& value : listings_) {
+    const auto row = value.toObject();
+    if (row["id"] != id || row["kind"] != kind_) continue;
+    auto* box = new QMessageBox(QMessageBox::Question, tr("Delete entry"), {},
                                 QMessageBox::Yes | QMessageBox::Cancel, this);
+    box->setObjectName("libraryDeleteConfirm");
+    box->setTextFormat(Qt::PlainText);
+    box->setText(tr("Delete “%1” and its associations?").arg(row["name"].toString()));
+    box->setInformativeText(tr("Reference records and original files will remain."));
     box->setAttribute(Qt::WA_DeleteOnClose);
     box->setDefaultButton(QMessageBox::Cancel);
-    connect(box, &QMessageBox::finished, this, [this, id = id_](int answer) {
-      if (answer == QMessageBox::Yes && remove && id == id_) remove(id);
+    connect(box, &QMessageBox::finished, this, [this, id](int answer) {
+      if (answer == QMessageBox::Yes && remove) remove(id);
     });
     box->open();
-  });
-  setEntry({}, {}, {});
+    return;
+  }
+}
+
+QJsonArray LibraryEditor::videos() const {
+  QJsonArray result;
+  for (const auto& value : listings_) {
+    const auto row = value.toObject();
+    if (row["kind"] != "source" || (row["id"] != id_ && !links_.contains(row["id"]))) continue;
+    for (const auto& episode : row["episodes"].toArray()) {
+      auto video = episode.toObject();
+      video.insert("source", row["name"]);
+      result.append(video);
+    }
+  }
+  return result;
+}
+
+void LibraryEditor::setCoverImage(const QImage& image) {
+  // Keep the draft in memory and leave space for other fields in the 64 KiB JSON request.
+  for (const int edge : {512, 384, 256, 160}) {
+    if (image.isNull()) break;
+    auto size = image.size();
+    if (size.width() > edge || size.height() > edge) size.scale(edge, edge, Qt::KeepAspectRatio);
+    QImage cover(size.expandedTo({1, 1}), QImage::Format_RGB32);
+    cover.fill(Qt::white);
+    QPainter painter(&cover);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(cover.rect(), image);
+    painter.end();
+    QBuffer bytes;
+    bytes.open(QIODevice::WriteOnly);
+    if (!cover.save(&bytes, "JPEG", 86) || bytes.size() > 36 * 1024) continue;
+    cover_data_ = bytes.data();
+    cover_.clear();
+    update_images();
+    return;
+  }
+  auto* box = new QMessageBox(QMessageBox::Warning, tr("Cover image"),
+      tr("Could not read this image. Choose a smaller or supported image."), QMessageBox::Ok, this);
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->open();
 }
 
 void LibraryEditor::beginNew() {
@@ -238,6 +324,7 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
   listings_ = listings;
   references_ = references;
   id_ = entry.value("id").toString();
+  cover_data_.clear();
   cover_ = entry.value("cover").toString();
   images_ = entry.value("refs").toArray();
   links_ = entry.value("links").toArray();
@@ -281,18 +368,20 @@ void LibraryEditor::refreshChoices(QJsonArray listings, QJsonArray references) {
   refresh("links", links_, ids_of(listings_, "id"));
   refresh("refs", images_, refs);
   const auto latest_cover = entry.value("cover").toString();
-  if (cover_ == original_.value("cover").toString()) cover_ = latest_cover;
-  if (!refs.contains(cover_)) cover_.clear();
-  original_.insert("cover", refs.contains(latest_cover) ? latest_cover : QString{});
+  if (cover_data_.isEmpty() && cover_ == original_.value("cover").toString()) cover_ = latest_cover;
+  if (!refs.contains(cover_) && cover_ != latest_cover) cover_.clear();
+  original_.insert("cover", latest_cover);
   update_links();
   update_images();
 }
 
 QJsonObject LibraryEditor::values() const {
-  return {{"id", id_}, {"kind", kind_}, {"name", name_->text().trimmed()},
+  QJsonObject row{{"id", id_}, {"kind", kind_}, {"name", name_->text().trimmed()},
           {"type", type_->currentData().toString()}, {"status", status_->currentText().trimmed()},
           {"notes", notes_->toPlainText()}, {"cover", cover_}, {"refs", images_},
           {"links", links_}, {"tags", tags_}, {"entities", entities_ ? tag_list(entities_) : QJsonArray{}}};
+  if (!cover_data_.isEmpty()) row.insert("cover_data", QString::fromLatin1(cover_data_.toBase64()));
+  return row;
 }
 
 bool LibraryEditor::dirty() const {
@@ -307,7 +396,7 @@ void LibraryEditor::choose(Picker picker) {
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(related ? (kind_ == "source" ? tr("Select Characters") : tr("Select Sources"))
                                  : (single ? tr("Browse Image") : tr("Select Images")));
-  dialog->resize(440, 510);
+  dialog->resize(440, single ? 620 : 510);
   auto* layout = new QVBoxLayout(dialog);
   auto* search = edit("libraryPickerSearch", dialog);
   search->setPlaceholderText(tr("Search…"));
@@ -329,6 +418,20 @@ void LibraryEditor::choose(Picker picker) {
     else if (id == cover_)
       choices->setCurrentItem(choice);
   }
+  if (single) {
+    auto* preview = plain_label(dialog);
+    preview->setObjectName("libraryReferenceCoverPreview");
+    preview->setFixedHeight(160);
+    preview->setAlignment(Qt::AlignCenter);
+    layout->addWidget(preview);
+    auto show = [this, preview](QListWidgetItem* item) {
+      preview->clear();
+      if (item && thumbnail) thumbnail(preview, item->data(Qt::UserRole).toString());
+    };
+    connect(choices, &QListWidget::currentItemChanged, dialog, show);
+    if (!choices->currentItem()) choices->setCurrentRow(0);
+    else show(choices->currentItem());
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   buttons->setObjectName("libraryConfirm");
   layout->addWidget(buttons);
@@ -346,6 +449,7 @@ void LibraryEditor::choose(Picker picker) {
     if (single) {
       auto* current = choices->currentItem();
       if (!current || current->isHidden()) return;
+      cover_data_.clear();
       cover_ = current->data(Qt::UserRole).toString();
       update_images();
       return;
@@ -374,6 +478,10 @@ void LibraryEditor::update_links() {
     if (selected.contains(row.value("id").toString())) names << row.value("name").toString();
   }
   associated_->setPlainText(names.join(", "));
+  const bool available = !videos().isEmpty();
+  frame_button_->setEnabled(available);
+  frame_button_->setToolTip(available ? tr("Choose a video and preview a frame")
+      : tr("Import a video directory or link a source with episodes first."));
 }
 
 void LibraryEditor::update_images() {
@@ -388,7 +496,10 @@ void LibraryEditor::update_images() {
     image->setText(tr("No image"));
     image->setProperty("libraryImage", true);
     layout->addWidget(image);
-    if (thumbnail && !id.isEmpty()) thumbnail(image, id);
+    if (layout == portrait_ && !cover_data_.isEmpty())
+      image->setPixmap(QPixmap::fromImage(preview_image(cover_data_, image->size())));
+    else if (thumbnail && !id.isEmpty())
+      thumbnail(image, id);
   };
   add_image(portrait_, cover_, 160);
   const int shown = qMin(4, int(images_.size()));

@@ -18,7 +18,7 @@ class LibraryPage final : public QStackedWidget {
   LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidget* parent);
   void populate(const QJsonArray& listings, const QJsonArray& references);
   void showRecords();
-  void saved(const QString& id);
+  void saved(const QString& id, const QString& deleted);
   std::function<void(const QJsonObject&)> write;
 
  private:

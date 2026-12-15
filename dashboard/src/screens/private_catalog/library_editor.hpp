@@ -25,6 +25,7 @@ class LibraryEditor : public QWidget {
   void setEntry(QJsonObject entry, QJsonArray listings, QJsonArray references);
   void refreshChoices(QJsonArray listings, QJsonArray references);
   void beginNew();
+  void confirmDelete(const QString& id);
   bool dirty() const;
   std::function<void(QJsonObject)> save;
   std::function<void(QString)> remove;
@@ -34,6 +35,8 @@ class LibraryEditor : public QWidget {
   enum class Picker { Cover, Links, Images };
   void choose(Picker picker);
   void update_images();
+  void setCoverImage(const QImage& image);
+  QJsonArray videos() const;
   void update_links();
   void update_tags();
   void add_tag();
@@ -41,6 +44,8 @@ class LibraryEditor : public QWidget {
 
   const QString kind_;
   QString id_, cover_;
+  QByteArray cover_data_;
+  QPushButton* frame_button_;
   QJsonObject original_, tags_;
   QJsonArray listings_, references_, links_, images_;
   QScrollArea* scroll_;

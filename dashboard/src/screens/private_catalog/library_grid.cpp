@@ -315,11 +315,15 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
   layout->addWidget(refs, 0, Qt::AlignHCenter);
   connect(refs, &QPushButton::clicked, this, open);
   card->setContextMenuPolicy(Qt::CustomContextMenu);
-  connect(card, &QPushButton::customContextMenuRequested, card, [card, open](QPoint pos) {
+  connect(card, &QPushButton::customContextMenuRequested, card, [this, card, open, id](QPoint pos) {
     auto* menu = new QMenu(card);
     menu->setObjectName("libraryMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(tr("View references"), card, open)->setObjectName("libraryViewReferences");
+    menu->addSeparator();
+    menu->addAction(tr("Delete entry…"), card, [this, id] {
+      if (remove) remove(id);
+    })->setObjectName("libraryDeleteEntry");
     menu->popup(card->mapToGlobal(pos));
   });
   return card;

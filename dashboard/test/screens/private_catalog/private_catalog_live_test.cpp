@@ -18,6 +18,11 @@
 #include <QTemporaryDir>
 #include <QSplitter>
 #include <QFile>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QProcess>
+#include <QDoubleSpinBox>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QtTest>
 
@@ -204,6 +209,78 @@ class CatalogPilotTest : public QObject {
     QTRY_VERIFY(editor->isEnabled());
     QCOMPARE(episodes->count(), 2);
     capture("imported-source");
+    auto saveCover = [&] {
+      editor->findChild<QPushButton*>("librarySave")->click();
+      QTRY_VERIFY(editor->isEnabled());
+      QTRY_VERIFY(!editor->findChild<QLabel*>("libraryPortrait")->pixmap().isNull());
+    };
+    editor->findChild<QPushButton*>("libraryCover")->click();
+    auto* picker = editor->findChild<QDialog*>("libraryPicker");
+    QVERIFY(picker);
+    picker->findChild<QListWidget*>("libraryChoices")->setCurrentRow(0);
+    QTRY_VERIFY(!picker->findChild<QLabel*>("libraryReferenceCoverPreview")->pixmap().isNull());
+    picker->accept();
+    saveCover();
+
+    QImage local(480, 360, QImage::Format_RGB32);
+    local.fill(Qt::green);
+    const auto path = directory.filePath("Cover.png");
+    QVERIFY(local.save(path));
+    editor->findChild<QPushButton*>("libraryCoverFile")->click();
+    auto* files = editor->findChild<QFileDialog*>("libraryFilePicker");
+    QVERIFY(files);
+    files->setDirectory(directory.path());
+    files->selectFile("Cover.png");
+    static_cast<QDialog*>(files)->accept();
+    QTRY_VERIFY(!files->isVisible());
+    saveCover();
+    auto color = [editor] {
+      return editor->findChild<QLabel*>("libraryPortrait")->pixmap().toImage().pixelColor(30, 30);
+    };
+    QVERIFY(color().green() > 240 && color().red() < 15);
+    if (!QStandardPaths::findExecutable("ffmpeg").isEmpty()) {
+      const auto video = directory.filePath("Sky Rail - 02.mp4");
+      QCOMPARE(QProcess::execute("ffmpeg", {"-loglevel", "error", "-y", "-f", "lavfi", "-i",
+          "color=c=red:s=320x200:d=2", "-c:v", "mpeg4", video}), 0);
+      editor->findChild<QPushButton*>("libraryFrame")->click();
+      auto* frame = editor->findChild<QDialog*>("libraryFrameDialog");
+      QVERIFY(frame);
+      QCOMPARE(frame->findChild<QComboBox*>("frameVideo")->count(), 2);
+      frame->findChild<QDoubleSpinBox*>("frameTime")->setValue(0.5);
+      frame->findChild<QPushButton*>("framePreview")->click();
+      auto* use = frame->findChild<QPushButton*>("frameUse");
+      QTRY_VERIFY(use->isEnabled());
+      if (!root.isEmpty()) QVERIFY(frame->grab().save(root + "/frame.png"));
+      use->click();
+      saveCover();
+      QVERIFY(color().red() > 240 && color().green() < 15);
+    }
+    auto* notes = editor->findChild<QPlainTextEdit*>("libraryNotes");
+    notes->setPlainText("Keep this draft");
+    search->setText("Cloud Garden");
+    QTRY_COMPARE(sources->findChildren<QPushButton*>("libraryCard").size(), 1);
+    auto* target = sources->findChild<QPushButton*>("libraryCard");
+    for (auto answer : {QMessageBox::Cancel, QMessageBox::Yes}) {
+      const auto point = target->rect().center();
+      QContextMenuEvent event(QContextMenuEvent::Mouse, point, target->mapToGlobal(point));
+      QApplication::sendEvent(target, &event);
+      auto* menu = target->findChild<QMenu*>("libraryMenu");
+      QVERIFY(menu);
+      menu->findChild<QAction*>("libraryDeleteEntry")->trigger();
+      menu->close();
+      auto* box = panel.findChild<QMessageBox*>("libraryDeleteConfirm");
+      QVERIFY(box && box->text().contains("Cloud Garden"));
+      box->button(answer)->click();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      if (answer == QMessageBox::Cancel) QVERIFY(target->isVisible());
+    }
+    QTRY_VERIFY(sources->findChildren<QPushButton*>("libraryCard").isEmpty());
+    QCOMPARE(notes->toPlainText(), "Keep this draft");
+    QCOMPARE(sourceName->text(), "Sky Rail");
+    editor->findChild<QPushButton*>("libraryClearCover")->click();
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(editor->isEnabled());
+    QVERIFY(editor->findChild<QLabel*>("libraryPortrait")->pixmap().isNull());
     panel.findChild<QPushButton*>("catalogRelock")->click();
     QVERIFY(!panel.findChild<QWidget*>("libraryTabs"));
   }

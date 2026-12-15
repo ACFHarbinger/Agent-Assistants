@@ -58,7 +58,8 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     setEnabled(false);
     const bool importing = request.value("op") == "import-listings";
     message_->setText(importing ? tr("Importing series…") : tr("Saving…"));
-    fetch_("query", request, [this, importing](const ApiResponse& response) {
+    const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
+    fetch_("query", request, [this, importing, deleted](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
       if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
@@ -73,7 +74,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
                                                          .arg(result["skipped"].toInt())
           : tr("Changes saved.");
       ++overview_request_;
-      fetch_("query", {{"op", "overview"}}, [this, id, notice](const ApiResponse& refreshed) {
+      fetch_("query", {{"op", "overview"}}, [this, id, notice, deleted](const ApiResponse& refreshed) {
         writing_ = false;
         setEnabled(true);
         const auto rows = refreshed.json.object().value("listings");
@@ -82,7 +83,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           message_->setText(tr("Saved. Reopen the catalog to refresh the listings."));
           return;
         }
-        library_->saved(id);
+        library_->saved(id, deleted);
         library_->populate(rows.toArray(), refs_);
         message_->setText(notice);
       });
