@@ -15,7 +15,7 @@ from src.agents.store._sql import load_sql
 from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import invalid, not_found
 from src.agents.store.hub import Hub
-from src.agents.store.schedule import struct_json
+from src.agents.store.schedule_codec import struct_json
 from src.agents.store.text import trim
 
 UNSET = object()  # ``deadline: None`` (leave as is), versus ``Some(None)`` (clear)

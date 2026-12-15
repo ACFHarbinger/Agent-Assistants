@@ -10,13 +10,13 @@ from __future__ import annotations
 import json
 from unittest import mock
 
-from support import TempHome
-
 from src.agents.routes import tasks as task_routes
-from src.agents.store import open_hub
-from src.agents.store import activity, scorecard
+from src.agents.store import activity, open_hub, scorecard, scorecard_probes
 from src.agents.store.audit import record_audit_event
-from src.agents.store.slice_stamp import apply as apply_stamp, registered as registered_stamp
+from src.agents.store.slice_stamp import apply as apply_stamp
+from src.agents.store.slice_stamp import registered as registered_stamp
+
+from support import TempHome
 
 
 class HubCase(TempHome):
@@ -60,7 +60,7 @@ class HubCase(TempHome):
             )
 
     def probes(self, name: str) -> list[dict]:
-        return [p for p in scorecard.compute_probe_candidates(self.hub) if p["probe"] == name]
+        return [p for p in scorecard_probes.compute_probe_candidates(self.hub) if p["probe"] == name]
 
     def disagreements(self) -> int:
         return self.hub.conn.execute(
@@ -120,13 +120,13 @@ class QuotaProbeTest(HubCase):
         self.snapshot("deepseek", 12.00, "2026-10-19T12:00:00Z")
         self.usage("deepseek", 3.00, "2026-10-19T13:00:00Z")
         self.snapshot("deepseek", 11.90, "2026-10-19T14:00:00Z")
-        probes = scorecard.compute_probe_candidates(self.hub)
+        probes = scorecard_probes.compute_probe_candidates(self.hub)
         [quota] = [p for p in probes if p["probe"] == "quota_vs_cost"]
         self.assertEqual(quota["state"], "disagreement")
         self.assertTrue(quota["reason"].endswith("(1 more window(s) evaluated)"), quota["reason"])
-        scorecard.persist_probe_disagreements(self.hub, probes)
+        scorecard_probes.persist_probe_disagreements(self.hub, probes)
         self.assertEqual(self.disagreements(), 1)
-        scorecard.persist_probe_disagreements(self.hub, probes)
+        scorecard_probes.persist_probe_disagreements(self.hub, probes)
         self.assertEqual(self.disagreements(), 1, "second read dedupes")
 
 

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from src.agents import reminders as engine
+from src.agents import reminders_io
 from src.agents.store import open_hub
 from src.server import accounts
+
 from support import ServerCase
 
 
 def at(hour: int, minute: int) -> float:
-    return datetime(2026, 3, 2, hour, minute, tzinfo=timezone.utc).timestamp()
+    return datetime(2026, 3, 2, hour, minute, tzinfo=UTC).timestamp()
 
 
 class ReminderRoutesTest(ServerCase):
@@ -73,9 +75,9 @@ class ReminderRoutesTest(ServerCase):
         self.assertEqual(auto, {"enabled": True, "applied": False})
 
         with open_hub() as hub:
-            state = engine.load_state(hub.data_dir)
+            state = reminders_io.load_state(hub.data_dir)
             engine.set_enabled(state, True, at(8, 0))
-            engine.save_state(hub.data_dir, state)
+            reminders_io.save_state(hub.data_dir, state)
         status, _, payload = self.call(
             "POST", "/ca/reminders/tick", {"now": at(8, 50)}, token=self.overseer
         )

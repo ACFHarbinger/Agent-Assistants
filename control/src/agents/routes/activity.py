@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from src.agents.routes import ANY, Route
 from src.agents.routes._body import with_hub
-from src.agents.store import activity
+from src.agents.store import activity, activity_timeline
 from src.shared.errors import JobError
 from src.shared.request import Request
 
@@ -48,7 +48,7 @@ def hub_get_task_timeline(request: Request) -> dict:
     task_id = _one(request, "task_id")
     if task_id is None:
         raise JobError("task_id is required")
-    return with_hub(lambda hub: activity.get_task_timeline(hub, task_id))
+    return with_hub(lambda hub: activity_timeline.get_task_timeline(hub, task_id))
 
 
 ROUTES = (

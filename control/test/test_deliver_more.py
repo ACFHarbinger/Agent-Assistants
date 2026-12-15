@@ -16,12 +16,20 @@ from pathlib import Path
 from unittest import mock
 
 from src.agents import seam_wiring
-from src.agents.harness import bridges, deliver_managed, hermes_spawn, inject, presence, start_managed
-from src.agents.harness import session_discovery as sd
+from src.agents.harness import (
+    bridges,
+    deliver_managed,
+    hermes_spawn,
+    inject,
+    presence,
+    start_managed,
+)
+from src.agents.harness import session_hermes as sh
 from src.agents.store import harness_sessions as hs
 from src.agents.store import messages, open_hub
 from src.agents.store.errors import StoreError
 from src.shared.errors import JobError
+
 from support import TempHome
 
 UUID = "123e4567-e89b-42d3-a456-426614174000"
@@ -415,8 +423,8 @@ class RoutingTest(Tmp):
     def test_a_pid_beyond_u32_is_not_a_process(self) -> None:
         # `kill -0` of a number no pid can be: false, not an OverflowError
         for pid in (2**31, 2**32, 2**64):
-            self.assertFalse(sd.is_pid_running(pid))
-            self.assertFalse(sd.kill_managed_agy_process(pid))
+            self.assertFalse(sh.is_pid_running(pid))
+            self.assertFalse(sh.kill_managed_agy_process(pid))
 
 
 if __name__ == "__main__":

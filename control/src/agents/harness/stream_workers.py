@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from src.agents.harness import managed, processes
 from src.agents.harness.cursor_spawn import cursor_managed_spawn_args
 from src.agents.harness.discovery import latest_gemini_session_id
-from src.agents.harness.session_discovery import is_pid_running, kill_managed_agy_process
+from src.agents.harness.session_hermes import is_pid_running, kill_managed_agy_process
 from src.agents.harness.spawn import gemini_managed_spawn_args
 from src.agents.providers import values as v
 from src.agents.providers.values import io_error_text
@@ -180,7 +180,7 @@ def persisted_cursor_chat_id(registration: dict | None) -> str | None:
 
 
 def _fail(err: Exception) -> JobError:
-    return managed._fail(err)  # noqa: SLF001
+    return managed._fail(err)
 
 
 def start_cursor_managed_harness(hub: Hub, workspace: str, prompt: str,
@@ -371,9 +371,12 @@ def deliver_gemini_task(hub: Hub, request: dict, runner: AgyRunner | None = None
             registration = hs.get_harness_session(hub, "agy", workspace)
         except StoreError:
             registration = None
-    if registration is not None and registration["managed_pid"] is not None:
-        if is_pid_running(registration["managed_pid"]):
-            kill_managed_agy_process(registration["managed_pid"])
+    if (
+        registration is not None
+        and registration["managed_pid"] is not None
+        and is_pid_running(registration["managed_pid"])
+    ):
+        kill_managed_agy_process(registration["managed_pid"])
     conversation = resolve_gemini_continuation_id(workspace, registration, request.get("session_id"), None)
     if registration is None or registration["mode"] != "managed":
         return result("unavailable", "Gemini/Antigravity active session delivery requires an app-owned managed "

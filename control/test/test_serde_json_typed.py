@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import unittest
 
-from src.agents import serde_json
+from src.agents import serde_json, serde_json_typed
 from src.agents.cli import serde_errors
-from src.agents.serde_json import SerdeError, custom, from_str
+from src.agents.serde_json import SerdeError, custom
+from src.agents.serde_json_typed import from_str
 
 CHECKS = {
     "steps": serde_errors.check_steps,
@@ -329,7 +330,7 @@ def _outcome(read, text: str) -> tuple:
 class TwoReadersAgreeTest(unittest.TestCase):
     """``loads`` (json-based) and ``from_str`` (the byte reader) must accept, refuse and read alike."""
 
-    HOSTILE = [
+    HOSTILE = (
         '"\\ud800"', '"\\ud83d\\ude00"', '"\\udc00"', '"\\ud800\\u0041"', '"\\ud800\\ud800"', '"\\ud83d"',
         '"\udcff"', '"\ud800"', '{"\\ud800":1}', '{"\\ud83d\\ude00":1}',
         '{"a":1,"a":2}', '-0', '-0.0', '0e0', '-0e5', '[-0]', '1e999', '-1e999', '1e-999', '1e-400', '[1e309]',
@@ -342,10 +343,10 @@ class TwoReadersAgreeTest(unittest.TestCase):
         '[,]', '[1,]', '{,}', '{"a":1,}', '{"a" 1}', '{1:1}', 'tru', 'nul', 'true false', '"', '"abc', '[', '{',
         '{"a"', '', '   ',
         '[' * 127 + ']' * 127, '[' * 128 + ']' * 128, '[' * 129 + ']' * 129, '{"a":' * 128 + '1' + '}' * 128,
-    ]
+    )
 
     def assertAgree(self, text: str) -> None:
-        self.assertEqual(_outcome(serde_json.from_str, text), _outcome(serde_json.loads, text), text[:60])
+        self.assertEqual(_outcome(serde_json_typed.from_str, text), _outcome(serde_json.loads, text), text[:60])
 
     def test_hostile_corpus(self) -> None:
         for text in self.HOSTILE:

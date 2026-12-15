@@ -11,6 +11,8 @@ import threading
 import time
 from unittest import mock
 
+from src.agents.llm._sse import SseReader
+from src.agents.llm._wire import WireError
 from src.agents.llm.http import complete
 from src.agents.llm.http.complete import (
     OPENAI_DEFAULT_BASE,
@@ -23,8 +25,16 @@ from src.agents.llm.http.complete import (
     normalize_api_base,
 )
 from src.agents.llm.http.error import DirectHttpError, OpenAIError, map_openai_error
-from src.agents.llm._wire import SseReader, WireError
-from test_llm_support import DANGEROUS, OFFLINE, LlmEnv, ScriptedServer, chunk, json_response, sse_response
+
+from test_llm_support import (
+    DANGEROUS,
+    OFFLINE,
+    LlmEnv,
+    ScriptedServer,
+    chunk,
+    json_response,
+    sse_response,
+)
 from test_llm_support import read_request as read_request_for
 
 KEY = "presence-flag-not-a-secret"
@@ -301,8 +311,8 @@ class StreamTest(LlmEnv):
         good.update(service_tier="flex", system_fingerprint="fp_1", obfuscation="pad")
         self.assertEqual(complete.parse_chunk(json.dumps(good))[0], ["x"])
         for field, value, text in (
-                ("service_tier", "on_demand", "unknown variant `on_demand`, expected one of `auto`, "
-                 "`default`, `flex`, `scale`, `priority`, `fast`"),
+                ("service_tier", "on_demand", ("unknown variant `on_demand`, expected one of `auto`, "
+                 "`default`, `flex`, `scale`, `priority`, `fast`")),
                 ("system_fingerprint", 7, "invalid type: integer `7`, expected a string"),
                 ("obfuscation", False, "invalid type: boolean `false`, expected a string")):
             bad = json.loads(chunk("x"))
@@ -352,7 +362,7 @@ class StreamTest(LlmEnv):
 
     def test_chunked_keep_alive_stream_with_split_events_and_characters(self) -> None:
         # Live providers stream with Transfer-Encoding: chunked on a kept-alive connection.
-        raw = lambda text: json.dumps(json.loads(chunk(text)), ensure_ascii=False)  # noqa: E731
+        raw = lambda text: json.dumps(json.loads(chunk(text)), ensure_ascii=False)
         first = f"data: {raw('héllo ')}\n\n".encode()
         second = f"data: {raw('wörld')}\n\n".encode()
         cut = first.index("é".encode()) + 1  # inside the two-byte character
@@ -427,7 +437,7 @@ class ConnectTest(LlmEnv):
         calls: list[int] = []
         real = complete.Exchange
 
-        def exchange(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        def exchange(*args, **kwargs):
             calls.append(1)
             return real(*args, **kwargs)
 
@@ -487,7 +497,7 @@ class ConnectTest(LlmEnv):
     def test_cancel_and_deadline_stop_a_hanging_name_lookup(self) -> None:
         real = socket.getaddrinfo
 
-        def slow(host, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
+        def slow(host, *args, **kwargs):
             if host == "slow-dns.invalid":
                 time.sleep(3)
                 raise socket.gaierror(socket.EAI_NONAME, "not found")
@@ -508,7 +518,7 @@ class ConnectTest(LlmEnv):
             self.assertLess(time.monotonic() - started, 3)
 
 
-def _cut_body(status: str, declared: int, sent: bytes, *, reset: bool):  # noqa: ANN202
+def _cut_body(status: str, declared: int, sent: bytes, *, reset: bool):
     """A scripted reply that declares ``declared`` body bytes, sends ``sent``, then resets the
     connection (``reset``, an RST through ``SO_LINGER`` 0) or closes it cleanly."""
     def reply(conn: socket.socket, server: ScriptedServer) -> None:

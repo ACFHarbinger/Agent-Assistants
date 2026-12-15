@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 from src.agents.cli.errors import CliError
 from src.agents.cli.output import print_pretty, println
 from src.agents.cli.serde_errors import SerdeError, check_gate_criteria, check_json
-from src.agents.store import audit, schedule, schedule_tick
+from src.agents.store import audit, schedule, schedule_codec, schedule_tick
 from src.agents.store.clock import Rfc3339Error, now_rfc3339, parse_rfc3339
 
 STATUSES = ("scheduled", "active", "paused", "completed", "cancelled", "failed")
@@ -87,7 +87,7 @@ def create(hub, m) -> dict:
         raw_criteria = check_gate_criteria(m.get("gate_criteria"))
     except SerdeError as err:
         raise CliError("--gate-criteria must be a JSON array of GateCriterion objects", str(err)) from None
-    criteria = schedule.criteria_from_json(raw_criteria)
+    criteria = schedule_codec.criteria_from_json(raw_criteria)
     metadata = None
     if m.get("handoff_metadata") is not None:
         try:

@@ -30,10 +30,9 @@ from dataclasses import dataclass
 
 from src.agents import serde_json
 from src.agents.llm import _shape
+from src.agents.llm._sse import SseReader, SseUtf8Error
 from src.agents.llm._wire import (
     Exchange,
-    SseReader,
-    SseUtf8Error,
     WireError,
     is_cancelled,
     sleep_unless_cancelled,
@@ -352,7 +351,7 @@ def chat_stream(api_base: str, api_key: str, model: str, prompt: str, timeout: f
     return ChatResult("".join(text), usage, None, model)
 
 
-def _events(exchange: Exchange, reader: SseReader, token: object):  # noqa: ANN202
+def _events(exchange: Exchange, reader: SseReader, token: object):
     """Events as they complete; a read failure is ``StreamError::EventStream``."""
     try:
         for chunk in exchange.chunks():

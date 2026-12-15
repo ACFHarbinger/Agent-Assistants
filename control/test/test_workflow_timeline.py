@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 
-from support import TempHome
-
 from src.agents.store import open_hub, tasks
-from src.agents.store.activity import get_task_timeline
+from src.agents.store.activity_timeline import get_task_timeline
 from src.agents.store.audit import record_audit_event
 from src.agents.store.tasks_steps import parse_step
+
+from support import TempHome
 
 
 class TimelineAuditTest(TempHome):

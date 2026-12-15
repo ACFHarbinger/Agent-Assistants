@@ -8,7 +8,8 @@ form with defaults filled in, or raises ``SerdeError``.
 
 from __future__ import annotations
 
-from src.agents.serde_json import (
+from src.agents.serde_json import SerdeError
+from src.agents.serde_json_typed import (
     BOOL,
     STRING,
     U32,
@@ -19,7 +20,6 @@ from src.agents.serde_json import (
     Field,
     Opt,
     Seq,
-    SerdeError,
     Struct,
     Tagged,
     from_str,

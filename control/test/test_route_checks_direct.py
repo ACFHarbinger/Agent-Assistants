@@ -8,7 +8,7 @@ import unittest
 
 from src.agents.routes import _body
 from src.agents.store.errors import StoreError
-from src.agents.store.schedule import budget_from_json
+from src.agents.store.schedule_codec import budget_from_json
 from src.shared.errors import JobError
 
 

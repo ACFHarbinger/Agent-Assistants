@@ -24,11 +24,9 @@ from .claims import (
     ClaimReport,
     Evidence,
     EvidenceKind,
-    apply_run_evidence,
     is_claim,
-    lint_claim,
-    proved_prose,
 )
+from .claims_lint import apply_run_evidence, lint_claim, proved_prose
 from .directions import propose_directions
 from .goals import Goal, create_goal, get_goal, list_goals, list_proposals, save_proposal
 from .status import lab_status

@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from src.agents.review import fsrs, queue
+from src.agents.review import cards, fsrs, queue
 
-__all__ = ["fsrs", "queue"]
+__all__ = ["cards", "fsrs", "queue"]

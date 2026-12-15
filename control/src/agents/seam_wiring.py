@@ -76,14 +76,18 @@ def live_quota_probe(agent_id: str) -> dict:
 
 def _bridges() -> None:
     from src.agents.harness import (
-        bridges, deliver_managed, grok_deliver, session_discovery, start_managed, stream_workers,
+        bridges,
+        deliver_managed,
+        grok_deliver,
+        session_discovery,
+        session_hermes,
+        start_managed,
+        stream_workers,
     )
 
-    for name in session_discovery.NAMES:
-        _install_attr(bridges, name, getattr(session_discovery, name), lambda cur: cur in bridges._STUBS)  # noqa: SLF001
-    for module in (deliver_managed, start_managed, stream_workers, grok_deliver):
+    for module in (session_discovery, session_hermes, deliver_managed, start_managed, stream_workers, grok_deliver):
         for name in module.NAMES:
-            _install_attr(bridges, name, getattr(module, name), lambda cur: cur in bridges._STUBS)  # noqa: SLF001
+            _install_attr(bridges, name, getattr(module, name), lambda cur: cur in bridges._STUBS)
 
 
 def _capture() -> None:
@@ -113,7 +117,7 @@ def _agents() -> None:
                   lambda cur: cur is memory_recall.unported_recall)
     _install_attr(schedule_gate, "OS_TOOL_SUBMIT", schedule_gate.os_tool_submit, lambda cur: cur is None)
     _install_attr(tasks_branch, "_gate_evaluator", schedule_gate.evaluate_gate_subject, lambda cur: cur is None)
-    _install_attr(consolidation, "_summarizer", llm_seam.summarizer, lambda cur: cur is consolidation._no_client)  # noqa: SLF001
+    _install_attr(consolidation, "_summarizer", llm_seam.summarizer, lambda cur: cur is consolidation._no_client)
     _install_attr(schedule, "QUOTA_PROBE", live_quota_probe, lambda cur: cur is schedule_tick.unported_quota_probe)
 
 

@@ -15,12 +15,9 @@ from pathlib import Path
 
 from src.agents import knowledge
 from src.agents.knowledge.store import KnowledgeStore
-from src.agents.knowledge.types import NoteIndex
 from src.agents.paths import data_root
-from src.agents.vault import anchors as anchor_mod
-from src.agents.vault import cards, frontmatter
-from src.agents.vault.errors import VaultError, conflict, invalid, io_error, not_found
-from src.agents.vault.frontmatter import Frontmatter
+from src.agents.vault import frontmatter
+from src.agents.vault.errors import VaultError, conflict, invalid, io_error
 from src.agents.vault.markdown import hashtags
 from src.agents.vault.paths import (
     checked_vault_path,
@@ -31,7 +28,6 @@ from src.agents.vault.paths import (
     sha256_hex,
     unique_filename,
     unique_path,
-    write_atomic,
 )
 
 VAULT_ROOT_KEY = "vault_root"
@@ -167,7 +163,7 @@ def create_node(
     ks = ks or store()
     with LOCK:
         root = vault_root(ks)
-        title = _clean_title(title)
+        title = _codec()._clean_title(title)
         directory = normalize_dir(directory or "")
         filename = unique_filename(root, directory, title)
         relative = join_relative(directory, filename)
@@ -182,7 +178,7 @@ def create_node(
             created_at=created,
             updated_at=created,
         )
-        note.sha256 = _write_and_index(ks, root, note)
+        note.sha256 = _codec()._write_and_index(ks, root, note)
         return note
 
 
@@ -190,7 +186,7 @@ def update_node(note_id: str, update: NodeUpdate, ks: KnowledgeStore | None = No
     ks = ks or store()
     with LOCK:
         root = vault_root(ks)
-        summary = _load_summary(ks, note_id)
+        summary = _codec()._load_summary(ks, note_id)
         absolute = checked_vault_path(root, summary.path)
         try:
             disk = absolute.read_bytes()
@@ -205,18 +201,18 @@ def update_node(note_id: str, update: NodeUpdate, ks: KnowledgeStore | None = No
         raw = disk.decode("utf-8")
         native = frontmatter.try_parse(raw) is not None
         if diverged:
-            mine = _indexed_note(ks, summary)
-            _apply_update(mine, update)
-            mine_text = _render_note(mine) if native else mine.body
+            mine = _codec()._indexed_note(ks, summary)
+            _codec()._apply_update(mine, update)
+            mine_text = _codec()._render_note(mine) if native else mine.body
             from src.agents.vault import sync as vault_sync
 
             vault_sync.open_conflict(ks, note_id, summary.path, mine_text, raw)
             raise conflict(
                 f"note `{note_id}` diverged from the vault file; resolve the conflict before writing"
             )
-        note = _read_note(ks, root, note_id)
+        note = _codec()._read_note(ks, root, note_id)
         if update.title is not None:
-            title = _clean_title(update.title)
+            title = _codec()._clean_title(update.title)
             if title != note.title:
                 directory = parent_dir(note.path)
                 filename = unique_filename(root, directory, title, note.path)
@@ -229,14 +225,14 @@ def update_node(note_id: str, update: NodeUpdate, ks: KnowledgeStore | None = No
                     raise io_error(exc) from exc
                 note.path = new_relative
                 note.title = title
-        _apply_update(note, update)
+        _codec()._apply_update(note, update)
         if update.body is not None:
             note.links = frontmatter.wikilinks(note.body)
             if not native:
                 note.supertags = hashtags(note.body)
                 note.links = frontmatter.wikilinks(note.body)
         note.updated_at = now()
-        note.sha256 = _write_and_index(ks, root, note, native=native)
+        note.sha256 = _codec()._write_and_index(ks, root, note, native=native)
         return note
 
 
@@ -244,7 +240,7 @@ def move_node(note_id: str, directory: str, ks: KnowledgeStore | None = None) ->
     ks = ks or store()
     with LOCK:
         root = vault_root(ks)
-        note = _read_note(ks, root, note_id)
+        note = _codec()._read_note(ks, root, note_id)
         directory = normalize_dir(directory)
         filename = Path(note.path).name
         if not filename:
@@ -259,21 +255,21 @@ def move_node(note_id: str, directory: str, ks: KnowledgeStore | None = None) ->
                 raise io_error(exc) from exc
             note.path = relative_to(root, dest)
             note.updated_at = now()
-            _index_note(ks, note)
+            _codec()._index_note(ks, note)
         return note
 
 
 def get_node(note_id: str, ks: KnowledgeStore | None = None) -> Note:
     ks = ks or store()
     with LOCK:
-        return _read_note(ks, vault_root(ks), note_id)
+        return _codec()._read_note(ks, vault_root(ks), note_id)
 
 
 def delete_node(note_id: str, ks: KnowledgeStore | None = None) -> dict:
     """Move the file into ``.trash/`` and drop the derived index (SM command behaviour)."""
     ks = ks or store()
     with LOCK:
-        summary = _load_summary(ks, note_id)
+        summary = _codec()._load_summary(ks, note_id)
         root = vault_root(ks)
         absolute = checked_vault_path(root, summary.path)
         trash_path = ""
@@ -305,7 +301,7 @@ def search_nodes(query: str, ks: KnowledgeStore | None = None) -> list[dict]:
 
 def backlinks(note_id: str, ks: KnowledgeStore | None = None) -> list[dict]:
     ks = ks or store()
-    summary = _load_summary(ks, note_id)
+    summary = _codec()._load_summary(ks, note_id)
     return [
         note.summary()
         for note in ks.list_notes()
@@ -341,7 +337,7 @@ def adopt_disk(relative: str, raw: str, ks: KnowledgeStore | None = None) -> boo
         updated_at=now(),
         sha256=sha256_hex(raw.encode("utf-8")),
     )
-    _index_note(ks, note)
+    _codec()._index_note(ks, note)
     ks.put_digest(note.id, note.sha256)
     return True
 
@@ -362,7 +358,7 @@ def refresh_external(relative: str, raw: str, ks: KnowledgeStore | None = None) 
         updated_at=now(),
         sha256=sha256_hex(raw.encode("utf-8")),
     )
-    _index_note(ks, note)
+    _codec()._index_note(ks, note)
     ks.put_digest(note.id, note.sha256)
 
 
@@ -375,154 +371,6 @@ def id_at_path(path: str, ks: KnowledgeStore | None = None) -> str | None:
     return None if found is None else found.id
 
 
-def _write_and_index(ks: KnowledgeStore, root: Path, note: Note, native: bool = True) -> str:
-    absolute = checked_vault_path(root, note.path)
-    absolute.parent.mkdir(parents=True, exist_ok=True)
-    rendered = _render_note(note) if native else note.body
-    write_atomic(absolute, rendered)
-    _index_note(ks, note)
-    digest = sha256_hex(rendered.encode("utf-8"))
-    ks.put_digest(note.id, digest)
-    return digest
-
-
-def _render_note(note: Note) -> str:
-    return frontmatter.render(
-        Frontmatter(
-            id=note.id,
-            supertags=list(note.supertags),
-            concerns=list(note.concerns),
-            might_unblock=list(note.might_unblock),
-            related=list(note.related),
-            might_unblock_anchors=list(note.might_unblock_anchors),
-            outcome=note.outcome,
-            paper_path=note.paper_path,
-            citation=note.citation,
-            data_files=list(note.data_files),
-        ),
-        note.body,
-    )
-
-
-def _index_note(ks: KnowledgeStore, note: Note) -> None:
-    ks.put_note(
-        NoteIndex(
-            id=note.id,
-            title=note.title,
-            path=note.path,
-            node_type=note.node_type,
-            supertags=list(note.supertags),
-            links=list(note.links),
-            created_at=note.created_at,
-            updated_at=note.updated_at,
-            search_text=f"{note.title}\n{note.body}",
-        )
-    )
-    ks.put_anchors(note.id, anchor_mod.parse(note.body))
-    cards.sync_note_cards(ks, note.id, note.title, note.body)
-
-
-def _apply_update(note: Note, update: NodeUpdate) -> None:
-    if update.title is not None:
-        note.title = _clean_title(update.title)
-    if update.body is not None:
-        note.body = update.body
-        note.links = frontmatter.wikilinks(update.body)
-    if update.supertags is not None:
-        note.supertags = list(update.supertags)
-    if update.concerns is not None:
-        note.concerns = list(update.concerns)
-    if update.might_unblock is not None:
-        note.might_unblock = list(update.might_unblock)
-    if update.related is not None:
-        note.related = list(update.related)
-
-
-def _load_summary(ks: KnowledgeStore, note_id: str) -> NoteIndex:
-    found = ks.get_note(note_id)
-    if found is None or found.node_type != NOTE_TYPE:
-        raise not_found(f"not found: {note_id}")
-    return found
-
-
-def _read_note(ks: KnowledgeStore, root: Path, note_id: str) -> Note:
-    summary = _load_summary(ks, note_id)
-    absolute = checked_vault_path(root, summary.path)
-    try:
-        raw_bytes = absolute.read_bytes()
-    except OSError as exc:
-        raise invalid(f"note file `{summary.path}` is missing or unreadable: {exc}") from exc
-    digest = sha256_hex(raw_bytes)
-    try:
-        raw = raw_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise invalid(f"note file `{summary.path}` is not UTF-8") from exc
-    parsed = frontmatter.try_parse(raw)
-    if parsed is not None:
-        matter, body = parsed
-        if matter.id != note_id:
-            raise invalid(
-                f"note file `{summary.path}` has id {matter.id} but the index has {note_id}"
-            )
-        return Note(
-            id=note_id,
-            title=summary.title,
-            path=summary.path,
-            body=body,
-            node_type=summary.node_type,
-            supertags=list(matter.supertags),
-            links=list(summary.links),
-            concerns=list(matter.concerns),
-            might_unblock=list(matter.might_unblock),
-            related=list(matter.related),
-            might_unblock_anchors=list(matter.might_unblock_anchors),
-            outcome=matter.outcome,
-            paper_path=matter.paper_path,
-            citation=matter.citation,
-            data_files=list(matter.data_files),
-            created_at=summary.created_at,
-            updated_at=summary.updated_at,
-            sha256=digest,
-        )
-    return Note(
-        id=note_id,
-        title=summary.title,
-        path=summary.path,
-        body=raw,
-        node_type=summary.node_type,
-        supertags=hashtags(raw),
-        links=frontmatter.wikilinks(raw),
-        created_at=summary.created_at,
-        updated_at=summary.updated_at,
-        sha256=digest,
-    )
-
-
-def _indexed_note(ks: KnowledgeStore, summary: NoteIndex) -> Note:
-    body = summary.search_text
-    prefix = f"{summary.title}\n"
-    if body.startswith(prefix):
-        body = body[len(prefix) :]
-    return Note(
-        id=summary.id,
-        title=summary.title,
-        path=summary.path,
-        body=body,
-        node_type=summary.node_type,
-        supertags=list(summary.supertags),
-        links=list(summary.links),
-        created_at=summary.created_at,
-        updated_at=summary.updated_at,
-        sha256=ks.get_digest(summary.id) or "",
-    )
-
-
-def _clean_title(title: str) -> str:
-    title = title.strip()
-    if not title:
-        raise invalid("title is empty")
-    return title
-
 
 def run_vault(work):
     """Run a vault function, turning :class:`VaultError` into the request error."""
@@ -530,3 +378,9 @@ def run_vault(work):
         return work()
     except VaultError as err:
         raise err.job_error() from err
+
+
+def _codec():
+    from src.agents.vault import notes_codec
+
+    return notes_codec

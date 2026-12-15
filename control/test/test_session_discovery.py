@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from src.agents.harness import session_discovery as sd
+from src.agents.harness import session_hermes as sh
 
 
 def touch(path: Path, age: int = 0, text: str = "") -> Path:
@@ -275,10 +276,10 @@ class KimiTest(Tmp):
                 self.assertEqual(sd.latest_kimi_session_id("/w"), "from-disk")
 
     def test_serde_shapes(self) -> None:
-        self.assertIsNone(sd._kimi_summaries(b'{"id": "x"}'))  # noqa: SLF001
-        self.assertIsNone(sd._kimi_summaries(b'[{"id": "x", "archived": null}]'))  # noqa: SLF001
-        self.assertIsNone(sd._kimi_summaries(b'[{"id": "x", "updatedAt": -1}]'))  # noqa: SLF001
-        self.assertEqual([s["id"] for s in sd._kimi_summaries(b'[{"id": "x", "workDir": null, "extra": 1}]')], ["x"])  # noqa: SLF001
+        self.assertIsNone(sd._kimi_summaries(b'{"id": "x"}'))
+        self.assertIsNone(sd._kimi_summaries(b'[{"id": "x", "archived": null}]'))
+        self.assertIsNone(sd._kimi_summaries(b'[{"id": "x", "updatedAt": -1}]'))
+        self.assertEqual([s["id"] for s in sd._kimi_summaries(b'[{"id": "x", "workDir": null, "extra": 1}]')], ["x"])
 
 
 EXPORT_LINE = ('{"id":"20260912_232548_916eae","cwd":"/tmp/hermes-spike","started_at":"20260912_232548_916eae",'
@@ -291,24 +292,24 @@ class HermesTest(Tmp):
         other = ('{"id":"20260911_000000_aaaaaa","cwd":"/other","started_at":"20260911_000000_aaaaaa",'
                  '"last_activity_at":"1789165000.0","messages":[]}')
         payload = f"{other}\n{EXPORT_LINE}\nnot json\n"
-        self.assertEqual(sd.latest_session_from_export(payload, "/tmp/hermes-spike"), "20260912_232548_916eae")
-        self.assertEqual(sd.latest_session_from_export(payload, "/nowhere"), "20260912_232548_916eae")
-        self.assertIsNone(sd.latest_session_from_export("not json\n", None))
-        self.assertIsNone(sd.latest_session_from_export("", None))
+        self.assertEqual(sh.latest_session_from_export(payload, "/tmp/hermes-spike"), "20260912_232548_916eae")
+        self.assertEqual(sh.latest_session_from_export(payload, "/nowhere"), "20260912_232548_916eae")
+        self.assertIsNone(sh.latest_session_from_export("not json\n", None))
+        self.assertIsNone(sh.latest_session_from_export("", None))
 
     def test_a_workspace_match_beats_a_newer_session_elsewhere(self) -> None:
         newer = ('{"id":"newer","cwd":"/other","last_activity_at":"1789999999.0"}')
         mine = '{"id":"mine","cwd":"/w","last_activity_at":"1789000000.0"}'
-        self.assertEqual(sd.latest_session_from_export(f"{newer}\n{mine}\n", "/w"), "mine")
-        self.assertEqual(sd.latest_session_from_export(f"{newer}\n{mine}\n", None), "newer")
+        self.assertEqual(sh.latest_session_from_export(f"{newer}\n{mine}\n", "/w"), "mine")
+        self.assertEqual(sh.latest_session_from_export(f"{newer}\n{mine}\n", None), "newer")
 
     def test_timestamps_parse_both_live_shapes(self) -> None:
         # hermes_timestamps_parse_both_live_shapes
-        self.assertEqual(sd.parse_hermes_time("1789251950.7676367"), 1789251950)
-        early, late = sd.parse_hermes_time("20260911_000000_aaaaaa"), sd.parse_hermes_time("20260912_232548_916eae")
+        self.assertEqual(sh.parse_hermes_time("1789251950.7676367"), 1789251950)
+        early, late = sh.parse_hermes_time("20260911_000000_aaaaaa"), sh.parse_hermes_time("20260912_232548_916eae")
         self.assertLess(early, late)
-        self.assertIsNone(sd.parse_hermes_time(""))
-        self.assertIsNone(sd.parse_hermes_time("yesterday"))
+        self.assertIsNone(sh.parse_hermes_time(""))
+        self.assertIsNone(sh.parse_hermes_time("yesterday"))
 
     def fake_hermes(self, body: str) -> dict:
         binary = self.root / "bin" / "hermes"
@@ -322,7 +323,7 @@ class HermesTest(Tmp):
                   "for last; do :; done\n"
                   f"printf '%s\\n' '{EXPORT_LINE}' > \"$last\"\necho 'exported 1 session'\n")
         with mock.patch.dict(os.environ, self.fake_hermes(script)):
-            self.assertEqual(sd.latest_hermes_session_id("/tmp/hermes-spike"), "20260912_232548_916eae")
+            self.assertEqual(sh.latest_hermes_session_id("/tmp/hermes-spike"), "20260912_232548_916eae")
         args = (self.root / "args.txt").read_text().split()
         self.assertEqual(args[:5], ["sessions", "export", "--format", "jsonl", "--cwd"])
         self.assertEqual(args[5], "/tmp/hermes-spike")
@@ -330,9 +331,9 @@ class HermesTest(Tmp):
 
     def test_a_failing_export_is_no_session(self) -> None:
         with mock.patch.dict(os.environ, self.fake_hermes("exit 3\n")):
-            self.assertIsNone(sd.latest_hermes_session_id("/w"))
+            self.assertIsNone(sh.latest_hermes_session_id("/w"))
         with mock.patch.dict(os.environ, {"PATH": str(self.root / "empty")}):
-            self.assertIsNone(sd.latest_hermes_session_id("/w"))
+            self.assertIsNone(sh.latest_hermes_session_id("/w"))
 
 
 class KillTest(unittest.TestCase):
@@ -342,11 +343,11 @@ class KillTest(unittest.TestCase):
         self.addCleanup(child.wait)
         reaper = __import__("threading").Thread(target=child.wait, daemon=True)
         reaper.start()
-        self.assertTrue(sd.is_pid_running(child.pid))
-        self.assertTrue(sd.kill_managed_agy_process(child.pid))
+        self.assertTrue(sh.is_pid_running(child.pid))
+        self.assertTrue(sh.kill_managed_agy_process(child.pid))
         reaper.join(5)
         self.assertEqual(child.returncode, -signal.SIGTERM)
-        self.assertFalse(sd.kill_managed_agy_process(child.pid))
+        self.assertFalse(sh.kill_managed_agy_process(child.pid))
 
     def test_a_process_that_ignores_sigterm_is_killed(self) -> None:
         code = "import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('up', flush=True)\ntime.sleep(30)"
@@ -357,14 +358,14 @@ class KillTest(unittest.TestCase):
         child.stdout.readline()
         reaper = __import__("threading").Thread(target=child.wait, daemon=True)
         reaper.start()
-        self.assertTrue(sd.kill_managed_agy_process(child.pid))
+        self.assertTrue(sh.kill_managed_agy_process(child.pid))
         reaper.join(5)
         self.assertEqual(child.returncode, -signal.SIGKILL)
 
     def test_pid_zero_and_a_missing_pid_are_not_running(self) -> None:
-        self.assertFalse(sd.is_pid_running(0))
-        self.assertFalse(sd.kill_managed_agy_process(0))
-        self.assertFalse(sd.is_pid_running(2**22 + 12345))
+        self.assertFalse(sh.is_pid_running(0))
+        self.assertFalse(sh.kill_managed_agy_process(0))
+        self.assertFalse(sh.is_pid_running(2**22 + 12345))
 
 
 if __name__ == "__main__":

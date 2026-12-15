@@ -11,13 +11,12 @@ import json
 import os
 import unittest
 
-import golden_support as g
-from src.agents.store import StoreError, open_hub
+from src.agents.store import StoreError, audit, open_hub, schedule_codec, team
 from src.agents.store import agents as store_agents
-from src.agents.store import audit
 from src.agents.store import schedule as store
 from src.agents.store import schedule_gate as gate
-from src.agents.store import team
+
+import golden_support as g
 
 AGENT = {"kind": "agent", "agent_id": "cursor"}
 TEAM = {"kind": "team"}
@@ -132,10 +131,12 @@ class ScheduleCrudTest(StoreCase):
         # serde_json has no NaN/Infinity and refuses a literal past f64 ("number out of range").
         for key in ("credit_allowance", "credit_spent"):
             for value in (float("nan"), float("inf"), float("-inf"), json.loads("1e999"), 10**400):
-                with self.subTest(key=key, value=repr(value)[:12]):
-                    with self.assertRaisesRegex(StoreError, f"budget.{key} must be a finite number"):
-                        store.budget_from_json(dict(NO_BUDGET, **{key: value}))
-        self.assertEqual(store.budget_from_json(dict(NO_BUDGET, credit_allowance=10**300))["credit_allowance"],
+                with (
+                    self.subTest(key=key, value=repr(value)[:12]),
+                    self.assertRaisesRegex(StoreError, f"budget.{key} must be a finite number"),
+                ):
+                        schedule_codec.budget_from_json(dict(NO_BUDGET, **{key: value}))
+        self.assertEqual(schedule_codec.budget_from_json(dict(NO_BUDGET, credit_allowance=10**300))["credit_allowance"],
                          1e300)
 
     def test_corrupt_gates_and_budget_json_are_not_decoded_as_defaults(self) -> None:
@@ -177,8 +178,10 @@ class ScheduleCrudTest(StoreCase):
         self.hub.conn.execute("UPDATE scheduled_tasks SET gate_criteria_json = '{', gate_combinator = 'some' "
                               "WHERE id = ?", (second["id"],))
         for task, label in ((first, "target"), (second, "gate_criteria")):
-            with self.subTest(label=label):
-                with self.assertRaisesRegex(StoreError, f"scheduled task {label} is corrupt"):
+            with (
+                self.subTest(label=label),
+                self.assertRaisesRegex(StoreError, f"scheduled task {label} is corrupt"),
+            ):
                     store.get_scheduled_task(self.hub, task["id"])
         reasons = [json.loads(e["process_json"])["reason"] for e in audit.list_audit_events(self.hub.conn)
                    if e["operation"] == "schedule.quarantined"]

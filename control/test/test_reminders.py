@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
-
+from datetime import UTC, datetime
 from unittest import mock
 
-from src.agents.store.errors import StoreError
 from src.agents.reminders import (
     MAX_OFFSET_MIN,
     CalendarEntry,
@@ -22,16 +20,17 @@ from src.agents.reminders import (
     record,
     remove,
     set_enabled,
-    show_desktop,
     tick,
 )
+from src.agents.reminders_io import show_desktop
+from src.agents.store.errors import StoreError
 
 HOUR = 3_600.0
 DAY = 86_400.0
 
 
 def at(hour: int, minute: int) -> float:
-    return datetime(2026, 3, 2, hour, minute, tzinfo=timezone.utc).timestamp()
+    return datetime(2026, 3, 2, hour, minute, tzinfo=UTC).timestamp()
 
 
 def block(start: float, tz: str = "UTC", all_day: bool = False) -> CalendarEntry:
@@ -148,11 +147,11 @@ class ReminderEngineTest(unittest.TestCase):
         self.assertEqual(shown(state, [flight], at(11, 50)), [])
         remove(state, early)
         self.assertEqual(len(list_reminders(state, flight.node_id)), 1)
-        with self.assertRaises(Exception):
+        with self.assertRaises(StoreError):
             add(state, flight.node_id, "start", -1)
-        with self.assertRaises(Exception):
+        with self.assertRaises(StoreError):
             add(state, flight.node_id, "start", MAX_OFFSET_MIN + 1)
-        with self.assertRaises(Exception):
+        with self.assertRaises(StoreError):
             add(state, "missing", "start", 5, known=lambda _n: False)
         with self.assertRaises(StoreError) as ctx:
             remove(state, "nope")
@@ -246,7 +245,7 @@ class ReminderEngineTest(unittest.TestCase):
         def fail(_notice):
             raise RuntimeError("no notification service")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(StoreError):
             deliver(state, entries, at(8, 50), fail)
         seen: list[Notice] = []
         count = deliver(state, entries, at(8, 51), seen.append)
@@ -265,17 +264,19 @@ class ReminderEngineTest(unittest.TestCase):
             if calls["n"] == 2:
                 raise RuntimeError("service stopped")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(StoreError):
             deliver(state, entries, at(8, 50), show)
         retry = tick(state, entries, at(8, 51))
         self.assertEqual([n.title for n in retry.notices], ["B", "C"])
 
     def test_desktop_notify_uses_notify_send_when_present(self) -> None:
         notice = Notice(title="Standup", body="Starts at 09:00")
-        with mock.patch("src.agents.reminders.shutil.which", return_value=None):
+        with mock.patch("src.agents.reminders_io.shutil.which", return_value=None):
             show_desktop(notice)
-        with mock.patch("src.agents.reminders.shutil.which", return_value="/usr/bin/notify-send"):
-            with mock.patch("subprocess.run") as run:
+        with (
+            mock.patch("src.agents.reminders_io.shutil.which", return_value="/usr/bin/notify-send"),
+            mock.patch("subprocess.run") as run,
+        ):
                 show_desktop(notice)
                 run.assert_called_once()
                 argv = run.call_args[0][0]

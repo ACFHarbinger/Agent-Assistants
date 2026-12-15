@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import time
 
-from src.agents import events, reminders as engine
+from src.agents import events, reminders_io
+from src.agents import reminders as engine
 from src.agents.routes import ANY, OVERSEER, Route
 from src.agents.routes import _body as b
 from src.agents.store.audit import record_audit_event
@@ -34,22 +35,22 @@ def _now() -> float:
 
 
 def _load(hub):
-    return engine.load_state(hub.data_dir)
+    return reminders_io.load_state(hub.data_dir)
 
 
 def _save(hub, state) -> None:
-    engine.save_state(hub.data_dir, state)
+    reminders_io.save_state(hub.data_dir, state)
 
 
 def _entries(hub):
-    return engine.scheduled_entries(hub)
+    return reminders_io.scheduled_entries(hub)
 
 
 def get_reminder_status(_request: Request) -> dict:
     def work(hub):
         state = _load(hub)
         now = _now()
-        permission = engine.notification_permission()
+        permission = reminders_io.notification_permission()
         probe = None
         if state.enabled and permission != "granted":
             probe = "Desktop notifications are unavailable (notify-send not on PATH)."
@@ -59,7 +60,7 @@ def get_reminder_status(_request: Request) -> dict:
             "intensity": state.intensity,
             "permission": permission,
             "last_checked_at": state.last_checked_at,
-            "last_error": engine.status_error(state.enabled, probe, state.last_error),
+            "last_error": reminders_io.status_error(state.enabled, probe, state.last_error),
             "next": None if next_one is None else next_one.as_dict(),
             "autostart": state.autostart,
         }
@@ -196,7 +197,7 @@ def tick_reminders(request: Request) -> dict:
 
         def show(notice):
             notices.append(notice.as_dict())
-            engine.show_desktop(notice)
+            reminders_io.show_desktop(notice)
 
         shown = engine.deliver(state, _entries(hub), when, show)
         _save(hub, state)

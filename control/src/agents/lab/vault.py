@@ -14,18 +14,17 @@ from pathlib import Path
 
 from src.agents import paths
 from src.agents.lab.claims import (
+    SEVERITY_ERROR,
     ClaimLint,
     ClaimRecord,
     ClaimReport,
+    Evidence,
     Finding,
-    SEVERITY_ERROR,
-    apply_run_evidence,
     frontmatter_tags,
     is_claim,
-    lint_claim,
     note_title,
 )
-from src.agents.lab.claims import Evidence
+from src.agents.lab.claims_lint import apply_run_evidence, lint_claim
 
 LAB_VAULT_ENV = "LAB_VAULT"
 CLAIM_NAMESPACE = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")  # URL namespace

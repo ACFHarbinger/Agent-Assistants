@@ -10,10 +10,9 @@ import json
 import os
 import unittest
 
-import golden_support as g
-from src.agents.store import StoreError, audit, open_hub, scorecard, sync_lock
-from src.agents.store.clock import now_rfc3339
+from src.agents.store import StoreError, audit, open_hub, scorecard_digest, sync_lock
 from src.agents.store.agents import upsert_agent
+from src.agents.store.clock import now_rfc3339
 from src.agents.store.oversight import set_oversight_role
 from src.agents.store.scorecard_review import (
     REVIEW_FINDING_CORRECTED_OP,
@@ -21,6 +20,8 @@ from src.agents.store.scorecard_review import (
     record_review_finding,
     record_review_finding_corrected,
 )
+
+import golden_support as g
 
 
 def finding(reviewer: str, task: str | None, severity: str, origin: str) -> dict:
@@ -35,7 +36,9 @@ class ReviewStoreTest(g.TempCaHome, unittest.TestCase):
         self.addCleanup(self.hub.__exit__, None, None, None)
 
     def row(self, reviewer_id: str) -> dict:
-        return next(r for r in scorecard.reviewer_signature(self.hub) if r["reviewer_id"] == reviewer_id)
+        return next(
+            r for r in scorecard_digest.reviewer_signature(self.hub) if r["reviewer_id"] == reviewer_id
+        )
 
     def resolved_approval(self, approval_id: str, from_agent: str, task_id: str) -> None:
         self.hub.conn.execute(
@@ -60,8 +63,8 @@ class ReviewStoreTest(g.TempCaHome, unittest.TestCase):
             (finding("chat", "t", "fatal", "implementation_defect"),
              'invalid argument: unknown severity "fatal" (expected one of ["blocking", "major", "minor", "note"])'),
             (finding("chat", "t", "major", "taste"),
-             'invalid argument: unknown origin "taste" (expected one of ["implementation_defect", '
-             '"changed_requirement", "clarification", "reviewer_preference"])'),
+             ('invalid argument: unknown origin "taste" (expected one of ["implementation_defect", '
+              '"changed_requirement", "clarification", "reviewer_preference"])')),
             (finding("  ", "t", "major", "clarification"), "invalid argument: reviewer is required"),
             (finding("not-an-agent", "t", "major", "clarification"),
              'invalid argument: reviewer "not-an-agent" is not an enrolled roster agent'),

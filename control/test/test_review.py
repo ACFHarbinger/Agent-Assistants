@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from src.agents.planner.errors import KnowledgeError
 from src.agents.planner.store import KnowledgeStore
-from src.agents.review import queue
+from src.agents.review import cards, queue
 from src.agents.review.fsrs import (
     AGAIN_DELAY_SECS,
     DAY,
@@ -94,7 +94,7 @@ def note(store: KnowledgeStore, title: str, updated_at: float) -> UUID:
 
 
 def card_at(store: KnowledgeStore, note_id: UUID, at: float) -> dict:
-    return queue.create_card(store, note_id, at)
+    return cards.create_card(store, note_id, at)
 
 
 def lane_ids(result: dict, lane: str) -> list[UUID]:
@@ -111,27 +111,27 @@ class QueueTests(unittest.TestCase):
     def test_create_card_from_an_anchor_uses_its_excerpt_and_is_idempotent(self) -> None:
         n = note(self.store, "Attention", NOW)
         self.store.put_anchor(n, "def", "Attention is a weighted sum.")
-        card = queue.create_card(self.store, n, NOW, anchor_slug="def")
+        card = cards.create_card(self.store, n, NOW, anchor_slug="def")
         self.assertEqual(card["front"], "Attention")
         self.assertEqual(card["back"], "Attention is a weighted sum.")
         self.assertEqual(card["state"], "new")
-        again = queue.create_card(self.store, n, NOW + 5.0, anchor_slug="def")
+        again = cards.create_card(self.store, n, NOW + 5.0, anchor_slug="def")
         self.assertEqual(again["id"], card["id"])
-        self.assertEqual(len(queue.list_cards_for_note(self.store, n)), 1)
+        self.assertEqual(len(cards.list_cards_for_note(self.store, n)), 1)
         card_at(self.store, n, NOW)
-        self.assertEqual(len(queue.list_cards_for_note(self.store, n)), 2)
+        self.assertEqual(len(cards.list_cards_for_note(self.store, n)), 2)
 
     def test_create_card_rejects_a_missing_note_or_anchor(self) -> None:
         with self.assertRaises(KnowledgeError) as caught:
-            queue.create_card(self.store, uuid4(), NOW)
+            cards.create_card(self.store, uuid4(), NOW)
         self.assertEqual(caught.exception.kind, "not_found")
         n = note(self.store, "Note", NOW)
         with self.assertRaises(KnowledgeError):
-            queue.create_card(self.store, n, NOW, anchor_slug="nope")
+            cards.create_card(self.store, n, NOW, anchor_slug="nope")
 
     def test_grading_logs_the_grade_and_schedules_the_card(self) -> None:
         card = card_at(self.store, note(self.store, "N", NOW), NOW)
-        result = queue.grade_card(self.store, UUID(card["id"]), Rating.GOOD, NOW)
+        result = cards.grade_card(self.store, UUID(card["id"]), Rating.GOOD, NOW)
         self.assertEqual(result["card"]["state"], "review")
         self.assertEqual(result["card"]["reps"], 1)
         self.assertTrue(close(result["card"]["due"], NOW + 3.0 * DAY))
@@ -144,36 +144,36 @@ class QueueTests(unittest.TestCase):
 
     def test_desired_retention_setting_changes_the_interval(self) -> None:
         card = card_at(self.store, note(self.store, "N", NOW), NOW)
-        queue.grade_card(self.store, UUID(card["id"]), Rating.GOOD, NOW)
+        cards.grade_card(self.store, UUID(card["id"]), Rating.GOOD, NOW)
         later = NOW + 3.0 * DAY
-        loose = queue.preview_card(self.store, UUID(card["id"]), later)[2]["interval_days"]
+        loose = cards.preview_card(self.store, UUID(card["id"]), later)[2]["interval_days"]
         settings = queue.get_settings(self.store)
         settings.desired_retention = 0.97
         queue.set_settings(self.store, settings)
-        strict = queue.preview_card(self.store, UUID(card["id"]), later)[2]["interval_days"]
+        strict = cards.preview_card(self.store, UUID(card["id"]), later)[2]["interval_days"]
         self.assertLess(strict, loose)
 
     def test_a_card_that_lapses_eight_times_is_suspended_and_tagged_not_deleted(self) -> None:
         card = card_at(self.store, note(self.store, "N", NOW), NOW)
         now = NOW
-        queue.grade_card(self.store, UUID(card["id"]), Rating.GOOD, now)
+        cards.grade_card(self.store, UUID(card["id"]), Rating.GOOD, now)
         leech_at = None
         for lapse in range(1, 9):
             now += 5.0 * DAY
-            result = queue.grade_card(self.store, UUID(card["id"]), Rating.AGAIN, now)
+            result = cards.grade_card(self.store, UUID(card["id"]), Rating.AGAIN, now)
             self.assertEqual(result["card"]["lapses"], lapse)
             if result["became_leech"]:
                 leech_at = lapse
                 break
             now += 600.0
-            queue.grade_card(self.store, UUID(card["id"]), Rating.GOOD, now)
+            cards.grade_card(self.store, UUID(card["id"]), Rating.GOOD, now)
         self.assertEqual(leech_at, 8)
-        stored = queue.get_card(self.store, UUID(card["id"]))
+        stored = cards.get_card(self.store, UUID(card["id"]))
         self.assertTrue(stored["suspended"] and stored["leech"])
         self.assertEqual(lane_ids(self.q(now + 30.0 * DAY), "recall"), [])
         with self.assertRaises(KnowledgeError):
-            queue.grade_card(self.store, UUID(card["id"]), Rating.GOOD, now)
-        restored = queue.unsuspend_card(self.store, UUID(card["id"]))
+            cards.grade_card(self.store, UUID(card["id"]), Rating.GOOD, now)
+        restored = cards.unsuspend_card(self.store, UUID(card["id"]))
         self.assertTrue(restored["leech"] and not restored["suspended"])
         self.assertEqual(lane_ids(self.q(now + 1_000.0), "recall"), [UUID(card["id"])])
 
@@ -181,13 +181,13 @@ class QueueTests(unittest.TestCase):
         n = note(self.store, "N", NOW)
         card = card_at(self.store, n, NOW)
         self.assertEqual(lane_ids(self.q(NOW), "recall"), [UUID(card["id"])])
-        queue.suspend_card(self.store, UUID(card["id"]))
+        cards.suspend_card(self.store, UUID(card["id"]))
         self.assertEqual(lane_ids(self.q(NOW), "recall"), [])
-        self.assertEqual([c["id"] for c in queue.list_suspended_cards(self.store)], [card["id"]])
-        queue.unsuspend_card(self.store, UUID(card["id"]))
-        self.assertEqual(queue.list_suspended_cards(self.store), [])
+        self.assertEqual([c["id"] for c in cards.list_suspended_cards(self.store)], [card["id"]])
+        cards.unsuspend_card(self.store, UUID(card["id"]))
+        self.assertEqual(cards.list_suspended_cards(self.store), [])
         self.assertEqual(lane_ids(self.q(NOW), "recall"), [UUID(card["id"])])
-        queue.bury(self.store, "recall", UUID(card["id"]), NOW, 0)
+        cards.bury(self.store, "recall", UUID(card["id"]), NOW, 0)
         self.assertEqual(lane_ids(self.q(NOW), "recall"), [])
         midnight = queue.day_start(NOW, 0) + DAY
         self.assertEqual(lane_ids(self.q(midnight - 1.0), "recall"), [])
@@ -198,15 +198,15 @@ class QueueTests(unittest.TestCase):
         settings.new_per_day = 2
         settings.reviews_per_day = 1
         queue.set_settings(self.store, settings)
-        cards = [
+        card_list = [
             card_at(self.store, note(self.store, f"N{i}", NOW), NOW - 10.0 + i)
             for i in range(4)
         ]
         first = self.q(NOW)
-        self.assertEqual(lane_ids(first, "recall"), [UUID(cards[0]["id"]), UUID(cards[1]["id"])])
-        queue.grade_card(self.store, UUID(cards[0]["id"]), Rating.GOOD, NOW)
+        self.assertEqual(lane_ids(first, "recall"), [UUID(card_list[0]["id"]), UUID(card_list[1]["id"])])
+        cards.grade_card(self.store, UUID(card_list[0]["id"]), Rating.GOOD, NOW)
         self.assertEqual(len(lane_ids(self.q(NOW + 1.0), "recall")), 1)
-        queue.grade_card(self.store, UUID(cards[1]["id"]), Rating.GOOD, NOW + 2.0)
+        cards.grade_card(self.store, UUID(card_list[1]["id"]), Rating.GOOD, NOW + 2.0)
         self.assertEqual(lane_ids(self.q(NOW + 3.0), "recall"), [])
         later = NOW + 10.0 * DAY
         due = [
@@ -240,7 +240,7 @@ class QueueTests(unittest.TestCase):
         older = note(self.store, "Older", NOW - 50.0 * DAY)
         note(self.store, "Fresh", NOW - 2.0 * DAY)
         self.assertEqual(lane_ids(self.q(NOW), "resurface"), [older, old])
-        queue.mark_resurfaced_seen(self.store, older, NOW)
+        cards.mark_resurfaced_seen(self.store, older, NOW)
         self.assertEqual(lane_ids(self.q(NOW), "resurface"), [old])
         back = self.q(NOW + 31.0 * DAY)
         self.assertIn(older, lane_ids(back, "resurface"))
@@ -251,7 +251,7 @@ class QueueTests(unittest.TestCase):
 
     def test_burying_a_resurfaced_note_puts_it_off_until_tomorrow(self) -> None:
         old = note(self.store, "Old", NOW - 40.0 * DAY)
-        queue.bury(self.store, "resurface", old, NOW, 0)
+        cards.bury(self.store, "resurface", old, NOW, 0)
         self.assertEqual(lane_ids(self.q(NOW), "resurface"), [])
         self.assertEqual(lane_ids(self.q(queue.day_start(NOW, 0) + DAY), "resurface"), [old])
 
@@ -259,20 +259,20 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(lane_ids(self.q(NOW), "unblock"), [])
         idea = note(self.store, "Idea", NOW)
         failed = note(self.store, "Failed run", NOW)
-        rid = queue.enqueue_revisit(self.store, idea, failed, "same loss spike", NOW)
-        self.assertEqual(queue.enqueue_revisit(self.store, idea, failed, "again", NOW), rid)
+        rid = cards.enqueue_revisit(self.store, idea, failed, "same loss spike", NOW)
+        self.assertEqual(cards.enqueue_revisit(self.store, idea, failed, "again", NOW), rid)
         item = next(i for i in self.q(NOW)["items"] if i["lane"] == "unblock")
         self.assertEqual(UUID(item["id"]), rid)
         self.assertEqual(UUID(item["note_id"]), idea)
         self.assertEqual(item["target_title"], "Failed run")
         self.assertEqual(item["reason"], "same loss spike")
-        queue.bury(self.store, "unblock", rid, NOW, 0)
+        cards.bury(self.store, "unblock", rid, NOW, 0)
         self.assertEqual(lane_ids(self.q(NOW), "unblock"), [])
         tomorrow = queue.day_start(NOW, 0) + DAY
         self.assertEqual(lane_ids(self.q(tomorrow), "unblock"), [rid])
-        queue.dismiss_revisit(self.store, rid, tomorrow)
+        cards.dismiss_revisit(self.store, rid, tomorrow)
         self.assertEqual(lane_ids(self.q(tomorrow), "unblock"), [])
-        self.assertEqual(len(queue.list_revisits(self.store)), 1)
+        self.assertEqual(len(cards.list_revisits(self.store)), 1)
 
     def test_lane_filter_and_ordering(self) -> None:
         old = note(self.store, "Old", NOW - 40.0 * DAY)
@@ -316,15 +316,15 @@ class QueueTests(unittest.TestCase):
 
     def test_update_and_delete_card(self) -> None:
         card = card_at(self.store, note(self.store, "N", NOW), NOW)
-        queue.grade_card(self.store, UUID(card["id"]), Rating.GOOD, NOW)
-        updated = queue.update_card_text(self.store, UUID(card["id"]), "Q?", "A.", NOW + 1.0)
+        cards.grade_card(self.store, UUID(card["id"]), Rating.GOOD, NOW)
+        updated = cards.update_card_text(self.store, UUID(card["id"]), "Q?", "A.", NOW + 1.0)
         self.assertEqual(updated["front"], "Q?")
-        stored = queue.get_card(self.store, UUID(card["id"]))
+        stored = cards.get_card(self.store, UUID(card["id"]))
         self.assertEqual(stored["back"], "A.")
         self.assertEqual(stored["reps"], 1)
-        queue.delete_card(self.store, UUID(card["id"]))
+        cards.delete_card(self.store, UUID(card["id"]))
         with self.assertRaises(KnowledgeError):
-            queue.get_card(self.store, UUID(card["id"]))
+            cards.get_card(self.store, UUID(card["id"]))
         self.assertEqual(self.store.review_logs, [])
 
     def test_stored_weights_replace_the_defaults(self) -> None:

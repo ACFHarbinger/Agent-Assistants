@@ -16,12 +16,11 @@ from src.agents.lab.claims import (
     EvidenceKind,
     Faithfulness,
     Formal,
-    apply_run_evidence,
     is_claim,
-    lint_claim,
-    proved_prose,
 )
+from src.agents.lab.claims_lint import apply_run_evidence, lint_claim, proved_prose
 from src.agents.lab.vault import apply_evidence_at, lint_vault_claims, vault_root
+
 from support import TempHome
 
 FIXTURES = Path(__file__).resolve().parents[1] / "src" / "agents" / "lab" / "fixtures" / "claims"

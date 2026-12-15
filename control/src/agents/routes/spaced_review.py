@@ -6,12 +6,13 @@ unblock. Reads are ANY; writes are OVERSEER.
 
 from __future__ import annotations
 
+import math
 import time
 from uuid import UUID
 
 from src.agents.planner.errors import KnowledgeError
 from src.agents.planner.store import open_store
-from src.agents.review import queue
+from src.agents.review import cards, queue
 from src.agents.review.fsrs import Rating
 from src.agents.routes import ANY, OVERSEER, Route
 from src.agents.routes import _body as b
@@ -46,7 +47,7 @@ def _now(request: Request, data: dict | None = None) -> float:
             value = float(raw)
         except ValueError as exc:
             raise JobError("now must be a number") from exc
-        if value != value or value in (float("inf"), float("-inf")):
+        if not math.isfinite(value):
             raise JobError("now must be a number")
         return value
     return time.time()
@@ -120,7 +121,7 @@ def create_card(request: Request) -> dict:
     note_id = _uuid(str(data.get("note_id") or ""), "note_id")
     now = _now(request, data)
     return _run(
-        lambda store: queue.create_card(
+        lambda store: cards.create_card(
             store,
             note_id,
             now,
@@ -133,7 +134,7 @@ def create_card(request: Request) -> dict:
 
 def get_card(request: Request) -> dict:
     card_id = _uuid(request.args[0] or "")
-    return _run(lambda store: queue.get_card(store, card_id))
+    return _run(lambda store: cards.get_card(store, card_id))
 
 
 def update_card(request: Request) -> dict:
@@ -141,7 +142,7 @@ def update_card(request: Request) -> dict:
     card_id = _uuid(request.args[0] or "")
     now = _now(request, data)
     return _run(
-        lambda store: queue.update_card_text(
+        lambda store: cards.update_card_text(
             store, card_id, b.text_arg(data, "front"), b.text_arg(data, "back"), now
         )
     )
@@ -149,7 +150,7 @@ def update_card(request: Request) -> dict:
 
 def delete_card(request: Request) -> None:
     card_id = _uuid(request.args[0] or "")
-    _run(lambda store: queue.delete_card(store, card_id))
+    _run(lambda store: cards.delete_card(store, card_id))
 
 
 def grade_card(request: Request) -> dict:
@@ -159,23 +160,23 @@ def grade_card(request: Request) -> dict:
     if rating is None:
         raise JobError("rating must be an integer from 1 to 4")
     now = _now(request, data)
-    return _run(lambda store: queue.grade_card(store, card_id, rating, now))
+    return _run(lambda store: cards.grade_card(store, card_id, rating, now))
 
 
 def preview_card(request: Request) -> list[dict]:
     card_id = _uuid(request.args[0] or "")
     now = _now(request)
-    return _run(lambda store: queue.preview_card(store, card_id, now))
+    return _run(lambda store: cards.preview_card(store, card_id, now))
 
 
 def suspend_card(request: Request) -> dict:
     card_id = _uuid(request.args[0] or "")
-    return _run(lambda store: queue.suspend_card(store, card_id))
+    return _run(lambda store: cards.suspend_card(store, card_id))
 
 
 def unsuspend_card(request: Request) -> dict:
     card_id = _uuid(request.args[0] or "")
-    return _run(lambda store: queue.unsuspend_card(store, card_id))
+    return _run(lambda store: cards.unsuspend_card(store, card_id))
 
 
 def bury(request: Request) -> None:
@@ -184,7 +185,7 @@ def bury(request: Request) -> None:
     item_id = _uuid(str(data.get("id") or ""), "id")
     now = _now(request, data)
     offset = _offset(request, data)
-    _run(lambda store: queue.bury(store, lane, item_id, now, offset))
+    _run(lambda store: cards.bury(store, lane, item_id, now, offset))
 
 
 def enqueue_revisit(request: Request) -> dict:
@@ -193,7 +194,7 @@ def enqueue_revisit(request: Request) -> dict:
     target_id = _uuid(str(data.get("target_id") or ""), "target_id")
     reason = b.text_arg(data, "reason")
     now = _now(request, data)
-    rid = _run(lambda store: queue.enqueue_revisit(store, idea_id, target_id, reason, now))
+    rid = _run(lambda store: cards.enqueue_revisit(store, idea_id, target_id, reason, now))
     return {"id": str(rid)}
 
 
@@ -201,7 +202,7 @@ def dismiss_revisit(request: Request) -> None:
     data = b.body_of(request) if request.json else {}
     rid = _uuid(request.args[0] or "")
     now = _now(request, data)
-    _run(lambda store: queue.dismiss_revisit(store, rid, now))
+    _run(lambda store: cards.dismiss_revisit(store, rid, now))
 
 
 def get_status(request: Request) -> dict | None:
@@ -214,7 +215,7 @@ def mark_seen(request: Request) -> None:
     data = b.body_of(request)
     note_id = _uuid(str(data.get("note_id") or ""), "note_id")
     now = _now(request, data)
-    _run(lambda store: queue.mark_resurfaced_seen(store, note_id, now))
+    _run(lambda store: cards.mark_resurfaced_seen(store, note_id, now))
 
 
 ROUTES = (

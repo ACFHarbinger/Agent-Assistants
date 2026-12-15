@@ -14,13 +14,25 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from golden_support import fixture_text, load_fixture
+from src.agents.providers import quotas
 from src.agents.providers.model import LocalUsage
 from src.agents.providers.quota import (
-    cursor, gemini, grok, hermes, kimi, kimi_usage, mistral, muse, opencode, qwen, vibe_usage,
+    cursor,
+    gemini,
+    grok,
+    hermes,
+    kimi,
+    kimi_auth,
+    kimi_usage,
+    mistral,
+    muse,
+    opencode,
+    qwen,
+    vibe_usage,
 )
-from src.agents.providers import quotas
 from src.agents.store.jsontext import to_fixture_text
+
+from golden_support import fixture_text, load_fixture
 
 NOW = 0
 
@@ -37,14 +49,14 @@ def local_json(local: LocalUsage | None) -> dict | None:
     return None if local is None else local.to_json()
 
 
-def fold(accumulate, records: list) -> dict:  # noqa: ANN001
+def fold(accumulate, records: list) -> dict:
     total = LocalUsage()
     for record in records:
         accumulate(total, record)
     return total.to_json()
 
 
-def in_tree(case_input: dict, read) -> object:  # noqa: ANN001
+def in_tree(case_input: dict, read) -> object:
     """Write ``files`` under a temp root (with mtimes) and call ``read(root / path)``."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -96,7 +108,7 @@ def booster(raw: object) -> dict | None:
 
 
 def kimi_config(raw: str) -> dict:
-    cfg = kimi.parse_kimi_config_toml(raw)
+    cfg = kimi_auth.parse_kimi_config_toml(raw)
     return {"base_url": cfg.base_url, "oauth_key": cfg.oauth_key, "oauth_host": cfg.oauth_host,
             "api_key": cfg.api_key}
 
@@ -125,7 +137,7 @@ def vibe_facts(raw: str | None) -> dict:
             "detail_installed": facts.detail(True), "detail_not_installed": facts.detail(False)}
 
 
-def from_local(make):  # noqa: ANN001, ANN201
+def from_local(make):
     return lambda local: make(LocalUsage.from_json(local) if local is not None else None, NOW)
 
 
@@ -145,7 +157,7 @@ SUBCASES = {
     ("quota_kimi.json", "parse_managed_usage_payload"): kimi_managed,
     ("quota_kimi.json", "parse_booster_wallet"): booster,
     ("quota_kimi.json", "parse_kimi_config_toml"): kimi_config,
-    ("quota_kimi.json", "resolve_token_storage_name"): kimi.resolve_token_storage_name,
+    ("quota_kimi.json", "resolve_token_storage_name"): kimi_auth.resolve_token_storage_name,
     ("quota_kimi.json", "compose_kimi_quota"): kimi_compose,
     ("quota_kimi_usage.json", "accumulate_line"): lambda i: fold(kimi_usage.accumulate_line, i["records"]),
     ("quota_kimi_usage.json", "local_usage_from"):

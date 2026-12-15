@@ -16,18 +16,19 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_providers_live import NOW, FakeTransport, LiveCase
 from src.agents.providers import quotas, usage_store
 from src.agents.providers import values as v
 from src.agents.providers.deps import HttpRequest, HttpResponse, TransportError, http_transport
-from src.agents.providers.quota import claude, deepseek, grok, kimi
+from src.agents.providers.quota import claude, deepseek, grok, kimi_auth
 from src.agents.providers.spend import hermes, qwen
 from src.agents.providers.spend.claude import claude_recent_assistant_turns
 from src.agents.providers.spend.turns import HarnessTurnUsage, file_stem, record_harness_turn_usage
 from src.agents.store import StoreError, audit, open_hub
 
+from test_providers_live import NOW, FakeTransport, LiveCase
 
-def _usage_rows(hub) -> list[dict]:  # noqa: ANN001
+
+def _usage_rows(hub) -> list[dict]:
     return [e for e in audit.list_audit_events(hub.conn) if e["operation"] == "provider.usage"]
 
 
@@ -43,7 +44,7 @@ class SpendErrorsDroppedTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def lock_for_sync(self, hub) -> None:  # noqa: ANN001
+    def lock_for_sync(self, hub) -> None:
         lock = Path(hub.data_dir) / "sync" / "lock"
         lock.parent.mkdir(parents=True, exist_ok=True)
         lock.write_text(json.dumps({"pid": os.getpid(), "started_at": "2026-01-01T00:00:00Z",
@@ -93,7 +94,7 @@ class SpendErrorsDroppedTest(unittest.TestCase):
         real = usage_store.record_provider_usage_once
         calls = []
 
-        def flaky(hub, usage, key):  # noqa: ANN001, ANN202
+        def flaky(hub, usage, key):
             calls.append(key)
             if key == "s:a":
                 raise StoreError("io", "disk full")
@@ -114,7 +115,7 @@ class SpendErrorsDroppedTest(unittest.TestCase):
         real = usage_store.record_provider_usage_once
         seen = []
 
-        def flaky(hub, usage, key):  # noqa: ANN001, ANN202
+        def flaky(hub, usage, key):
             seen.append(usage.prompt_tokens)
             if usage.prompt_tokens == 3:
                 raise OSError("unreadable")
@@ -165,7 +166,7 @@ class _RedirectHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args: object) -> None:
         pass
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         if self.path.startswith("/hop/"):
             left = int(self.path.rsplit("/", 1)[1])
             target = "/echo" if left <= 1 else f"/hop/{left - 1}"
@@ -242,9 +243,9 @@ class KimiChmodTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "kimi-code.json"
             path.write_text('{"access_token":"old"}', encoding="utf-8")
-            token = kimi.KimiStoredToken("new", "r", NOW, "", "Bearer", 600)
-            with mock.patch.object(kimi.os, "chmod", side_effect=PermissionError("no")):
-                kimi.save_refreshed_token(path, token)
+            token = kimi_auth.KimiStoredToken("new", "r", NOW, "", "Bearer", 600)
+            with mock.patch.object(kimi_auth.os, "chmod", side_effect=PermissionError("no")):
+                kimi_auth.save_refreshed_token(path, token)
             self.assertEqual(json.loads(path.read_text())["access_token"], "new")
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["kimi-code.json"])
 
