@@ -439,27 +439,21 @@ class LoudFailureTests(unittest.TestCase):
 
 class EndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        env = patch.dict(os.environ, {"ROGUE_PLAY_HOT": self._tmp.name + "/hot"})
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict(os.environ, {
+            "CA_HOME": tmp.name + "/ca",
+            "ROGUE_PLAY_HOT": tmp.name + "/hot",
+            "ROGUE_PLAY_DATA": tmp.name,
+        })
         env.start()
         self.addCleanup(env.stop)
-        self._old = os.environ.get("ROGUE_PLAY_DATA")
-        os.environ["ROGUE_PLAY_DATA"] = self._tmp.name
         self.token = bootstrap_overseer("test-overseer")
         self.server = serve("127.0.0.1", 0)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         host, port = self.server.server_address[:2]
         self.base = f"http://{host}:{port}"
-
-    def tearDown(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
-        if self._old is None:
-            os.environ.pop("ROGUE_PLAY_DATA", None)
-        else:
-            os.environ["ROGUE_PLAY_DATA"] = self._old
-        self._tmp.cleanup()
 
     def _get(self, path: str) -> tuple[int, dict]:
         request = urllib.request.Request(self.base + path, method="GET")
