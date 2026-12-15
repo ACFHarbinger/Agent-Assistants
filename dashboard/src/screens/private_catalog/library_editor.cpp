@@ -1,6 +1,8 @@
 #include "library_editor.hpp"
 
 #include <QDialog>
+#include <QFileInfo>
+#include <QTextDocument>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -57,6 +59,9 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   setObjectName("libraryEditor");
   auto* frame = new QVBoxLayout(this);
   frame->setContentsMargins(0, 0, 0, 0);
+  heading_ = new QLabel(source ? tr("New source") : tr("New character"));
+  heading_->setObjectName("libraryNewEntry");
+  frame->addWidget(heading_);
   scroll_ = new QScrollArea;
   scroll_->setWidgetResizable(true);
   frame->addWidget(scroll_);
@@ -127,6 +132,21 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   notes_->setPlaceholderText(tr("Personal review or notes…"));
   form->addRow(source ? tr("Review / Notes") : tr("Biography / Notes"), notes_);
 
+  if (source) {
+    episode_box_ = new QGroupBox;
+    main->addWidget(episode_box_);
+    auto* layout = new QVBoxLayout(episode_box_);
+    local_file_ = edit("libraryLocalFile", episode_box_);
+    local_file_->setReadOnly(true);
+    local_file_->setAccessibleName(tr("Local file"));
+    auto* files = new QFormLayout;
+    files->addRow(tr("Local file"), local_file_);
+    layout->addLayout(files);
+    episodes_ = new QListWidget;
+    episodes_->setObjectName("libraryEpisodes");
+    episodes_->setMinimumHeight(100);
+    layout->addWidget(episodes_);
+  }
   auto* tags = section(main, tr("All Tags (by Category)"));
   auto* fields = new QHBoxLayout;
   category_ = new QComboBox;
@@ -189,7 +209,32 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   setEntry({}, {}, {});
 }
 
+void LibraryEditor::beginNew() {
+  heading_->show();
+  save_button_->setText(tr("Create entry"));
+  name_->setFocus(Qt::OtherFocusReason);
+  scroll_->ensureWidgetVisible(name_);
+}
+
 void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray references) {
+  heading_->hide();
+  save_button_->setText(tr("Save"));
+  if (episodes_) {
+    episodes_->clear();
+    const auto episodes = entry.value("episodes").toArray();
+    local_file_->setText(episodes.isEmpty() ? QString{} : episodes.first().toObject()["path"].toString());
+    local_file_->setCursorPosition(local_file_->text().size());
+    episode_box_->setVisible(!episodes.isEmpty());
+    episode_box_->setTitle(tr("Episodes (%1)").arg(episodes.size()));
+    for (const auto& value : episodes) {
+      const auto episode = value.toObject();
+      const auto path = episode.value("path").toString();
+      auto* item = new QListWidgetItem(tr("#%1   %2").arg(episode.value("number").toInt())
+                                         .arg(QFileInfo(path).fileName()), episodes_);
+      item->setToolTip(Qt::convertFromPlainText(path));
+      item->setData(Qt::UserRole, path);
+    }
+  }
   listings_ = listings;
   references_ = references;
   id_ = entry.value("id").toString();

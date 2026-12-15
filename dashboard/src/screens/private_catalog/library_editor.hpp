@@ -7,9 +7,11 @@
 #include <functional>
 
 class QComboBox;
+class QGroupBox;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QScrollArea;
@@ -22,6 +24,7 @@ class LibraryEditor : public QWidget {
   LibraryEditor(QString kind, QWidget* parent);
   void setEntry(QJsonObject entry, QJsonArray listings, QJsonArray references);
   void refreshChoices(QJsonArray listings, QJsonArray references);
+  void beginNew();
   bool dirty() const;
   std::function<void(QJsonObject)> save;
   std::function<void(QString)> remove;
@@ -46,6 +49,10 @@ class LibraryEditor : public QWidget {
   QComboBox *type_, *status_, *category_;
   QPlainTextEdit *notes_, *associated_;
   QTreeWidget* groups_;
+  QLabel* heading_;
+  QLineEdit* local_file_ = nullptr;
+  QListWidget* episodes_ = nullptr;
+  QGroupBox* episode_box_ = nullptr;
   QPushButton *save_button_, *delete_button_;
 };
 

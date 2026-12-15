@@ -26,6 +26,7 @@ class LibraryPage final : public QStackedWidget {
     QString kind, current;
     LibraryGrid* grid;
     LibraryEditor* editor;
+    bool creating = false;
   };
   struct Request {
     QPointer<QLabel> target;

@@ -1,5 +1,6 @@
 #include "library_page.hpp"
 #include "library_editor.hpp"
+#include "library_import.hpp"
 #include "library_grid.hpp"
 #include "private_catalog_controls.hpp"
 
@@ -40,6 +41,18 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidge
     grid->thumbnail = editor->thumbnail = thumb;
     grid->selected = [this, index](QString id) { choose(sections_[index], id); };
     grid->add = [this, index] { choose(sections_[index], {}); };
+    grid->importDir = [this, editor] {
+      if (editor->dirty()) {
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Unsaved changes"),
+            tr("Save or discard your source edits before importing."), QMessageBox::Ok, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+        return;
+      }
+      openLibraryImport(this, listings_, [this](QJsonArray rows) {
+        write({{"op", "import-listings"}, {"listings", rows}});
+      });
+    };
     grid->gallery = [this](QString id) { gallery(id); };
     editor->save = [this](QJsonObject row) { write({{"op","save-listing"},{"listing",row}}); };
     editor->remove = [this](QString id) { write({{"op","delete-listing"},{"id",id}}); };
@@ -63,7 +76,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidge
 
 void LibraryPage::saved(const QString& id) {
   savedTab_ = tabs_->currentIndex();
-  sections_[savedTab_].current = id;
+  auto& tab = sections_[savedTab_];
+  if (!id.isEmpty() && id != tab.current) tab.grid->clearFilters();
+  tab.current = id;
 }
 
 void LibraryPage::showRecords() { setCurrentWidget(records_); }
@@ -82,7 +97,7 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
       if (item["id"] == tab.current) active = item;
     }
     tab.grid->setRows(rows);
-    if (tab.editor->dirty() && (savedTab_ < 0 || &tab != &sections_[savedTab_])) {
+    if ((tab.creating || tab.editor->dirty()) && (savedTab_ < 0 || &tab != &sections_[savedTab_])) {
       tab.editor->refreshChoices(listings_, references_);
       continue;
     }
@@ -93,6 +108,7 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
 }
 
 void LibraryPage::select(Tab& tab, const QJsonObject& row) {
+  tab.creating = false;
   tab.current = row["id"].toString();
   tab.grid->setSelected(tab.current);
   tab.editor->setEntry(row, listings_, references_);
@@ -109,9 +125,17 @@ void LibraryPage::choose(Tab& tab, const QString& id) {
     connect(box, &QMessageBox::finished, this, [this, &tab, id](int answer) {
       if (answer != QMessageBox::Discard) return;
       select(tab, {});
-      if (!id.isEmpty()) choose(tab, id);
+      choose(tab, id);
     });
     box->open();
+    return;
+  }
+  if (id.isEmpty()) {
+    select(tab, {});
+    tab.creating = true;
+    auto* splitter = static_cast<QSplitter*>(tab.editor->parentWidget());
+    if (splitter->sizes().last() < 320) splitter->setSizes({qMax(320, splitter->width() - 480), 480});
+    tab.editor->beginNew();
     return;
   }
   for (const auto& item : listings_) {

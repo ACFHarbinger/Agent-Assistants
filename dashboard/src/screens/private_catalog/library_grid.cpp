@@ -114,6 +114,13 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
     create->setProperty("role", "primary");
     connect(create, &QPushButton::clicked, this, [this] { if (add) add(); });
     toolbar->addWidget(create, 0, 3);
+    if (kind_ == "source") {
+      auto* import = new QPushButton(tr("Import Dir"), this);
+      import->setObjectName("libraryImport");
+      import->setToolTip(tr("Import new series from a video directory"));
+      connect(import, &QPushButton::clicked, this, [this] { if (importDir) importDir(); });
+      toolbar->addWidget(import, 0, 4);
+    }
   }
   stats_ = new QLabel(this);
   stats_->setObjectName("libraryStats");
@@ -131,11 +138,18 @@ void LibraryGrid::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
   if (!filters_) return;
   auto* toolbar = static_cast<QGridLayout*>(layout()->itemAt(0)->layout());
-  const bool compact = width() < 865;
+  const bool compact = width() < (kind_ == "source" ? 980 : 865);
   if (compact == (toolbar->itemAtPosition(1, 0) != nullptr)) return;
   toolbar->removeWidget(filters_);
   toolbar->setColumnStretch(2, compact ? 0 : 3);
-  toolbar->addWidget(filters_, compact ? 1 : 0, compact ? 0 : 2, 1, compact ? 4 : 1);
+  toolbar->addWidget(filters_, compact ? 1 : 0, compact ? 0 : 2, 1, compact ? 5 : 1);
+}
+
+void LibraryGrid::clearFilters() {
+  const QSignalBlocker search(search_), type(type_), status(status_);
+  search_->clear();
+  type_->setCurrentIndex(0);
+  status_->setCurrentIndex(0);
 }
 
 void LibraryGrid::setRows(QJsonArray rows) {

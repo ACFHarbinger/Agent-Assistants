@@ -19,12 +19,13 @@ class LibraryGrid : public QWidget {
  public:
   LibraryGrid(QString kind, QWidget* parent);
 
+  void clearFilters();
   void setRows(QJsonArray rows);
   void setSelected(QString id);
 
   std::function<void(QString)> selected;
   std::function<void(QString)> gallery;
-  std::function<void()> add;
+  std::function<void()> add, importDir;
   std::function<void(QLabel*, QString)> thumbnail;
 
  protected:

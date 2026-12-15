@@ -590,6 +590,8 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/provenance_screen.cpp` | verbatim | |
 | `src/screens/private_catalog/library_editor.cpp` | ca-only | Source and character details, relationships and images. |
 | `src/screens/private_catalog/library_editor.hpp` | ca-only | Session-bound listing editor. |
+| `src/screens/private_catalog/library_import.cpp` | ca-only | Video directory scan and series selection. |
+| `src/screens/private_catalog/library_import.hpp` | ca-only | Directory import dialog entry point. |
 | `src/screens/private_catalog/library_grid.cpp` | ca-only | Responsive listing cards and reference thumbnails. |
 | `src/screens/private_catalog/library_grid.hpp` | ca-only | Library grid controls and selection. |
 | `src/screens/private_catalog/library_page.cpp` | ca-only | Listings, gallery and preview navigation. |

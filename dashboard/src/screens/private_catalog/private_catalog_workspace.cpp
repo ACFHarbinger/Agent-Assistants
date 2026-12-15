@@ -56,18 +56,24 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     if (writing_) return;
     writing_ = true;
     setEnabled(false);
-    message_->setText(tr("Saving…"));
-    fetch_("query", request, [this](const ApiResponse& response) {
+    const bool importing = request.value("op") == "import-listings";
+    message_->setText(importing ? tr("Importing series…") : tr("Saving…"));
+    fetch_("query", request, [this, importing](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
       if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
         writing_ = false;
         setEnabled(true);
-        message_->setText(tr("Could not save this listing. Check the fields and linked items."));
+        message_->setText(importing ? tr("Import failed. Check the selected series and metadata.")
+                                    : tr("Could not save this listing. Check the fields and linked items."));
         return;
       }
+      const auto notice = importing
+          ? tr("Imported %1 series · skipped %2 existing").arg(result["imported"].toInt())
+                                                         .arg(result["skipped"].toInt())
+          : tr("Changes saved.");
       ++overview_request_;
-      fetch_("query", {{"op", "overview"}}, [this, id](const ApiResponse& refreshed) {
+      fetch_("query", {{"op", "overview"}}, [this, id, notice](const ApiResponse& refreshed) {
         writing_ = false;
         setEnabled(true);
         const auto rows = refreshed.json.object().value("listings");
@@ -78,7 +84,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
         }
         library_->saved(id);
         library_->populate(rows.toArray(), refs_);
-        message_->setText(tr("Changes saved."));
+        message_->setText(notice);
       });
     });
   };

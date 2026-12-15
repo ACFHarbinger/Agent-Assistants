@@ -15,6 +15,9 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTemporaryDir>
+#include <QSplitter>
+#include <QFile>
 #include <QTabWidget>
 #include <QtTest>
 
@@ -138,6 +141,69 @@ class CatalogPilotTest : public QObject {
     QTRY_VERIFY(other->isEnabled());
     tabs->setCurrentIndex(0);
     QTRY_VERIFY(!editor->findChild<QPlainTextEdit*>("libraryAssociated")->toPlainText().contains("Willow Scout"));
+    auto create = [&](int index, QWidget* grid, QWidget* form, const QString& title) {
+      tabs->setCurrentIndex(index);
+      auto* splitter = qobject_cast<QSplitter*>(form->parentWidget());
+      QVERIFY(splitter);
+      splitter->setSizes({1000, 0});
+      auto* field = form->findChild<QLineEdit*>("libraryName");
+      auto* save = form->findChild<QPushButton*>("librarySave");
+      auto* banner = form->findChild<QLabel*>("libraryNewEntry");
+      grid->findChild<QPushButton*>("libraryAdd")->click();
+      QTRY_VERIFY(banner->isVisible());
+      QCOMPARE(panel.focusWidget(), field);
+      QVERIFY(splitter->sizes().last() > 0);
+      QVERIFY(field->text().isEmpty() && !save->isEnabled());
+      field->setText(title);
+      QVERIFY(save->isEnabled());
+      save->click();
+      QTRY_VERIFY(!banner->isVisible() && form->isEnabled());
+      QCOMPARE(field->text(), title);
+      QVERIFY(form->findChild<QPushButton*>("libraryDelete")->isEnabled());
+      QVERIFY(grid->findChild<QLineEdit*>("librarySearch")->text().isEmpty());
+    };
+    create(1, characters, other, "Cloud Reader");
+    create(0, sources, editor, "Cloud Garden");
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    for (const auto* name : {"Cloud Garden - 01.mp4", "Sky Rail - 10 [test].mkv",
+                             "Sky Rail - 02.mp4", "Ignore - 01.txt",
+                             "Twin - 01.mkv", "Twin - 01.mp4"}) {
+      QFile file(directory.filePath(name));
+      QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+    sources->findChild<QPushButton*>("libraryImport")->click();
+    auto* dialog = panel.findChild<QDialog*>("libraryImportDialog");
+    QVERIFY(dialog);
+    dialog->findChild<QLineEdit*>("importPath")->setText(directory.path());
+    dialog->findChild<QPushButton*>("importScan")->click();
+    auto* table = dialog->findChild<QTableWidget*>("importSeries");
+    QTRY_COMPARE(table->rowCount(), 3);
+    QVERIFY(!table->alternatingRowColors());
+    int selected = 0;
+    for (int i = 0; i < table->rowCount(); ++i)
+      if (table->item(i, 0)->checkState() == Qt::Checked) ++selected;
+    QCOMPARE(selected, 1);
+    dialog->findChild<QPushButton*>("importNone")->click();
+    QVERIFY(!dialog->findChild<QPushButton*>("importSubmit")->isEnabled());
+    dialog->findChild<QPushButton*>("importAll")->click();
+    QVERIFY(dialog->findChild<QPushButton*>("importSubmit")->isEnabled());
+    dialog->findChild<QLineEdit*>("importGenres")->setText("Adventure, Travel");
+    const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+    if (!root.isEmpty()) QVERIFY(dialog->grab().save(root + "/import.png"));
+    dialog->findChild<QPushButton*>("importSubmit")->click();
+    QTRY_COMPARE(sourceName->text(), "Sky Rail");
+    auto* episodes = editor->findChild<QListWidget*>("libraryEpisodes");
+    QCOMPARE(episodes->count(), 2);
+    QCOMPARE(editor->findChild<QLineEdit*>("libraryLocalFile")->text(), directory.filePath("Sky Rail - 02.mp4"));
+    QCOMPARE(episodes->item(0)->data(Qt::UserRole).toString(), directory.filePath("Sky Rail - 02.mp4"));
+    QVERIFY(episodes->item(1)->text().startsWith("#10 "));
+    editor->findChild<QPlainTextEdit*>("libraryNotes")->setPlainText("Updated after import");
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(editor->isEnabled());
+    QCOMPARE(episodes->count(), 2);
+    capture("imported-source");
     panel.findChild<QPushButton*>("catalogRelock")->click();
     QVERIFY(!panel.findChild<QWidget*>("libraryTabs"));
   }
