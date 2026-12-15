@@ -22,9 +22,11 @@ add_subdirectory(extract)
 
 # ---- stitch ------------------------------------------------------------------
 add_screen(stitch
-  CORE stitch_model.cpp workspace_model.cpp
+  CORE stitch_model.cpp stitch_model_json.cpp workspace_model.cpp
   CORE_LINK dashboard_core
-  QT stitch_screen.cpp stitch_screen.hpp workspace_screen.cpp workspace_screen.hpp)
+  QT stitch_screen.cpp stitch_screen_actions.cpp stitch_screen.hpp
+    workspace_screen.cpp workspace_screen_tabs.cpp workspace_screen_apply.cpp
+    workspace_screen_hitl.cpp workspace_screen_blind_ab.cpp workspace_screen.hpp)
 add_screen_test(NAME stitch_core_tests DIR stitch SOURCES stitch_core_test.cpp LINK stitch_core)
 # Driven by hand against a running control server.
 add_screen_program(stitch_live_test DIR stitch SOURCES stitch_live_test.cpp LINK stitch_core)

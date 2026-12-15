@@ -4,79 +4,9 @@
 #include <cctype>
 #include <set>
 
+#include "stitch_model_detail.hpp"
+
 namespace rp::dashboard::stitch {
-
-namespace {
-
-constexpr const char* kDefaultOutLabel = "$ROGUE_PLAY_DATA/stitch";
-
-std::string trim(const std::string& s) {
-    size_t b = 0;
-    while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
-    size_t e = s.size();
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
-    return s.substr(b, e - b);
-}
-
-std::string to_lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
-std::string normalize_slashes(std::string s) {
-    for (char& c : s) {
-        if (c == '\\') c = '/';
-    }
-    return s;
-}
-
-std::string basename_of(const std::string& path) {
-    std::string norm = normalize_slashes(path);
-    while (!norm.empty() && norm.back() == '/') norm.pop_back();
-    const size_t pos = norm.find_last_of('/');
-    return pos == std::string::npos ? norm : norm.substr(pos + 1);
-}
-
-bool path_has_segment(const std::string& lower_norm, const std::string& seg) {
-    size_t start = 0;
-    while (start <= lower_norm.size()) {
-        size_t slash = lower_norm.find('/', start);
-        size_t len = (slash == std::string::npos) ? (lower_norm.size() - start) : (slash - start);
-        if (lower_norm.compare(start, len, seg) == 0) return true;
-        if (slash == std::string::npos) break;
-        start = slash + 1;
-    }
-    return false;
-}
-
-bool contains_shell_var(const std::string& s) {
-    for (size_t i = 0; i + 1 < s.size(); ++i) {
-        if (s[i] == '$') {
-            char next = s[i + 1];
-            if (std::isalpha(static_cast<unsigned char>(next)) || next == '_' || next == '{') return true;
-        }
-    }
-    return false;
-}
-
-bool is_run_id_token(const std::string& s) {
-    if (s.size() <= 1) return false;
-    for (unsigned char c : s) {
-        if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-')) return false;
-    }
-    return true;
-}
-
-std::optional<int> parse_synthetic_frame_id(const std::string& token) {
-    if (token.size() < 2 || (token[0] != 'f' && token[0] != 'F')) return std::nullopt;
-    for (size_t i = 1; i < token.size(); ++i) {
-        if (!std::isdigit(static_cast<unsigned char>(token[i]))) return std::nullopt;
-    }
-    int val = std::stoi(token.substr(1));
-    return val >= 1 ? std::optional<int>(val) : std::nullopt;
-}
-
-}  // namespace
 
 std::string to_string(StitchMode mode) {
     switch (mode) {
@@ -532,82 +462,6 @@ StitchFormState StitchFormState::from_json(const JsonValue& v) {
         if (auto t = parse_content_tier(f->as_string())) s.content_tier = *t;
     }
     return s;
-}
-
-StitchResult StitchResult::from_json(const JsonValue& v) {
-    StitchResult r;
-    if (const auto* f = v.find("output_path")) r.output_path = f->as_string();
-    if (const auto* f = v.find("n")) r.n = static_cast<int>(f->as_int(0));
-    if (const auto* f = v.find("poses_path")) r.poses_path = f->as_string();
-    if (const auto* f = v.find("match_graph_path")) r.match_graph_path = f->as_string();
-    if (const auto* f = v.find("adjustments_path")) r.adjustments_path = f->as_string();
-    if (const auto* f = v.find("engine_used")) r.engine_used = f->as_string();
-    if (const auto* f = v.find("mode")) r.mode = f->as_string();
-    if (const auto* f = v.find("width")) r.width = static_cast<int>(f->as_int(0));
-    if (const auto* f = v.find("height")) r.height = static_cast<int>(f->as_int(0));
-    if (const auto* f = v.find("input_count")) r.input_count = static_cast<int>(f->as_int(0));
-    return r;
-}
-
-bool StitchJobRecord::is_terminal() const {
-    const std::string s = to_lower(state);
-    return s == "succeeded" || s == "failed" || s == "cancelled" || s == "interrupted";
-}
-
-StitchJobRecord StitchJobRecord::from_json(const JsonValue& v) {
-    StitchJobRecord rec;
-    if (const auto* f = v.find("id")) rec.id = f->as_string();
-    if (const auto* f = v.find("kind")) rec.kind = f->as_string();
-    if (const auto* f = v.find("state")) rec.state = f->as_string();
-    if (const auto* f = v.find("created")) rec.created = f->as_string();
-    if (const auto* f = v.find("started")) rec.started = f->as_string();
-    if (const auto* f = v.find("finished")) rec.finished = f->as_string();
-    if (const auto* f = v.find("error")) rec.error = f->as_string();
-    if (const auto* f = v.find("progress"); f && f->is_number()) rec.progress = f->as_double(-1.0);
-    if (const auto* f = v.find("status_text")) rec.status_text = f->as_string();
-    if (const auto* res = v.find("result"); res && res->is_object()) {
-        StitchResult sr = StitchResult::from_json(*res);
-        if (!sr.output_path.empty()) rec.result = std::move(sr);
-    }
-    return rec;
-}
-
-JsonValue build_stitch_job_body(const StitchFormState& state) {
-    JsonObject payload;
-    JsonArray inputs;
-    for (const auto& item : state.inputs) {
-        const std::string clean = trim(item.path);
-        if (!clean.empty()) inputs.emplace_back(clean);
-    }
-    payload["inputs"] = JsonValue(std::move(inputs));
-    payload["mode"] = to_string(state.mode);
-    payload["spacing"] = std::max(0, state.spacing);
-    payload["alignment"] = to_string(state.alignment);
-    payload["gif_ms"] = std::max(10, state.gif_ms);
-    payload["pan_engine"] = to_string(state.pan_engine);
-    payload["pan_mode"] = to_string(state.pan_mode);
-    if (is_default_out_dir_placeholder(state.out_dir)) {
-        payload["out_dir"] = nullptr;
-    } else {
-        payload["out_dir"] = trim(state.out_dir);
-    }
-    payload["stem"] = sanitize_stem(state.stem);
-    payload["catalog"] = state.catalog;
-    payload["content_tier"] = to_string(state.content_tier);
-
-    if (state.mode == StitchMode::Grid) {
-        if (state.grid_rows.has_value() && *state.grid_rows > 0) {
-            payload["grid_rows"] = *state.grid_rows;
-        }
-        if (state.grid_cols.has_value() && *state.grid_cols > 0) {
-            payload["grid_cols"] = *state.grid_cols;
-        }
-    }
-
-    JsonObject body;
-    body["kind"] = "stitch";
-    body["payload"] = JsonValue(std::move(payload));
-    return JsonValue(std::move(body));
 }
 
 }  // namespace rp::dashboard::stitch

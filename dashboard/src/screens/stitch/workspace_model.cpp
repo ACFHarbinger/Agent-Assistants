@@ -497,5 +497,4 @@ std::string inspect_local_ab_target(const std::string& before_path, const std::s
     return "inspect?a=" + rp::dashboard::json_util::url_encode(a) +
            "&b=" + rp::dashboard::json_util::url_encode(b);
 }
-
 }  // namespace rp::dashboard::stitch
