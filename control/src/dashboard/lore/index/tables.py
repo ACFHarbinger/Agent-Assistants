@@ -244,17 +244,57 @@ _REGION_ALIASES = {
     "annex": ("The Annex",),
 }
 
-_EDGE_ARROW_STYLES = {
-    "-->": "solid",
-    "---": "undirected",
-    "-.->": "dashed",
-    "<-->": "bidirectional",
-}
-
-_NODE_DECL = re.compile(r'^\s*([A-Za-z_]\w*)\s*(?:\[\s*"(.*?)"\s*\]|\[(.*?)\])\s*$')
-_EDGE_LINE = re.compile(r"^\s*([A-Za-z_]\w*)\s*(<-->|-->|---|-\.->)\s*(?:\|(.*)\|)?\s*([A-Za-z_]\w*)\s*$")
-_SUBGRAPH = re.compile(r"^\s*subgraph\s+([A-Za-z_]\w*)\s+\[(.*?)\]\s*$")
+# Section 7 is written by hand (plain ids, `[Label]`, `|label|`) or generated from the character cards by
+# host/src/cast/relation_map.py (ids `c_<card>` / `x_<extra node>` / `g_<group>`, every text in double quotes
+# with `#NN;` / `#name;` entity codes, arrows of any length, dashed arrows in both directions, `~~~` spacer
+# links). The patterns below read both dialects.
+_ARROW = r"<?-{2,}>|-{3,}|<?-\.+-?>?"
+_ID = r"[A-Za-z_]\w*"
+_NODE_DECL = re.compile(rf'^\s*({_ID})\s*(?:\[\s*"(.*?)"\s*\]|\[(.*?)\])\s*$')
+_EDGE_LINE = re.compile(rf"^\s*({_ID})\s*({_ARROW})\s*(?:\|(.*)\|)?\s*({_ID})\s*$")
+_SUBGRAPH = re.compile(rf'^\s*subgraph\s+({_ID})\s*\[\s*(?:"(.*?)"|(.*?))\s*\]\s*$')
+_SPACER = re.compile(rf"^\s*{_ID}\s+~~~\s+{_ID}\s*$")
+_FLOWCHART = re.compile(r"^\s*flowchart\s+(?:TB|TD|BT|LR|RL)\s*$")
+_ENTITY = re.compile(r"#(?:(\d+)|([A-Za-z]+));")
+_NAMED_ENTITIES = {"quot": '"', "lt": "<", "gt": ">", "amp": "&"}
 _HEADER = re.compile(r"^(#{1,6})\s+(.*)$")
+
+# Generated ids carry a prefix for what they are; the lore index names the thing without it.
+_GENERATED_PREFIXES = ("c_", "x_", "g_")
+# Non-card map nodes whose id in _relations_extra.yaml is not an id or alias the lore index already knows.
+_GENERATED_NODE_ALIASES = {
+    "scarlett_client": "client",
+    "iron_conservatory": "conservatory_faction",
+}
+# Groups of the generated map whose members are cast cards but not lore entities (the Annex staff have no
+# lore_bible section and no row in _CHARACTERS): their nodes and the edges that touch them are left out
+# of the atlas graph. Any other node the index cannot resolve still fails the build.
+_UNINDEXED_SUBGRAPHS = ("staff",)
+
+
+def _arrow_style(arrow: str) -> str:
+    """Atlas edge style of a mermaid arrow: a dashed line is open whichever way it points, so dashed wins."""
+    if "." in arrow:
+        return "dashed"
+    if arrow.startswith("<"):
+        return "bidirectional"
+    return "solid" if arrow.endswith(">") else "undirected"
+
+
+def _unquote(text: str) -> str:
+    """Decode the `#NN;` / `#name;` entity codes of a generated label; other text is returned unchanged."""
+    def one(m: re.Match) -> str:
+        if m.group(1):
+            return chr(int(m.group(1)))
+        return _NAMED_ENTITIES.get(m.group(2), m.group(0))
+    return _ENTITY.sub(one, text)
+
+
+def _strip_prefix(name: str) -> str:
+    for prefix in _GENERATED_PREFIXES:
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
 
 
 # Sibling imports come last so the modules can import each other in any order.

@@ -86,8 +86,15 @@ int main() {
   std::string err;
   const std::string json = read_file(fixture_path());
   check(parse_lore_index_json(json, idx, &err), "parse lore_index_v0.json: " + err);
-  check(idx.graph_nodes.size() == 20 && idx.graph_edges.size() == 33,
-        "fixture loaded 20 nodes and 33 edges");
+  check(idx.graph_nodes.size() == 19 && idx.graph_edges.size() == 36,
+        "fixture loaded 19 nodes and 36 edges");
+
+  // Edge ids follow the generated map's sorted order, so look the edge up by what it says.
+  std::string contract_id;
+  for (const auto& e : idx.graph_edges) {
+    if (e.from == "scarlett" && e.to == "thalassa" && e.label == "contract on") contract_id = e.id;
+  }
+  check(!contract_id.empty(), "fixture has the Scarlett -> Thalassa 'contract on' edge");
 
   // 1a. Direct 1-hop decided path: Scarlett <-> Thalassa.
   {
@@ -99,14 +106,14 @@ int main() {
     check(r.paths[0].steps.size() == 1 && r.paths[0].steps[0].edges.size() == 1,
           "scarlett <-> thalassa has 1 step and 1 edge");
     const auto& ev = r.paths[0].steps[0].edges[0];
-    check(ev.id == "e06" && ev.style == "solid" && ev.status == EdgeStatus::Decided &&
+    check(ev.id == contract_id && ev.style == "solid" && ev.status == EdgeStatus::Decided &&
               edge_status_label(ev.status) == "decided",
-          "e06 is solid / decided");
+          "contract-on edge is solid / decided");
     check(ev.label == "contract on" && ev.lore_label == "contract on",
-          "e06 carries exact label");
+          "contract-on edge carries exact label");
     check(ev.source.file == "docs/design/bibles/lore_bible.md" &&
               ev.source.quote.find("contract on") != std::string::npos,
-          "e06 carries lore_bible source quote");
+          "contract-on edge carries lore_bible source quote");
     check(r.highlighted_node_ids.size() == 2 && r.highlighted_edge_keys.size() == 1,
           "highlights 2 nodes and 1 edge");
   }
@@ -122,7 +129,7 @@ int main() {
   }
 
   // 1c. Decided-only vs All edges: Sabine <-> Thalassa.
-  //     All edges: 1 hop via e05 (dashed / inferred).
+  //     All edges: 1 hop via the dashed (inferred) Sabine -> Thalassa edge.
   //     Decided only: 2 hops tied via Charlotte and via Scarlett!
   {
     PathFindOptions all_opts;
@@ -132,7 +139,7 @@ int main() {
           "sabine <-> thalassa (all) is 1 hop");
     check(!all_r.paths[0].all_decided &&
               all_r.paths[0].steps[0].edges[0].status == EdgeStatus::Inferred,
-          "sabine <-> thalassa 1-hop edge e05 is inferred (dashed)");
+          "sabine <-> thalassa 1-hop edge is inferred (dashed)");
 
     PathFindOptions dec_opts;
     dec_opts.decided_only = true;
@@ -145,9 +152,9 @@ int main() {
               dec_r.paths[1].node_ids ==
                   std::vector<std::string>({"sabine", "scarlett", "thalassa"}),
           "tied routes are via Charlotte and via Scarlett");
-    // Parallel edges between Charlotte and Thalassa (e02 + e03) both preserved as provenance.
+    // Parallel edges between Charlotte and Thalassa (both of them) preserved as provenance.
     check(dec_r.paths[0].steps[1].edges.size() == 2,
-          "charlotte <-> thalassa hop preserves both parallel §7 edges (e02, e03)");
+          "charlotte <-> thalassa hop preserves both parallel §7 edges");
   }
 
   // 1d. 3-hop shortest-path ties (all) vs plain no-path (decided only):
@@ -156,7 +163,7 @@ int main() {
     const PathFindResult all_r = find_shortest_paths(idx, "childhood_friend", "vaelen");
     check(all_r.found && all_r.hop_count == 3 && all_r.paths.size() == 2,
           "childhood_friend <-> vaelen (all) yields 2 tied 3-hop paths");
-    // Route 1: childhood_friend -> charlotte -> aster -> vaelen (contains e26 'no decided foil' -> Open)
+    // Route 1: childhood_friend -> charlotte -> aster -> vaelen (contains the 'no decided foil' edge -> Open)
     // Route 2: childhood_friend -> charlotte -> thalassa -> vaelen
     bool saw_open = false;
     bool saw_inferred = false;
@@ -169,7 +176,7 @@ int main() {
       }
     }
     check(saw_inferred && saw_open,
-          "childhood_friend <-> vaelen surfaces both inferred (e01) and open (e26) edge styles");
+          "childhood_friend <-> vaelen surfaces both inferred and open edge styles");
 
     PathFindOptions dec_opts;
     dec_opts.decided_only = true;
@@ -193,11 +200,18 @@ int main() {
           "seraphine <-> vaelen has 3 tied 3-hop decided paths via conservatory_faction");
   }
 
-  // 1f. Disconnected components: charlotte <-> michiko has NO path even with all edges.
+  // 1f. Disconnected components. The generated map is one connected component (the Aurora and Charlotte
+  //     pair joins the squads), so add a node with no edge: charlotte <-> loner has NO path with all edges.
   {
-    const PathFindResult r = find_shortest_paths(idx, "charlotte", "michiko");
+    AtlasIndex island = idx;
+    AtlasGraphNode loner;
+    loner.id = "loner";
+    loner.display = "Loner";
+    loner.kind = "playable";
+    island.graph_nodes.push_back(loner);
+    const PathFindResult r = find_shortest_paths(island, "charlotte", "loner");
     check(r.valid_endpoints && !r.found && r.paths.empty() && r.highlighted_edge_keys.empty(),
-          "charlotte <-> michiko has no §7 path");
+          "charlotte <-> loner has no §7 path");
     check(!r.has_inferred_path_when_decided_only, "no inferred hint when truly disconnected");
     check(r.summary.find("No §7 path") != std::string::npos,
           "disconnected summary says no path plainly");

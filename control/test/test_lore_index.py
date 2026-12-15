@@ -55,7 +55,6 @@ def _strip_lines(value):
     return value
 
 
-@needs_host("docs/design/bibles/lore_bible.md")
 class LoreIndexShapeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -145,13 +144,20 @@ class LoreIndexShapeTests(unittest.TestCase):
     def test_graph_covers_section7(self) -> None:
         graph = self.index["graph"]
         self.assertEqual(graph["source_anchor"], "#7-relationship-map")
-        self.assertEqual(len(graph["edges"]), 33)
+        # §7 is generated from the cast cards (host/src/cast/relation_map.py); the Annex staff are
+        # cards but not lore entities, so their nodes and edges stay out of the atlas graph.
+        self.assertEqual(len(graph["edges"]), 36)
+        self.assertEqual(len(graph["nodes"]), 19)
         nodes = {n["mermaid_id"]: n for n in graph["nodes"]}
-        self.assertIn("Conservatory", nodes)
-        self.assertEqual(nodes["Conservatory"]["id"], "conservatory_faction")
-        self.assertEqual(nodes["Sanctum"]["id"], "sovereign_sanctum")
-        self.assertEqual(nodes["Client"]["id"], "client")
-        self.assertEqual(nodes["Friend"]["id"], "childhood_friend")
+        self.assertEqual(nodes["x_iron_conservatory"]["id"], "conservatory_faction")
+        self.assertEqual(nodes["x_sovereign_sanctum"]["id"], "sovereign_sanctum")
+        self.assertEqual(nodes["x_scarlett_client"]["id"], "client")
+        self.assertEqual(nodes["x_childhood_friend"]["id"], "childhood_friend")
+        self.assertEqual(nodes["x_circlet_guard"]["id"], "circlet_guard")
+        self.assertEqual(nodes["c_charlotte"]["id"], "charlotte")
+        self.assertEqual(nodes["c_aster"]["id"], "aster")
+        self.assertFalse([m for m in nodes if m in ("c_cinder", "c_delphine", "c_juniper", "c_rook",
+                                                    "c_sloane", "c_tally")])
         known = set(EXPECTED_CHARACTER_IDS) | set(EXPECTED_REGION_IDS) | {
             "charlottes_squad", "conservatory_faction", "flesh_smiths"}
         for edge in graph["edges"]:
@@ -163,13 +169,24 @@ class LoreIndexShapeTests(unittest.TestCase):
         keys = [e["key"] for e in graph["edges"]]
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_every_edge_comes_from_the_generated_block(self) -> None:
+        text = (self.repo / LORE_BIBLE_REL).read_text(encoding="utf-8").split("\n")
+        begin = next(i for i, line in enumerate(text, 1) if line.strip() == "<!-- relation-map:begin -->")
+        end = next(i for i, line in enumerate(text, 1) if line.strip() == "<!-- relation-map:end -->")
+        self.assertLess(begin, end)
+        for edge in self.index["graph"]["edges"]:
+            line = edge["source"]["line"]
+            self.assertTrue(begin < line < end, f"{edge['id']} sits at line {line}, outside the generated block")
+            self.assertIn(edge["source"]["quote"].split("|")[0].strip().split(" ")[0], text[line - 1])
+
     def test_subgraphs(self) -> None:
         subgraphs = {s["id"]: s for s in self.index["graph"]["subgraphs"]}
         self.assertEqual(sorted(subgraphs), ["bosses", "elites", "playable", "squad2"])
+        self.assertEqual(subgraphs["playable"]["label"], "Playable")
         self.assertEqual(subgraphs["playable"]["members"],
-                         ["Charlotte", "Scarlett", "Sabine", "Seraphine"])
+                         ["c_charlotte", "c_scarlett", "c_sabine", "c_seraphine"])
         self.assertEqual(subgraphs["squad2"]["members"],
-                         ["Aurora", "Tsubaki", "Melisande", "Yuzuki"])
+                         ["c_aurora", "c_tsubaki", "c_melisande", "c_yuzuki"])
 
     def test_character_links_collected_from_world_map(self) -> None:
         by_id = {c["id"]: c for c in self.index["characters"]}
@@ -206,6 +223,59 @@ class LoreIndexShapeTests(unittest.TestCase):
                     self.assertIsNone(ref["line"])
 
 
+class MermaidDialectTests(unittest.TestCase):
+    """§7 may be hand drawn or generated from the cast cards; both dialects parse to the same shape."""
+
+    @staticmethod
+    def _parse(*body: str) -> dict:
+        lines = ["## 7. Relationship map", "", "```mermaid", *body, "```", "", "## 8. Next"]
+        return lore_index._parse_mermaid(lines, include_lines=True)
+
+    def test_hand_dialect(self) -> None:
+        parsed = self._parse(
+            "flowchart TB", "  subgraph playable [Playable]", "    Charlotte[Charlotte]", "    Sabine[Sabine]",
+            "  end", '  Client["Scarlett\'s client\\nintentional mystery"]', "",
+            "  Client -.->|hired; deliberately withheld| Charlotte",
+            "  Sabine -->|Field notes gate;\\nromance optional| Charlotte",
+            "  Sabine <-->|Marginalia gate| Charlotte", "  Charlotte ---|twins| Sabine")
+        self.assertEqual(parsed["subgraphs"]["playable"], {"label": "Playable", "members": ["Charlotte", "Sabine"]})
+        self.assertEqual(parsed["nodes"]["Client"]["display"], "Scarlett's client intentional mystery")
+        self.assertEqual([e["style"] for e in parsed["edges"]], ["dashed", "solid", "bidirectional", "undirected"])
+        self.assertEqual(parsed["edges"][1]["label"], "Field notes gate; romance optional")
+
+    def test_generated_dialect(self) -> None:
+        parsed = self._parse(
+            "flowchart LR", '  subgraph g_playable ["Playable"]', '    c_charlotte["Charlotte"]', '    c_sabine["Sabine"]',
+            "  end", '  x_scarlett_client["Scarlett\'s client\\nintentional mystery"]', "",
+            '  c_sabine <-.->|"Credited gate"| c_charlotte',
+            '  c_sabine <-->|"A #quot;quoted#quot; #124; bar #35;1 and #96;tick#96;"| c_charlotte',
+            '  c_sabine ---->|"long"| c_charlotte',
+            '  c_sabine -...->|"long dashed"| c_charlotte',
+            '  c_sabine -.-|"plain dashed"| c_charlotte',
+            '  c_sabine -----|"long plain"| c_charlotte',
+            '  c_sabine ~~~ c_charlotte')
+        self.assertEqual(parsed["subgraphs"], {"playable": {"label": "Playable",
+                                                           "members": ["c_charlotte", "c_sabine"]}})
+        self.assertEqual([e["style"] for e in parsed["edges"]],
+                         ["dashed", "bidirectional", "solid", "dashed", "dashed", "undirected"])
+        self.assertEqual(parsed["edges"][1]["label"], 'A "quoted" | bar #1 and `tick`')
+        self.assertEqual(parsed["nodes"]["c_charlotte"]["display"], "Charlotte")
+        self.assertEqual(parsed["nodes"]["c_charlotte"]["subgraph"], "playable")
+
+    def test_a_line_in_neither_dialect_still_fails(self) -> None:
+        with self.assertRaisesRegex(LoreIndexError, "unparsed line"):
+            self._parse("flowchart TB", "  Charlotte ==> Sabine")
+
+    def test_prefixes_come_off_ids_not_off_names(self) -> None:
+        kinds = {"charlotte": "playable", "client": "anonymous", "conservatory_faction": "faction"}
+        resolve = lore_index.parse._resolve_node
+        self.assertEqual(resolve("c_charlotte", "x", kinds), "charlotte")
+        self.assertEqual(resolve("x_scarlett_client", "x", kinds), "client")
+        self.assertEqual(resolve("x_iron_conservatory", "x", kinds), "conservatory_faction")
+        self.assertEqual(resolve("Charlotte", "Charlotte", kinds), "charlotte")
+        self.assertIsNone(resolve("c_nobody", "Nobody", kinds))
+
+
 class CommittedFixtureTests(unittest.TestCase):
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_committed_fixture_matches_build(self) -> None:
@@ -236,6 +306,14 @@ class LoudFailureTests(unittest.TestCase):
         shutil.copytree(src / "docs/design/characters",
                         self.repo / "docs/design/characters",
                         dirs_exist_ok=True)
+
+    def _without_portraits(self) -> None:
+        """Skip the portrait lookup (it needs the art files), so a build in the temp repo reaches the §7 graph."""
+        from src.dashboard.lore import portraits as lore_portraits
+        patcher = patch.object(lore_portraits, "portrait_map",
+                               lambda repo, ids: {cid: None for cid in ids})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     @needs_host("game/data/world_map/world_map.json")
     def test_duplicate_display_name_fails(self) -> None:
@@ -315,10 +393,39 @@ class LoudFailureTests(unittest.TestCase):
 
     @needs_host("game/data/world_map/world_map.json")
     def test_unresolvable_graph_node_fails(self) -> None:
-        self._mutate(LORE_BIBLE_REL, 'Client["Scarlett\'s client',
-                     'Stranger["Some unknown person')
-        with self.assertRaises(LoreIndexError):
+        self._without_portraits()
+        path = self.repo / LORE_BIBLE_REL
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('x_scarlett_client["Scarlett\'s client', text)
+        text = text.replace('x_scarlett_client["Scarlett\'s client', 'x_stranger["Some unknown person')
+        text = text.replace("x_scarlett_client", "x_stranger")
+        path.write_text(text, encoding="utf-8")
+        with self.assertRaisesRegex(LoreIndexError, "resolves to no known entity"):
             build_index(self.repo)
+
+    @needs_host("docs/design/bibles/lore_bible.md", "game/data/world_map/world_map.json")
+    def test_unresolvable_card_outside_the_staff_group_fails(self) -> None:
+        # Only the Annex staff group is left out of the atlas; a card elsewhere that is no lore entity is loud.
+        self._without_portraits()
+        path = self.repo / LORE_BIBLE_REL
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('c_michiko["Empress Michiko Kawashima"]', text)
+        text = text.replace('c_michiko["Empress Michiko Kawashima"]', 'c_nobody["Nobody Known"]')
+        text = text.replace("c_michiko", "c_nobody")
+        path.write_text(text, encoding="utf-8")
+        with self.assertRaisesRegex(LoreIndexError, "resolves to no known entity"):
+            build_index(self.repo)
+
+    @needs_host("docs/design/bibles/lore_bible.md", "game/data/world_map/world_map.json")
+    def test_staff_nodes_and_their_edges_stay_out_of_the_atlas(self) -> None:
+        self._without_portraits()
+        full = (self.repo / LORE_BIBLE_REL).read_text(encoding="utf-8")
+        self.assertIn("c_delphine", full)  # the generated map does draw the staff pairs
+        graph = build_index(self.repo)["graph"]
+        text = json.dumps(graph)
+        for card in ("cinder", "delphine", "juniper", "rook", "sloane", "tally"):
+            self.assertNotIn(f"c_{card}", text)
+        self.assertNotIn("staff", [s["id"] for s in graph["subgraphs"]])
 
     @needs_host("game/data/world_map/world_map.json")
     def test_removed_plate_sha_fails(self) -> None:
@@ -373,7 +480,7 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(body["index_version"], 0)
         charlotte = next(c for c in body["characters"] if c["id"] == "charlotte")
         self.assertIsInstance(charlotte["lore"]["line"], int)
-        self.assertEqual(len(body["graph"]["edges"]), 33)
+        self.assertEqual(len(body["graph"]["edges"]), 36)
 
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_fixture_shape_still_matches(self) -> None:
