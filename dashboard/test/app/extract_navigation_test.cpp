@@ -25,7 +25,7 @@ bool write_red_clip(const QString& path) {
 }
 
 bool shows_red_frame(rp::dashboard::extract::MpvWidget* surface) {
-  const QImage frame = surface->grabFramebuffer();
+  const QImage frame = surface->grab_current_frame();
   if (frame.isNull()) return false;
   const QColor center = frame.pixelColor(frame.rect().center());
   return center.red() > 160 && center.green() < 80 && center.blue() < 80;
