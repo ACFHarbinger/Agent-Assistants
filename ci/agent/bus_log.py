@@ -12,13 +12,11 @@ an open claim, and appends one UTF-8 JSON line with ``O_APPEND`` + ``fsync``.
 from __future__ import annotations
 
 import fcntl
-import gzip
 import json
 import os
 import re
 import secrets
 import sys
-import tempfile
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -394,207 +392,6 @@ def release_claims(
     return open_claims
 
 
-def project_state(
-    events: Sequence[Mapping[str, Any]],
-    *,
-    now: datetime | None = None,
-    stale_after: timedelta = STALE_AFTER,
-    bus_path_name: str = "events.jsonl",
-) -> dict[str, Any]:
-    """Project open claims, GPU slots, task board, unanswered questions, and feed from events."""
-    ref_now = (now or utc_now()).astimezone(UTC)
-    open_claims: list[dict[str, Any]] = []
-    board: dict[str, dict[str, Any]] = {}
-    questions: dict[str, dict[str, Any]] = {}
-    feed: list[dict[str, Any]] = []
-
-    for idx, ev in enumerate(events, start=1):
-        ev_id = str(ev["id"])
-        ev_type = str(ev["type"])
-        sender = str(ev["from"])
-        sender_key = canonical_agent(sender)
-        ts_dt = parse_utc(str(ev["ts"]))
-        refs = ev.get("refs") or {}
-        files = list(refs.get("files") or [])
-        gpu_slots = list(refs.get("gpu_slot") or [])
-        task = ev.get("task")
-        title = _event_title(ev)
-        line_no = int(ev.get("_line", idx))
-
-        if ev_type == "claim":
-            open_claims.append(
-                {
-                    "id": ev_id,
-                    "line": line_no,
-                    "ts": ts_dt.strftime("%Y-%m-%dT%H:%M"),
-                    "ts_utc": str(ev["ts"]),
-                    "agent": sender_key,
-                    "agent_label": sender,
-                    "title": title,
-                    "task": task,
-                    "files": files,
-                    "gpu_slot_ids": gpu_slots,
-                    "_ts_dt": ts_dt,
-                }
-            )
-        elif ev_type == "release":
-            open_claims = release_claims(open_claims, ev)
-
-        if task:
-            entry = board.setdefault(
-                str(task),
-                {
-                    "task": str(task),
-                    "title": title,
-                    "status": "open",
-                    "assignee": None,
-                    "from": sender,
-                    "updated_at": str(ev["ts"]),
-                    "refs": dict(refs),
-                    "last_event_id": ev_id,
-                },
-            )
-            if ev.get("title"):
-                entry["title"] = str(ev["title"])
-            if ev.get("status"):
-                entry["status"] = str(ev["status"])
-            elif ev_type == "claim":
-                entry["status"] = "in_progress"
-                entry["assignee"] = sender
-            elif ev_type == "result" or (ev_type == "release" and entry["status"] == "in_progress"):
-                entry["status"] = "review"
-            if ev_type == "claim":
-                entry["assignee"] = sender
-            elif ev_type == "task" and ev.get("to"):
-                entry["assignee"] = ev["to"][0]
-            if refs:
-                entry["refs"] = {**entry["refs"], **refs}
-            entry["updated_at"] = str(ev["ts"])
-            entry["last_event_id"] = ev_id
-
-        if ev_type == "question":
-            questions[ev_id] = {
-                "id": ev_id,
-                "ts": str(ev["ts"]),
-                "from": sender,
-                "to": list(ev.get("to") or []),
-                "task": task,
-                "title": title,
-                "options": list(ev.get("options") or []),
-                "body": str(ev.get("body") or ""),
-                "answered": False,
-                "answers": [],
-            }
-        elif ev_type == "answer" and ev.get("reply_to") in questions:
-            q = questions[str(ev["reply_to"])]
-            q["answered"] = True
-            q["answers"].append(
-                {
-                    "id": ev_id,
-                    "ts": str(ev["ts"]),
-                    "from": sender,
-                    "body": str(ev.get("body") or ""),
-                }
-            )
-
-        feed.append(
-            {
-                "id": ev_id,
-                "line": line_no,
-                "when": ts_dt.strftime("%Y-%m-%dT%H:%M"),
-                "ts": str(ev["ts"]),
-                "time_known": True,
-                "agent": sender,
-                "from": sender,
-                "to": list(ev.get("to") or []),
-                "kind": ev_type.upper(),
-                "type": ev_type,
-                "task": task,
-                "status": ev.get("status"),
-                "title": title,
-                "options": list(ev.get("options") or []),
-                "reply_to": ev.get("reply_to"),
-                "refs": dict(refs),
-                "body": str(ev.get("body") or ""),
-            }
-        )
-
-    all_slots: set[int] = set(DEFAULT_GPU_SLOTS)
-    claim_rows: list[dict[str, Any]] = []
-    stale_rows: list[dict[str, Any]] = []
-    slot_holders: dict[int, dict[str, Any]] = {}
-
-    for claim in open_claims:
-        age = max(0, int((ref_now - claim["_ts_dt"]).total_seconds() // 60))
-        is_stale = (ref_now - claim["_ts_dt"]) > stale_after
-        row = {
-            "id": claim["id"],
-            "line": claim["line"],
-            "ts": claim["ts"],
-            "agent": claim["agent"],
-            "agent_label": claim["agent_label"],
-            "title": claim["title"],
-            "task": claim["task"],
-            "files": claim["files"],
-            "gpu_slot_ids": claim["gpu_slot_ids"],
-            "age_minutes": age,
-            "time_known": True,
-            "stale": is_stale,
-        }
-        claim_rows.append(row)
-        if is_stale:
-            stale_rows.append(row)
-        for slot in claim["gpu_slot_ids"]:
-            all_slots.add(slot)
-            slot_holders[slot] = row
-
-    gpu_rows: list[dict[str, Any]] = []
-    for slot in sorted(all_slots):
-        holder = slot_holders.get(slot)
-        if holder is None:
-            gpu_rows.append(
-                {
-                    "slot": slot,
-                    "state": "free",
-                    "holder": None,
-                    "holder_label": None,
-                    "since": None,
-                    "age_minutes": None,
-                    "title": None,
-                    "stale": False,
-                    "line": None,
-                }
-            )
-        else:
-            gpu_rows.append(
-                {
-                    "slot": slot,
-                    "state": "held",
-                    "holder": holder["agent"],
-                    "holder_label": holder["agent_label"],
-                    "since": holder["ts"],
-                    "title": holder["title"],
-                    "age_minutes": holder["age_minutes"],
-                    "stale": holder["stale"],
-                    "line": holder["line"],
-                    "claim_id": holder["id"],
-                }
-            )
-
-    return {
-        "bus_path_name": bus_path_name,
-        "posts": len(events),
-        "now": ref_now.strftime("%Y-%m-%dT%H:%M"),
-        "stale_after_minutes": int(stale_after.total_seconds() // 60),
-        "open_claims": claim_rows,
-        "gpu_slots": gpu_rows,
-        "stale": stale_rows,
-        "board": list(board.values()),
-        "questions": list(questions.values()),
-        "events": feed,
-    }
-
-
 @contextmanager
 def _bus_lock(log_path: Path):
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -608,49 +405,17 @@ def _bus_lock(log_path: Path):
         os.close(fd)
 
 
-def _find_claim_conflicts(
-    existing_claims: Sequence[Mapping[str, Any]],
-    new_event: Mapping[str, Any],
-) -> list[dict[str, Any]]:
-    refs = new_event.get("refs") or {}
-    req_files = list(refs.get("files") or [])
-    req_slots = set(refs.get("gpu_slot") or [])
-    conflicts: list[dict[str, Any]] = []
-    for claim in existing_claims:
-        for slot in claim.get("gpu_slot_ids") or []:
-            if slot in req_slots:
-                conflicts.append(
-                    {
-                        "kind": "gpu_slot",
-                        "resource": slot,
-                        "holder": claim["agent_label"],
-                        "claim_id": claim["id"],
-                    }
-                )
-        for held in claim.get("files") or []:
-            for wanted in req_files:
-                if _files_overlap(held, wanted):
-                    conflicts.append(
-                        {
-                            "kind": "file",
-                            "resource": wanted,
-                            "held": held,
-                            "holder": claim["agent_label"],
-                            "claim_id": claim["id"],
-                        }
-                    )
-    return conflicts
-
-
 def append_event(log_path: Path, event: Mapping[str, Any]) -> dict[str, Any]:
     """Validate, check claim conflicts under flock, and append one JSONL line."""
+    from ci.agent import bus_log_views
+
     clean = validate_event(event)
     path = Path(log_path)
     with _bus_lock(path):
         if clean["type"] == "claim" and path.is_file():
             existing = read_events(path)
-            state = project_state(existing, bus_path_name=path.name)
-            conflicts = _find_claim_conflicts(state["open_claims"], clean)
+            state = bus_log_views.project_state(existing, bus_path_name=path.name)
+            conflicts = bus_log_views.find_claim_conflicts(state["open_claims"], clean)
             if conflicts:
                 summary = ", ".join(
                     f"{c['kind']}={c['resource']} (held by {c['holder']} in {c['claim_id']})"
@@ -673,86 +438,8 @@ def analyze_log_file(
     stale_after: timedelta = STALE_AFTER,
 ) -> dict[str, Any]:
     """Read ``log_path`` and return the projected state."""
+    from ci.agent import bus_log_views
+
     path = Path(log_path)
     events = read_events(path)
-    return project_state(events, now=now, stale_after=stale_after, bus_path_name=path.name)
-
-
-def archive_old_months(
-    log_path: Path,
-    *,
-    keep_month: str | None = None,
-    archive_dir: Path | None = None,
-) -> dict[str, Any]:
-    """Gzip closed events from months earlier than ``keep_month`` (``YYYY-MM``). Never deletes archives."""
-    path = Path(log_path)
-    cutoff = keep_month or utc_now().strftime("%Y-%m")
-    if not re.fullmatch(r"\d{4}-\d{2}", cutoff):
-        raise BusLogError(f"keep_month must be YYYY-MM, got {cutoff!r}")
-    dest_dir = Path(archive_dir) if archive_dir else path.parent / "archive"
-
-    with _bus_lock(path):
-        if not path.is_file():
-            return {"archived": 0, "kept": 0, "months": []}
-        events = read_events(path)
-        state = project_state(events, bus_path_name=path.name)
-        active_ids = {c["id"] for c in state["open_claims"]} | {
-            q["id"] for q in state["questions"] if not q["answered"]
-        }
-
-        by_month: dict[str, list[dict[str, Any]]] = {}
-        kept: list[dict[str, Any]] = []
-        for raw in events:
-            clean = {k: v for k, v in raw.items() if k != "_line"}
-            month = str(clean["ts"])[:7]
-            if month < cutoff and clean["id"] not in active_ids:
-                by_month.setdefault(month, []).append(clean)
-            else:
-                kept.append(clean)
-
-        if not by_month:
-            return {"archived": 0, "kept": len(kept), "months": []}
-
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        for month, rows in sorted(by_month.items()):
-            gz_path = dest_dir / f"events-{month}.jsonl.gz"
-            existing_lines: list[str] = []
-            seen_ids: set[str] = set()
-            if gz_path.is_file():
-                with gzip.open(gz_path, "rt", encoding="utf-8") as gz_in:
-                    for line in gz_in:
-                        stripped = line.strip()
-                        if stripped:
-                            existing_lines.append(stripped)
-                            seen_ids.add(str(json.loads(stripped)["id"]))
-            for row in rows:
-                if row["id"] not in seen_ids:
-                    existing_lines.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
-                    seen_ids.add(row["id"])
-            tmp_fd, tmp_name = tempfile.mkstemp(dir=str(dest_dir), prefix=f".{month}-", suffix=".gz")
-            os.close(tmp_fd)
-            try:
-                with gzip.open(tmp_name, "wt", encoding="utf-8") as gz_out:
-                    gz_out.write("\n".join(existing_lines) + "\n")
-                os.replace(tmp_name, gz_path)
-            except Exception:
-                if os.path.exists(tmp_name):
-                    os.unlink(tmp_name)
-                raise
-
-        tmp_fd, tmp_log = tempfile.mkstemp(dir=str(path.parent), prefix=".events-", suffix=".jsonl")
-        os.close(tmp_fd)
-        try:
-            with open(tmp_log, "w", encoding="utf-8") as out_f:
-                for row in kept:
-                    out_f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-                out_f.flush()
-                os.fsync(out_f.fileno())
-            os.replace(tmp_log, path)
-        except Exception:
-            if os.path.exists(tmp_log):
-                os.unlink(tmp_log)
-            raise
-
-        archived_count = sum(len(v) for v in by_month.values())
-        return {"archived": archived_count, "kept": len(kept), "months": sorted(by_month)}
+    return bus_log_views.project_state(events, now=now, stale_after=stale_after, bus_path_name=path.name)

@@ -27,6 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bus_import
 import bus_log
+import bus_log_archive
+import bus_log_views
 import bus_parse
 
 
@@ -155,7 +157,9 @@ def render_open(state: dict[str, Any], *, limit: int = 20) -> str:
 def cmd_open(args: argparse.Namespace) -> int:
     log_path = bus_log.resolve_bus_log_path(args.log)
     if not log_path.is_file():
-        state = bus_log.project_state([], stale_after=timedelta(hours=args.stale_hours), bus_path_name=log_path.name)
+        state = bus_log_views.project_state(
+            [], stale_after=timedelta(hours=args.stale_hours), bus_path_name=log_path.name
+        )
     else:
         state = bus_log.analyze_log_file(log_path, stale_after=timedelta(hours=args.stale_hours))
     if args.as_json:
@@ -167,7 +171,7 @@ def cmd_open(args: argparse.Namespace) -> int:
 
 def cmd_archive(args: argparse.Namespace) -> int:
     log_path = bus_log.resolve_bus_log_path(args.log)
-    summary = bus_log.archive_old_months(log_path, keep_month=args.keep_month)
+    summary = bus_log_archive.archive_old_months(log_path, keep_month=args.keep_month)
     print(json.dumps(summary, indent=2))
     return 0
 

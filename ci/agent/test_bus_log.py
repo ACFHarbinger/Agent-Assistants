@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bus_cli
 import bus_import
 import bus_log
+import bus_log_archive
 import bus_parse
 
 
@@ -203,7 +204,7 @@ class BusLogTests(unittest.TestCase):
         )
         bus_log.append_event(self.log, bus_log.make_event(sender="gemini-1", ev_type="note", body="current", now=dec))
 
-        res = bus_log.archive_old_months(self.log, keep_month="2026-12")
+        res = bus_log_archive.archive_old_months(self.log, keep_month="2026-12")
         self.assertEqual(res["archived"], 1)
         self.assertEqual(res["kept"], 2)
         self.assertEqual(res["months"], ["2026-11"])

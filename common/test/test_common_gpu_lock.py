@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from common import gpu_lock
+from common import gpu_lock, gpu_lock_bus
 
 REPO = Path(__file__).resolve().parents[2]
 TIMEOUT_S = 60
@@ -41,7 +41,7 @@ class LockCase(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in _SCRUB}
         # unittest does not run the pytest fixture. Ignore any caller-owned bus,
         # including one selected explicitly by the launching shell.
-        env[gpu_lock.BUS_CLAIMS_ENV] = "0"
+        env[gpu_lock_bus.BUS_CLAIMS_ENV] = "0"
         env.update({"ROGUE_PLAY_DATA": str(self.tmp / "data"),
                     "ROGUE_PLAY_HOT": str(self.tmp / "hot"), "PYTHONPATH": str(REPO)})
         patcher = mock.patch.dict(os.environ, env, clear=True)
@@ -119,8 +119,8 @@ class HoldTests(LockCase):
         root = self.tmp / "wt"
         root.mkdir()
         (root / ".git").write_text(f"gitdir: {self.tmp}/main/.git/worktrees/wt\n")
-        with mock.patch.object(gpu_lock.paths, "repo_root", return_value=root):
-            self.assertEqual(gpu_lock._default_bus_log(), self.tmp / "main/.agent/bus/events.jsonl")
+        with mock.patch.object(gpu_lock_bus.paths, "repo_root", return_value=root):
+            self.assertEqual(gpu_lock_bus.default_bus_log(), self.tmp / "main/.agent/bus/events.jsonl")
 
     def test_holder_record_while_held_and_lock_file_never_removed(self):
         self.assertFalse(gpu_lock.is_held(0))

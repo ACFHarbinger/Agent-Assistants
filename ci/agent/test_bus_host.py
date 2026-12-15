@@ -40,7 +40,10 @@ class BusHostTest(unittest.TestCase):
             app = host / "app"
             scripts = app / "ci" / "agent"
             scripts.mkdir(parents=True)
-            for name in ("bus_cli", "bus_import", "bus_log", "bus_parse", "bus_roadmap", "sync_agent_config"):
+            for name in (
+                "bus_cli", "bus_import", "bus_log", "bus_log_archive",
+                "bus_log_views", "bus_parse", "bus_roadmap", "sync_agent_config",
+            ):
                 shutil.copy(APP / "ci" / "agent" / f"{name}.py", scripts)
             (app / "common").mkdir()
             for name in ("__init__", "paths"):
