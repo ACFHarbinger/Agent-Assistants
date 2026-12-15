@@ -9,6 +9,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -48,6 +50,13 @@ class CrawlWidget : public QWidget {
 
  private:
   void build_ui();
+  void enqueue();
+  void show_message(const QString& text);
+  void show_error(const QString& text);
+  // Follows one queued job until it ends; a newer job replaces it.
+  void track_job(const QString& id);
+  void poll_job();
+  void load_output_dir();
   void rebuild_exclude_chips();
   void remove_shown_chip(const rp::dashboard::query_chips::ChipView& chip);
 
@@ -61,6 +70,13 @@ class CrawlWidget : public QWidget {
   std::vector<rp::dashboard::query_chips::ChipView> preview_chips_;
   QLineEdit* rating_edit_ = nullptr;
   QCheckBox* dry_run_box_ = nullptr;
+  QLineEdit* output_dir_edit_ = nullptr;
+  QPushButton* output_browse_btn_ = nullptr;
+  QSpinBox* max_items_box_ = nullptr;
+  QTimer* poll_timer_ = nullptr;
+  QString job_id_;
+  int job_generation_ = 0;
+  int poll_failures_ = 0;
   QLabel* rate_label_ = nullptr;
   QLabel* paid_label_ = nullptr;
   QLabel* pass_label_ = nullptr;

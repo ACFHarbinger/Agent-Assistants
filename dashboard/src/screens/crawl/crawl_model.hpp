@@ -42,8 +42,20 @@ enum class DashboardRole { Overseer, Partner };
 DashboardRole parse_session_role(const json_lite::Value& root, DashboardRole fallback = DashboardRole::Overseer);
 
 // POST /jobs/pipeline body for a crawl. confirm = !dry_run (overseer-only live).
+// A blank output_dir is left out, so the pipeline keeps its own archive folder.
 json_lite::Value build_enqueue_payload(const std::string& source,
                                        const TagQueryDraft& query,
-                                       bool dry_run);
+                                       bool dry_run,
+                                       const std::string& output_dir = {},
+                                       int max_items = 100);
+
+// What the tab shows for one GET /jobs/pipeline/{id} row.
+struct JobView {
+  bool terminal = false;  // nothing more will happen; stop polling
+  bool problem = false;   // show as an error: the crawl failed or produced nothing
+  std::string text;
+};
+
+JobView describe_job(const json_lite::Value& job);
 
 }  // namespace rp::dashboard::crawl

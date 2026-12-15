@@ -4,13 +4,18 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
 
+#include <functional>
 #include <iostream>
 #include <string>
 
+#include "../ca_tasks/fake_control.hpp"
 #include "support/isolated_settings.hpp"
 #include "screens/crawl/crawl_screen.hpp"
 #include "screens/crawl/register.hpp"
@@ -125,6 +130,131 @@ int main(int argc, char* argv[]) {
   check(label_text("desk-pass") == QStringLiteral("Pass rate: 50%"), "pass rate label");
   check(label_text("desk-hits") == QStringLiteral("Character hits: cast-a 2"), "character hits label");
   check(label_text("desk-samples") == QStringLiteral("Preview samples: img1 abcd"), "samples label");
+
+  // A queued crawl is followed to its end against a canned control server.
+  auto wait_for = [&](const std::function<bool()>& done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 8000) app.processEvents(QEventLoop::AllEvents, 50);
+    return done();
+  };
+  auto shows = [](CrawlWidget& w, const char* needle) {
+    for (auto* label : w.findChildren<QLabel*>()) {
+      if (label->text().contains(QString::fromUtf8(needle))) return true;
+    }
+    return false;
+  };
+  auto queue_button = [](CrawlWidget& w) -> QPushButton* {
+    for (auto* button : w.findChildren<QPushButton*>()) {
+      if (button->text().startsWith(QStringLiteral("Queue"))) return button;
+    }
+    return nullptr;
+  };
+  TagQueryDraft wanted = empty_query_draft();
+  wanted.include = {"example_tag"};
+  const QByteArray id(32, 'a');
+  const QByteArray poll = "GET /jobs/pipeline/" + id;
+  const QByteArray queued = R"({"id":")" + id + R"(","state":"queued"})";
+
+  struct Case {
+    const char* name;
+    QByteArray job;
+    const char* expected;
+  };
+  const Case cases[] = {
+      {"a failed job shows the worker's error",
+       R"({"state":"failed","error":"example: this source requires credentials"})",
+       "example: this source requires credentials"},
+      {"a placeholder worker is reported, not shown as success",
+       R"({"state":"succeeded","result":{"stub":true,"kind":"crawl"}})", "crawler did not run"},
+      {"a query the site has nothing for says so",
+       R"({"state":"succeeded","result":{"mode":"real","posts_seen":0,"accepted":0,"skipped":0,"site_count":0}})",
+       "no posts"},
+      {"posts dropped by filters are counted by reason",
+       R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":0,"skipped":3,"skip_reasons":{"banned_tag_hits":3}}})",
+       "banned-tag filter: 3"},
+      {"a dry run says nothing was downloaded",
+       R"({"state":"succeeded","result":{"mode":"dry-run","posts_seen":5,"accepted":4,"skipped":1}})",
+       "Nothing was downloaded"},
+      {"a download names its folder",
+       R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":2,"skipped":1,"downloaded":2,"target":"/example/out"}})",
+       "/example/out"},
+      {"running progress is shown",
+       R"({"state":"running","progress":0.5,"status_text":"5 of 10 posts checked"})",
+       "5 of 10 posts checked"},
+  };
+  for (const Case& c : cases) {
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("POST /jobs/pipeline", 201, queued);
+    fake.reply(poll, 200, c.job);
+    CrawlWidget tracked;
+    tracked.set_api(fake.make_client(&tracked));
+    tracked.set_draft(wanted);
+    auto* button = queue_button(tracked);
+    check(button != nullptr, "queue button exists");
+    if (button) button->click();
+    check(wait_for([&] { return shows(tracked, c.expected); }), c.name);
+  }
+
+  {
+    // Without an include tag the tab says what is missing and posts nothing.
+    rp::dashboard::test::FakeControl fake;
+    CrawlWidget bare;
+    bare.set_api(fake.make_client(&bare));
+    if (auto* button = queue_button(bare)) button->click();
+    check(wait_for([&] { return shows(bare, "at least one include tag"); }),
+          "an empty query is explained");
+    check(fake.count("POST", "/jobs/pipeline") == 0, "an empty query is not posted");
+  }
+
+  {
+    // The output folder is kept per source and sent with the job; blank sends none.
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("POST /jobs/pipeline", 201, queued);
+    fake.reply(poll, 200, R"({"state":"failed","error":"done"})");
+    auto choose = [](CrawlWidget& w, const char* source) {
+      if (auto* box = w.findChild<QComboBox*>()) box->setCurrentText(QString::fromLatin1(source));
+    };
+    {
+      CrawlWidget first;
+      choose(first, "gelbooru");
+      auto* dir = first.findChild<QLineEdit*>(QStringLiteral("crawl-output-dir"));
+      check(dir != nullptr, "output folder field exists");
+      check(first.findChild<QPushButton*>(QStringLiteral("crawl-output-browse")) != nullptr,
+            "output folder picker exists");
+      check(dir && dir->text().isEmpty(), "output folder defaults to blank");
+      if (dir) dir->setText(QStringLiteral("/example/gelbooru-out"));
+      choose(first, "danbooru");
+      check(dir && dir->text().isEmpty(), "another source keeps its own folder");
+      if (dir) dir->setText(QStringLiteral("/example/danbooru-out"));
+      choose(first, "gelbooru");
+      check(dir && dir->text() == QStringLiteral("/example/gelbooru-out"),
+            "switching back restores the folder");
+    }
+    CrawlWidget second;
+    choose(second, "gelbooru");
+    auto* dir = second.findChild<QLineEdit*>(QStringLiteral("crawl-output-dir"));
+    check(dir && dir->text() == QStringLiteral("/example/gelbooru-out"),
+          "the folder survives a new widget");
+    second.set_api(fake.make_client(&second));
+    second.set_draft(wanted);
+    if (auto* spin = second.findChild<QSpinBox*>(QStringLiteral("crawl-max-items"))) spin->setValue(3);
+    if (auto* button = queue_button(second)) button->click();
+    check(wait_for([&] { return fake.count("POST", "/jobs/pipeline") == 1; }), "job posted");
+    QByteArray body;
+    for (const auto& seen : fake.seen()) {
+      if (seen.method == "POST") body = seen.body;
+    }
+    check(body.contains("gelbooru-out") && body.contains("output_dir"), "folder is in the payload");
+    check(body.contains("max_items"), "post limit is in the payload");
+    if (dir) dir->clear();
+    if (auto* button = queue_button(second)) button->click();
+    check(wait_for([&] { return fake.count("POST", "/jobs/pipeline") == 2; }), "second job posted");
+    for (const auto& seen : fake.seen()) {
+      if (seen.method == "POST") body = seen.body;
+    }
+    check(!body.contains("output_dir"), "a blank folder sends no output_dir");
+  }
 
   if (failures == 0) std::cout << "crawl_gui_smoke_test OK\n";
   return failures == 0 ? 0 : 1;

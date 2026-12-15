@@ -53,6 +53,59 @@ int main() {
   const Value live = build_enqueue_payload("danbooru", q, false);
   expect(live.find("confirm")->bool_val == true, "live confirm true");
 
+  // post limit and output folder
+  expect(payload->int_or("max_items") == 100, "payload default max_items");
+  expect(payload->find("output_dir") == nullptr, "no output_dir by default");
+  const Value placed = build_enqueue_payload("gelbooru", q, false, "  /example/out dir ", 3);
+  expect(placed.find("payload")->string_or("output_dir") == "/example/out dir", "output_dir trimmed");
+  expect(placed.find("payload")->int_or("max_items") == 3, "payload max_items");
+  const Value blank_dir = build_enqueue_payload("gelbooru", q, false, "   ", 3);
+  expect(blank_dir.find("payload")->find("output_dir") == nullptr, "blank output_dir left out");
+
+  // what the tab says about a job row
+  auto view = [](const char* text) {
+    Value row;
+    expect(rp::dashboard::json_lite::parse(text, row), "parse job row");
+    return describe_job(row);
+  };
+  auto has = [](const JobView& v, const char* needle) {
+    return v.text.find(needle) != std::string::npos;
+  };
+  auto queued_view = view(R"({"state":"queued"})");
+  expect(!queued_view.terminal && !queued_view.problem, "queued keeps polling");
+  auto running = view(R"({"state":"running","status_text":"2 of 3 posts checked"})");
+  expect(!running.terminal && has(running, "2 of 3 posts checked"), "running shows progress");
+  expect(!view(R"({"state":"cancelling"})").terminal, "cancelling keeps polling");
+  auto failed = view(R"({"state":"failed","error":"example: HTTP 401"})");
+  expect(failed.terminal && failed.problem && has(failed, "example: HTTP 401"), "failed shows error");
+  auto silent = view(R"({"state":"failed","error":null})");
+  expect(silent.terminal && silent.problem && has(silent, "no reason"), "failed without text");
+  auto interrupted = view(R"({"state":"interrupted","error":"supervisor restarted"})");
+  expect(interrupted.problem && has(interrupted, "supervisor restarted"), "interrupted");
+  auto cancelled = view(R"({"state":"cancelled"})");
+  expect(cancelled.terminal && !cancelled.problem, "cancelled");
+  auto stub = view(R"({"state":"succeeded","result":{"stub":true,"dry_run":false}})");
+  expect(stub.terminal && stub.problem && has(stub, "did not run"), "stub is a problem");
+  expect(view(R"({"state":"succeeded","result":null})").problem, "no result is a problem");
+  expect(view(R"({"state":"succeeded","result":{}})").problem, "unreadable result is a problem");
+  expect(view(R"({"state":"exploded"})").problem, "unknown state is a problem");
+  auto none = view(R"({"state":"succeeded","result":{"mode":"real","posts_seen":0,"accepted":0}})");
+  expect(none.problem && has(none, "no posts"), "zero posts");
+  auto filtered = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":4,"accepted":0,"skipped":4,
+         "skip_reasons":{"banned_tag_hits":1,"job: not a still image":3}}})");
+  expect(filtered.problem && has(filtered, "banned-tag filter: 1") &&
+             has(filtered, "not a still image: 3"),
+         "all skipped names the reasons");
+  auto dry_done = view(
+      R"({"state":"succeeded","result":{"mode":"dry-run","posts_seen":5,"accepted":4,"skipped":1}})");
+  expect(!dry_done.problem && has(dry_done, "4 of 5") && has(dry_done, "Nothing was downloaded"),
+         "dry run summary");
+  auto real_done = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":2,"skipped":1,
+         "downloaded":2,"target":"/example/out"}})");
+  expect(!real_done.problem && has(real_done, "2 files saved to /example/out"), "real summary");
+
   // session role
   Value session;
   expect(rp::dashboard::json_lite::parse(R"({"role": "partner"})", session), "parse session");

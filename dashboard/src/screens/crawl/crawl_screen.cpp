@@ -1,14 +1,18 @@
 #include "crawl_screen.hpp"
 
+#include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QSizePolicy>
+#include <QUrl>
 
 #include <algorithm>
 
 #include "core/json/json_lite.hpp"
+#include "ui/frame/layout_store.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -19,6 +23,20 @@ namespace rp::dashboard::crawl {
 namespace query_chips = rp::dashboard::query_chips;
 namespace query_desk = rp::dashboard::query_desk;
 
+namespace {
+
+constexpr int kPollMs = 1000;
+constexpr int kRetryMs = 2000;
+constexpr int kMaxPollFailures = 10;
+
+// Outside LayoutStore's "layout" group: a reset of the window layout keeps the folders.
+QString output_dir_key(const QString& source) {
+  return QStringLiteral("screens/crawl/output_dir/") +
+         QString::fromLatin1(QUrl::toPercentEncoding(source.trimmed().toLower()));
+}
+
+}  // namespace
+
 CrawlWidget::CrawlWidget(QWidget* parent) : QWidget(parent) { build_ui(); }
 
 void CrawlWidget::build_ui() {
@@ -28,6 +46,11 @@ void CrawlWidget::build_ui() {
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
           [this] { reload_session(); });
   error_label_ = new QLabel(this);
+  error_label_->setObjectName(QStringLiteral("crawl-error"));
+  error_label_->setTextFormat(Qt::PlainText);
+  error_label_->setWordWrap(true);
+  error_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  error_label_->setStyleSheet(QStringLiteral("color: #d9534f;"));
   layout->addWidget(error_label_);
 
   source_box_ = new QComboBox(this);
@@ -56,6 +79,43 @@ void CrawlWidget::build_ui() {
   connect(exclude_edit_, &QLineEdit::textChanged, this, [this] { rebuild_exclude_chips(); });
   rebuild_exclude_chips();
 
+  layout->addWidget(new QLabel("Output folder", this));
+  auto* output_row = new QHBoxLayout();
+  output_dir_edit_ = new QLineEdit(this);
+  output_dir_edit_->setObjectName(QStringLiteral("crawl-output-dir"));
+  output_dir_edit_->setPlaceholderText(
+      "Leave blank for the pipeline archive (archive/crawl/<source>/<date>/<job>)");
+  output_dir_edit_->setToolTip(
+      "Absolute folder on the control server's machine. Kept separately for each source.");
+  output_browse_btn_ = new QPushButton("Browse…", this);
+  output_browse_btn_->setObjectName(QStringLiteral("crawl-output-browse"));
+  output_row->addWidget(output_dir_edit_, 1);
+  output_row->addWidget(output_browse_btn_);
+  layout->addLayout(output_row);
+  load_output_dir();
+  connect(source_box_, &QComboBox::currentTextChanged, this, [this] { load_output_dir(); });
+  connect(output_dir_edit_, &QLineEdit::textChanged, this, [this](const QString& text) {
+    auto settings = rp::dashboard::common::LayoutStore::make_settings();
+    const QString key = output_dir_key(source_box_->currentText());
+    if (text.trimmed().isEmpty()) {
+      settings->remove(key);
+    } else {
+      settings->setValue(key, text.trimmed());
+    }
+  });
+  connect(output_browse_btn_, &QPushButton::clicked, this, [this] {
+    const QString chosen = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("Select Crawl Output Folder"), output_dir_edit_->text());
+    if (!chosen.isEmpty()) output_dir_edit_->setText(chosen);
+  });
+
+  layout->addWidget(new QLabel("Posts to check", this));
+  max_items_box_ = new QSpinBox(this);
+  max_items_box_->setObjectName(QStringLiteral("crawl-max-items"));
+  max_items_box_->setRange(1, 10000);
+  max_items_box_->setValue(100);
+  layout->addWidget(max_items_box_);
+
   dry_run_box_ = new QCheckBox("Dry run (no download)", this);
   dry_run_box_->setChecked(true);
   layout->addWidget(dry_run_box_);
@@ -74,6 +134,13 @@ void CrawlWidget::build_ui() {
 
   enqueue_btn_ = new QPushButton("Queue dry-run crawl", this);
   message_ = new QLabel(this);
+  message_->setObjectName(QStringLiteral("crawl-message"));
+  message_->setTextFormat(Qt::PlainText);
+  message_->setWordWrap(true);
+  message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  poll_timer_ = new QTimer(this);
+  poll_timer_->setSingleShot(true);
+  connect(poll_timer_, &QTimer::timeout, this, [this] { poll_job(); });
   layout->addWidget(enqueue_btn_);
   layout->addWidget(message_);
   layout->addStretch(1);
@@ -81,31 +148,120 @@ void CrawlWidget::build_ui() {
     enqueue_btn_->setText(dry ? "Queue dry-run crawl" : "Queue crawl (overseer)");
   });
 
-  connect(enqueue_btn_, &QPushButton::clicked, this, [this] {
+  connect(enqueue_btn_, &QPushButton::clicked, this, [this] { enqueue(); });
+}
+
+void CrawlWidget::show_message(const QString& text) {
+  error_label_->clear();
+  message_->setText(text);
+}
+
+void CrawlWidget::show_error(const QString& text) {
+  message_->clear();
+  error_label_->setText(text);
+}
+
+void CrawlWidget::load_output_dir() {
+  // Loading is not an edit: nothing is written back.
+  const QSignalBlocker block(output_dir_edit_);
+  auto settings = rp::dashboard::common::LayoutStore::make_settings();
+  output_dir_edit_->setText(settings->value(output_dir_key(source_box_->currentText())).toString());
+}
+
+void CrawlWidget::enqueue() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
-    if (!api_) return;
-    const bool dry = dry_run_box_->isChecked();
-    const auto payload =
-        build_enqueue_payload(source_box_->currentText().toStdString(), current_draft(), dry);
-    const QJsonObject obj = QJsonDocument::fromJson(
-                                QString::fromStdString(json_lite::dump(payload)).toUtf8())
-                                .object();
-    api_->post_json("/jobs/pipeline", obj, [this, dry](const ApiResponse& resp) {
-      if (!resp.ok) {
-        in_flight_ = 0;
-        status_strip_->set_error(resp.error.isEmpty() ?
-            QStringLiteral("Cannot reach the control server") : resp.error);
-        error_label_->setText("enqueue failed: " + resp.error);
+  if (!api_) {
+    show_error(QStringLiteral("Not connected to the control server, so no crawl was queued."));
+    return;
+  }
+  const TagQueryDraft draft = current_draft();
+  if (draft.include.empty()) {
+    show_error(QStringLiteral("Type at least one include tag to crawl for. No crawl was queued."));
+    return;
+  }
+  const bool dry = dry_run_box_->isChecked();
+  const auto payload = build_enqueue_payload(source_box_->currentText().toStdString(), draft, dry,
+                                             output_dir_edit_->text().toStdString(),
+                                             max_items_box_->value());
+  const QJsonObject obj =
+      QJsonDocument::fromJson(QString::fromStdString(json_lite::dump(payload)).toUtf8()).object();
+  // A slow answer to an older click must not replace what the newest one shows.
+  const int generation = ++job_generation_;
+  poll_timer_->stop();
+  job_id_.clear();
+  show_message(QStringLiteral("Queueing the crawl…"));
+  ApiRequest request;
+  request.verb = "POST";
+  request.path = QStringLiteral("/jobs/pipeline");
+  request.body = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+  request.content_type = "application/json";
+  api_->send(request, this, [this, dry, generation](const ApiResponse& resp) {
+    if (generation != job_generation_) return;
+    if (!resp.ok) {
+      in_flight_ = 0;
+      const QString reason = resp.error.isEmpty()
+                                 ? QStringLiteral("Cannot reach the control server")
+                                 : resp.error;
+      status_strip_->set_error(reason);
+      show_error(QStringLiteral("enqueue failed: ") + reason);
+      return;
+    }
+    if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+    const QString id = resp.json.object().value("id").toString();
+    if (id.isEmpty()) {
+      show_error(QStringLiteral(
+          "The control server answered without a job id, so this crawl cannot be followed."));
+      return;
+    }
+    show_message((dry ? QStringLiteral("Crawl dry-run queued: ")
+                      : QStringLiteral("Crawl queued (overseer): ")) +
+                 id.left(8) + QStringLiteral("…"));
+    track_job(id);
+  });
+#endif
+}
+
+void CrawlWidget::track_job(const QString& id) {
+  job_id_ = id;
+  poll_failures_ = 0;
+  poll_timer_->start(kPollMs / 4);
+}
+
+void CrawlWidget::poll_job() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_ || job_id_.isEmpty()) return;
+  const int generation = job_generation_;
+  ApiRequest request;
+  request.path = QStringLiteral("/jobs/pipeline/") +
+                 QString::fromLatin1(QUrl::toPercentEncoding(job_id_));
+  request.timeout_ms = 15000;
+  api_->send(request, this, [this, generation](const ApiResponse& resp) {
+    if (generation != job_generation_) return;
+    json_lite::Value job;
+    if (!resp.ok ||
+        !json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), job)) {
+      const QString reason =
+          resp.error.isEmpty() ? QStringLiteral("no usable answer") : resp.error;
+      if (resp.status == 404 || ++poll_failures_ >= kMaxPollFailures) {
+        show_error(QStringLiteral("Lost track of crawl job %1: %2. It may still be running; "
+                                  "see the Job Queue screen.")
+                       .arg(job_id_.left(8), reason));
         return;
       }
-      if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
-      error_label_->clear();
-      message_->setText((dry ? "Crawl dry-run queued: " : "Crawl queued (overseer): ") +
-                        QString::fromStdString(resp.json.object().value("id").toString().toStdString().substr(0, 8)) +
-                        "…");
-    });
-#endif
+      show_error(QStringLiteral("Cannot read the crawl job's status (%1). Retrying…").arg(reason));
+      poll_timer_->start(kRetryMs);
+      return;
+    }
+    poll_failures_ = 0;
+    const JobView view = describe_job(job);
+    if (view.problem) {
+      show_error(QString::fromStdString(view.text));
+    } else {
+      show_message(QString::fromStdString(view.text));
+    }
+    if (!view.terminal) poll_timer_->start(kPollMs);
   });
+#endif
 }
 
 void CrawlWidget::set_api(ApiClient* api) { api_ = api; }
@@ -238,6 +394,9 @@ void CrawlWidget::set_role(DashboardRole role) {
   include_edit_->setEnabled(!partner);
   exclude_edit_->setEnabled(!partner);
   rating_edit_->setEnabled(!partner);
+  output_dir_edit_->setEnabled(!partner);
+  output_browse_btn_->setEnabled(!partner);
+  max_items_box_->setEnabled(!partner);
   if (partner) dry_run_box_->setChecked(true);
   enqueue_btn_->setText(dry_run_box_->isChecked() ? "Queue dry-run crawl" : "Queue crawl (overseer)");
   rebuild_exclude_chips();
