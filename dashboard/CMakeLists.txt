@@ -195,6 +195,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/launcher_server_control.cpp
     src/app/launcher_server_control.hpp
     src/app/main_window.cpp
+    src/app/application_settings.cpp
     src/app/main_window.hpp
     src/app/server_launcher.cpp
     src/app/server_launcher.hpp

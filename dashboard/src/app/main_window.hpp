@@ -227,6 +227,7 @@ class MainWindow : public QMainWindow {
   void restore_window_geometry();
   void refresh_local_access();
   bool may_use_private_routes() const;
+  void open_application_settings();
   void wire_account_settings(Screen* screen);
   void wire_catalog_screen(Screen* screen);
   void save_window_geometry();

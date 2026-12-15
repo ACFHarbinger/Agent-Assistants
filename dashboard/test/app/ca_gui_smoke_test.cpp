@@ -5,6 +5,10 @@
 // Every server here is in-process on a port picked free.
 
 #include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QSpinBox>
+#include <QTabWidget>
 #include <QCheckBox>
 #include <QFontMetrics>
 #include <QHostAddress>
@@ -546,6 +550,64 @@ int main(int argc, char* argv[]) {
           "toast notification shows");
     window3.dismiss_notification();
     check(!window3.notification_visible(), "toast notification dismisses");
+  }
+
+  // Application Settings edits are scoped to one signed-in operator.
+  {
+    using namespace rp::dashboard;
+    const auto root = tmp_root / "application-prefs";
+    SettingsStore prefs(SettingsStore::default_path(root));
+    prefs.load();
+    LocalAccount first{"first", "First"};
+    LocalAccount second{"second", "Second"};
+    check(bind_account_settings(prefs, first), "bind first account");
+    MainWindow shell(&api, &prefs, &launcher, root.string(), root.string());
+    shell.show();
+    auto open = [&] {
+      app.sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      shell.findChild<QPushButton*>("openApplicationSettings")->click();
+      app.processEvents();
+      return shell.findChild<QDialog*>("applicationSettings");
+    };
+    auto* dialog = open();
+    check(dialog && dialog->isVisible(), "settings opens as a window");
+    if (dialog) {
+      auto* theme = dialog->findChild<QComboBox*>("ui.theme");
+      auto* scale = dialog->findChild<QSpinBox*>("ui.font_scale");
+      auto* panels = dialog->findChild<QCheckBox*>("ui.sidebar_collapsed");
+      auto* tabs = dialog->findChild<QTabWidget*>();
+      const auto capture = [&](QString name) {
+        app.processEvents();
+        const auto dir = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+        if (!dir.isEmpty()) check(dialog->grab().save(dir + "/" + name + ".png"), "settings shot");
+      };
+      capture("account");
+      tabs->setCurrentIndex(1);
+      const auto old = theme->palette().color(QPalette::Base);
+      theme->setCurrentIndex(theme->findData("parchment"));
+      scale->setValue(115);
+      panels->setChecked(true);
+      check(prefs.value("ui.theme") != "parchment", "draft remains local");
+      dialog->findChild<QPushButton*>("settingsUpdate")->click();
+      capture("appearance");
+      check(theme->palette().color(QPalette::Base) != old && shell.is_sidebar_collapsed(),
+            "theme and panels apply live");
+      SettingsStore disk(SettingsStore::default_path(root));
+      disk.load();
+      check(bind_account_settings(disk, first) && disk.value("ui.theme") == "parchment" &&
+                disk.get_bool("ui.sidebar_collapsed", false), "stored for the first account");
+      dialog->findChild<QPushButton*>("settingsDefaults")->click();
+      check(scale->value() == 100, "defaults staged");
+      dialog->findChild<QPushButton*>("settingsReload")->click();
+      check(scale->value() == 115, "reload restores saved scale");
+      scale->setValue(140);
+      check(bind_account_settings(prefs, second) && !dialog->isVisible(), "switch closes drafts");
+      dialog = open();
+      check(dialog->findChild<QSpinBox*>("ui.font_scale")->value() == 100 &&
+                !dialog->findChild<QCheckBox*>("ui.sidebar_collapsed")->isChecked(),
+            "second account has independent defaults");
+      dialog->reject();
+    }
   }
 
   // 11. Dashboard preferences: unsaved edits hold the screen and the window; saved ones, and an

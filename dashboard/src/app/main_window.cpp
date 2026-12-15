@@ -667,6 +667,12 @@ void MainWindow::build_ui() {
                    });
   theme_row->addWidget(theme_box_, 1);
   side_layout->addLayout(theme_row);
+  auto* preferences = new QPushButton(tr("Application Settings"), sidebar_);
+  preferences->setObjectName("openApplicationSettings");
+  preferences->setToolTip(tr("Application Settings (Ctrl+,)"));
+  preferences->setEnabled(settings_ != nullptr);
+  connect(preferences, &QPushButton::clicked, this, &MainWindow::open_application_settings);
+  side_layout->addWidget(preferences);
 
   // Right content area: header bar + offline/crash/port-busy banner + stacked screens
   auto* right = new QWidget(splitter);
@@ -1039,6 +1045,7 @@ void MainWindow::build_ui() {
     QObject::connect(sc, &QShortcut::activated, this, std::forward<decltype(fn)>(fn));
   };
   bind_shortcut(QKeySequence(QStringLiteral("Ctrl+K")), [this]() { open_command_palette(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+,")), [this]() { open_application_settings(); });
   bind_shortcut(QKeySequence(Qt::Key_F1), [this]() { open_shortcut_help(); });
   bind_shortcut(QKeySequence(Qt::Key_F5), [this]() { refresh_active_screen(); });
   bind_shortcut(QKeySequence(QStringLiteral("Ctrl+R")), [this]() { refresh_active_screen(); });
@@ -2110,6 +2117,11 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
     push_action("global.refresh", "Refresh " + active_label, "Global", "F5",
                 "reload refresh sync active screen", PaletteKind::GlobalAction,
                 [self]() { self->refresh_active_screen(); });
+  }
+  if (settings_) {
+    push_action("global.settings", "Application Settings", "Global", "Ctrl+,",
+                "preferences account appearance layout theme", PaletteKind::GlobalAction,
+                [self]() { self->open_application_settings(); });
   }
   push_action("global.shortcuts", "Show Keyboard Shortcuts", "Global", "F1",
               "help keys bindings hotkeys shortcuts overlay", PaletteKind::GlobalAction,
