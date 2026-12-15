@@ -24,23 +24,26 @@ void check(bool cond, const std::string& label) {
 int main() {
   using namespace rp::dashboard::agents;
 
-  // Plan §5: thirteen Agents screens, unique ids, each with a lane.
+  // All migration-plan screens are now live in the sidebar: none remain "still to come".
   const auto planned = planned_screens();
-  check(planned.size() == 13, "thirteen planned Agents screens");
+  check(planned.empty(), "no stale planned Agents screens remain");
+
+  // Live Agents screens: 15 screens in nav order, unique ids, non-empty labels/summaries.
+  const auto live = live_agent_screens();
+  check(live.size() == 15, "fifteen live Agents screens");
   std::set<std::string> ids;
-  bool all_prefixed = true;
-  bool all_laned = true;
-  for (const auto& screen : planned) {
+  bool all_labeled = true;
+  for (const auto& screen : live) {
     ids.insert(screen.id);
-    all_prefixed = all_prefixed && screen.id.rfind("ca-", 0) == 0;
-    all_laned = all_laned && !screen.lane.empty() && screen.lane[0] == 'S';
+    all_labeled = all_labeled && !screen.label.empty() && !screen.summary.empty();
   }
-  check(ids.size() == planned.size(), "planned ids are unique");
-  check(all_prefixed, "planned ids start with ca-");
-  check(all_laned, "every planned screen names its S lane");
-  check(ids.count("ca-home") == 0, "ca-home itself is not planned");
-  check(ids.count("ca-chat") == 1 && ids.count("ca-terminals") == 1 && ids.count("ca-topology") == 1,
-        "chat, terminals and topology are planned");
+  check(ids.size() == live.size(), "live screen ids are unique");
+  check(all_labeled, "every live screen has a label and summary");
+  check(ids.count("ca-home") == 0, "ca-home itself is not duplicated in live_agent_screens");
+  check(ids.count("ca-chat") == 1 && ids.count("ca-graph") == 1 &&
+            ids.count("ca-terminals") == 1 && ids.count("ca-topology") == 1 &&
+            ids.count("whiteboard") == 1,
+        "chat, graph, terminals, topology and whiteboard are listed as live");
 
   // Health descriptions.
   const auto down = describe_health(0, "", "Connection refused");

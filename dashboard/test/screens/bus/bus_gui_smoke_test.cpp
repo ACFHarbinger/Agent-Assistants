@@ -23,9 +23,16 @@ int main(int argc, char* argv[]) {
     }
   };
   check(screen->descriptor().id == "bus", "descriptor id");
+  check(screen->descriptor().label == "Agent Bus & Questions", "descriptor label");
   check(screen->descriptor().group == "Command & Telemetry", "descriptor group");
+  check(screen->descriptor().summary.find("Questions waiting on Cross") != std::string::npos,
+        "descriptor summary mentions questions waiting on Cross");
+  check(screen->descriptor().summary.find("claims & GPU slots") != std::string::npos,
+        "descriptor summary mentions claims & GPU slots");
   check(screen->widget() != nullptr, "widget exists");
 
+  auto* bus_screen = dynamic_cast<rp::dashboard::bus::BusScreen*>(screen.get());
+  check(bus_screen != nullptr, "screen type");
   auto* widget = dynamic_cast<rp::dashboard::bus::BusWidget*>(screen->widget());
   check(widget != nullptr, "widget type");
   if (widget) {
@@ -110,7 +117,28 @@ int main(int argc, char* argv[]) {
     check(widget->summary_label()->text().contains("2 tasks (1 in_progress, 1 review)"),
           "board summary in header");
 
-    // Tab 1: Waiting on Cross + option button answer in place
+    // Tab 1: Waiting on Cross + option button answer in place + signal + focus_questions_tab
+    int widget_sig_count = 0;
+    int screen_sig_count = 0;
+    int last_sig_waiting = -1;
+    QString last_sig_id;
+    QString last_sig_title;
+    QString last_sig_from;
+    QObject::connect(widget, &rp::dashboard::bus::BusWidget::questions_waiting_changed,
+                     [&](int waiting, const QString& id, const QString& title, const QString& from) {
+                       ++widget_sig_count;
+                       last_sig_waiting = waiting;
+                       last_sig_id = id;
+                       last_sig_title = title;
+                       last_sig_from = from;
+                     });
+    if (bus_screen) {
+      QObject::connect(bus_screen, &rp::dashboard::bus::BusScreen::questions_waiting_changed,
+                       [&](int, const QString&, const QString&, const QString&) {
+                         ++screen_sig_count;
+                       });
+    }
+
     rp::dashboard::bus::QuestionsReport qr;
     qr.bus_path_name = "events.jsonl";
     qr.posts = 12;
@@ -118,6 +146,7 @@ int main(int argc, char* argv[]) {
     qr.waiting_count = 1;
     rp::dashboard::bus::Question q;
     q.id = "ev-q1";
+    q.ts = "2026-12-14T10:00:00Z";
     q.from = "gemini-1";
     q.task = "T-0412";
     q.title = "ROADMAP section 13?";
@@ -135,6 +164,15 @@ int main(int argc, char* argv[]) {
           answered_body = body;
         });
     widget->set_questions_report(qr);
+    check(widget_sig_count == 1 && screen_sig_count == 1, "questions_waiting_changed emitted once");
+    check(last_sig_waiting == 1 && last_sig_id == "ev-q1" &&
+              last_sig_title == "ROADMAP section 13?" && last_sig_from == "gemini-1",
+          "questions_waiting_changed payload");
+
+    // Identical report does not re-emit
+    widget->set_questions_report(qr);
+    check(widget_sig_count == 1 && screen_sig_count == 1, "duplicate report deduplicated");
+
     check(widget->tabs()->tabText(1) == "Waiting on Cross (1)", "waiting count badge on tab");
     check(widget->questions_table()->rowCount() == 1, "1 question row");
     check(widget->option_buttons().size() == 2, "2 option buttons created");
@@ -147,6 +185,45 @@ int main(int argc, char* argv[]) {
     check(answered_id == "ev-q1", "answer reply_to");
     check(answered_opt == "b", "answer option key");
     check(answered_body == "Go with dashboard Board", "answer note body");
+
+    // Add a second newer waiting question and a peer-only question; test focus_questions_tab
+    rp::dashboard::bus::Question q2;
+    q2.id = "ev-q2";
+    q2.ts = "2026-12-14T11:00:00Z";
+    q2.from = "claude";
+    q2.task = "T-0413";
+    q2.title = "Approve theme tokens?";
+    q2.body = "Obsidian default OK?";
+    q2.addressed_to_overseer = true;
+    rp::dashboard::bus::Question q_peer;
+    q_peer.id = "ev-q-peer";
+    q_peer.ts = "2026-12-14T12:00:00Z";
+    q_peer.from = "codex";
+    q_peer.to = {"claude"};
+    q_peer.addressed_to_overseer = false;
+    q_peer.title = "Peer check";
+    q_peer.body = "Not for Cross";
+    qr.all_count = 3;
+    qr.waiting_count = 2;
+    qr.questions = {q, q2, q_peer};
+    widget->set_questions_report(qr);
+    check(widget_sig_count == 2 && screen_sig_count == 2, "signal emitted on new question");
+    check(last_sig_waiting == 2 && last_sig_id == "ev-q2" &&
+              last_sig_title == "Approve theme tokens?" && last_sig_from == "claude",
+          "newest waiting skips peer question");
+
+    widget->tabs()->setCurrentIndex(0);
+    if (bus_screen) {
+      bus_screen->focus_questions_tab(QStringLiteral("ev-q2"));
+      bus_screen->refresh_from_push();
+    } else {
+      widget->focus_questions_tab(QStringLiteral("ev-q2"));
+      widget->refresh_from_push();
+    }
+    check(widget->tabs()->currentIndex() == 1, "focus_questions_tab switches to tab 1");
+    check(widget->questions_table()->currentRow() == 1, "focus_questions_tab selects ev-q2");
+    check(widget->question_body()->toPlainText().contains("Obsidian default OK?"),
+          "focus_questions_tab renders selected question body");
 
     // Tab 3: Raw Feed + body preview
     rp::dashboard::bus::FeedReport feed;

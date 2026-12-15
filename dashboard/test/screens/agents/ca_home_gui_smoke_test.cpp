@@ -32,7 +32,12 @@ int main(int argc, char* argv[]) {
   CaHomeScreen screen(nullptr);
   check(screen.descriptor().id == "ca-home", "screen id is ca-home");
   check(screen.descriptor().group == "Agents", "screen sits in the Agents group");
-  screen.attach(rp::dashboard::ScreenContext{});  // no API client: refresh is a no-op
+  check(screen.descriptor().summary.find("still to come") == std::string::npos,
+        "descriptor summary has no stale still-to-come wording");
+  std::string navigated_to;
+  rp::dashboard::ScreenContext ctx;
+  ctx.navigate = [&](const rp::dashboard::NavigationRequest& req) { navigated_to = req.screen_id; };
+  screen.attach(ctx);  // no API client: refresh is a no-op
   screen.on_activated({"ca-home", {}});
 
   CaHomeWidget* w = screen.home_widget();
@@ -40,8 +45,19 @@ int main(int argc, char* argv[]) {
   w->show();
   app.processEvents();
   check(w->health_label()->text() == "Not checked yet", "no request without an API client");
-  check(w->planned_tree()->topLevelItemCount() == 13, "13 planned screens listed");
-  check(w->planned_tree()->topLevelItem(0)->text(1) == "ca-chat", "first planned screen is ca-chat");
+  check(w->screens_tree()->topLevelItemCount() == 15, "15 live Agents screens listed");
+  check(w->screens_tree()->topLevelItem(0)->text(1) == "ca-chat", "first live screen is ca-chat");
+
+  bool has_stale_text = false;
+  for (QLabel* lbl : w->findChildren<QLabel*>()) {
+    if (lbl->text().contains(QStringLiteral("still to come"), Qt::CaseInsensitive)) {
+      has_stale_text = true;
+    }
+  }
+  check(!has_stale_text, "Agents Home contains no stale 'still to come' labels");
+
+  emit w->screens_tree()->itemDoubleClicked(w->screens_tree()->topLevelItem(0), 0);
+  check(navigated_to == "ca-chat", "double-clicking a live screen row navigates to it");
 
   w->show_health(describe_health(200, R"({"ok": true, "service": "ca-control"})", ""));
   check(w->health_label()->text() == "CA control is online", "online headline");

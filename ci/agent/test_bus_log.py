@@ -349,6 +349,138 @@ class BusLogTests(unittest.TestCase):
         after_size = real_log.stat().st_size if real_log.is_file() else None
         self.assertEqual(before_size, after_size)
 
+    def test_question_defaults_to_overseer_in_validate_make_and_cli(self) -> None:
+        validated_none = bus_log.validate_event(
+            {
+                "id": "ev-qnone01",
+                "ts": "2026-12-14T14:00:00Z",
+                "from": "gemini-1",
+                "to": None,
+                "type": "question",
+                "title": "No to field",
+                "body": "Should default to overseer",
+            }
+        )
+        self.assertEqual(validated_none["to"], ["overseer"])
+
+        validated_empty = bus_log.validate_event(
+            {
+                "id": "ev-qempty1",
+                "ts": "2026-12-14T14:01:00Z",
+                "from": "gemini-1",
+                "to": [],
+                "type": "question",
+                "title": "Empty to list",
+                "body": "Should default to overseer",
+            }
+        )
+        self.assertEqual(validated_empty["to"], ["overseer"])
+
+        made = bus_log.make_event(
+            sender="gemini-1",
+            ev_type="question",
+            title="Made without to",
+            body="Waiting on Cross",
+        )
+        self.assertEqual(made["to"], ["overseer"])
+
+        rc_ask = bus_cli.main(
+            [
+                "ask",
+                "--log",
+                str(self.log),
+                "--from",
+                "gemini-1",
+                "--title",
+                "CLI ask without --to",
+                "--body",
+                "Please confirm",
+            ]
+        )
+        self.assertEqual(rc_ask, 0)
+
+        rc_ask_peer = bus_cli.main(
+            [
+                "ask",
+                "--log",
+                str(self.log),
+                "--from",
+                "gemini-1",
+                "--to",
+                "claude",
+                "--title",
+                "Peer question",
+                "--body",
+                "Quick check for Claude",
+            ]
+        )
+        self.assertEqual(rc_ask_peer, 0)
+
+        events = bus_log.read_events(self.log)
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0]["to"], ["overseer"])
+        self.assertEqual(events[1]["to"], ["claude"])
+
+        state = bus_log.analyze_log_file(self.log)
+        self.assertEqual(state["waiting_for_overseer_count"], 1)
+        by_title = {q["title"]: q for q in state["questions"]}
+        self.assertTrue(by_title["CLI ask without --to"]["addressed_to_overseer"])
+        self.assertFalse(by_title["Peer question"]["addressed_to_overseer"])
+
+    def test_project_state_legacy_empty_to_question_and_waiting_for_overseer_count(self) -> None:
+        raw_events = [
+            {
+                "id": "ev-leg001",
+                "ts": "2026-12-14T12:00:00Z",
+                "from": "gemini-1",
+                "to": [],
+                "type": "question",
+                "title": "Legacy empty to",
+                "body": "Legacy question",
+            },
+            {
+                "id": "ev-cross1",
+                "ts": "2026-12-14T12:05:00Z",
+                "from": "claude",
+                "to": ["Cross"],
+                "type": "question",
+                "title": "Addressed to Cross",
+                "body": "Waiting on Cross",
+            },
+            {
+                "id": "ev-peer01",
+                "ts": "2026-12-14T12:10:00Z",
+                "from": "codex",
+                "to": ["claude"],
+                "type": "question",
+                "title": "Peer only",
+                "body": "Not for Cross",
+            },
+            {
+                "id": "ev-ans001",
+                "ts": "2026-12-14T12:15:00Z",
+                "from": "overseer",
+                "to": ["claude"],
+                "type": "answer",
+                "reply_to": "ev-cross1",
+                "body": "Approved",
+            },
+        ]
+        state = bus_log.project_state(raw_events, now=datetime(2026, 12, 14, 13, 0, tzinfo=UTC))
+        self.assertEqual(state["waiting_for_overseer_count"], 1)
+        by_id = {q["id"]: q for q in state["questions"]}
+        self.assertEqual(by_id["ev-leg001"]["to"], ["overseer"])
+        self.assertTrue(by_id["ev-leg001"]["addressed_to_overseer"])
+        self.assertFalse(by_id["ev-leg001"]["answered"])
+        self.assertTrue(by_id["ev-cross1"]["addressed_to_overseer"])
+        self.assertTrue(by_id["ev-cross1"]["answered"])
+        self.assertFalse(by_id["ev-peer01"]["addressed_to_overseer"])
+        self.assertFalse(by_id["ev-peer01"]["answered"])
+
+        rendered = bus_cli.render_open(state)
+        self.assertIn("Legacy empty to", rendered)
+        self.assertNotIn("Peer only", rendered.split("== Waiting on Cross ==")[1].split("== GPU Slots ==")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

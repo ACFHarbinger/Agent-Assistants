@@ -49,8 +49,8 @@ did not are verbatim at the new pin.
 | `src/app/shortcut_help_dialog.hpp` | verbatim | |
 | `src/app/single_instance.cpp` | adapted | Socket prefix `ca-dashboard-` so it never collides with an RP dashboard. |
 | `src/app/single_instance.hpp` | verbatim | |
-| `src/app/task_tray_widget.cpp` | verbatim | |
-| `src/app/task_tray_widget.hpp` | verbatim | |
+| `src/app/task_tray_widget.cpp` | adapted | Initializes panel child visibility from `collapsed_` and clamps `reposition()` top offset (UI-UPGRADE Phase 1). |
+| `src/app/task_tray_widget.hpp` | adapted | Defaults `collapsed_` to `true` so the Open Tasks tray starts collapsed (UI-UPGRADE Phase 1). |
 | `src/core/account.cpp` | ca-only | Qt-free account helpers: `/health` identity, profile names, keyring keys. |
 | `src/core/account.hpp` | ca-only | |
 | `src/core/agent_colors.cpp` | verbatim | |

@@ -87,11 +87,14 @@ def _emit_created(ev: dict[str, Any], *, as_json: bool) -> int:
 
 def cmd_post(args: argparse.Namespace) -> int:
     log_path = bus_log.resolve_bus_log_path(args.log)
+    recipients = list(args.to) if args.to else None
+    if args.ev_type == "question" and not recipients:
+        recipients = list(bus_log.DEFAULT_QUESTION_TO)
     ev = bus_log.make_event(
         sender=args.sender,
         ev_type=args.ev_type,
         title=args.title,
-        to=args.to or None,
+        to=recipients,
         task=args.task,
         refs=_refs_from_args(args),
         status=args.status,
@@ -116,7 +119,10 @@ def render_open(state: dict[str, Any], *, limit: int = 20) -> str:
             lines.append(f"  [{t['status']:<11}] {t['task']} ({who}): {t['title']}")
 
     lines.extend(["", "== Waiting on Cross =="])
-    waiting = [q for q in state["questions"] if not q["answered"]]
+    waiting = [
+        q for q in state["questions"]
+        if not q["answered"] and q.get("addressed_to_overseer", True)
+    ]
     if not waiting:
         lines.append("  (none)")
     else:
@@ -206,7 +212,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_event_args(p_release)
     p_release.set_defaults(ev_type="release")
 
-    p_ask = sub.add_parser("ask", help="post a question with optional choice buttons")
+    p_ask = sub.add_parser("ask", help="post a question with optional choice buttons (defaults --to overseer)")
     _add_common_event_args(p_ask)
     p_ask.add_argument("--option", action="append", default=[], help="choice 'key:label' (repeatable)")
     p_ask.set_defaults(ev_type="question")

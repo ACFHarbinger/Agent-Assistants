@@ -88,7 +88,7 @@ int main() {
   check(qss_velvet.find("QFrame#persistentStatusBar") != std::string::npos &&
             qss_velvet.find("QFrame#toastOverlay") != std::string::npos &&
             qss_velvet.find("screen_status_strip") != std::string::npos &&
-            qss_parchment.find("#f4ece0") != std::string::npos,
+            qss_parchment.find("#f6f2ea") != std::string::npos,
         "theme stylesheet includes status bar, toast, status strip, and parchment palette");
 
   if (g_failures == 0) {

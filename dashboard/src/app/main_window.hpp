@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QFileSystemWatcher>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -36,7 +37,11 @@
 #include "core/settings_store.hpp"
 #include "core/reminder_status.hpp"
 #include "core/status_bar_model.hpp"
+#include "core/theme.hpp"
 #include "screens/server/server_core.hpp"
+#include "ui/frame/inspector_drawer.hpp"
+#include "ui/frame/workspace_accent_rail.hpp"
+#include "ui/theme/theme_studio_widget.hpp"
 
 namespace rp::dashboard {
 
@@ -114,11 +119,45 @@ class MainWindow : public QMainWindow {
   // Floating open-tasks tray over every screen (collapsible).
   TaskTrayWidget* task_tray() const { return task_tray_; }
 
+  // Header layout inspection and extension points.
+  QFrame* header_bar() const { return header_bar_; }
+  QLabel* header_title_label() const { return header_title_; }
+  QLabel* header_summary_label() const { return header_summary_; }
+  // Reserved slot in the header bar for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
+  QWidget* header_account_slot() const { return header_account_slot_; }
+  // Places (or replaces) the who-am-I badge widget inside the reserved header slot.
+  // Passing nullptr clears and hides the slot.
+  void set_header_account_badge(QWidget* badge);
+
   void apply_theme(const std::string& theme_id, bool persist = true);
+  void apply_theme_options(const ThemeOptions& options, bool persist = true);
   std::string current_theme() const { return current_theme_; }
+  ThemeOptions current_theme_options() const { return theme_options_; }
   void set_font_scale(double scale, bool persist = true);
   void step_font_scale_by(int delta_steps);
   double font_scale() const { return font_scale_; }
+
+  // Questions badge, live notification, and one-click jump (SWARM-GEMINI-AA-UI-2 / R3).
+  void set_questions_waiting_count(int count,
+                                   const QString& newest_id = {},
+                                   const QString& newest_title = {},
+                                   const QString& newest_from = {},
+                                   int64_t oldest_age_minutes = -1);
+  int questions_waiting_count() const { return questions_waiting_count_; }
+  int64_t oldest_waiting_question_age_minutes() const {
+    return oldest_waiting_question_age_minutes_;
+  }
+  void open_next_waiting_question();
+  void open_timeline_drawer(const QString& focus_id,
+                            const QString& title,
+                            const QString& summary,
+                            const QString& provenance_tag);
+
+  // Hybrid Option B chrome: 4px workspace accent rail + docked right inspector drawer.
+  ui::WorkspaceAccentRail* workspace_rail() const { return workspace_rail_; }
+  ui::InspectorDrawer* inspector_drawer() const { return inspector_drawer_; }
+  ui::ThemeStudioWidget* theme_studio() const { return theme_studio_; }
+  QPushButton* questions_header_button() const { return questions_header_btn_; }
 
   // Persistent status bar & job completion/failure notifications (Lane 28).
   void refresh_status_bar();
@@ -183,6 +222,7 @@ class MainWindow : public QMainWindow {
   void apply_sidebar_collapsed(bool collapsed, bool persist);
   bool handle_escape_for_widget(QWidget* target);
   void update_tasks_nav_badge();
+  void update_questions_nav_badge();
   void update_offline_banner(BannerMode mode, const QString& detail);
   void restore_window_geometry();
   void refresh_local_access();
@@ -207,7 +247,8 @@ class MainWindow : public QMainWindow {
   std::string data_root_;         // the dashboard's own data root (settings, layouts, accounts)
   std::string screen_data_root_;  // ScreenContext::data_root for the art screens; empty = data_root_
   std::string repo_root_;
-  std::string current_theme_ = "velvet";
+  std::string current_theme_ = "obsidian";
+  ThemeOptions theme_options_{};
   double font_scale_ = 1.0;
 
   std::vector<std::string> screen_order_;
@@ -229,6 +270,9 @@ class MainWindow : public QMainWindow {
   bool tasks_unread_in_flight_ = false;
   bool first_painted_ = false;
   int tasks_unread_count_ = 0;
+  int questions_waiting_count_ = 0;
+  QString newest_question_id_;
+  QString last_notified_question_id_;
   BannerMode banner_mode_ = BannerMode::Hidden;
   QTimer* health_timer_ = nullptr;
 
@@ -237,6 +281,9 @@ class MainWindow : public QMainWindow {
   QLineEdit* nav_filter_ = nullptr;
   QTreeWidget* nav_tree_ = nullptr;
   QComboBox* theme_box_ = nullptr;
+  QFrame* header_bar_ = nullptr;
+  QWidget* header_account_slot_ = nullptr;
+  QHBoxLayout* header_account_slot_layout_ = nullptr;
   QPushButton* sidebar_toggle_btn_ = nullptr;
   QPushButton* nav_back_btn_ = nullptr;
   QPushButton* nav_forward_btn_ = nullptr;
@@ -246,6 +293,16 @@ class MainWindow : public QMainWindow {
   QPushButton* palette_btn_ = nullptr;
   QPushButton* shortcuts_btn_ = nullptr;
   QPushButton* check_dashboard_btn_ = nullptr;
+  QPushButton* questions_header_btn_ = nullptr;
+  QPushButton* inspector_toggle_btn_ = nullptr;
+  ui::WorkspaceAccentRail* workspace_rail_ = nullptr;
+  ui::InspectorDrawer* inspector_drawer_ = nullptr;
+  ui::ThemeStudioWidget* theme_studio_ = nullptr;
+  QLabel* timeline_drawer_title_ = nullptr;
+  QLabel* timeline_drawer_provenance_ = nullptr;
+  QLabel* timeline_drawer_summary_ = nullptr;
+  QString timeline_drawer_focus_id_;
+  int64_t oldest_waiting_question_age_minutes_ = -1;
   QFrame* offline_banner_ = nullptr;
   QLabel* offline_banner_label_ = nullptr;
   QPushButton* start_server_btn_ = nullptr;

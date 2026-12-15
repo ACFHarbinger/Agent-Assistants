@@ -15,7 +15,12 @@ endif()
 
 # Shared screen widgets and the QSettings layout helper.
 add_screen(screen_common DIR ../ui/frame ANY_QT
-  QT layout_store.cpp layout_store.hpp screen_status_strip.cpp screen_status_strip.hpp
+  QT layout_store.cpp layout_store.hpp
+     screen_status_strip.cpp screen_status_strip.hpp
+     workspace_accent_rail.cpp workspace_accent_rail.hpp
+     inspector_drawer.cpp inspector_drawer.hpp
+     ../theme/theme_studio_widget.cpp ../theme/theme_studio_widget.hpp
+     ../charts/hub_charts.cpp ../charts/hub_charts.hpp
   QT_LINK Qt6::Widgets dashboard_core)
 
 # The picker for paths on the control server, used by screens in several families.

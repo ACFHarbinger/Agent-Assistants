@@ -3,6 +3,7 @@
 #include <QAbstractItemView>
 #include <QBrush>
 #include <QColor>
+#include <QDateTime>
 #include <QHeaderView>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -214,6 +215,24 @@ void BusWidget::set_answer_handler(AnswerHandler handler) {
   answer_handler_ = std::move(handler);
 }
 
+void BusWidget::focus_questions_tab(const QString& question_id) {
+  if (tabs_) tabs_->setCurrentIndex(1);
+  const std::string target = question_id.trimmed().toStdString();
+  if (!target.empty()) {
+    pending_focus_question_id_ = target;
+    if (select_question_by_id(target)) {
+      pending_focus_question_id_.clear();
+    }
+  } else if (questions_table_ && questions_table_->rowCount() > 0 &&
+             questions_table_->currentRow() < 0) {
+    questions_table_->selectRow(0);
+    render_selected_question(0);
+  }
+  if (questions_table_) questions_table_->setFocus();
+}
+
+void BusWidget::refresh_from_push() { reload_questions_only(); }
+
 void BusWidget::reload() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
@@ -284,20 +303,31 @@ void BusWidget::reload() {
 void BusWidget::reload_questions_only() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
+  if (questions_in_flight_) {
+    questions_refresh_pending_ = true;
+    return;
+  }
+  questions_in_flight_ = true;
+  questions_refresh_pending_ = false;
   const QString path =
       show_answered_->isChecked() ? QStringLiteral("/bus/questions?all=1")
                                   : QStringLiteral("/bus/questions");
   api_->get_json(path, [this](const ApiResponse& resp) {
+    questions_in_flight_ = false;
     if (!resp.ok) {
       questions_summary_->setText("Questions unavailable (" + resp.error + ")");
-      return;
+    } else {
+      rp::dashboard::json_lite::Value root;
+      QuestionsReport qr;
+      if (rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(),
+                                          root) &&
+          parse_questions_report(root, qr)) {
+        set_questions_report(qr);
+      }
     }
-    rp::dashboard::json_lite::Value root;
-    QuestionsReport qr;
-    if (rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(),
-                                        root) &&
-        parse_questions_report(root, qr)) {
-      set_questions_report(qr);
+    if (questions_refresh_pending_) {
+      questions_refresh_pending_ = false;
+      reload_questions_only();
     }
   });
 #endif
@@ -321,6 +351,12 @@ void BusWidget::set_questions_report(const QuestionsReport& report) {
   questions_loaded_ = true;
   render_questions();
   render_summary();
+  emit_questions_waiting_if_changed();
+}
+
+int64_t BusWidget::oldest_waiting_age_minutes() const {
+  return rp::dashboard::bus::oldest_waiting_age_minutes(
+      questions_report_, static_cast<int64_t>(QDateTime::currentSecsSinceEpoch()));
 }
 
 void BusWidget::set_feed_report(const FeedReport& report) {
@@ -362,12 +398,17 @@ void BusWidget::render_summary() {
 
 void BusWidget::render_questions() {
   questions_summary_->setText(qs(questions_summary_line(questions_report_)));
-  if (questions_report_.waiting_count > 0) {
-    tabs_->setTabText(
-        1, QString("Waiting on Cross (%1)").arg(questions_report_.waiting_count));
+  const int64_t waiting = questions_report_.questions.empty()
+                              ? questions_report_.waiting_count
+                              : waiting_on_cross_count(questions_report_);
+  if (waiting > 0) {
+    tabs_->setTabText(1, QString("Waiting on Cross (%1)").arg(waiting));
   } else {
     tabs_->setTabText(1, "Waiting on Cross");
   }
+
+  const std::string desired_id =
+      !pending_focus_question_id_.empty() ? pending_focus_question_id_ : selected_question_id_;
 
   questions_table_->setRowCount(static_cast<int>(questions_report_.questions.size()));
   for (int i = 0; i < static_cast<int>(questions_report_.questions.size()); ++i) {
@@ -380,8 +421,12 @@ void BusWidget::render_questions() {
     style_row(questions_table_, i, q.from, false, 4);
   }
   if (!questions_report_.questions.empty()) {
-    questions_table_->selectRow(0);
-    render_selected_question(0);
+    if (!desired_id.empty() && select_question_by_id(desired_id)) {
+      if (desired_id == pending_focus_question_id_) pending_focus_question_id_.clear();
+    } else {
+      questions_table_->selectRow(0);
+      render_selected_question(0);
+    }
   } else {
     selected_question_id_.clear();
     clear_option_buttons();
@@ -389,6 +434,42 @@ void BusWidget::render_questions() {
     question_body_->clear();
     send_reply_btn_->setEnabled(false);
   }
+}
+
+bool BusWidget::select_question_by_id(const std::string& question_id) {
+  if (question_id.empty() || !questions_table_) return false;
+  for (int i = 0; i < static_cast<int>(questions_report_.questions.size()); ++i) {
+    if (questions_report_.questions[static_cast<size_t>(i)].id == question_id) {
+      questions_table_->setCurrentCell(i, 0);
+      questions_table_->selectRow(i);
+      if (auto* item = questions_table_->item(i, 0)) {
+        questions_table_->scrollToItem(item);
+      }
+      render_selected_question(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+void BusWidget::emit_questions_waiting_if_changed() {
+  const int waiting = questions_report_.questions.empty()
+                          ? static_cast<int>(questions_report_.waiting_count)
+                          : waiting_on_cross_count(questions_report_);
+  const Question* newest = newest_waiting_question(questions_report_);
+  const QString newest_id = newest ? qs(newest->id) : QString();
+  const QString newest_title = newest ? qs(newest->title) : QString();
+  const QString newest_from = newest ? qs(newest->from) : QString();
+
+  if (waiting == last_waiting_count_ && newest_id == last_newest_question_id_ &&
+      newest_title == last_newest_question_title_ && newest_from == last_newest_question_from_) {
+    return;
+  }
+  last_waiting_count_ = waiting;
+  last_newest_question_id_ = newest_id;
+  last_newest_question_title_ = newest_title;
+  last_newest_question_from_ = newest_from;
+  emit questions_waiting_changed(waiting, newest_id, newest_title, newest_from);
 }
 
 void BusWidget::clear_option_buttons() {
@@ -522,11 +603,15 @@ void BusWidget::render_selected_feed_event(int row) {
   feed_body_->setPlainText(qs(ev.body.empty() ? ev.title : ev.body));
 }
 
-BusScreen::BusScreen(QWidget* parent) { widget_ = new BusWidget(parent); }
+BusScreen::BusScreen(QWidget* parent) : QObject(nullptr) {
+  widget_ = new BusWidget(parent);
+  QObject::connect(widget_, &BusWidget::questions_waiting_changed, this,
+                   &BusScreen::questions_waiting_changed);
+}
 
 rp::dashboard::ScreenDescriptor BusScreen::descriptor() const {
-  return {"bus", "Agent Bus", "Command & Telemetry",
-          "Board, waiting questions (answer in place), claims & GPU slots, and raw feed"};
+  return {"bus", "Agent Bus & Questions", "Command & Telemetry",
+          "Questions waiting on Cross (answer in place), task board, claims & GPU slots, and raw feed"};
 }
 
 void BusScreen::attach(const rp::dashboard::ScreenContext& ctx) {
@@ -534,6 +619,25 @@ void BusScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api(ctx.api);
 }
 
-void BusScreen::on_activated(const rp::dashboard::NavigationRequest&) { widget_->reload(); }
+void BusScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
+  widget_->reload();
+  if (auto it = request.params.find("question_id"); it != request.params.end() && !it->second.empty()) {
+    widget_->focus_questions_tab(qs(it->second));
+  } else if (auto it2 = request.params.find("question");
+             it2 != request.params.end() && !it2->second.empty()) {
+    widget_->focus_questions_tab(qs(it2->second));
+  } else if (auto tab = request.params.find("tab");
+             tab != request.params.end() && tab->second == "questions") {
+    widget_->focus_questions_tab();
+  }
+}
+
+void BusScreen::focus_questions_tab(const QString& question_id) {
+  if (widget_) widget_->focus_questions_tab(question_id);
+}
+
+void BusScreen::refresh_from_push() {
+  if (widget_) widget_->refresh_from_push();
+}
 
 }  // namespace rp::dashboard::bus

@@ -39,6 +39,8 @@ ENV_BUS = "ROGUE_PLAY_BUS"
 ENV_TEST_NO_REAL_BUS = TEST_NO_REAL_BUS_ENV
 
 DEFAULT_GPU_SLOTS = (0, 1)
+DEFAULT_QUESTION_TO: tuple[str, ...] = ("overseer",)
+_OVERSEER_HANDLES = frozenset({"overseer", "cross", "overseercross"})
 STALE_AFTER = timedelta(hours=2)
 
 EVENT_TYPES = (
@@ -106,6 +108,13 @@ def parse_utc(value: str) -> datetime:
 def canonical_agent(name: str) -> str:
     text = re.sub(r"[^a-z0-9]", "", name.lower())
     return text or "unknown"
+
+
+def is_addressed_to_overseer(to: Sequence[str] | None) -> bool:
+    """True when a question targets the overseer/Cross (empty ``to`` defaults to overseer)."""
+    if not to:
+        return True
+    return any(canonical_agent(str(recipient)) in _OVERSEER_HANDLES for recipient in to)
 
 
 def default_bus_log_path(start: Path | None = None) -> Path:
@@ -246,6 +255,9 @@ def validate_event(event: Mapping[str, Any]) -> dict[str, Any]:
     elif raw_to is not None:
         raise BusLogError("'to' must be a string, list of strings, or null")
 
+    if ev_type == "question" and not to_val:
+        to_val = list(DEFAULT_QUESTION_TO)
+
     title = event.get("title")
     if title is not None and not isinstance(title, str):
         raise BusLogError("title must be a string or null")
@@ -326,11 +338,14 @@ def make_event(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Construct and validate a new bus event."""
+    to_arg: Any = list(to) if isinstance(to, (list, tuple)) else to
+    if ev_type == "question" and not to_arg:
+        to_arg = list(DEFAULT_QUESTION_TO)
     raw: dict[str, Any] = {
         "id": event_id or f"ev-{secrets.token_hex(6)}",
         "ts": format_utc(now),
         "from": sender,
-        "to": list(to) if isinstance(to, (list, tuple)) else to,
+        "to": to_arg,
         "type": ev_type,
         "title": title,
         "task": task,
@@ -502,11 +517,15 @@ def project_state(
             entry["last_event_id"] = ev_id
 
         if ev_type == "question":
+            q_to = list(ev.get("to") or [])
+            if not q_to:
+                q_to = list(DEFAULT_QUESTION_TO)
             questions[ev_id] = {
                 "id": ev_id,
                 "ts": str(ev["ts"]),
                 "from": sender,
-                "to": list(ev.get("to") or []),
+                "to": q_to,
+                "addressed_to_overseer": is_addressed_to_overseer(q_to),
                 "task": task,
                 "title": title,
                 "options": list(ev.get("options") or []),
@@ -526,6 +545,9 @@ def project_state(
                 }
             )
 
+        feed_to = list(ev.get("to") or [])
+        if ev_type == "question" and not feed_to:
+            feed_to = list(DEFAULT_QUESTION_TO)
         feed.append(
             {
                 "id": ev_id,
@@ -535,7 +557,7 @@ def project_state(
                 "time_known": True,
                 "agent": sender,
                 "from": sender,
-                "to": list(ev.get("to") or []),
+                "to": feed_to,
                 "kind": ev_type.upper(),
                 "type": ev_type,
                 "task": task,
@@ -610,6 +632,11 @@ def project_state(
                 }
             )
 
+    question_rows = list(questions.values())
+    waiting_for_overseer_count = sum(
+        1 for q in question_rows if not q["answered"] and q["addressed_to_overseer"]
+    )
+
     return {
         "bus_path_name": bus_path_name,
         "posts": len(events),
@@ -619,7 +646,8 @@ def project_state(
         "gpu_slots": gpu_rows,
         "stale": stale_rows,
         "board": list(board.values()),
-        "questions": list(questions.values()),
+        "questions": question_rows,
+        "waiting_for_overseer_count": waiting_for_overseer_count,
         "events": feed,
     }
 
