@@ -54,6 +54,7 @@
 #include "screens/ca_schedule/register.hpp"
 #include "screens/ca_channels/register.hpp"
 #include "screens/ca_terminals/register.hpp"
+#include "screens/ca_settings/ca_settings_screen.hpp"
 #include "screens/ca_settings/register.hpp"
 #include "screens/ca_orchestrate/register.hpp"
 #include "screens/whiteboard/register.hpp"
@@ -190,6 +191,56 @@ QIcon MainWindow::make_app_icon() {
   return icon;
 }
 
+void MainWindow::set_local_operator(LocalAccountStore* store, const LocalAccount& who) {
+  local_accounts_ = store;
+  local_operator_ = who;
+  has_local_operator_ = store != nullptr && !who.id.empty();
+  delete account_watcher_;
+  account_watcher_ = nullptr;
+  if (!has_local_operator_) return;
+  setWindowTitle(QString("Dashboard — %1").arg(QString::fromStdString(who.name)));
+  // A second instance may add a collaborator or revoke a live grant. The
+  // account file is replaced atomically, so watch the containing directory.
+  account_watcher_ = new QFileSystemWatcher(this);
+  account_watcher_->addPath(QString::fromStdString((store->data_root() / "dashboard").string()));
+  connect(account_watcher_, &QFileSystemWatcher::directoryChanged, this, &MainWindow::refresh_local_access);
+  refresh_local_access();
+}
+
+void MainWindow::refresh_local_access() {
+  *local_accounts_ = LocalAccountStore(local_accounts_->data_root());
+  const auto* current = local_accounts_->find(local_operator_.id);
+  local_operator_.catalog_access = !local_accounts_->broken() && current && current->catalog_access;
+  auto existing = screens_.find("private_catalog");
+  if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+  existing = screens_.find("ca-settings");
+  if (existing != screens_.end()) wire_account_settings(existing->second.get());
+}
+
+bool MainWindow::may_use_private_routes() const {
+  return !api_ || !api_->auth().accounts_initialized || api_->auth().role == "overseer";
+}
+
+void MainWindow::wire_account_settings(Screen* screen) {
+  auto* preferences = dynamic_cast<ca_settings::CaSettingsScreen*>(screen);
+  if (!preferences) return;
+  auto* tab = qobject_cast<ca_settings::DashboardTab*>(preferences->settings_widget()->tab("dashboard"));
+  if (!tab) return;
+  tab->set_catalog_accounts(may_use_private_routes() ? local_accounts_ : nullptr, local_operator_.id,
+                            [this](bool enabled) {
+    local_operator_.catalog_access = enabled;
+    auto existing = screens_.find("private_catalog");
+    if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+  });
+}
+
+void MainWindow::wire_catalog_screen(Screen* screen) {
+  auto* catalog = dynamic_cast<private_catalog::PrivateCatalogScreen*>(screen);
+  if (!catalog || !has_local_operator_) return;
+  const bool allowed = local_operator_.catalog_access && may_use_private_routes();
+  catalog->apply_local_access(allowed, allowed ? catalog_key_path().string() : std::string{});
+}
+
 MainWindow::MainWindow(ApiClient* api,
                        SettingsStore* settings,
                        ServerLauncher* launcher,
@@ -197,6 +248,7 @@ MainWindow::MainWindow(ApiClient* api,
                        std::string repo_root,
                        std::optional<NavigationRequest> initial_nav,
                        std::string screen_data_root,
+                       std::string account_layout_ini,
                        QWidget* parent)
     : QMainWindow(parent),
       api_(api),
@@ -207,7 +259,9 @@ MainWindow::MainWindow(ApiClient* api,
       repo_root_(std::move(repo_root)) {
   setWindowTitle("Dashboard (Native)");
   setWindowIcon(make_app_icon());
-  if (!data_root_.empty()) {
+  if (!account_layout_ini.empty()) {
+    common::LayoutStore::set_backing_file(QString::fromStdString(account_layout_ini));
+  } else if (!data_root_.empty()) {
     common::LayoutStore::set_backing_file(common::LayoutStore::backing_file_for_data_root(data_root_));
   }
   build_ui();
@@ -380,7 +434,11 @@ void MainWindow::register_default_screens() {
       [this]() { return ca_terminals::create_ca_terminals_screen(stack_); });
   reg(desc_or("ca-settings", "Settings", "Agents",
               "Coding-agent settings: workspaces, harnesses, credentials, orchestration and the danger zone"),
-      [this]() { return ca_settings::create_ca_settings_screen(stack_); });
+      [this]() {
+        auto screen = ca_settings::create_ca_settings_screen(stack_);
+        wire_account_settings(screen.get());
+        return screen;
+      });
   reg(desc_or("ca-orchestrate", "Orchestrate", "Agents",
               "Agent team and task runs, harnesses, llama.cpp, remote listeners and approvals"),
       [this]() { return ca_orchestrate::create_ca_orchestrate_screen(stack_); });
@@ -446,8 +504,6 @@ void MainWindow::register_default_screens() {
   reg(desc_or("training", "Training", "Creation & Pipeline",
               "Training plan, network variants, and dataset browser"),
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
-  reg(desc_or("private_catalog", "Private Catalog", "Creation & Pipeline", "Curator notes and asset traces"),
-      [this]() { return std::make_unique<private_catalog::PrivateCatalogScreen>(stack_); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });
   reg(desc_or("research", "Research", "Creation & Pipeline",
@@ -479,6 +535,13 @@ void MainWindow::register_default_screens() {
       [this]() { return library::create_library_screen(stack_); });
   reg(desc_or("search", "Search", "Dataset & Models", "Tag query builder and catalog search"),
       [this]() { return std::make_unique<search::SearchScreen>(stack_); });
+  reg(desc_or("private_catalog", "References", "Dataset & Models",
+              "Reference library: crawled and collected source art with tiers, sources and curator notes"),
+      [this]() {
+        auto screen = std::make_unique<private_catalog::PrivateCatalogScreen>(stack_);
+        wire_catalog_screen(screen.get());
+        return screen;
+      });
   reg(desc_or("dataset", "Dataset", "Dataset & Models", "Catalog statistics and pass-rate health"),
       [this]() { return dataset::create_dataset_screen(stack_); });
 

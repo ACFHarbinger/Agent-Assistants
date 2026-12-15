@@ -38,6 +38,8 @@ did not are verbatim at the new pin.
 | `src/app/launcher_server_control.hpp` | verbatim | |
 | `src/app/login_dialog.cpp` | ca-only | The account chooser. |
 | `src/app/login_dialog.hpp` | ca-only | |
+| `src/app/local_login_window.cpp` | ca-only | Machine account chooser: create, sign in, optional password. |
+| `src/app/local_login_window.hpp` | ca-only | |
 | `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. Signs in before the window exists and rebuilds it after a switch or log out (`app/account_session`). |
 | `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. |
 | `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. |
@@ -65,6 +67,8 @@ did not are verbatim at the new pin.
 | `src/core/json/json_util.hpp` | verbatim | |
 | `src/core/layout_keys.cpp` | verbatim | |
 | `src/core/layout_keys.hpp` | verbatim | |
+| `src/core/local_account.cpp` | ca-only | Local account file, catalog key size check, per-account layout path. |
+| `src/core/local_account.hpp` | ca-only | |
 | `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
 | `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
@@ -171,8 +175,8 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_docs_health_model.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_index_model.cpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_index_model.hpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_index_model.cpp` | adapted | Find the host world map from a nested dashboard submodule or an explicit host checkout. |
+| `src/screens/atlas/shell/atlas_index_model.hpp` | adapted | Declare host_repo_root for host-relative Atlas data access. |
 | `src/screens/atlas/shell/atlas_mentions_section.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_mentions_section.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_open_questions_model.cpp` | verbatim | |
@@ -446,11 +450,11 @@ did not are verbatim at the new pin.
 | `src/screens/economy/economy_screen.hpp` | verbatim | |
 | `src/screens/economy/register.cpp` | verbatim | |
 | `src/screens/economy/register.hpp` | verbatim | |
-| `src/screens/editor/README.md` | verbatim | |
-| `src/screens/editor/editor_model.cpp` | verbatim | |
-| `src/screens/editor/editor_model.hpp` | verbatim | |
-| `src/screens/editor/editor_screen.cpp` | verbatim | |
-| `src/screens/editor/editor_screen.hpp` | verbatim | |
+| `src/screens/editor/README.md` | adapted | Document the Notes tab and the vault routes used by the shared editor. |
+| `src/screens/editor/editor_model.cpp` | adapted | Parse vault notes, wiki links, math spans and backlinks and construct vault requests. |
+| `src/screens/editor/editor_model.hpp` | adapted | Expose note, link and math types and the vault request helpers. |
+| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. |
+| `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
 | `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. |
@@ -540,11 +544,11 @@ did not are verbatim at the new pin.
 | `src/screens/jobs/jobs_screen.hpp` | verbatim | |
 | `src/screens/jobs/register.cpp` | verbatim | |
 | `src/screens/jobs/register.hpp` | verbatim | |
-| `src/screens/library/README.md` | verbatim | |
-| `src/screens/library/library_model.cpp` | verbatim | |
-| `src/screens/library/library_model.hpp` | verbatim | |
-| `src/screens/library/library_screen.cpp` | verbatim | |
-| `src/screens/library/library_screen.hpp` | verbatim | |
+| `src/screens/library/README.md` | adapted | Document vault browsing and opening notes in Editor. |
+| `src/screens/library/library_model.cpp` | adapted | Parse, group and filter vault notes alongside recipes. |
+| `src/screens/library/library_model.hpp` | adapted | Declare vault note summaries, filtering and folder helpers. |
+| `src/screens/library/library_screen.cpp` | adapted | Display the vault list and open selected notes in Editor. |
+| `src/screens/library/library_screen.hpp` | adapted | Declare controls and state for the vault list and note navigation. |
 | `src/screens/library/register.cpp` | verbatim | |
 | `src/screens/library/register.hpp` | verbatim | |
 | `src/screens/media/README.md` | verbatim | |
@@ -653,11 +657,11 @@ did not are verbatim at the new pin.
 | `src/screens/review/meta_panel_widget.cpp` | verbatim | |
 | `src/screens/review/meta_panel_widget.hpp` | verbatim | |
 | `src/screens/review/review_model.cpp` | verbatim | |
-| `src/screens/review/review_model.hpp` | verbatim | |
+| `src/screens/review/review_model.hpp` | adapted | Clarify in the header that the spaced review queue and RP media review use separate routes. |
 | `src/screens/review/spaced_review.cpp` | ca-only | Second-Mind FSRS queue parser for GET `/ca/review/queue` on the review screen. |
 | `src/screens/review/spaced_review.hpp` | ca-only | |
 | `src/screens/review/review_screen.cpp` | verbatim | |
-| `src/screens/review/review_screen.hpp` | verbatim | |
+| `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. |
 | `src/screens/review/review_thumb_provider.cpp` | verbatim | |
 | `src/screens/review/review_thumb_provider.hpp` | verbatim | |
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
@@ -744,15 +748,21 @@ did not are verbatim at the new pin.
 | `src/ui/frame/screen_status_strip.cpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
 | `test/app/account_session_test.cpp` | ca-only | Sign-in flows through the real window, chooser and badge. |
+| `test/app/local_login_driver.cpp` | ca-only | Test-only Qt plugin that signs in twice through the real local chooser and observes autostart. |
+| `test/app/local_login_driver.json` | ca-only | Qt plugin metadata for the chooser test. |
+| `test/app/local_login_gui_test.cpp` | ca-only | Create, sign-in and bad-password checks for the machine chooser. |
 | `test/app/run_account_session_test.py` | ca-only | Serves a throwaway control server for it and checks bus senders and headers. |
 | `test/app/token_store_test.cpp` | ca-only | No keyring: the token stays in memory and in no file. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
+| `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
+| `test/screens/private_catalog/catalog_access_gui_test.cpp` | ca-only | Catalog access on unlocks; access off stays locked. |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
-| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. |
+| `tools/test_run_catalog_pilot.py` | ca-only | Checks personal storage, key resolution, overrides and disposable launcher sessions. |
+| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. `--serve` keeps a personal catalog up for a normal dashboard launch, and personal mode keeps accounts in `CA_HOME`. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. |
@@ -772,7 +782,7 @@ did not are verbatim at the new pin.
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. |
-| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
 | `test/screens/atlas/graph/atlas_graph_core_test.cpp` | verbatim | |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | verbatim | |
@@ -800,7 +810,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_open_questions_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_retired_names_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_saved_views_core_test.cpp` | verbatim | |
-| `test/screens/atlas/shell/atlas_shell_core_test.cpp` | verbatim | |
+| `test/screens/atlas/shell/atlas_shell_core_test.cpp` | adapted | Exercise host world-map discovery from a nested submodule. |
 | `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Exercises unavailable, restored and hash-mismatched map plates, plus cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. |
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
@@ -904,8 +914,8 @@ did not are verbatim at the new pin.
 | `test/screens/drafts/drafts_live_test.cpp` | verbatim | |
 | `test/screens/economy/economy_core_test.cpp` | verbatim | |
 | `test/screens/economy/economy_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/editor/editor_core_test.cpp` | verbatim | |
-| `test/screens/editor/editor_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/editor/editor_core_test.cpp` | adapted | Check note payloads, wiki links, math spans and vault paths. |
+| `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
@@ -922,8 +932,8 @@ did not are verbatim at the new pin.
 | `test/screens/jobs/jobs_core_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_live_test.cpp` | verbatim | |
-| `test/screens/library/library_core_test.cpp` | verbatim | |
-| `test/screens/library/library_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/library/library_core_test.cpp` | adapted | Cover parsing and filtering notes, folder names and the vault endpoint. |
+| `test/screens/library/library_gui_smoke_test.cpp` | adapted | Verify the vault list reflects the notes supplied to the widget. |
 | `test/screens/library/library_live_test.cpp` | verbatim | |
 | `test/screens/media/media_core_test.cpp` | verbatim | |
 | `test/screens/media/media_gui_smoke_test.cpp` | verbatim | |

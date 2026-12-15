@@ -78,11 +78,45 @@ QT_QPA_PLATFORM=offscreen build/debug/ca_dashboard --new-instance --no-autostart
   --screenshot /path/to/shot.png
 ```
 
+## Local accounts and References
+
+On a normal launch, pick a name or type a new one and choose **Create Account**.
+The password is optional. Only its salt and hash are kept in
+`<root>/dashboard/local-accounts.json`. Closing the dialog cancels startup.
+The window title shows the local operator. To sign in as another local operator,
+close and reopen the dashboard or launch it with `--new-instance`.
+
+The first account inherits the existing preferences, layout and Qt settings.
+Subsequent accounts start with defaults. Each operator has a preference file
+under `dashboard/preferences/accounts/` and a private `layout.ini` and `qt/`
+directory under `dashboard/accounts/<name>/`. The server form and project
+configuration remain shared. `--reset-layout` applies to the selected profile.
+
+The first operator controls **Agents → Settings → Dashboard → Reference access**.
+Grants are saved immediately. Collaborators start without access. A control
+session with a partner role cannot grant or use access. These profiles organize
+work on a shared desktop. They do not isolate files from the same OS user.
+
+With access enabled, open **Dataset & Models → References** or launch
+`build/debug/ca_dashboard --screen private_catalog`. A separate loopback service
+opens the verified catalog on demand, leaving the dashboard's art server alone.
+**Relock** clears previews and drafts and keeps the catalog locked until you
+click **Unlock catalog** again. If the key is unavailable, check the selected
+drive and retry. The key stays outside the profile.
+
+The normal launch and the host's `just provenance::dashboard` use the same
+account root and catalog lookup. `RP_PROVENANCE_HOME` takes precedence over
+`~/RoguePlay-Data/provenance` and the mounted datasets drive. Set
+`RP_PROVENANCE_PYTHON` to override the Python executable in the catalog's
+virtual environment. A personal pilot with `--disposable` discards its
+temporary login settings but still uses the selected catalog.
+
 ## Synthetic private catalog
 
 In a Project Rogue Play checkout containing the synthetic catalog pilot, run `just provenance::dashboard-pilot` after building the shared dashboard. From this standalone checkout, set `ROGUE_PLAY_HOST_ROOT` to that host and run `python3 dashboard/tools/run_catalog_pilot.py`. Use `--dashboard` to select an existing build. This opens a fresh catalog with a disposable account on a temporary loopback service. Close the pilot to discard its saved edits.
 
-Open **Private Catalog → Curator** to edit references and cards, inspect evidence in either direction, or review seed matches. **Relock** clears the session, including drafts and previews. The separate **Receipt reader** accepts an opaque asset handle and can be used while the catalog is locked. The first demonstration handle is `00000000-0000-4000-8000-000000000001`. The general Provenance activity log is still available in its own screen.
+Open **Dataset & Models → References** to review synthetic references and cards.
+The general Provenance activity log is still available in its own screen.
 
 On **References**, save comma-separated reviewed tags with the label and note. An italic entry has an unsaved draft. It stays available while you compare references in the same session. Use **Discard draft** to revert it. **Find similar** uses the saved tags and skips copies of the starting image.
 
@@ -115,19 +149,19 @@ The optional Rogue Play credit tab uses the separate connection described below.
 - Host: loopback by default. Any valid host is allowed; a non-loopback host shows a warning on the
   Server screen (bearer tokens travel over plain HTTP). The server still checks the Host header.
 - Auth: once the control server has accounts (`<root>/control/accounts.json`, mode 0600), the
-  dashboard asks who is using it (see "Signing in"). It never reads a token from that file.
+  dashboard also authenticates to control (see "Control server sign-in"). It never reads a token from that file.
 - Environment: `CA_CONTROL_URL` (or Rogue Play's older `ROGUE_PLAY_CONTROL_URL`) pins the polled
   URL; the Server form then only controls what gets launched. `CA_REPO` names the repo; without it
   the dashboard looks for `control/src/agents/` above the working directory, then above the
   executable.
 - QSettings and the single-instance socket use the `ca-dashboard` names.
 
-## Signing in
+## Control server sign-in
 
-With no accounts the dashboard works as before. Once accounts exist it shows a chooser: pick an
-account name, paste that account's token (from the person who created the account), sign in. The
-server decides whose token it is. The header badge shows the name and role; its menu switches
-account or logs out.
+If the control server has accounts, it also verifies a token. Choose the server
+account and paste its token when prompted. The badge shows the server identity
+and role. Its menu switches server accounts or logs out. The local profile
+stays active across those changes.
 
 **Upgrading an install that already has accounts.** Earlier builds read the first overseer's
 token from `accounts.json` themselves; now you paste it once. It was printed when the account
@@ -136,7 +170,7 @@ was created. If you did not keep it, `PYTHONPATH=. python3 -m src.main accounts 
 the old one is signed out.
 
 - The token is saved in the system keyring (service `agent-assistants-dashboard`, one entry per
-  data root and account) and used again at the next start. "Log out" removes it; "Switch
+  data root, local profile, server and account) and used again at the next start. "Log out" removes it; "Switch
   account" keeps it.
 - A wrong token, a rotated one or a disabled account is refused. If it happens while the
   dashboard is open, the window closes and the chooser returns. Editing, enabling or disabling an
@@ -159,10 +193,8 @@ the old one is signed out.
 - What a person was working on is set aside under their name and comes back when they sign in
   again: unsaved review drafts and positions, saved search presets and Atlas views, the
   orchestration form, the Extract session and folder, the board and terminal workspaces, and the
-  last screen. Work made before accounts existed goes to the first account that signs in. Theme
-  and text size are per account (a new account starts with the ones from before accounts);
-  window, panel and server settings stay shared on this machine. With several data roots, review
-  drafts, positions and search presets are shared between them; the rest stays with its root.
+  last screen. A local operator keeps the same theme, text size, window and
+  panel preferences across control account switches.
 
 ## Rogue Play credit
 

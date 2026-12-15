@@ -27,6 +27,7 @@
 #include <string>
 
 #include "core/json/json_util.hpp"
+#include "core/local_account.hpp"
 #include "core/settings_store.hpp"
 #include "core/theme.hpp"
 #include "screens/ca_overview/ca_test_support.hpp"
@@ -335,6 +336,29 @@ void dashboard_tab(QApplication& app) {
   check(real.save() && store.value("ui.sidebar_collapsed") == "true" &&
             store.value("ui.font_scale") == "1.1",
         "dashboard: and Save stores the device edit");
+  // Only the first operator can edit grants. Persist on click, independently of form edits.
+  rp::dashboard::LocalAccountStore accounts(root);
+  const auto owner = accounts.create("owner", "").account;
+  const auto guest = accounts.create("guest", "").account;
+  bool owner_allowed = true;
+  real.set_catalog_accounts(&accounts, guest.id, {});
+  check(!real.findChild<QCheckBox*>("catalogAccess_guest"), "guest cannot self-authorize");
+  real.set_catalog_accounts(&accounts, owner.id, [&](bool on) { owner_allowed = on; });
+  auto* grant = real.findChild<QCheckBox*>("catalogAccess_guest");
+  auto* own = real.findChild<QCheckBox*>("catalogAccess_owner");
+  check(grant && !grant->isChecked() && own && own->isChecked(), "access defaults");
+  if (grant && own) {
+    grant->click();
+    rp::dashboard::LocalAccountStore reopened(root);
+    check(reopened.find(guest.id) && reopened.find(guest.id)->catalog_access && !real.dirty(),
+          "grant persisted without changing the form");
+    own->click();
+    check(!owner_allowed && !accounts.find(owner.id)->catalog_access, "self revocation applied");
+    grant->click();
+    check(!accounts.find(guest.id)->catalog_access, "collaborator access revoked");
+  }
+  real.set_catalog_accounts(&accounts, guest.id, {});
+  check(!real.findChild<QCheckBox*>("catalogAccess_owner"), "permissions removed on switch");
   real.set_store(nullptr);
   std::filesystem::remove_all(root);
 }

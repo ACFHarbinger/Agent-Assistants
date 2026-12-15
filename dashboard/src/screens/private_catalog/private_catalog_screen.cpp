@@ -1,21 +1,31 @@
 #include "private_catalog_screen.hpp"
 
 #include <QApplication>
-#include <optional>
-#include <utility>
 #include <QElapsedTimer>
 #include <QHideEvent>
 #include <QHostAddress>
 #include <QHBoxLayout>
+#include <QJsonObject>
 #include <QLabel>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
+#include <QShowEvent>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <filesystem>
+#include <optional>
+#include <utility>
+
+#include "core/local_account.hpp"
+#include "core/server_config.hpp"
 #include "private_catalog_workspace.hpp"
 
 namespace rp::dashboard::private_catalog {
 namespace {
+
+namespace fs = std::filesystem;
 
 ApiRequest post(const QString& route, const QJsonObject& body, const QByteArray& lease = {}) {
   ApiRequest request;
@@ -82,6 +92,7 @@ PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
   toolbar->addWidget(unlock_);
   lock_ = new QPushButton(tr("Relock"), this);
   lock_->setObjectName("catalogRelock");
+  lock_->setToolTip(tr("Lock the catalog"));
   lock_->hide();
   toolbar->addWidget(lock_);
   curator_layout_->addLayout(toolbar);
@@ -91,8 +102,14 @@ PrivateCatalogWidget::PrivateCatalogWidget(QWidget* parent) : QWidget(parent) {
   expiry_->setSingleShot(true);
   expiry_->setTimerType(Qt::PreciseTimer);
   connect(expiry_, &QTimer::timeout, this, [this] { close_session(tr("Locked · Session expired")); });
-  connect(unlock_, &QPushButton::clicked, this, &PrivateCatalogWidget::unlock);
-  connect(lock_, &QPushButton::clicked, this, &PrivateCatalogWidget::relock);
+  connect(unlock_, &QPushButton::clicked, this, [this] {
+    manually_locked_ = false;
+    unlock();
+  });
+  connect(lock_, &QPushButton::clicked, this, [this] {
+    manually_locked_ = true;
+    relock();
+  });
 }
 
 PrivateCatalogWidget::~PrivateCatalogWidget() { relock(); }
@@ -108,36 +125,173 @@ void PrivateCatalogWidget::set_api(ApiClient* api) {
   }
 }
 
-void PrivateCatalogWidget::unlock() {
-  if (pinned_) return;
-  auto target = launch_target(api_);
-  if (!target) {
-    status_->setText(tr("Open the catalog with the local launcher to unlock."));
+void PrivateCatalogWidget::apply_local_access(bool access, const std::string& key_file) {
+  const bool changed = !local_gate_ || access != local_access_ || key_file != key_path_;
+  local_gate_ = true;
+  local_access_ = access;
+  key_path_ = key_file;
+  if (changed) {
+    manually_locked_ = false;
+    relock();
+  }
+  consider_auto_unlock();
+}
+
+void PrivateCatalogWidget::consider_auto_unlock() {
+  if (local_gate_ && isVisible() && !manually_locked_) unlock();
+}
+
+QProcess* PrivateCatalogWidget::make_catalog_server() const {
+  const QString exe = QCoreApplication::applicationFilePath();
+  std::error_code ec;
+  const fs::path app =
+      resolve_repo_root(fs::path(exe.toStdString()).parent_path(), fs::current_path(ec));
+  const fs::path script = app / "dashboard" / "tools" / "run_catalog_pilot.py";
+  if (app.empty() || !fs::is_regular_file(script, ec)) return nullptr;
+  const fs::path home = fs::path(key_path_).parent_path();
+  fs::path python = home / ".venv" / "bin" / "python";
+  const auto configured = qEnvironmentVariable("RP_PROVENANCE_PYTHON").trimmed();
+  if (!configured.isEmpty()) {
+    python = configured.toStdString();
+  } else if (!fs::is_regular_file(python, ec)) {
+    python = "python3";
+  }
+  auto* process = new QProcess(qApp);
+  QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+  env.insert(QStringLiteral("RP_PROVENANCE_HOME"), QString::fromStdString(home.string()));
+  env.remove(QStringLiteral("CA_DASHBOARD_TOKEN"));
+  env.remove(QStringLiteral("PYTHONPATH"));
+  const fs::path host = resolve_host_root(app);
+  if (!host.empty()) {
+    env.insert(QStringLiteral("ROGUE_PLAY_HOST_ROOT"), QString::fromStdString(host.string()));
+    process->setWorkingDirectory(QString::fromStdString(host.string()));
+  }
+  process->setProcessEnvironment(env);
+  process->setStandardErrorFile(QProcess::nullDevice());
+  process->setProgram(QString::fromStdString(python.string()));
+  process->setArguments({QString::fromStdString(script.string()), QStringLiteral("--serve")});
+  return process;
+}
+
+void PrivateCatalogWidget::start_catalog_server() {
+  auto* process = make_catalog_server();
+  if (!process) {
+    close_session(tr("Locked · Catalog launcher unavailable"));
     return;
   }
-  auto* client = new ApiClient(std::move(*target), qApp);
+  catalog_serve_ = process;
+  const auto failed = [this, process] {
+    if (catalog_serve_ == process) close_session(tr("Locked · Catalog unavailable"));
+  };
+  connect(process, &QProcess::errorOccurred, this, failed);
+  connect(process, &QProcess::finished, this, failed);
+  connect(process, &QProcess::finished, process, &QObject::deleteLater);
+  // No timer can reap the pilot after the application event loop exits.
+  connect(qApp, &QCoreApplication::aboutToQuit, process, [process] {
+    if (process->state() == QProcess::NotRunning) return;
+    process->closeWriteChannel();
+    if (!process->waitForFinished(1000)) {
+      process->kill();
+      process->waitForFinished(500);
+    }
+  });
+  auto* timeout = new QTimer(process);
+  timeout->setSingleShot(true);
+  connect(timeout, &QTimer::timeout, this, failed);
+  timeout->start(45000);
+
+  // The personal pilot writes one line, then waits for EOF. Its credentials
+  // belong only to the client for this child, never to the app environment.
+  connect(process, &QProcess::readyReadStandardOutput, this, [this, process, timeout, failed] {
+    if (catalog_serve_ != process || pinned_) return;
+    if (process->bytesAvailable() > 4096) return failed();
+    if (!process->canReadLine()) return;
+    timeout->stop();
+    auto line = process->readLine();
+    const auto body = QJsonDocument::fromJson(line).object();
+    line.fill('\0');
+    const auto origin = body.value("origin").toString().toStdString();
+    const auto token = body.value("token").toString().toLatin1();
+    const auto parsed = validate_control_url(origin);
+    if (!parsed.ok || parsed.url.origin != origin || body.value("mode").toString() != "personal" ||
+        !QHostAddress(QString::fromStdString(parsed.url.host)).isLoopback() || !valid_lease(token)) {
+      return failed();
+    }
+    open_session({parsed.url, {false, "Bearer " + token.toStdString(), {}, {}}});
+  });
+  process->start();
+}
+
+void PrivateCatalogWidget::stop_catalog_server() {
+  auto* process = catalog_serve_.data();
+  if (!process) return;
+  catalog_serve_.clear();
+  disconnect(process, nullptr, this, nullptr);
+  if (process->state() == QProcess::NotRunning) {
+    process->deleteLater();
+    return;
+  }
+  process->closeWriteChannel();
+  QTimer::singleShot(2000, process, [process] {
+    if (process->state() == QProcess::NotRunning) process->deleteLater();
+    else process->kill();
+  });
+}
+
+void PrivateCatalogWidget::unlock() {
+  if (pinned_ || catalog_serve_) return;
+  if (local_gate_ && !local_access_) {
+    status_->setText(locked_label());
+    return;
+  }
+  // An explicit launcher must match the current control origin. A normal
+  // sign-in never sends private requests or credentials to the art server.
+  const bool launched = qEnvironmentVariableIsSet("RP_CATALOG_SESSION_ORIGIN") ||
+                        qEnvironmentVariableIsSet("RP_CATALOG_SESSION_TOKEN");
+  if (launched || !local_gate_) {
+    auto target = launch_target(api_);
+    if (!target) {
+      status_->setText(tr("Open the catalog with the local launcher to unlock."));
+      return;
+    }
+    open_session(std::move(*target));
+    return;
+  }
+  if (!catalog_auto_unlocks(local_access_, inspect_catalog_key(key_path_))) {
+    status_->setText(tr("Locked · Catalog key is not available"));
+    return;
+  }
+  unlock_->hide();
+  lock_->show();
+  status_->setText(tr("Starting personal catalog…"));
+  start_catalog_server();
+}
+
+void PrivateCatalogWidget::open_session(ApiTarget target) {
+  auto* client = new ApiClient(std::move(target), qApp);
   pinned_ = client;
   unlock_->hide();
   lock_->show();
   status_->setText(tr("Opening catalog…"));
   QElapsedTimer started;
   started.start();
+  const bool owned = catalog_serve_ != nullptr;
   client->send(post("unlock", {}), client,
-               [guard = QPointer<PrivateCatalogWidget>(this), client, started](const ApiResponse& r) {
+               [guard = QPointer<PrivateCatalogWidget>(this), client, started, owned](const ApiResponse& r) {
     const auto grant = r.json.object();
     const auto lease = grant.value("lease").toString().toLatin1();
     if (!guard || guard->pinned_ != client) {
-      retire(client, lease);
+      if (!owned) retire(client, lease);
       return;
     }
     const auto seconds = grant.value("expires_in").toInt();
     const auto remaining = qint64(seconds) * 1000 - started.elapsed();
     const auto mode = grant.value("mode").toString();
-    if (!r.ok || (mode != "personal" && mode != "synthetic") || !valid_lease(lease) ||
+    const bool expected_mode = mode == "personal" || (!owned && mode == "synthetic");
+    if (!r.ok || !expected_mode || !valid_lease(lease) ||
         seconds > 300 || remaining <= 0) {
-      guard->pinned_ = nullptr;
       guard->close_session(guard->tr("Locked · Catalog unavailable"));
-      retire(client, lease);
+      if (!owned) retire(client, lease);
       return;
     }
     guard->lease_ = lease;
@@ -185,11 +339,19 @@ void PrivateCatalogWidget::close_session(const QString& message) {
   delete std::exchange(workspace_, nullptr);
   status_->setText(message);
   lock_->hide();
-  unlock_->show();
-  if (client && !closing_lease.isEmpty()) retire(client, closing_lease);
+  unlock_->setVisible(!local_gate_ || local_access_);
+  if (catalog_serve_) {
+    // Terminating the private child closes its lease. Do not retry a lock
+    // against a port that a crashed child could already have released.
+    if (client) client->deleteLater();
+    stop_catalog_server();
+  } else if (client && !closing_lease.isEmpty()) {
+    retire(client, closing_lease);
+  }
 }
 
 QString PrivateCatalogWidget::locked_label() const {
+  if (local_gate_ && !local_access_) return tr("Locked · References are disabled for this account");
   const auto mode = qgetenv("RP_CATALOG_SESSION_MODE");
   if (mode == "personal") return tr("Locked · Personal catalog");
   if (mode == "synthetic") return tr("Locked · Synthetic catalog");
@@ -203,11 +365,20 @@ void PrivateCatalogWidget::hideEvent(QHideEvent* event) {
   QWidget::hideEvent(event);
 }
 
+void PrivateCatalogWidget::showEvent(QShowEvent* event) {
+  QWidget::showEvent(event);
+  consider_auto_unlock();
+}
+
 PrivateCatalogScreen::PrivateCatalogScreen(QWidget* parent) : widget_(new PrivateCatalogWidget(parent)) {}
 
 ScreenDescriptor PrivateCatalogScreen::descriptor() const {
-  return {"private_catalog", "Private catalog", "Creation & Pipeline",
-          "Reference catalog, curator decisions and evidence tracing."};
+  return {"private_catalog", "References", "Dataset & Models",
+          "Reference library: crawled and collected source art with tiers, sources and curator notes"};
+}
+
+void PrivateCatalogScreen::on_activated(const NavigationRequest&) {
+  widget_->consider_auto_unlock();
 }
 
 }  // namespace rp::dashboard::private_catalog

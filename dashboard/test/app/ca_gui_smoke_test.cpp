@@ -5,8 +5,10 @@
 // Every server here is in-process on a port picked free.
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QHostAddress>
 #include <QLabel>
+#include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTreeWidget>
@@ -26,6 +28,7 @@
 #include "screens/ca_settings/ca_settings_screen.hpp"
 #include "app/single_instance.hpp"
 #include "net/api_client.hpp"
+#include "core/local_account.hpp"
 #include "core/screen.h"
 #include "core/settings_store.hpp"
 #include "screens/agents/ca_home_screen.hpp"
@@ -92,6 +95,86 @@ QStringList nav_groups(const rp::dashboard::MainWindow& window) {
     out << window.nav_tree()->topLevelItem(i)->text(0);
   }
   return out;
+}
+
+void check_catalog_grants(QApplication& app, const std::filesystem::path& root,
+                          const std::string& dead_url) {
+  using namespace rp::dashboard;
+  // A grant can expose the Unlock action, but never start a real catalog here.
+  qputenv("RP_PROVENANCE_HOME", QByteArray::fromStdString((root / "empty-catalog").string()));
+  for (const auto* key : {"RP_CATALOG_SESSION_ORIGIN", "RP_CATALOG_SESSION_TOKEN",
+                          "RP_CATALOG_SESSION_MODE", "RP_CATALOG_SESSION_KEY_FILE"}) {
+    qunsetenv(key);
+  }
+  LocalAccountStore first(root);
+  check(first.create("demo", "").status == AccountStatus::kOk &&
+            first.create("guest", "").status == AccountStatus::kOk, "create two isolated profiles");
+  LocalAccountStore second(root);
+  const auto demo = first.sign_in("demo", "");
+  const auto guest = second.sign_in("guest", "");
+  if (demo.status != AccountStatus::kOk || guest.status != AccountStatus::kOk) {
+    check(false, "sign in both local profiles");
+    return;
+  }
+
+  SettingsStore demo_settings(SettingsStore::default_path(root));
+  SettingsStore guest_settings(SettingsStore::default_path(root));
+  demo_settings.load();
+  guest_settings.load();
+  check(bind_account_settings(demo_settings, demo.account) &&
+            bind_account_settings(guest_settings, guest.account), "bind separate local profiles");
+  ApiClient demo_api(root), guest_api(root);
+  demo_api.set_base_url(dead_url);
+  guest_api.set_base_url(dead_url);
+  demo_api.set_session({true, {}, "lead", {}, "overseer"});
+  guest_api.set_session({true, {}, "lead", {}, "overseer"});
+  const NavigationRequest preferences{"ca-settings", {{"tab", "dashboard"}}};
+  MainWindow admin(&demo_api, &demo_settings, nullptr, root.string(), root.string(), preferences);
+  MainWindow viewer(&guest_api, &guest_settings, nullptr, root.string(), root.string(), preferences);
+  admin.set_local_operator(&first, demo.account);
+  viewer.set_local_operator(&second, guest.account);
+  admin.show();
+  viewer.show();
+  app.processEvents();
+
+  auto grant = [&] { return admin.findChild<QCheckBox*>("catalogAccess_guest"); };
+  auto no_grants = [](MainWindow& shell) {
+    return !shell.findChild<QCheckBox*>("catalogAccess_guest") &&
+           !shell.findChild<QCheckBox*>("catalogAccess_demo");
+  };
+  check(grant() && grant()->isVisible() && grant()->isEnabled() && !grant()->isChecked(),
+        "first operator can grant References from Dashboard settings");
+  check(no_grants(viewer), "guest cannot edit catalog permissions");
+  check(viewer.navigate_to("private_catalog"), "guest navigates to References");
+  auto* unlock = viewer.findChild<QPushButton*>("catalogUnlock");
+  auto* status = viewer.findChild<QLabel*>("catalogStatus");
+  check(unlock && unlock->isHidden() && status && status->isVisible(),
+        "guest starts locked without an Unlock action");
+
+  // The two windows do not share an account store. Only the on-disk update
+  // can change the still-open References screen in the guest window.
+  if (grant() && unlock && status) {
+    grant()->click();
+    check(wait_for(app, [&] {
+            return unlock->isVisible() && unlock->isEnabled() &&
+                   status->text().contains("key is not available");
+          }), "grant reaches the open guest window with no key installed");
+    // The settings pane may have rebuilt its checkboxes after the atomic write.
+    if (grant() && grant()->isChecked()) grant()->click();
+    else check(false, "guest grant persisted in the operator window");
+    check(wait_for(app, [&] { return unlock->isHidden() && status->text().contains("Locked"); }),
+          "revocation removes Unlock without reopening References");
+  }
+
+  demo_api.set_session({true, {}, "partner1", {}, "partner"});
+  admin.set_local_operator(&first, demo.account);
+  check(no_grants(admin), "control partner cannot manage grants as the first local operator");
+  check(admin.navigate_to("private_catalog"), "partner navigates to locked References");
+  auto* partner_unlock = admin.findChild<QPushButton*>("catalogUnlock");
+  check(partner_unlock && partner_unlock->isHidden() && !admin.findChild<QWidget*>("catalogSession"),
+        "control partner cannot open the first operator's catalog");
+  viewer.close();
+  admin.close();
 }
 
 }  // namespace
@@ -501,6 +584,9 @@ int main(int argc, char* argv[]) {
     check(!fresh.contains("ui.theme") && !fresh.contains("ui.font_scale"),
           "startup writes no default");
   }
+
+  // 13. Signed-in catalog grants and live changes made by a second instance.
+  check_catalog_grants(app, tmp_root / "catalog-grants", dead_url);
 
   std::filesystem::remove_all(tmp_root, ec);
   if (g_failures == 0) {

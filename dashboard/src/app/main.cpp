@@ -18,7 +18,9 @@
 #include <optional>
 
 #include "app/account_session.hpp"
+#include "app/local_login_window.hpp"
 #include "app/main_window.hpp"
+#include "core/local_account.hpp"
 #include "app/server_launcher.hpp"
 #include "app/single_instance.hpp"
 #include "net/api_client.hpp"
@@ -142,8 +144,67 @@ int main(int argc, char* argv[]) {
   rp::dashboard::SettingsStore settings(rp::dashboard::SettingsStore::default_path(data_root));
   settings.load();
 
+  // A second launch while the account chooser is up brings it forward.
+  QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested, &app, []() {
+    if (QWidget* dialog = QApplication::activeModalWidget()) {
+      dialog->raise();
+      dialog->activateWindow();
+    }
+  });
+
+  int screenshot_status = 0;
+  if (!screenshot_path.isEmpty()) {
+    bool delay_ok = false;
+    const int delay_ms = parser.value(screenshot_delay_opt).toInt(&delay_ok);
+    QTimer::singleShot(delay_ok && delay_ms >= 0 ? delay_ms : 1500, &app,
+                       [&app, &screenshot_path, &screenshot_status]() {
+                         // The account chooser when it is up, else the window.
+                         QWidget* target = QApplication::activeModalWidget();
+                         for (QWidget* top : QApplication::topLevelWidgets()) {
+                           if (!target && top->isVisible() &&
+                               qobject_cast<rp::dashboard::MainWindow*>(top)) {
+                             target = top;
+                           }
+                         }
+                         const QFileInfo info(screenshot_path);
+                         QDir().mkpath(info.absolutePath());
+                         const QPixmap shot = target ? target->grab() : QPixmap();
+                         if (!shot.isNull() && shot.save(info.absoluteFilePath(), "PNG")) {
+                           std::cout << "screenshot=" << info.absoluteFilePath().toStdString()
+                                     << " size=" << shot.width() << "x" << shot.height()
+                                     << std::endl;
+                         } else {
+                           std::cerr << "could not write screenshot "
+                                     << info.absoluteFilePath().toStdString() << std::endl;
+                           screenshot_status = 1;
+                         }
+                         if (auto* dialog = qobject_cast<QDialog*>(target)) {
+                           dialog->reject();
+                         } else {
+                           app.quit();
+                         }
+                       });
+  }
+
+  // Establish the local profile before reading saved navigation, resetting a
+  // layout or starting control. Cancelling leaves the previous session intact.
+  rp::dashboard::LocalAccountStore local_accounts(data_root);
+  rp::dashboard::LocalAccount signed_in;
+  std::string account_layout;
+  if (!parser.isSet(smoke_exit)) {
+    rp::dashboard::LocalLoginWindow login(local_accounts, settings);
+    login.setWindowIcon(rp::dashboard::MainWindow::make_app_icon());
+    if (login.exec() != QDialog::Accepted) {
+      return screenshot_status;
+    }
+    signed_in = login.account();
+    account_layout = rp::dashboard::account_layout_path(data_root, signed_in.id).string();
+  }
+
   rp::dashboard::common::LayoutStore::set_backing_file(
-      rp::dashboard::common::LayoutStore::backing_file_for_data_root(data_root.string()));
+      account_layout.empty()
+          ? rp::dashboard::common::LayoutStore::backing_file_for_data_root(data_root.string())
+          : QString::fromStdString(account_layout));
   if (parser.isSet(reset_layout)) {
     rp::dashboard::common::LayoutStore::clear_all();
     settings.set_string("ui.last_screen", "overview");
@@ -200,17 +261,10 @@ int main(int argc, char* argv[]) {
       (std::getenv("ROGUE_PLAY_MEASURE_STARTUP") != nullptr &&
        std::string(std::getenv("ROGUE_PLAY_MEASURE_STARTUP")) == "1");
 
-  // A second launch while the account chooser is up brings it forward.
-  QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested, &app, []() {
-    if (QWidget* dialog = QApplication::activeModalWidget()) {
-      dialog->raise();
-      dialog->activateWindow();
-    }
-  });
-
   bool first_window = true;
   rp::dashboard::AccountApp account_app;
   account_app.data_root = data_root;
+  account_app.local_profile = signed_in.id;
   account_app.control_url = control_url;
   // --screenshot closes whatever it grabbed, so it may show the chooser; --smoke-exit may not.
   account_app.interactive = !parser.isSet(smoke_exit);
@@ -220,7 +274,9 @@ int main(int argc, char* argv[]) {
   account_app.make_window = [&](rp::dashboard::ApiClient& client) -> std::unique_ptr<QMainWindow> {
     auto window = std::make_unique<rp::dashboard::MainWindow>(
         &client, &settings, &launcher, data_root.string(), host_root.string(),
-        first_window ? initial_nav : std::nullopt, rp::dashboard::resolve_data_root().string());
+        first_window ? initial_nav : std::nullopt, rp::dashboard::resolve_data_root().string(),
+        account_layout);
+    if (!signed_in.id.empty()) window->set_local_operator(&local_accounts, signed_in);
     if (use_single_instance) {
       QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested,
                        window.get(), &rp::dashboard::MainWindow::activate_from_external);
@@ -243,40 +299,6 @@ int main(int argc, char* argv[]) {
     first_window = false;
     return window;
   };
-
-  int screenshot_status = 0;
-  if (!screenshot_path.isEmpty()) {
-    bool delay_ok = false;
-    const int delay_ms = parser.value(screenshot_delay_opt).toInt(&delay_ok);
-    QTimer::singleShot(delay_ok && delay_ms >= 0 ? delay_ms : 1500, &app,
-                       [&app, &screenshot_path, &screenshot_status]() {
-                         // The account chooser when it is up, else the window.
-                         QWidget* target = QApplication::activeModalWidget();
-                         for (QWidget* top : QApplication::topLevelWidgets()) {
-                           if (!target && top->isVisible() &&
-                               qobject_cast<rp::dashboard::MainWindow*>(top)) {
-                             target = top;
-                           }
-                         }
-                         const QFileInfo info(screenshot_path);
-                         QDir().mkpath(info.absolutePath());
-                         const QPixmap shot = target ? target->grab() : QPixmap();
-                         if (!shot.isNull() && shot.save(info.absoluteFilePath(), "PNG")) {
-                           std::cout << "screenshot=" << info.absoluteFilePath().toStdString()
-                                     << " size=" << shot.width() << "x" << shot.height()
-                                     << std::endl;
-                         } else {
-                           std::cerr << "could not write screenshot "
-                                     << info.absoluteFilePath().toStdString() << std::endl;
-                           screenshot_status = 1;
-                         }
-                         if (auto* dialog = qobject_cast<QDialog*>(target)) {
-                           dialog->reject();
-                         } else {
-                           app.quit();
-                         }
-                       });
-  }
 
   const auto tokens = rp::dashboard::make_token_store();
   const int code = rp::dashboard::run_account_app(account_app, settings, *tokens);

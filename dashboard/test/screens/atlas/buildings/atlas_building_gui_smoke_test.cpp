@@ -20,6 +20,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QQuickWidget>
+#include <QTemporaryDir>
 #include <cstdlib>
 
 #include <algorithm>
@@ -52,11 +53,13 @@ void check(bool cond, const char* expr, int line) {
 #define EXPECT(expr) check((expr), #expr, __LINE__)
 
 std::filesystem::path find_repo_root() {
-  std::filesystem::path cur = std::filesystem::current_path();
-  for (int i = 0; i < 8; ++i) {
-    if (std::filesystem::exists(cur / "control/test/fixtures/lore_index_v0.json")) return cur;
-    if (!cur.has_parent_path() || cur.parent_path() == cur) break;
-    cur = cur.parent_path();
+  // An out-of-tree CTest build may have no checkout above its working directory.
+  for (auto cur : {std::filesystem::current_path(), std::filesystem::path(__FILE__).parent_path()}) {
+    while (!cur.empty()) {
+      if (std::filesystem::exists(cur / "control/test/fixtures/lore_index_v0.json")) return cur;
+      if (cur.parent_path() == cur) break;
+      cur = cur.parent_path();
+    }
   }
   return {};
 }
@@ -145,10 +148,13 @@ int main(int argc, char** argv) {
 
   // Seed a throwaway temp data root with 2 `.glb` models + 1 pending manifest entry under
   // `iron_conservatory`, and leave `sovereign_sanctum` empty.
-  const auto tmp_data =
-      std::filesystem::temp_directory_path() / "rp_atlas_building_gui_smoke";
+  QTemporaryDir scratch(QDir::tempPath() + QStringLiteral("/rp_atlas_building_gui_smoke-XXXXXX"));
+  if (!scratch.isValid()) {
+    std::cerr << "Cannot create Atlas smoke fixture: " << scratch.errorString().toStdString() << "\n";
+    return 1;
+  }
+  const std::filesystem::path tmp_data(scratch.path().toStdString());
   std::error_code ec;
-  std::filesystem::remove_all(tmp_data, ec);
   const auto reg_dir = tmp_data / "atlas" / "models" / "iron_conservatory";
   std::filesystem::create_directories(reg_dir, ec);
   std::string glb_err;
@@ -197,8 +203,12 @@ int main(int argc, char** argv) {
     })";
   }
 
+  // The host checkout supplies the JSON above only. Setting a repository root
+  // here discovers shipped models and world-map entries ahead of these fixtures.
+  // Also exclude any caller-supplied staging tree from the very first load.
+  const auto saved_override = qgetenv(ab::kModelsOverrideEnv);
+  qunsetenv(ab::kModelsOverrideEnv);
   rp::dashboard::atlas_shell::AtlasWidget atlas;
-  atlas.set_repo_root(repo_root);
   atlas.set_data_root(tmp_data);
   std::string err;
   EXPECT(atlas.load_index_json(json, &err));
@@ -218,13 +228,7 @@ int main(int argc, char** argv) {
   auto* viewer = atlas.building_viewer_window();
   EXPECT(viewer != nullptr);
   EXPECT(atlas.is_building_viewer_open());
-  if (!viewer) {
-    std::filesystem::remove_all(tmp_data, ec);
-    return 1;
-  }
-
-  // Deterministic: ignore any RP_ATLAS_MODELS_DIR in the caller's environment.
-  viewer->set_models_override_root({});
+  if (!viewer) return 1;
 
   // U8c (#285): Open directly on the 3rd building (`velvet_salon`), NOT the 1st!
   viewer->set_reduced_motion(true);
@@ -421,8 +425,7 @@ int main(int argc, char** argv) {
   EXPECT(!atlas.is_building_viewer_open());
   EXPECT(atlas.select_pin(QStringLiteral("eastern_empire"), false));
 
-  std::filesystem::remove_all(tmp_data, ec);
-
+  if (!saved_override.isNull()) qputenv(ab::kModelsOverrideEnv, saved_override);
   if (const char* cap = std::getenv("RP_CAPTURE_SCREENSHOTS_DIR"); cap && cap[0]) {
     capture_real_models(QString::fromUtf8(cap), repo_root);
   }

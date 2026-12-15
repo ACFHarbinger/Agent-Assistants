@@ -27,6 +27,7 @@
 
 namespace rp::dashboard {
 class SettingsStore;
+class LocalAccountStore;
 }
 
 namespace rp::dashboard::ca_settings {
@@ -92,6 +93,8 @@ class DashboardTab : public SettingsTabBase {
  public:
   DashboardTab(CaTransport* transport, QWidget* parent);
   ~DashboardTab() override;
+  void set_catalog_accounts(LocalAccountStore* accounts, const std::string& operator_id,
+                            std::function<void(bool)> on_self_changed);
   void set_store(rp::dashboard::SettingsStore* store);
   void refresh() override;  // shows stored values; edited fields keep their edits
 
@@ -134,6 +137,7 @@ class DashboardTab : public SettingsTabBase {
   bool asking_ = false;
   std::vector<Row> rows_;
   std::function<UnsavedChoice()> prompt_;
+  QWidget* access_card_ = nullptr;
   QWidget* form_ = nullptr;
   QLabel* account_ = nullptr;
   QComboBox* theme_ = nullptr;

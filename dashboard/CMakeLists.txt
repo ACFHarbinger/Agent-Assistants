@@ -38,6 +38,7 @@ add_library(dashboard_core STATIC
   src/core/command_palette.cpp
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
+  src/core/local_account.cpp
   src/core/nav_registry.cpp
   src/core/preference_catalog.cpp
   src/core/server_config.cpp
@@ -101,6 +102,11 @@ if(BUILD_TESTING)
   target_compile_options(account_core_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME account_core_tests COMMAND account_core_tests)
 
+  add_executable(local_account_tests test/core/local_account_test.cpp)
+  target_link_libraries(local_account_tests PRIVATE dashboard_core)
+  target_compile_options(local_account_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME local_account_tests COMMAND local_account_tests)
+
   add_executable(ca_control_tests test/core/ca_control_test.cpp)
   target_link_libraries(ca_control_tests PRIVATE dashboard_core)
   target_compile_options(ca_control_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -116,6 +122,8 @@ if(BUILD_TESTING)
     # The checker itself, on scratch trees (needs git; skips without it).
     add_test(NAME upstream_drift_selftest
              COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_upstream_drift.py)
+    add_test(NAME catalog_pilot_tests
+             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_run_catalog_pilot.py)
   endif()
 endif()
 
@@ -171,6 +179,8 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/account_session.hpp
     src/app/login_dialog.cpp
     src/app/login_dialog.hpp
+    src/app/local_login_window.cpp
+    src/app/local_login_window.hpp
     src/net/account_probe.cpp
     src/net/account_probe.hpp
     src/net/token_store.cpp
@@ -291,8 +301,22 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME token_store_test COMMAND token_store_test)
     set_tests_properties(token_store_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
+    add_executable(local_login_gui_test test/app/local_login_gui_test.cpp)
+    target_link_libraries(local_login_gui_test PRIVATE dashboard_shell Qt6::Test)
+    target_include_directories(local_login_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(local_login_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME local_login_gui_test COMMAND local_login_gui_test)
+    set_tests_properties(local_login_gui_test PROPERTIES
+                         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
     # Sign-in, switch, log out and rejected tokens against a throwaway control server.
+    # Only the autostart test adds this directory to Qt's plugin search path.
+    add_library(local_login_driver MODULE test/app/local_login_driver.cpp test/app/local_login_driver.json)
+    target_link_libraries(local_login_driver PRIVATE Qt6::Widgets)
+    set_target_properties(local_login_driver PROPERTIES AUTOMOC ON
+      LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ca_dashboard>/account-test-plugins/generic")
     add_executable(account_session_test test/app/account_session_test.cpp)
+    add_dependencies(account_session_test local_login_driver ca_dashboard)
     target_link_libraries(account_session_test PRIVATE dashboard_shell)
     target_include_directories(account_session_test PRIVATE ${DASHBOARD_TEST_ROOT})
     target_compile_options(account_session_test PRIVATE -Wall -Wextra -Wpedantic)
