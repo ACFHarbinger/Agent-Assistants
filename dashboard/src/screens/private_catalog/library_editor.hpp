@@ -1,0 +1,52 @@
+#pragma once
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QWidget>
+
+#include <functional>
+
+class QComboBox;
+class QHBoxLayout;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QScrollArea;
+class QTreeWidget;
+
+namespace rp::dashboard::private_catalog {
+
+class LibraryEditor : public QWidget {
+ public:
+  LibraryEditor(QString kind, QWidget* parent);
+  void setEntry(QJsonObject entry, QJsonArray listings, QJsonArray references);
+  void refreshChoices(QJsonArray listings, QJsonArray references);
+  bool dirty() const;
+  std::function<void(QJsonObject)> save;
+  std::function<void(QString)> remove;
+  std::function<void(QLabel*, QString)> thumbnail;
+
+ private:
+  enum class Picker { Cover, Links, Images };
+  void choose(Picker picker);
+  void update_images();
+  void update_links();
+  void update_tags();
+  void add_tag();
+  QJsonObject values() const;
+
+  const QString kind_;
+  QString id_, cover_;
+  QJsonObject original_, tags_;
+  QJsonArray listings_, references_, links_, images_;
+  QScrollArea* scroll_;
+  QHBoxLayout *portrait_, *strip_;
+  QLineEdit *name_, *tag_, *entities_ = nullptr;
+  QComboBox *type_, *status_, *category_;
+  QPlainTextEdit *notes_, *associated_;
+  QTreeWidget* groups_;
+  QPushButton *save_button_, *delete_button_;
+};
+
+}  // namespace rp::dashboard::private_catalog

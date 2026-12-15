@@ -587,6 +587,12 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
 | `src/screens/provenance/provenance_screen.cpp` | verbatim | |
+| `src/screens/private_catalog/library_editor.cpp` | ca-only | Source and character details, relationships and images. |
+| `src/screens/private_catalog/library_editor.hpp` | ca-only | Session-bound listing editor. |
+| `src/screens/private_catalog/library_grid.cpp` | ca-only | Responsive listing cards and reference thumbnails. |
+| `src/screens/private_catalog/library_grid.hpp` | ca-only | Library grid controls and selection. |
+| `src/screens/private_catalog/library_page.cpp` | ca-only | Listings, gallery and preview navigation. |
+| `src/screens/private_catalog/library_page.hpp` | ca-only | Session-local library page. |
 | `src/screens/private_catalog/private_catalog_controls.hpp` | ca-only | Session-local controls and preview rendering for the private catalog. |
 | `src/screens/private_catalog/private_catalog_discovery.cpp` | ca-only | Reviewed-tag discovery, filtering and preview comparison. |
 | `src/screens/private_catalog/private_catalog_discovery.hpp` | ca-only | Session-owned discovery page. |

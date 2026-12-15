@@ -1,4 +1,5 @@
 #include "private_catalog_workspace.hpp"
+#include "library_page.hpp"
 
 #include "private_catalog_controls.hpp"
 #include "private_catalog_discovery.hpp"
@@ -49,7 +50,38 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
   root->setContentsMargins(0, 0, 0, 0);
   pages_ = new QTabWidget(this);
   pages_->setObjectName("catalogPages");
-  pages_->addTab(make_references(personal), tr("References"));
+  library_ = new LibraryPage(fetch_, make_references(personal), pages_);
+  pages_->addTab(library_, tr("References"));
+  library_->write = [this](const QJsonObject& request) {
+    if (writing_) return;
+    writing_ = true;
+    setEnabled(false);
+    message_->setText(tr("Saving…"));
+    fetch_("query", request, [this](const ApiResponse& response) {
+      const auto result = response.json.object();
+      const auto id = result.value("id").toString();
+      if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
+        writing_ = false;
+        setEnabled(true);
+        message_->setText(tr("Could not save this listing. Check the fields and linked items."));
+        return;
+      }
+      ++overview_request_;
+      fetch_("query", {{"op", "overview"}}, [this, id](const ApiResponse& refreshed) {
+        writing_ = false;
+        setEnabled(true);
+        const auto rows = refreshed.json.object().value("listings");
+        if (!refreshed.ok || !rows.isArray()) {
+          library_->setEnabled(false);
+          message_->setText(tr("Saved. Reopen the catalog to refresh the listings."));
+          return;
+        }
+        library_->saved(id);
+        library_->populate(rows.toArray(), refs_);
+        message_->setText(tr("Changes saved."));
+      });
+    });
+  };
   pages_->addTab(make_cards(), tr("Curator cards"));
   pages_->addTab(make_trace(), tr("Asset trace"));
   pages_->addTab(make_seed(), tr("Seed reconciliation"));
@@ -75,6 +107,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     for (int i = 0; i < references_->count(); ++i) {
       if (references_->item(i)->data(Qt::UserRole).toString() == id) {
         references_->setCurrentRow(i);
+        library_->showRecords();
         pages_->setCurrentIndex(0);
         break;
       }
@@ -125,6 +158,7 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
     if (serial != overview_request_) return;
     loading_choices_ = true;
     refs_ = overview.value("refs").toArray();
+    library_->populate(overview.value("listings").toArray(), refs_);
     cards_ = overview.value("cards").toArray();
     discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
     references_->clear();

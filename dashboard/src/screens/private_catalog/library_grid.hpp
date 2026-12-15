@@ -1,0 +1,52 @@
+#pragma once
+
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QWidget>
+
+#include <functional>
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QScrollArea;
+
+namespace rp::dashboard::private_catalog {
+
+class LibraryGrid : public QWidget {
+ public:
+  LibraryGrid(QString kind, QWidget* parent);
+
+  void setRows(QJsonArray rows);
+  void setSelected(QString id);
+
+  std::function<void(QString)> selected;
+  std::function<void(QString)> gallery;
+  std::function<void()> add;
+  std::function<void(QLabel*, QString)> thumbnail;
+
+ protected:
+  bool eventFilter(QObject* object, QEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
+
+ private:
+  void filterRows();
+  void layoutVisible();
+  QPushButton* makeCard(const QJsonObject& row);
+
+  const QString kind_;
+  const bool images_;
+  QString selectedId_;
+  QJsonArray rows_;
+  QList<QJsonObject> filtered_;
+  QHash<int, QPushButton*> visible_;
+  QLineEdit* search_;
+  QLabel* stats_;
+  QComboBox *type_ = nullptr, *status_ = nullptr, *sort_ = nullptr, *order_ = nullptr;
+  QWidget* filters_ = nullptr;
+  QScrollArea* scroll_;
+};
+
+}  // namespace rp::dashboard::private_catalog

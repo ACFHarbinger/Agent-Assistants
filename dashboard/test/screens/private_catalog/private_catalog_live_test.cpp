@@ -1,6 +1,10 @@
 #include "screens/private_catalog/private_catalog_screen.hpp"
 
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QDialogButtonBox>
+#include <QMenu>
+#include <QPlainTextEdit>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QInputDialog>
@@ -19,6 +23,119 @@ class CatalogPilotTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void libraryListings() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.resize(1580, 1050);
+    panel.show();
+    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
+    auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
+    auto* sources = panel.findChild<QWidget*>("sourceGrid");
+    auto* characters = panel.findChild<QWidget*>("characterGrid");
+    auto* gallery = panel.findChild<QWidget*>("galleryGrid");
+    auto* editor = panel.findChild<QWidget*>("sourceEditor");
+    auto* other = panel.findChild<QWidget*>("characterEditor");
+    auto* sourceName = editor->findChild<QLineEdit*>("libraryName");
+    QTRY_COMPARE(sourceName->text(), "Amber Archive");
+    auto capture = [&panel](const QString& name) {
+      const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+      if (!root.isEmpty()) QVERIFY(panel.grab().save(root + "/" + name + ".png"));
+    };
+    auto multipleColumns = [](QWidget* grid) {
+      QSet<int> columns;
+      for (auto* item : grid->findChildren<QPushButton*>("libraryCard"))
+        if (item->isVisible()) columns.insert(item->x());
+      return columns.size() > 1;
+    };
+    auto filled = [](QWidget* grid) {
+      int count = 0;
+      for (auto* image : grid->findChildren<QLabel*>("libraryCover"))
+        if (image->isVisible() && !image->pixmap().isNull()) ++count;
+      return count;
+    };
+    QTRY_VERIFY(multipleColumns(sources));
+    QTRY_COMPARE(filled(sources), 9);
+    auto* portrait = editor->findChild<QLabel*>("libraryPortrait");
+    QVERIFY(portrait);
+    QTRY_VERIFY(portrait->pixmap().width() > 0);
+    capture("sources");
+    auto* search = sources->findChild<QLineEdit*>("librarySearch");
+    search->setText("Amber Archive");
+    QTRY_COMPARE(sources->findChildren<QPushButton*>("libraryCard").size(), 1);
+    auto* card = sources->findChild<QPushButton*>("libraryCard");
+    for (int action = 0; action < 3; ++action) {
+      if (action == 0) {
+        card->findChild<QPushButton*>("libraryReferences")->click();
+      } else if (action == 1) {
+        QTest::mouseDClick(card, Qt::LeftButton);
+      } else {
+        const auto point = card->rect().center();
+        QContextMenuEvent event(QContextMenuEvent::Mouse, point, card->mapToGlobal(point));
+        QApplication::sendEvent(card, &event);
+        auto* menu = card->findChild<QMenu*>("libraryMenu");
+        QVERIFY(menu);
+        menu->findChild<QAction*>("libraryViewReferences")->trigger();
+        menu->close();
+      }
+      QTRY_VERIFY(gallery->isVisible());
+      if (action == 0) {
+        panel.resize(1030, 800);
+        QTRY_COMPARE(filled(gallery), 6);
+        const auto tiles = gallery->findChildren<QPushButton*>("libraryThumbnail");
+        QSet<int> rows;
+        for (auto* tile : tiles) rows.insert(tile->y());
+        QVERIFY(rows.size() > 1);
+        capture("gallery");
+        tiles.first()->click();
+        QTRY_VERIFY(panel.findChild<QLabel*>("libraryPreview"));
+        auto* preview = panel.findChild<QLabel*>("libraryPreview");
+        QTRY_VERIFY(!preview->pixmap().isNull());
+        QVERIFY(preview->pixmap().width() > 180);
+        const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+        if (!root.isEmpty()) QVERIFY(preview->window()->grab().save(root + "/preview.png"));
+        preview->window()->close();
+        gallery->findChild<QLineEdit*>("librarySearch")->setText("Amber");
+        QTRY_COMPARE(gallery->findChildren<QPushButton*>("libraryThumbnail").size(), 1);
+        panel.resize(1580, 1050);
+      }
+      gallery->parentWidget()->findChild<QPushButton*>("libraryBack")->click();
+      QTRY_VERIFY(sources->isVisible());
+    }
+    search->clear();
+    auto link = [](QWidget* form, const QString& name, Qt::CheckState state) {
+      form->findChild<QPushButton*>("libraryLinks")->click();
+      auto* choices = form->findChild<QListWidget*>("libraryChoices");
+      QVERIFY(choices);
+      const auto items = choices->findItems(name, Qt::MatchExactly);
+      QCOMPARE(items.size(), 1);
+      items.first()->setCheckState(state);
+      form->findChild<QDialogButtonBox*>("libraryConfirm")->button(QDialogButtonBox::Ok)->click();
+      form->findChild<QPushButton*>("librarySave")->click();
+    };
+    auto* draft = other->findChild<QPlainTextEdit*>("libraryNotes");
+    draft->setPlainText("Unsaved synthetic draft");
+    link(editor, "Willow Scout", Qt::Checked);
+    QTRY_VERIFY(editor->isEnabled());
+    tabs->setCurrentIndex(1);
+    QTRY_VERIFY(multipleColumns(characters));
+    QTRY_COMPARE(filled(characters), 9);
+    QCOMPARE(draft->toPlainText(), "Unsaved synthetic draft");
+    draft->clear();
+    capture("characters");
+    characters->findChild<QLineEdit*>("librarySearch")->setText("Willow Scout");
+    QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
+    characters->findChild<QPushButton*>("libraryCard")->click();
+    QTRY_VERIFY(other->findChild<QPlainTextEdit*>("libraryAssociated")->toPlainText().contains("Amber Archive"));
+    link(other, "Amber Archive", Qt::Unchecked);
+    QTRY_VERIFY(other->isEnabled());
+    tabs->setCurrentIndex(0);
+    QTRY_VERIFY(!editor->findChild<QPlainTextEdit*>("libraryAssociated")->toPlainText().contains("Willow Scout"));
+    panel.findChild<QPushButton*>("catalogRelock")->click();
+    QVERIFY(!panel.findChild<QWidget*>("libraryTabs"));
+  }
+
   void reviewQueuePreservesDraftsUntilRelock() {
     ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
     private_catalog::PrivateCatalogWidget panel;
@@ -33,6 +150,10 @@ class CatalogPilotTest : public QObject {
       QTRY_VERIFY(cards->findData("pilot.reed") >= 0);
       cards->setCurrentIndex(cards->findData("pilot.reed"));
       QTRY_VERIFY(panel.findChild<QComboBox*>("catalogDonorRef")->isEnabled());
+      // The first card may finish loading before Reed. Compare the same pair on both unlocks.
+      auto* compare = panel.findChild<QComboBox*>("catalogCompareCard");
+      QVERIFY(compare->findData("pilot.indigo") >= 0);
+      compare->setCurrentIndex(compare->findData("pilot.indigo"));
     };
     unlock_card();
     QVERIFY(!QTest::currentTestFailed());
