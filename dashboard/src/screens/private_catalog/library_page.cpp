@@ -17,18 +17,6 @@ namespace rp::dashboard::private_catalog {
 LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, QWidget* parent)
     : QStackedWidget(parent), fetch_(std::move(fetch)) {
   setObjectName("library");
-  setStyleSheet(R"(
-    #library, #libraryTabs::pane { background:#1f1f20; color:white; border:1px solid #39393b; }
-    #libraryTabs QTabBar::tab { background:#2d2d30; color:#dedee2; padding:10px 20px; }
-    #libraryTabs QTabBar::tab:selected { background:#1f1f20; color:#03c6de; border-bottom:2px solid #00bfd7; }
-    #library QLineEdit, #library QPlainTextEdit, #library QComboBox {
-      background:#2d2d30; border:1px solid #404043; border-radius:3px; padding:5px; color:#eee; }
-    #library QSplitter::handle { background:#353538; width:3px; }
-    #library QScrollBar:vertical { width:10px; background:#28282b; }
-    #library QScrollBar::handle:vertical { background:#00bad2; min-height:24px; }
-    #library QPushButton#libraryBack, #library QPushButton#libraryRecords {
-      background:#03abc2; color:white; border-radius:4px; padding:6px 12px; font-weight:bold; }
-  )");
   tabs_ = new QTabWidget(this);
   tabs_->setObjectName("libraryTabs");
   addWidget(tabs_);
@@ -154,7 +142,6 @@ void LibraryPage::preview(const QString& id) {
   auto* dialog = new QDialog(this);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(tr("Reference preview"));
-  dialog->setStyleSheet("QDialog { background: #1e1e1e; } QLabel { color: white; }");
   auto* layout = new QVBoxLayout(dialog);
   auto* label = plain_label(dialog);
   label->setObjectName("libraryPreview");

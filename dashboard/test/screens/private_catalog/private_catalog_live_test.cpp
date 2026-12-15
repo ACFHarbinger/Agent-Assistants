@@ -1,3 +1,4 @@
+#include "core/theme.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
 
 #include <QApplication>
@@ -27,6 +28,7 @@ class CatalogPilotTest : public QObject {
     ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
     private_catalog::PrivateCatalogWidget panel;
     panel.set_api(&api);
+    panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
     panel.resize(1580, 1050);
     panel.show();
     panel.findChild<QPushButton*>("catalogUnlock")->click();
@@ -38,6 +40,10 @@ class CatalogPilotTest : public QObject {
     auto* editor = panel.findChild<QWidget*>("sourceEditor");
     auto* other = panel.findChild<QWidget*>("characterEditor");
     auto* sourceName = editor->findChild<QLineEdit*>("libraryName");
+    const auto dark = sourceName->palette().color(QPalette::Base);
+    panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("parchment")));
+    QVERIFY(sourceName->palette().color(QPalette::Base) != dark);
+    panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
     QTRY_COMPARE(sourceName->text(), "Amber Archive");
     auto capture = [&panel](const QString& name) {
       const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");

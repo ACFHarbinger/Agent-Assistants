@@ -63,25 +63,6 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   auto* page = new QWidget;
   page->setObjectName("libraryForm");
   scroll_->setWidget(page);
-  setStyleSheet(R"(
-    QWidget#libraryForm { background: #1e1e1e; color: #eee; }
-    QLabel { color: #dedede; }
-    QLineEdit, QComboBox, QPlainTextEdit, QListWidget {
-      background: #2d2d30; color: #eee; border: 1px solid #404043;
-      border-radius: 4px; padding: 5px; min-height: 20px;
-    }
-    QPushButton { color: white; font-weight: bold; border: none; padding: 7px;
-      border-radius: 5px; background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #00bcd4,stop:1 #009bb0); }
-    QPushButton#librarySave { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #667eea,stop:1 #764ba2); }
-    QPushButton#libraryDelete { background: #c0392b; }
-    QPushButton:disabled { background: #444; color: #aaa; }
-    QPushButton:hover { border: 1px solid white; padding: 6px; }
-    QGroupBox { border: 1px solid #414141; border-radius: 7px; margin-top: 9px; }
-    QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top center;
-      background: #00bcd4; color: white; font-weight: bold; padding: 0 12px; border-radius: 4px; }
-    QScrollBar:vertical { width: 10px; background: #272727; }
-    QScrollBar::handle:vertical { background: #00bcd4; min-height: 18px; }
-  )");
 
   auto* main = new QVBoxLayout(page);
   main->setSpacing(9);
@@ -167,7 +148,6 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   groups_->setObjectName("libraryTags");
   groups_->setHeaderHidden(true);
   groups_->setRootIsDecorated(false);
-  groups_->setStyleSheet("QTreeWidget { background: transparent; border: none; color: white; }");
   groups_->setFixedHeight(100);
   tags->addWidget(groups_);
   connect(add, &QPushButton::clicked, this, &LibraryEditor::add_tag);
@@ -182,6 +162,8 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   auto* buttons = new QHBoxLayout;
   save_button_ = button(tr("Save"), "librarySave", page);
   delete_button_ = button(tr("Delete"), "libraryDelete", page);
+  save_button_->setProperty("role", "primary");
+  delete_button_->setProperty("role", "danger");
   buttons->addWidget(save_button_);
   buttons->addWidget(delete_button_);
   main->addLayout(buttons);
@@ -359,7 +341,7 @@ void LibraryEditor::update_images() {
     image->setAlignment(Qt::AlignCenter);
     image->setFixedSize(size, size);
     image->setText(tr("No image"));
-    image->setStyleSheet("border: 2px dashed #414141; border-radius: 8px; color: #aaa;");
+    image->setProperty("libraryImage", true);
     layout->addWidget(image);
     if (thumbnail && !id.isEmpty()) thumbnail(image, id);
   };
@@ -394,7 +376,9 @@ void LibraryEditor::update_tags() {
     const auto category = it.key();
     if (category_->findText(category) < 0) category_->addItem(category);
     auto* header = new QTreeWidgetItem(groups_, QStringList{category});
-    header->setForeground(0, QColor("#ffc107"));
+    auto font = groups_->font();
+    font.setBold(true);
+    header->setFont(0, font);
     for (const auto& value : it.value().toArray()) {
       const auto text = value.toString();
       auto* item = new QTreeWidgetItem(header);
@@ -403,7 +387,7 @@ void LibraryEditor::update_tags() {
       layout->setContentsMargins(2, 1, 2, 1);
       auto* chip = plain_label(row);
       chip->setText(text);
-      chip->setStyleSheet("color: #ffd44d; background: #781824; padding: 2px 6px;");
+      chip->setObjectName("libraryTag");
       layout->addWidget(chip);
       layout->addStretch();
       auto* discard = button("×", "libraryRemoveTag", row);

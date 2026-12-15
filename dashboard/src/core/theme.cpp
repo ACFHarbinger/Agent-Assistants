@@ -387,6 +387,25 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         subcontrol-origin: margin; left: 10px; padding: 0 6px; color: @text_secondary;
       }
 
+      /* References cards use the active palette, including live accent changes. */
+      QPushButton#libraryCard, QPushButton#libraryThumbnail {
+        padding: 0; border: 2px solid @border; background: @surface;
+      }
+      QPushButton#libraryCard:checked, QPushButton#libraryThumbnail:checked,
+      QPushButton#libraryCard:focus, QPushButton#libraryThumbnail:focus,
+      QPushButton#libraryCard:hover, QPushButton#libraryThumbnail:hover {
+        border: 2px solid @accent; background: @accent_soft;
+      }
+      QLabel#libraryName, QLabel#libraryHeading { background: transparent; font-weight: bold; }
+      QLabel#libraryStats { color: @muted; }
+      QLabel#libraryCover, QLabel[libraryImage="true"] {
+        background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; color: @muted;
+      }
+      QLabel#libraryBadge, QLabel#libraryTag {
+        background: @section; color: @text; border-radius: @radius_sm; font-size: @fs_caption;
+      }
+      QLabel#libraryTag, QPushButton#libraryReferences { padding: 1px 6px; }
+
       /* Semantic cards */
       QFrame[card="true"] {
         background: @surface; border: 1px solid @border; border-radius: 10px;

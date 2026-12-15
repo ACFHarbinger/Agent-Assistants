@@ -23,15 +23,6 @@ QString caption(QString text) {
   return text;
 }
 
-QString chipColor(const QString& text, bool status) {
-  static const QHash<QString, QString> colors = {
-      {"anime", "#e91e63"}, {"manga", "#9c27b0"}, {"hentai", "#8e44ad"},
-      {"character", "#d77800"}, {"fictional character", "#d77800"}, {"person", "#e91e63"},
-      {"completed", "#219653"}, {"watching / reading", "#2980b9"},
-      {"on hold", "#bf7000"}, {"dropped", "#c0392b"}};
-  return colors.value(text.toLower(), status ? "#657779" : "#607d8b");
-}
-
 void fillFilter(QComboBox* box, const QString& all, QStringList values) {
   const QSignalBlocker block(box);
   const auto current = box->currentData();
@@ -70,35 +61,6 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
     : QWidget(parent), kind_(std::move(kind)), images_(kind_ == "gallery") {
   setObjectName(kind_ + "Grid");
   setAttribute(Qt::WA_StyledBackground);
-  setStyleSheet(R"(
-    QWidget { background: #1e1e1e; color: #ddd; }
-    QLabel { background: transparent; padding: 0; border: 0; }
-    QLabel#libraryHeading { color: #00bcd4; font-weight: bold; font-size: 18px; }
-    QLabel#libraryStats { color: #aaa; font-size: 12px; }
-    QLineEdit, QComboBox { background: #2d2d30; border: 1px solid #444;
-                           border-radius: 3px; padding: 5px; min-height: 21px; }
-    QLineEdit:focus, QComboBox:focus { border-color: #00bcd4; }
-    QPushButton#libraryAdd { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #667eea,stop:1 #764ba2);
-                             color: white; font-weight: bold; border-radius: 8px; padding: 10px 14px; }
-    QPushButton#libraryAdd:hover { background: #775dc6; }
-    QScrollArea { border: 1px solid #363636; }
-    QPushButton#libraryCard, QPushButton#libraryThumbnail {
-        background: transparent; padding: 0; border: 2px solid transparent; border-radius: 5px; }
-    QPushButton#libraryCard:hover, QPushButton#libraryThumbnail:hover,
-    QPushButton#libraryCard:focus, QPushButton#libraryThumbnail:focus,
-    QPushButton#libraryCard:checked, QPushButton#libraryThumbnail:checked {
-        border-color: #00bcd4; background: #183137; }
-    QLabel#libraryCover { border-radius: 5px; color: #777; background: #2d2d30; }
-    QLabel#libraryName { font-size: 12px; font-weight: bold; }
-    QPushButton#libraryReferences { border: 1px solid #00bcd4; border-radius: 3px;
-        padding: 1px 6px; color: #00cce5; font-size: 11px; font-weight: bold; background: #29292d; }
-    QPushButton#libraryReferences:hover, QPushButton#libraryReferences:focus { background: #154e59; }
-    QScrollBar:vertical { background: #29292d; width: 10px; }
-    QScrollBar::handle:vertical { background: #00bcd4; min-height: 20px; }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-    QMenu::item:selected, QComboBox QAbstractItemView { selection-background-color: #006579; }
-    QMenu::item:selected { background: #006579; }
-  )");
 
   auto* root = new QVBoxLayout(this);
   root->setContentsMargins(10, 10, 10, 8);
@@ -149,6 +111,7 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
     toolbar->addWidget(filters_, 1, 0, 1, 4);
     auto* create = new QPushButton(tr("+ Add Entry"), this);
     create->setObjectName("libraryAdd");
+    create->setProperty("role", "primary");
     connect(create, &QPushButton::clicked, this, [this] { if (add) add(); });
     toolbar->addWidget(create, 0, 3);
   }
@@ -324,9 +287,7 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
     const auto text = caption(row.value(key).toString());
     auto* chip = label({});
     chip->setFixedSize(82, 18);
-    chip->setStyleSheet(QString("background: %1; color: white; border-radius: 3px;"
-                                "font-size: 11px; font-weight: bold;")
-                            .arg(chipColor(text, QString(key) == "status")));
+    chip->setObjectName("libraryBadge");
     chip->setText(text.isEmpty() ? tr("Unset") : chip->fontMetrics().elidedText(text, Qt::ElideRight, 78));
     chips->addWidget(chip);
   }
