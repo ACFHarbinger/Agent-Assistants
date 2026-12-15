@@ -44,9 +44,9 @@ def _gate(method: str, path: str) -> str:
     handler._pipeline_heartbeat = lambda _job: seen.append("heartbeat")
     handler._admin = lambda *_: True  # the first route: _dispatch returns here
     with (
-        patch("src.server.handler.authenticate", return_value={"name": "probe", "role": "x"}),
-        patch("src.server.handler.require_role", lambda *_: seen.append("r")),
-        patch("src.server.handler.audit", lambda *_: seen.append("a")),
+        patch("src.server.rp_handler.authenticate", return_value={"name": "probe", "role": "x"}),
+        patch("src.server.rp_handler.require_role", lambda *_: seen.append("r")),
+        patch("src.server.rp_handler.audit", lambda *_: seen.append("a")),
     ):
         handler._dispatch(method)
     return "".join(seen) or "-"

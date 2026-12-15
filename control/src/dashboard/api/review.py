@@ -11,12 +11,12 @@ from src.dashboard.review.sets import (
     edit_image,
     image_bytes,
     move_image,
-    promote,
     rate_image,
     set_caption,
     set_tags,
     undo_image,
 )
+from src.dashboard.review.sets_promote import promote
 from src.dashboard.review.studio import accept_variant, add_variant, create_board
 from src.shared.errors import JobError
 from src.shared.request import Request

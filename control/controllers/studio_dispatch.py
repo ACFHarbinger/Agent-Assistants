@@ -149,15 +149,15 @@ def dispatch_research_runs(args: argparse.Namespace) -> int:
 
 
 def dispatch_task(args: argparse.Namespace) -> int:
-    from src.dashboard.overseer import tasks
+    from src.dashboard.overseer import tasks_cli
 
-    return tasks.run_cli(args)
+    return tasks_cli.run_cli(args)
 
 
 def dispatch_meta(args: argparse.Namespace) -> int:
-    from src.dashboard.review import meta
+    from src.dashboard.review import meta_cli
 
-    return meta.run_cli(args)
+    return meta_cli.run_cli(args)
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {

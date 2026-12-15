@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from src.agents import events
+from src.agents.clipper.gate import clipper_cors_origin, clipper_extension_write
 from src.agents.routes import OPEN, OVERSEER
 from src.agents.serde_json import loads as serde_loads
 from src.server import routes
@@ -30,38 +31,13 @@ from src.server.accounts import (
     accounts_initialized,
     audit,
     authenticate,
-    list_accounts,
     require_role,
-    save_account,
 )
-from src.agents.clipper.gate import clipper_cors_origin, clipper_extension_write
 from src.shared.errors import JobError
 from src.shared.request import Request, query_map
 
 from .rp_handler import RPHandlerMixin
-from .security import _ANNOTATIONS_LIMIT, _IMAGE_LIMIT, _JSON_LIMIT
-
-try:  # Rogue Play's handlers; a failure here is reported as a 503 on its routes, not at import.
-    from src.artlab.jobs import (
-        attach_image,
-        create_job,
-        decide_job,
-        edit_job,
-        get_job,
-        image_bytes,
-        list_jobs,
-        record_comfy,
-        undo_job,
-        workflow_names,
-    )
-    from src.artlab.presets import describe_presets
-    from src.artlab.settings_routes import handle as settings_handle
-    from src.supervise.catalog_routes import handle as catalog_handle
-    from src.supervise.training_routes import handle as training_handle
-except Exception as _exc:  # noqa: BLE001
-    RP_HANDLER_ERROR: str | None = f"{type(_exc).__name__}: {_exc}"
-else:
-    RP_HANDLER_ERROR = None
+from .security import _IMAGE_LIMIT, _JSON_LIMIT
 
 SERVICE = "ca-control"
 # The service names this server answers as: CA's, and Rogue Play's, which its dashboard's probe
@@ -227,9 +203,10 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             host = self.headers.get("Host", "").strip().lower()
             if host and not _host_allowed(self.server, host, _host_policy(path)):
                 raise JobError("host not allowed", 403)
-            if method not in _SAFE_METHODS and not _same_origin_write(self.server, self.headers, host):
-                if not clipper_extension_write(path, self.headers):
-                    raise JobError("cross-site request refused", 403)
+            if (method not in _SAFE_METHODS
+                    and not _same_origin_write(self.server, self.headers, host)
+                    and not clipper_extension_write(path, self.headers)):
+                raise JobError("cross-site request refused", 403)
             if self._family == "ca":
                 self._dispatch_ca(method, path, parsed)
             else:
@@ -306,170 +283,6 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         request = Request(args, query, body, authorization=authorization)
         status, payload, ctype = routes.call(row, request)
         self._send(status, payload, ctype)
-
-    def _dispatch_rp(self, method: str, path: str, parsed) -> None:
-        """Any other request: Rogue Play's chain of checks, as its ``ArtLabHandler`` ran them."""
-        static = _static(path) if method == "GET" else None
-        if static is not None:
-            self._send(200, static[0], static[1])
-            return
-        pipeline = _PIPELINE_PATH.fullmatch(path)
-        if method == "POST" and pipeline and pipeline.group(2) == "/heartbeat":
-            self._pipeline_heartbeat(pipeline.group(1))
-            return
-        broken = routes.RP_UNAVAILABLE or RP_HANDLER_ERROR
-        if broken and path != "/health":
-            raise JobError(f"Rogue Play routes are not available on this server: {broken}", 503)
-        authorization = self.headers.get("Authorization", "")
-        is_read = method in {"GET", "HEAD"}
-        preview_file = _PREVIEW_FILE.fullmatch(path) if is_read else None
-        signed = False
-        frame_req = is_read and path == "/extract/frame"
-        if frame_req and not authorization:
-            from src.dashboard.review import extract as extract_dashboard
-            query = query_map(parsed.query)
-            # <img> cannot send a bearer: accept the short-lived HMAC minted with the row's url.
-            signed = extract_dashboard.verify_frame((query.get("path") or [""])[0],
-                                               (query.get("sig") or [""])[0], (query.get("exp") or [""])[0])
-        if preview_file and not authorization:
-            from src.dashboard.review import extract as extract_dashboard
-            query = query_map(parsed.query)
-            # Short-lived signed URL bound to this preview id (no bearer in the URL).
-            signed = extract_dashboard.verify_preview(
-                preview_file.group(1), (query.get("sig") or [""])[0], (query.get("exp") or [""])[0])
-            if not signed:
-                # #207 legacy: a <video> tag cannot send headers; accept ?token= for the proxy file only.
-                token = (query.get("token") or [""])[0]
-                authorization = f"Bearer {token}" if token else ""
-        if path == "/health":
-            try:
-                self.account = authenticate(authorization)
-            except JobError:
-                self.account = None  # /health answers anyone it can, as CA's OPEN row does (see _health)
-        else:
-            self.account = ({"name": "preview-url", "role": "overseer"} if signed
-                            else authenticate(authorization))
-        if self._private_provenance():
-            from src.server.synthetic_catalog import handle
-
-            handle(self, method, path, parsed.query)
-            return
-        # Who may call what is server/routes.py. Reads are not audited: Range requests are chatty.
-        if routes.overseer_read(method, path):
-            require_role(self.account)
-        if routes.overseer_route(method, path):
-            action_path = "/private/provenance" if self._private_provenance() else path
-            self.privileged_action = f"{method} {action_path}"
-            require_role(self.account)
-            # Record the attempt before any privileged side effect.
-            audit(self.account["name"], self.privileged_action, "attempt")
-        if self._admin(method, path):
-            return
-        if path == "/health":
-            if method != "GET":
-                self._allow = ", ".join(self.server.table.methods(path))
-                raise JobError("method not allowed", 405)
-            self._health()
-            return
-        if preview_file:
-            from src.dashboard.review import extract as extract_dashboard
-            pid, ext = preview_file.group(1), preview_file.group(2)
-            final = extract_dashboard.preview_path(pid, ext)
-            if not final.is_file() and ext == "ogv":
-                # Back-compat for legacy callers requesting .ogv when default preview is .mp4.
-                alt = extract_dashboard.preview_path(pid)
-                if alt.is_file():
-                    final = alt
-            if not final.is_file():
-                raise JobError("preview not found", 404)
-            ctype = "video/mp4" if final.suffix == ".mp4" else "video/ogg"
-            self._send_ranged(final, ctype, cache="private, max-age=3600", head_only=(method == "HEAD"))
-            return
-        if is_read and path == "/media/file":
-            self._media_file(query_map(parsed.query), head_only=(method == "HEAD"))
-            return
-        if path.startswith("/playtests/") and self._playtests_stream(method, path, query_map(parsed.query)):
-            return
-        if catalog_handle(self, method, path, query_map(parsed.query)):
-            return
-        if settings_handle(self, method, path):
-            return
-        if training_handle(self, method, path):
-            return
-        if self._pipeline(method, path):
-            return
-        if frame_req:
-            from src.dashboard.review import extract as extract_dashboard
-            served, ctype = extract_dashboard.frame_file(query_map(parsed.query))
-            self._send_ranged(served, ctype, cache="private, max-age=3600", head_only=(method == "HEAD"))
-            return
-        if method == "POST" and path == "/extract/export-job":
-            from src.dashboard.review import extract as extract_dashboard
-            body = self._read_json()
-            extract_dashboard.export_job_payload(body)  # a bad body must not start the pipeline supervisor
-            self._send(201, extract_dashboard.export_job(body, self.server.supervisor))
-            return
-        if routes.claims(method, path):
-            query = query_map(parsed.query)
-            image_name = self.headers.get("X-Image-Name")
-            raw = b""
-            body = None
-            if method == "POST" and path.endswith("/image"):
-                raw = self._read_bytes()
-            elif method in {"POST", "PUT", "PATCH"}:
-                limit = _ANNOTATIONS_LIMIT if (method == "PUT" and path.startswith("/research/bench/runs/") and path.endswith("/annotations")) else _JSON_LIMIT
-                body = self._read_json(limit)
-            dashboard = routes.handle(method, path, query, body, raw, image_name)
-            if dashboard is None:
-                raise JobError("not found", 404)
-            if path == "/overview" and isinstance(dashboard[1], dict):
-                dashboard[1]["session"] = self._session()
-            self._send(dashboard[0], dashboard[1], dashboard[2])
-            return
-        if method == "GET" and path == "/workflows":
-            self._send(200, {"workflows": workflow_names()})
-            return
-        if method == "GET" and path == "/presets":
-            self._send(200, {"presets": describe_presets()})
-            return
-        if method == "GET" and path == "/jobs":
-            self._send(200, {"jobs": list_jobs()})
-            return
-        if method == "POST" and path == "/jobs":
-            body = self._read_json()
-            created = create_job(
-                workflow=body.get("workflow"),
-                prompt=body.get("prompt"),
-                seed=body.get("seed"),
-                asset_id=body.get("asset_id") or None,
-            )
-            self._send(201, created)
-            return
-        match = _JOB_PATH.fullmatch(path)
-        if match is None:
-            raise JobError("not found", 404)
-        job_id, action = match.group(1), match.group(2)
-        self._job(method, job_id, action)
-
-    def _admin(self, method: str, path: str) -> bool:
-        if path == "/accounts":
-            if method == "GET":
-                self._send(200, {"accounts": list_accounts()})
-                return True
-            if method in {"POST", "PUT"}:
-                body = self._read_json()
-                result = save_account(body.get("name"), body.get("role"),
-                                      body.get("enabled", True), grants=body.get("grants"))
-                self._send(200, result)
-                return True
-        # Pipeline list validators and source workers own these mutations.
-        # Until wired, overseers get an explicit hook; partners fail before dispatch.
-        # Reads fall through to the normal 404 so partner-visible GETs can land later.
-        # /settings/cloud is wired via settings_routes, so exclude it.
-        if method != "GET" and (path.startswith(("/filters/", "/sources/")) or
-                (path.startswith("/settings/") and not path.startswith("/settings/cloud"))):
-            raise JobError("pipeline settings integration is not implemented", 501)
-        return False
 
     def _health(self) -> None:
         """RP's /health body (``ok``, ``service``, ``session``) plus pid, uptime, the event boot id
@@ -585,58 +398,13 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def _job(self, method: str, job_id: str, action: str | None) -> None:
-        if method == "GET" and action is None:
-            self._send(200, get_job(job_id))
-            return
-        if method == "GET" and action == "image":
-            self._send(200, image_bytes(job_id), "image/png")
-            return
-        if method == "POST" and action == "image":
-            self._send(200, attach_image(job_id, self._read_bytes()))
-            return
-        if method == "POST" and action == "edit":
-            body = self._read_json()
-            self._send(
-                200,
-                edit_job(
-                    job_id,
-                    x=body.get("x"),
-                    y=body.get("y"),
-                    w=body.get("w"),
-                    h=body.get("h"),
-                    rotate_degrees=body.get("rotate"),
-                ),
-            )
-            return
-        if method == "POST" and action == "undo":
-            self._send(200, undo_job(job_id))
-            return
-        if method == "POST" and action == "decision":
-            payload = self._read_json()
-            self._send(
-                200,
-                decide_job(job_id, decision=str(payload.get("decision") or ""), note=str(payload.get("note") or "")),
-            )
-            return
-        if method == "POST" and action == "comfy":
-            payload = self._read_json()
-            url = payload.get("url")
-            self._send(200, record_comfy(job_id, url if isinstance(url, str) and url else None))
-            return
-        raise JobError("not found", 404)
-
 
 # Sibling imports come last so the modules can import each other in any order.
 from .security import (
-    _JOB_PATH,
-    _PIPELINE_PATH,
-    _PREVIEW_FILE,
     _SAFE_METHODS,
     _host_allowed,
     _same_origin_write,
     _sanitize_json,
-    _static,
 )
 
 # Rogue Play's name for the handler class (its tests and ``DashboardHTTPServer`` use it).

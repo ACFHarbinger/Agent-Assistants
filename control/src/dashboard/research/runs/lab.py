@@ -248,6 +248,7 @@ def default_command(job: dict) -> list[str]:
 
 
 # Sibling imports come last so the modules can import each other in any order.
+from .launcher_support import _slot_view
 from .paths import (
     _RESERVED,
     _RUN_NAME,
@@ -257,5 +258,4 @@ from .paths import (
     run_dir,
     style_python,
 )
-from .run_launcher import _slot_view
 from .runs import list_runs

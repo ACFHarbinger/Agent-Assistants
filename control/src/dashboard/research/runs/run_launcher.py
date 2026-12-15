@@ -4,16 +4,12 @@ Part of :mod:`src.dashboard.research.runs` (split from one module; the package r
 
 from __future__ import annotations
 
-import argparse
 import collections
-import json
 import logging
 import os
 import queue
 import re
-import signal
 import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -26,6 +22,7 @@ from src.core.fsm import IllegalTransition, Machine, TransitionLog, TransitionRe
 from src.shared.errors import JobError
 
 from .lab import comfy_up, default_command
+from .launcher_support import _pool_env, _slot_view, _terminate, validate_run_payload
 
 _PHASE = re.compile(r"^\[style_lab\] phase=(\w+)")
 _TERMINAL = {"done", "failed", "cancelled"}
@@ -47,18 +44,6 @@ LAUNCHER_FSM = Machine(
     },
 )
 _logger = logging.getLogger(__name__)
-
-
-def _slot_view(slot: dict) -> dict:
-    return {"index": slot.get("index"), "url": slot.get("url"), "cuda": slot.get("cuda")}
-
-
-def _pool_env(pool: list[dict]) -> str:
-    """The pool as ``ROGUE_PLAY_GPU_POOL`` for a child, so that it reads the same devices."""
-    if any(x.get("remote") for x in pool):  # only the JSON form keeps a remote slot remote
-        keys = ("url", "cuda", "remote", "name", "host", "ready_path")
-        return json.dumps([{k: x.get(k) for k in keys} for x in pool])
-    return ",".join(f"{x['url']}={x['device']}" for x in pool)
 
 
 class RunLauncher:
@@ -232,51 +217,7 @@ class RunLauncher:
         return self._view(job)
 
     def _validate(self, payload: dict) -> dict:
-        if payload.get("kind") == "benchmark":
-            from src.dashboard.bench import launch as bench_launch
-            return bench_launch.validate(payload)
-        name = payload.get("name")
-        if not isinstance(name, str) or not _EXP_NAME.fullmatch(name):
-            raise JobError("name must be letters, digits, _ . - (up to 80)", 400)
-        agent = payload.get("agent") or "claude"
-        if not isinstance(agent, str) or not _AGENT.fullmatch(agent):
-            raise JobError("agent must be lowercase letters, digits or _", 400)
-        base = payload.get("base") or DEFAULT_BASE
-        base_dir = run_dir(base if isinstance(base, str) else "")
-        cfg = None
-        for cfg_name in ("baseline_config.json", "config.json"):
-            if (base_dir / cfg_name).is_file():
-                cfg = _load_json(base_dir / cfg_name)
-                break
-        if not isinstance(cfg, dict):
-            raise JobError(f"base run {base} has no readable config", 400)
-        shots = payload.get("shots") or "all"
-        if not isinstance(shots, str):
-            raise JobError("shots must be 'all' or a comma list", 400)
-        shots = shots.replace(" ", "")
-        if shots != "all":
-            names = [s for s in shots.split(",") if s]
-            if not names or any(not _SHOT.fullmatch(s) for s in names):
-                raise JobError("shots must be 'all' or a comma list of shot names", 400)
-            known = cfg.get("shots") if isinstance(cfg.get("shots"), dict) else {}
-            unknown = [s for s in names if s not in known]
-            if unknown:
-                raise JobError("unknown shots for this base: " + ", ".join(unknown), 400)
-            shots = ",".join(names)
-        edit = payload.get("edit")
-        if not isinstance(edit, str) or not edit.strip() or len(edit) > 8000:
-            raise JobError("edit must be a non-empty python statement (up to 8000 chars)", 400)
-        flags = {}
-        for flag in ("rebase", "extra"):  # optional: exp.py --rebase / --extra
-            value = payload.get(flag)
-            if value is not None and not isinstance(value, bool):
-                raise JobError(f"{flag} must be true or false", 400)
-            flags[flag] = bool(value)
-        run = f"_agent_{agent}_{name}"
-        out = run_dir(run, must_exist=False)
-        if out.exists():
-            raise JobError(f"run {run} already exists", 409)
-        return {"name": name, "agent": agent, "base": base, "shots": shots, "edit": edit, "run": run, **flags}
+        return validate_run_payload(payload)
 
     def _ensure_worker(self) -> None:
         """One worker per slot in the pool (the caller holds the mutex)."""
@@ -456,28 +397,6 @@ class RunLauncher:
         self._set(jid, status="done", ended=time.time(), returncode=rc, result=result)
 
 
-def _terminate(proc: subprocess.Popen) -> None:
-    """Stop the experiment and its children (the runner and scorer). ComfyUI's queue is untouched."""
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        try:
-            proc.terminate()
-        except ProcessLookupError:
-            return
-
-    def _reap() -> None:
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                proc.kill()
-
-    threading.Thread(target=_reap, name="research-runs-reap", daemon=True).start()
-
-
 _LAUNCHER: RunLauncher | None = None
 _LAUNCHER_LOCK = threading.Lock()
 
@@ -497,44 +416,10 @@ def set_launcher(value: RunLauncher | None) -> None:
         _LAUNCHER = value
 
 
-# --------------------------------------------------------------------- CLI
-
-def add_cli_parser(sub) -> None:
-    p = sub.add_parser("research-runs", help="List or show style-lab research runs")
-    p.add_argument("action", nargs="?", choices=("list", "show"), default="list")
-    p.add_argument("run", nargs="?", help="run folder name for 'show'")
-    p.add_argument("--prefix", default="", help="only runs whose name starts with this")
-
-
-def run_cli(args) -> int:
-    try:
-        if args.action == "show":
-            if not args.run:
-                print("research-runs show needs a run name", file=sys.stderr)
-                return 2
-            print(json.dumps(get_run(args.run), ensure_ascii=False, indent=2))
-            return 0
-        print(json.dumps(list_runs(args.prefix), ensure_ascii=False, indent=2))
-        return 0
-    except JobError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m src.dashboard.research.runs")
-    sub = parser.add_subparsers(dest="command", required=True)
-    add_cli_parser(sub)
-    return run_cli(parser.parse_args(["research-runs", *(argv if argv is not None else sys.argv[1:])]))
-
-
 # Sibling imports come last so the modules can import each other in any order.
 from .lab import comfy_interrupt, lab_paths, pool_slots
 from .paths import (
-    _AGENT,
     _EXP_NAME,
-    _SHOT,
-    DEFAULT_BASE,
     SWEEP_MAX,
     _load_json,
     _score_pair,
@@ -545,4 +430,3 @@ from .paths import (
     style_python,
     transition_log_path,
 )
-from .runs import get_run, list_runs

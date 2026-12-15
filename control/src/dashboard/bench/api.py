@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from src.dashboard.bench import analytics as bench_analytics
 from src.dashboard.bench import annotations as bench_annotations
+from src.dashboard.bench import embedding as bench_embedding
 from src.dashboard.bench import run_index
 from src.dashboard.bench import runs as bench_runs
 from src.dashboard.bench import training as bench_training
@@ -40,7 +41,7 @@ def compare(r: Request):
 def embedding(r: Request):
     runs = [name for name in r.q("runs").split(",") if name]
     dims = int(r.q("dims") or 3) if (r.q("dims") or "3").isdigit() else 0
-    return bench_analytics.embedding(runs, dims)
+    return bench_embedding.embedding(runs, dims)
 
 
 def trainings(r: Request):

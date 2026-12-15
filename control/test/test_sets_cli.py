@@ -7,7 +7,7 @@ import json
 
 from controllers import tools_dispatch
 from src.artlab.png_edit import encode_png
-from src.dashboard.review import sets
+from src.dashboard.review import sets, sets_promote
 
 
 def _run(capsys, *argv: str) -> tuple[int, object]:
@@ -60,14 +60,14 @@ def test_cli_round_trip(tmp_path, capsys, monkeypatch):
     )
 
     seen: list[bool] = []
-    real_promote = sets.promote
+    real_promote = sets_promote.promote
 
     def spy(set_id_arg, **kwargs):
         seen.append(kwargs.get("adult_confirmed", "absent"))
         return real_promote(set_id_arg, **kwargs)
 
-    monkeypatch.setattr(sets, "_enforce_storage_guard", lambda _needed: None)
-    monkeypatch.setattr(sets, "promote", spy)
+    monkeypatch.setattr(sets_promote, "_enforce_storage_guard", lambda _needed: None)
+    monkeypatch.setattr(sets_promote, "promote", spy)
     code, promoted = _run(capsys, "promote", set_id)
     assert code == 0 and promoted["files"] == ["a.png"] and promoted["training_manifest"] is False
     code, promoted = _run(capsys, "promote", set_id, "--adult-confirmed")

@@ -18,6 +18,7 @@ from rp_host import require_host
 require_host("pipeline/src/core/contracts/__init__.py")  # src.dashboard.bench imports it
 
 from src.dashboard.bench import analytics as ban
+from src.dashboard.bench import embedding as bemb
 from src.dashboard.bench import static as bench_static
 from src.dashboard.bench import training as bt
 from src.server import serve
@@ -62,14 +63,14 @@ class AnalyticsTests(BenchBase):
         if not HAVE_EMBED:
             self.skipTest("numpy/Pillow missing")
         rows = [[i, 2 * i, 0.01 * (i % 2)] for i in range(10)]
-        coords, ratio = ban.pca(rows, 3)
+        coords, ratio = bemb.pca(rows, 3)
         self.assertEqual(len(coords), 10)
         self.assertGreater(ratio[0], 0.99)
         self.assertAlmostEqual(sum(ratio), 1.0, places=4)
 
     @unittest.skipUnless(HAVE_EMBED, "numpy/Pillow missing")
     def test_embedding_includes_og_frames_once(self):
-        emb = ban.embedding(["_agent_claude_bench_base", "_agent_claude_bench_child"], 3)
+        emb = bemb.embedding(["_agent_claude_bench_base", "_agent_claude_bench_child"], 3)
         kinds = [p["kind"] for p in emb["points"]]
         self.assertEqual(kinds.count("og"), 2)  # dev1_cap + dev2_bucket, shared by both runs
         self.assertEqual(kinds.count("gen"), 4 + 3)  # child misses one variant
@@ -78,16 +79,16 @@ class AnalyticsTests(BenchBase):
 
     def test_embedding_refusals(self):
         with self.assertRaises(JobError):
-            ban.embedding([], 3)
+            bemb.embedding([], 3)
         with self.assertRaises(JobError):
-            ban.embedding(["_agent_claude_bench_child"], 4)
+            bemb.embedding(["_agent_claude_bench_child"], 4)
         with self.assertRaises(JobError):
-            ban.embedding(["../x"], 3)
+            bemb.embedding(["../x"], 3)
 
     @unittest.skipUnless(HAVE_EMBED, "numpy/Pillow missing")
     def test_embedding_deduplicates_runs_and_skips_corrupt_images(self):
         (self.child / "images" / "dev1_cap_s101.png").write_bytes(b"corrupt")
-        emb = ban.embedding(["_agent_claude_bench_child", "_agent_claude_bench_child"], 3)
+        emb = bemb.embedding(["_agent_claude_bench_child", "_agent_claude_bench_child"], 3)
         gens = [p for p in emb["points"] if p["kind"] == "gen"]
         self.assertEqual(len(gens), 2)
         self.assertNotIn("dev1_cap_s101.png", [p.get("file") for p in gens])

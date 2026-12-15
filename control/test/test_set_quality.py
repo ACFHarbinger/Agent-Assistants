@@ -13,7 +13,7 @@ from rp_host import package
 
 pytest = package("pytest")
 from src.artlab.png_edit import decode_png, encode_png
-from src.dashboard.review import set_quality, sets
+from src.dashboard.review import set_quality, sets, sets_ingest
 from src.shared.errors import JobError
 
 
@@ -154,7 +154,7 @@ def test_stage_folder_copies_pngs_and_skips_symlinks_and_non_images(tmp_path):
     outside = tmp_path / "outside.png"
     outside.write_bytes(_png(4, 4, _blur))
     (source / "link.png").symlink_to(outside)
-    result = sets.stage_folder(set_id, source)
+    result = sets_ingest.stage_folder(set_id, source)
     added = {item["source"]: item for item in result["added"]}
     skipped = {item["name"]: item["reason"] for item in result["skipped"]}
     assert set(added) == {"good.png", "Bad Name.png"}
@@ -167,7 +167,7 @@ def test_stage_folder_copies_pngs_and_skips_symlinks_and_non_images(tmp_path):
     assert sorted(p.name for p in source.iterdir()) == sorted(
         ["good.png", "good.txt", "Bad Name.png", "notes.md", "broken.png", "link.png"]
     )
-    again = sets.stage_folder(set_id, source)
+    again = sets_ingest.stage_folder(set_id, source)
     assert "good.png" in {item["name"] for item in again["skipped"]}
 
 
@@ -177,9 +177,9 @@ def test_stage_folder_refuses_a_url_and_a_symlinked_folder(tmp_path):
     real.mkdir()
     (tmp_path / "alias").symlink_to(real)
     with pytest.raises(JobError, match="URL"):
-        sets.stage_folder(set_id, "https://example.invalid/images")
+        sets_ingest.stage_folder(set_id, "https://example.invalid/images")
     with pytest.raises(JobError, match="symlink"):
-        sets.stage_folder(set_id, tmp_path / "alias")
+        sets_ingest.stage_folder(set_id, tmp_path / "alias")
 
 
 class _FakeFfmpeg:
@@ -213,9 +213,9 @@ def _video(tmp_path):
 def test_add_frames_writes_stills_through_add_image(tmp_path, monkeypatch):
     set_id = _set()
     fake = _FakeFfmpeg()
-    monkeypatch.setattr(sets.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
-    monkeypatch.setattr(sets.subprocess, "run", fake)
-    result = sets.add_frames(set_id, _video(tmp_path), count=3)
+    monkeypatch.setattr(sets_ingest.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(sets_ingest.subprocess, "run", fake)
+    result = sets_ingest.add_frames(set_id, _video(tmp_path), count=3)
     assert result["count"] == 3
     names = [image["name"] for image in sets.get_set(set_id)["images"]]
     assert names == ["clip-01.png", "clip-02.png", "clip-03.png"]
@@ -223,34 +223,34 @@ def test_add_frames_writes_stills_through_add_image(tmp_path, monkeypatch):
     assert fake.calls[1][fake.calls[1].index("-ss") + 1] == f"{10 / 6:.6f}"
     assert "-pix_fmt" in fake.calls[1]
     with pytest.raises(JobError, match="already has"):
-        sets.add_frames(set_id, _video(tmp_path), count=3)
+        sets_ingest.add_frames(set_id, _video(tmp_path), count=3)
 
 
 def test_add_frames_refusals_run_no_ffmpeg(tmp_path, monkeypatch):
     set_id = _set()
     fake = _FakeFfmpeg()
-    monkeypatch.setattr(sets.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
-    monkeypatch.setattr(sets.subprocess, "run", fake)
+    monkeypatch.setattr(sets_ingest.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(sets_ingest.subprocess, "run", fake)
     video = _video(tmp_path)
     (tmp_path / "link.mp4").symlink_to(video)
     with pytest.raises(JobError, match="URL"):
-        sets.add_frames(set_id, "https://example.invalid/clip.mp4")
+        sets_ingest.add_frames(set_id, "https://example.invalid/clip.mp4")
     with pytest.raises(JobError, match="symlink"):
-        sets.add_frames(set_id, tmp_path / "link.mp4")
+        sets_ingest.add_frames(set_id, tmp_path / "link.mp4")
     with pytest.raises(JobError, match="1 to 40"):
-        sets.add_frames(set_id, video, count=41)
+        sets_ingest.add_frames(set_id, video, count=41)
     with pytest.raises(JobError, match="missing"):
-        sets.add_frames(set_id, tmp_path / "nope.mp4")
+        sets_ingest.add_frames(set_id, tmp_path / "nope.mp4")
     assert fake.calls == []
 
 
 def test_add_frames_ffmpeg_failure_leaves_the_set_unchanged(tmp_path, monkeypatch):
     set_id = _set()
     before = sets.revision(set_id)["revision"]
-    monkeypatch.setattr(sets.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
-    monkeypatch.setattr(sets.subprocess, "run", _FakeFfmpeg(fail_on=3))
+    monkeypatch.setattr(sets_ingest.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(sets_ingest.subprocess, "run", _FakeFfmpeg(fail_on=3))
     with pytest.raises(JobError) as caught:
-        sets.add_frames(set_id, _video(tmp_path), count=4)
+        sets_ingest.add_frames(set_id, _video(tmp_path), count=4)
     assert caught.value.status == 502
     assert sets.get_set(set_id)["images"] == []
     assert sets.revision(set_id)["revision"] == before
@@ -258,7 +258,7 @@ def test_add_frames_ffmpeg_failure_leaves_the_set_unchanged(tmp_path, monkeypatc
 
 def test_add_frames_without_ffmpeg_is_503(tmp_path, monkeypatch):
     set_id = _set()
-    monkeypatch.setattr(sets.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(sets_ingest.shutil, "which", lambda _name: None)
     with pytest.raises(JobError) as caught:
-        sets.add_frames(set_id, _video(tmp_path), count=1)
+        sets_ingest.add_frames(set_id, _video(tmp_path), count=1)
     assert caught.value.status == 503

@@ -48,6 +48,11 @@ from src.core.fsm import IllegalTransition, Machine, TransitionLog, TransitionRe
 from src.shared.errors import JobError  # noqa: F401
 from src.shared.paths import data_root  # noqa: F401
 
+from .cli import (  # noqa: F401
+    add_cli_parser,
+    main,
+    run_cli,
+)
 from .lab import (  # noqa: F401
     _LAB_PATHS,
     _cited_run,
@@ -63,6 +68,10 @@ from .lab import (  # noqa: F401
     lab_paths,
     lineage,
     pool_slots,
+)
+from .launcher_support import (  # noqa: F401
+    _slot_view,
+    _terminate,
 )
 from .paths import (  # noqa: F401
     _AGENT,
@@ -117,12 +126,7 @@ from .run_launcher import (  # noqa: F401
     LAUNCHER_FSM,
     RunLauncher,
     _logger,
-    _slot_view,
-    _terminate,
-    add_cli_parser,
     launcher,
-    main,
-    run_cli,
     set_launcher,
 )
 from .runs import (  # noqa: F401

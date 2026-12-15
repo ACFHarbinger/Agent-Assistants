@@ -12,10 +12,10 @@ import argparse
 
 
 def build_studio_parser(prog: str = "python -m src.main") -> argparse.ArgumentParser:
-    from src.dashboard.overseer import tasks
+    from src.dashboard.overseer import tasks_cli
     from src.dashboard.research import journals as research_journals
     from src.dashboard.research import runs as research_runs
-    from src.dashboard.review import meta
+    from src.dashboard.review import meta_cli
     from src.server.serving import add_serve_arguments
 
     parser = argparse.ArgumentParser(prog=prog)
@@ -65,6 +65,6 @@ def build_studio_parser(prog: str = "python -m src.main") -> argparse.ArgumentPa
         "--strict", action="store_true", help="Fail on breaks outside the baseline")
     research_journals.add_cli_parser(sub)
     research_runs.add_cli_parser(sub)
-    tasks.add_cli_parsers(sub)
-    meta.add_cli_parsers(sub)
+    tasks_cli.add_cli_parsers(sub)
+    meta_cli.add_cli_parsers(sub)
     return parser

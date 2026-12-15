@@ -20,93 +20,64 @@ or not it has a row, so a new write under one of them is overseer-only without s
 
 from __future__ import annotations
 
-import importlib
-
 from src.agents.routes import ANY, OPEN, OVERSEER, Route
-from src.shared.errors import JobError
-
-
-class _Unavailable:
-    """Stands in for a Rogue Play handler module (or a name in it) that could not be imported.
-
-    A row that uses it still builds; calling it answers 503 with the reason. On a host
-    repository that is not Rogue Play's (no ``pipeline/``) this is how those routes say so."""
-
-    def __init__(self, name: str, reason: str) -> None:
-        self.__name__ = name.rsplit(".", 1)[-1]
-        self.__module__ = name.rsplit(".", 1)[0] if "." in name else "unavailable"
-        self._name, self._reason = name, reason
-
-    def __getattr__(self, attribute: str) -> _Unavailable:
-        if attribute.startswith("__"):
-            raise AttributeError(attribute)
-        return _Unavailable(f"{self._name}.{attribute}", self._reason)
-
-    def __call__(self, *args, **kwargs):
-        raise JobError(f"{self._name} is not available here ({self._reason}); it needs the "
-                       "host repository to be Rogue Play's", 503)
-
-
-def _from(module: str, *names: str):
-    """``from module import names``, each name that cannot be imported being an ``_Unavailable``."""
-    try:
-        loaded = importlib.import_module(module)
-    except Exception as exc:  # noqa: BLE001 - reported on first use, not at import
-        return tuple(_Unavailable(f"{module}.{name}", f"{type(exc).__name__}: {exc}") for name in names)
-    found = []
-    for name in names:
-        try:
-            found.append(getattr(loaded, name))
-        except AttributeError:
-            try:
-                found.append(importlib.import_module(f"{module}.{name}"))
-            except Exception as exc:  # noqa: BLE001
-                found.append(_Unavailable(f"{module}.{name}", f"{type(exc).__name__}: {exc}"))
-    return tuple(found)
-
-
-(agent_bus,) = _from("src.dashboard", "bus")
-(project_board,) = _from("src.dashboard", "project_board")
-lore, media, overseer, research, review = _from(
-    "src.dashboard.api", "lore", "media", "overseer", "research", "review")
-(bench_annotations,) = _from("src.dashboard.bench", "annotations")
-(bench_api,) = _from("src.dashboard.bench", "api")
-(bench_launch,) = _from("src.dashboard.bench", "launch")
-(bench_lora_norms,) = _from("src.dashboard.bench", "lora_norms")
-(bench_review,) = _from("src.dashboard.bench", "review")
-(run_index,) = _from("src.dashboard.bench", "run_index")
-(bench_runs,) = _from("src.dashboard.bench", "runs")
-(bench_training,) = _from("src.dashboard.bench", "training")
-(bible,) = _from("src.dashboard.bible", "bible")
-(workbench,) = _from("src.dashboard.bridge", "jobs")
-(cast,) = _from("src.dashboard.cast", "routes")
-fsbrowse, worktrees = _from("src.dashboard.files", "fsbrowse", "worktrees")
-(tasks,) = _from("src.dashboard.overseer", "tasks")
-(economy_summary,) = _from("src.dashboard.overseer.economy", "summary")
-hash_model, ledger_rows = _from("src.dashboard.overseer.ledger", "hash_model", "ledger_rows")
-(current_report,) = _from("src.dashboard.overseer.stats", "current_report")
-(overview,) = _from("src.dashboard.overview", "overview")
-(playtests,) = _from("src.dashboard.playtests", "routes")
-(playtest_store,) = _from("src.dashboard.playtests", "store")
-dataset_stats, gpu_usage = _from("src.dashboard.research", "dataset_stats", "gpu_usage")
-(research_journals,) = _from("src.dashboard.research", "journals")
-(research_runs,) = _from("src.dashboard.research", "runs")
-(network_plans,) = _from("src.dashboard.research.networks", "network_plans")
-(t1_batch,) = _from("src.dashboard.research.runs", "t1_batch")
-(training_plan,) = _from("src.dashboard.research.training_plan", "training_plan")
-extract, stitch_ws = _from("src.dashboard.review", "extract", "stitch_ws")
-(media_store,) = _from("src.dashboard.review", "media")
-(media_meta,) = _from("src.dashboard.review", "meta")
-(best_of_four,) = _from("src.dashboard.review.blind", "best_of_four")
-(blind_bt,) = _from("src.dashboard.review.blind", "bt")
-list_packs, pack_info = _from("src.dashboard.review.blind.pairs", "list_packs", "pack_info")
-(catalog,) = _from("src.dashboard.review.catalog", "catalog")
-accept_draft, list_drafts = _from("src.dashboard.review.drafts", "accept_draft", "list_drafts")
-create_set, diversity, get_set, list_sets, warnings = _from(
-    "src.dashboard.review.sets", "create_set", "diversity", "get_set", "list_sets", "warnings")
-assist_board, list_boards = _from("src.dashboard.review.studio", "assist_board", "list_boards")
-(weekly_report,) = _from("src.metrics.report", "weekly_report")
-(check_workflows,) = _from("src.workflows.check", "check_workflows")
+from src.server.rp_handlers import (
+    accept_draft,
+    agent_bus,
+    assist_board,
+    bench_annotations,
+    bench_api,
+    bench_launch,
+    bench_lora_norms,
+    bench_review,
+    bench_runs,
+    bench_training,
+    best_of_four,
+    bible,
+    blind_bt,
+    cast,
+    catalog,
+    check_workflows,
+    create_set,
+    current_report,
+    dataset_stats,
+    diversity,
+    economy_summary,
+    extract,
+    fsbrowse,
+    get_set,
+    gpu_usage,
+    hash_model,
+    ledger_rows,
+    list_boards,
+    list_drafts,
+    list_packs,
+    list_sets,
+    lore,
+    media,
+    media_meta,
+    media_store,
+    network_plans,
+    overseer,
+    overview,
+    pack_info,
+    playtest_store,
+    playtests,
+    project_board,
+    research,
+    research_journals,
+    research_runs,
+    review,
+    run_index,
+    stitch_ws,
+    t1_batch,
+    tasks,
+    training_plan,
+    warnings,
+    weekly_report,
+    workbench,
+    worktrees,
+)
 
 # Roles beyond CA's OPEN, ANY and OVERSEER (``src.agents.routes``): Rogue Play's other ways to say
 # who may call a route.

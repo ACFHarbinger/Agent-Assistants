@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from src.dashboard.review import set_quality, sets
+from src.dashboard.review import set_quality, sets, sets_ingest, sets_promote
 from src.shared.errors import JobError
 
 _BUCKETS = ("inbox", "kept", "rejected")
@@ -94,9 +94,9 @@ def _run(args: argparse.Namespace) -> object:
     if command == "create":
         return sets.create_set(args.name)
     if command == "stage":
-        return sets.stage_folder(args.set_id, args.folder)
+        return sets_ingest.stage_folder(args.set_id, args.folder)
     if command == "frames":
-        return sets.add_frames(args.set_id, args.video, args.count)
+        return sets_ingest.add_frames(args.set_id, args.video, args.count)
     if command == "move":
         return sets.move_image(args.set_id, args.image, args.bucket)
     if command == "caption":
@@ -111,8 +111,8 @@ def _run(args: argparse.Namespace) -> object:
         return sets.revision(args.set_id)
     if command == "promote":
         if args.adult_confirmed:
-            return sets.promote(args.set_id, adult_confirmed=True)
-        return sets.promote(args.set_id)
+            return sets_promote.promote(args.set_id, adult_confirmed=True)
+        return sets_promote.promote(args.set_id)
     raise JobError(f"unknown command {command!r}")
 
 

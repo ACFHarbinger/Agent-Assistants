@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.dashboard.overseer import tasks
-from src.dashboard.review import media, meta
+from src.dashboard.review import media, meta, meta_cli
 from src.server import routes
 from src.shared.errors import JobError
 
@@ -215,14 +215,14 @@ class OutfitMetaTests(unittest.TestCase):
     # -- tasks and routes ----------------------------------------------------
 
     def test_batch_task_links_to_the_batch_folder(self):
-        task = meta.batch_task("batches/batch-01", "rogue-play")
+        task = meta_cli.batch_task("batches/batch-01", "rogue-play")
         self.assertEqual(task["link"], "#/review?library=outfits&dir=batches/batch-01")
         self.assertIn("⚠ T2: 1 (03)", task["description"])
         self.assertIn("School-uniform flag (warning only): 1 (19)", task["description"])
         self.assertEqual(task["where"], "Review / outfits / batches/batch-01")
         self.assertEqual(len(tasks.list_tasks()["tasks"]), 1)
         with self.assertRaises(JobError):
-            meta.batch_task("raw_failures")
+            meta_cli.batch_task("raw_failures")
 
     def test_task_items_accept_outfits_without_worktree_in_link(self):
         item = tasks.parse_item("rogue-play:outfits:" + self.batch_03)

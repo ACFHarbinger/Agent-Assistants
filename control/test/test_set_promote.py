@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from rp_host import needs_host
 from src.artlab.png_edit import encode_png
-from src.dashboard.review import sets
+from src.dashboard.review import sets, sets_promote
 from src.shared.errors import JobError
+
+from rp_host import needs_host
 
 
 def _kept_set() -> str:
@@ -23,9 +24,9 @@ def test_promote_writes_ready_dir_when_the_guard_allows(monkeypatch):
     def allow(needed: int) -> None:
         seen.append(needed)
 
-    monkeypatch.setattr(sets, "_enforce_storage_guard", allow)
+    monkeypatch.setattr(sets_promote, "_enforce_storage_guard", allow)
     set_id = _kept_set()
-    result = sets.promote(set_id, adult_confirmed=True)
+    result = sets_promote.promote(set_id, adult_confirmed=True)
     ready = sets.data_root() / "dashboard" / "ready" / set_id
     assert result["files"] == ["frame.png"]
     assert result["training_manifest"] is True
@@ -44,9 +45,9 @@ def test_promote_refuses_and_keeps_the_previous_ready_dir(monkeypatch):
     def trip(_needed: int) -> None:
         raise JobError("hot storage guard tripped", 409)
 
-    monkeypatch.setattr(sets, "_enforce_storage_guard", trip)
+    monkeypatch.setattr(sets_promote, "_enforce_storage_guard", trip)
     try:
-        sets.promote(set_id)
+        sets_promote.promote(set_id)
     except JobError as exc:
         assert exc.status == 409
         assert "storage guard" in str(exc)
@@ -65,9 +66,9 @@ def test_missing_caption_does_not_ask_the_guard(monkeypatch):
     def fail(_needed: int) -> None:
         raise AssertionError("guard should not run")
 
-    monkeypatch.setattr(sets, "_enforce_storage_guard", fail)
+    monkeypatch.setattr(sets_promote, "_enforce_storage_guard", fail)
     try:
-        sets.promote(created["id"])
+        sets_promote.promote(created["id"])
     except JobError as exc:
         assert exc.status == 400
         assert "caption" in str(exc)
@@ -78,21 +79,21 @@ def test_missing_caption_does_not_ask_the_guard(monkeypatch):
 @needs_host()  # the storage guard is the host's
 def test_real_guard_refuses_an_impossible_copy():
     set_id = _kept_set()
-    original = sets._promote_payload_bytes
+    original = sets_promote._promote_payload_bytes
 
     def huge(staged, *, adult_confirmed: bool) -> int:
         original(staged, adult_confirmed=adult_confirmed)
         return 10**18
 
-    sets._promote_payload_bytes = huge
+    sets_promote._promote_payload_bytes = huge
     try:
-        sets.promote(set_id)
+        sets_promote.promote(set_id)
     except JobError as exc:
         assert exc.status == 409
         assert "storage guard" in str(exc).lower()
     else:
         raise AssertionError("an impossible copy should trip the guard")
     finally:
-        sets._promote_payload_bytes = original
+        sets_promote._promote_payload_bytes = original
     ready = sets.data_root() / "dashboard" / "ready" / set_id
     assert not ready.exists()
