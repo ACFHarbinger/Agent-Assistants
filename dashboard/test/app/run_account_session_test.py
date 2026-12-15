@@ -65,38 +65,108 @@ def listening(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
+# The dashboard launches this module via its normal ServerLauncher. Both the
+# first launch and the returning account must unlock locally before starting it.
+FAKE_CONTROL = """
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+run = Path(os.environ["CA_HOME"]).parent / os.environ["AA_LOGIN_STEP"]
+(run / "started").touch(exist_ok=False)
+if not (run / "accepted").is_file():
+    (run / "early").touch()
+    raise SystemExit(1)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/health":
+            self.send_error(404)
+            return
+        body = b'{"ok":true,"service":"ca-control","session":{"accounts_initialized":false}}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        (run / "healthy").touch()
+
+    def log_message(self, *args):
+        pass
+
+port = int(sys.argv[sys.argv.index("--port") + 1])
+if os.environ["CA_CONTROL_URL"] != f"http://127.0.0.1:{port}":
+    raise SystemExit(1)
+ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+"""
+
+
 def auto_start(app: str, data_root: Path, cwd: Path, port: int, env: dict[str, str]) -> list[str]:
-    """The real program, with auto-start on, no accounts and CA_DASHBOARD_TOKEN set."""
+    """Create, quit and sign back in through the real local chooser with autostart enabled."""
     saved = data_root / "dashboard" / "native_settings.json"
     saved.parent.mkdir(parents=True)
     saved.write_text(json.dumps({"server.auto_start": "true", "server.port": str(port)}))
-    env = dict(env, CA_CONTROL_URL=f"http://127.0.0.1:{port}", CA_DASHBOARD_TOKEN=f"{MARK}-no-such-token",
-               CA_DASHBOARD_SKIP_LOGIN="1")
-    # Its own process group, so the server it starts goes with it.
-    proc = subprocess.Popen([app, "--new-instance"], env=env, cwd=cwd, start_new_session=True)
-    try:
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline and proc.poll() is None:
-            if listening(port):
-                return []
-            time.sleep(0.2)
-        return ["the dashboard did not start the control server"]
-    finally:
-        for sig in (signal.SIGTERM, signal.SIGKILL):
-            try:
-                os.killpg(proc.pid, sig)
-            except ProcessLookupError:
-                break
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and (proc.poll() is None or listening(port)):
-                time.sleep(0.1)
-            if proc.poll() is not None and not listening(port):
-                break
-        proc.wait(timeout=10)
+    repo = cwd / "repo"
+    src = repo / "control" / "src"
+    (src / "agents" / "routes").mkdir(parents=True)
+    (src / "agents" / "routes" / "__init__.py").touch()  # CA repository marker
+    (src / "__init__.py").touch()
+    (src / "main.py").write_text(FAKE_CONTROL)
+    (cwd / "runtime").mkdir(mode=0o700)
+    plugins = Path(app).parent / "account-test-plugins"
+    if not (plugins / "generic").is_dir():
+        return ["build the local_login_driver target before testing autostart"]
+    env = dict(env, CA_REPO=str(repo), ROGUE_PLAY_HOST_ROOT=str(repo),
+               CA_CONTROL_URL=f"http://127.0.0.1:{port}", CA_DASHBOARD_TOKEN=f"{MARK}-no-such-token",
+               RP_PROVENANCE_HOME=str(cwd / "catalog"), XDG_RUNTIME_DIR=str(cwd / "runtime"),
+               QT_PLUGIN_PATH=str(plugins), QT_QPA_GENERIC_PLUGINS="aa-local-login-test")
+    for key in ("RP_CATALOG_SESSION_ORIGIN", "RP_CATALOG_SESSION_TOKEN", "RP_CATALOG_SESSION_MODE"):
+        env.pop(key, None)
+
+    for step in ("create", "signin"):
+        if step == "signin":
+            # A local control-store marker forces the wait-for-server path.
+            # Control itself still reports no accounts. The first launch only
+            # has the invalid override and must start control after window creation.
+            store = data_root / "control" / "accounts.json"
+            store.parent.mkdir(exist_ok=True)
+            store.touch(mode=0o600)
+        run = cwd / step
+        run.mkdir()
+        env["AA_LOGIN_STEP"] = step
+        proc = subprocess.Popen([app, "--new-instance", "--screen", "ca-home"],
+                                env=env, cwd=cwd, start_new_session=True)
+        leaked = False
+        try:
+            code = proc.wait(timeout=20)
+            leaked = listening(port) or (saved.parent / "control_server.pid").exists()
+        except subprocess.TimeoutExpired:
+            return [f"{step}: timed out waiting for login and control autostart"]
+        finally:
+            # The dashboard normally stops its own child. Reap the isolated
+            # process group on timeout, crash or a leaked server.
+            if proc.poll() is None or leaked:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait(timeout=5)
+        if code:
+            return [f"{step}: dashboard exited {code}"]
+        if (run / "early").exists():
+            return [f"{step}: control started before local login"]
+        for marker in ("accepted", "started", "healthy", "opened"):
+            if not (run / marker).is_file():
+                return [f"{step}: missing {marker} confirmation"]
+        if leaked:
+            return [f"{step}: control was not stopped on quit"]
+        print(f"OK [autostart] {step}: local login accepted, control healthy, dashboard closed", flush=True)
+    return []
 
 
 def run_mode(binary: str, mode: str, app: str) -> int:
-    base = Path(tempfile.mkdtemp(prefix="account_session_"))
+    base = Path(tempfile.mkdtemp(prefix="account_session_")).resolve()
     for key, sub in (
         ("ROGUE_PLAY_DATA", "data"), ("ROGUE_PLAY_HOT", "hot"), ("HOME", "home"),
         ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"), ("XDG_DATA_HOME", "share"),

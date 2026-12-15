@@ -33,7 +33,10 @@ struct Gate {
 };
 
 QString key_for(const AccountApp& app, const ParsedControlUrl& url, const std::string& name) {
-  return QString::fromStdString(account::token_key(app.data_root, url.host, url.port, name));
+  const auto root = app.local_profile.empty()
+                        ? app.data_root
+                        : app.data_root / "dashboard" / "accounts" / app.local_profile;
+  return QString::fromStdString(account::token_key(root, url.host, url.port, name));
 }
 
 // Whose work is under the live keys, kept beside that work, not with the sign-in settings,
@@ -318,8 +321,8 @@ int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& 
     api.set_base_url(run.control_url);
     QString notice;
     if (!sign_in(run, settings, tokens, api, gate, notice)) return 0;
-    // Before the window exists, so every screen reads this account's values.
-    if (!use_preferences(settings, account::identity_key(api.auth()))) {
+    // The local chooser owns preferences even when control has no accounts.
+    if (run.local_profile.empty() && !use_preferences(settings, account::identity_key(api.auth()))) {
       notice = QStringLiteral("Your preferences could not be loaded; changes to them may not be kept.");
     }
     const ParsedControlUrl signed_url = api.base_url();
@@ -363,7 +366,7 @@ int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& 
       release_user_work();
       release_root_work(run.data_root, settings);
     }
-    use_preferences(settings, SettingsStore::kLocalAccount);  // nobody's are loaded between sessions
+    if (run.local_profile.empty()) use_preferences(settings, SettingsStore::kLocalAccount);
 
     gate = Gate{};
     gate.choose = true;

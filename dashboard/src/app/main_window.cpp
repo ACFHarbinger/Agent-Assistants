@@ -54,6 +54,7 @@
 #include "screens/ca_schedule/register.hpp"
 #include "screens/ca_channels/register.hpp"
 #include "screens/ca_terminals/register.hpp"
+#include "screens/ca_settings/ca_settings_screen.hpp"
 #include "screens/ca_settings/register.hpp"
 #include "screens/ca_orchestrate/register.hpp"
 #include "screens/whiteboard/register.hpp"
@@ -194,23 +195,50 @@ void MainWindow::set_local_operator(LocalAccountStore* store, const LocalAccount
   local_accounts_ = store;
   local_operator_ = who;
   has_local_operator_ = store != nullptr && !who.id.empty();
-  if (has_local_operator_) {
-    setWindowTitle(QString("Dashboard — %1").arg(QString::fromStdString(who.name)));
-  }
+  delete account_watcher_;
+  account_watcher_ = nullptr;
+  if (!has_local_operator_) return;
+  setWindowTitle(QString("Dashboard — %1").arg(QString::fromStdString(who.name)));
+  // A second instance may add a collaborator or revoke a live grant. The
+  // account file is replaced atomically, so watch the containing directory.
+  account_watcher_ = new QFileSystemWatcher(this);
+  account_watcher_->addPath(QString::fromStdString((store->data_root() / "dashboard").string()));
+  connect(account_watcher_, &QFileSystemWatcher::directoryChanged, this, &MainWindow::refresh_local_access);
+  refresh_local_access();
+}
+
+void MainWindow::refresh_local_access() {
+  *local_accounts_ = LocalAccountStore(local_accounts_->data_root());
+  const auto* current = local_accounts_->find(local_operator_.id);
+  local_operator_.catalog_access = !local_accounts_->broken() && current && current->catalog_access;
   auto existing = screens_.find("private_catalog");
   if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+  existing = screens_.find("ca-settings");
+  if (existing != screens_.end()) wire_account_settings(existing->second.get());
+}
+
+bool MainWindow::may_use_private_routes() const {
+  return !api_ || !api_->auth().accounts_initialized || api_->auth().role == "overseer";
+}
+
+void MainWindow::wire_account_settings(Screen* screen) {
+  auto* preferences = dynamic_cast<ca_settings::CaSettingsScreen*>(screen);
+  if (!preferences) return;
+  auto* tab = qobject_cast<ca_settings::DashboardTab*>(preferences->settings_widget()->tab("dashboard"));
+  if (!tab) return;
+  tab->set_catalog_accounts(may_use_private_routes() ? local_accounts_ : nullptr, local_operator_.id,
+                            [this](bool enabled) {
+    local_operator_.catalog_access = enabled;
+    auto existing = screens_.find("private_catalog");
+    if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+  });
 }
 
 void MainWindow::wire_catalog_screen(Screen* screen) {
   auto* catalog = dynamic_cast<private_catalog::PrivateCatalogScreen*>(screen);
-  if (!catalog || !has_local_operator_ || local_accounts_ == nullptr) return;
-  catalog->apply_local_access(
-      local_operator_.catalog_access, catalog_key_path().string(), [this](bool on) {
-        if (local_accounts_ == nullptr) return;
-        if (local_accounts_->set_catalog_access(local_operator_.id, on)) {
-          local_operator_.catalog_access = on;
-        }
-      });
+  if (!catalog || !has_local_operator_) return;
+  const bool allowed = local_operator_.catalog_access && may_use_private_routes();
+  catalog->apply_local_access(allowed, allowed ? catalog_key_path().string() : std::string{});
 }
 
 MainWindow::MainWindow(ApiClient* api,
@@ -406,7 +434,11 @@ void MainWindow::register_default_screens() {
       [this]() { return ca_terminals::create_ca_terminals_screen(stack_); });
   reg(desc_or("ca-settings", "Settings", "Agents",
               "Coding-agent settings: workspaces, harnesses, credentials, orchestration and the danger zone"),
-      [this]() { return ca_settings::create_ca_settings_screen(stack_); });
+      [this]() {
+        auto screen = ca_settings::create_ca_settings_screen(stack_);
+        wire_account_settings(screen.get());
+        return screen;
+      });
   reg(desc_or("ca-orchestrate", "Orchestrate", "Agents",
               "Agent team and task runs, harnesses, llama.cpp, remote listeners and approvals"),
       [this]() { return ca_orchestrate::create_ca_orchestrate_screen(stack_); });

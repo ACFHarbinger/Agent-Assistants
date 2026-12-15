@@ -21,6 +21,8 @@ namespace rp::dashboard {
 struct AccountApp {
   std::filesystem::path data_root;
   std::string control_url;
+  // Already bound by the machine chooser. Empty for control-only clients.
+  std::string local_profile;
   // False for one-shot runs (--smoke-exit): never wait for a person.
   bool interactive = true;
   // The server was just launched: give it a moment before asking it anything.

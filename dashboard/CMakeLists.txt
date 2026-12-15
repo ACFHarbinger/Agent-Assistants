@@ -122,6 +122,8 @@ if(BUILD_TESTING)
     # The checker itself, on scratch trees (needs git; skips without it).
     add_test(NAME upstream_drift_selftest
              COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_upstream_drift.py)
+    add_test(NAME catalog_pilot_tests
+             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_run_catalog_pilot.py)
   endif()
 endif()
 
@@ -308,7 +310,13 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
     # Sign-in, switch, log out and rejected tokens against a throwaway control server.
+    # Only the autostart test adds this directory to Qt's plugin search path.
+    add_library(local_login_driver MODULE test/app/local_login_driver.cpp test/app/local_login_driver.json)
+    target_link_libraries(local_login_driver PRIVATE Qt6::Widgets)
+    set_target_properties(local_login_driver PROPERTIES AUTOMOC ON
+      LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ca_dashboard>/account-test-plugins/generic")
     add_executable(account_session_test test/app/account_session_test.cpp)
+    add_dependencies(account_session_test local_login_driver ca_dashboard)
     target_link_libraries(account_session_test PRIVATE dashboard_shell)
     target_include_directories(account_session_test PRIVATE ${DASHBOARD_TEST_ROOT})
     target_compile_options(account_session_test PRIVATE -Wall -Wextra -Wpedantic)

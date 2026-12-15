@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include "core/local_account.hpp"
 #include "core/settings_store.hpp"
 #include "core/status_bar_model.hpp"
 #include "core/theme.hpp"
@@ -56,7 +57,7 @@ DashboardTab::DashboardTab(CaTransport* transport, QWidget* parent)
   scale_row->addStretch(1);
 
   auto* panel_row = add_field(card, page_widget(), QStringLiteral("Panels"),
-                              QStringLiteral("Saved for this computer."));
+                              QStringLiteral("Restore the sidebar and task tray at startup."));
   sidebar_ = new QCheckBox(QStringLiteral("Hide the sidebar"), page_widget());
   sidebar_->setObjectName("caSettingsPrefSidebar");
   task_tray_ = new QCheckBox(QStringLiteral("Keep the task tray collapsed"), page_widget());
@@ -139,6 +140,38 @@ DashboardTab::~DashboardTab() {
   if (!store_) return;
   store_->unsubscribe(subscription_);
   store_->unsubscribe(account_subscription_);
+}
+
+void DashboardTab::set_catalog_accounts(LocalAccountStore* accounts, const std::string& operator_id,
+                                        std::function<void(bool)> on_self_changed) {
+  delete access_card_;
+  access_card_ = nullptr;
+  if (!accounts || accounts->broken() || accounts->accounts().empty() ||
+      accounts->accounts().front().id != operator_id) return;
+
+  QVBoxLayout* card = nullptr;
+  access_card_ = make_card(page_widget(), tr("Reference access"), &card);
+  page()->insertWidget(page()->count() - 1, access_card_);
+  card->addWidget(muted_label(access_card_, tr(
+      "Choose who can open References on this machine. Changes are saved immediately.")));
+  for (const auto& account : accounts->accounts()) {
+    const bool self = account.id == operator_id;
+    auto* box = new QCheckBox(qs(account.name) + (self ? tr(" (you)") : QString()), access_card_);
+    box->setObjectName("catalogAccess_" + qs(account.id));
+    box->setChecked(account.catalog_access);
+    card->addWidget(box);
+    connect(box, &QCheckBox::toggled, this,
+            [this, accounts, id = account.id, self, on_self_changed, box](bool enabled) {
+      if (!accounts->set_catalog_access(id, enabled)) {
+        const QSignalBlocker block(box);
+        box->setChecked(!enabled);
+        set_notice("Could not save reference access. Check the account file and try again.");
+        return;
+      }
+      if (self && on_self_changed) on_self_changed(enabled);
+      set_notice("Reference access saved.");
+    });
+  }
 }
 
 void DashboardTab::set_store(rp::dashboard::SettingsStore* store) {

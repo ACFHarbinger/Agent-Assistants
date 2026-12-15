@@ -1,10 +1,16 @@
 #include "app/local_login_window.hpp"
 
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 
 #include "core/settings_store.hpp"
@@ -12,6 +18,39 @@
 
 namespace rp::dashboard {
 namespace {
+
+// Review drafts and Search presets still use default native QSettings,
+// independently of LayoutStore. Publish the first operator's two files
+// together, before any screen constructs a QSettings object.
+bool bind_qsettings(const LocalAccountStore& store, const LocalAccount& account) {
+  const auto dir = account_layout_path(store.data_root(), account.id).parent_path() / "qt";
+  const QString path = QFileInfo(QString::fromStdString(dir.string())).absoluteFilePath();
+  if (!QDir(path).exists()) {
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
+    QTemporaryDir staging(path + QStringLiteral(".XXXXXX"));
+    if (!staging.isValid()) return false;
+    if (account.adopt_settings) {
+      const auto org = QCoreApplication::organizationName();
+      const auto app = QCoreApplication::applicationName();
+      const QString dest = staging.filePath(org);
+      if (!QDir().mkpath(dest)) return false;
+      for (const QString& name : {app, app + QStringLiteral("-search")}) {
+        const QFileInfo source(QSettings(org, name).fileName());
+        if (source.exists() &&
+            !QFile::copy(source.filePath(), QDir(dest).filePath(source.fileName()))) {
+          return false;
+        }
+      }
+    }
+    if (QDir().rename(staging.path(), path)) {
+      staging.setAutoRemove(false);
+    } else if (!QDir(path).exists()) {
+      return false;
+    }
+  }
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, path);
+  return true;
+}
 
 QString login_stylesheet(bool light) {
   const ThemePalette& palette = palette_for(light ? "parchment" : "velvet");
@@ -38,7 +77,7 @@ QString account_status_text(AccountStatus status) {
   switch (status) {
     case AccountStatus::kBadName:
       return QStringLiteral(
-          "Use an account name of letters, digits, hyphens and underscores (up to 64).");
+          "Use 1–64 letters, digits, hyphens or underscores. The name “local” is reserved.");
     case AccountStatus::kExists:
       return QStringLiteral("That account already exists. Sign in instead.");
     case AccountStatus::kUnknown:
@@ -46,7 +85,7 @@ QString account_status_text(AccountStatus status) {
     case AccountStatus::kBadPassword:
       return QStringLiteral("Wrong password.");
     case AccountStatus::kIo:
-      return QStringLiteral("The account file could not be saved.");
+      return QStringLiteral("Could not open or save this account. Check the dashboard folder.");
     case AccountStatus::kOk:
       return {};
   }
@@ -60,7 +99,7 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   setObjectName(QStringLiteral("localLoginWindow"));
   setWindowTitle(QStringLiteral("Secure Login"));
   setModal(true);
-  setFixedSize(450, 360);
+  setMinimumSize(450, 360);
 
   auto* layout = new QVBoxLayout(this);
   layout->setSpacing(16);
@@ -75,6 +114,7 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   theme->setFixedSize(30, 30);
   theme->setToolTip(QStringLiteral("Toggle light/dark theme"));
   theme->setFlat(true);
+  theme->setAutoDefault(false);
   connect(theme, &QPushButton::clicked, this, &LocalLoginWindow::toggle_theme);
   header->addWidget(theme);
   layout->addLayout(header);
@@ -86,7 +126,8 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   for (const LocalAccount& account : accounts_.accounts()) {
     name_->addItem(QString::fromStdString(account.name));
   }
-  if (!accounts_.last_id().empty()) name_->setCurrentText(QString::fromStdString(accounts_.last_id()));
+  const int last = name_->findText(QString::fromStdString(accounts_.last_id()));
+  if (last >= 0) name_->setCurrentIndex(last);
   if (name_->lineEdit() != nullptr) {
     name_->lineEdit()->setPlaceholderText(QStringLiteral("Account name"));
   }
@@ -98,11 +139,12 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   password_->setPlaceholderText(QStringLiteral("Password (optional)"));
   layout->addWidget(password_);
 
-  auto* note = new QLabel(
-      QStringLiteral("The first account keeps the settings already on this machine. "
-                     "A new account starts with its own settings. Catalog access is on for the "
-                     "first account and off after that."),
-      this);
+  auto* note = new QLabel(accounts_.accounts().empty()
+                              ? QStringLiteral("Your first account keeps this dashboard’s settings "
+                                               "and has access to References.")
+                              : QStringLiteral("Pick an account to sign in or type a new name. "
+                                               "New accounts start with separate settings and "
+                                               "no access to References."), this);
   note->setObjectName(QStringLiteral("LoginNote"));
   note->setWordWrap(true);
   layout->addWidget(note);
@@ -119,14 +161,27 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   create_->setObjectName(QStringLiteral("CreateAccountButton"));
   sign_in_ = new QPushButton(QStringLiteral("Sign in"), this);
   sign_in_->setObjectName(QStringLiteral("LoginButton"));
-  sign_in_->setDefault(true);
+  create_->setDefault(accounts_.accounts().empty());
+  sign_in_->setDefault(!accounts_.accounts().empty());
   buttons->addWidget(create_);
   buttons->addWidget(sign_in_);
   layout->addLayout(buttons);
 
   connect(create_, &QPushButton::clicked, this, &LocalLoginWindow::create_account);
   connect(sign_in_, &QPushButton::clicked, this, &LocalLoginWindow::sign_in);
-  connect(password_, &QLineEdit::returnPressed, this, &LocalLoginWindow::sign_in);
+  // QDialog already invokes the default button on Return. A second connection
+  // would submit twice, including once with the just-cleared password.
+  connect(name_, &QComboBox::currentTextChanged, this, [this]() {
+    password_->clear();
+    status_->clear();
+  });
+  if (accounts_.broken()) {
+    name_->setEnabled(false);
+    password_->setEnabled(false);
+    create_->setEnabled(false);
+    sign_in_->setEnabled(false);
+    set_status(QStringLiteral("Could not read local-accounts.json. Check the file or restore a backup."));
+  }
 
   apply_style();
 }
@@ -141,18 +196,21 @@ void LocalLoginWindow::toggle_theme() {
 void LocalLoginWindow::set_status(const QString& text) { status_->setText(text); }
 
 void LocalLoginWindow::finish(const LocalAccount& account) {
-  if (!bind_account_settings(settings_, account)) {
-    set_status(QStringLiteral("Could not open this account's settings."));
+  if (!bind_account_settings(settings_, account) || !bind_qsettings(accounts_, account)) {
+    set_status(QStringLiteral("The account exists. Check its settings folder and sign in again."));
+    sign_in_->setDefault(true);
     return;
   }
   account_ = account;
   password_->clear();
+  status_->clear();
   accept();
 }
 
 void LocalLoginWindow::sign_in() {
   const QString name = name_->currentText().trimmed();
   if (name.isEmpty()) {
+    password_->clear();
     set_status(QStringLiteral("Enter an account name."));
     return;
   }
@@ -169,6 +227,7 @@ void LocalLoginWindow::sign_in() {
 void LocalLoginWindow::create_account() {
   const QString name = name_->currentText().trimmed();
   if (name.isEmpty()) {
+    password_->clear();
     set_status(QStringLiteral("Enter an account name."));
     return;
   }

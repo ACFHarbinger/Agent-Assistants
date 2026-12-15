@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 import secrets
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,12 +24,16 @@ def provenance_home() -> Path:
     """Same order as the dashboard and `just provenance::dashboard`."""
     env = os.environ.get("RP_PROVENANCE_HOME", "").strip()
     if env:
-        return Path(env)
+        return Path(env).absolute()
     local = Path.home() / "RoguePlay-Data" / "provenance"
-    if (local / "catalog.key").is_file():
-        return local
-    if (DRIVE_CATALOG / "catalog.key").is_file():
-        return DRIVE_CATALOG
+    for candidate in (local, DRIVE_CATALOG):
+        # Match Qt's readiness check. stat follows links without reading key bytes.
+        try:
+            info = (candidate / "catalog.key").stat()
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size == 32:
+            return candidate
     return local
 
 
@@ -47,15 +52,20 @@ def main() -> int:
     parser.add_argument("--disposable", action="store_true",
                         help="keep accounts in a temp directory (tests only)")
     args = parser.parse_args()
+    if args.serve:
+        if args.hybrid:
+            parser.error("--serve requires the personal catalog")
+        args.personal = True
     if args.directory is not None or args.key_file is not None:
         if not args.personal or any(not path.is_absolute() for path in
                                    (args.directory, args.key_file) if path is not None):
             parser.error("personal catalog overrides require --personal and absolute paths")
     binary = args.dashboard.resolve()
-    if not binary.is_file() or not os.access(binary, os.X_OK):
+    if not args.serve and (not binary.is_file() or not os.access(binary, os.X_OK)):
         parser.error("build the shared dashboard first, or supply its executable with --dashboard")
     sys.path[:0] = [str(APP_ROOT / "control"), str(APP_ROOT)]
     from common.paths import repo_root
+    from src.agents.paths import data_root
 
     host = repo_root()
     module = "dashboard_catalog" if args.personal else "dashboard_pilot"
@@ -66,35 +76,33 @@ def main() -> int:
         parser.error("set ROGUE_PLAY_HOST_ROOT to the Project Rogue Play checkout with the catalog")
     sys.path.insert(2, str(host))
 
-    def personal_catalog():
-        backend = importlib.import_module("pipeline.src.assets.provenance.dashboard_catalog")
-        return backend.DashboardCatalog(directory=args.directory, key_file=args.key_file)
-
     if args.hybrid:
         cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
         os.environ.setdefault("HF_HOME", str(cache / "huggingface"))
-    mode = "personal" if args.personal or args.serve else "synthetic"
-    if args.serve:
-        args.personal = True
+    mode = "personal" if args.personal else "synthetic"
+    disposable = args.disposable or not args.personal
     with tempfile.TemporaryDirectory(prefix=f"{mode}-catalog-") as directory:
         root = Path(directory)
-        real_ca = Path.home() / "RoguePlay-Data" / "ca"
-        isolated = {
+        home = provenance_home() if args.personal else root / "provenance"
+        # Resolve the account root before isolating any disposable data. Personal
+        # launches share the same CA_HOME and project data as the normal dashboard.
+        os.environ.update({
             "ROGUE_PLAY_HOST_ROOT": str(host),
+            "RP_PROVENANCE_HOME": str(home),
+            "CA_HOME": str(root / "settings" if disposable else data_root()),
             "CA_DASHBOARD_KEYRING": "off",
-        }
-        if args.disposable or not args.personal:
-            isolated["CA_HOME"] = str(root / "settings")
-            isolated["XDG_CONFIG_HOME"] = str(root / "config")
-            isolated["XDG_CACHE_HOME"] = str(root / "cache")
-        else:
-            isolated["CA_HOME"] = os.environ.get("CA_HOME", str(real_ca))
-        # The host must see the real configured storage roots, while the
-        # disposable dashboard must never inherit existing settings or a shared token.
-        os.environ.update(isolated)
-        child_environment = {**os.environ, "ROGUE_PLAY_DATA": str(root / "data"),
-                             "ROGUE_PLAY_HOT": str(root / "hot")}
-        child_environment.pop("CA_DASHBOARD_TOKEN", None)
+        })
+        if disposable:
+            os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+            os.environ["XDG_CACHE_HOME"] = str(root / "cache")
+        os.environ.pop("CA_DASHBOARD_TOKEN", None)
+        os.environ.pop("RP_CATALOG_SESSION_KEY_FILE", None)
+        child_environment = os.environ.copy()
+        if disposable:
+            child_environment.update({
+                "ROGUE_PLAY_DATA": str(root / "data"),
+                "ROGUE_PLAY_HOT": str(root / "hot"),
+            })
         if not args.personal:
             os.environ["ROGUE_PLAY_DATA"] = child_environment["ROGUE_PLAY_DATA"]
             os.environ["ROGUE_PLAY_HOT"] = child_environment["ROGUE_PLAY_HOT"]
@@ -107,11 +115,20 @@ def main() -> int:
                 parser.error("synthetic catalog unavailable")
             catalog_factory = host_pilot.SyntheticCatalog
         else:
-            catalog_factory = personal_catalog
+            key_file = args.key_file or home / "catalog.key"
+            child_environment["RP_CATALOG_SESSION_KEY_FILE"] = str(key_file)
+
+            def catalog_factory():
+                # The host's own defaults do not consult RP_PROVENANCE_HOME.
+                # Follow key links on unlock, leaving SQLCipher's target checks intact.
+                backend = importlib.import_module("pipeline.src.assets.provenance.dashboard_catalog")
+                return backend.DashboardCatalog(
+                    directory=args.directory or home.resolve() / "catalog",
+                    key_file=key_file.resolve(),
+                )
 
         from src.server.serving import ControlHTTPServer
 
-        os.environ["RP_PROVENANCE_HOME"] = str(provenance_home())
         launch_token = secrets.token_urlsafe(32)
         with ControlHTTPServer(
             ("127.0.0.1", 0), catalog_factory=catalog_factory,
@@ -124,7 +141,6 @@ def main() -> int:
                 except (ImportError, TypeError, ValueError):
                     parser.error("synthetic image search unavailable")
             origin = f"http://127.0.0.1:{server.server_port}"
-            child_environment["RP_PROVENANCE_HOME"] = str(provenance_home())
             child_environment.update({
                 "CA_CONTROL_URL": origin,
                 "RP_CATALOG_SESSION_ORIGIN": origin,

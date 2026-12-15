@@ -2,6 +2,7 @@
 
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QFileSystemWatcher>
 #include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
@@ -184,6 +185,9 @@ class MainWindow : public QMainWindow {
   void update_tasks_nav_badge();
   void update_offline_banner(BannerMode mode, const QString& detail);
   void restore_window_geometry();
+  void refresh_local_access();
+  bool may_use_private_routes() const;
+  void wire_account_settings(Screen* screen);
   void wire_catalog_screen(Screen* screen);
   void save_window_geometry();
   void place_task_tray();
@@ -191,6 +195,7 @@ class MainWindow : public QMainWindow {
   void update_status_bar_pills();
   ScreenContext make_context() const;
 
+  QFileSystemWatcher* account_watcher_ = nullptr;
   LocalAccountStore* local_accounts_ = nullptr;
   LocalAccount local_operator_{};
   bool has_local_operator_ = false;

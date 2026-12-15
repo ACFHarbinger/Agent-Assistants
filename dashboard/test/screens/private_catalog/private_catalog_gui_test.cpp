@@ -12,11 +12,14 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QTableWidget>
 #include <QTabWidget>
+#include <QTemporaryFile>
 #include <QtTest>
 
 #include <utility>
@@ -65,12 +68,128 @@ struct Fixture {
   void unlock() { panel.findChild<QPushButton*>("catalogUnlock")->click(); }
   QWidget* session() { return panel.findChild<QWidget*>("catalogSession"); }
 };
+
+// Echo the pilot handshake on demand. No real catalog or user data is used.
+class PilotPanel final : public PrivateCatalogWidget {
+ public:
+  mutable QPointer<QProcess> pilot;
+
+ protected:
+  QProcess* make_catalog_server() const override {
+    pilot = new QProcess(qApp);
+    pilot->setProgram(QStandardPaths::findExecutable("cat"));
+    return pilot;
+  }
+};
 }  // namespace
 
 class PrivateCatalogTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void cancelledOrFailedPilotCanRetry() {
+    if (QStandardPaths::findExecutable("cat").isEmpty()) QSKIP("Needs the cat utility");
+    qunsetenv("RP_CATALOG_SESSION_ORIGIN");
+    qunsetenv("RP_CATALOG_SESSION_TOKEN");
+    QTemporaryFile key;
+    QVERIFY(key.open() && key.resize(32));
+    key.close();
+    PilotPanel panel;
+    panel.apply_local_access(true, {});
+    panel.show();
+    auto* status = panel.findChild<QLabel*>("catalogStatus");
+    auto* unlock = panel.findChild<QPushButton*>("catalogUnlock");
+    auto* lock = panel.findChild<QPushButton*>("catalogRelock");
+    QVERIFY(status && unlock && lock);
+    unlock->click();
+    QVERIFY(!panel.pilot && status->text().contains("key"));
+
+    panel.apply_local_access(true, key.fileName().toStdString());
+    QVERIFY(panel.pilot && lock->isVisible());
+    QTRY_COMPARE(panel.pilot->state(), QProcess::Running);
+    panel.pilot->kill();
+    QTRY_VERIFY(!panel.pilot && unlock->isVisible());
+    QVERIFY(status->text().contains("unavailable"));
+    unlock->click();
+    QVERIFY(panel.pilot);
+    panel.pilot->write("{\"origin\":\"http://example.invalid\",\"mode\":\"personal\",\"token\":\"fixture\"}\n");
+    QTRY_VERIFY(!panel.pilot && unlock->isVisible());
+    QVERIFY(!qEnvironmentVariableIsSet("RP_CATALOG_SESSION_TOKEN"));
+
+    unlock->click();
+    QVERIFY(panel.pilot);
+    lock->click();
+    QTRY_VERIFY(!panel.pilot);
+    panel.hide();
+    panel.show();
+    panel.consider_auto_unlock();
+    QVERIFY(!panel.pilot && unlock->isVisible());
+    unlock->click();
+    QVERIFY(panel.pilot);
+    panel.apply_local_access(false, key.fileName().toStdString());
+    QTRY_VERIFY(!panel.pilot);
+    QVERIFY(!unlock->isVisible());
+    QVERIFY(!panel.findChild<QCheckBox*>("catalogAccess"));
+    unlock->click();
+    QVERIFY(!panel.pilot);
+  }
+
+  void personalPilotUsesItsOwnOriginAndDiesOnRelock() {
+    if (QStandardPaths::findExecutable("cat").isEmpty()) QSKIP("Needs the cat utility");
+    qunsetenv("RP_CATALOG_SESSION_ORIGIN");
+    qunsetenv("RP_CATALOG_SESSION_TOKEN");
+    const auto home = qgetenv("RP_PROVENANCE_HOME");
+    QTemporaryFile key;
+    QVERIFY(key.open() && key.resize(32));
+    key.close();
+    test::FakeControl art, catalog;
+    ApiClient api{{validate_control_url("http://127.0.0.1:" + std::to_string(art.port())).url, {}}};
+    catalog.reply("POST " + base + "unlock", 200,
+                  R"({"mode":"personal","lease":"personal-lease","expires_in":300})");
+    catalog.reply("POST " + base + "query", 200, rows);
+    catalog.reply("POST " + base + "watch", 200, "{}");
+    catalog.delay("POST " + base + "watch", 30000);
+    PilotPanel panel;
+    panel.set_api(&api);
+    panel.apply_local_access(true, key.fileName().toStdString());
+    panel.show();
+    QVERIFY(panel.pilot);
+    const QJsonObject handshake{
+        {"origin", QString("http://127.0.0.1:%1").arg(catalog.port())},
+        {"mode", "personal"}, {"token", "fixture"}};
+    panel.pilot->write(QJsonDocument(handshake).toJson(QJsonDocument::Compact) + '\n');
+    QTRY_VERIFY(panel.findChild<QWidget*>("catalogSession"));
+    QCOMPARE(catalog.count("POST", base + "unlock"), 1);
+    QVERIFY(art.seen().isEmpty());
+    QVERIFY(!qEnvironmentVariableIsSet("RP_CATALOG_SESSION_TOKEN"));
+    QVERIFY(!qEnvironmentVariableIsSet("RP_CATALOG_SESSION_ORIGIN"));
+    QCOMPARE(qgetenv("RP_PROVENANCE_HOME"), home);
+    panel.relock();
+    QTRY_VERIFY(!panel.pilot);
+    QVERIFY(!panel.findChild<QWidget*>("catalogSession"));
+  }
+
+  void explicitLaunchRespectsAccountAccessAndManualLock() {
+    Fixture f;
+    f.panel.apply_local_access(false, {});
+    f.unlock();
+    QCOMPARE(f.calls("unlock"), 0);
+    QVERIFY(!f.panel.findChild<QCheckBox*>("catalogAccess"));
+    f.panel.apply_local_access(true, {});
+    QTRY_VERIFY(f.session());
+    f.panel.findChild<QPushButton*>("catalogRelock")->click();
+    QTRY_COMPARE(f.calls("lock"), 1);
+    f.panel.hide();
+    f.panel.show();
+    f.panel.consider_auto_unlock();
+    QVERIFY(f.panel.findChild<QPushButton*>("catalogUnlock")->isVisible());
+    f.unlock();
+    QTRY_VERIFY(f.session());
+    f.panel.apply_local_access(false, {});
+    QVERIFY(!f.session());
+    QTRY_COMPARE(f.calls("lock"), 2);
+  }
+
   void hybridRequiresCapabilitySeedAndImageWeight() {
     QList<QJsonObject> searches;
     QList<ApiCallback> pending;

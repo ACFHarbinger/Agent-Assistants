@@ -17,13 +17,11 @@ class SettingsStore;
 
 enum class CatalogKeyStatus { kMissing, kInvalid, kReady };
 
-// Reads the key file only to check that it is a regular 32-byte file.
-// The bytes are discarded. Nothing about the contents is returned or logged.
+// Check the target's type and size without opening it or handling key bytes.
 CatalogKeyStatus inspect_catalog_key(const std::filesystem::path& path);
 
-// catalog.key under RP_PROVENANCE_HOME, else under ~/RoguePlay-Data/provenance,
-// else under the machine catalog on the datasets drive. Empty when none of
-// those homes is set.
+// Respect a personal pilot's explicit key file. Otherwise use RP_PROVENANCE_HOME,
+// then a valid key at ~/RoguePlay-Data/provenance or the datasets drive.
 std::filesystem::path catalog_key_path();
 
 // The catalog opens on its own only when this account may use it and the key
@@ -76,7 +74,6 @@ class LocalAccountStore {
 
   bool load();
   bool save();
-  bool remember_last(const std::string& id);
 
   std::filesystem::path data_root_;
   std::filesystem::path file_;
@@ -92,8 +89,8 @@ std::filesystem::path account_layout_path(const std::filesystem::path& data_root
 
 // Points `settings` at this account. The first account copies the settings
 // that were already on the machine. Any other account starts empty, so it
-// does not see the first account's theme, nav, or defaults. Device keys
-// (server, window, project) stay where they are.
+// does not see the first account's theme, nav, or defaults. Server and
+// project configuration stays shared.
 bool bind_account_settings(SettingsStore& settings, const LocalAccount& account);
 
 }  // namespace rp::dashboard

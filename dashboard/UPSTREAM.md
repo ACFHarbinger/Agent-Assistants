@@ -748,6 +748,8 @@ did not are verbatim at the new pin.
 | `src/ui/frame/screen_status_strip.cpp` | verbatim | |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
 | `test/app/account_session_test.cpp` | ca-only | Sign-in flows through the real window, chooser and badge. |
+| `test/app/local_login_driver.cpp` | ca-only | Test-only Qt plugin that signs in twice through the real local chooser and observes autostart. |
+| `test/app/local_login_driver.json` | ca-only | Qt plugin metadata for the chooser test. |
 | `test/app/local_login_gui_test.cpp` | ca-only | Create, sign-in and bad-password checks for the machine chooser. |
 | `test/app/run_account_session_test.py` | ca-only | Serves a throwaway control server for it and checks bus senders and headers. |
 | `test/app/token_store_test.cpp` | ca-only | No keyring: the token stays in memory and in no file. |
@@ -759,6 +761,7 @@ did not are verbatim at the new pin.
 | `test/screens/private_catalog/catalog_access_gui_test.cpp` | ca-only | Catalog access on unlocks; access off stays locked. |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
+| `tools/test_run_catalog_pilot.py` | ca-only | Checks personal storage, key resolution, overrides and disposable launcher sessions. |
 | `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. `--serve` keeps a personal catalog up for a normal dashboard launch, and personal mode keeps accounts in `CA_HOME`. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |

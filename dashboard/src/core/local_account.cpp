@@ -9,6 +9,7 @@
 #include <utility>
 
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -26,6 +27,9 @@ using json_util::JsonValue;
 
 constexpr std::size_t kKeyBytes = 32;
 constexpr std::size_t kSaltBytes = 16;
+// "local" belongs to the pre-login SettingsStore. Keep any existing user
+// named "local" in a separate account file without changing their login id.
+constexpr const char* kNamedLocal = "__dashboard_local__";
 
 void wipe(std::string& text) {
   volatile char* bytes = text.data();
@@ -86,13 +90,41 @@ bool random_bytes(unsigned char* out, std::size_t size) {
   return true;
 }
 
+// A second dashboard (--new-instance) can have an outdated account list. Hold
+// the same lock across the refresh and atomic save, even for a last-login update.
+class AccountLock {
+ public:
+  explicit AccountLock(const fs::path& file) {
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    if (ec) return;
+    fd_ = ::open((file.string() + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd_ < 0) return;
+    while (::flock(fd_, LOCK_EX) != 0) {
+      if (errno == EINTR) continue;
+      ::close(fd_);
+      fd_ = -1;
+      break;
+    }
+  }
+  ~AccountLock() {
+    if (fd_ >= 0) ::close(fd_);
+  }
+  AccountLock(const AccountLock&) = delete;
+  AccountLock& operator=(const AccountLock&) = delete;
+  bool acquired() const { return fd_ >= 0; }
+
+ private:
+  int fd_ = -1;
+};
+
 bool write_private(const fs::path& file, const std::string& payload) {
   std::error_code ec;
   fs::create_directories(file.parent_path(), ec);
   if (ec) return false;
   ::chmod(file.parent_path().c_str(), 0700);
-  const fs::path tmp = file.string() + ".tmp";
-  const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  std::string tmp = file.string() + ".tmp.XXXXXX";
+  const int fd = ::mkostemp(tmp.data(), O_CLOEXEC);
   if (fd < 0) return false;
   const char* ptr = payload.data();
   std::size_t left = payload.size();
@@ -232,25 +264,16 @@ CatalogKeyStatus inspect_catalog_key(const fs::path& path) {
   // status follows a symlink. A link to the key file is the key file.
   const auto kind = fs::status(path, ec);
   if (ec || !fs::is_regular_file(kind)) return CatalogKeyStatus::kMissing;
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return CatalogKeyStatus::kMissing;
-  char buffer[kKeyBytes];
-  in.read(buffer, static_cast<std::streamsize>(kKeyBytes));
-  const auto got = in.gcount();
-  const int extra = in.peek();
-  volatile char* bytes = buffer;
-  for (std::size_t i = 0; i < kKeyBytes; ++i) bytes[i] = 0;
-  if (got != static_cast<std::streamsize>(kKeyBytes) || extra != EOF) {
-    return CatalogKeyStatus::kInvalid;
-  }
-  return CatalogKeyStatus::kReady;
+  const auto size = fs::file_size(path, ec);
+  if (ec) return CatalogKeyStatus::kMissing;
+  return size == kKeyBytes ? CatalogKeyStatus::kReady : CatalogKeyStatus::kInvalid;
 }
 
 namespace {
 
-fs::path home_dir() {
-  const char* home = std::getenv("HOME");
-  return (home == nullptr || home[0] == '\0') ? fs::path{} : fs::path(home);
+const char* nonempty_env(const char* key) {
+  const char* value = std::getenv(key);
+  return value && *value ? value : nullptr;
 }
 
 bool key_ready(const fs::path& home) {
@@ -261,9 +284,24 @@ bool key_ready(const fs::path& home) {
 }  // namespace
 
 fs::path catalog_key_path() {
-  const char* env = std::getenv("RP_PROVENANCE_HOME");
-  if (env != nullptr && env[0] != '\0') return fs::path(env) / "catalog.key";
-  const fs::path local = home_dir() / "RoguePlay-Data" / "provenance";
+  const char* mode = nonempty_env("RP_CATALOG_SESSION_MODE");
+  if (mode && std::string_view(mode) == "personal" && nonempty_env("RP_CATALOG_SESSION_TOKEN") &&
+      nonempty_env("RP_CATALOG_SESSION_ORIGIN")) {
+    if (const char* key = nonempty_env("RP_CATALOG_SESSION_KEY_FILE")) return fs::path(key);
+  }
+  if (const char* env = nonempty_env("RP_PROVENANCE_HOME")) {
+    constexpr std::string_view whitespace = " \t\r\n\v\f";
+    const std::string_view raw(env);
+    const auto first = raw.find_first_not_of(whitespace);
+    if (first != std::string_view::npos) {
+      const auto last = raw.find_last_not_of(whitespace);
+      std::error_code ec;
+      const auto dir = fs::absolute(fs::path(raw.substr(first, last - first + 1)), ec);
+      return ec ? fs::path{} : dir / "catalog.key";
+    }
+  }
+  const char* home = nonempty_env("HOME");
+  const fs::path local = home ? fs::path(home) / "RoguePlay-Data" / "provenance" : fs::path{};
   if (key_ready(local)) return local / "catalog.key";
   // The just recipes use the same fallback when the variable is unset and the
   // home copy is not a ready key. This is the machine catalog Cross uses.
@@ -279,24 +317,24 @@ bool catalog_auto_unlocks(bool catalog_access, CatalogKeyStatus key) {
 }
 
 fs::path account_layout_path(const fs::path& data_root, const std::string& account_id) {
+  if (!valid_account_key(account_id)) return {};
   return data_root / "dashboard" / "accounts" / account_id / "layout.ini";
 }
 
 namespace {
 
-bool migrate_layout(const fs::path& data_root, const std::string& account_id) {
+bool migrate_layout(const fs::path& data_root, const std::string& account_id, bool& copied) {
   const fs::path dest = account_layout_path(data_root, account_id);
   const fs::path src = data_root / "dashboard" / "layout.ini";
   std::error_code ec;
-  if (fs::exists(dest, ec)) return true;
-  fs::create_directories(dest.parent_path(), ec);
+  if (fs::exists(dest, ec)) return fs::is_regular_file(dest, ec);
   if (ec) return false;
-  ::chmod(dest.parent_path().c_str(), 0700);
-  if (!fs::is_regular_file(src, ec)) return true;
-  fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
-  if (ec) return false;
-  ::chmod(dest.c_str(), 0600);
-  return true;
+  if (!fs::exists(src, ec)) return !ec;
+  if (!fs::is_regular_file(src, ec)) return false;
+  bool ok = false;
+  const std::string layout = read_text(src, &ok);
+  copied = ok && write_private(dest, layout);
+  return copied;
 }
 
 }  // namespace
@@ -342,7 +380,7 @@ bool LocalAccountStore::load() {
     LocalAccount account;
     account.id = id->as_string();
     account.name = name->as_string();
-    if (!valid_account_key(account.id) || account.name.empty()) return false;
+    if (!valid_account_key(account.id) || account.name.empty() || find(account.id)) return false;
     if (const JsonValue* access = field(item, "catalog_access")) {
       if (!access->is_bool()) return false;
       account.catalog_access = access->as_bool();
@@ -353,20 +391,22 @@ bool LocalAccountStore::load() {
     }
     const JsonValue* salt = field(item, "salt");
     const JsonValue* hash = field(item, "password_hash");
-    const bool salt_set = salt && salt->is_string() && !salt->as_string().empty();
-    const bool hash_set = hash && hash->is_string() && !hash->as_string().empty();
-    if (salt_set != hash_set) return false;
+    // Both fields are absent for a passwordless account. Damaged credential
+    // records must never be treated as passwordless.
+    if ((salt == nullptr) != (hash == nullptr)) return false;
     Secret secret;
-    if (hash_set) {
+    if (hash) {
+      if (!salt->is_string() || !hash->is_string()) return false;
       secret.salt_hex = salt->as_string();
       secret.hash_hex = hash->as_string();
       std::string raw;
-      if (secret.hash_hex.size() != 64 || !from_hex(secret.salt_hex, raw) || raw.size() != kSaltBytes) {
+      if (secret.hash_hex.size() != 64 || !from_hex(secret.hash_hex, raw) ||
+          secret.salt_hex.size() != kSaltBytes * 2 || !from_hex(secret.salt_hex, raw)) {
         return false;
       }
       wipe(raw);
     }
-    account.has_password = hash_set;
+    account.has_password = hash != nullptr;
     accounts_.push_back(std::move(account));
     secrets_.push_back(std::move(secret));
   }
@@ -396,23 +436,22 @@ bool LocalAccountStore::save() {
   return write_private(file_, json_util::json_stringify(JsonValue(std::move(root)), true) + "\n");
 }
 
-bool LocalAccountStore::remember_last(const std::string& id) {
-  last_id_ = id;
-  return save();
-}
-
 AccountResult LocalAccountStore::create(const std::string& name, const std::string& password) {
   AccountResult result;
   if (broken_) return result;
-  if (!valid_account_key(name)) {
+  if (!valid_account_key(name) || name == SettingsStore::kLocalAccount || name == kNamedLocal) {
     result.status = AccountStatus::kBadName;
     return result;
   }
-  if (find(name) != nullptr) {
+  const AccountLock lock(file_);
+  if (!lock.acquired()) return result;
+  LocalAccountStore current(data_root_);
+  if (current.broken_) return result;
+  if (current.find(name) != nullptr) {
     result.status = AccountStatus::kExists;
     return result;
   }
-  const bool first = accounts_.empty();
+  const bool first = current.accounts_.empty();
   LocalAccount account;
   account.id = name;
   account.name = name;
@@ -429,23 +468,18 @@ AccountResult LocalAccountStore::create(const std::string& name, const std::stri
     secret.hash_hex = password_hash(salt_raw, password);
     wipe(salt_raw);
   }
-  accounts_.push_back(account);
-  secrets_.push_back(std::move(secret));
-  const std::string previous_last = last_id_;
-  last_id_ = account.id;
-  if (!save()) {
-    accounts_.pop_back();
-    secrets_.pop_back();
-    last_id_ = previous_last;
+  // Commit the account only after migration. A failed layout copy must
+  // leave the first sign-up available, including after a process restart.
+  bool copied = false;
+  if (first && !migrate_layout(data_root_, account.id, copied)) return result;
+  current.accounts_.push_back(account);
+  current.secrets_.push_back(std::move(secret));
+  current.last_id_ = account.id;
+  if (!current.save()) {
+    if (copied) ::unlink(account_layout_path(data_root_, account.id).c_str());
     return result;
   }
-  if (first && !migrate_layout(data_root_, account.id)) {
-    accounts_.pop_back();
-    secrets_.pop_back();
-    last_id_ = previous_last;
-    save();
-    return result;
-  }
+  *this = std::move(current);
   result.status = AccountStatus::kOk;
   result.account = std::move(account);
   return result;
@@ -458,52 +492,98 @@ AccountResult LocalAccountStore::sign_in(const std::string& name, const std::str
     result.status = AccountStatus::kBadName;
     return result;
   }
-  std::size_t index = accounts_.size();
-  for (std::size_t i = 0; i < accounts_.size(); ++i) {
-    if (accounts_[i].id == name) index = i;
-  }
-  if (index == accounts_.size()) {
+  const AccountLock lock(file_);
+  if (!lock.acquired()) return result;
+  LocalAccountStore current(data_root_);
+  if (current.broken_) return result;
+  const LocalAccount* account = current.find(name);
+  if (!account) {
     result.status = AccountStatus::kUnknown;
     return result;
   }
-  const LocalAccount& account = accounts_[index];
-  if (account.has_password) {
+  if (account->has_password) {
+    const Secret& secret = current.secrets_[account - current.accounts_.data()];
     std::string salt_raw;
-    if (!from_hex(secrets_[index].salt_hex, salt_raw)) return result;
+    if (!from_hex(secret.salt_hex, salt_raw)) return result;
     const std::string got = password_hash(salt_raw, password);
     wipe(salt_raw);
-    if (!hashes_match(got, secrets_[index].hash_hex)) {
+    if (!hashes_match(got, secret.hash_hex)) {
       result.status = AccountStatus::kBadPassword;
       return result;
     }
   }
-  if (!remember_last(account.id)) return result;
+  if (current.last_id_ != account->id) {
+    current.last_id_ = account->id;
+    if (!current.save()) return result;
+  }
   result.status = AccountStatus::kOk;
-  result.account = account;
+  result.account = *account;
+  *this = std::move(current);
   return result;
 }
 
 bool LocalAccountStore::set_catalog_access(const std::string& id, bool enabled) {
   if (broken_) return false;
-  for (LocalAccount& account : accounts_) {
+  const AccountLock lock(file_);
+  if (!lock.acquired()) return false;
+  LocalAccountStore current(data_root_);
+  if (current.broken_) return false;
+  for (LocalAccount& account : current.accounts_) {
     if (account.id != id) continue;
     account.catalog_access = enabled;
-    return save();
+    if (!current.save()) return false;
+    *this = std::move(current);
+    return true;
   }
   return false;
 }
 
 bool bind_account_settings(SettingsStore& settings, const LocalAccount& account) {
   if (!valid_account_key(account.id)) return false;
-  if (!account.adopt_settings) {
-    const fs::path path = settings.account_path(account.id);
-    if (path.empty()) return false;
-    std::error_code ec;
-    if (!fs::exists(path, ec)) {
-      if (!write_private(path, "{\n  \"schema\": 1,\n  \"values\": {}\n}\n")) return false;
-    }
+  const std::string key = account.id == SettingsStore::kLocalAccount ? kNamedLocal : account.id;
+  const fs::path path = settings.account_path(key);
+  std::error_code ec;
+  const bool exists = fs::exists(path, ec);
+  if (ec || (exists && !fs::is_regular_file(path, ec))) return false;
+  // set_account normally seeds new profiles from local.json. Only the first
+  // local operator is entitled to those settings.
+  if (!account.adopt_settings && !exists &&
+      !write_private(path, "{\n  \"schema\": 1,\n  \"values\": {}\n}\n")) {
+    return false;
   }
-  return settings.set_account(account.id);
+  if (!settings.set_account(key)) return false;
+
+  // The unbound dashboard keeps window state, navigation and remembered
+  // control logins on the device. Once signed in they follow the local user.
+  // Server launch options and shared project configuration remain on disk
+  // in the device layer, accessible before sign-in.
+  std::vector<PreferenceDefinition> migrated;
+  for (auto row : builtin_preferences()) {
+    if (row.scope != PreferenceScope::kDevice ||
+        !(row.key.rfind("window.", 0) == 0 || row.key.rfind("ui.", 0) == 0 ||
+          row.key == "extract.last_browse_dir" || row.key == "auth.last_account" ||
+          row.key == "auth.profiles")) {
+      continue;
+    }
+    if (settings.scope_of(row.key) == PreferenceScope::kAccount) continue;
+    const bool adopt = account.adopt_settings && settings.contains(row.key);
+    const std::string old_value = adopt ? settings.value(row.key) : std::string{};
+    if (adopt) migrated.push_back(row);
+    row.scope = PreferenceScope::kAccount;
+    settings.define(row);
+    if (adopt && !settings.contains(row.key) && !settings.set_value(row.key, old_value)) return false;
+  }
+  if (migrated.empty()) return true;
+  // Only retire the old device values after their replacements are durable.
+  // This also prevents a later reset-to-default from restoring the old value.
+  if (!settings.save()) return false;
+  for (auto& row : migrated) {
+    settings.define(row);
+    settings.remove(row.key);
+    row.scope = PreferenceScope::kAccount;
+    settings.define(row);
+  }
+  return settings.save();
 }
 
 }  // namespace rp::dashboard
