@@ -131,7 +131,62 @@ int main() {
   expect(qr.waiting_count == 1 && qr.all_count == 2 && qr.questions.size() == 2, "q counts");
   expect(qr.questions[0].options.size() == 2 && qr.questions[0].options[1].key == "b", "q opts");
   expect(qr.questions[1].answered && qr.questions[1].answers.size() == 1, "q answers");
+  expect(qr.questions[0].addressed_to_overseer, "empty to defaults to overseer");
+  expect(waiting_on_cross_count(qr) == 1, "waiting_on_cross_count 1");
+  const Question* newest = newest_waiting_question(qr);
+  expect(newest != nullptr && newest->id == "ev-q1", "newest waiting question");
   expect(questions_summary_line(qr) == "1 waiting on Cross (2 total)", "q summary");
+
+  // addressed_to_overseer, waiting_on_cross_count, newest_waiting_question helpers
+  expect(is_addressed_to_overseer({}), "empty to -> overseer");
+  expect(is_addressed_to_overseer({"overseer"}), "overseer -> true");
+  expect(is_addressed_to_overseer({"Cross"}), "Cross -> true");
+  expect(!is_addressed_to_overseer({"claude"}), "peer only -> false");
+  expect(is_addressed_to_overseer({"claude", "overseer"}), "mixed -> true");
+
+  const std::string mixed_questions_json = R"({
+    "bus_path_name": "events.jsonl", "posts": 20, "all_count": 4,
+    "questions": [
+      {"id": "ev-old", "ts": "2026-12-14T10:00:00Z", "from": "gemini-1", "to": [],
+       "title": "Legacy empty to", "body": "Old question", "answered": false, "answers": []},
+      {"id": "ev-peer", "ts": "2026-12-14T12:00:00Z", "from": "codex", "to": ["claude"],
+       "addressed_to_overseer": false,
+       "title": "Peer question", "body": "For claude", "answered": false, "answers": []},
+      {"id": "ev-new", "ts": "2026-12-14T11:30:00Z", "from": "claude", "to": ["Cross"],
+       "title": "Newer Cross question", "body": "Pick option", "answered": false, "answers": []},
+      {"id": "ev-done", "ts": "2026-12-14T13:00:00Z", "from": "gemini-2", "to": ["overseer"],
+       "title": "Already answered", "body": "Done", "answered": true, "answers": []}
+    ]
+  })";
+  Value mqv;
+  BusState mqr;
+  expect(rp::dashboard::json_lite::parse(mixed_questions_json, mqv) &&
+             parse_questions_report(mqv, mqr),
+         "parse mixed questions");
+  expect(mqr.questions.size() == 4, "4 mixed questions");
+  expect(mqr.questions[0].addressed_to_overseer, "legacy empty to -> addressed_to_overseer");
+  expect(!mqr.questions[1].addressed_to_overseer, "peer -> not addressed_to_overseer");
+  expect(mqr.questions[2].addressed_to_overseer, "Cross -> addressed_to_overseer");
+  expect(waiting_on_cross_count(mqr) == 2, "2 waiting on Cross");
+  const Question* mnewest = newest_waiting_question(mqr);
+  expect(mnewest != nullptr && mnewest->id == "ev-new" && mnewest->from == "claude",
+         "newest waiting skips peer and answered");
+  const Question* moldest = oldest_waiting_question(mqr);
+  expect(moldest != nullptr && moldest->id == "ev-old" && moldest->from == "gemini-1",
+         "oldest waiting skips peer and answered");
+  // 2026-12-14T13:10:00Z = 1797253800; ev-old is 2026-12-14T10:00:00Z -> 190m (3h 10m).
+  expect(oldest_waiting_age_minutes(mqr, 1797253800) == 190, "oldest waiting age 190m");
+  expect(format_waiting_age(0) == "<1m" && format_waiting_age(42) == "42m" &&
+             format_waiting_age(190) == "3h 10m" && format_waiting_age(1560) == "1d 2h" &&
+             format_waiting_age(-1) == "?",
+         "format_waiting_age cases");
+  expect(questions_summary_line(mqr) == "2 waiting on Cross (4 total)", "mixed summary");
+
+  BusState empty_qr;
+  expect(waiting_on_cross_count(empty_qr) == 0, "empty waiting count 0");
+  expect(newest_waiting_question(empty_qr) == nullptr, "empty newest nullptr");
+  expect(oldest_waiting_question(empty_qr) == nullptr, "empty oldest nullptr");
+  expect(oldest_waiting_age_minutes(empty_qr, 1797253800) == -1, "empty oldest age -1");
 
   // Feed report (/bus/feed)
   const std::string feed_json = R"({

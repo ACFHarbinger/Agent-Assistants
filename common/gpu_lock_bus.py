@@ -44,6 +44,8 @@ def active_bus_log_path() -> Path | None:
     raw = os.environ.get(BUS_LOG_ENV, "").strip()
     if raw:
         return Path(raw).expanduser()
+    if paths.in_test_run():
+        return None
     candidate = default_bus_log()
     return candidate if candidate is not None and candidate.is_file() else None
 
@@ -99,6 +101,8 @@ def claim_gpu(key: str, record: dict[str, Any], *, conflict_cls: type[Exception]
     )
     try:
         saved = bus_log.append_event(log_path, ev)
+    except bus_log.RealBusWriteRefusedError:
+        raise
     except bus_log.ClaimConflictError as exc:
         raise conflict_cls(f"GPU {key} is claimed on the agent bus: {exc}") from exc
     except (OSError, ValueError, bus_log.BusLogError):
@@ -117,6 +121,7 @@ def release_gpu(key: str, record: dict[str, Any], claim_id: str | None) -> None:
     if bus_log is None:
         return
     holder = str(record.get("holder") or "unknown")
+    # Never raises: the lock is already free, and the caller still has other devices to give back.
     with contextlib.suppress(OSError, ValueError, bus_log.BusLogError):
         ev = bus_log.make_event(
             sender=holder,

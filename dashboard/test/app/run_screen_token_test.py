@@ -194,6 +194,8 @@ def run_mode(binary: str, screen: str, with_accounts: bool, player: bool) -> int
         # them sends the thumbnail worker over HTTP, which is one of the paths under test.
         env = {k: v for k, v in os.environ.items() if not k.startswith("ROGUE_PLAY_MEDIA_")}
         env.update(QT_QPA_PLATFORM="offscreen", CUDA_VISIBLE_DEVICES="")
+        if token:  # the dashboard never reads accounts.json; automation hands it the token
+            env["CA_DASHBOARD_TOKEN"] = token
         proc = subprocess.run(
             [binary, "--screen", screen, "--port", str(port), "--data-root", str(base / "data"),
              "--repo-root", str(base / "repo"), "--nav", uri, "--task", seeded["task"],

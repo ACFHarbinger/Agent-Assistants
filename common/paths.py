@@ -18,12 +18,16 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
+import tempfile
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
 
 HOST_ROOT_ENV = "ROGUE_PLAY_HOST_ROOT"
 _APP_ROOT = Path(__file__).resolve().parents[1]
+TEST_NO_REAL_BUS_ENV = "ROGUE_PLAY_TEST_NO_REAL_BUS"
+_BUS_LOG = Path(".agent") / "bus" / "events.jsonl"
 # Git reads these before ``-C``; a hook sets them, and they would point at another repository.
 _GIT_LOCATION_ENV = ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE")
 
@@ -71,6 +75,52 @@ def repo_root() -> Path:
     if raw:
         return Path(raw).expanduser().resolve()
     return _superproject(_APP_ROOT) or _APP_ROOT
+
+
+def in_test_run() -> bool:
+    """Whether this process is a test run.
+
+    It is one when the marker is set, inside a pytest test, or when the program itself is a test
+    runner or a test file. Having imported ``unittest`` says nothing: ``torch`` and ``scipy``
+    import it, and a GPU job must keep claiming its card on the bus.
+    """
+    if os.environ.get(TEST_NO_REAL_BUS_ENV, "").strip().lower() in {"1", "true", "yes"}:
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST", "").strip():
+        return True
+    main = sys.modules.get("__main__")
+    module = (getattr(getattr(main, "__spec__", None), "name", "") or "").split(".")
+    if module[0] in {"unittest", "pytest"} or module[-1].startswith("test_"):
+        return True
+    script = Path(getattr(main, "__file__", "") or "").name
+    return script in {"pytest", "py.test"} or (script.startswith("test_") and script.endswith(".py"))
+
+
+def _main_of(root: Path) -> Path:
+    """The main checkout of a linked worktree, read from its ``.git`` file; else ``root``."""
+    marker = root / ".git"
+    try:
+        line = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
+    except (OSError, ValueError):
+        return root
+    if line.startswith("gitdir:"):
+        gitdir = Path(line.removeprefix("gitdir:").strip())
+        if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+            return gitdir.parent.parent.parent
+    return root
+
+
+def real_bus_logs() -> list[Path]:
+    """The bus logs a test run must never write, found without starting a process.
+
+    That of the repository this code is checked out in, and that of ``ROGUE_PLAY_HOST_ROOT``
+    unless it is a throwaway host under the temporary folder.
+    """
+    roots = [_superproject(_APP_ROOT) or _APP_ROOT]
+    host = repo_root()
+    if not host.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        roots.append(host)
+    return [_main_of(root) / _BUS_LOG for root in roots]
 
 
 def main_checkout(start: Path | str | None = None) -> Path:

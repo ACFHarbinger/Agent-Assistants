@@ -60,6 +60,10 @@ class MpvWidget : public QWidget {
   // Captures the currently displayed frame as a QImage via libmpv `screenshot-raw`.
   QImage grab_current_frame();
 
+  // True on desktop QPA (xcb/wayland/windows/cocoa). Offscreen and other
+  // minimal platforms cannot host QOpenGLWidget.
+  static bool desktop_opengl_available();
+
  signals:
   void state_updated(const rp::dashboard::extract::MpvSnapshot& snap);
   void playback_toggled_by_click();
@@ -80,7 +84,6 @@ class MpvWidget : public QWidget {
 
  private:
   static void* get_proc_address(void* ctx, const char* name);
-  static bool desktop_opengl_available();
   void initialize_gl(QOpenGLWidget* surface);
   void paint_gl(QOpenGLWidget* surface);
 

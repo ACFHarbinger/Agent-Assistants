@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from ci.agent import bus_log, bus_roadmap
-from common import gpu_lock
+from common import gpu_lock, gpu_lock_bus
 
 
 class GpuLockBusBridgeTests(unittest.TestCase):
@@ -102,6 +102,36 @@ class GpuLockBusBridgeTests(unittest.TestCase):
                 gpu_lock.acquire(0, purpose="no bus", holder="gemini-3"),
             ):
                 self.assertFalse(log.exists())
+
+    def test_test_context_never_falls_back_to_real_bus_and_refuses_explicit_real_bus(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            hot = Path(td) / "hot"
+            real_log = bus_log.default_bus_log_path()
+            before_size = real_log.stat().st_size if real_log.is_file() else None
+            env_clean = {
+                k: v
+                for k, v in os.environ.items()
+                if k not in ("ROGUE_PLAY_BUS_LOG", "ROGUE_PLAY_BUS", "ROGUE_PLAY_BUS_GPU_CLAIMS")
+            }
+            env_clean["ROGUE_PLAY_HOT"] = str(hot)
+            env_clean["ROGUE_PLAY_TEST_NO_REAL_BUS"] = "1"
+            with mock.patch.dict(os.environ, env_clean, clear=True):
+                self.assertIsNone(gpu_lock_bus.active_bus_log_path())
+                with gpu_lock.acquire(0, purpose="unittest fallback check", holder="tester"):
+                    pass
+            env_explicit_real = {
+                **env_clean,
+                "ROGUE_PLAY_BUS_LOG": str(real_log),
+                "ROGUE_PLAY_BUS_GPU_CLAIMS": "1",
+            }
+            with (
+                mock.patch.dict(os.environ, env_explicit_real, clear=True),
+                self.assertRaises(bus_log.RealBusWriteRefusedError),
+                gpu_lock.acquire(0, purpose="explicit real bus check", holder="tester"),
+            ):
+                pass
+            after_size = real_log.stat().st_size if real_log.is_file() else None
+            self.assertEqual(before_size, after_size)
 
 
 class BusRoadmapGeneratorTests(unittest.TestCase):

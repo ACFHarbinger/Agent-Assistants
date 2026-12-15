@@ -131,12 +131,13 @@ def _parse_mermaid(lines: list[str], include_lines: bool) -> dict:
     for i in range(fence_start + 1, fence_end):
         raw = lines[i]
         stripped = raw.strip()
-        if not stripped or stripped == "flowchart TB":
-            continue
+        if not stripped or _FLOWCHART.match(raw) or _SPACER.match(raw):
+            continue  # an invisible `~~~` spacer only nudges the layout; it is not a relation
         sub = _SUBGRAPH.match(raw)
         if sub:
-            current_subgraph = sub.group(1)
-            subgraphs.setdefault(current_subgraph, {"label": sub.group(2), "members": []})
+            current_subgraph = _strip_prefix(sub.group(1))
+            label = _unquote(sub.group(2) if sub.group(2) is not None else sub.group(3))
+            subgraphs.setdefault(current_subgraph, {"label": label, "members": []})
             continue
         if stripped == "end":
             current_subgraph = None
@@ -144,7 +145,7 @@ def _parse_mermaid(lines: list[str], include_lines: bool) -> dict:
         node = _NODE_DECL.match(raw)
         if node and not _EDGE_LINE.match(raw):
             mermaid_id = node.group(1)
-            label = node.group(2) if node.group(2) is not None else (node.group(3) or "")
+            label = _unquote(node.group(2)) if node.group(2) is not None else (node.group(3) or "")
             label = label.replace("\\n", " ")
             nodes[mermaid_id] = {
                 "mermaid_id": mermaid_id,
@@ -157,11 +158,14 @@ def _parse_mermaid(lines: list[str], include_lines: bool) -> dict:
             continue
         edge = _EDGE_LINE.match(raw)
         if edge:
-            label = (edge.group(3) or "").replace("\\n", " ").strip()
+            label = (edge.group(3) or "").strip()
+            if len(label) >= 2 and label[0] == label[-1] == '"':
+                label = _unquote(label[1:-1])
+            label = label.replace("\\n", " ").strip()
             edges.append({
                 "from_node": edge.group(1),
                 "to_node": edge.group(4),
-                "style": _EDGE_ARROW_STYLES[edge.group(2)],
+                "style": _arrow_style(edge.group(2)),
                 "label": label,
                 "quote": stripped,
                 "line": i + 1 if include_lines else None,
@@ -170,6 +174,26 @@ def _parse_mermaid(lines: list[str], include_lines: bool) -> dict:
         raise LoreIndexError(f"{rel} §7 mermaid: unparsed line {i + 1}: {stripped!r}")
     return {"nodes": nodes, "subgraphs": subgraphs, "edges": edges,
             "anchor": _anchor(lines[start])}
+
+
+def _resolve_node(mermaid_id: str, display: str, entity_kind: dict[str, str]) -> str | None:
+    """The lore entity a §7 node stands for: the hand map's id or display name, or a generated id.
+
+    A generated id is `c_<card id>` or `x_<extra node id>`; both name the entity once the prefix is off.
+    """
+    found = _resolve_alias(mermaid_id)
+    if found:
+        return found
+    bare = _strip_prefix(mermaid_id)
+    if bare != mermaid_id:
+        if bare in _GENERATED_NODE_ALIASES:
+            return _GENERATED_NODE_ALIASES[bare]
+        if bare in entity_kind:
+            return bare
+        found = _resolve_alias(bare)
+        if found:
+            return found
+    return _resolve_alias(display)
 
 
 def _resolve_alias(name: str) -> str | None:
@@ -296,9 +320,16 @@ def build_index(repo: Path, *, include_lines: bool = True) -> dict:
     entity_kind.update({rid: "region" for rid in region_ids})
     entity_kind.update({fid: "faction" for fid in faction_ids})
 
+    # Cast cards that are not lore entities (the Annex staff) stay out of the atlas graph, with their edges.
+    skipped = {mid for mid, node in mermaid["nodes"].items() if node["subgraph"] in _UNINDEXED_SUBGRAPHS}
+    for sid in _UNINDEXED_SUBGRAPHS:
+        mermaid["subgraphs"].pop(sid, None)
+
     graph_nodes = []
     for mermaid_id, node in mermaid["nodes"].items():
-        canonical = _resolve_alias(mermaid_id) or _resolve_alias(node["display"])
+        if mermaid_id in skipped:
+            continue
+        canonical = _resolve_node(mermaid_id, node["display"], entity_kind)
         if canonical is None:
             raise LoreIndexError(
                 f"{LORE_BIBLE_REL} §7: node {mermaid_id!r} "
@@ -317,16 +348,18 @@ def build_index(repo: Path, *, include_lines: bool = True) -> dict:
         })
 
     graph_edges = []
-    for n, edge in enumerate(mermaid["edges"], start=1):
+    kept_edges = []
+    for edge in mermaid["edges"]:
         for end_name in ("from_node", "to_node"):
             if edge[end_name] not in mermaid["nodes"]:
                 raise LoreIndexError(
                     f"{LORE_BIBLE_REL} §7: edge {edge['quote']!r} references "
                     f"undeclared node {edge[end_name]!r}")
-        src = _resolve_alias(edge["from_node"]) or _resolve_alias(
-            mermaid["nodes"][edge["from_node"]]["display"])
-        dst = _resolve_alias(edge["to_node"]) or _resolve_alias(
-            mermaid["nodes"][edge["to_node"]]["display"])
+        if edge["from_node"] not in skipped and edge["to_node"] not in skipped:
+            kept_edges.append(edge)
+    for n, edge in enumerate(kept_edges, start=1):
+        src = _resolve_node(edge["from_node"], mermaid["nodes"][edge["from_node"]]["display"], entity_kind)
+        dst = _resolve_node(edge["to_node"], mermaid["nodes"][edge["to_node"]]["display"], entity_kind)
         key = _fnv1a64(f"{src}|{dst}|{edge['label']}|{edge['style']}")
         graph_edges.append({
             "id": f"e{n:02d}",
@@ -396,21 +429,27 @@ def dumps(index: dict) -> str:
 from .tables import (
     _ALIASES,
     _CHARACTERS,
-    _EDGE_ARROW_STYLES,
     _EDGE_LINE,
     _FACTIONS,
+    _FLOWCHART,
+    _GENERATED_NODE_ALIASES,
     _HEADER,
     _NODE_DECL,
     _REGION_ALIASES,
     _RETIRED_HEADER,
     _RETIRED_NAMES,
+    _SPACER,
     _SQUAD2_QUOTE,
     _SUBGRAPH,
+    _UNINDEXED_SUBGRAPHS,
     CHARACTERS_DIR_REL,
     CONFIDENCE_VALUES,
     INDEX_VERSION,
     LORE_BIBLE_REL,
     SQUAD2_DOC_REL,
     WORLD_MAP_REL,
+    _arrow_style,
     _check_unique_names,
+    _strip_prefix,
+    _unquote,
 )

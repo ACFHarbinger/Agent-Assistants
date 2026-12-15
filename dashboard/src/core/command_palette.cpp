@@ -277,6 +277,7 @@ std::vector<ShortcutHint> default_global_shortcuts() {
   // Keep this aligned with the QShortcut bindings in MainWindow::build_ui.
   return {
       {"Ctrl+K", "Open command palette (jump to any screen or run a command)", "Global"},
+      {"Ctrl+,", "Open Application Settings", "Global"},
       {"F1", "Show keyboard shortcuts for the active screen and global controls", "Global"},
       {"F5 / Ctrl+R", "Refresh the active screen", "Global"},
       {"Ctrl+L", "Focus the left sidebar screen filter", "Global"},

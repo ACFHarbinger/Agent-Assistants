@@ -97,13 +97,14 @@ class AtlasCommitDiffDialog;
 class AtlasCompletenessCard;
 class AtlasConnectionPanel;
 class AtlasDecisionsPanel;
+class AtlasTimelinePanel;
 class AtlasDocsHealthPanel;
 class AtlasMentionsSection;
 class AtlasOpenQuestionsPanel;
 class AtlasRetiredNamesPanel;
 
 enum class SelectionKind { None, Region, Building, Character, Faction };
-enum class DrawerTab { Inspector = 0, Directory = 1, OpenGaps = 2, Changes = 3, Decisions = 4 };
+enum class DrawerTab { Inspector = 0, Directory = 1, OpenGaps = 2, Changes = 3, Decisions = 4, Timeline = 5 };
 
 class AtlasWidget : public QWidget {
   Q_OBJECT
@@ -297,6 +298,7 @@ class AtlasWidget : public QWidget {
   AtlasChangesPanel* changes_panel() const { return changes_panel_; }
   AtlasCompletenessCard* completeness_card() const { return completeness_card_; }
   AtlasDecisionsPanel* decisions_panel() const { return decisions_panel_; }
+  AtlasTimelinePanel* timeline_panel() const { return timeline_panel_; }
   AtlasMentionsSection* mentions_section() const { return mentions_section_; }
   void set_gaps_sort_by_missing(bool enabled);
   bool gaps_sort_by_missing() const { return sort_gaps_by_missing_; }
@@ -505,6 +507,7 @@ class AtlasWidget : public QWidget {
   QPushButton* tab_gaps_btn_ = nullptr;
   QPushButton* tab_changes_btn_ = nullptr;
   QPushButton* tab_decisions_btn_ = nullptr;
+  QPushButton* tab_timeline_btn_ = nullptr;
   QPushButton* collapse_drawer_btn_ = nullptr;
   QStackedWidget* drawer_stack_ = nullptr;
 
@@ -571,6 +574,7 @@ class AtlasWidget : public QWidget {
 
   // Tab 4: Canon decision ledger (#319)
   AtlasDecisionsPanel* decisions_panel_ = nullptr;
+  AtlasTimelinePanel* timeline_panel_ = nullptr;
 };
 
 class AtlasScreen final : public rp::dashboard::Screen {

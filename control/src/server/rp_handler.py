@@ -56,6 +56,8 @@ else:
 class RPHandlerMixin:
     def _dispatch_rp(self, method: str, path: str, parsed) -> None:
         """Any other request: Rogue Play's chain of checks, as its ``ArtLabHandler`` ran them."""
+        if self._private_provenance():
+            raise JobError("catalog disabled", 404)
         static = _static(path) if method == "GET" else None
         if static is not None:
             self._send(200, static[0], static[1])
@@ -96,17 +98,11 @@ class RPHandlerMixin:
         else:
             self.account = ({"name": "preview-url", "role": "overseer"} if signed
                             else authenticate(authorization))
-        if self._private_provenance():
-            from src.server.synthetic_catalog import handle
-
-            handle(self, method, path, parsed.query)
-            return
         # Who may call what is server/routes.py. Reads are not audited: Range requests are chatty.
         if routes.overseer_read(method, path):
             require_role(self.account)
         if routes.overseer_route(method, path):
-            action_path = "/private/provenance" if self._private_provenance() else path
-            self.privileged_action = f"{method} {action_path}"
+            self.privileged_action = f"{method} {path}"
             require_role(self.account)
             # Record the attempt before any privileged side effect.
             audit(self.account["name"], self.privileged_action, "attempt")
@@ -166,7 +162,7 @@ class RPHandlerMixin:
             elif method in {"POST", "PUT", "PATCH"}:
                 limit = _ANNOTATIONS_LIMIT if (method == "PUT" and path.startswith("/research/bench/runs/") and path.endswith("/annotations")) else _JSON_LIMIT
                 body = self._read_json(limit)
-            dashboard = routes.handle(method, path, query, body, raw, image_name)
+            dashboard = routes.handle(method, path, query, body, raw, image_name, account=self.account)
             if dashboard is None:
                 raise JobError("not found", 404)
             if path == "/overview" and isinstance(dashboard[1], dict):

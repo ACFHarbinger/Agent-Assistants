@@ -1,4 +1,4 @@
-// Agents Home: CA control health and the Agents screens still to come.
+// Agents Home: CA control health and the live Agents screens.
 
 #include "ca_home_screen.hpp"
 
@@ -71,33 +71,44 @@ void CaHomeWidget::build_ui() {
       "(default 8878).")));
   layout->addWidget(health_card);
 
-  // --- Planned screens -----------------------------------------------------
-  auto* planned_card = new QFrame(this);
-  planned_card->setObjectName("statCard");
-  auto* planned_layout = new QVBoxLayout(planned_card);
-  planned_layout->addWidget(card_title(planned_card, QStringLiteral("Agents screens still to come")));
-  planned_layout->addWidget(muted(planned_card, QStringLiteral(
-      "Each replaces a view of the Tauri app (docs/planning/dashboard-migration.md, section 5) "
-      "and lands in the lane shown.")));
-  planned_tree_ = new QTreeWidget(planned_card);
-  planned_tree_->setObjectName("caHomePlannedTree");
-  planned_tree_->setRootIsDecorated(false);
-  planned_tree_->setColumnCount(4);
-  planned_tree_->setHeaderLabels({QStringLiteral("Screen"), QStringLiteral("Id"),
-                                  QStringLiteral("Lane"), QStringLiteral("Replaces")});
-  for (const PlannedScreen& planned : planned_screens()) {
-    auto* item = new QTreeWidgetItem(planned_tree_);
-    item->setText(0, QString::fromStdString(planned.label));
-    item->setText(1, QString::fromStdString(planned.id));
-    item->setText(2, QString::fromStdString(planned.lane));
-    item->setText(3, QString::fromStdString(planned.replaces));
+  // --- Live Agents screens -------------------------------------------------
+  auto* screens_card = new QFrame(this);
+  screens_card->setObjectName("statCard");
+  auto* screens_layout = new QVBoxLayout(screens_card);
+  screens_layout->addWidget(card_title(screens_card, QStringLiteral("Agents screens")));
+  screens_layout->addWidget(muted(screens_card, QStringLiteral(
+      "All live Agents screens available in the sidebar. Double-click any screen to open it.")));
+  screens_tree_ = new QTreeWidget(screens_card);
+  screens_tree_->setObjectName("caHomeScreensTree");
+  screens_tree_->setRootIsDecorated(false);
+  screens_tree_->setColumnCount(3);
+  screens_tree_->setHeaderLabels(
+      {QStringLiteral("Screen"), QStringLiteral("Id"), QStringLiteral("Description")});
+  for (const LiveAgentScreen& screen : live_agent_screens()) {
+    auto* item = new QTreeWidgetItem(screens_tree_);
+    item->setText(0, QString::fromStdString(screen.label));
+    item->setText(1, QString::fromStdString(screen.id));
+    item->setText(2, QString::fromStdString(screen.summary));
   }
-  for (int col = 0; col < 3; ++col) planned_tree_->resizeColumnToContents(col);
-  planned_layout->addWidget(planned_tree_);
-  layout->addWidget(planned_card, 1);
+  for (int col = 0; col < 2; ++col) screens_tree_->resizeColumnToContents(col);
+  connect(screens_tree_, &QTreeWidget::itemDoubleClicked, this,
+          [this](QTreeWidgetItem* item, int) {
+            if (!item || !navigate_) return;
+            const std::string id = item->text(1).toStdString();
+            if (!id.empty()) {
+              navigate_(rp::dashboard::NavigationRequest{id, {}});
+            }
+          });
+  screens_layout->addWidget(screens_tree_);
+  layout->addWidget(screens_card, 1);
 }
 
 void CaHomeWidget::set_api(rp::dashboard::ApiClient* api) { api_ = api; }
+
+void CaHomeWidget::set_navigate(
+    std::function<void(const rp::dashboard::NavigationRequest&)> navigate) {
+  navigate_ = std::move(navigate);
+}
 
 void CaHomeWidget::refresh() {
   if (!api_ || in_flight_) return;
@@ -132,10 +143,13 @@ CaHomeScreen::CaHomeScreen(QWidget* parent) { widget_ = new CaHomeWidget(parent)
 
 rp::dashboard::ScreenDescriptor CaHomeScreen::descriptor() const {
   return {ca::kHomeScreenId, "Agents Home", "Agents",
-          "CA control health and the agent screens still to come"};
+          "CA control health and the live Agents screens"};
 }
 
-void CaHomeScreen::attach(const rp::dashboard::ScreenContext& ctx) { widget_->set_api(ctx.api); }
+void CaHomeScreen::attach(const rp::dashboard::ScreenContext& ctx) {
+  widget_->set_api(ctx.api);
+  widget_->set_navigate(ctx.navigate);
+}
 
 void CaHomeScreen::on_activated(const rp::dashboard::NavigationRequest&) { widget_->refresh(); }
 

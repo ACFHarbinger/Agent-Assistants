@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "screens/extract/extract_screen.hpp"
+#include "app/account_badge.hpp"
 #include "app/launcher_server_control.hpp"
 #include "core/ca_control.hpp"
 #include "core/layout_keys.hpp"
@@ -47,12 +48,16 @@
 #include "screens/ca_graph/register.hpp"
 #include "screens/ca_topology/register.hpp"
 #include "screens/ca_ops/register.hpp"
+#include "screens/ca_overview/ca_overview_screen.hpp"
 #include "screens/ca_overview/register.hpp"
+#include "screens/bus/bus_model.hpp"
+#include "core/json/json_lite.hpp"
 #include "screens/ca_tasks/register.hpp"
 #include "screens/ca_board/register.hpp"
 #include "screens/ca_schedule/register.hpp"
 #include "screens/ca_channels/register.hpp"
 #include "screens/ca_terminals/register.hpp"
+#include "screens/ca_settings/ca_settings_screen.hpp"
 #include "screens/ca_settings/register.hpp"
 #include "screens/ca_orchestrate/register.hpp"
 #include "screens/whiteboard/register.hpp"
@@ -189,6 +194,56 @@ QIcon MainWindow::make_app_icon() {
   return icon;
 }
 
+void MainWindow::set_local_operator(LocalAccountStore* store, const LocalAccount& who) {
+  local_accounts_ = store;
+  local_operator_ = who;
+  has_local_operator_ = store != nullptr && !who.id.empty();
+  delete account_watcher_;
+  account_watcher_ = nullptr;
+  if (!has_local_operator_) return;
+  setWindowTitle(QString("Dashboard — %1").arg(QString::fromStdString(who.name)));
+  // A second instance may add a collaborator or revoke a live grant. The
+  // account file is replaced atomically, so watch the containing directory.
+  account_watcher_ = new QFileSystemWatcher(this);
+  account_watcher_->addPath(QString::fromStdString((store->data_root() / "dashboard").string()));
+  connect(account_watcher_, &QFileSystemWatcher::directoryChanged, this, &MainWindow::refresh_local_access);
+  refresh_local_access();
+}
+
+void MainWindow::refresh_local_access() {
+  *local_accounts_ = LocalAccountStore(local_accounts_->data_root());
+  const auto* current = local_accounts_->find(local_operator_.id);
+  local_operator_.catalog_access = !local_accounts_->broken() && current && current->catalog_access;
+  auto existing = screens_.find("private_catalog");
+  if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+  existing = screens_.find("ca-settings");
+  if (existing != screens_.end()) wire_account_settings(existing->second.get());
+}
+
+bool MainWindow::may_use_private_routes() const {
+  return !api_ || !api_->auth().accounts_initialized || api_->auth().role == "overseer";
+}
+
+void MainWindow::wire_account_settings(Screen* screen) {
+  auto* preferences = dynamic_cast<ca_settings::CaSettingsScreen*>(screen);
+  if (!preferences) return;
+  auto* tab = qobject_cast<ca_settings::DashboardTab*>(preferences->settings_widget()->tab("dashboard"));
+  if (!tab) return;
+  tab->set_catalog_accounts(may_use_private_routes() ? local_accounts_ : nullptr, local_operator_.id,
+                            [this](bool enabled) {
+    local_operator_.catalog_access = enabled;
+    auto existing = screens_.find("private_catalog");
+    if (existing != screens_.end()) wire_catalog_screen(existing->second.get());
+  });
+}
+
+void MainWindow::wire_catalog_screen(Screen* screen) {
+  auto* catalog = dynamic_cast<private_catalog::PrivateCatalogScreen*>(screen);
+  if (!catalog || !has_local_operator_) return;
+  const bool allowed = local_operator_.catalog_access && may_use_private_routes();
+  catalog->apply_local_access(allowed, allowed ? catalog_key_path().string() : std::string{});
+}
+
 MainWindow::MainWindow(ApiClient* api,
                        SettingsStore* settings,
                        ServerLauncher* launcher,
@@ -196,6 +251,7 @@ MainWindow::MainWindow(ApiClient* api,
                        std::string repo_root,
                        std::optional<NavigationRequest> initial_nav,
                        std::string screen_data_root,
+                       std::string account_layout_ini,
                        QWidget* parent)
     : QMainWindow(parent),
       api_(api),
@@ -206,7 +262,9 @@ MainWindow::MainWindow(ApiClient* api,
       repo_root_(std::move(repo_root)) {
   setWindowTitle("Dashboard (Native)");
   setWindowIcon(make_app_icon());
-  if (!data_root_.empty()) {
+  if (!account_layout_ini.empty()) {
+    common::LayoutStore::set_backing_file(QString::fromStdString(account_layout_ini));
+  } else if (!data_root_.empty()) {
     common::LayoutStore::set_backing_file(common::LayoutStore::backing_file_for_data_root(data_root_));
   }
   build_ui();
@@ -216,22 +274,47 @@ MainWindow::MainWindow(ApiClient* api,
   server_control_ = std::make_shared<LauncherServerControl>(launcher_);
   register_default_screens();
 
-  const std::string saved_theme =
-      settings_ ? settings_->get_string("ui.theme", "velvet") : "velvet";
+  // The profile owns theme and text size. The layout file holds the
+  // studio's accent and density and is separate for each local operator.
+  ThemeOptions initial_opts = ui::ThemeStudioWidget::load_saved_options();
   if (settings_) {
-    const std::string saved_scale = settings_->get_string("ui.font_scale", "1.0");
-    try {
-      font_scale_ = clamp_font_scale(std::stod(saved_scale));
-    } catch (...) {
-      font_scale_ = 1.0;
-    }
+    initial_opts.theme_id = normalize_theme_id(settings_->value("ui.theme"));
+    initial_opts.font_scale = QString::fromStdString(settings_->value("ui.font_scale")).toDouble();
   }
-  apply_theme(saved_theme);
+  apply_theme_options(initial_opts, false);
+
+  auto* next_q_sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Q")), this);
+  QObject::connect(next_q_sc, &QShortcut::activated, this,
+                   [this]() { open_next_waiting_question(); });
+  auto* inspector_sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+I")), this);
+  QObject::connect(inspector_sc, &QShortcut::activated, this, [this]() {
+    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
+  });
 
   restore_window_geometry();
   const bool start_sidebar_collapsed =
       settings_ ? settings_->get_bool("ui.sidebar_collapsed", false) : false;
   apply_sidebar_collapsed(start_sidebar_collapsed, false);
+
+  if (settings_) {
+    // Preferences changed elsewhere (Settings > Dashboard, reload, account switch) apply live.
+    // Nothing is written back: a reset key has to stay unset.
+    const int subscription = settings_->subscribe([this](const std::string& key,
+                                                         const std::string& value) {
+      if (key == "ui.theme" && normalize_theme_id(value) != current_theme_) {
+        apply_theme(value, false);
+      } else if (key == "ui.font_scale") {
+        set_font_scale(QString::fromStdString(value).toDouble(), false);
+      } else if (key == "ui.sidebar_collapsed" && (value == "true") != sidebar_collapsed_) {
+        apply_sidebar_collapsed(value == "true", false);
+      } else if (key == "ui.task_tray_collapsed" && task_tray_) {
+        const QSignalBlocker block(task_tray_);  // collapsed_changed persists
+        task_tray_->set_collapsed(value == "true");
+      }
+    });
+    QObject::connect(this, &QObject::destroyed,
+                     [store = settings_, subscription] { store->unsubscribe(subscription); });
+  }
 
   health_timer_ = new QTimer(this);
   health_timer_->setInterval(2000);
@@ -322,7 +405,7 @@ void MainWindow::register_default_screens() {
 
   // The Agents group (Agent-Assistants, plan §5): talks to the control server's /ca/ routes.
   reg(desc_or(ca::kHomeScreenId, "Agents Home", "Agents",
-              "CA control health and the agent screens still to come"),
+              "CA control health and the live Agents screens"),
       [this]() { return agents::create_ca_home_screen(stack_); });
   reg(desc_or("ca-chat", "Chat", "Agents", "Team channels: read, search, reply and post as human"),
       [this]() { return agents::create_ca_chat_screen(stack_); });
@@ -338,8 +421,25 @@ void MainWindow::register_default_screens() {
               "3D graph of agents, messages, goals and Hub wakes"),
       [this]() { return ca_topology::create_ca_topology_screen(stack_); });
   reg(desc_or("ca-overview", "Overview", "Agents",
-              "Work dashboard: usage KPIs, collaboration counts, task timeline and activity"),
-      [this]() { return ca_overview_ops::create_ca_overview_screen(stack_); });
+              "Work dashboard: usage KPIs, waiting questions, live Hub charts, task timeline and activity"),
+      [this]() {
+        auto scr = ca_overview_ops::create_ca_overview_screen(stack_);
+        if (auto* ov = dynamic_cast<ca_overview_ops::CaOverviewScreen*>(scr.get())) {
+          ov->set_waiting_questions_count(questions_waiting_count_,
+                                          oldest_waiting_question_age_minutes_);
+          if (auto* w = qobject_cast<ca_overview_ops::CaOverviewWidget*>(ov->widget())) {
+            QObject::connect(w, &ca_overview_ops::CaOverviewWidget::open_questions_requested,
+                             this, [this]() { open_next_waiting_question(); });
+            QObject::connect(
+                w, &ca_overview_ops::CaOverviewWidget::timeline_drawer_requested, this,
+                [this](const QString& focus_id, const QString& title, const QString& summary,
+                       const QString& provenance_tag) {
+                  open_timeline_drawer(focus_id, title, summary, provenance_tag);
+                });
+          }
+        }
+        return scr;
+      });
   reg(desc_or("ca-ops", "Operations", "Agents",
               "System, usage, tools, wakes and the team scorecard"),
       [this]() { return ca_overview_ops::create_ca_ops_screen(stack_); });
@@ -359,7 +459,11 @@ void MainWindow::register_default_screens() {
       [this]() { return ca_terminals::create_ca_terminals_screen(stack_); });
   reg(desc_or("ca-settings", "Settings", "Agents",
               "Coding-agent settings: workspaces, harnesses, credentials, orchestration and the danger zone"),
-      [this]() { return ca_settings::create_ca_settings_screen(stack_); });
+      [this]() {
+        auto screen = ca_settings::create_ca_settings_screen(stack_);
+        wire_account_settings(screen.get());
+        return screen;
+      });
   reg(desc_or("ca-orchestrate", "Orchestrate", "Agents",
               "Agent team and task runs, harnesses, llama.cpp, remote listeners and approvals"),
       [this]() { return ca_orchestrate::create_ca_orchestrate_screen(stack_); });
@@ -383,8 +487,19 @@ void MainWindow::register_default_screens() {
   reg(desc_or("playtests", "Playtests", "Command & Telemetry",
               "Playtest sessions: notes, scores, media, telemetry, and build comparison"),
       []() { return std::make_unique<playtests::PlaytestsScreen>(); });
-  reg(desc_or("bus", "Agent Bus", "Command & Telemetry", "Open claims, GPU slots and stale claims"),
-      []() { return std::make_unique<bus::BusScreen>(); });
+  reg(desc_or("bus", "Agent Bus & Questions", "Command & Telemetry",
+              "Questions waiting on Cross (answer in place), task board, claims & GPU slots, and raw feed"),
+      [this]() {
+        auto scr = std::make_unique<bus::BusScreen>();
+        auto* bus_raw = scr.get();
+        QObject::connect(bus_raw, &bus::BusScreen::questions_waiting_changed, this,
+                         [this, bus_raw](int count, const QString& newest_id,
+                                         const QString& newest_title, const QString& newest_from) {
+                           set_questions_waiting_count(count, newest_id, newest_title, newest_from,
+                                                       bus_raw->oldest_waiting_age_minutes());
+                         });
+        return scr;
+      });
   reg(desc_or("telemetry", "Command Telemetry", "Command & Telemetry",
               "Dense live view: GPU slots, job queue, HPO studies, bench trends, agent bus (read-only)"),
       []() { return telemetry::create_telemetry_screen(); });
@@ -425,8 +540,6 @@ void MainWindow::register_default_screens() {
   reg(desc_or("training", "Training", "Creation & Pipeline",
               "Training plan, network variants, and dataset browser"),
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
-  reg(desc_or("private_catalog", "Private Catalog", "Creation & Pipeline", "Curator notes, asset traces and receipts"),
-      [this]() { return std::make_unique<private_catalog::PrivateCatalogScreen>(stack_); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });
   reg(desc_or("research", "Research", "Creation & Pipeline",
@@ -458,6 +571,13 @@ void MainWindow::register_default_screens() {
       [this]() { return library::create_library_screen(stack_); });
   reg(desc_or("search", "Search", "Dataset & Models", "Tag query builder and catalog search"),
       [this]() { return std::make_unique<search::SearchScreen>(stack_); });
+  reg(desc_or("private_catalog", "References", "Dataset & Models",
+              "Reference library: crawled and collected source art with tiers, sources and curator notes"),
+      [this]() {
+        auto screen = std::make_unique<private_catalog::PrivateCatalogScreen>(stack_);
+        wire_catalog_screen(screen.get());
+        return screen;
+      });
   reg(desc_or("dataset", "Dataset", "Dataset & Models", "Catalog statistics and pass-rate health"),
       [this]() { return dataset::create_dataset_screen(stack_); });
 
@@ -469,8 +589,11 @@ void MainWindow::build_ui() {
   // Qt chooses the native window's surface type from its widget tree at first show.
   // Adding Extract's first OpenGL widget later would destroy and recreate that window.
   // A hidden child selects GL composition up front while the media screens stay lazy.
-  auto* gl_surface = new QOpenGLWidget(this);
-  gl_surface->hide();
+  // Offscreen / minimal QPA cannot host QOpenGLWidget (it SIGSEGVs).
+  if (rp::dashboard::extract::MpvWidget::desktop_opengl_available()) {
+    auto* gl_surface = new QOpenGLWidget(this);
+    gl_surface->hide();
+  }
 
   auto* central = new QWidget(this);
   auto* root_layout = new QVBoxLayout(central);
@@ -534,8 +657,8 @@ void MainWindow::build_ui() {
   auto* theme_row = new QHBoxLayout();
   theme_row->addWidget(new QLabel("Theme:", sidebar_));
   theme_box_ = new QComboBox(sidebar_);
-  theme_box_->addItem("Velvet", "velvet");
   theme_box_->addItem("Obsidian", "obsidian");
+  theme_box_->addItem("Velvet", "velvet");
   theme_box_->addItem("Parchment", "parchment");
   QObject::connect(theme_box_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
                    [this](int idx) {
@@ -544,6 +667,12 @@ void MainWindow::build_ui() {
                    });
   theme_row->addWidget(theme_box_, 1);
   side_layout->addLayout(theme_row);
+  auto* preferences = new QPushButton(tr("Application Settings"), sidebar_);
+  preferences->setObjectName("openApplicationSettings");
+  preferences->setToolTip(tr("Application Settings (Ctrl+,)"));
+  preferences->setEnabled(settings_ != nullptr);
+  connect(preferences, &QPushButton::clicked, this, &MainWindow::open_application_settings);
+  side_layout->addWidget(preferences);
 
   // Right content area: header bar + offline/crash/port-busy banner + stacked screens
   auto* right = new QWidget(splitter);
@@ -551,13 +680,17 @@ void MainWindow::build_ui() {
   right_layout->setContentsMargins(0, 0, 0, 0);
   right_layout->setSpacing(0);
 
-  auto* header = new QFrame(right);
-  header->setObjectName("headerBar");
-  auto* header_layout = new QHBoxLayout(header);
-  header_layout->setContentsMargins(12, 10, 16, 10);
-  header_layout->setSpacing(6);
+  header_bar_ = new QFrame(right);
+  header_bar_->setObjectName("headerBar");
+  auto* header_root = new QVBoxLayout(header_bar_);
+  header_root->setContentsMargins(12, 8, 16, 8);
+  header_root->setSpacing(4);
 
-  sidebar_toggle_btn_ = new QPushButton(QStringLiteral("☰"), header);
+  auto* header_top_row = new QHBoxLayout();
+  header_top_row->setContentsMargins(0, 0, 0, 0);
+  header_top_row->setSpacing(6);
+
+  sidebar_toggle_btn_ = new QPushButton(QStringLiteral("☰"), header_bar_);
   sidebar_toggle_btn_->setObjectName(QStringLiteral("headerNavBtn"));
   sidebar_toggle_btn_->setFixedWidth(32);
   sidebar_toggle_btn_->setCursor(Qt::PointingHandCursor);
@@ -565,9 +698,9 @@ void MainWindow::build_ui() {
   sidebar_toggle_btn_->setAccessibleName(QStringLiteral("Toggle navigation sidebar"));
   QObject::connect(sidebar_toggle_btn_, &QPushButton::clicked, this,
                    [this]() { toggle_sidebar(); });
-  header_layout->addWidget(sidebar_toggle_btn_);
+  header_top_row->addWidget(sidebar_toggle_btn_);
 
-  nav_back_btn_ = new QPushButton(QStringLiteral("<"), header);
+  nav_back_btn_ = new QPushButton(QStringLiteral("<"), header_bar_);
   nav_back_btn_->setObjectName(QStringLiteral("headerNavBtn"));
   nav_back_btn_->setFixedWidth(30);
   nav_back_btn_->setEnabled(false);
@@ -575,9 +708,9 @@ void MainWindow::build_ui() {
   nav_back_btn_->setToolTip(QStringLiteral("Back (Alt+Left)"));
   nav_back_btn_->setAccessibleName(QStringLiteral("Back"));
   QObject::connect(nav_back_btn_, &QPushButton::clicked, this, [this]() { navigate_back(); });
-  header_layout->addWidget(nav_back_btn_);
+  header_top_row->addWidget(nav_back_btn_);
 
-  nav_forward_btn_ = new QPushButton(QStringLiteral(">"), header);
+  nav_forward_btn_ = new QPushButton(QStringLiteral(">"), header_bar_);
   nav_forward_btn_->setObjectName(QStringLiteral("headerNavBtn"));
   nav_forward_btn_->setFixedWidth(30);
   nav_forward_btn_->setEnabled(false);
@@ -586,48 +719,91 @@ void MainWindow::build_ui() {
   nav_forward_btn_->setAccessibleName(QStringLiteral("Forward"));
   QObject::connect(nav_forward_btn_, &QPushButton::clicked, this,
                    [this]() { navigate_forward(); });
-  header_layout->addWidget(nav_forward_btn_);
+  header_top_row->addWidget(nav_forward_btn_);
 
-  header_layout->addSpacing(6);
+  header_top_row->addStretch(1);
 
+  // Reserved layout slot for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
+  header_account_slot_ = new QWidget(header_bar_);
+  header_account_slot_->setObjectName(QStringLiteral("headerAccountSlot"));
+  header_account_slot_layout_ = new QHBoxLayout(header_account_slot_);
+  header_account_slot_layout_->setContentsMargins(0, 0, 0, 0);
+  header_account_slot_layout_->setSpacing(4);
+  header_account_slot_->hide();
+  header_top_row->addWidget(header_account_slot_);
+
+  health_pill_ = new QLabel("Control: checking...", header_bar_);
+  header_top_row->addWidget(health_pill_);
+
+  palette_btn_ = new QPushButton("Commands (Ctrl+K)", header_bar_);
+  palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");
+  QObject::connect(palette_btn_, &QPushButton::clicked, this,
+                   [this]() { open_command_palette(); });
+  header_top_row->addWidget(palette_btn_);
+
+  auto* settings = new QPushButton(tr("Settings"), header_bar_);
+  settings->setObjectName("headerSettings");
+  settings->setToolTip(tr("Application settings and keyboard shortcuts (Ctrl+,)"));
+  connect(settings, &QPushButton::clicked, this, &MainWindow::open_application_settings);
+  header_top_row->addWidget(settings);
+
+  check_dashboard_btn_ = new QPushButton("Check dashboard", header_bar_);
+  QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
+                   [this]() { check_control_health(); });
+  header_top_row->addWidget(check_dashboard_btn_);
+
+  questions_header_btn_ = new QPushButton(QStringLiteral("Questions (0)"), header_bar_);
+  questions_header_btn_->setObjectName(QStringLiteral("questionsHeaderBtn"));
+  questions_header_btn_->setProperty("role", QStringLiteral("primary"));
+  questions_header_btn_->setCursor(Qt::PointingHandCursor);
+  questions_header_btn_->setToolTip(
+      QStringLiteral("Jump to next question waiting on Cross (Ctrl+Shift+Q)"));
+  questions_header_btn_->hide();
+  QObject::connect(questions_header_btn_, &QPushButton::clicked, this,
+                   [this]() { open_next_waiting_question(); });
+  header_top_row->addWidget(questions_header_btn_);
+
+  inspector_toggle_btn_ = new QPushButton(QStringLiteral("Studio"), header_bar_);
+  inspector_toggle_btn_->setObjectName(QStringLiteral("inspectorToggleBtn"));
+  inspector_toggle_btn_->setProperty("role", QStringLiteral("ghost"));
+  inspector_toggle_btn_->setCursor(Qt::PointingHandCursor);
+  inspector_toggle_btn_->setToolTip(
+      QStringLiteral("Toggle docked Inspector & Theme Studio drawer (Ctrl+Shift+I)"));
+  QObject::connect(inspector_toggle_btn_, &QPushButton::clicked, this, [this]() {
+    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
+  });
+  header_top_row->addWidget(inspector_toggle_btn_);
+
+  header_root->addLayout(header_top_row);
+
+  // Second row: full-width title and subtitle so neither truncates at default window size.
   auto* title_col = new QVBoxLayout();
+  title_col->setContentsMargins(0, 0, 0, 0);
   title_col->setSpacing(2);
-  header_title_ = new QLabel("Overview", header);
+  header_title_ = new QLabel("Overview", header_bar_);
   QFont hf = header_title_->font();
   hf.setPointSize(hf.pointSize() + 3);
   hf.setBold(true);
   header_title_->setFont(hf);
-  header_title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  header_title_->setMinimumWidth(80);
-  header_summary_ = new QLabel("", header);
+  header_title_->setWordWrap(true);
+  header_title_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  header_summary_ = new QLabel("", header_bar_);
   header_summary_->setObjectName("mutedLabel");
-  header_summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  header_summary_->setMinimumWidth(60);
+  header_summary_->setWordWrap(true);
+  header_summary_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  header_summary_->hide();
   title_col->addWidget(header_title_);
   title_col->addWidget(header_summary_);
-  header_layout->addLayout(title_col, 1);
+  header_root->addLayout(title_col);
 
-  health_pill_ = new QLabel("Control: checking...", header);
-  header_layout->addWidget(health_pill_);
-
-  palette_btn_ = new QPushButton("Commands (Ctrl+K)", header);
-  palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");
-  QObject::connect(palette_btn_, &QPushButton::clicked, this,
-                   [this]() { open_command_palette(); });
-  header_layout->addWidget(palette_btn_);
-
-  shortcuts_btn_ = new QPushButton("Shortcuts (F1)", header);
-  shortcuts_btn_->setToolTip("Show keyboard shortcuts for the active screen and global bindings (F1)");
-  QObject::connect(shortcuts_btn_, &QPushButton::clicked, this,
-                   [this]() { open_shortcut_help(); });
-  header_layout->addWidget(shortcuts_btn_);
-
-  check_dashboard_btn_ = new QPushButton("Check dashboard", header);
-  QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
-                   [this]() { check_control_health(); });
-  header_layout->addWidget(check_dashboard_btn_);
-
-  right_layout->addWidget(header);
+  // Keep the account object available for the session controller even
+  // when the control server is running without accounts.
+  const auto auth = api_ ? api_->auth() : AuthResolution{};
+  auto* account_badge = new AccountBadge(auth, header_account_slot_);
+  header_account_slot_layout_->addWidget(account_badge);
+  header_account_slot_->setVisible(auth.accounts_initialized && !auth.role.empty());
+  header_bar_->installEventFilter(this);
+  right_layout->addWidget(header_bar_);
 
   offline_banner_ = new QFrame(right);
   offline_banner_->setObjectName("offlineBanner");
@@ -661,15 +837,15 @@ void MainWindow::build_ui() {
   stack_ = new QStackedWidget(right);
   right_layout->addWidget(stack_, 1);
 
-  // Floating open-tasks tray: overlays the top-right of the screen area on every
-  // screen; the header click drops it down / rolls it up (state kept in settings).
+  // Floating open-tasks tray: overlays the top-right of the screen area below the
+  // header on every screen; defaults collapsed so it never blocks controls on startup.
   task_tray_ = new TaskTrayWidget(right);
-  // The toggle sits in the header bar next to Commands; the panel drops below it.
-  header_layout->insertWidget(header_layout->indexOf(palette_btn_), task_tray_->header_button());
-  task_tray_->set_collapsed(settings_ ? settings_->get_bool("ui.task_tray_collapsed", false)
-                                      : false);
+  // The toggle sits in the header bar next to Commands; the panel drops below the header.
+  header_top_row->insertWidget(header_top_row->indexOf(palette_btn_), task_tray_->header_button());
+  task_tray_->set_collapsed(!settings_ || settings_->value("ui.task_tray_collapsed") == "true");
   QObject::connect(task_tray_, &TaskTrayWidget::collapsed_changed, this, [this](bool collapsed) {
     if (settings_) settings_->set_bool("ui.task_tray_collapsed", collapsed);
+    place_task_tray();
   });
   QObject::connect(task_tray_, &TaskTrayWidget::task_activated, this, [this](const QString& id) {
     navigate_to(NavigationRequest{"tasks", {{"open", id.toStdString()}}});
@@ -685,7 +861,60 @@ void MainWindow::build_ui() {
   splitter->setStretchFactor(0, 0);
   splitter->setStretchFactor(1, 1);
   common::LayoutStore::bind_splitter("window", "main", splitter, {240, 1120});
-  root_layout->addWidget(splitter, 1);
+
+  auto* body_row = new QHBoxLayout();
+  body_row->setContentsMargins(0, 0, 0, 0);
+  body_row->setSpacing(0);
+
+  workspace_rail_ = new ui::WorkspaceAccentRail(central);
+  const QString ws_id = repo_root_.empty()
+                            ? QStringLiteral("Agent-Assistants")
+                            : QString::fromStdString(repo_root_);
+  workspace_rail_->set_workspace(ws_id);
+  body_row->addWidget(workspace_rail_, 0);
+  body_row->addWidget(splitter, 1);
+
+  inspector_drawer_ = new ui::InspectorDrawer(central);
+  theme_studio_ = new ui::ThemeStudioWidget(inspector_drawer_);
+  inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Theme, theme_studio_);
+  {
+    auto* tl_panel = new QWidget(inspector_drawer_);
+    tl_panel->setObjectName(QStringLiteral("d1TimelineDrawerPanel"));
+    auto* tl_layout = new QVBoxLayout(tl_panel);
+    tl_layout->setContentsMargins(10, 10, 10, 10);
+    tl_layout->setSpacing(8);
+    timeline_drawer_title_ = new QLabel(QStringLiteral("Select an agent or handoff"), tl_panel);
+    timeline_drawer_title_->setObjectName(QStringLiteral("d1TimelineDrawerTitle"));
+    QFont tf = timeline_drawer_title_->font();
+    tf.setBold(true);
+    tf.setPointSizeF(tf.pointSizeF() * 1.1);
+    timeline_drawer_title_->setFont(tf);
+    timeline_drawer_title_->setWordWrap(true);
+    timeline_drawer_provenance_ = new QLabel(QStringLiteral("UNKNOWN"), tl_panel);
+    timeline_drawer_provenance_->setObjectName(QStringLiteral("d1TimelineDrawerProvenance"));
+    timeline_drawer_summary_ = new QLabel(
+        QStringLiteral("Left-click any node, ribbon, or chart mark on Overview to inspect its "
+                       "live timeline context here."),
+        tl_panel);
+    timeline_drawer_summary_->setObjectName(QStringLiteral("d1TimelineDrawerSummary"));
+    timeline_drawer_summary_->setWordWrap(true);
+    auto* open_tl_btn = new QPushButton(QStringLiteral("Open Task Timeline"), tl_panel);
+    open_tl_btn->setObjectName(QStringLiteral("d1TimelineDrawerOpenBtn"));
+    QObject::connect(open_tl_btn, &QPushButton::clicked, this, [this]() {
+      navigate_to({"ca-overview", {{"tab", "timeline"}}});
+    });
+    tl_layout->addWidget(timeline_drawer_title_);
+    tl_layout->addWidget(timeline_drawer_provenance_);
+    tl_layout->addWidget(timeline_drawer_summary_);
+    tl_layout->addWidget(open_tl_btn);
+    tl_layout->addStretch(1);
+    inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Timeline, tl_panel);
+  }
+  QObject::connect(theme_studio_, &ui::ThemeStudioWidget::theme_changed, this,
+                   [this](const ThemeOptions& opts) { apply_theme_options(opts); });
+  body_row->addWidget(inspector_drawer_, 0);
+
+  root_layout->addLayout(body_row, 1);
 
   // Lane 28: Persistent status bar (server, GPU slots, running jobs, bus activity, font scale).
   persistent_status_bar_ = new QFrame(central);
@@ -781,6 +1010,7 @@ void MainWindow::build_ui() {
   toast_l->addLayout(toast_text, 1);
   toast_open_btn_ = new QPushButton(QStringLiteral("View"), toast_overlay_);
   auto* toast_close_btn = new QPushButton(QStringLiteral("×"), toast_overlay_);
+  toast_close_btn->setObjectName(QStringLiteral("toastCloseBtn"));
   toast_close_btn->setAccessibleName(QStringLiteral("Dismiss notification"));
   toast_close_btn->setMaximumWidth(28);
   QObject::connect(toast_open_btn_, &QPushButton::clicked, this, [this]() {
@@ -815,6 +1045,7 @@ void MainWindow::build_ui() {
     QObject::connect(sc, &QShortcut::activated, this, std::forward<decltype(fn)>(fn));
   };
   bind_shortcut(QKeySequence(QStringLiteral("Ctrl+K")), [this]() { open_command_palette(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+,")), [this]() { open_application_settings(); });
   bind_shortcut(QKeySequence(Qt::Key_F1), [this]() { open_shortcut_help(); });
   bind_shortcut(QKeySequence(Qt::Key_F5), [this]() { refresh_active_screen(); });
   bind_shortcut(QKeySequence(QStringLiteral("Ctrl+R")), [this]() { refresh_active_screen(); });
@@ -958,6 +1189,9 @@ void MainWindow::cycle_screen(int delta) {
       }
     }
   }
+  // Ask about unsaved changes once, not once for every screen the loop tries.
+  const auto active = screens_.find(active_screen_id_);
+  if (active != screens_.end() && !active->second->can_leave()) return;
   int next = idx % n;
   // Skip unknown ids; wrap at most once around the list.
   for (int step = 0; step < n; ++step) {
@@ -978,6 +1212,10 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
   if (!active_screen_id_.empty() && active_screen_id_ != resolved_id) {
     const auto prev = screens_.find(active_screen_id_);
     if (prev != screens_.end()) {
+      if (!prev->second->can_leave()) {
+        sync_nav_selection(active_screen_id_);
+        return false;
+      }
       prev->second->on_deactivated();
     }
   }
@@ -989,6 +1227,8 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
   }
   header_title_->setText(QString::fromStdString(desc.label));
   header_summary_->setText(QString::fromStdString(desc.summary));
+  header_summary_->setVisible(!desc.summary.empty());
+  place_task_tray();
 
   NavigationRequest normalized = request;
   normalized.screen_id = resolved_id;
@@ -1113,8 +1353,9 @@ void MainWindow::activate_from_external(const QString& video_path, const QString
   activateWindow();
 
   if (!video_path.isEmpty()) {
-    navigate_to(NavigationRequest{"extract", {{"video", video_path.toStdString()}}});
-    footer_status_->setText("Opened video in existing dashboard window");
+    if (navigate_to(NavigationRequest{"extract", {{"video", video_path.toStdString()}}})) {
+      footer_status_->setText("Opened video in existing dashboard window");
+    }
   } else if (!screen_uri.isEmpty()) {
     navigate_to(screen_uri.toStdString());
   }
@@ -1189,6 +1430,7 @@ void MainWindow::rebuild_nav_tree(const QString& query) {
     }
   }
   update_tasks_nav_badge();
+  update_questions_nav_badge();
   sync_nav_selection(active_screen_id_);
 }
 
@@ -1253,6 +1495,122 @@ void MainWindow::update_tasks_nav_badge() {
   }
 }
 
+void MainWindow::update_questions_nav_badge() {
+  if (!nav_tree_) return;
+  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
+    for (int j = 0; j < group->childCount(); ++j) {
+      QTreeWidgetItem* child = group->child(j);
+      if (child->data(0, kRoleScreenId).toString() == "bus") {
+        QFont f = child->font(0);
+        if (questions_waiting_count_ > 0) {
+          child->setText(0, QStringLiteral("Agent Bus & Questions (%1)").arg(questions_waiting_count_));
+          f.setBold(true);
+          const QColor accent =
+              (current_theme_ == "parchment") ? QColor("#b33b2e") : QColor("#f5b041");
+          child->setForeground(0, QBrush(accent));
+        } else {
+          child->setText(0, QStringLiteral("Agent Bus & Questions"));
+          f.setBold(false);
+          child->setData(0, Qt::ForegroundRole, QVariant());
+        }
+        child->setFont(0, f);
+        return;
+      }
+    }
+  }
+}
+
+void MainWindow::open_timeline_drawer(const QString& focus_id,
+                                      const QString& title,
+                                      const QString& summary,
+                                      const QString& provenance_tag) {
+  timeline_drawer_focus_id_ = focus_id;
+  if (timeline_drawer_title_) {
+    timeline_drawer_title_->setText(title.isEmpty() ? focus_id : title);
+  }
+  if (timeline_drawer_provenance_) {
+    timeline_drawer_provenance_->setText(
+        QStringLiteral("Provenance: %1").arg(provenance_tag.isEmpty() ? QStringLiteral("UNKNOWN")
+                                                                      : provenance_tag));
+  }
+  if (timeline_drawer_summary_) {
+    timeline_drawer_summary_->setText(summary);
+  }
+  if (inspector_drawer_) {
+    inspector_drawer_->open_tab(ui::InspectorDrawer::DrawerTab::Timeline);
+  }
+}
+
+void MainWindow::set_questions_waiting_count(int count,
+                                             const QString& newest_id,
+                                             const QString& newest_title,
+                                             const QString& newest_from,
+                                             int64_t oldest_age_minutes) {
+  const int clamped = std::max(0, count);
+  const bool is_new_question =
+      clamped > 0 && !newest_id.isEmpty() && newest_id != last_notified_question_id_;
+  const bool count_changed = (questions_waiting_count_ != clamped);
+  questions_waiting_count_ = clamped;
+  oldest_waiting_question_age_minutes_ = (clamped > 0) ? oldest_age_minutes : -1;
+  if (!newest_id.isEmpty()) {
+    newest_question_id_ = newest_id;
+  } else if (clamped == 0) {
+    newest_question_id_.clear();
+  }
+  update_questions_nav_badge();
+
+  if (questions_header_btn_) {
+    if (clamped > 0) {
+      questions_header_btn_->setText(
+          QStringLiteral("Questions (%1)").arg(clamped));
+      questions_header_btn_->show();
+    } else {
+      questions_header_btn_->hide();
+    }
+  }
+
+  if (auto it = screens_.find("ca-overview"); it != screens_.end() && it->second) {
+    if (auto* ov = dynamic_cast<ca_overview_ops::CaOverviewScreen*>(it->second.get())) {
+      ov->set_waiting_questions_count(clamped, oldest_waiting_question_age_minutes_);
+    }
+  }
+
+  if (count_changed) {
+    if (auto it = screens_.find("bus"); it != screens_.end() && it->second) {
+      if (auto* bs = dynamic_cast<bus::BusScreen*>(it->second.get())) {
+        bs->refresh_from_push();
+      }
+    }
+  }
+
+  if (is_new_question) {
+    last_notified_question_id_ = newest_id;
+    JobNotification note;
+    note.severity = NotificationSeverity::Info;
+    note.target_screen = "bus";
+    note.title = "Question waiting on Cross";
+    const QString from_part = newest_from.isEmpty() ? QStringLiteral("agent") : newest_from;
+    const QString title_part =
+        newest_title.isEmpty() ? newest_id : newest_title;
+    note.detail = QStringLiteral("%1: %2").arg(from_part, title_part).toStdString();
+    push_notification(note);
+  }
+}
+
+void MainWindow::open_next_waiting_question() {
+  NavigationRequest req;
+  req.screen_id = "bus";
+  req.params["tab"] = "questions";
+  if (!newest_question_id_.isEmpty()) {
+    req.params["question_id"] = newest_question_id_.toStdString();
+  }
+  navigate_to(req);
+  if (auto* bs = dynamic_cast<bus::BusScreen*>(screen_by_id("bus"))) {
+    bs->focus_questions_tab(newest_question_id_);
+  }
+}
+
 void MainWindow::set_tasks_unread_count(int unread) {
   const int clamped = std::max(0, unread);
   if (tasks_unread_count_ == clamped) {
@@ -1281,8 +1639,38 @@ void MainWindow::refresh_tasks_unread() {
   });
 }
 
+void MainWindow::set_header_account_badge(QWidget* badge) {
+  if (!header_account_slot_ || !header_account_slot_layout_) return;
+  while (QLayoutItem* item = header_account_slot_layout_->takeAt(0)) {
+    if (QWidget* w = item->widget()) {
+      if (w != badge) {
+        w->setParent(nullptr);
+        w->deleteLater();
+      }
+    }
+    delete item;
+  }
+  if (badge) {
+    badge->setParent(header_account_slot_);
+    header_account_slot_layout_->addWidget(badge);
+    badge->show();
+    header_account_slot_->show();
+  } else {
+    header_account_slot_->hide();
+  }
+  place_task_tray();
+}
+
 void MainWindow::place_task_tray() {
-  if (task_tray_ && stack_) task_tray_->reposition(stack_->y() + 8);
+  if (!task_tray_ || !stack_) return;
+  int top = stack_->y() + 8;
+  if (header_bar_) {
+    top = std::max(top, header_bar_->geometry().bottom() + 9);
+  }
+  if (offline_banner_ && offline_banner_->isVisible()) {
+    top = std::max(top, offline_banner_->geometry().bottom() + 9);
+  }
+  task_tray_->reposition(top);
 }
 
 void MainWindow::place_toast_overlay() {
@@ -1299,9 +1687,9 @@ void MainWindow::place_toast_overlay() {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-  if (watched == stack_ &&
+  if ((watched == stack_ || watched == header_bar_) &&
       (event->type() == QEvent::Resize || event->type() == QEvent::Move ||
-       event->type() == QEvent::Show)) {
+       event->type() == QEvent::Show || event->type() == QEvent::LayoutRequest)) {
     place_task_tray();
     place_toast_overlay();
   }
@@ -1358,6 +1746,7 @@ void MainWindow::update_offline_banner(BannerMode mode, const QString& detail) {
   if (!offline_banner_ || !offline_banner_label_) return;
   if (mode == BannerMode::Hidden) {
     offline_banner_->hide();
+    place_task_tray();
     return;
   }
   const QString reason =
@@ -1386,6 +1775,7 @@ void MainWindow::update_offline_banner(BannerMode mode, const QString& detail) {
     }
   }
   offline_banner_->show();
+  place_task_tray();
 }
 
 void MainWindow::check_control_health() {
@@ -1463,38 +1853,49 @@ void MainWindow::check_control_health() {
   });
 }
 
-void MainWindow::apply_theme(const std::string& theme_id) {
-  const std::string clean = normalize_theme_id(theme_id);
-  current_theme_ = clean;
+void MainWindow::apply_theme_options(const ThemeOptions& options, bool persist) {
+  const ThemeOptions clean = normalize_theme_options(options);
+  theme_options_ = clean;
+  current_theme_ = clean.theme_id;
+  font_scale_ = clean.font_scale;
   // Painted widgets read the palette from this; set it before the restyle repaints them.
-  setProperty("theme_id", QString::fromStdString(clean));
-  setStyleSheet(QString::fromStdString(stylesheet_for_theme(clean, font_scale_)));
+  setProperty("theme_id", QString::fromStdString(clean.theme_id));
+  setStyleSheet(QString::fromStdString(stylesheet_for_theme(clean)));
   update_tasks_nav_badge();
+  update_questions_nav_badge();
   update_status_bar_pills();
   if (theme_box_) {
-    const int idx = theme_box_->findData(QString::fromStdString(clean));
+    const int idx = theme_box_->findData(QString::fromStdString(clean.theme_id));
     if (idx >= 0 && theme_box_->currentIndex() != idx) {
       theme_box_->blockSignals(true);
       theme_box_->setCurrentIndex(idx);
       theme_box_->blockSignals(false);
     }
   }
-  if (settings_) {
-    settings_->set_string("ui.theme", clean);
+  if (theme_studio_ && theme_studio_->current_options() != clean) {
+    theme_studio_->set_options(clean, false, false);
+  }
+  if (persist) ui::ThemeStudioWidget::save_options(clean);
+  if (persist && settings_) {
+    settings_->set_string("ui.theme", clean.theme_id);
+    settings_->set_string("ui.font_scale", std::to_string(clean.font_scale));
     settings_->save();
   }
+  place_task_tray();
 }
 
-void MainWindow::set_font_scale(double scale) {
+void MainWindow::apply_theme(const std::string& theme_id, bool persist) {
+  ThemeOptions next = theme_options_;
+  next.theme_id = normalize_theme_id(theme_id);
+  apply_theme_options(next, persist);
+}
+
+void MainWindow::set_font_scale(double scale, bool persist) {
   const double clamped = clamp_font_scale(scale);
   if (std::fabs(clamped - font_scale_) < 1e-4) return;
-  font_scale_ = clamped;
-  setStyleSheet(QString::fromStdString(stylesheet_for_theme(current_theme_, font_scale_)));
-  update_status_bar_pills();
-  if (settings_) {
-    settings_->set_string("ui.font_scale", std::to_string(font_scale_));
-    settings_->save();
-  }
+  ThemeOptions next = theme_options_;
+  next.font_scale = clamped;
+  apply_theme_options(next, persist);
 }
 
 void MainWindow::step_font_scale_by(int delta_steps) {
@@ -1569,10 +1970,28 @@ void MainWindow::refresh_status_bar() {
     }
   });
   api_->get_json("/bus/claims", [this](const ApiResponse& res) {
+    status_bus_pill_->setVisible(res.status != 403);  // no count for a role without the bus
     if (res.ok) {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
     }
+  });
+  api_->get_json("/bus/questions", [this](const ApiResponse& res) {
+    if (!res.ok) return;
+    json_lite::Value root;
+    if (!json_lite::parse(res.raw_body.toStdString(), root)) return;
+    bus::QuestionsReport qrep;
+    if (!bus::parse_questions_report(root, qrep)) return;
+    const int waiting = bus::waiting_on_cross_count(qrep);
+    const bus::Question* newest = bus::newest_waiting_question(qrep);
+    const int64_t oldest_age_mins = bus::oldest_waiting_age_minutes(
+        qrep, static_cast<int64_t>(QDateTime::currentSecsSinceEpoch()));
+    set_questions_waiting_count(
+        waiting,
+        newest ? QString::fromStdString(newest->id) : QString(),
+        newest ? QString::fromStdString(newest->title) : QString(),
+        newest ? QString::fromStdString(newest->from) : QString(),
+        oldest_age_mins);
   });
   api_->get_json("/ca/reminders/status", [this](const ApiResponse& res) {
     if (res.ok && parse_reminder_status(res.raw_body.toStdString(), reminder_status_)) {
@@ -1699,6 +2118,11 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
                 "reload refresh sync active screen", PaletteKind::GlobalAction,
                 [self]() { self->refresh_active_screen(); });
   }
+  if (settings_) {
+    push_action("global.settings", "Application Settings", "Global", "Ctrl+,",
+                "preferences account appearance layout theme", PaletteKind::GlobalAction,
+                [self]() { self->open_application_settings(); });
+  }
   push_action("global.shortcuts", "Show Keyboard Shortcuts", "Global", "F1",
               "help keys bindings hotkeys shortcuts overlay", PaletteKind::GlobalAction,
               [self]() { self->open_shortcut_help(); });
@@ -1803,8 +2227,7 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
       [this, callbacks](const PaletteEntry& chosen) {
         if (chosen.kind == PaletteKind::ScreenJump) {
           if (!chosen.screen_id.empty()) {
-            navigate_to(NavigationRequest{chosen.screen_id, {}});
-            if (footer_status_) {
+            if (navigate_to(NavigationRequest{chosen.screen_id, {}}) && footer_status_) {
               footer_status_->setText(
                   QString("Jumped to %1").arg(QString::fromStdString(chosen.label)));
             }
@@ -1965,7 +2388,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     toast_timer_->stop();
   }
   save_window_geometry();
-  if (launcher_) {
+  // A window closing for another account leaves the server it started running.
+  if (launcher_ && !property(kAccountChangeProperty).toBool()) {
     launcher_->stop_if_owned();
   }
   event->accept();

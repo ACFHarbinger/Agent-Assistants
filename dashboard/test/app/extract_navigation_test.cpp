@@ -42,6 +42,8 @@ class ExtractNavigationTest : public QObject {
     QTemporaryDir root;
     QVERIFY(root.isValid());
     qputenv("ROGUE_PLAY_DATA", root.path().toUtf8());
+    // The window has no client, so its screens make their own: never on a live server.
+    qputenv("CA_CONTROL_URL", "http://127.0.0.1:9");
     const auto dir = root.path().toStdString();
     rp::dashboard::MainWindow window(nullptr, nullptr, nullptr, dir, dir,
                                      rp::dashboard::NavigationRequest{"overview", {}});
@@ -75,7 +77,7 @@ class ExtractNavigationTest : public QObject {
     window.activate_from_external(video, {});
     QCOMPARE(screen->player()->active_video_path(), video);
     // The offscreen platform tests navigation. On a desktop also verify the
-    // decoded frame reaches the embedded GL framebuffer, including after a revisit.
+    // decoded frame reaches the embedded player, including after a revisit.
     const bool desktop = QApplication::platformName() != "offscreen";
     if (desktop) QTRY_VERIFY(shows_red_frame(screen->player()->mpv_widget()));
     QVERIFY(window.navigate_to("overview"));

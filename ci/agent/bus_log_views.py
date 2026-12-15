@@ -93,11 +93,15 @@ def project_state(
             entry["last_event_id"] = ev_id
 
         if ev_type == "question":
+            q_to = list(ev.get("to") or [])
+            if not q_to:
+                q_to = list(bus_log.DEFAULT_QUESTION_TO)
             questions[ev_id] = {
                 "id": ev_id,
                 "ts": str(ev["ts"]),
                 "from": sender,
-                "to": list(ev.get("to") or []),
+                "to": q_to,
+                "addressed_to_overseer": bus_log.is_addressed_to_overseer(q_to),
                 "task": task,
                 "title": title,
                 "options": list(ev.get("options") or []),
@@ -117,6 +121,9 @@ def project_state(
                 }
             )
 
+        feed_to = list(ev.get("to") or [])
+        if ev_type == "question" and not feed_to:
+            feed_to = list(bus_log.DEFAULT_QUESTION_TO)
         feed.append(
             {
                 "id": ev_id,
@@ -126,7 +133,7 @@ def project_state(
                 "time_known": True,
                 "agent": sender,
                 "from": sender,
-                "to": list(ev.get("to") or []),
+                "to": feed_to,
                 "kind": ev_type.upper(),
                 "type": ev_type,
                 "task": task,
@@ -201,6 +208,11 @@ def project_state(
                 }
             )
 
+    question_rows = list(questions.values())
+    waiting_for_overseer_count = sum(
+        1 for q in question_rows if not q["answered"] and q["addressed_to_overseer"]
+    )
+
     return {
         "bus_path_name": bus_path_name,
         "posts": len(events),
@@ -210,7 +222,8 @@ def project_state(
         "gpu_slots": gpu_rows,
         "stale": stale_rows,
         "board": list(board.values()),
-        "questions": list(questions.values()),
+        "questions": question_rows,
+        "waiting_for_overseer_count": waiting_for_overseer_count,
         "events": feed,
     }
 

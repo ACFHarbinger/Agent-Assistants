@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 
@@ -31,10 +30,3 @@ def run_cli(args) -> int:
     except JobError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m src.dashboard.research.runs")
-    sub = parser.add_subparsers(dest="command", required=True)
-    add_cli_parser(sub)
-    return run_cli(parser.parse_args(["research-runs", *(argv if argv is not None else sys.argv[1:])]))

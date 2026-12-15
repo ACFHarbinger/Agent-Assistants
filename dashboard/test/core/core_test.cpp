@@ -165,19 +165,30 @@ void test_auth_resolution(const std::filesystem::path& tmp_root) {
   {
     std::ofstream out(acct_file);
     out << R"({"partner": {"role": "partner", "enabled": true, "token": "tok_p"}, )"
-        << R"("afonso": {"role": "overseer", "enabled": true, "token": "tok_overseer_123"}})";
+        << R"("lead": {"role": "overseer", "enabled": true, "token": "tok_overseer_123"}})";
   }
   ::chmod(acct_file.c_str(), 0644);
   auto a_bad_mode = rp::dashboard::resolve_auth(tmp_root / "init", "");
   check(a_bad_mode.accounts_initialized && !a_bad_mode.error.empty(),
         "rejects accounts.json without mode 0600");
 
-  // 3. Correct mode 0600 -> picks enabled overseer token, skips partner.
+  // 3. Correct mode 0600 -> the store counts, but no token is taken from it.
   ::chmod(acct_file.c_str(), 0600);
-  auto a_overseer = rp::dashboard::resolve_auth(tmp_root / "init", "");
-  check(a_overseer.accounts_initialized && a_overseer.error.empty(), "reads 0600 accounts.json");
-  check(a_overseer.account_name == "afonso", "selects enabled overseer account");
-  check(a_overseer.authorization_header == "Bearer tok_overseer_123", "builds Bearer header");
+  auto a_stored = rp::dashboard::resolve_auth(tmp_root / "init", "");
+  check(a_stored.accounts_initialized && a_stored.error.empty(), "accepts 0600 accounts.json");
+  check(a_stored.authorization_header.empty() && a_stored.account_name.empty(),
+        "no token or name is read from accounts.json");
+
+  // 3b. The file is not parsed: unreadable JSON changes nothing.
+  {
+    const auto junk_dir = tmp_root / "junk" / "control";
+    std::filesystem::create_directories(junk_dir);
+    std::ofstream(junk_dir / "accounts.json") << "not json";
+    ::chmod((junk_dir / "accounts.json").c_str(), 0600);
+    auto a_junk = rp::dashboard::resolve_auth(tmp_root / "junk", "");
+    check(a_junk.accounts_initialized && a_junk.error.empty() && a_junk.authorization_header.empty(),
+          "accounts.json is only stat'ed");
+  }
 
   // 4. Env token override when initialized.
   auto a_env = rp::dashboard::resolve_auth(tmp_root / "init", "override_tok");
@@ -188,7 +199,7 @@ void test_auth_resolution(const std::filesystem::path& tmp_root) {
     ScopedEnv rp_token("ROGUE_PLAY_DASHBOARD_TOKEN", "tok_rogue_play");
     ScopedEnv ca_token("CA_DASHBOARD_TOKEN", nullptr);
     auto a_rp_env = rp::dashboard::resolve_auth(tmp_root / "init");
-    check(a_rp_env.authorization_header == "Bearer tok_overseer_123",
+    check(a_rp_env.authorization_header.empty(),
           "ROGUE_PLAY_DASHBOARD_TOKEN is never sent to CA control");
   }
   {
@@ -197,7 +208,7 @@ void test_auth_resolution(const std::filesystem::path& tmp_root) {
     auto a_ca_env = rp::dashboard::resolve_auth(tmp_root / "init");
     check(a_ca_env.authorization_header == "Bearer tok_ca_env" &&
               a_ca_env.account_name == "env-token",
-          "CA_DASHBOARD_TOKEN overrides the stored token");
+          "CA_DASHBOARD_TOKEN is sent when accounts exist");
   }
 }
 
@@ -228,9 +239,9 @@ void test_settings_store(const std::filesystem::path& tmp_root) {
   }
   check(tmp_count == 0, "atomic save leaves zero .tmp files");
 
-  // Corrupt file falls back cleanly to empty defaults.
-  {
-    std::ofstream bad(file);
+  // Corrupt files (device, and the account's beside it) fall back cleanly to empty defaults.
+  for (const auto& broken : {file, reloaded.account_path("local")}) {
+    std::ofstream bad(broken);
     bad << "{corrupt";
   }
   check(!reloaded.load() && reloaded.size() == 0, "corrupt file falls back cleanly");
@@ -756,27 +767,27 @@ void test_theme_palettes() {
   check(normalize_theme_id("velvet") == "velvet", "velvet id");
   check(normalize_theme_id("obsidian") == "obsidian", "obsidian id");
   check(normalize_theme_id("parchment") == "parchment", "parchment id");
-  check(normalize_theme_id("nope") == "velvet", "unknown theme falls back to velvet");
+  check(normalize_theme_id("nope") == "obsidian", "unknown theme falls back to obsidian");
   check(known_theme_ids().size() == 3, "three shipped themes");
 
   const auto& velvet = palette_for("velvet");
   const auto& obsidian = palette_for("obsidian");
   const auto& parchment = palette_for("parchment");
-  check(std::string(velvet.bg) == "#140d0a" && std::string(velvet.accent) == "#d15648",
+  check(std::string(velvet.bg) == "#131116" && std::string(velvet.accent) == "#d95d50",
         "velvet tokens");
-  check(std::string(obsidian.bg) == "#0d1017" && std::string(obsidian.accent) == "#c06cf5",
+  check(std::string(obsidian.bg) == "#090e1a" && std::string(obsidian.accent) == "#6366f1",
         "obsidian tokens");
-  check(std::string(parchment.bg) == "#f4ece0" && std::string(parchment.accent) == "#b33b2e",
+  check(std::string(parchment.bg) == "#f6f2ea" && std::string(parchment.accent) == "#4f46e5",
         "parchment tokens");
 
   const std::string css = stylesheet_for_theme("velvet");
-  check(css.find("#140d0a") != std::string::npos, "velvet QSS uses bg");
+  check(css.find("#131116") != std::string::npos, "velvet QSS uses bg");
   check(css.find("QPushButton#statCard") != std::string::npos, "QSS styles overview stat cards");
   check(css.find("QLabel#mutedLabel") != std::string::npos, "QSS styles muted labels");
   check(css.find('@') == std::string::npos, "QSS placeholders fully substituted");
 
   const std::string css_obs = stylesheet_for_theme("obsidian");
-  check(css_obs.find("#0d1017") != std::string::npos && css_obs.find("#c06cf5") != std::string::npos,
+  check(css_obs.find("#090e1a") != std::string::npos && css_obs.find("#6366f1") != std::string::npos,
         "obsidian QSS uses its own tokens");
 }
 

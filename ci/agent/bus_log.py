@@ -27,15 +27,18 @@ from typing import Any
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from common.paths import main_checkout
+from common.paths import TEST_NO_REAL_BUS_ENV, in_test_run, main_checkout, real_bus_logs
 
 BUS_LOG_RELATIVE = Path(".agent") / "bus" / "events.jsonl"
 BUS_ARCHIVE_RELATIVE = Path(".agent") / "bus" / "archive"
 SCHEMA_PATH = Path(__file__).resolve().with_name("bus_event.schema.json")
 ENV_BUS_LOG = "ROGUE_PLAY_BUS_LOG"
 ENV_BUS = "ROGUE_PLAY_BUS"
+ENV_TEST_NO_REAL_BUS = TEST_NO_REAL_BUS_ENV
 
 DEFAULT_GPU_SLOTS = (0, 1)
+DEFAULT_QUESTION_TO: tuple[str, ...] = ("overseer",)
+_OVERSEER_HANDLES = frozenset({"overseer", "cross", "overseercross"})
 STALE_AFTER = timedelta(hours=2)
 
 EVENT_TYPES = (
@@ -62,6 +65,10 @@ _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 class BusLogError(Exception):
     """Schema, I/O, or operational error on the structured agent bus."""
+
+
+class RealBusWriteRefusedError(BusLogError):
+    """Refused to write to the real main-checkout bus during a test run."""
 
 
 class ClaimConflictError(BusLogError):
@@ -101,9 +108,40 @@ def canonical_agent(name: str) -> str:
     return text or "unknown"
 
 
+def is_addressed_to_overseer(to: Sequence[str] | None) -> bool:
+    """True when a question targets the overseer/Cross (empty ``to`` defaults to overseer)."""
+    if not to:
+        return True
+    return any(canonical_agent(str(recipient)) in _OVERSEER_HANDLES for recipient in to)
+
+
 def default_bus_log_path(start: Path | None = None) -> Path:
     """The host main checkout's bus, or the main checkout containing an explicit start."""
     return main_checkout(start) / BUS_LOG_RELATIVE
+
+
+def is_test_context() -> bool:
+    """See :func:`common.paths.in_test_run`."""
+    return in_test_run()
+
+
+def is_real_bus_log(path: str | os.PathLike[str], start: Path | None = None) -> bool:
+    """True when ``path`` is a real bus log: that of ``start`` when given, else any of
+    :func:`common.paths.real_bus_logs`, which starts no process."""
+    try:
+        target = Path(path).expanduser().resolve()
+        real = [default_bus_log_path(start)] if start is not None else real_bus_logs()
+        return any(target == log.resolve() for log in real)
+    except (OSError, ValueError):
+        return False
+
+
+def _assert_writable_bus_path(path: Path) -> None:
+    if is_test_context() and is_real_bus_log(path):
+        raise RealBusWriteRefusedError(
+            f"refusing to write to the real agent bus ({path}) during a test run; "
+            f"pass a temporary log path or set {ENV_BUS_LOG}"
+        )
 
 
 def resolve_bus_log_path(
@@ -215,6 +253,9 @@ def validate_event(event: Mapping[str, Any]) -> dict[str, Any]:
     elif raw_to is not None:
         raise BusLogError("'to' must be a string, list of strings, or null")
 
+    if ev_type == "question" and not to_val:
+        to_val = list(DEFAULT_QUESTION_TO)
+
     title = event.get("title")
     if title is not None and not isinstance(title, str):
         raise BusLogError("title must be a string or null")
@@ -295,11 +336,14 @@ def make_event(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Construct and validate a new bus event."""
+    to_arg: Any = list(to) if isinstance(to, (list, tuple)) else to
+    if ev_type == "question" and not to_arg:
+        to_arg = list(DEFAULT_QUESTION_TO)
     raw: dict[str, Any] = {
         "id": event_id or f"ev-{secrets.token_hex(6)}",
         "ts": format_utc(now),
         "from": sender,
-        "to": list(to) if isinstance(to, (list, tuple)) else to,
+        "to": to_arg,
         "type": ev_type,
         "title": title,
         "task": task,
@@ -411,6 +455,7 @@ def append_event(log_path: Path, event: Mapping[str, Any]) -> dict[str, Any]:
 
     clean = validate_event(event)
     path = Path(log_path)
+    _assert_writable_bus_path(path)
     with _bus_lock(path):
         if clean["type"] == "claim" and path.is_file():
             existing = read_events(path)

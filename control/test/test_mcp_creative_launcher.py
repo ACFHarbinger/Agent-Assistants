@@ -74,7 +74,8 @@ class CreativeResolveTest(McpEnv):
                               row["binaryFound"], row["enabled"]),
                              (display, "subprocess", None, None, False, True, False), name)
             self.assertEqual(list(row), ["key", "displayName", "transport", "port", "gatedFlag", "binaryFound",
-                                         "binaryPath", "appRunning", "enabled"])
+                                         "binaryPath", "appRunning", "enabled", "offDeviceData"])
+            self.assertEqual(row["offDeviceData"], name == "colab", name)
 
     def test_art_server_set_enabled_writes_the_launcher_entry_and_disables_cleanly(self) -> None:
         for name in sorted(ART_SERVERS):

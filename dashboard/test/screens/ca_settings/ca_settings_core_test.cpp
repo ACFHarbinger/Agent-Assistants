@@ -62,7 +62,7 @@ int main() {
   // ---- Tabs -------------------------------------------------------------------------------
   {
     const auto tabs = settings_tabs();
-    check(tabs.size() == 11, "eleven tabs");
+    check(tabs.size() == 12, "React's eleven tabs and the dashboard's own");
     check(tabs.front().id == "general" && tabs.back().id == "danger" && tabs.back().dangerous,
           "general first, danger last and marked dangerous");
     int dangerous = 0;

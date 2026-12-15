@@ -15,7 +15,7 @@
 
 namespace rp::dashboard::server {
 
-// Settings keys in <data_root>/dashboard/native_settings.json.
+// Settings keys (DEVICE scope: <data_root>/dashboard/preferences/device.json).
 inline constexpr const char* kKeyHost = "server.host";
 inline constexpr const char* kKeyPort = "server.port";
 inline constexpr const char* kKeyCpuJobCap = "server.cpu_job_cap";

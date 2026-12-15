@@ -1,17 +1,16 @@
 #pragma once
 
-#include <QDeadlineTimer>
 #include <QPointer>
 #include <QWidget>
+
+#include <string>
 
 #include "core/screen.h"
 #include "net/api_client.hpp"
 
 class QLabel;
-class QLineEdit;
-class QPushButton;
-class QTabWidget;
-class QTimer;
+class QProcess;
+class QShowEvent;
 class QVBoxLayout;
 
 namespace rp::dashboard::private_catalog {
@@ -23,32 +22,36 @@ class PrivateCatalogWidget : public QWidget {
   explicit PrivateCatalogWidget(QWidget* parent = nullptr);
   ~PrivateCatalogWidget() override;
   void set_api(ApiClient* api);
-  void relock();
+  // Ends the open session (closing a pilot it started) when the target changes or the widget goes away.
+  void end_session();
+  // Grants are edited in Settings. Explicit launchers check their own key.
+  void apply_local_access(bool access, const std::string& key_file);
+  // Opens the catalog once when the screen is shown and nothing is open yet.
+  void consider_auto_unlock();
 
  protected:
-  void hideEvent(QHideEvent* event) override;
+  void showEvent(QShowEvent* event) override;
 
  private:
-  void unlock();
+  void open_catalog();
+  void open_session(ApiTarget target);
+  virtual QProcess* make_catalog_server() const;
+  void start_catalog_server();
+  void stop_catalog_server();
+  QString closed_label() const;
   void close_session(const QString& message);
-  void read_receipt();
   void fetch(const QString& route, const QJsonObject& body, ApiCallback callback);
-  void clear_receipt();
 
   QPointer<ApiClient> api_;
   QPointer<ApiClient> pinned_;
   QByteArray lease_;
-  QDeadlineTimer deadline_;
-  QTimer* expiry_;
-  QTabWidget* modes_;
   QVBoxLayout* curator_layout_;
-  QPushButton* unlock_;
-  QPushButton* lock_;
   QLabel* status_;
   CatalogWorkspace* workspace_ = nullptr;
-  QLineEdit* handle_;
-  QLabel* receipt_;
-  quint64 receipt_request_ = 0;
+  bool local_gate_ = false;
+  bool local_access_ = false;
+  std::string key_path_;
+  QPointer<QProcess> catalog_serve_;
 };
 
 class PrivateCatalogScreen : public Screen {
@@ -57,7 +60,10 @@ class PrivateCatalogScreen : public Screen {
   ScreenDescriptor descriptor() const override;
   QWidget* widget() override { return widget_; }
   void attach(const ScreenContext& ctx) override { widget_->set_api(ctx.api); }
-  void on_deactivated() override { widget_->relock(); }
+  void on_activated(const NavigationRequest& request) override;
+  void apply_local_access(bool access, const std::string& key_file) {
+    widget_->apply_local_access(access, key_file);
+  }
  private:
   PrivateCatalogWidget* widget_;
 };

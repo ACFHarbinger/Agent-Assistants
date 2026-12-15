@@ -21,6 +21,7 @@ or not it has a row, so a new write under one of them is overseer-only without s
 from __future__ import annotations
 
 from src.agents.routes import ANY, OPEN, OVERSEER, Route
+from src.server.bus_sender import bus_sender_for
 from src.server.rp_handlers import (
     accept_draft,
     agent_bus,
@@ -134,7 +135,6 @@ _BY_SERVER = (
     ("PUT", "/accounts", OVERSEER, "_admin"),
     *(("POST", f"/private/provenance/{operation}", OVERSEER, "synthetic_catalog")
       for operation in ("unlock", "lock", "status", "watch", "query", "preview")),
-    ("POST", "/private/provenance/receipt", ANY, "synthetic_catalog"),
     ("GET", "/health", ANY, "_dispatch"),
     ("GET", "/extract/preview/{id32}.{video}", OVERSEER_READ, "_send_ranged"),
     ("HEAD", "/extract/preview/{id32}.{video}", OVERSEER_READ, "_send_ranged"),
@@ -361,8 +361,10 @@ _STUDIES = (
     ("GET", "/bus/board", OVERSEER, lambda r: agent_bus.board_report()),
     ("GET", "/bus/questions", OVERSEER, lambda r: agent_bus.questions_report(
         include_answered=r.q("all") in ("1", "true", "yes"))),
-    ("POST", "/bus/answer", OVERSEER, lambda r: agent_bus.post_answer(r.body), 201),
-    ("POST", "/bus/task", OVERSEER, lambda r: agent_bus.post_task(r.body), 201),
+    ("POST", "/bus/answer", OVERSEER,
+     lambda r: agent_bus.post_answer(r.body, actor=bus_sender_for(r.account)), 201),
+    ("POST", "/bus/task", OVERSEER,
+     lambda r: agent_bus.post_task(r.body, actor=bus_sender_for(r.account)), 201),
     ("GET", "/board/project", OVERSEER, lambda r: project_board.report()),
     ("POST", "/board/project/move", OVERSEER, lambda r: project_board.move(r.body)),
 )

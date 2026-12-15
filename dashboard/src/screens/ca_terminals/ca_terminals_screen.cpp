@@ -18,6 +18,7 @@
 #include "core/settings_store.hpp"
 #include "net/api_client.hpp"
 #include "screens/ca_overview/ca_tone.hpp"
+#include "screens/server_path/server_path_dialog.hpp"
 
 namespace rp::dashboard::ca_terminals {
 
@@ -165,6 +166,7 @@ void CaTerminalsWidget::build_ui() {
   llama_model_ = new QLineEdit(llama_form_);
   llama_model_->setObjectName("caTerminalsLlamaModel");
   llama_model_->setPlaceholderText(QStringLiteral("Absolute path to the model file"));
+  server_path::add_server_browse(llama_model_, transport_, server_path::Pick::File);
   lrow->addWidget(llama_model_, 1);
   lrow->addWidget(muted(llama_form_, QStringLiteral("Port")));
   llama_port_ = new QLineEdit(QStringLiteral("8080"), llama_form_);

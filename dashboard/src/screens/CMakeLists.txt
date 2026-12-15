@@ -15,8 +15,20 @@ endif()
 
 # Shared screen widgets and the QSettings layout helper.
 add_screen(screen_common DIR ../ui/frame ANY_QT
-  QT layout_store.cpp layout_store.hpp screen_status_strip.cpp screen_status_strip.hpp
+  QT layout_store.cpp layout_store.hpp
+     screen_status_strip.cpp screen_status_strip.hpp
+     workspace_accent_rail.cpp workspace_accent_rail.hpp
+     inspector_drawer.cpp inspector_drawer.hpp
+     ../theme/theme_studio_widget.cpp ../theme/theme_studio_widget.hpp
+     ../charts/hub_charts.cpp ../charts/hub_charts.hpp
   QT_LINK Qt6::Widgets dashboard_core)
+
+# The picker for paths on the control server, used by screens in several families.
+add_screen(server_path ANY_QT
+  QT server_path_dialog.cpp server_path_dialog.hpp
+  QT_LINK Qt6::Widgets dashboard_core)
+add_screen_test(NAME server_path_dialog_test DIR server_path SOURCES server_path_dialog_test.cpp
+  LINK server_path_qt GUI ANY_QT)
 
 add_subdirectory(extract)
 
@@ -238,12 +250,17 @@ add_screen_test(NAME presets_gui_smoke_test DIR presets SOURCES presets_gui_smok
 
 add_screen(private_catalog
   QT private_catalog_screen.cpp private_catalog_screen.hpp
+     library_mal.cpp library_mal.hpp library_tags.cpp library_tags.hpp
+     library_frame.cpp library_frame.hpp library_import.cpp library_import.hpp library_editor.cpp library_editor.hpp library_grid.cpp library_grid.hpp
+     library_page.cpp library_page.hpp
      private_catalog_controls.hpp
      private_catalog_discovery.cpp private_catalog_discovery.hpp
      private_catalog_workspace.cpp private_catalog_workspace.hpp
   QT_LINK dashboard_api Qt6::Widgets)
 add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp
   LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
+add_screen_test(NAME catalog_access_gui_test DIR private_catalog SOURCES catalog_access_gui_test.cpp
+  LINK private_catalog_qt screen_common_qt Qt6::Test GUI AUTOMOC)
 if(TARGET private_catalog_qt AND BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_screen_program(private_catalog_live_test DIR private_catalog SOURCES private_catalog_live_test.cpp
     LINK private_catalog_qt Qt6::Test AUTOMOC)
@@ -675,6 +692,7 @@ add_screen(ca_settings
   CORE_LINK ca_ops_core ca_overview_core dashboard_core
   QT register.cpp register.hpp ca_settings_screen.cpp ca_settings_screen.hpp ca_settings_tabs.hpp
      ca_settings_widgets.hpp ca_settings_base.cpp ca_settings_agents.cpp ca_settings_mcp.cpp
+     ca_settings_dashboard.cpp
      ca_settings_credentials.cpp ca_settings_sync.cpp ca_settings_orchestration.cpp ca_settings_danger.cpp)
 add_screen_test(NAME ca_settings_core_tests DIR ca_settings SOURCES ca_settings_core_test.cpp
   LINK ca_settings_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")
@@ -731,4 +749,15 @@ add_screen_test(NAME whiteboard_gui_smoke_test DIR whiteboard SOURCES whiteboard
   LINK whiteboard_qt GUI ANY_QT)
 if(TARGET agents_qt AND TARGET whiteboard_qt)
   target_link_libraries(agents_qt PUBLIC whiteboard_qt)
+endif()
+
+# Screens whose path fields open the server picker.
+foreach(screen ca_ops ca_settings ca_orchestrate ca_terminals)
+  if(TARGET ${screen}_qt)
+    target_link_libraries(${screen}_qt PUBLIC server_path_qt)
+  endif()
+endforeach()
+if(TARGET ca_ops_qt AND TARGET ca_settings_qt AND TARGET ca_orchestrate_qt AND TARGET ca_terminals_qt)
+  add_screen_test(NAME server_path_fields_test DIR server_path SOURCES server_path_fields_test.cpp
+    LINK ca_ops_qt ca_settings_qt ca_orchestrate_qt ca_terminals_qt GUI)
 endif()

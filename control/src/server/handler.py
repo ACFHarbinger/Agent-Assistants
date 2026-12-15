@@ -173,7 +173,11 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         host = self.headers.get("Host", "").strip().lower()
-        self._family = _family_of(urlparse(self.path).path)
+        path = urlparse(self.path).path
+        self._family = _family_of(path)
+        if getattr(self.server, "catalog_session", None) is not None:
+            self._send(404, {"error": "not found"})
+            return
         if host and not _host_allowed(self.server, host, _host_policy(urlparse(self.path).path)):
             self._send(403, {"error": "host not allowed"})
             return
@@ -207,7 +211,16 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
                     and not _same_origin_write(self.server, self.headers, host)
                     and not clipper_extension_write(path, self.headers)):
                 raise JobError("cross-site request refused", 403)
-            if self._family == "ca":
+            if getattr(getattr(self, "server", None), "catalog_session", None) is not None:
+                if self._private_provenance():
+                    from src.server.synthetic_catalog import handle
+
+                    handle(self, method, path, parsed.query)
+                elif method == "GET" and path == "/health":
+                    self._send(200, {"ok": True, "service": SERVICE})
+                else:
+                    raise JobError("not found", 404)
+            elif self._family == "ca":
                 self._dispatch_ca(method, path, parsed)
             else:
                 self._dispatch_rp(method, path, parsed)
@@ -341,6 +354,8 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         return self.rfile.read(length) if length else b""
 
     def _cors(self) -> None:
+        if getattr(self.server, "catalog_session", None) is not None:
+            return
         origin = self.headers.get("Origin", "")
         path = urlparse(self.path).path
         # Only origins the overseer listed (allowed_origins) may read responses; never a wildcard.

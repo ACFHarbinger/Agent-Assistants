@@ -63,7 +63,7 @@ class TaskTrayWidget : public QFrame {
   QWidget* make_row(const tasks::Task& task, QWidget* parent);
 
   tasks::TaskList list_;
-  bool collapsed_ = false;
+  bool collapsed_ = true;
   int in_progress_ = 0;
   int waiting_ = 0;
   int row_count_ = 0;

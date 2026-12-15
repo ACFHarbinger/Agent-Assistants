@@ -73,6 +73,9 @@ class Screen {
   // Called whenever the user navigates to this screen (including deep links).
   virtual void on_activated(const NavigationRequest& request) { (void)request; }
 
+  // Called before switching away; return false to stay (e.g. unsaved changes).
+  virtual bool can_leave() { return true; }
+
   // Called when switching away to another screen (e.g. pause playback if desired).
   virtual void on_deactivated() {}
 

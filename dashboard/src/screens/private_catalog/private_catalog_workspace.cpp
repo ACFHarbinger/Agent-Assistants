@@ -1,4 +1,5 @@
 #include "private_catalog_workspace.hpp"
+#include "library_page.hpp"
 
 #include "private_catalog_controls.hpp"
 #include "private_catalog_discovery.hpp"
@@ -9,6 +10,7 @@
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -41,14 +43,70 @@ void mark_draft(QListWidgetItem* item, bool dirty) {
 }
 }  // namespace
 
-CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
+CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     : QWidget(parent), fetch_(std::move(fetch)) {
   setObjectName("catalogSession");
   auto* root = new QVBoxLayout(this);
   root->setContentsMargins(0, 0, 0, 0);
   pages_ = new QTabWidget(this);
   pages_->setObjectName("catalogPages");
-  pages_->addTab(make_references(), tr("References"));
+  library_ = new LibraryPage(fetch_, make_references(personal), personal, pages_);
+  pages_->addTab(library_, tr("References"));
+  library_->write = [this](const QJsonObject& request) {
+    if (writing_) return;
+    writing_ = true;
+    setEnabled(false);
+    const bool tagging = request["op"] == "add-library-tag";
+    const bool importing = request.value("op") == "import-listings";
+    const bool adding = request.value("op") == "add-episodes";
+    const auto resetKind = request["op"] == "reset-listings" ? request["kind"].toString() : QString{};
+    if (!resetKind.isEmpty())
+      message_->setText(request["backup"].toBool() ? tr("Backing up before deletion…") : tr("Deleting entries…"));
+    else
+      message_->setText(importing ? tr("Importing series…") : adding ? tr("Adding episodes…") : tr("Saving…"));
+    const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
+    fetch_("query", request, [this, tagging, importing, adding, deleted, resetKind](const ApiResponse& response) {
+      const auto result = response.json.object();
+      const auto id = result.value("id").toString();
+      if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
+        writing_ = false;
+        setEnabled(true);
+        if (!resetKind.isEmpty()) {
+          message_->setText(tr("Reset could not be confirmed. Reopen the catalog to check its state before retrying."));
+          return;
+        }
+        message_->setText(tagging ? tr("Could not save this category or tag.") : importing ? tr("Import failed. Check the selected series and metadata.")
+                                    : adding ? tr("Could not add these episode files. Check for episode numbers already used by this series.")
+                                    : tr("Could not save this listing. Check the fields and linked items."));
+        return;
+      }
+      auto notice = tagging ? tr("Tag library updated.") : importing
+          ? tr("Imported %1 series · skipped %2 existing").arg(result["imported"].toInt())
+                                                         .arg(result["skipped"].toInt())
+          : adding ? tr("Added %1 episode files · skipped %2 already registered").arg(result["added"].toInt())
+                                                                                .arg(result["skipped"].toInt())
+          : tr("Changes saved.");
+      if (!resetKind.isEmpty()) {
+        notice = tr("Deleted %1 entries.").arg(result["deleted"].toInt());
+        const auto backup = result["backup"].toString();
+        if (!backup.isEmpty()) notice += tr(" Backup saved — %1").arg(backup);
+      }
+      ++overview_request_;
+      fetch_("query", {{"op", "overview"}}, [this, tagging, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
+        writing_ = false;
+        setEnabled(true);
+        const auto rows = refreshed.json.object().value("listings");
+        if (!refreshed.ok || !rows.isArray()) {
+          library_->setEnabled(false);
+          message_->setText(notice + tr(" Reopen the catalog to refresh the listings."));
+          return;
+        }
+        if (!tagging) library_->saved(id, deleted, resetKind);
+        library_->populate(rows.toArray(), refs_, refreshed.json.object()["tag_library"].toObject());
+        message_->setText(notice);
+      });
+    });
+  };
   pages_->addTab(make_cards(), tr("Curator cards"));
   pages_->addTab(make_trace(), tr("Asset trace"));
   pages_->addTab(make_seed(), tr("Seed reconciliation"));
@@ -74,6 +132,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
     for (int i = 0; i < references_->count(); ++i) {
       if (references_->item(i)->data(Qt::UserRole).toString() == id) {
         references_->setCurrentRow(i);
+        library_->showRecords();
         pages_->setCurrentIndex(0);
         break;
       }
@@ -83,6 +142,8 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent)
   root->addWidget(pages_, 1);
   message_ = plain_label(this);
   message_->setObjectName("catalogNotice");
+  message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  message_->setWordWrap(true);
   root->addWidget(message_);
   connect(pages_, &QTabWidget::currentChanged, this, [this] { refresh_visible_report(); });
 }
@@ -124,6 +185,7 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
     if (serial != overview_request_) return;
     loading_choices_ = true;
     refs_ = overview.value("refs").toArray();
+    library_->populate(overview.value("listings").toArray(), refs_, overview["tag_library"].toObject());
     cards_ = overview.value("cards").toArray();
     discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
     references_->clear();
@@ -152,9 +214,39 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
   });
 }
 
-QWidget* CatalogWorkspace::make_references() {
+void CatalogWorkspace::add_reference() {
+  auto* prompt = new QInputDialog(this);
+  prompt->setWindowModality(Qt::WindowModal);
+  prompt->setWindowTitle(tr("Add reference"));
+  prompt->setLabelText(tr("Reference label"));
+  prompt->setAttribute(Qt::WA_DeleteOnClose);
+  connect(prompt, &QInputDialog::textValueSelected, this, [this](const QString& name) {
+    const auto label = name.trimmed();
+    if (writing_ || label.isEmpty()) return;
+    writing_ = true;
+    setEnabled(false);
+    fetch_("query", {{"op", "put-ref"}, {"label", label}}, [this](const ApiResponse& r) {
+      writing_ = false;
+      setEnabled(true);
+      const auto id = r.json.object().value("ref_id").toString();
+      if (!r.ok || id.isEmpty()) {
+        message_->setText(tr("The reference could not be added."));
+        return;
+      }
+      load_overview(id);
+    });
+  });
+  prompt->open();
+}
+
+QWidget* CatalogWorkspace::make_references(bool personal) {
   auto* page = new QWidget;
-  auto* layout = new QHBoxLayout(page);
+  auto* layout = new QVBoxLayout(page);
+  if (personal) {
+    auto* add = button(tr("Add reference…"), "catalogAddReference", page);
+    layout->addWidget(add, 0, Qt::AlignLeft);
+    connect(add, &QPushButton::clicked, this, &CatalogWorkspace::add_reference);
+  }
   auto* split = new QSplitter(Qt::Horizontal, page);
   layout->addWidget(split);
   references_ = new QListWidget(split);
@@ -166,7 +258,7 @@ QWidget* CatalogWorkspace::make_references() {
   preview_ = plain_label(ref_fields_);
   preview_->setObjectName("catalogPreview");
   preview_->setAlignment(Qt::AlignCenter);
-  preview_->setAccessibleName(tr("Synthetic reference preview"));
+  preview_->setAccessibleName(tr("Reference preview"));
   detail->addWidget(preview_, 1);
   auto* form = new QFormLayout;
   label_ = edit("catalogLabel", ref_fields_);
@@ -225,7 +317,7 @@ QWidget* CatalogWorkspace::make_references() {
     const auto id = ref_id();
     if (id.isEmpty()) return;
     auto* confirm = new QMessageBox(QMessageBox::Question, tr("Delete reference"),
-        tr("Delete this synthetic reference and its associated curator notes?"),
+        tr("Delete this reference and its associated curator notes?"),
         QMessageBox::Yes | QMessageBox::Cancel, this);
     confirm->setDefaultButton(QMessageBox::Cancel);
     confirm->setAttribute(Qt::WA_DeleteOnClose);
@@ -301,9 +393,9 @@ QWidget* CatalogWorkspace::make_cards() {
   card_fields_ = new QWidget(page);
   auto* fields = new QVBoxLayout(card_fields_);
   fields->setContentsMargins(0, 0, 0, 0);
-  asset_handle_ = plain_label(card_fields_);
-  asset_handle_->setObjectName("catalogAssetHandle");
-  fields->addWidget(asset_handle_);
+  form_id_ = plain_label(card_fields_);
+  form_id_->setObjectName("catalogFormId");
+  fields->addWidget(form_id_);
   card_tabs_ = new QTabWidget(card_fields_);
   card_tabs_->setObjectName("catalogCardPages");
   fields->addWidget(card_tabs_, 1);
@@ -525,7 +617,7 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
   refresh_review_queue();
   show_curator_fields();
   show_distinction();
-  asset_handle_->clear();
+  form_id_->clear();
   if (asset.isEmpty()) return;
   query({{"op", "card"}, {"asset_id", asset}}, [this, serial, asset, selected_ref](const QJsonObject& row) {
     if (serial != card_request_) return;
@@ -534,8 +626,7 @@ void CatalogWorkspace::load_card(const QString& selected_ref) {
     for (const auto& value : cards_) {
       const auto card = value.toObject();
       if (card.value("asset_id").toString() == asset) {
-        asset_handle_->setText(tr("Form %1 · Receipt %2")
-                            .arg(card.value("form_id").toString(), card.value("asset_handle").toString()));
+        form_id_->setText(tr("Form %1").arg(card.value("form_id").toString()));
         break;
       }
     }

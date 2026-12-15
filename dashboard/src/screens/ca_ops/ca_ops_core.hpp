@@ -194,6 +194,7 @@ struct CreativeTool {  // CreativeToolStatus
   std::string binary_path;
   bool app_running = false;
   bool enabled = false;
+  bool off_device_data = false;
 };
 
 struct CreativeToolsStatus {

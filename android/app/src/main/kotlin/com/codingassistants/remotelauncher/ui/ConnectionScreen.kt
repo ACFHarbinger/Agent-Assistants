@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material3.Button
@@ -65,6 +67,7 @@ fun ConnectionScreen(
         modifier =
             Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -153,7 +156,7 @@ fun ConnectionScreen(
                         .height(52.dp),
                 enabled = valid && tokenReady,
             ) {
-                Text("Connect")
+                Text("Connect", maxLines = 1, softWrap = false)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -162,7 +165,7 @@ fun ConnectionScreen(
                 onClick = onOpenSnapshot,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
-                Text("Restore snapshot")
+                Text("Restore snapshot", maxLines = 1, softWrap = false)
             }
 
             state.errorMessage?.let { error ->

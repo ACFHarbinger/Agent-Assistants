@@ -401,6 +401,197 @@ class RequestsTest(ListenerCase):
         self.assertEqual(tcp_server.peer_text(("::1", 5555, 0, 0)), "[::1]:5555")
 
 
+class PendingWakesEnrichmentTest(ListenerCase):
+    def setUp(self) -> None:
+        super().setUp()
+        from src.agents.store import open_hub
+        from src.agents.store.wakes import set_wake_policy
+
+        with open_hub() as hub:
+            set_wake_policy(hub, {"default_requires_human_gate": False, "allow_auto_wake": True})
+
+    def test_pending_wakes_joins_from_agent_and_message_preview(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.messages import send_message
+        from src.agents.store.wakes import request_wake
+
+        with open_hub() as hub:
+            msg = send_message(
+                hub,
+                "claude",
+                "gemini",
+                "wake",
+                "Please review PR #42 before merge; check token expiry handling.",
+                subject="channel:general:kind:wake",
+            )
+            wake = request_wake(
+                hub,
+                "gemini",
+                "tagged send: channel:general:kind:wake",
+                msg["id"],
+                False,
+            )
+
+        client = self.connect(self.serve())
+        reply = client.ask({"type": "GetPendingWakes"})
+        self.assertIsNotNone(reply)
+        self.assertEqual(reply["type"], "PendingWakesList")
+        self.assertEqual(len(reply["wakes"]), 1)
+        item = reply["wakes"][0]
+        self.assertEqual(item["id"], wake["id"])
+        self.assertEqual(item["target_agent"], "gemini")
+        self.assertEqual(item["message_id"], msg["id"])
+        self.assertEqual(item["from_agent"], "claude")
+        self.assertEqual(
+            item["message_preview"],
+            "Please review PR #42 before merge; check token expiry handling.",
+        )
+
+    def test_pending_wakes_omits_optional_fields_when_message_absent_or_unknown(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.wakes import request_wake
+
+        with open_hub() as hub:
+            no_msg = request_wake(hub, "dev", "manual review", None, True)
+            unknown_msg = request_wake(hub, "reviewer", "orphan wake", "nonexistent-msg-id", True)
+
+        client = self.connect(self.serve())
+        reply = client.ask({"type": "GetPendingWakes"})
+        self.assertIsNotNone(reply)
+        self.assertEqual(reply["type"], "PendingWakesList")
+        by_id = {w["id"]: w for w in reply["wakes"]}
+        self.assertIn(no_msg["id"], by_id)
+        self.assertIn(unknown_msg["id"], by_id)
+        for wake_id in (no_msg["id"], unknown_msg["id"]):
+            self.assertNotIn("from_agent", by_id[wake_id])
+            self.assertNotIn("message_preview", by_id[wake_id])
+
+    def test_gated_message_keeps_requester_and_route_but_never_body_or_reason_payload(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.messages import send_message
+        from src.agents.store.wakes import request_wake
+
+        route = "tagged send: channel:general:kind:wake"
+        with open_hub() as hub:
+            msg = send_message(hub, "codex", "claude", "wake", "withheld body")
+            gated = request_wake(hub, "claude", route + " withheld summary", msg["id"], True)
+            duplicate = request_wake(hub, "claude", "withheld fallback", msg["id"], False)
+            payload = {item["id"]: item for item in tcp_server.pending_wakes_payload(hub)}
+        self.assertNotIn("withheld", json.dumps(payload))
+        self.assertEqual(payload[gated["id"]]["reason"], route)
+        self.assertIsNone(payload[duplicate["id"]]["reason"])
+        for item in payload.values():
+            self.assertEqual(item["from_agent"], "codex")
+            self.assertNotIn("message_preview", item)
+
+    def test_private_messages_and_unrelated_wakes_never_expose_linked_content(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.messages import send_message
+        from src.agents.store.wakes import request_wake
+
+        with open_hub() as hub:
+            for kind, subject, target, reason in (
+                ("wake", "Private:direct", "dev", "withheld"),
+                ("wake", "channel:general", "dev", "tagged send: pri\u200bvate:withheld"),
+                ("message", None, "dev", "withheld"),
+                ("wake", "channel:general", "reviewer", "withheld"),
+            ):
+                msg = send_message(hub, "codex", "dev", kind, "withheld", subject=subject)
+                request_wake(hub, target, reason, msg["id"], False)
+            payload = tcp_server.pending_wakes_payload(hub)
+        self.assertEqual(len(payload), 4)
+        self.assertNotIn("withheld", json.dumps(payload))
+        for item in payload:
+            self.assertNotIn("from_agent", item)
+            self.assertNotIn("message_preview", item)
+            self.assertIsNone(item["reason"])
+
+    def test_unlinked_reason_is_bounded_and_sanitized_for_client_fallback(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.wakes import request_wake
+
+        with open_hub() as hub:
+            secret = request_wake(hub, "dev", "MY_API_KEY=withheld", None, True)
+            long = request_wake(hub, "dev", "check\x00\n" + ("word " * 80), None, True)
+            private = request_wake(hub, "dev", "[PRIVATE] withheld", None, True)
+            payload = {item["id"]: item for item in tcp_server.pending_wakes_payload(hub)}
+        self.assertEqual(payload[secret["id"]]["reason"], "[REDACTED]")
+        self.assertIsNone(payload[private["id"]]["reason"])
+        reason = payload[long["id"]]["reason"]
+        self.assertTrue(reason.startswith("check word "))
+        self.assertLessEqual(len(reason), tcp_server.MAX_MESSAGE_PREVIEW_CHARS)
+
+    def test_message_preview_sanitizes_control_chars_whitespace_markdown_and_caps_length(self) -> None:
+        raw = (
+            "  Check\x00\x07\u202e   `build`  [release notes](https://example.com/?token=shouldnotleak)\r\n\t"
+            "```bash\necho hi\n```\n" + ("word " * 80)
+        )
+        preview = tcp_server.sanitize_message_preview(raw)
+        self.assertIsNotNone(preview)
+        assert preview is not None
+        self.assertLessEqual(len(preview), tcp_server.MAX_MESSAGE_PREVIEW_CHARS)
+        self.assertTrue(preview.endswith("..."))
+        self.assertNotIn("\x00", preview)
+        self.assertNotIn("\x07", preview)
+        self.assertNotIn("\u202e", preview)
+        self.assertNotIn("\n", preview)
+        self.assertNotIn("\t", preview)
+        self.assertNotIn("`", preview)
+        self.assertNotIn("shouldnotleak", preview)
+        self.assertTrue(preview.startswith("Check build release notes echo hi word"))
+
+    def test_message_preview_redacts_secrets_and_private_keys(self) -> None:
+        from src.agents.store import open_hub
+        from src.agents.store.messages import send_message
+        from src.agents.store.wakes import request_wake
+
+        cases = [
+            ("Authorization: Bearer supersecrettoken12345 please approve", "supersecrettoken12345"),
+            ("Basic dXNlcjpwYXNzMTIzNDU= on staging", "dXNlcjpwYXNzMTIzNDU="),
+            ("Use sk-proj-1234567890abcdef1234 for test", "sk-proj-1234567890abcdef1234"),
+            ("GitHub ghp_1234567890abcdef1234 leaked", "ghp_1234567890abcdef1234"),
+            ("AWS AKIA1234567890ABCDEF key", "AKIA1234567890ABCDEF"),
+            ("Google ya29.a0AfH6SMBx1234567890 token", "ya29.a0AfH6SMBx1234567890"),
+            ("api_key=my-secret-value password: hunter2", "my-secret-value"),
+            ('{"password": "do not leak trailing words"}', "trailing words"),
+            ("export MY_API_KEY='sensitive words'", "sensitive words"),
+            ("pa\u200bssword\x00=hidden", "hidden"),
+            ("`token`=hidden", "hidden"),
+            ("https://alice:topsecret@example.com/hook?api_key=abc123", "topsecret"),
+            (
+                "Key:\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecret\n-----END RSA PRIVATE KEY-----\nDone",
+                "MIIEowIBAAKCAQEAsecret",
+            ),
+        ]
+        for text, secret_value in cases:
+            with self.subTest(secret=secret_value):
+                preview = tcp_server.sanitize_message_preview(text)
+                self.assertIsNotNone(preview)
+                assert preview is not None
+                self.assertNotIn(secret_value, preview)
+                self.assertIn("[REDACTED]", preview)
+
+        # Verify end-to-end over TCP that secrets in a wake's message body never cross the wire.
+        with open_hub() as hub:
+            msg = send_message(
+                hub,
+                "codex",
+                "claude",
+                "wake",
+                "Rotate token=very-secret-pairing-val and Bearer abcdefgh12345678 now",
+            )
+            request_wake(hub, "claude", "secret rotation", msg["id"], False)
+
+        client = self.connect(self.serve())
+        reply = client.ask({"type": "GetPendingWakes"})
+        self.assertIsNotNone(reply)
+        item = reply["wakes"][0]
+        self.assertEqual(item["from_agent"], "codex")
+        self.assertNotIn("very-secret-pairing-val", item["message_preview"])
+        self.assertNotIn("abcdefgh12345678", item["message_preview"])
+        self.assertIn("[REDACTED]", item["message_preview"])
+
+
 class LifecycleTest(ListenerCase):
     def setUp(self) -> None:
         super().setUp()

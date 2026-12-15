@@ -34,4 +34,23 @@ class SystemBackTest {
         assertNull(backDestination(Screen.Dashboard, true))
         assertNull(backDestination(Screen.Connection, true))
     }
+
+    @Test
+    fun snapshotBackStaysInSessionWhileReconnecting() {
+        val reconnectingSession =
+            isInSession(
+                isConnected = false,
+                isConnectionLost = true,
+                isReconnecting = true,
+            )
+        assertEquals(Screen.Dashboard, backDestination(Screen.SnapshotRestore, reconnectingSession))
+
+        val signedOut =
+            isInSession(
+                isConnected = false,
+                isConnectionLost = false,
+                isReconnecting = false,
+            )
+        assertEquals(Screen.Connection, backDestination(Screen.SnapshotRestore, signedOut))
+    }
 }

@@ -69,9 +69,15 @@ class ApiClient : public QObject {
   bool set_base_url(const std::string& raw_url, std::string* error_out = nullptr);
   const ParsedControlUrl& base_url() const { return base_url_; }
 
-  // Re-reads `<data_root>/accounts/accounts.json` (and ROGUE_PLAY_DASHBOARD_TOKEN).
+  // Stats `<data_root>/control/accounts.json` and reads CA_DASHBOARD_TOKEN. Keeps a session
+  // set with `set_session`.
   AuthResolution refresh_auth();
   const AuthResolution& auth() const { return auth_; }
+  // Who requests are sent as from now on (app/account_session).
+  void set_session(AuthResolution session);
+  // With watching on, a 401, a /health that no longer knows the token, or a move to another
+  // server raises `session_rejected` once. A 403 is a role, not the end of a session.
+  void watch_session(bool on) { watching_ = on; }
 
   void get_json(const QString& path, ApiCallback callback);
   void post_json(const QString& path, const QJsonObject& payload, ApiCallback callback);
@@ -111,8 +117,10 @@ class ApiClient : public QObject {
  signals:
   void target_changed();
   void auth_error(const QString& message);
+  void session_rejected();
 
  private:
+  void inspect_reply(const QString& path, ApiResponse& out);
   void send_request(const QByteArray& verb,
                     const QString& path,
                     const QByteArray& body,
@@ -127,6 +135,10 @@ class ApiClient : public QObject {
   std::filesystem::path data_root_;
   ParsedControlUrl base_url_;
   AuthResolution auth_;
+  bool signed_in_ = false;
+  bool watching_ = false;
+  bool rejected_ = false;
+  bool confirming_ = false;
   QNetworkAccessManager nam_{this};
 };
 

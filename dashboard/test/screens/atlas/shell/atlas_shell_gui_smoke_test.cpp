@@ -1986,7 +1986,7 @@ int main(int argc, char* argv[]) {
       const QString t = lbl->text();
       if (t.contains(QStringLiteral("contract on"))) saw_label = true;
       if (t.contains(QStringLiteral("decided · solid"))) saw_style = true;
-      if (t.contains(QStringLiteral("Scarlett -->|contract on| Thalassa"))) saw_quote = true;
+      if (t.contains(QStringLiteral("c_scarlett -->|\"contract on\"| c_thalassa"))) saw_quote = true;
     }
     check(saw_label && saw_style && saw_quote && conn->rendered_edge_card_count() == 1,
           "#313 side panel displays edge label, decided/solid style pill, and verbatim source quote");

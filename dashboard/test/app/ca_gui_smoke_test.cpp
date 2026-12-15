@@ -5,13 +5,22 @@
 // Every server here is in-process on a port picked free.
 
 #include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QCheckBox>
+#include <QFontMetrics>
 #include <QHostAddress>
+#include <QLabel>
+#include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTreeWidget>
 #include <unistd.h>
 
 #include <clocale>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -21,8 +30,10 @@
 #include "support/isolated_settings.hpp"
 #include "app/main_window.hpp"
 #include "app/server_launcher.hpp"
+#include "screens/ca_settings/ca_settings_screen.hpp"
 #include "app/single_instance.hpp"
 #include "net/api_client.hpp"
+#include "core/local_account.hpp"
 #include "core/screen.h"
 #include "core/settings_store.hpp"
 #include "screens/agents/ca_home_screen.hpp"
@@ -91,6 +102,83 @@ QStringList nav_groups(const rp::dashboard::MainWindow& window) {
   return out;
 }
 
+void check_catalog_grants(QApplication& app, const std::filesystem::path& root,
+                          const std::string& dead_url) {
+  using namespace rp::dashboard;
+  // A grant can expose the Unlock action, but never start a real catalog here.
+  qputenv("RP_PROVENANCE_HOME", QByteArray::fromStdString((root / "empty-catalog").string()));
+  for (const auto* key : {"RP_CATALOG_SESSION_ORIGIN", "RP_CATALOG_SESSION_TOKEN",
+                          "RP_CATALOG_SESSION_MODE", "RP_CATALOG_SESSION_KEY_FILE"}) {
+    qunsetenv(key);
+  }
+  LocalAccountStore first(root);
+  check(first.create("demo", "").status == AccountStatus::kOk &&
+            first.create("guest", "").status == AccountStatus::kOk, "create two isolated profiles");
+  LocalAccountStore second(root);
+  const auto demo = first.sign_in("demo", "");
+  const auto guest = second.sign_in("guest", "");
+  if (demo.status != AccountStatus::kOk || guest.status != AccountStatus::kOk) {
+    check(false, "sign in both local profiles");
+    return;
+  }
+
+  SettingsStore demo_settings(SettingsStore::default_path(root));
+  SettingsStore guest_settings(SettingsStore::default_path(root));
+  demo_settings.load();
+  guest_settings.load();
+  check(bind_account_settings(demo_settings, demo.account) &&
+            bind_account_settings(guest_settings, guest.account), "bind separate local profiles");
+  ApiClient demo_api(root), guest_api(root);
+  demo_api.set_base_url(dead_url);
+  guest_api.set_base_url(dead_url);
+  demo_api.set_session({true, {}, "lead", {}, "overseer"});
+  guest_api.set_session({true, {}, "lead", {}, "overseer"});
+  const NavigationRequest preferences{"ca-settings", {{"tab", "dashboard"}}};
+  MainWindow admin(&demo_api, &demo_settings, nullptr, root.string(), root.string(), preferences);
+  MainWindow viewer(&guest_api, &guest_settings, nullptr, root.string(), root.string(), preferences);
+  admin.set_local_operator(&first, demo.account);
+  viewer.set_local_operator(&second, guest.account);
+  admin.show();
+  viewer.show();
+  app.processEvents();
+
+  auto grant = [&] { return admin.findChild<QCheckBox*>("catalogAccess_guest"); };
+  auto no_grants = [](MainWindow& shell) {
+    return !shell.findChild<QCheckBox*>("catalogAccess_guest") &&
+           !shell.findChild<QCheckBox*>("catalogAccess_demo");
+  };
+  check(grant() && grant()->isVisible() && grant()->isEnabled() && !grant()->isChecked(),
+        "first operator can grant References from Dashboard settings");
+  check(no_grants(viewer), "guest cannot edit catalog permissions");
+  check(viewer.navigate_to("private_catalog"), "guest navigates to References");
+  auto* status = viewer.findChild<QLabel*>("catalogStatus");
+  check(!viewer.findChild<QPushButton*>("catalogUnlock") && status && status->isVisible(),
+        "guest starts closed with no Unlock action");
+
+  // The two windows do not share an account store. Only the on-disk update
+  // can change the still-open References screen in the guest window.
+  if (grant() && status) {
+    grant()->click();
+    check(wait_for(app, [&] {
+            return status->text().contains("key is not available");
+          }), "grant reaches the open guest window with no key installed");
+    // The settings pane may have rebuilt its checkboxes after the atomic write.
+    if (grant() && grant()->isChecked()) grant()->click();
+    else check(false, "guest grant persisted in the operator window");
+    check(wait_for(app, [&] { return status->text().contains("disabled"); }),
+          "revocation disables References without reopening it");
+  }
+
+  demo_api.set_session({true, {}, "partner1", {}, "partner"});
+  admin.set_local_operator(&first, demo.account);
+  check(no_grants(admin), "control partner cannot manage grants as the first local operator");
+  check(admin.navigate_to("private_catalog"), "partner navigates to locked References");
+  check(!admin.findChild<QPushButton*>("catalogUnlock") && !admin.findChild<QWidget*>("catalogSession"),
+        "control partner cannot open the first operator's catalog");
+  viewer.close();
+  admin.close();
+}
+
 }  // namespace
 
 // The Agents screens main_window.cpp registers: ca-home, the CA screens (S1 3, S2 6, S3 2, S4 1,
@@ -147,15 +235,109 @@ int main(int argc, char* argv[]) {
   window.set_nav_filter("");
   app.processEvents();
 
-  // 2. ca-home: planned screens, and an unreachable control on a closed port.
+  // 2. ca-home: live Agents screens (no stale "still to come"), and unreachable control.
   auto* home = dynamic_cast<rp::dashboard::agents::CaHomeScreen*>(window.screen_by_id("ca-home"));
   check(home != nullptr && home->home_widget() != nullptr, "ca-home is a CaHomeScreen");
   if (home && home->home_widget()) {
     auto* hw = home->home_widget();
-    check(hw->planned_tree()->topLevelItemCount() == 13, "ca-home lists the 13 planned screens");
+    check(hw->screens_tree()->topLevelItemCount() == 15, "ca-home lists all 15 live Agents screens");
+    bool all_in_sidebar = true;
+    for (int i = 0; i < hw->screens_tree()->topLevelItemCount(); ++i) {
+      const std::string sid = hw->screens_tree()->topLevelItem(i)->text(1).toStdString();
+      if (window.nav_item_text(sid).isEmpty()) all_in_sidebar = false;
+    }
+    check(all_in_sidebar, "every screen listed on ca-home exists in the sidebar");
+    bool has_stale_still_to_come =
+        home->descriptor().summary.find("still to come") != std::string::npos;
+    for (QLabel* lbl : hw->findChildren<QLabel*>()) {
+      if (lbl->text().contains(QStringLiteral("still to come"), Qt::CaseInsensitive)) {
+        has_stale_still_to_come = true;
+      }
+    }
+    check(!has_stale_still_to_come, "ca-home has no stale 'still to come' text");
     hw->refresh();
     check(wait_for(app, [&] { return hw->health_label()->text().contains("not reachable"); }),
           "ca-home reports CA control unreachable on a closed port");
+  }
+
+  // 2b. Phase 1 layout invariants:
+  //     (a) Open Tasks tray defaults collapsed and never overlaps the header bar when expanded.
+  //     (b) Header title & subtitle render in full without truncation at default window size.
+  //     (c) Header reserves a clean account badge slot for MULTI-ACCOUNT (brief 7).
+  {
+    window.show();
+    app.processEvents();
+
+    auto* tray = window.task_tray();
+    auto* hdr = window.header_bar();
+    check(tray != nullptr && hdr != nullptr, "task tray and header bar exist");
+    if (tray && hdr) {
+      check(tray->is_collapsed(), "Open Tasks tray defaults to collapsed on fresh settings");
+      check(!tray->panel_shown(), "collapsed Open Tasks tray hides its panel");
+
+      // Populate an open task and expand: tray must sit strictly below the header bar.
+      rp::dashboard::tasks::TaskList list;
+      const std::string json = R"({"tasks":[
+        {"id":"p1-1","title":"Check header non-overlap","status":"pending","where":"Header",
+         "created_by":"gemini","description":"Verify tray clears header buttons and subtitle"}],
+        "unread":1,"pending":1,"open":1})";
+      check(rp::dashboard::tasks::parse_task_list_json(json, list), "phase 1 tray fixture parses");
+      tray->set_task_list(list);
+      tray->set_collapsed(false);
+      app.processEvents();
+      check(tray->panel_shown(), "expanded tray with open task is visible");
+      check(!tray->geometry().intersects(hdr->geometry()),
+            "expanded Open Tasks tray never overlaps the header bar");
+      check(tray->geometry().top() > hdr->geometry().bottom(),
+            "expanded Open Tasks tray sits strictly below the header bar");
+      tray->set_collapsed(true);
+      app.processEvents();
+    }
+
+    // Header title and subtitle must fit without truncation across representative Agents screens.
+    auto* title_lbl = window.header_title_label();
+    auto* summary_lbl = window.header_summary_label();
+    check(title_lbl != nullptr && summary_lbl != nullptr, "header title and summary labels exist");
+    if (title_lbl && summary_lbl) {
+      for (const char* sid : {"ca-home", "ca-board", "ca-overview", "ca-settings"}) {
+        check(window.navigate_to(sid), sid);
+        app.processEvents();
+        const QFontMetrics title_fm(title_lbl->font());
+        const QFontMetrics sum_fm(summary_lbl->font());
+        check(title_lbl->width() >= title_fm.horizontalAdvance(title_lbl->text()),
+              "header title fits without horizontal truncation at default window size");
+        const int needed_sum_w = sum_fm.horizontalAdvance(summary_lbl->text());
+        const bool sum_fits_one_line = summary_lbl->width() >= needed_sum_w;
+        const bool sum_wraps_cleanly =
+            summary_lbl->wordWrap() &&
+            summary_lbl->height() >= summary_lbl->heightForWidth(summary_lbl->width());
+        check(sum_fits_one_line || sum_wraps_cleanly,
+              "header subtitle fits in full (single line or clean wrap) at default window size");
+        check(summary_lbl->width() >= 700,
+              "header subtitle receives full content-pane width");
+      }
+    }
+
+    // Header account badge slot starts hidden and cleanly mounts/replaces/clears a badge.
+    check(window.header_account_slot() != nullptr && window.header_account_slot()->isHidden(),
+          "header account badge slot starts hidden when empty");
+    auto* fake_badge = new QLabel(QStringLiteral("Account: gemini-test"));
+    window.set_header_account_badge(fake_badge);
+    app.processEvents();
+    check(!window.header_account_slot()->isHidden() &&
+              fake_badge->parentWidget() == window.header_account_slot(),
+          "set_header_account_badge mounts and shows badge in reserved header slot");
+    if (tray && hdr) {
+      tray->set_collapsed(false);
+      app.processEvents();
+      check(tray->geometry().top() > hdr->geometry().bottom(),
+            "expanded tray still sits strictly below header when account badge is mounted");
+      tray->set_collapsed(true);
+    }
+    window.set_header_account_badge(nullptr);
+    app.processEvents();
+    check(window.header_account_slot()->isHidden(),
+          "clearing header account badge hides the slot again");
   }
 
   // 3. Server screen defaults: loopback, port 8878, auto-start off.
@@ -213,7 +395,7 @@ int main(int argc, char* argv[]) {
   // 7. Theme and screen cycling.
   window.apply_theme("obsidian");
   check(settings.get_string("ui.theme") == "obsidian", "theme persisted in SettingsStore");
-  check(window.styleSheet().contains("#0d1017"), "obsidian QSS applied from shared palette");
+  check(window.styleSheet().contains("#090e1a"), "obsidian QSS applied from shared palette");
   {
     const std::string before = window.active_screen_id();
     window.cycle_screen(1);
@@ -366,6 +548,201 @@ int main(int argc, char* argv[]) {
     window3.dismiss_notification();
     check(!window3.notification_visible(), "toast notification dismisses");
   }
+
+  // Application Settings edits are scoped to one signed-in operator.
+  {
+    using namespace rp::dashboard;
+    const auto root = tmp_root / "application-prefs";
+    SettingsStore prefs(SettingsStore::default_path(root));
+    prefs.load();
+    LocalAccount first{"first", "First"};
+    LocalAccount second{"second", "Second"};
+    check(bind_account_settings(prefs, first), "bind first account");
+    MainWindow shell(&api, &prefs, &launcher, root.string(), root.string());
+    shell.show();
+    auto open = [&] {
+      app.sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      shell.findChild<QPushButton*>("headerSettings")->click();
+      app.processEvents();
+      return shell.findChild<QDialog*>("applicationSettings");
+    };
+    auto* dialog = open();
+    check(dialog && dialog->isVisible(), "settings opens as a window");
+    if (dialog) {
+      auto* theme = dialog->findChild<QComboBox*>("ui.theme");
+      auto* scale = dialog->findChild<QSpinBox*>("ui.font_scale");
+      auto* panels = dialog->findChild<QCheckBox*>("ui.sidebar_collapsed");
+      auto* tabs = dialog->findChild<QTabWidget*>();
+      check(tabs && tabs->tabText(2) == "Shortcuts", "settings includes shortcuts");
+      const auto capture = [&](QString name) {
+        app.processEvents();
+        const auto dir = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+        if (!dir.isEmpty()) check(dialog->grab().save(dir + "/" + name + ".png"), "settings shot");
+      };
+      capture("account");
+      tabs->setCurrentIndex(1);
+      const auto old = theme->palette().color(QPalette::Base);
+      theme->setCurrentIndex(theme->findData("parchment"));
+      scale->setValue(115);
+      panels->setChecked(true);
+      check(prefs.value("ui.theme") != "parchment", "draft remains local");
+      dialog->findChild<QPushButton*>("settingsUpdate")->click();
+      capture("appearance");
+      check(theme->palette().color(QPalette::Base) != old && shell.is_sidebar_collapsed(),
+            "theme and panels apply live");
+      SettingsStore disk(SettingsStore::default_path(root));
+      disk.load();
+      check(bind_account_settings(disk, first) && disk.value("ui.theme") == "parchment" &&
+                disk.get_bool("ui.sidebar_collapsed", false), "stored for the first account");
+      dialog->findChild<QPushButton*>("settingsDefaults")->click();
+      check(scale->value() == 100, "defaults staged");
+      dialog->findChild<QPushButton*>("settingsReload")->click();
+      check(scale->value() == 115, "reload restores saved scale");
+      scale->setValue(140);
+      check(bind_account_settings(prefs, second) && !dialog->isVisible(), "switch closes drafts");
+      dialog = open();
+      check(dialog->findChild<QSpinBox*>("ui.font_scale")->value() == 100 &&
+                !dialog->findChild<QCheckBox*>("ui.sidebar_collapsed")->isChecked(),
+            "second account has independent defaults");
+      dialog->reject();
+    }
+  }
+
+  // 11. Dashboard preferences: unsaved edits hold the screen and the window; saved ones, and an
+  // account switch, apply to the running window.
+  {
+    const auto prefs_root = tmp_root / "prefs";
+    rp::dashboard::SettingsStore prefs(rp::dashboard::SettingsStore::default_path(prefs_root));
+    prefs.load();
+    rp::dashboard::MainWindow shell(&api, &prefs, &launcher, prefs_root.string(),
+                                    prefs_root.string());
+    shell.show();
+    check(shell.navigate_to(rp::dashboard::NavigationRequest{"ca-settings", {{"tab", "dashboard"}}}),
+          "open the Dashboard preferences");
+    auto* screen = dynamic_cast<rp::dashboard::ca_settings::CaSettingsScreen*>(
+        shell.screen_by_id("ca-settings"));
+    check(screen != nullptr, "ca-settings screen");
+    if (screen) {
+      auto* tab = static_cast<rp::dashboard::ca_settings::DashboardTab*>(
+          screen->settings_widget()->tab("dashboard"));
+      auto answer = rp::dashboard::ca_settings::UnsavedChoice::kCancel;
+      tab->set_unsaved_prompt([&answer] { return answer; });
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+      check(!shell.navigate_to("server") && shell.active_screen_id() == "ca-settings",
+            "Cancel keeps the screen");
+      shell.navigate_back();
+      check(shell.active_screen_id() == "ca-settings", "history navigation is held too");
+      shell.close();
+      app.processEvents();
+      check(shell.isVisible(), "Cancel keeps the window open");
+
+      tab->save_button()->click();
+      check(shell.property("theme_id").toString() == "parchment", "a saved theme applies at once");
+      tab->sidebar_check()->setChecked(true);
+      tab->font_scale_spin()->setValue(120);
+      tab->save_button()->click();
+      check(shell.is_sidebar_collapsed() && std::fabs(shell.font_scale() - 1.2) < 1e-6,
+            "saved sidebar and text size apply at once");
+
+      prefs.set_account("lead");
+      prefs.set_string("ui.theme", "obsidian");
+      check(shell.property("theme_id").toString() == "obsidian", "a new value applies at once");
+      prefs.set_account("local");
+      check(shell.property("theme_id").toString() == "parchment",
+            "switching account applies that account's theme");
+
+      {
+        // Reload applies what another instance wrote to this window.
+        rp::dashboard::SettingsStore other(rp::dashboard::SettingsStore::default_path(prefs_root));
+        other.load();
+        other.set_string("ui.theme", "obsidian");
+        other.save();
+        tab->reload_button()->click();
+        check(shell.property("theme_id").toString() == "obsidian",
+              "Reload settings applies the other instance's theme");
+        tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+        tab->save_button()->click();
+      }
+
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("velvet"));
+      answer = rp::dashboard::ca_settings::UnsavedChoice::kSave;
+      check(shell.navigate_to("server") && shell.active_screen_id() == "server",
+            "Save leaves the screen");
+      check(prefs.value("ui.theme") == "velvet" &&
+                shell.property("theme_id").toString() == "velvet",
+            "and applies what it saved");
+
+      // Cycling screens asks once, not once per screen, and a held switch reports nothing.
+      shell.navigate_to("ca-settings");
+      int asked = 0;
+      tab->set_unsaved_prompt([&] {
+        ++asked;
+        return answer;
+      });
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+      answer = rp::dashboard::ca_settings::UnsavedChoice::kCancel;
+      shell.cycle_screen(1);
+      check(asked == 1 && shell.active_screen_id() == "ca-settings",
+            "cycling with Cancel asks once and stays");
+      shell.cycle_screen(-1);
+      check(asked == 2 && shell.active_screen_id() == "ca-settings", "and backwards");
+      QLabel* footer = nullptr;
+      for (auto* label : shell.findChildren<QLabel*>()) {
+        if (label->accessibleName() == "Status message") footer = label;
+      }
+      check(footer != nullptr, "footer label");
+      if (footer) {
+        footer->setText("unchanged");
+        shell.activate_from_external("/media/clips/a.mp4", QString());
+        check(shell.active_screen_id() == "ca-settings" && footer->text() == "unchanged",
+              "a held video hand-off does not report success");
+      }
+      answer = rp::dashboard::ca_settings::UnsavedChoice::kDiscard;
+      asked = 0;
+      shell.cycle_screen(1);
+      check(asked == 1 && shell.active_screen_id() != "ca-settings", "Discard cycles on");
+
+      // Reset to default then Save leaves every key unset; applying it writes nothing back.
+      shell.navigate_to("ca-settings");
+      tab->theme_box()->setCurrentIndex(tab->theme_box()->findData("parchment"));
+      tab->font_scale_spin()->setValue(120);
+      tab->sidebar_check()->setChecked(true);
+      check(tab->task_tray_check()->isChecked(), "the panel shows the collapsed startup default");
+      tab->task_tray_check()->setChecked(false);
+      tab->save_button()->click();
+      check(!shell.task_tray()->is_collapsed(), "the saved expanded task tray state applies");
+      tab->defaults_button()->click();
+      tab->save_button()->click();
+      check(shell.task_tray()->is_collapsed() && !shell.is_sidebar_collapsed() &&
+                std::fabs(shell.font_scale() - 1.0) < 1e-6 &&
+                shell.property("theme_id").toString() == "velvet",
+            "the defaults apply to the window");
+      for (const char* key :
+           {"ui.theme", "ui.font_scale", "ui.sidebar_collapsed", "ui.task_tray_collapsed"}) {
+        check(!prefs.contains(key), "a reset key stays unset");
+      }
+      prefs.set_account("partner1");
+      check(!prefs.contains("ui.theme"), "an account switch writes no default");
+      prefs.set_account("local");
+    }
+    shell.close();
+    app.processEvents();
+    check(!shell.isVisible(), "a clean window closes");
+  }
+
+  // 12. Opening the window on a fresh profile stores no theme or text size default.
+  {
+    const auto fresh_root = tmp_root / "fresh";
+    rp::dashboard::SettingsStore fresh(rp::dashboard::SettingsStore::default_path(fresh_root));
+    fresh.load();
+    rp::dashboard::MainWindow shell(&api, &fresh, &launcher, fresh_root.string(),
+                                    fresh_root.string());
+    check(!fresh.contains("ui.theme") && !fresh.contains("ui.font_scale"),
+          "startup writes no default");
+  }
+
+  // 13. Signed-in catalog grants and live changes made by a second instance.
+  check_catalog_grants(app, tmp_root / "catalog-grants", dead_url);
 
   std::filesystem::remove_all(tmp_root, ec);
   if (g_failures == 0) {

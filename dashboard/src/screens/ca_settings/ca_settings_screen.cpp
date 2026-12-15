@@ -34,6 +34,7 @@ SettingsTabBase* make_tab(const std::string& id, CaTransport* transport, QWidget
   if (id == "orchestration") return new OrchestrationTab(transport, parent);
   if (id == "memory") return new MemoryTab(transport, parent);
   if (id == "diagnostics") return new DiagnosticsTab(transport, parent);
+  if (id == "dashboard") return new DashboardTab(transport, parent);
   return new DangerTab(transport, parent);
 }
 
@@ -140,6 +141,7 @@ CaSettingsWidget::CaSettingsWidget(QWidget* parent, CaTransport* transport) : QW
     });
     stack_->addWidget(tab);
     tabs_.push_back(tab);
+    if (auto* dashboard = qobject_cast<DashboardTab*>(tab)) dashboard_tab_ = dashboard;
   }
   connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) { on_nav_changed(row); });
   body->addWidget(nav_);
@@ -174,6 +176,12 @@ void CaSettingsWidget::set_api(rp::dashboard::ApiClient* api) {
   if (own_transport_) own_transport_->use(api);
 }
 
+void CaSettingsWidget::set_settings(rp::dashboard::SettingsStore* settings) {
+  dashboard_tab_->set_store(settings);
+}
+
+bool CaSettingsWidget::confirm_leave() { return dashboard_tab_->confirm_leave(); }
+
 SettingsTabBase* CaSettingsWidget::tab(const std::string& id) const {
   for (size_t i = 0; i < tab_specs_.size(); ++i) {
     if (tab_specs_[i].id == id) return tabs_[i];
@@ -195,6 +203,17 @@ void CaSettingsWidget::select_tab(const std::string& id) {
 
 void CaSettingsWidget::on_nav_changed(int row) {
   if (row < 0 || row >= static_cast<int>(tabs_.size())) return;
+  const int previous = stack_->currentIndex();
+  if (previous != row && tabs_[static_cast<size_t>(previous)] == dashboard_tab_ &&
+      !dashboard_tab_->confirm_leave()) {
+    const auto stay = [this, previous] {
+      const QSignalBlocker block(nav_);
+      nav_->setCurrentRow(previous);
+    };
+    stay();
+    QMetaObject::invokeMethod(this, stay, Qt::QueuedConnection);  // after the click that moved it
+    return;
+  }
   stack_->setCurrentIndex(row);
   if (active_ && !loaded_.count(row)) {
     loaded_.insert(row);
@@ -362,7 +381,14 @@ rp::dashboard::ScreenDescriptor CaSettingsScreen::descriptor() const {
           "Coding-agent settings: workspaces, harnesses, credentials, orchestration and the danger zone"};
 }
 
-void CaSettingsScreen::attach(const rp::dashboard::ScreenContext& ctx) { widget_->set_api(ctx.api); }
+void CaSettingsScreen::attach(const rp::dashboard::ScreenContext& ctx) {
+  widget_->set_api(ctx.api);
+  widget_->set_settings(ctx.settings);
+}
+
+bool CaSettingsScreen::can_leave() { return widget_->confirm_leave(); }
+
+bool CaSettingsScreen::can_close() { return widget_->confirm_leave(); }
 
 void CaSettingsScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
   const auto tab = request.params.find("tab");

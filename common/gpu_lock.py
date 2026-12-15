@@ -63,6 +63,7 @@ from . import fsio, gpu_lock_bus, gpu_lock_os, paths
 HELD_ENV = "ROGUE_PLAY_GPU_LOCK_HELD"
 DEVICES_ENV = "ROGUE_PLAY_GPU_LOCK_DEVICES"
 FD_ENV = "ROGUE_PLAY_GPU_LOCK_FD"
+TEST_NO_REAL_BUS_ENV = paths.TEST_NO_REAL_BUS_ENV
 _CUDA_ENV = "CUDA_VISIBLE_DEVICES"
 _REMOTE = re.compile(r"remote-[A-Za-z0-9_-]+")
 
@@ -312,6 +313,8 @@ class Hold:
         if any(entry.lent for entry in entries):
             raise RuntimeError("this lock has been lent to a child that may release it")
         env = dict(os.environ if base is None else base)
+        if paths.in_test_run():
+            env[TEST_NO_REAL_BUS_ENV] = "1"
         env[HELD_ENV] = "1"
         env[DEVICES_ENV] = ",".join(self.devices)
         cuda = [key for key in self.devices if key.isdigit()]

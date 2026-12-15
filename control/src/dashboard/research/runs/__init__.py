@@ -50,7 +50,6 @@ from src.shared.paths import data_root  # noqa: F401
 
 from .cli import (  # noqa: F401
     add_cli_parser,
-    main,
     run_cli,
 )
 from .lab import (  # noqa: F401

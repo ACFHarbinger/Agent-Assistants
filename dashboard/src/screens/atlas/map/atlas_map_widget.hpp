@@ -91,7 +91,6 @@ class AtlasMapWidget : public QWidget {
 
   // Plate loading & integrity guard (Roadmap Rule 6).
   void set_plate_path_async(const QString& file_path);
-  void set_plate_unavailable(const std::string& reason);
   void load_plate_direct(const QImage& image, const std::string& sha256_hex);
   // Record why no plate image was started, so the guard is not a blank 0x0.
   void report_plate_unavailable(int expected_width, int expected_height,

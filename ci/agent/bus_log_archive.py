@@ -25,6 +25,7 @@ def archive_old_months(
 ) -> dict[str, Any]:
     """Gzip closed events from months earlier than ``keep_month`` (``YYYY-MM``). Never deletes archives."""
     path = Path(log_path)
+    bus_log._assert_writable_bus_path(path)
     cutoff = keep_month or bus_log.utc_now().strftime("%Y-%m")
     if not re.fullmatch(r"\d{4}-\d{2}", cutoff):
         raise bus_log.BusLogError(f"keep_month must be YYYY-MM, got {cutoff!r}")

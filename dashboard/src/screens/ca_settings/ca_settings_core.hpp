@@ -36,8 +36,9 @@ struct SettingsTab {
   bool dangerous = false;
 };
 
-// The 11 tabs in React's order: general, workspace, agents, creative, external_mcp,
-// credentials, sync, orchestration, memory, diagnostics, danger.
+// The 11 tabs in React's order (general, workspace, agents, creative, external_mcp,
+// credentials, sync, orchestration, memory, diagnostics, danger), with the dashboard's own
+// preferences ("dashboard") before danger.
 std::vector<SettingsTab> settings_tabs();
 
 // ---- One request -----------------------------------------------------------------------------

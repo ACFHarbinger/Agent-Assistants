@@ -390,7 +390,7 @@ namespace {
 // Indexes 0-7 then 8-15 (bright), tuned per theme; ca_terminals_core_tests checks every one
 // against core/theme.hpp's bg_input for that theme.
 const char* const kVelvetAnsi[16] = {
-    "#8f837b", "#ef6f62", "#6fcf7f", "#e8c25a", "#7aa2f0", "#d68ad8", "#5fc6c6", "#d9cbbd",
+    "#988b82", "#ef6f62", "#6fcf7f", "#e8c25a", "#7aa2f0", "#d68ad8", "#5fc6c6", "#d9cbbd",
     "#a89a8e", "#ff8f80", "#8fe39c", "#ffd97a", "#9cbcff", "#eaa6ec", "#84dede", "#f7ede2"};
 const char* const kObsidianAnsi[16] = {
     "#7f8aa0", "#f0707e", "#5fd38f", "#e6c45c", "#6f9cf5", "#c98af7", "#4fc9d6", "#cdd5e3",

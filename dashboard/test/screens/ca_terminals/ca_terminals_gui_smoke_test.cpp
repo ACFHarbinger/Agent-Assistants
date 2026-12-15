@@ -269,24 +269,25 @@ int main(int argc, char* argv[]) {
   };
   TerminalView* view = pane->view();
   view->setFocus();
-  QTest::keyClicks(view, "printf '\\033[?1049h'; cat -v");
+  // Wait for the shell to consume each wheel sequence, not the PTY's echo.
+  // Interrupting cat can flush the next command before the shell reads it.
+  QTest::keyClicks(view, "stty -echo; printf '\\033[?1049h'; IFS= read -r keys; printf '%s\\n' \"$keys\" | cat -v");
   QTest::keyClick(view, Qt::Key_Return);
   check(wait_for([&] { return view->screen()->alt_screen(); }), "the program switched to the alternate screen");
   wheel(view, 120);
+  QTest::keyClick(view, Qt::Key_Return);
   check(wait_for([&] { return view->screen()->text().find("^[[A^[[A^[[A") != std::string::npos; }),
         "one notch up on the alternate screen sends three ESC[A: " + view->screen()->text());
-  QTest::keyClick(view, Qt::Key_C, Qt::ControlModifier);
-  QTest::qWait(300);
-  QTest::keyClicks(view, "printf '\\033[?1000h\\033[?1006h'; cat -v");
+  QTest::keyClicks(view, "printf '\\033[?1000h\\033[?1006h'; IFS= read -r keys; printf '%s\\n' \"$keys\" | cat -v");
   QTest::keyClick(view, Qt::Key_Return);
   check(wait_for([&] { return view->screen()->mouse_reporting(); }, 15000),
         "the program turned mouse reporting on");
   wheel(view, -120);
+  QTest::keyClick(view, Qt::Key_Return);
   check(wait_for([&] { return view->screen()->text().find("^[[<65;4;3M") != std::string::npos; }),
         "one notch down with mouse reporting sends an SGR wheel report at the pointer's cell: " +
             view->screen()->text());
-  QTest::keyClick(view, Qt::Key_C, Qt::ControlModifier);
-  QTest::keyClicks(view, "printf '\\033[?1000l\\033[?1006l\\033[?1049l'");
+  QTest::keyClicks(view, "printf '\\033[?1000l\\033[?1006l\\033[?1049l'; stty echo");
   QTest::keyClick(view, Qt::Key_Return);
   check(wait_for([&] { return !view->screen()->mouse_reporting() && !view->screen()->alt_screen(); }),
         "both modes off again");

@@ -32,12 +32,15 @@ include(cmake/DashboardIcons.cmake)
 # ---------------------------------------------------------------------------
 add_library(dashboard_core STATIC
   src/core/agent_colors.cpp
+  src/core/account.cpp
   src/core/auth.cpp
   src/core/ca_control.cpp
   src/core/command_palette.cpp
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
+  src/core/local_account.cpp
   src/core/nav_registry.cpp
+  src/core/preference_catalog.cpp
   src/core/server_config.cpp
   src/core/settings_store.cpp
   src/core/status_bar_model.cpp
@@ -68,6 +71,11 @@ if(BUILD_TESTING)
   target_compile_options(dashboard_core_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME dashboard_core_tests COMMAND dashboard_core_tests)
 
+  add_executable(settings_store_tests test/core/settings_store_test.cpp)
+  target_link_libraries(settings_store_tests PRIVATE dashboard_core)
+  target_compile_options(settings_store_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME settings_store_tests COMMAND settings_store_tests)
+
   add_executable(core_json_tests test/core/core_json_test.cpp)
   target_link_libraries(core_json_tests PRIVATE dashboard_core)
   target_compile_options(core_json_tests PRIVATE -Wall -Wextra -Wpedantic)
@@ -89,10 +97,25 @@ if(BUILD_TESTING)
   target_compile_options(taskbar_overflow_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME taskbar_overflow_tests COMMAND taskbar_overflow_tests)
 
+  add_executable(account_core_tests test/core/account_test.cpp)
+  target_link_libraries(account_core_tests PRIVATE dashboard_core)
+  target_compile_options(account_core_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME account_core_tests COMMAND account_core_tests)
+
+  add_executable(local_account_tests test/core/local_account_test.cpp)
+  target_link_libraries(local_account_tests PRIVATE dashboard_core)
+  target_compile_options(local_account_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME local_account_tests COMMAND local_account_tests)
+
   add_executable(ca_control_tests test/core/ca_control_test.cpp)
   target_link_libraries(ca_control_tests PRIVATE dashboard_core)
   target_compile_options(ca_control_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME ca_control_tests COMMAND ca_control_tests)
+
+  add_executable(theme_tests test/core/theme_test.cpp)
+  target_link_libraries(theme_tests PRIVATE dashboard_core)
+  target_compile_options(theme_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME theme_tests COMMAND theme_tests)
 
   # Every verbatim file under dashboard/ still matches Rogue Play at the pin (UPSTREAM.md).
   # Prints "skipped" and passes when the RP repo or the pinned commit is not available.
@@ -104,6 +127,8 @@ if(BUILD_TESTING)
     # The checker itself, on scratch trees (needs git; skips without it).
     add_test(NAME upstream_drift_selftest
              COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_upstream_drift.py)
+    add_test(NAME catalog_pilot_tests
+             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_run_catalog_pilot.py)
   endif()
 endif()
 
@@ -153,11 +178,24 @@ add_subdirectory(src/screens screens)
 # ---------------------------------------------------------------------------
 if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
   add_library(dashboard_shell STATIC
+    src/app/account_badge.cpp
+    src/app/account_badge.hpp
+    src/app/account_session.cpp
+    src/app/account_session.hpp
+    src/app/login_dialog.cpp
+    src/app/login_dialog.hpp
+    src/app/local_login_window.cpp
+    src/app/local_login_window.hpp
+    src/net/account_probe.cpp
+    src/net/account_probe.hpp
+    src/net/token_store.cpp
+    src/net/token_store.hpp
     src/app/command_palette_dialog.cpp
     src/app/command_palette_dialog.hpp
     src/app/launcher_server_control.cpp
     src/app/launcher_server_control.hpp
     src/app/main_window.cpp
+    src/app/application_settings.cpp
     src/app/main_window.hpp
     src/app/server_launcher.cpp
     src/app/server_launcher.hpp
@@ -212,6 +250,15 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     Qt6::Widgets
   )
   target_compile_options(dashboard_shell PRIVATE -Wall -Wextra -Wpedantic)
+  # Saved sign-ins go to the system keyring. Without QtKeychain the dashboard still builds
+  # and keeps a token for the run only (net/token_store).
+  find_package(Qt6Keychain QUIET)
+  if(Qt6Keychain_FOUND)
+    target_link_libraries(dashboard_shell PRIVATE Qt6Keychain::Qt6Keychain)
+    target_compile_definitions(dashboard_shell PRIVATE RP_HAS_QTKEYCHAIN=1)
+  else()
+    message(STATUS "Qt6Keychain not found: saved sign-ins are off (sudo apt install qtkeychain-qt6-dev)")
+  endif()
 
   add_executable(ca_dashboard src/app/main.cpp)
   target_link_libraries(ca_dashboard PRIVATE dashboard_shell)
@@ -242,6 +289,20 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME dashboard_ca_gui_smoke COMMAND dashboard_ca_gui_smoke)
     set_tests_properties(dashboard_ca_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
+    target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)
+    target_include_directories(hybrid_chrome_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(hybrid_chrome_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME hybrid_chrome_test COMMAND hybrid_chrome_test)
+    set_tests_properties(hybrid_chrome_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(hub_charts_test test/ui/hub_charts_test.cpp)
+    target_link_libraries(hub_charts_test PRIVATE screen_common_qt Qt6::Widgets)
+    target_include_directories(hub_charts_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(hub_charts_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME hub_charts_test COMMAND hub_charts_test)
+    set_tests_properties(hub_charts_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Lane 29: start/attach/stop/crash-restart of the control server child
     # process against a fake `src.main` (skips when python3 is absent).
     add_executable(dashboard_server_launcher_test test/app/server_launcher_test.cpp)
@@ -252,6 +313,37 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     set_tests_properties(dashboard_server_launcher_test PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120
                          SKIP_RETURN_CODE 77)
+
+    # Keyring handling with the session bus unreachable (skips without QtKeychain).
+    add_executable(token_store_test test/app/token_store_test.cpp)
+    target_link_libraries(token_store_test PRIVATE dashboard_shell)
+    target_compile_options(token_store_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME token_store_test COMMAND token_store_test)
+    set_tests_properties(token_store_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+
+    add_executable(local_login_gui_test test/app/local_login_gui_test.cpp)
+    target_link_libraries(local_login_gui_test PRIVATE dashboard_shell Qt6::Test)
+    target_include_directories(local_login_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(local_login_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME local_login_gui_test COMMAND local_login_gui_test)
+    set_tests_properties(local_login_gui_test PROPERTIES
+                         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+    # Sign-in, switch, log out and rejected tokens against a throwaway control server.
+    # Only the autostart test adds this directory to Qt's plugin search path.
+    add_library(local_login_driver MODULE test/app/local_login_driver.cpp test/app/local_login_driver.json)
+    target_link_libraries(local_login_driver PRIVATE Qt6::Widgets)
+    set_target_properties(local_login_driver PROPERTIES AUTOMOC ON
+      LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:ca_dashboard>/account-test-plugins/generic")
+    add_executable(account_session_test test/app/account_session_test.cpp)
+    add_dependencies(account_session_test local_login_driver ca_dashboard)
+    target_link_libraries(account_session_test PRIVATE dashboard_shell)
+    target_include_directories(account_session_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(account_session_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME account_session_test
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/app/run_account_session_test.py
+                     --bin $<TARGET_FILE:account_session_test> --app $<TARGET_FILE:ca_dashboard>)
+    set_tests_properties(account_session_test PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
     # #257: Offscreen end-to-end test over seeded throwaway sandbox flows on a spare port.
     add_executable(dashboard_sandbox_e2e test/app/sandbox_e2e_test.cpp)

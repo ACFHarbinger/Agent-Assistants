@@ -55,6 +55,8 @@ Sources are under `src/` (includes are written from there: `core/...`, `net/...`
   start/stop/restart with the Server screen's launch options; attaches to a healthy control server
   already on the port instead of launching a second one; stopped on exit only if started by us),
   `LauncherServerControl`, `main.cpp`.
+- `src/screens/server_path/`: the picker behind the browse button in path fields. It lists the
+  control server's files, not this computer's, and needs an overseer account.
 - `src/ui/`: widgets shared by screens: `frame/` (status strip, `LayoutStore`) and `data/`.
 - `cmake/DashboardScreen.cmake`: the screen build helpers (`add_screen`, `add_screen_test`,
   `add_screen_demo`). `src/screens/CMakeLists.txt` lists the screens; the `atlas`, `extract` and
@@ -76,11 +78,45 @@ QT_QPA_PLATFORM=offscreen build/debug/ca_dashboard --new-instance --no-autostart
   --screenshot /path/to/shot.png
 ```
 
+## Local accounts and References
+
+On a normal launch, pick a name or type a new one and choose **Create Account**.
+The password is optional. Only its salt and hash are kept in
+`<root>/dashboard/local-accounts.json`. Closing the dialog cancels startup.
+The window title shows the local operator. To sign in as another local operator,
+close and reopen the dashboard or launch it with `--new-instance`.
+
+The first account inherits the existing preferences, layout and Qt settings.
+Subsequent accounts start with defaults. Each operator has a preference file
+under `dashboard/preferences/accounts/` and a private `layout.ini` and `qt/`
+directory under `dashboard/accounts/<name>/`. The server form and project
+configuration remain shared. `--reset-layout` applies to the selected profile.
+
+The first operator controls **Agents → Settings → Dashboard → Reference access**.
+Grants are saved immediately. Collaborators start without access. A control
+session with a partner role cannot grant or use access. These profiles organize
+work on a shared desktop. They do not isolate files from the same OS user.
+
+With access enabled, open **Dataset & Models → References** or launch
+`build/debug/ca_dashboard --screen private_catalog`. A separate loopback service
+opens the verified catalog once, when the screen is first shown, and keeps it open
+while the dashboard runs; there is no lock timer, Relock or Unlock button, and
+switching screens leaves drafts alone. If the key is unavailable, check the selected
+drive and reopen the screen to retry. The key stays outside the profile.
+
+The normal launch and the host's `just provenance::dashboard` use the same
+account root and catalog lookup. `RP_PROVENANCE_HOME` takes precedence over
+`~/RoguePlay-Data/provenance` and the mounted datasets drive. Set
+`RP_PROVENANCE_PYTHON` to override the Python executable in the catalog's
+virtual environment. A personal pilot with `--disposable` discards its
+temporary login settings but still uses the selected catalog.
+
 ## Synthetic private catalog
 
 In a Project Rogue Play checkout containing the synthetic catalog pilot, run `just provenance::dashboard-pilot` after building the shared dashboard. From this standalone checkout, set `ROGUE_PLAY_HOST_ROOT` to that host and run `python3 dashboard/tools/run_catalog_pilot.py`. Use `--dashboard` to select an existing build. This opens a fresh catalog with a disposable account on a temporary loopback service. Close the pilot to discard its saved edits.
 
-Open **Private Catalog → Curator** to edit references and cards, inspect evidence in either direction, or review seed matches. **Relock** clears the session, including drafts and previews. The separate **Receipt reader** accepts an opaque asset handle and can be used while the catalog is locked. The first demonstration handle is `00000000-0000-4000-8000-000000000001`. The general Provenance activity log is still available in its own screen.
+Open **Dataset & Models → References** to review synthetic references and cards.
+The general Provenance activity log is still available in its own screen.
 
 On **References**, save comma-separated reviewed tags with the label and note. An italic entry has an unsaved draft. It stays available while you compare references in the same session. Use **Discard draft** to revert it. **Find similar** uses the saved tags and skips copies of the starting image.
 
@@ -88,7 +124,7 @@ On **Discovery**, choose **Add reviewed tag…** to see the vocabulary. Type or 
 
 For optional image comparison, follow the host's discovery setup in `docs/planning/provenance-db.md` and add `--hybrid` to the pilot launcher. The host computes the synthetic previews' features in a separate CPU process before the server starts. Select **Similar to** and enable **Hybrid ranking**. Adjust the relative weights of reviewed tags, DINOv2 and SigLIP. The comparison pane shows each score and its weight. Uncheck the box to compare with the original tag search. Ordinary launches never start the worker.
 
-On **Curator cards → Review queue**, choose a card and filter its references by saved decision. Each row shows the saved reason. **Open review** also works for a passed reference hidden by the candidate filter. Switching cards or saving a different field keeps your unsaved decisions, attributions and pair distinctions in this session. Use **Revert edits** beside a field to restore its saved value. Relocking discards drafts on every card.
+On **Curator cards → Review queue**, choose a card and filter its references by saved decision. Each row shows the saved reason. **Open review** also works for a passed reference hidden by the candidate filter. Switching cards or saving a different field keeps your unsaved decisions, attributions and pair distinctions in this session. Use **Revert edits** beside a field to restore its saved value. Drafts on every card last until the dashboard closes or the session ends.
 
 ## One control server, one port
 
@@ -100,6 +136,12 @@ The optional Rogue Play credit tab uses the separate connection described below.
   settings, layout, accounts lookup and server PID file live in `<root>/dashboard/` and
   `<root>/control/`. The Rogue Play screens get `$ROGUE_PLAY_DATA` (default `~/RoguePlay-Data`) as
   their screen context root.
+- Preferences (`src/core/settings_store`, typed by `src/core/preference_catalog`):
+  `<root>/dashboard/preferences/device.json` for this machine and `preferences/accounts/<name>.json`
+  per account (`local` without accounts). The first start after an upgrade copies the old
+  `native_settings.json` into them, backs it and `layout.ini` up in `preferences/backup/`, and leaves
+  the originals. Splitters and the last route stay in `layout.ini`. Settings > Dashboard edits the
+  theme, text size and panels.
 - Control: the Server screen runs `python3 -m src.main serve --host H --port P --cpu-job-cap C
   --session-kind K` in `<repo>/control` with `PYTHONPATH=.` and `CA_HOME=<root>`. The dashboard
   attaches only to a server whose `/health` returns `"service": "ca-control"`; any other reply on
@@ -107,12 +149,52 @@ The optional Rogue Play credit tab uses the separate connection described below.
 - Host: loopback by default. Any valid host is allowed; a non-loopback host shows a warning on the
   Server screen (bearer tokens travel over plain HTTP). The server still checks the Host header.
 - Auth: once the control server has accounts (`<root>/control/accounts.json`, mode 0600), the
-  dashboard sends the first enabled overseer's token, or `CA_DASHBOARD_TOKEN` when set.
+  dashboard also authenticates to control (see "Control server sign-in"). It never reads a token from that file.
 - Environment: `CA_CONTROL_URL` (or Rogue Play's older `ROGUE_PLAY_CONTROL_URL`) pins the polled
   URL; the Server form then only controls what gets launched. `CA_REPO` names the repo; without it
   the dashboard looks for `control/src/agents/` above the working directory, then above the
   executable.
 - QSettings and the single-instance socket use the `ca-dashboard` names.
+
+## Control server sign-in
+
+If the control server has accounts, it also verifies a token. Choose the server
+account and paste its token when prompted. The badge shows the server identity
+and role. Its menu switches server accounts or logs out. The local profile
+stays active across those changes.
+
+**Upgrading an install that already has accounts.** Earlier builds read the first overseer's
+token from `accounts.json` themselves; now you paste it once. It was printed when the account
+was created. If you did not keep it, `PYTHONPATH=. python3 -m src.main accounts add <name>`
+(run in `control/`) prints a new one. That rotates the token: every other client still holding
+the old one is signed out.
+
+- The token is saved in the system keyring (service `agent-assistants-dashboard`, one entry per
+  data root, local profile, server and account) and used again at the next start. "Log out" removes it; "Switch
+  account" keeps it.
+- A wrong token, a rotated one or a disabled account is refused. If it happens while the
+  dashboard is open, the window closes and the chooser returns. Editing, enabling or disabling an
+  account rotates its token.
+- A token is sent only to the server (host and port) it was signed in to. Moving the dashboard to
+  another one from the Server screen asks you to sign in there.
+- Without a usable keyring the token is kept in memory only, and the chooser says why. There is
+  deliberately no file fallback: a token in a plain file could be read by anything running as
+  you. Building needs `qtkeychain-qt6-dev`; without it everything else works and nothing is
+  saved. `CA_DASHBOARD_KEYRING=off` turns the keyring off.
+- `CA_DASHBOARD_TOKEN` signs in without the chooser and is never saved, for automation. If the
+  server is not answering yet, it is used as soon as it does. Setting it changes nothing while
+  there are no accounts.
+- Answers and tasks posted to the agent bus carry the signed-in account's name. Bus questions,
+  answers, tasks and the project board need the overseer role; a partner is told so. An account name the bus cannot
+  carry (over 32 characters, or starting with `_` or `-`) cannot post.
+- Switching or logging out closes every screen (a server the dashboard started keeps running),
+  and clears the screens' filters and sorts, cached pictures and the browser pane's storage. So
+  does signing in as someone else than the last run, however it ended.
+- What a person was working on is set aside under their name and comes back when they sign in
+  again: unsaved review drafts and positions, saved search presets and Atlas views, the
+  orchestration form, the Extract session and folder, the board and terminal workspaces, and the
+  last screen. A local operator keeps the same theme, text size, window and
+  panel preferences across control account switches.
 
 ## Rogue Play credit
 

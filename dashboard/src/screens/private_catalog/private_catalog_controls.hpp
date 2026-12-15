@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QBuffer>
 #include <QComboBox>
 #include <QHeaderView>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -14,6 +16,10 @@
 #include "net/api_client.hpp"
 
 namespace rp::dashboard::private_catalog {
+
+inline QStringList sourceTypes() {
+  return {"Anime", "Hentai", "Manga", "Game", "Doujinshi", "Other"};
+}
 
 inline QPushButton* button(const QString& caption, const char* name, QWidget* parent) {
   auto* out = new QPushButton(caption, parent);
@@ -84,13 +90,36 @@ inline QStringList tag_names(const QJsonArray& tags) {
   return names;
 }
 
+inline QImage preview_image(const QByteArray& bytes, const QSize& bounds) {
+  // Match the catalog's verified byte limit. Bound the source as well, since
+  // some readers allocate the full image before scaling it down.
+  constexpr qsizetype kMaxBytes = 24 * 1024 * 1024;
+  constexpr qint64 kMaxPixels = 64 * 1024 * 1024;
+  if (bytes.isEmpty() || bytes.size() > kMaxBytes || bounds.isEmpty()) return {};
+
+  QBuffer buffer;
+  buffer.setData(bytes);
+  if (!buffer.open(QIODevice::ReadOnly)) return {};
+  QImageReader reader(&buffer);
+  const auto format = reader.format().toLower();
+  if (format != "png" && format != "jpeg") return {};
+  const auto source = reader.size();
+  if (source.isEmpty() || source.width() > 16384 || source.height() > 16384 ||
+      qint64(source.width()) * source.height() > kMaxPixels) return {};
+
+  reader.setAutoTransform(true);
+  const bool rotated = reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
+  const auto scaled = source.scaled(rotated ? bounds.transposed() : bounds, Qt::KeepAspectRatio);
+  reader.setScaledSize(scaled.expandedTo(QSize(1, 1)));
+  return reader.read();
+}
+
 inline void show_preview(QLabel* target, const ApiResponse& response, const QSize& size) {
-  QPixmap image;
-  if (response.ok && response.raw_body.size() <= 1024 * 1024 &&
-      image.loadFromData(response.raw_body, "PNG")) {
-    target->setPixmap(image.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-  } else {
+  const auto image = response.ok ? preview_image(response.raw_body, size) : QImage{};
+  if (image.isNull()) {
     target->setText(QWidget::tr("Preview unavailable"));
+  } else {
+    target->setPixmap(QPixmap::fromImage(image));
   }
 }
 

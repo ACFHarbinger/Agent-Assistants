@@ -19,19 +19,21 @@ class QTabWidget;
 namespace rp::dashboard::private_catalog {
 
 class DiscoveryPage;
+class LibraryPage;
 
 // All private display state, including edits and request callbacks, is scoped to this widget.
 class CatalogWorkspace : public QWidget {
  public:
   using Fetch = std::function<void(const QString&, const QJsonObject&, ApiCallback)>;
-  explicit CatalogWorkspace(Fetch fetch, QWidget* parent);
+  explicit CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal = false);
   void open();
 
  private:
   using JsonDone = std::function<void(const QJsonObject&)>;
   void query(const QJsonObject& request, JsonDone done);
   void load_overview(const QString& selected_ref = {});
-  QWidget* make_references();
+  QWidget* make_references(bool personal);
+  void add_reference();
   QWidget* make_cards();
   QWidget* make_review_queue();
   void refresh_review_queue();
@@ -65,6 +67,7 @@ class CatalogWorkspace : public QWidget {
   bool loading_choices_ = false, writing_ = false;
   QTabWidget* pages_;
   DiscoveryPage* discovery_;
+  LibraryPage* library_;
   QLabel* message_;
   QListWidget* references_;
   QWidget* ref_fields_;
@@ -100,7 +103,7 @@ class CatalogWorkspace : public QWidget {
   QComboBox* decision_;
   QLineEdit* reason_;
   QComboBox* other_;
-  QLabel* asset_handle_;
+  QLabel* form_id_;
   QLineEdit* distinction_;
   QWidget* card_fields_;
   QComboBox* trace_direction_;
