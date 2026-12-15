@@ -741,11 +741,11 @@ void MainWindow::build_ui() {
                    [this]() { open_command_palette(); });
   header_top_row->addWidget(palette_btn_);
 
-  shortcuts_btn_ = new QPushButton("Shortcuts (F1)", header_bar_);
-  shortcuts_btn_->setToolTip("Show keyboard shortcuts for the active screen and global bindings (F1)");
-  QObject::connect(shortcuts_btn_, &QPushButton::clicked, this,
-                   [this]() { open_shortcut_help(); });
-  header_top_row->addWidget(shortcuts_btn_);
+  auto* settings = new QPushButton(tr("Settings"), header_bar_);
+  settings->setObjectName("headerSettings");
+  settings->setToolTip(tr("Application settings and keyboard shortcuts (Ctrl+,)"));
+  connect(settings, &QPushButton::clicked, this, &MainWindow::open_application_settings);
+  header_top_row->addWidget(settings);
 
   check_dashboard_btn_ = new QPushButton("Check dashboard", header_bar_);
   QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,

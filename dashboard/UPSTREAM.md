@@ -592,6 +592,10 @@ did not are verbatim at the new pin.
 | `src/screens/private_catalog/library_editor.hpp` | ca-only | Session-bound listing editor. |
 | `src/screens/private_catalog/library_frame.cpp` | ca-only | Preview an episode frame for an entry cover. |
 | `src/screens/private_catalog/library_frame.hpp` | ca-only | Episode frame picker interface. |
+| `src/screens/private_catalog/library_mal.cpp` | ca-only | MyAnimeList search and metadata preview. |
+| `src/screens/private_catalog/library_mal.hpp` | ca-only | MyAnimeList picker interface. |
+| `src/screens/private_catalog/library_tags.cpp` | ca-only | Browse and create reusable catalog tags. |
+| `src/screens/private_catalog/library_tags.hpp` | ca-only | Catalog tag browser interface. |
 | `src/screens/private_catalog/library_import.cpp` | ca-only | Video directory scan and series selection. |
 | `src/screens/private_catalog/library_import.hpp` | ca-only | Directory import dialog entry point. |
 | `src/screens/private_catalog/library_grid.cpp` | ca-only | Responsive listing cards and reference thumbnails. |

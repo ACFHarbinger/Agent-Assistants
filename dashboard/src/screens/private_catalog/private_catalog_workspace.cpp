@@ -56,6 +56,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     if (writing_) return;
     writing_ = true;
     setEnabled(false);
+    const bool tagging = request["op"] == "add-library-tag";
     const bool importing = request.value("op") == "import-listings";
     const auto resetKind = request["op"] == "reset-listings" ? request["kind"].toString() : QString{};
     if (!resetKind.isEmpty())
@@ -63,7 +64,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     else
       message_->setText(importing ? tr("Importing series…") : tr("Saving…"));
     const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
-    fetch_("query", request, [this, importing, deleted, resetKind](const ApiResponse& response) {
+    fetch_("query", request, [this, tagging, importing, deleted, resetKind](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
       if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
@@ -73,11 +74,11 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           message_->setText(tr("Reset could not be confirmed. Reopen the catalog to check its state before retrying."));
           return;
         }
-        message_->setText(importing ? tr("Import failed. Check the selected series and metadata.")
+        message_->setText(tagging ? tr("Could not save this category or tag.") : importing ? tr("Import failed. Check the selected series and metadata.")
                                     : tr("Could not save this listing. Check the fields and linked items."));
         return;
       }
-      auto notice = importing
+      auto notice = tagging ? tr("Tag library updated.") : importing
           ? tr("Imported %1 series · skipped %2 existing").arg(result["imported"].toInt())
                                                          .arg(result["skipped"].toInt())
           : tr("Changes saved.");
@@ -87,7 +88,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
         if (!backup.isEmpty()) notice += tr(" Backup saved — %1").arg(backup);
       }
       ++overview_request_;
-      fetch_("query", {{"op", "overview"}}, [this, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
+      fetch_("query", {{"op", "overview"}}, [this, tagging, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
         writing_ = false;
         setEnabled(true);
         const auto rows = refreshed.json.object().value("listings");
@@ -96,8 +97,8 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           message_->setText(notice + tr(" Reopen the catalog to refresh the listings."));
           return;
         }
-        library_->saved(id, deleted, resetKind);
-        library_->populate(rows.toArray(), refs_);
+        if (!tagging) library_->saved(id, deleted, resetKind);
+        library_->populate(rows.toArray(), refs_, refreshed.json.object()["tag_library"].toObject());
         message_->setText(notice);
       });
     });
@@ -180,7 +181,7 @@ void CatalogWorkspace::load_overview(const QString& selected_ref) {
     if (serial != overview_request_) return;
     loading_choices_ = true;
     refs_ = overview.value("refs").toArray();
-    library_->populate(overview.value("listings").toArray(), refs_);
+    library_->populate(overview.value("listings").toArray(), refs_, overview["tag_library"].toObject());
     cards_ = overview.value("cards").toArray();
     discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
     references_->clear();

@@ -1,3 +1,7 @@
+#include "screens/private_catalog/library_editor.hpp"
+#include "screens/private_catalog/library_mal.hpp"
+#include <QCompleter>
+#include <QSpinBox>
 #include "core/theme.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
 
@@ -287,6 +291,107 @@ class CatalogPilotTest : public QObject {
     QVERIFY(editor->findChild<QLabel*>("libraryPortrait")->pixmap().isNull());
     panel.findChild<QPushButton*>("catalogRelock")->click();
     QVERIFY(!panel.findChild<QWidget*>("libraryTabs"));
+  }
+
+  void libraryMetadata() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
+    panel.resize(1280, 900);
+    panel.show();
+    panel.findChild<QPushButton*>("catalogUnlock")->click();
+    QTRY_VERIFY(panel.findChild<QWidget*>("sourceGrid"));
+    auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
+    auto* sources = panel.findChild<QWidget*>("sourceGrid");
+    auto* editor = static_cast<private_catalog::LibraryEditor*>(panel.findChild<QWidget*>("sourceEditor"));
+    auto* title = editor->findChild<QLineEdit*>("libraryName");
+    QTRY_VERIFY(!title->text().isEmpty());
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QDir root(directory.path());
+    QVERIFY(root.mkpath("Summer_Station/Ignore_Me"));
+    QVERIFY(root.mkdir("Summer Station"));
+    QVERIFY(root.mkdir("Amber_Archive"));
+    sources->findChild<QPushButton*>("libraryImport")->click();
+    auto* dialog = panel.findChild<QDialog*>("libraryImportDialog");
+    auto* mode = dialog->findChild<QComboBox*>("importMode");
+    dialog->findChild<QLineEdit*>("importPath")->setText(directory.path());
+    mode->setCurrentIndex(1);
+    auto* scan = dialog->findChild<QPushButton*>("importScan");
+    scan->click();
+    auto* rows = dialog->findChild<QTableWidget*>("importSeries");
+    QCOMPARE(rows->rowCount(), 2);
+    QCOMPARE(rows->item(0, 0)->text(), "Amber Archive");
+    QCOMPARE(rows->item(0, 0)->checkState(), Qt::Unchecked);
+    QCOMPARE(rows->item(1, 0)->text(), "Summer Station");
+    mode->setCurrentIndex(0);
+    QCOMPARE(rows->rowCount(), 0);
+    mode->setCurrentIndex(1);
+    scan->click();
+    dialog->findChild<QPushButton*>("importSubmit")->click();
+    QTRY_COMPARE(title->text(), "Summer Station");
+    QCOMPARE(editor->findChild<QListWidget*>("libraryEpisodes")->count(), 0);
+
+    editor->findChild<QPushButton*>("libraryMal")->click();
+    auto* picker = editor->findChild<QDialog*>("libraryMalDialog");
+    QVERIFY(picker);
+    QCOMPARE(picker->findChild<QLineEdit*>("malQuery")->text(), title->text());
+    picker->reject();
+    const QJsonObject item{{"mal_id", 123}, {"title", title->text()}, {"year", 2024},
+        {"score", 8.25}, {"episodes", 12}, {"chapters", 42}, {"status", "Finished Airing"},
+        {"synopsis", "A synthetic series."}, {"genres", QJsonArray{QJsonObject{{"name", "Travel"}}}},
+        {"studios", QJsonArray{QJsonObject{{"name", "Willow Scout"}}}}};
+    QCOMPARE(private_catalog::malDetails(item, true)["total"].toInt(), 42);
+    editor->applyMal(private_catalog::malDetails(item, false), {});
+    QCOMPARE(editor->findChild<QSpinBox*>("libraryTotal")->value(), 12);
+    QCOMPARE(editor->findChild<QPlainTextEdit*>("libraryAssociated")->toPlainText(), "Willow Scout");
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(editor->isEnabled());
+    QCOMPARE(editor->findChild<QLineEdit*>("libraryMalUrl")->text(), "https://myanimelist.net/anime/123");
+    QCOMPARE(editor->findChild<QDoubleSpinBox*>("libraryScore")->value(), 8.25);
+    auto* notes = editor->findChild<QPlainTextEdit*>("libraryNotes");
+    notes->setPlainText("Unsaved draft");
+
+    tabs->setCurrentIndex(2);
+    panel.findChild<QLineEdit*>("libraryNewCategory")->setText("Seasons");
+    panel.findChild<QPushButton*>("libraryAddCategory")->click();
+    QTRY_COMPARE(panel.findChild<QComboBox*>("libraryTagTarget")->currentText(), "Seasons");
+    panel.findChild<QLineEdit*>("libraryNewTag")->setText("Spring");
+    panel.findChild<QPushButton*>("libraryCreateTag")->click();
+    QTRY_VERIFY(editor->isEnabled());
+    panel.findChild<QLineEdit*>("libraryTagSearch")->setText("Spring");
+    auto* tags = panel.findChild<QTableWidget*>("libraryTagTable");
+    QVERIFY(!tags->alternatingRowColors());
+    QVERIFY(!panel.findChild<QTableWidget*>("libraryTagMatches")->alternatingRowColors());
+    QCOMPARE(tags->rowCount(), 1);
+    QCOMPARE(tags->item(0, 1)->text(), "Seasons");
+    QCOMPARE(notes->toPlainText(), "Unsaved draft");
+    editor->findChild<QComboBox*>("libraryCategory")->setCurrentText("Seasons");
+    QCOMPARE(editor->findChild<QLineEdit*>("libraryTag")->completer()->model()->rowCount(), 1);
+    panel.findChild<QLineEdit*>("libraryTagSearch")->clear();
+    const auto shots = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
+    if (!shots.isEmpty()) QVERIFY(panel.grab().save(shots + "/tags.png"));
+
+    tabs->setCurrentIndex(1);
+    auto* character = panel.findChild<QWidget*>("characterEditor");
+    const auto first = character->findChild<QLineEdit*>("libraryName")->text();
+    character->findChild<QPushButton*>("libraryEntityLinks")->click();
+    auto* choices = character->findChild<QListWidget*>("libraryChoices");
+    QVERIFY(choices && choices->count() > 0);
+    QVERIFY(choices->findItems(first, Qt::MatchExactly).isEmpty());
+    const auto peer = choices->item(0)->text();
+    choices->item(0)->setCheckState(Qt::Checked);
+    character->findChild<QDialogButtonBox*>("libraryConfirm")->button(QDialogButtonBox::Ok)->click();
+    character->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(character->isEnabled());
+    auto* grid = panel.findChild<QWidget*>("characterGrid");
+    grid->findChild<QLineEdit*>("librarySearch")->setText(peer);
+    QTRY_COMPARE(grid->findChildren<QPushButton*>("libraryCard").size(), 1);
+    grid->findChild<QPushButton*>("libraryCard")->click();
+    QTRY_COMPARE(character->findChild<QPlainTextEdit*>("libraryLinkedEntities")->toPlainText(), first);
+    panel.findChild<QPushButton*>("catalogRelock")->click();
   }
 
   void resetListings() {

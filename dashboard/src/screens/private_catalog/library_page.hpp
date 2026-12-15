@@ -12,11 +12,12 @@ namespace rp::dashboard::private_catalog {
 
 class LibraryEditor;
 class LibraryGrid;
+class LibraryTags;
 
 class LibraryPage final : public QStackedWidget {
  public:
   LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool personal, QWidget* parent);
-  void populate(const QJsonArray& listings, const QJsonArray& references);
+  void populate(const QJsonArray& listings, const QJsonArray& references, QJsonObject categories);
   void showRecords();
   void saved(const QString& id, const QString& deleted, const QString& resetKind);
   std::function<void(const QJsonObject&)> write;
@@ -41,6 +42,7 @@ class LibraryPage final : public QStackedWidget {
   void next();
   CatalogWorkspace::Fetch fetch_;
   QTabWidget* tabs_;
+  LibraryTags* tags_;
   LibraryGrid* images_;
   QWidget* records_;
   QList<Tab> sections_;

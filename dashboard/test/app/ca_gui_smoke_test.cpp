@@ -565,7 +565,7 @@ int main(int argc, char* argv[]) {
     shell.show();
     auto open = [&] {
       app.sendPostedEvents(nullptr, QEvent::DeferredDelete);
-      shell.findChild<QPushButton*>("openApplicationSettings")->click();
+      shell.findChild<QPushButton*>("headerSettings")->click();
       app.processEvents();
       return shell.findChild<QDialog*>("applicationSettings");
     };
@@ -576,6 +576,7 @@ int main(int argc, char* argv[]) {
       auto* scale = dialog->findChild<QSpinBox*>("ui.font_scale");
       auto* panels = dialog->findChild<QCheckBox*>("ui.sidebar_collapsed");
       auto* tabs = dialog->findChild<QTabWidget*>();
+      check(tabs && tabs->tabText(2) == "Shortcuts", "settings includes shortcuts");
       const auto capture = [&](QString name) {
         app.processEvents();
         const auto dir = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");

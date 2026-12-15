@@ -51,11 +51,16 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
   auto* dialog = new QDialog(parent);
   dialog->setObjectName("libraryImportDialog");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(QObject::tr("Import Listings from Video Directory"));
+  dialog->setWindowTitle(QObject::tr("Import sources from a directory"));
   dialog->resize(940, 620);
   auto* root = new QVBoxLayout(dialog);
-  auto* folder = new QGroupBox(QObject::tr("Video directory"));
+  auto* folder = new QGroupBox(QObject::tr("Source directory"));
   auto* picker = new QHBoxLayout(folder);
+  auto* mode = new QComboBox(folder);
+  mode->setObjectName("importMode");
+  mode->setAccessibleName(QObject::tr("Import from"));
+  mode->addItems({QObject::tr("Video filenames"), QObject::tr("Subfolder names")});
+  picker->addWidget(mode);
   auto* path = edit("importPath", folder);
   path->setPlaceholderText(QObject::tr("Select the folder containing your videos"));
   auto* browse = button(QObject::tr("Browse…"), "importBrowse", folder);
@@ -117,9 +122,10 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
   form->addRow(QObject::tr("Tags"), tags);
   form->addRow(QObject::tr("Creator"), creator);
   auto* hint = plain_label(dialog);
-  hint->setText(QObject::tr("Use filenames like Series - 01 [HD].mkv. Only files directly in this "
+  const auto videoHint = QObject::tr("Use filenames like Series - 01 [HD].mkv. Only files directly in this "
                             "folder are scanned. Each selected series keeps its numbered episode paths. "
-                            "Existing titles and series with duplicate episode numbers are skipped."));
+                            "Existing titles and series with duplicate episode numbers are skipped.");
+  hint->setText(videoHint);
   details->addWidget(hint);
   details->addStretch();
 
@@ -143,7 +149,7 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
     for (int i = 0; i < series->rowCount(); ++i)
       if (series->item(i, 0)->checkState() == Qt::Checked) ++selected;
     apply->setEnabled(selected > 0);
-    notice->setText(QObject::tr("%1 series found · %2 selected").arg(series->rowCount()).arg(selected));
+    notice->setText(QObject::tr("%1 titles found · %2 selected").arg(series->rowCount()).arg(selected));
   };
   QObject::connect(series, &QTableWidget::itemChanged, dialog, update);
   auto select = [=](Qt::CheckState state) {
@@ -156,13 +162,23 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
   };
   QObject::connect(all, &QPushButton::clicked, dialog, [select] { select(Qt::Checked); });
   QObject::connect(none, &QPushButton::clicked, dialog, [select] { select(Qt::Unchecked); });
-  QObject::connect(path, &QLineEdit::textChanged, dialog, [=] {
+  auto invalidate = [=] {
     series->setRowCount(0);
     apply->setEnabled(false);
-    notice->setText(QObject::tr("Scan this directory to detect series."));
+    notice->setText(QObject::tr("Scan this directory to preview titles."));
+  };
+  QObject::connect(path, &QLineEdit::textChanged, dialog, invalidate);
+  QObject::connect(mode, &QComboBox::currentIndexChanged, dialog, [=](int index) {
+    invalidate();
+    series->setColumnHidden(1, index == 1);
+    path->setPlaceholderText(index ? QObject::tr("Select the parent folder")
+                                   : QObject::tr("Select the folder containing your videos"));
+    hint->setText(index ? QObject::tr("Each direct subfolder becomes one title. Underscores become "
+                                     "spaces. Nested folders and files are ignored. Duplicate titles "
+                                     "are listed once and existing entries are skipped.") : videoHint);
   });
   QObject::connect(browse, &QPushButton::clicked, dialog, [=] {
-    auto* chooser = new QFileDialog(dialog, QObject::tr("Video directory"), path->text());
+    auto* chooser = new QFileDialog(dialog, QObject::tr("Source directory"), path->text());
     chooser->setAttribute(Qt::WA_DeleteOnClose);
     chooser->setFileMode(QFileDialog::Directory);
     chooser->setOption(QFileDialog::ShowDirsOnly);
@@ -178,7 +194,17 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
       notice->setText(QObject::tr("Choose a readable directory."));
       return;
     }
-    const auto groups = scanDirectory(dir);
+    QMap<QString, Series> groups;
+    if (mode->currentIndex() == 1) {
+      const auto folders = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name);
+      for (auto folderName : folders) {
+        const auto title = folderName.replace('_', ' ').trimmed();
+        if (!title.isEmpty() && !groups.contains(title.toCaseFolded()))
+          groups.insert(title.toCaseFolded(), Series{title, {}, false});
+      }
+    } else {
+      groups = scanDirectory(dir);
+    }
     for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
       const auto& group = it.value();
       const bool known = existing.contains(it.key());
@@ -198,7 +224,7 @@ void openLibraryImport(QWidget* parent, const QJsonArray& listings,
       title->setCheckState(Qt::Checked);
     }
     update();
-    if (groups.isEmpty()) notice->setText(QObject::tr("No matching video filenames found."));
+    if (groups.isEmpty()) notice->setText(mode->currentIndex() ? QObject::tr("No subfolder names found.") : QObject::tr("No matching video filenames found."));
   });
   QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
   QObject::connect(apply, &QPushButton::clicked, dialog, [=] {

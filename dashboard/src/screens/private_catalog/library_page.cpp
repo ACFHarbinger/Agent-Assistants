@@ -1,3 +1,4 @@
+#include "library_tags.hpp"
 #include "library_page.hpp"
 #include "library_editor.hpp"
 #include "library_import.hpp"
@@ -59,6 +60,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
     grid->remove = [editor](QString id) { editor->confirmDelete(id); };
     editor->remove = [this](QString id) { write({{"op","delete-listing"},{"id",id}}); };
   }
+  tags_ = new LibraryTags(tabs_);
+  tags_->write = [this](QJsonObject request) { write(request); };
+  tabs_->addTab(tags_, tr("Tags"));
   auto wrap = [this](QWidget* content) {
     auto* page = new QWidget(this);
     auto* layout = new QVBoxLayout(page);
@@ -124,6 +128,7 @@ void LibraryPage::saved(const QString& id, const QString& deleted, const QString
     }
   }
   // A context menu can target a different card while the editor holds a draft.
+  if (tabs_->currentIndex() < 0 || tabs_->currentIndex() >= sections_.size()) return;
   if (!deleted.isEmpty() && sections_[tabs_->currentIndex()].current != deleted) return;
   savedTab_ = tabs_->currentIndex();
   auto& tab = sections_[savedTab_];
@@ -133,7 +138,12 @@ void LibraryPage::saved(const QString& id, const QString& deleted, const QString
 
 void LibraryPage::showRecords() { setCurrentWidget(records_); }
 
-void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& references) {
+void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& references, QJsonObject categories) {
+  for (const auto& tab : sections_) {
+    for (const auto& key : tab.editor->defaultCategories())
+      if (!categories.contains(key)) categories.insert(key, QJsonArray{});
+  }
+  tags_->populate(categories, listings);
   references_ = references;
   listings_ = listings;
   cache_.clear();
@@ -146,6 +156,7 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
       rows.append(item);
       if (item["id"] == tab.current) active = item;
     }
+    tab.editor->setTagLibrary(categories);
     tab.grid->setRows(rows);
     if ((tab.creating || tab.editor->dirty()) && (savedTab_ < 0 || &tab != &sections_[savedTab_])) {
       tab.editor->refreshChoices(listings_, references_);

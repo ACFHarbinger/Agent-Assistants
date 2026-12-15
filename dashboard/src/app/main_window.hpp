@@ -292,7 +292,6 @@ class MainWindow : public QMainWindow {
   QLabel* header_summary_ = nullptr;
   QLabel* health_pill_ = nullptr;
   QPushButton* palette_btn_ = nullptr;
-  QPushButton* shortcuts_btn_ = nullptr;
   QPushButton* check_dashboard_btn_ = nullptr;
   QPushButton* questions_header_btn_ = nullptr;
   QPushButton* inspector_toggle_btn_ = nullptr;

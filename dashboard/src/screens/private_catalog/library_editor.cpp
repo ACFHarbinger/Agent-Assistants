@@ -1,5 +1,11 @@
 #include "library_editor.hpp"
 #include "library_frame.hpp"
+#include "library_mal.hpp"
+
+#include <limits>
+#include <QCompleter>
+#include <QStringListModel>
+#include <QSpinBox>
 
 #include <QFileDialog>
 #include <QPainter>
@@ -158,9 +164,50 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   connect(links, &QPushButton::clicked, this, [this] { choose(Picker::Links); });
   form->addRow(source ? tr("Characters") : tr("Sources"), picker);
   if (!source) {
+    auto* entityRow = new QHBoxLayout;
+    linked_entities_ = new QPlainTextEdit;
+    linked_entities_->setObjectName("libraryLinkedEntities");
+    linked_entities_->setReadOnly(true);
+    linked_entities_->setFixedHeight(56);
+    linked_entities_->setPlaceholderText(tr("None selected"));
+    entityRow->addWidget(linked_entities_, 1);
+    auto* select = button(tr("Select Entities"), "libraryEntityLinks", page);
+    entityRow->addWidget(select);
+    connect(select, &QPushButton::clicked, this, [this] { choose(Picker::Entities); });
+    form->addRow(tr("Entities"), entityRow);
     entities_ = edit("libraryEntities", page);
     entities_->setPlaceholderText(tr("Separate entities with commas"));
-    form->addRow(tr("Entities"), entities_);
+    form->addRow(tr("Additional names"), entities_);
+  } else {
+    auto* mal = button(tr("Auto-Fill from MAL…"), "libraryMal", page);
+    mal->setToolTip(tr("Search MyAnimeList via Jikan and preview details before filling this card."));
+    form->addRow(mal);
+    connect(mal, &QPushButton::clicked, this, [this] {
+      openLibraryMal(this, name_->text(), type_->currentData().toString(),
+          [this, id = id_](const QJsonObject& details, const QImage& image) {
+            if (id == id_) applyMal(details, image);
+          });
+    });
+    year_ = new QSpinBox;
+    year_->setObjectName("libraryYear");
+    year_->setRange(0, 9999);
+    total_ = new QSpinBox;
+    total_->setObjectName("libraryTotal");
+    total_->setRange(0, std::numeric_limits<int>::max());
+    score_ = new QDoubleSpinBox;
+    score_->setObjectName("libraryScore");
+    score_->setRange(0, 10);
+    for (QAbstractSpinBox* field : QList<QAbstractSpinBox*>{year_, total_, score_})
+      field->setSpecialValueText(tr("Unknown"));
+    url_ = edit("libraryMalUrl", page);
+    summary_ = new QPlainTextEdit;
+    summary_->setObjectName("librarySummary");
+    summary_->setFixedHeight(90);
+    form->addRow(tr("Year"), year_);
+    form->addRow(tr("Episodes / chapters"), total_);
+    form->addRow(tr("MAL score"), score_);
+    form->addRow(tr("MAL link"), url_);
+    form->addRow(tr("Synopsis"), summary_);
   }
   notes_ = new QPlainTextEdit;
   notes_->setObjectName("libraryNotes");
@@ -189,12 +236,19 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   category_->setObjectName("libraryCategory");
   category_->setEditable(true);
   category_->setInsertPolicy(QComboBox::NoInsert);
-  category_->addItems(source ? QStringList{"Genre", "Copyright", "Other"}
-                             : QStringList{"Personality", "Copyright", "Physical traits", "Outfit", "Role", "Other"});
+  category_->addItems(defaultCategories());
   category_->setAccessibleName(tr("Tag category"));
   fields->addWidget(category_);
   tag_ = edit("libraryTag", page);
   tag_->setPlaceholderText(tr("Add tag…"));
+  suggestions_ = new QStringListModel(this);
+  auto* completer = new QCompleter(suggestions_, tag_);
+  completer->setCaseSensitivity(Qt::CaseInsensitive);
+  completer->setFilterMode(Qt::MatchContains);
+  tag_->setCompleter(completer);
+  connect(category_, &QComboBox::currentTextChanged, this, [this](const QString& category) {
+    suggestions_->setStringList(tag_names(tag_library_.value(category).toArray()));
+  });
   fields->addWidget(tag_, 1);
   auto* add = button("+", "libraryAddTag", page);
   add->setAccessibleName(tr("Add tag"));
@@ -295,6 +349,52 @@ void LibraryEditor::setCoverImage(const QImage& image) {
   box->open();
 }
 
+QStringList LibraryEditor::defaultCategories() const {
+  return kind_ == "source" ? QStringList{"Genre", "Copyright", "Other"}
+      : QStringList{"Personality", "Copyright", "Physical traits", "Outfit", "Role", "Other"};
+}
+
+void LibraryEditor::setTagLibrary(const QJsonObject& categories) {
+  tag_library_ = categories;
+  const auto current = category_->currentText();
+  auto keys = defaultCategories();
+  keys.append(categories.keys());
+  keys.removeDuplicates();
+  if (entities_) keys.removeAll("Character");
+  category_->clear();
+  category_->addItems(keys);
+  category_->setCurrentText(current);
+}
+
+void LibraryEditor::applyMal(const QJsonObject& details, const QImage& image) {
+  if (!year_) return;
+  name_->setText(details["name"].toString());
+  if (!details["status"].toString().isEmpty()) status_->setCurrentText(details["status"].toString());
+  if (details["year"].toInt()) year_->setValue(details["year"].toInt());
+  if (details["total"].toInt()) total_->setValue(details["total"].toInt());
+  if (details["score"].toDouble()) score_->setValue(details["score"].toDouble());
+  url_->setText(details["url"].toString());
+  if (!details["summary"].toString().isEmpty()) summary_->setPlainText(details["summary"].toString());
+  const auto genres = details["tags"].toObject()["Genre"].toArray();
+  auto existing = tags_.value("Genre").toArray();
+  for (const auto& genre : genres)
+    if (!existing.contains(genre)) existing.append(genre);
+  if (!existing.isEmpty()) tags_.insert("Genre", existing);
+  update_tags();
+  QSet<QString> names;
+  for (const auto& name : details["entity_names"].toArray())
+    names.insert(name.toString().simplified().toCaseFolded());
+  auto linked = id_set(links_);
+  for (const auto& item : listings_) {
+    const auto row = item.toObject();
+    if (row["kind"] == "character" && names.contains(row["name"].toString().simplified().toCaseFolded()))
+      linked.insert(row["id"].toString());
+  }
+  links_ = sorted_ids(linked);
+  update_links();
+  if (!image.isNull()) setCoverImage(image);
+}
+
 void LibraryEditor::beginNew() {
   heading_->show();
   save_button_->setText(tr("Create entry"));
@@ -306,6 +406,12 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
   heading_->hide();
   save_button_->setText(tr("Save"));
   if (episodes_) {
+    const auto mal = entry.value("mal").toObject();
+    year_->setValue(mal.value("year").toInt());
+    total_->setValue(mal.value("total").toInt());
+    score_->setValue(mal.value("score").toDouble());
+    url_->setText(mal.value("url").toString());
+    summary_->setPlainText(mal.value("summary").toString());
     episodes_->clear();
     const auto episodes = entry.value("episodes").toArray();
     local_file_->setText(episodes.isEmpty() ? QString{} : episodes.first().toObject()["path"].toString());
@@ -327,6 +433,7 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
   cover_data_.clear();
   cover_ = entry.value("cover").toString();
   images_ = entry.value("refs").toArray();
+  entity_links_ = entry.value("entity_links").toArray();
   links_ = entry.value("links").toArray();
   tags_ = entry.value("tags").toObject();
   tag_->clear();
@@ -365,6 +472,7 @@ void LibraryEditor::refreshChoices(QJsonArray listings, QJsonArray references) {
     original_.insert(key, sorted_ids(latest));
   };
   const auto refs = ids_of(references_, "ref_id");
+  if (entities_) refresh("entity_links", entity_links_, ids_of(listings_, "id"));
   refresh("links", links_, ids_of(listings_, "id"));
   refresh("refs", images_, refs);
   const auto latest_cover = entry.value("cover").toString();
@@ -380,6 +488,17 @@ QJsonObject LibraryEditor::values() const {
           {"type", type_->currentData().toString()}, {"status", status_->currentText().trimmed()},
           {"notes", notes_->toPlainText()}, {"cover", cover_}, {"refs", images_},
           {"links", links_}, {"tags", tags_}, {"entities", entities_ ? tag_list(entities_) : QJsonArray{}}};
+  if (entities_) {
+    row.insert("entity_links", entity_links_);
+  } else {
+    QJsonObject mal;
+    if (year_->value()) mal.insert("year", year_->value());
+    if (total_->value()) mal.insert("total", total_->value());
+    if (score_->value()) mal.insert("score", score_->value());
+    if (!url_->text().trimmed().isEmpty()) mal.insert("url", url_->text().trimmed());
+    if (!summary_->toPlainText().isEmpty()) mal.insert("summary", summary_->toPlainText());
+    row.insert("mal", mal);
+  }
   if (!cover_data_.isEmpty()) row.insert("cover_data", QString::fromLatin1(cover_data_.toBase64()));
   return row;
 }
@@ -389,12 +508,13 @@ bool LibraryEditor::dirty() const {
 }
 
 void LibraryEditor::choose(Picker picker) {
-  const bool related = picker == Picker::Links;
+  const bool entities = picker == Picker::Entities;
+  const bool related = entities || picker == Picker::Links;
   const bool single = picker == Picker::Cover;
   auto* dialog = new QDialog(this);
   dialog->setObjectName("libraryPicker");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(related ? (kind_ == "source" ? tr("Select Characters") : tr("Select Sources"))
+  dialog->setWindowTitle(entities ? tr("Select Entities") : related ? (kind_ == "source" ? tr("Select Characters") : tr("Select Sources"))
                                  : (single ? tr("Browse Image") : tr("Select Images")));
   dialog->resize(440, single ? 620 : 510);
   auto* layout = new QVBoxLayout(dialog);
@@ -404,11 +524,11 @@ void LibraryEditor::choose(Picker picker) {
   auto* choices = new QListWidget;
   choices->setObjectName("libraryChoices");
   layout->addWidget(choices);
-  const auto selected = id_set(related ? links_ : images_);
+  const auto selected = id_set(entities ? entity_links_ : related ? links_ : images_);
   const auto& rows = related ? listings_ : references_;
   for (const auto& value : rows) {
     const auto row = value.toObject();
-    if (related && row.value("kind").toString() == kind_) continue;
+    if (related && ((row.value("kind").toString() == kind_) != entities || row.value("id") == id_)) continue;
     const auto id = row.value(related ? "id" : "ref_id").toString();
     if (id.isEmpty()) continue;
     auto* choice = new QListWidgetItem(row.value(related ? "name" : "label").toString(id), choices);
@@ -444,7 +564,7 @@ void LibraryEditor::choose(Picker picker) {
   connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
   connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
   if (single) connect(choices, &QListWidget::itemDoubleClicked, dialog, &QDialog::accept);
-  connect(dialog, &QDialog::accepted, this, [this, choices, single, related, id = id_] {
+  connect(dialog, &QDialog::accepted, this, [this, choices, single, related, entities, id = id_] {
     if (id != id_) return;
     if (single) {
       auto* current = choices->currentItem();
@@ -460,7 +580,7 @@ void LibraryEditor::choose(Picker picker) {
       if (item->checkState() == Qt::Checked) checked.append(item->data(Qt::UserRole).toString());
     }
     if (related) {
-      links_ = sorted_ids(id_set(checked));
+      (entities ? entity_links_ : links_) = sorted_ids(id_set(checked));
       update_links();
     } else {
       images_ = sorted_ids(id_set(checked));
@@ -472,11 +592,14 @@ void LibraryEditor::choose(Picker picker) {
 
 void LibraryEditor::update_links() {
   const auto selected = id_set(links_);
-  QStringList names;
+  const auto entities = id_set(entity_links_);
+  QStringList names, entityNames;
   for (const auto& value : listings_) {
     const auto row = value.toObject();
+    if (entities.contains(row.value("id").toString())) entityNames << row.value("name").toString();
     if (selected.contains(row.value("id").toString())) names << row.value("name").toString();
   }
+  if (linked_entities_) linked_entities_->setPlainText(entityNames.join(", "));
   associated_->setPlainText(names.join(", "));
   const bool available = !videos().isEmpty();
   frame_button_->setEnabled(available);
