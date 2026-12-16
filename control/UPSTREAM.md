@@ -33,6 +33,15 @@ test is skipped.
 | `controllers/studio_dispatch.py` | `control/controllers/studio_dispatch.py` | `serve` takes CA's arguments (`add_serve_arguments`, default port 8878, `--allow-host`) and passes them to `src.server.main`; `accounts bootstrap\|list\|add\|enable\|disable` is CA's, and RP's `accounts <name>` still means bootstrap. A `JobError` prints `error: ...` and exits 1. |
 | `controllers/cli/arg_parser.py` | `control/controllers/cli/arg_parser.py` | The `serve` and `accounts` parsers as above. |
 | `controllers/tools_dispatch.py` | `control/controllers/tools_dispatch.py` | The `accounts` tool is gone (it is a studio command now), so tool and studio names do not overlap. |
+| `src/dashboard/cast/validate_cards.py` | `control/src/dashboard/cast/validate_cards.py` | Brought up to RP main `eddc5d84a`'s `host/src/cast/validate_cards.py` (RP moved the file after the pin; `5625ab028`): underscore files in a folder are side files, `_relations_extra.yaml` is checked, `relations` targets and labels are checked, mirrored pairs need the same `note`. The docstring names this path. |
+| `src/dashboard/cast/parser.py` | `control/src/dashboard/cast/parser.py` | RP main `host/src/cast/parser.py` (`5625ab028`): `load_cast` takes an optional `extra` side file. |
+| `src/dashboard/cast/compute.py` | `control/src/dashboard/cast/compute.py` | RP main `host/src/cast/compute.py` (`ae3cd9966`, `dd4a8cef0`): 5-year bands for age gaps and crowding, per-tag counting of list fields, `true_age` histogram with overflow bands. |
+| `src/dashboard/cast/build.py` | `control/src/dashboard/cast/build.py` | RP main `host/src/cast/build.py` (`ae3cd9966`, `dd4a8cef0`): age-band coverage and the `true_age` view. |
+| `src/dashboard/cast/summary.py` | `control/src/dashboard/cast/summary.py` | RP main `host/src/cast/summary.py` (`dd4a8cef0`): the True age section. |
+| `src/dashboard/cast/config.yaml` | `control/src/dashboard/cast/config.yaml` | RP main `host/src/cast/config.yaml` (`84ed7efc6`, `ae3cd9966`, `dd4a8cef0`): overflow bands and coverage exclusions. |
+| `src/dashboard/cast/assets/app.js` | `control/src/dashboard/cast/assets/app.js` | RP main `host/src/cast/assets/app.js` (`dd4a8cef0`): apparent and true age charts. |
+| `src/dashboard/cast/README.md` | `control/src/dashboard/cast/README.md` | The age and tag-scoring notes of RP main `host/src/cast/README.md`. RP's relationship-map section is left out: `relation_map.py` is not copied here. |
+| `src/dashboard/lore/index/tables.py` | `control/src/dashboard/lore/index/tables.py` | RP main `host/src/lore/index/tables.py`: one alias added after the pin (`615d29790`). |
 
 Tests that patch `ROGUE_PLAY_DATA` also patch `CA_HOME`, so a developer's own `CA_HOME` is never touched. Tests of RP's that CA's same-named files replaced are kept under `_rp`: `test/test_route_table_rp.py` and `test/test_accounts_rp.py` (RP's `test_route_table.py` and `test_accounts.py` at the pin; the second differs only in its two `/health` assertions, which follow CA's open loopback `/health`). `test/test_server.py` holds both products' tests.
 
