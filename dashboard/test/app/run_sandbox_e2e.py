@@ -202,7 +202,11 @@ def main(argv: list[str] | None = None) -> int:
     srv_env["PYTHONPATH"] = f"{ctrl_pp}:{repo}:{existing_pp}" if existing_pp else f"{ctrl_pp}:{repo}"
     srv_env["ROGUE_PLAY_DATA"] = str(sandbox_root)
     srv_env["ROGUE_PLAY_PACKS"] = str(packs_dir)
-    srv_env["ROGUE_PLAY_PIPELINE_PYTHON"] = sb.detect_pipeline_python()
+    from src.shared.pipeline_python import (
+        resolve_pipeline_python,  # control/ is on the path now
+    )
+
+    srv_env["ROGUE_PLAY_PIPELINE_PYTHON"] = resolve_pipeline_python()
     srv_env["ROGUE_PLAY_CONTROL_URL"] = base_url
 
     server = subprocess.Popen(

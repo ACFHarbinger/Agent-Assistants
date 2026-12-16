@@ -26,7 +26,6 @@ from src.server.accounts import bootstrap_overseer
 from src.shared.errors import JobError
 
 from _research_util import one_slot
-
 from rp_host import HOST, needs_host
 
 REPO = HOST
@@ -405,7 +404,7 @@ class LaunchTests(BenchBase):
         def command(job):
             return [*bench_launch.command(job), "--dry-run"]
 
-        with patch.object(rr.run_launcher, "style_python", return_value=sys.executable):
+        with patch.object(rr, "style_python", return_value=sys.executable):
             launcher = rr.RunLauncher(command=command, health=lambda: True, slots=one_slot)
             job = launcher.submit({"kind": "benchmark", "name": "dry", "config": "cfg_a", "base": "_agent_claude_bench_base"})
             done = launcher.wait(job["id"], timeout=120)

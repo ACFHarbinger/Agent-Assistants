@@ -5,7 +5,8 @@ Roots come from the environment (never hard-coded home paths):
 
 - ``ROGUE_PLAY_RESEARCH_RUNS``: run folders, default ``<repo>/temp/ref-frames/runs``.
 - ``ROGUE_PLAY_REF_FRAMES``: reference frames, default ``<repo>/temp/ref-frames``.
-- ``ROGUE_PLAY_STYLE_PYTHON``: the python that runs the experiment, default ``python3``.
+- ``ROGUE_PLAY_STYLE_PYTHON``: the python that runs the experiment, default the first one
+  ``src.shared.pipeline_python.resolve_pipeline_python`` finds.
 - ``COMFYUI_URL``: ComfyUI, default ``http://127.0.0.1:8188``. Launching refuses with 503
   when ``GET /system_stats`` does not answer.
 

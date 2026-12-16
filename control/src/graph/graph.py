@@ -6,6 +6,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .consolidation import ConsolidationQueue
+from .gaps import GapHit, all_gaps
 from .schema import (
     Edge,
     EdgeType,
@@ -36,6 +38,7 @@ class Evidence:
 class ResearchGraph:
     def __init__(self, store: SQLiteStore | str | Path = ":memory:") -> None:
         self.store = store if isinstance(store, SQLiteStore) else SQLiteStore(store)
+        self.consolidation = ConsolidationQueue(self.store)
 
     # ---------- nodes ----------
     def add_node(self, node: Node, overwrite: bool = False) -> Node:
@@ -233,3 +236,38 @@ class ResearchGraph:
         self, path: str | Path, replace: bool = False, *, format: str | None = None
     ) -> None:
         import_json(self.store, path, replace=replace, format=format)
+
+    def reindex(self) -> int:
+        return self.store.reindex_all()
+
+    def gaps(self, kind: str | None = None) -> list[GapHit]:
+        return all_gaps(self, kind=kind)
+
+    def _apply_merge(self, canonical_id: str, duplicate_id: str) -> None:
+        canonical = self.get_node(canonical_id)
+        dup = self.get_node(duplicate_id)
+        if canonical.type != dup.type:
+            raise GraphError("merge requires both nodes to share the same type")
+        merged_tags = sorted(set(canonical.tags) | set(dup.tags))
+        summary = canonical.summary or dup.summary
+        self.update_node(canonical_id, tags=merged_tags, summary=summary)
+
+        for e in list(self.store.all_edges()):
+            new_source = canonical_id if e.source == duplicate_id else e.source
+            new_target = canonical_id if e.target == duplicate_id else e.target
+            if new_source == new_target:
+                self.store.delete_edge(e.id)
+                continue
+            if new_source != e.source or new_target != e.target:
+                data = e.model_dump()
+                data["source"] = new_source
+                data["target"] = new_target
+                data["id"] = ""
+                repl = Edge.model_validate(data)
+                self.store.delete_edge(e.id)
+                src = self.get_node(repl.source)
+                tgt = self.get_node(repl.target)
+                check_edge_rule(repl.type, src.type, tgt.type)
+                self.store.put_edge(repl)
+
+        self.remove_node(duplicate_id)

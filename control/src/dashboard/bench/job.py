@@ -8,7 +8,8 @@ the working directory and the GPU slot env already set (``COMFYUI_URL``,
 (``common.gpu_lock``: after the renders, or after scoring when scoring runs on the slot's
 card). CUDA scoring beside another slot (a remote one) locks the local card it runs on.
 
-Standard library only; the steps run under this same interpreter.
+Standard library only; the steps run under the interpreter that
+``src.shared.pipeline_python.resolve_pipeline_python`` picks.
 """
 
 from __future__ import annotations
@@ -20,8 +21,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+_CONTROL = str(Path(__file__).resolve().parents[3])
+if _CONTROL not in sys.path:  # run by path: this checkout's ``src``, ahead of any installed one
+    sys.path.insert(0, _CONTROL)
 sys.path.append(str(Path(__file__).resolve().parents[4]))  # repo root: run by path
-from common import gpu_lock  # noqa: E402
+from common import gpu_lock
+
+from src.shared.pipeline_python import resolve_pipeline_python
 
 
 def phase(name: str) -> None:
@@ -35,7 +41,7 @@ def release_slot() -> None:
 
 
 def step(args: list[str]) -> int:
-    cmd = [sys.executable, "-m", "pipeline.benchmark", *args]
+    cmd = [resolve_pipeline_python(), "-m", "pipeline.benchmark", *args]
     print("[bench_job] $ " + " ".join(cmd), flush=True)
     return subprocess.call(cmd)
 

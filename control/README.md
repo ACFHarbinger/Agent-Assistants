@@ -353,7 +353,9 @@ Creation and cancellation of the last four require an overseer; creation also
 requires `confirm: true`. Crawl payloads default to `dry_run: true`.
 
 Workers run as `python -m pipeline.src <kind> --job <id>` from the repository root, using
-`ROGUE_PLAY_PIPELINE_PYTHON`, else `pipeline/.venv/bin/python` if it exists, else the control interpreter. The supervisor passes
+`ROGUE_PLAY_PIPELINE_PYTHON`, else the first of `ROGUE_PLAY_STYLE_PYTHON`, `pipeline/.venv/bin/python`,
+the pyiqa venv under the data root, the control interpreter and `python3` that can import Pillow and
+NumPy (the control interpreter if none can; `src/shared/pipeline_python.py`). The supervisor passes
 `ROGUE_PLAY_JOB_DB` with the resolved database path, a per-job
 `ROGUE_PLAY_JOB_TOKEN` (hashed in `worker_processes`), and
 `ROGUE_PLAY_CONTROL_URL` for the loopback dashboard. The stub worker POSTs one
@@ -439,3 +441,20 @@ format remains available via `export --format json`. Both import formats
 validate edge types and apply the whole file in one transaction. Use
 `--format mermaid` or `--format dot` for diagrams. Add a paper from arXiv
 with `just rgraph arxiv ARXIV_ID --by NAME`; that command fetches metadata.
+
+`search` fuses SQLite FTS5 and a local hash embedding with reciprocal rank fusion
+(`--mode keyword` uses token overlap only). Nodes are indexed as they are written;
+run `reindex` once on a database created before the index existed. `gaps` lists
+methods never evaluated on a dataset, claims without evidence and papers without
+follow-ups. Proposed merges and edges wait in a queue until a reviewer approves or
+rejects them.
+
+```sh
+just rgraph search "lookahead prefetch" --limit 5
+just rgraph gaps --kind claim_no_evidence
+just rgraph reindex
+just rgraph propose-merge CANONICAL_ID DUPLICATE_ID --by NAME
+just rgraph propose-edge TYPE SOURCE_ID TARGET_ID --by NAME --source-link LINK
+just rgraph consolidation list
+just rgraph consolidation approve ITEM_ID --reviewer NAME
+```
