@@ -1,6 +1,7 @@
 #include "../ca_tasks/fake_control.hpp"
 #include "screens/private_catalog/library_associations.hpp"
 #include "screens/private_catalog/library_editor.hpp"
+#include "screens/private_catalog/library_grid.hpp"
 #include "screens/private_catalog/library_viewer.hpp"
 #include "screens/private_catalog/library_page.hpp"
 #include "screens/private_catalog/private_catalog_discovery.hpp"
@@ -460,6 +461,31 @@ class PrivateCatalogTest : public QObject {
     QTest::mouseDClick(cover, Qt::LeftButton);
     QCOMPARE(opened.size(), 2);
     QCOMPARE(opened.last(), qMakePair(QStringList{"ref-5"}, 0));
+  }
+
+  void doubleClickOnACardCoverOpensTheImageAndTheRestOpensReferences() {
+    private_catalog::LibraryGrid grid("source", nullptr);
+    QStringList opened, galleries;
+    grid.opened = [&](QString id, QString) { opened << id; };
+    grid.gallery = [&](QString id) { galleries << id; };
+    grid.resize(900, 700);
+    grid.setRows(QJsonArray{QJsonObject{{"kind", "source"}, {"id", "series"}, {"name", "Series"},
+                                        {"type", "anime"}, {"cover", "ref-cover"}}});
+    grid.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&grid));
+    auto* cover = grid.findChild<QLabel*>("libraryCover");
+    auto* name = grid.findChild<QLabel*>("libraryName");
+    QVERIFY(cover && name);
+    auto* card = qobject_cast<QPushButton*>(cover->parentWidget());
+    QVERIFY(card);
+    QTRY_VERIFY(cover->height() > 40);
+
+    QTest::mouseDClick(card, Qt::LeftButton, {}, cover->geometry().center());
+    QCOMPARE(opened, QStringList{"ref-cover"});
+    QVERIFY(galleries.isEmpty());
+    QTest::mouseDClick(card, Qt::LeftButton, {}, name->geometry().center());
+    QCOMPARE(galleries, QStringList{"series"});
+    QCOMPARE(opened.size(), 1);
   }
 
   void viewerCyclesThroughImagesAndDropsStaleReplies() {
