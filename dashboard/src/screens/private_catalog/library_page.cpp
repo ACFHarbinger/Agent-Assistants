@@ -4,6 +4,7 @@
 #include "library_editor.hpp"
 #include "library_import.hpp"
 #include "library_grid.hpp"
+#include "library_viewer.hpp"
 #include "private_catalog_controls.hpp"
 
 #include <QDialog>
@@ -57,6 +58,12 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
       });
     };
     grid->gallery = [this](QString id) { gallery(id); };
+    grid->opened = [this](QString id, QString) { view({id}, 0, this); };
+    editor->openImages = [this](QStringList ids, int start) { view(ids, start, this); };
+    editor->openAllImages = [this](QStringList ids) { showAll(ids); };
+    editor->openImageData = [this](QByteArray data) {
+      new LibraryViewer(fetch_, {LibraryViewItem{{}, tr("Cover image"), data}}, 0, this);
+    };
     editor->save = [this](QJsonObject row) { write({{"op","save-listing"},{"listing",row}}); };
     editor->addEpisodes = [this](QString id, QJsonArray rows) {
       write({{"op", "add-episodes"}, {"source", id}, {"episodes", rows}});
@@ -85,7 +92,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
   records_ = wrap(records);
   images_ = new LibraryGrid("gallery", this);
   images_->thumbnail = thumb;
-  images_->selected = [this](QString id) { preview(id); };
+  images_->opened = [this](QString id, QString) {
+    view(galleryIds_, qMax(0, int(galleryIds_.indexOf(id))), this);
+  };
   wrap(images_);
 }
 
@@ -227,32 +236,55 @@ void LibraryPage::gallery(const QString& id) {
     break;
   }
   QJsonArray rows;
+  galleryIds_.clear();
   for (const auto& value : references_) {
     const auto ref = value.toObject();
     const auto key = ref["ref_id"].toString();
-    if (linked.remove(key))
+    if (linked.remove(key) && (galleryIds_.append(key), true))
       rows.append(QJsonObject{{"id",key},{"cover",key},{"name",ref["label"]},{"tags",QJsonObject{{"Reference",ref["tags"]}}}});
   }
   images_->setRows(rows);
   setCurrentWidget(images_->parentWidget());
 }
 
-void LibraryPage::preview(const QString& id) {
+QString LibraryPage::labelFor(const QString& id) const {
+  for (const auto& value : references_) {
+    const auto ref = value.toObject();
+    if (ref["ref_id"] == id) return ref["label"].toString(id);
+  }
+  for (const auto& value : listings_) {
+    const auto row = value.toObject();
+    if (row["cover"] == id) return row["name"].toString();
+  }
+  return tr("Image");
+}
+
+void LibraryPage::view(const QStringList& ids, int index, QWidget* parent) {
+  if (ids.isEmpty()) return;
+  QList<LibraryViewItem> items;
+  for (const auto& id : ids) items.append({id, labelFor(id), {}});
+  new LibraryViewer(fetch_, items, index, parent);
+}
+
+void LibraryPage::showAll(const QStringList& ids) {
   auto* dialog = new QDialog(this);
+  dialog->setObjectName("libraryAllImages");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Reference preview"));
+  dialog->setWindowTitle(tr("Linked images (%1)").arg(ids.size()));
+  dialog->resize(1040, 720);
   auto* layout = new QVBoxLayout(dialog);
-  auto* label = plain_label(dialog);
-  label->setObjectName("libraryPreview");
-  label->setAlignment(Qt::AlignCenter);
-  label->setText(tr("Loading…"));
-  layout->addWidget(label);
-  const QSize bounds = size() * 0.9;
-  dialog->resize(bounds);
+  auto* grid = new LibraryGrid("gallery", dialog);
+  layout->addWidget(grid);
+  grid->thumbnail = [this](QLabel* label, const QString& id) { thumbnail(label, id); };
+  // The viewer belongs to this window, or the window would block it.
+  grid->opened = [this, ids, dialog](QString id, QString) {
+    view(ids, qMax(0, int(ids.indexOf(id))), dialog);
+  };
+  QJsonArray rows;
+  for (const auto& id : ids)
+    rows.append(QJsonObject{{"id", id}, {"cover", id}, {"name", labelFor(id)}});
+  grid->setRows(rows);
   dialog->open();
-  fetch_("preview", {{"ref_id",id}}, [target = QPointer<QLabel>(label), bounds](const ApiResponse& r) {
-    if (target) show_preview(target, r, bounds - QSize(28,28));
-  });
 }
 
 void LibraryPage::thumbnail(QLabel* target, const QString& id) {

@@ -1,6 +1,7 @@
 #include "../ca_tasks/fake_control.hpp"
 #include "screens/private_catalog/library_associations.hpp"
 #include "screens/private_catalog/library_editor.hpp"
+#include "screens/private_catalog/library_viewer.hpp"
 #include "screens/private_catalog/library_page.hpp"
 #include "screens/private_catalog/private_catalog_discovery.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
@@ -421,6 +422,84 @@ class PrivateCatalogTest : public QObject {
     QCOMPARE(choices->item(0)->checkState(), Qt::Checked);
     editor->findChild<QDialog*>("libraryPicker")->accept();
     QVERIFY(!editor->dirty());  // OK with nothing changed must not unlink the new image
+  }
+
+  void moreButtonAndDoubleClicksReportTheRightImages() {
+    private_catalog::LibraryEditor editor("source", nullptr);
+    QJsonArray refs, linked;
+    QStringList ids;
+    for (int i = 0; i < 7; ++i) {
+      ids << QString("ref-%1").arg(i);
+      linked.append(ids.last());
+      refs.append(QJsonObject{{"ref_id", ids.last()}, {"label", ids.last()}});
+    }
+    QStringList all;
+    QList<QPair<QStringList, int>> opened;
+    editor.openAllImages = [&](QStringList images) { all = images; };
+    editor.openImages = [&](QStringList images, int index) { opened.append({images, index}); };
+    const QJsonObject entry{{"kind", "source"}, {"id", "series"}, {"name", "Series"}, {"type", "anime"},
+                            {"cover", "ref-5"}, {"refs", linked}};
+    editor.setEntry(entry, QJsonArray{entry}, refs);
+
+    auto* more = editor.findChild<QPushButton*>("libraryMoreImages");
+    QVERIFY(more);
+    QCOMPARE(more->text(), "+3");
+    more->click();
+    QCOMPARE(all, ids);
+
+    QLabel *third = nullptr, *cover = nullptr;
+    for (auto* label : editor.findChildren<QLabel*>()) {
+      if (!label->property("libraryImage").toBool()) continue;
+      if (label->property("libraryIndex").toInt() == 2) third = label;
+      if (label->property("libraryIndex").toInt() == -1) cover = label;
+    }
+    QVERIFY(third && cover);
+    QTest::mouseDClick(third, Qt::LeftButton);
+    QCOMPARE(opened.size(), 1);
+    QCOMPARE(opened.last(), qMakePair(ids, 2));
+    QTest::mouseDClick(cover, Qt::LeftButton);
+    QCOMPARE(opened.size(), 2);
+    QCOMPARE(opened.last(), qMakePair(QStringList{"ref-5"}, 0));
+  }
+
+  void viewerCyclesThroughImagesAndDropsStaleReplies() {
+    QStringList asked;
+    QList<ApiCallback> pending;
+    const auto png = [](int width) {
+      QImage image(width, 20, QImage::Format_RGB32);
+      image.fill(Qt::red);
+      QBuffer bytes;
+      bytes.open(QIODevice::WriteOnly);
+      image.save(&bytes, "PNG");
+      ApiResponse response;
+      response.status = 200;
+      response.ok = true;
+      response.raw_body = bytes.data();
+      return response;
+    };
+    QPointer<private_catalog::LibraryViewer> viewer = new private_catalog::LibraryViewer(
+        [&](const QString& route, const QJsonObject& body, ApiCallback done) {
+          QCOMPARE(route, "preview");
+          asked << body.value("ref_id").toString();
+          pending.append(std::move(done));
+        },
+        {{"a", "First", {}}, {"b", "Second", {}}, {"c", "Third", {}}}, 0, nullptr);
+    auto* shown = viewer->findChild<QLabel*>("libraryViewerImage");
+    QVERIFY(shown);
+    QCOMPARE(asked, QStringList{"a"});
+    viewer->findChild<QPushButton*>("libraryViewerPrevious")->click();  // wraps to the last
+    QCOMPARE(asked, (QStringList{"a", "c"}));
+    pending[0](png(31));  // the reply for the image we left
+    QVERIFY(shown->pixmap().isNull());
+    pending[1](png(47));
+    QCOMPARE(shown->pixmap().width(), 47);  // small images are not upscaled
+    QVERIFY(viewer->windowTitle().startsWith("Third [100%]"));
+    QVERIFY(viewer->windowTitle().endsWith("(3/3)"));
+    viewer->findChild<QPushButton*>("libraryViewerNext")->click();
+    QCOMPARE(asked.last(), "a");
+    pending[2](ApiResponse{});
+    QCOMPARE(shown->text(), "Preview unavailable");
+    delete viewer;
   }
 
   void latePreviewCannotReplaceNewSelection() {

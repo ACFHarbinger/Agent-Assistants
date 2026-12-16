@@ -25,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -462,6 +463,14 @@ void LibraryEditor::addImageFiles(const QStringList& files) {
 }
 
 bool LibraryEditor::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::MouseButtonDblClick && watched->property("libraryImage").toBool() &&
+      static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+    const int index = watched->property("libraryIndex").toInt();
+    if (index >= 0 && openImages) openImages(tag_names(images_), index);
+    else if (index < 0 && !cover_data_.isEmpty() && openImageData) openImageData(cover_data_);
+    else if (index < 0 && !cover_.isEmpty() && openImages) openImages({cover_}, 0);
+    return true;
+  }
   if (watched == episode_box_ && !id_.isEmpty()) {
     const auto type = event->type();
     if (type == QEvent::DragEnter || type == QEvent::DragMove || type == QEvent::Drop) {
@@ -799,26 +808,39 @@ void LibraryEditor::update_images() {
   // Replace rather than reuse labels so an old thumbnail request cannot repaint a new record.
   clear_images(portrait_);
   clear_images(strip_);
-  auto add_image = [this](QHBoxLayout* layout, const QString& id, int size) {
+  auto add_image = [this](QHBoxLayout* layout, const QString& id, int size, int index) {
     auto* image = plain_label(scroll_->widget());
     if (layout == portrait_) image->setObjectName("libraryPortrait");
     image->setAlignment(Qt::AlignCenter);
     image->setFixedSize(size, size);
     image->setText(tr("No image"));
     image->setProperty("libraryImage", true);
+    image->setProperty("libraryIndex", index);
+    image->installEventFilter(this);
+    if (!id.isEmpty() || (index < 0 && !cover_data_.isEmpty())) {
+      image->setCursor(Qt::PointingHandCursor);
+      image->setToolTip(tr("Double-click to view"));
+    }
     layout->addWidget(image);
     if (layout == portrait_ && !cover_data_.isEmpty())
       image->setPixmap(QPixmap::fromImage(preview_image(cover_data_, image->size())));
     else if (thumbnail && !id.isEmpty())
       thumbnail(image, id);
   };
-  add_image(portrait_, cover_, 160);
+  add_image(portrait_, cover_, 160, -1);
   const int shown = qMin(4, int(images_.size()));
-  for (int i = 0; i < shown; ++i) add_image(strip_, images_.at(i).toString(), 52);
+  for (int i = 0; i < shown; ++i) add_image(strip_, images_.at(i).toString(), 52, i);
   if (!shown)
     strip_->addWidget(new QLabel(tr("No linked images")));
-  else if (shown < images_.size())
-    strip_->addWidget(new QLabel(tr("+%1").arg(images_.size() - shown)));
+  else if (shown < images_.size()) {
+    auto* more = button(tr("+%1").arg(images_.size() - shown), "libraryMoreImages", scroll_->widget());
+    more->setToolTip(tr("Show all %1 linked images").arg(images_.size()));
+    more->setCursor(Qt::PointingHandCursor);
+    connect(more, &QPushButton::clicked, this, [this] {
+      if (openAllImages) openAllImages(tag_names(images_));
+    });
+    strip_->addWidget(more);
+  }
   strip_->addStretch();
 }
 

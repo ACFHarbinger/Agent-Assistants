@@ -37,7 +37,10 @@ class LibraryPage final : public QStackedWidget {
   void choose(Tab& tab, const QString& id);
   void select(Tab& tab, const QJsonObject& row);
   void gallery(const QString& id);
-  void preview(const QString& id);
+  QString labelFor(const QString& id) const;
+  void view(const QStringList& ids, int index, QWidget* parent);
+  void showAll(const QStringList& ids);
+  QStringList galleryIds_;
   void thumbnail(QLabel* target, const QString& id);
   void next();
   CatalogWorkspace::Fetch fetch_;

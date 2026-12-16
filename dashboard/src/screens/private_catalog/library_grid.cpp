@@ -236,7 +236,14 @@ bool LibraryGrid::eventFilter(QObject* object, QEvent* event) {
       QTimer::singleShot(0, this, &LibraryGrid::layoutVisible);
   } else if (event->type() == QEvent::MouseButtonDblClick &&
              static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-    if (gallery) gallery(object->property("id").toString());
+    auto* card = static_cast<QWidget*>(object);
+    const auto image = card->property("cover").toString();
+    const auto* cover = card->findChild<QLabel*>("libraryCover");
+    const auto point = static_cast<QMouseEvent*>(event)->position().toPoint();
+    if (opened && !image.isEmpty() && (images_ || (cover && cover->geometry().contains(point))))
+      opened(image, card->accessibleName());
+    else if (!images_ && gallery)
+      gallery(card->property("id").toString());
     return true;
   }
   return QWidget::eventFilter(object, event);
@@ -305,9 +312,10 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
   layout->addWidget(cover, 0, Qt::AlignHCenter);
   const QString ref = row.value("cover").toString();
   if (thumbnail && !ref.isEmpty()) thumbnail(cover, ref);
+  card->setProperty("cover", ref);
+  card->installEventFilter(this);
   if (images_) return card;
 
-  card->installEventFilter(this);
   auto* title = label({});
   title->setObjectName("libraryName");
   title->setFixedWidth(168);

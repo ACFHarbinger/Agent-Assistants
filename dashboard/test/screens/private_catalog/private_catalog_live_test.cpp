@@ -138,7 +138,9 @@ class CatalogPilotTest : public QObject {
       if (action == 0) {
         card->findChild<QPushButton*>("libraryReferences")->click();
       } else if (action == 1) {
-        QTest::mouseDClick(card, Qt::LeftButton);
+        // Off the cover: the cover opens the image viewer instead.
+        QTest::mouseDClick(card, Qt::LeftButton, {},
+                           card->findChild<QLabel*>("libraryName")->geometry().center());
       } else {
         const auto point = card->rect().center();
         QContextMenuEvent event(QContextMenuEvent::Mouse, point, card->mapToGlobal(point));
@@ -157,14 +159,14 @@ class CatalogPilotTest : public QObject {
         for (auto* tile : tiles) rows.insert(tile->y());
         QVERIFY(rows.size() > 1);
         capture("gallery");
-        tiles.first()->click();
-        QTRY_VERIFY(panel.findChild<QLabel*>("libraryPreview"));
-        auto* preview = panel.findChild<QLabel*>("libraryPreview");
+        QTest::mouseDClick(tiles.first(), Qt::LeftButton);
+        QTRY_VERIFY(panel.findChild<QLabel*>("libraryViewerImage"));
+        auto* preview = panel.findChild<QLabel*>("libraryViewerImage");
         QTRY_VERIFY(!preview->pixmap().isNull());
-        QVERIFY(preview->pixmap().width() > 180);
         const auto root = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
         if (!root.isEmpty()) QVERIFY(preview->window()->grab().save(root + "/preview.png"));
         preview->window()->close();
+        QTRY_VERIFY(!panel.findChild<QLabel*>("libraryViewerImage"));
         gallery->findChild<QLineEdit*>("librarySearch")->setText("Amber");
         QTRY_COMPARE(gallery->findChildren<QPushButton*>("libraryThumbnail").size(), 1);
         panel.resize(1580, 1050);
