@@ -1193,6 +1193,77 @@ class PrivateCatalogTest : public QObject {
     QVERIFY(library->findChildren<QLabel*>("gameLinkedImage").isEmpty());
   }
 
+  void gameRoleCanBeNotSetAndThenSavesNoRole() {
+    // Migrated rows with no known role must not turn into Staff on their first save.
+    auto game = [](const char* id, QJsonObject tags) {
+      return QJsonObject{{"id", id}, {"name", QString("Name %1").arg(id)}, {"status", "Concept"}, {"notes", ""},
+                         {"kind", "game"}, {"cover", ""}, {"tags", tags}, {"refs", QJsonArray{}},
+                         {"inspirations", QJsonArray{}}};
+    };
+    const QJsonObject overview{
+        {"game_characters",
+         QJsonArray{game("g-unset", QJsonObject{{"Traits", QJsonArray{"calm"}}}),
+                    game("g-staff", QJsonObject{{"Role", QJsonArray{"Staff"}}}),
+                    game("g-odd", QJsonObject{{"Role", QJsonArray{"Boss"}}})}},
+        {"game_assets", QJsonArray{}},
+        {"inspiration_roles", QJsonArray{"other"}},
+        {"refs", QJsonArray{}},
+        {"listings", QJsonArray{}}};
+    QList<QJsonObject> writes;
+    QTabWidget tabs;
+    auto* library = new private_catalog::GameLibrary([](const QString&, const QJsonObject&, ApiCallback) {}, &tabs);
+    tabs.addTab(library, "Game characters");
+    library->write = [&](QJsonObject request) { writes << request; };
+    tabs.resize(1580, 1000);
+    tabs.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+    library->populate(overview, {});
+    auto card = [&](const QString& id) -> QPushButton* {
+      for (auto* item : library->findChildren<QPushButton*>("libraryCard"))
+        if (item->property("id") == id) return item;
+      return nullptr;
+    };
+    QTRY_VERIFY(card("g-unset"));
+    auto* role = library->findChild<QComboBox*>("gameRole");
+    auto* save = library->findChild<QPushButton*>("gameSave");
+    QVERIFY(role && save);
+    QCOMPARE(role->itemText(0), "Not set");
+    QCOMPARE(card("g-unset")->findChildren<QLabel*>("libraryBadge")[0]->text(), "Not set");
+
+    // A row with no Role shows Not set and saves without a Role tag; its other tags stay.
+    card("g-unset")->click();
+    QCOMPARE(role->currentText(), "Not set");
+    save->click();
+    QCOMPARE(writes.size(), 1);
+    auto tags = writes.last()["listing"].toObject()["tags"].toObject();
+    QVERIFY(!tags.contains("Role"));
+    QCOMPARE(tags["Traits"].toArray(), QJsonArray{"calm"});
+
+    // A set role can be cleared back to Not set, and a role this editor does not list is kept.
+    card("g-staff")->click();
+    QCOMPARE(role->currentText(), "Staff");
+    role->setCurrentIndex(0);
+    save->click();
+    QVERIFY(!writes.last()["listing"].toObject()["tags"].toObject().contains("Role"));
+    card("g-odd")->click();
+    QCOMPARE(role->currentText(), "Boss");
+    save->click();
+    QCOMPARE(writes.last()["listing"].toObject()["tags"].toObject()["Role"].toArray(), QJsonArray{"Boss"});
+
+    // The coverage filter can list just the rows with no role.
+    // The coverage page is its own tab, so it hangs off the tab widget, not the library.
+    auto* filter = tabs.findChild<QComboBox*>("coverageRole");
+    auto* matrix = tabs.findChild<QTableWidget*>("coverageTable");
+    QVERIFY(filter && matrix);
+    filter->setCurrentText("Not set");
+    QCOMPARE(matrix->rowCount(), 1);
+    QCOMPARE(matrix->item(0, 0)->text(), "Name g-unset");
+    QCOMPARE(matrix->item(0, 1)->text(), "Not set");
+    filter->setCurrentText("Staff");
+    QCOMPARE(matrix->rowCount(), 1);
+    QCOMPARE(matrix->item(0, 0)->text(), "Name g-staff");
+  }
+
   void viewerCyclesThroughImagesAndDropsStaleReplies() {
     QStringList asked;
     QList<ApiCallback> pending;

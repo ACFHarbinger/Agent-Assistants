@@ -2,6 +2,7 @@
 #include "library_grid.hpp"
 #include "library_viewer.hpp"
 #include "private_catalog_controls.hpp"
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -17,6 +18,10 @@
 namespace rp::dashboard::private_catalog {
 namespace {
 QString roleOf(const QJsonObject& row) { return row["tags"].toObject()["Role"].toArray().at(0).toString(); }
+QString roleLabel(const QJsonObject& row) {
+  const auto role = roleOf(row);
+  return role.isEmpty() ? QCoreApplication::translate("GameLibrary", "Not set") : role;
+}
 QStringList refIds(const QJsonObject& row) {
   QStringList ids;
   for (const auto& id : row["refs"].toArray()) ids << id.toString();
@@ -115,7 +120,9 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   name_ = edit("gameName", page);
   role_ = new QComboBox;
   role_->setObjectName("gameRole");
-  role_->addItems({"Staff", "Enemies", "Playable"});
+  // "Not set" saves no Role tag, so a row whose role is unknown is never stored as a guess.
+  role_->addItem(tr("Not set"), QString());
+  for (const char* role : {"Staff", "Enemies", "Playable"}) role_->addItem(role, QString(role));
   status_ = new QComboBox;
   status_->setObjectName("gameStatus");
   status_->addItems({"Active", "Concept", "Archived"});
@@ -186,7 +193,10 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
     QJsonObject tags;
     for (const auto& v : characters_)
       if (v.toObject()["id"] == current_) tags = v.toObject()["tags"].toObject();
-    tags["Role"] = QJsonArray{role_->currentText()};
+    if (const auto role = role_->currentData().toString(); role.isEmpty())
+      tags.remove("Role");
+    else
+      tags["Role"] = QJsonArray{role};
     tags["Traits"] = tag_list(tags_);
     QJsonObject row{{"name", name_->text().trimmed()},
                     {"tags", tags},
@@ -246,7 +256,9 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   auto* coverageLayout = new QVBoxLayout(coverage_);
   filter_ = new QComboBox;
   filter_->setObjectName("coverageRole");
-  filter_->addItems({tr("All roles"), "Staff", "Enemies", "Playable"});
+  filter_->addItem(tr("All roles"));
+  filter_->addItem(tr("Not set"), QString());
+  for (const char* role : {"Staff", "Enemies", "Playable"}) filter_->addItem(role, QString(role));
   coverageLayout->addWidget(filter_, 0, Qt::AlignLeft);
   matrix_ = table({tr("Game character"), tr("Role"), tr("References"), tr("Canonical concept"),
                    tr("3D model"), tr("Rig"), tr("Animations")},
@@ -274,7 +286,7 @@ void GameLibrary::populate(const QJsonObject& data, const QString& saved) {
   for (const auto& v : characters_) {
     auto row = v.toObject();
     if (row["id"] == saved) selected = saved;
-    row["type"] = roleOf(row);
+    row["type"] = roleLabel(row);
     // Only the card copy carries the fallback image; characters_ keeps the stored cover.
     row["cover"] = gameDisplayCover(row, versions_);
     cards.append(row);
@@ -317,7 +329,13 @@ void GameLibrary::select(QString id) {
     if (v.toObject()["id"] == id) row = v.toObject();
   const auto tags = row["tags"].toObject();
   name_->setText(row["name"].toString());
-  role_->setCurrentText(roleOf(row).isEmpty() ? "Staff" : roleOf(row));
+  const auto role = roleOf(row);
+  int roleIndex = role_->findData(role);
+  if (roleIndex < 0) {  // A role this editor does not list is kept, not replaced.
+    role_->addItem(role, role);
+    roleIndex = role_->count() - 1;
+  }
+  role_->setCurrentIndex(roleIndex);
   status_->setCurrentText(row["status"].toString("Active"));
   notes_->setPlainText(row["notes"].toString());
   QStringList traits;
@@ -476,7 +494,7 @@ void GameLibrary::refreshCoverage() {
   matrix_->setRowCount(0);
   for (const auto& value : characters_) {
     const auto row = value.toObject();
-    if (filter_->currentIndex() && roleOf(row) != filter_->currentText()) continue;
+    if (filter_->currentIndex() && roleOf(row) != filter_->currentData().toString()) continue;
     const int r = matrix_->rowCount();
     matrix_->insertRow(r);
     const auto id = row["id"].toString();
@@ -497,7 +515,7 @@ void GameLibrary::refreshCoverage() {
         animations.insert(asset["id"].toString());
     }
     const QStringList values{row["name"].toString(),
-                             roleOf(row),
+                             roleLabel(row),
                              QString::number(refs.size()),
                              canonical ? tr("Locked") : tr("Missing"),
                              model ? tr("Ready") : tr("Missing"),
