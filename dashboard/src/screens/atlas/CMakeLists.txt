@@ -34,10 +34,13 @@ set(atlas_repo_define RP_ATLAS_REPO_ROOT="${atlas_repo_dir}")
 # discovery, mesh reader and LOD choice live in the buildings core, defined further down;
 # CMake resolves the name at generate time.
 add_screen(atlas_scene DIR scene
-  CORE scene_nav_model.cpp scene_nav_model.hpp scene_placement.cpp scene_placement.hpp
+  CORE scene_nav_model.cpp scene_nav_model_camera.cpp scene_nav_model.hpp
+    scene_placement.cpp scene_placement_framing.cpp scene_placement_surroundings.cpp
+    scene_placement.hpp
     scene_models.cpp scene_models.hpp scene_plots.cpp scene_plots.hpp
   CORE_LINK atlas_buildings_core
-  QT scene_viewport.cpp scene_viewport.hpp
+  QT scene_viewport.cpp scene_viewport_hud.cpp scene_viewport_input.cpp scene_viewport_layout.cpp
+    scene_viewport_overlays.cpp scene_viewport_paint.cpp scene_viewport.hpp
   QT_LINK atlas_scene_core Qt6::Widgets)
 
 add_screen_test(NAME atlas_scene_core_tests DIR scene SOURCES atlas_scene_core_test.cpp
@@ -234,7 +237,7 @@ add_screen_test(NAME atlas_graph_gui_smoke DIR graph SOURCES atlas_graph_gui_smo
 # when Qt Quick 3D is available. Strictly lazy on demand (Roadmap Rule 9): opening the
 # Atlas screen never initializes Qt Quick 3D.
 add_screen(atlas_graph_3d DIR graph3d
-  CORE atlas_graph_3d_model.cpp atlas_graph_3d_model.hpp
+  CORE atlas_graph_3d_model.cpp atlas_graph_3d_model_camera.cpp atlas_graph_3d_model.hpp
   CORE_LINK atlas_graph_core atlas_shell_core)
 
 add_screen_test(NAME atlas_graph_3d_core_tests DIR graph3d SOURCES atlas_graph_3d_core_test.cpp
@@ -242,7 +245,9 @@ add_screen_test(NAME atlas_graph_3d_core_tests DIR graph3d SOURCES atlas_graph_3
 if(RP_DASHBOARD_HAS_QT_QUICK3D)
   add_screen(atlas_graph_3d DIR graph3d
     QT atlas_graph_3d_geometry.cpp atlas_graph_3d_geometry.hpp
-      atlas_graph_3d_window.cpp atlas_graph_3d_window.hpp atlas_graph_3d.qrc
+      atlas_graph_3d_window.cpp atlas_graph_3d_window_controller.cpp
+      atlas_graph_3d_window_portraits.cpp atlas_graph_3d_window_ui.cpp
+      atlas_graph_3d_window.hpp atlas_graph_3d.qrc
     QT_LINK atlas_graph_3d_core dashboard_api Qt6::Widgets Qt6::Quick Qt6::QuickWidgets Qt6::Quick3D)
   # Real-window Wayland verification & screenshot harness.
   add_screen_demo(atlas_graph_3d_demo DIR graph3d
@@ -256,13 +261,16 @@ endif()
 # turntable camera math and the architectural test GLB writer. Qt: the Qt Quick 3D
 # AtlasBuildingViewerWindow, lazy on demand like the 3D graph.
 add_screen(atlas_buildings DIR buildings
-  CORE atlas_building_model.cpp atlas_building_model.hpp atlas_building_mesh.cpp atlas_building_mesh.hpp)
+  CORE atlas_building_model.cpp atlas_building_model_camera.cpp atlas_building_model_gltf.cpp
+    atlas_building_model_test_glb.cpp atlas_building_model.hpp
+    atlas_building_mesh.cpp atlas_building_mesh_info.cpp atlas_building_mesh.hpp)
 
 add_screen_test(NAME atlas_building_core_tests DIR buildings SOURCES atlas_building_core_test.cpp
   LINK atlas_buildings_core atlas_scene_core DEFINES RP_BUILDING_TEST_HAS_SCENE=1 ${atlas_repo_define})
 if(RP_DASHBOARD_HAS_QT_QUICK3D)
   add_screen(atlas_buildings DIR buildings
-    QT atlas_building_viewer.cpp atlas_building_viewer.hpp atlas_buildings.qrc
+    QT atlas_building_viewer.cpp atlas_building_viewer_panels.cpp atlas_building_viewer_ui.cpp
+      atlas_building_viewer_window.cpp atlas_building_viewer.hpp atlas_buildings.qrc
     QT_LINK atlas_buildings_core Qt6::Widgets Qt6::Quick Qt6::QuickWidgets Qt6::Quick3D)
   if(TARGET Qt6::Quick3DAssetUtils)
     target_link_libraries(atlas_buildings_qt PUBLIC Qt6::Quick3DAssetUtils)
