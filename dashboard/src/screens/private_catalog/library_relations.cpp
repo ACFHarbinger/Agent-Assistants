@@ -4,10 +4,21 @@
 
 #include <QFormLayout>
 #include <QPlainTextEdit>
+#include <QWheelEvent>
 #include <QWidget>
 
 namespace rp::dashboard::private_catalog {
 namespace {
+
+// These combos sit in a scrolling form and write history when saved, so the wheel scrolls the
+// form and never picks a value.
+class ChoiceBox : public QComboBox {
+ public:
+  explicit ChoiceBox(QWidget* parent) : QComboBox(parent) { setFocusPolicy(Qt::StrongFocus); }
+
+ protected:
+  void wheelEvent(QWheelEvent* event) override { event->ignore(); }
+};
 
 QJsonObject relation(const QString& type, const QString& direction = {}) {
   return {{"relation", type}, {"direction", direction}};
@@ -32,7 +43,7 @@ QString describe(const QJsonValue& value, const QString& peer) {
 }  // namespace
 
 LibraryRelations::LibraryRelations(QWidget* page, QObject* parent) : QObject(parent), page_(page) {
-  role_ = new QComboBox(page);
+  role_ = new ChoiceBox(page);
   role_->setObjectName("libraryRole");
   role_->addItem(tr("Not set"), QString(""));
   for (auto role : characterRoles()) {
@@ -149,7 +160,7 @@ void LibraryRelations::rebuild(const QList<QPair<QString, QString>>& peers) {
   for (const auto& [id, name] : rows_) {
     auto* label = plain_label(links_);
     label->setText(name);
-    auto* box = new QComboBox(links_);
+    auto* box = new ChoiceBox(links_);
     box->setObjectName("libraryRelationType");
     box->setProperty("peer", id);
     box->setAccessibleName(tr("Link to %1").arg(name));

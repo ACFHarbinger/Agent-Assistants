@@ -30,6 +30,7 @@
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QTemporaryFile>
+#include <QWheelEvent>
 #include <QtTest>
 
 #include <utility>
@@ -343,6 +344,24 @@ class PrivateCatalogTest : public QObject {
     using Via = QHash<QString, QStringList>;
     QCOMPARE(index.via("character", {"o", "g"}, {}, "origin"), (Via{{"r", {"root"}}}));
     QCOMPARE(index.via("source", {"series"}, {"origin"}, "s"), (Via{{"g", {"game"}}}));
+  }
+
+  // Qt combos take the wheel without focus; scrolling the form must not retype a link.
+  void scrollingOverRoleOrLinkTypeChangesNothing() {
+    private_catalog::LibraryEditor editor("character", nullptr);
+    const auto entry = character("hero", "Hero Fixture", {}, {{"one", relation("related")}}, "boss");
+    editor.setEntry(entry, {entry, character("one", "Peer One", {})}, {});
+    auto* role = editor.findChild<QComboBox*>("libraryRole");
+    auto* one = relationCombo(editor, "one");
+    QVERIFY(role && one);
+    for (auto* box : {role, one}) {
+      const int before = box->currentIndex();
+      QWheelEvent wheel({5, 5}, {5, 5}, {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+      QApplication::sendEvent(box, &wheel);
+      QCOMPARE(box->currentIndex(), before);
+      QVERIFY(!wheel.isAccepted());  // left for the scroll area
+    }
+    QVERIFY(!editor.dirty());
   }
 
   void typeChangeAloneIsDirtyAndSendsOnlyThatLink() {

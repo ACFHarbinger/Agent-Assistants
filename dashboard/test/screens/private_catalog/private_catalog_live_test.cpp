@@ -949,6 +949,274 @@ class CatalogPilotTest : public QObject {
     QTRY_VERIFY(!panel.findChild<QDialog*>("libraryAddEpisodesDialog"));
     QCOMPARE(episodes->count(), 3);
   }
+
+  // Link types, link history and roles: the real editor against the real catalog service. Every
+  // assertion about stored state is made after a relock, on the raw overview and on a new editor.
+  void typedLinksAndRolesRoundTrip() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.setProperty("catalogOperator", "synthetic-operator");
+    panel.resize(1580, 1050);
+    panel.show();
+
+    QWidget *grid = nullptr, *form = nullptr;
+    QJsonObject sent;  // the listing in the editor's last save request
+    auto open = [&] {
+      panel.consider_auto_unlock();
+      QTRY_VERIFY(panel.findChild<QWidget*>("characterGrid"));
+      grid = panel.findChild<QWidget*>("characterGrid");
+      auto* editor = static_cast<private_catalog::LibraryEditor*>(panel.findChild<QWidget*>("characterEditor"));
+      editor->save = [&sent, send = editor->save](QJsonObject row) {
+        sent = row;
+        send(row);
+      };
+      form = editor;
+      panel.findChild<QTabWidget*>("libraryTabs")->setCurrentIndex(1);
+    };
+    // The overview as the service returns it, read by a session of its own.
+    QHash<QString, QJsonObject> stored;
+    auto readBack = [&] {
+      ApiTarget target = api.target();
+      target.auth = {false, "Bearer " + qgetenv("RP_CATALOG_SESSION_TOKEN").toStdString(), {}, {}};
+      ApiClient client(std::move(target));
+      QByteArray lease;
+      auto post = [&](const QString& route, const QJsonObject& body) {
+        ApiRequest request;
+        request.path = "/private/provenance/" + route;
+        request.verb = "POST";
+        request.content_type = "application/json";
+        request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+        request.parse_json = true;
+        request.timeout_ms = 8000;
+        if (!lease.isEmpty()) request.headers.append({"X-Catalog-Lease", lease});
+        bool done = false;
+        QJsonObject result;
+        QObject context;
+        client.send(request, &context, [&](const ApiResponse& response) {
+          if (response.ok) result = response.json.object();
+          done = true;
+        });
+        (void)QTest::qWaitFor([&] { return done; }, 10000);
+        return result;
+      };
+      stored.clear();
+      lease = post("unlock", {}).value("lease").toString().toLatin1();
+      QVERIFY(!lease.isEmpty());
+      const auto listings = post("query", {{"op", "overview"}}).value("listings").toArray();
+      post("lock", {});
+      for (const auto& value : listings) {
+        const auto row = value.toObject();
+        if (row["kind"] == "character") stored.insert(row["name"].toString(), row);
+      }
+    };
+    auto reload = [&] {
+      panel.end_session();
+      readBack();
+      if (QTest::currentTestFailed()) return;
+      open();
+    };
+    auto show = [&](const QString& name) {
+      auto* search = grid->findChild<QLineEdit*>("librarySearch");
+      search->setText(name);
+      QTRY_COMPARE(grid->findChildren<QPushButton*>("libraryCard").size(), 1);
+      grid->findChild<QPushButton*>("libraryCard")->click();
+      QTRY_COMPARE(form->findChild<QLineEdit*>("libraryName")->text(), name);
+      search->clear();
+    };
+    auto save = [&] {
+      auto* notice = panel.findChild<QLabel*>("catalogNotice");
+      notice->clear();
+      sent = {};
+      form->findChild<QPushButton*>("librarySave")->click();
+      QVERIFY(!sent.isEmpty());
+      QTRY_COMPARE(notice->text(), QString("Changes saved."));
+      QTRY_VERIFY(form->isEnabled());
+    };
+    auto link = [&](const QString& name, Qt::CheckState state) {
+      form->findChild<QPushButton*>("libraryEntityLinks")->click();
+      auto* choices = form->findChild<QListWidget*>("libraryChoices");
+      QVERIFY(choices);
+      const auto items = choices->findItems(name, Qt::MatchExactly);
+      QCOMPARE(items.size(), 1);
+      items.first()->setCheckState(state);
+      form->findChild<QDialogButtonBox*>("libraryConfirm")->button(QDialogButtonBox::Ok)->click();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    auto typeOf = [&](const QString& peer) -> QComboBox* {
+      for (auto* box : form->findChildren<QComboBox*>("libraryRelationType"))
+        if (box->accessibleName() == "Link to " + peer) return box;
+      return nullptr;
+    };
+    auto choose = [&](const QString& peer, const QString& text) {
+      auto* box = typeOf(peer);
+      QVERIFY(box);
+      QVERIFY(box->findText(text) >= 0);
+      box->setCurrentIndex(box->findText(text));
+    };
+    auto type = [](const char* relation, const char* direction) {
+      return QJsonObject{{"relation", relation}, {"direction", direction}};
+    };
+    auto id = [&](const QString& name) { return stored[name]["id"].toString(); };
+    auto stored_type = [&](const QString& name, const QString& peer) {
+      return stored[name]["entity_relations"].toObject().value(id(peer));
+    };
+    // The events between two characters, as the first one sees them, without their timestamps.
+    auto events = [&](const QString& name, const QString& peer) {
+      QJsonArray result;
+      for (const auto& value : stored[name]["relation_history"].toArray()) {
+        auto event = value.toObject();
+        if (event["peer"] != id(peer)) continue;
+        if (event.take("changed_at").toString().isEmpty()) event.insert("changed_at", "missing");
+        event.remove("peer");
+        result.append(event);
+      }
+      return result;
+    };
+    auto event = [](const QJsonValue& previous, const QJsonValue& current, const char* reason) {
+      return QJsonObject{{"actor", "synthetic-operator"}, {"reason", reason},
+                         {"previous", previous}, {"current", current}};
+    };
+    const QString game = "Seam Game", origin = "Seam Original", outfit = "Seam Outfit";
+
+    open();
+    QVERIFY(!QTest::currentTestFailed());
+    for (const auto& name : {game, origin, outfit}) {
+      grid->findChild<QPushButton*>("libraryAdd")->click();
+      form->findChild<QLineEdit*>("libraryName")->setText(name);
+      save();
+      QVERIFY(!QTest::currentTestFailed());
+    }
+
+    // 1. Link two characters (a plain link first), then retype the saved link.
+    show(game);
+    link(origin, Qt::Checked);
+    save();
+    QVERIFY(!QTest::currentTestFailed());
+    reload();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(stored_type(game, origin).toObject(), type("related", ""));
+    QCOMPARE(stored_type(origin, game).toObject(), type("related", ""));
+    // Nothing before this needed v10, and only a v10 catalog records link history.
+    QVERIFY(events(game, origin).isEmpty());
+    show(game);
+    choose(origin, "Based on " + origin);
+    form->findChild<QLineEdit*>("libraryRelationReason")->setText("Game take on the original");
+    save();
+    QVERIFY(!QTest::currentTestFailed());
+    QJsonObject retyped = type("based_on", "out");
+    retyped.insert("from", type("related", ""));
+    QCOMPARE(sent["entity_relations"].toObject(), (QJsonObject{{id(origin), retyped}}));
+    reload();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(stored_type(game, origin).toObject(), type("based_on", "out"));
+    QCOMPARE(stored_type(origin, game).toObject(), type("based_on", "in"));
+    QCOMPARE(events(game, origin),
+             (QJsonArray{event(type("related", ""), type("based_on", "out"), "Game take on the original")}));
+    QCOMPARE(events(origin, game),
+             (QJsonArray{event(type("related", ""), type("based_on", "in"), "Game take on the original")}));
+    show(origin);
+    QVERIFY(typeOf(game));
+    QCOMPARE(typeOf(game)->currentText(), game + " is based on this");
+    show(game);
+    QVERIFY(typeOf(origin));
+    QCOMPARE(typeOf(origin)->currentText(), "Based on " + origin);
+    auto history = form->findChild<QPlainTextEdit*>("libraryRelationHistory")->toPlainText();
+    QVERIFY(history.contains("synthetic-operator") && history.contains("Game take on the original"));
+    QVERIFY(history.contains("Related → Based on " + origin));
+
+    // 2. A new peer and its type in one save: there is no stored type, so no "from".
+    link(outfit, Qt::Checked);
+    choose(outfit, outfit + " is an alt outfit of this");
+    form->findChild<QLineEdit*>("libraryRelationReason")->setText("Winter set");
+    save();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(sent["entity_relations"].toObject(), (QJsonObject{{id(outfit), type("alt_outfit_of", "in")}}));
+    reload();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(stored_type(game, outfit).toObject(), type("alt_outfit_of", "in"));
+    QCOMPARE(stored_type(outfit, game).toObject(), type("alt_outfit_of", "out"));
+    // One event, straight to the type: the link was never recorded as related.
+    QCOMPARE(events(game, outfit),
+             (QJsonArray{event(QJsonValue::Null, type("alt_outfit_of", "in"), "Winter set")}));
+    QCOMPARE(events(outfit, game),
+             (QJsonArray{event(QJsonValue::Null, type("alt_outfit_of", "out"), "Winter set")}));
+    QCOMPARE(events(game, origin).size(), 1);
+    show(outfit);
+    QVERIFY(typeOf(game));
+    QCOMPARE(typeOf(game)->currentText(), "Alt outfit of " + game);
+
+    // 3. A role, found by the role filter of a new session.
+    show(game);
+    auto* role = form->findChild<QComboBox*>("libraryRole");
+    QVERIFY(role->isEnabled());
+    role->setCurrentIndex(role->findData("boss"));
+    save();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(sent["role"].toString(), "boss");
+    QVERIFY(!sent.contains("entity_relations") && !sent.contains("relation_change"));
+    reload();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(stored[game]["role"].toString(), "boss");
+    QCOMPARE(stored[origin]["role"].toString(), "");
+    QCOMPARE(stored[outfit]["role"].toString(), "");
+    auto* filter = grid->findChild<QComboBox*>("libraryRoleFilter");
+    QVERIFY(filter);
+    filter->setCurrentIndex(filter->findData("boss"));
+    QTRY_COMPARE(grid->findChildren<QPushButton*>("libraryCard").size(), 1);
+    grid->findChild<QPushButton*>("libraryCard")->click();
+    QTRY_COMPARE(form->findChild<QLineEdit*>("libraryName")->text(), game);
+    QCOMPARE(form->findChild<QComboBox*>("libraryRole")->currentData().toString(), "boss");
+    filter->setCurrentIndex(0);
+
+    // 4. Plain saves of an unrelated field, from the character with the role and from the other
+    // end of a typed link, send no type or role and lose neither.
+    const auto before = stored;
+    for (const auto& name : {game, origin}) {
+      show(name);
+      form->findChild<QPlainTextEdit*>("libraryNotes")->setPlainText("Unrelated edit of " + name);
+      save();
+      QVERIFY(!QTest::currentTestFailed());
+      QVERIFY(sent.contains("entity_links"));
+      for (const auto* key : {"role", "entity_relations", "relation_change"}) QVERIFY(!sent.contains(key));
+    }
+    reload();
+    QVERIFY(!QTest::currentTestFailed());
+    for (const auto& name : {game, origin, outfit}) {
+      for (const auto* key : {"role", "entity_relations", "relation_history"})
+        QCOMPARE(stored[name][key], before[name][key]);
+    }
+    QCOMPARE(stored[game]["notes"].toString(), "Unrelated edit of " + game);
+    QCOMPARE(stored[origin]["notes"].toString(), "Unrelated edit of " + origin);
+
+    // 5. Unlink. Both ends lose the link and record its end; the other link is untouched.
+    show(game);
+    link(origin, Qt::Unchecked);
+    QVERIFY(!typeOf(origin));
+    form->findChild<QLineEdit*>("libraryRelationReason")->setText("Wrong original");
+    save();
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(!sent.contains("entity_relations"));
+    reload();
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(stored_type(game, origin).isUndefined() && stored_type(origin, game).isUndefined());
+    QCOMPARE(stored[game]["entity_links"].toArray(), QJsonArray{id(outfit)});
+    QVERIFY(stored[origin]["entity_links"].toArray().isEmpty());
+    QCOMPARE(events(game, origin),
+             (QJsonArray{event(type("related", ""), type("based_on", "out"), "Game take on the original"),
+                         event(type("based_on", "out"), QJsonValue::Null, "Wrong original")}));
+    QCOMPARE(events(origin, game),
+             (QJsonArray{event(type("related", ""), type("based_on", "in"), "Game take on the original"),
+                         event(type("based_on", "in"), QJsonValue::Null, "Wrong original")}));
+    QCOMPARE(stored_type(game, outfit).toObject(), type("alt_outfit_of", "in"));
+    QCOMPARE(events(game, outfit).size(), 1);
+    QCOMPARE(stored[game]["role"].toString(), "boss");
+    show(origin);
+    QVERIFY(!typeOf(game));
+    history = form->findChild<QPlainTextEdit*>("libraryRelationHistory")->toPlainText();
+    QVERIFY(history.contains(game + " is based on this → Not linked"));
+    panel.end_session();
+  }
 };
 
 class PersonalCatalogTest : public QObject {
