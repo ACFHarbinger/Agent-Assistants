@@ -67,7 +67,7 @@ did not are verbatim at the new pin.
 | `src/core/auth.hpp` | adapted | Comment names the CA store path and `CA_DASHBOARD_TOKEN`. Adds `role`, filled from the server's answer after sign-in. |
 | `src/core/ca_control.cpp` | ca-only | CA data root, the `/health` recogniser, HTTP reply framing for the port probe, and the control-URL choice that refuses port 8877. |
 | `src/core/ca_control.hpp` | ca-only | CA port, service name, app/QSettings names, `CA_CONTROL_URL`, accounts store and token env var, home screen id. |
-| `src/core/command_palette.cpp` | verbatim | |
+| `src/core/command_palette.cpp` | adapted | Adds Ctrl+, for Application Settings to the global shortcuts. |
 | `src/core/command_palette.hpp` | verbatim | |
 | `src/core/json/json.hpp` | verbatim | |
 | `src/core/json/json_lite.hpp` | verbatim | |
@@ -1056,7 +1056,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_sample.json` | verbatim | |
-| `test/screens/atlas/shell/fixtures/lore_decisions_sample.json` | verbatim | |
+| `test/screens/atlas/shell/fixtures/lore_decisions_sample.json` | adapted | Uses Rin in the lore fixture to match the current character name. |
 | `test/screens/atlas/shell/fixtures/lore_docs_links_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_open_questions_sample.json` | verbatim | |
 | `test/screens/atlas/tiles/atlas_poster_core_test.cpp` | verbatim | |

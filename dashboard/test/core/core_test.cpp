@@ -723,6 +723,7 @@ void test_command_palette_and_shortcuts() {
   const auto globals = default_global_shortcuts();
   const std::vector<std::string> expected_keys = {
       "Ctrl+K",
+      "Ctrl+,",
       "F1",
       "F5 / Ctrl+R",
       "Ctrl+L",
