@@ -72,7 +72,10 @@ class LocalLoginDriver final : public QGenericPlugin {
       }
       if (submitted_ && qobject_cast<QMainWindow*>(window) && run_.exists("healthy")) {
         timer_->stop();
-        QFile(run_.filePath("opened")).open(QIODevice::WriteOnly | QIODevice::NewOnly);
+        // The test reads the marker; a failed open leaves it missing and the test fails there.
+        if (!QFile(run_.filePath("opened")).open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+          qWarning("local_login_driver: could not write the opened marker");
+        }
         window->close();
         return;
       }
