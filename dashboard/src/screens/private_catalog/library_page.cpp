@@ -102,7 +102,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
   }
   games_ = new GameLibrary(fetch_,tabs_);
   games_->thumbnail = thumb;
-  games_->view = [this](const QStringList& ids) { view(ids,0,this); };
+  // Game characters open the same References gallery and linked-images window as Characters.
+  games_->gallery = [this](const QString& id) { gameGallery(id); };
+  games_->openAllImages = [this](const QStringList& ids) { showAll(-1, ids); };
   games_->write = [this](QJsonObject data) { write(data); };
   games_->openCharacter = [this](const QString& id) {
     tabs_->setCurrentIndex(1);
@@ -128,7 +130,8 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
   images_ = new LibraryGrid("gallery", this);
   images_->thumbnail = thumb;
   images_->imageActions = [this](QMenu* menu, QString, QString ref) {
-    imageActions(menu, galleryListing_, ref);
+    // A game character's gallery has no listing: its images are unlinked in its Inspirations.
+    imageActions(menu, galleryGame_.isEmpty() ? galleryListing_ : QString{}, ref);
   };
   images_->opened = [this](QString id, QString) {
     view(galleryIds_, qMax(0, int(galleryIds_.indexOf(id))), this);
@@ -194,6 +197,7 @@ void LibraryPage::saved(const QString& id, const QString& deleted, const QString
 
 void LibraryPage::populateGames(const QJsonObject& data, const QString& saved) {
   games_->populate(data,saved);
+  if (!galleryGame_.isEmpty() && currentWidget() == images_->parentWidget()) gameGallery(galleryGame_);
 }
 
 void LibraryPage::showRecords() { setCurrentWidget(records_); }
@@ -225,8 +229,19 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
     select(tab, active);
   }
   savedTab_ = -1;
-  if (currentWidget() == images_->parentWidget()) gallery(galleryListing_);
-  if (allGrid_) refreshAll(sections_[allIndex_].editor->linkedImages());
+  if (galleryGame_.isEmpty() && currentWidget() == images_->parentWidget()) gallery(galleryListing_);
+  if (allGrid_) {
+    QStringList ids = allIds_;
+    if (allIndex_ >= 0) {
+      ids = sections_[allIndex_].editor->linkedImages();
+    } else {
+      // A game character's window keeps its images, less any deleted from the catalog.
+      QSet<QString> known;
+      for (const auto& value : references_) known.insert(value.toObject()["ref_id"].toString());
+      ids.removeIf([&known](const QString& id) { return !known.contains(id); });
+    }
+    refreshAll(ids);
+  }
 }
 
 QJsonArray LibraryPage::rowsFor(const QString& kind) const {
@@ -280,7 +295,26 @@ void LibraryPage::choose(Tab& tab, const QString& id) {
   select(tab, {});
 }
 
+void LibraryPage::gameGallery(const QString& id) {
+  galleryGame_ = id;
+  galleryListing_.clear();
+  const auto linked = games_->referenceIds(id);
+  QJsonArray rows;
+  galleryIds_.clear();
+  for (const auto& value : references_) {
+    const auto ref = value.toObject();
+    const auto key = ref["ref_id"].toString();
+    if (!linked.contains(key)) continue;
+    galleryIds_.append(key);
+    rows.append(QJsonObject{{"id", key}, {"cover", key}, {"name", ref["label"]},
+                            {"tags", QJsonObject{{"Reference", ref["tags"]}}}});
+  }
+  images_->setRows(rows);
+  setCurrentWidget(images_->parentWidget());
+}
+
 void LibraryPage::gallery(const QString& id) {
+  galleryGame_.clear();
   galleryListing_ = id;
   QSet<QString> linked;
   QHash<QString, QStringList> via;
@@ -342,18 +376,21 @@ void LibraryPage::imageActions(QMenu* menu, const QString& listing, const QStrin
     direct = row["refs"].toArray().contains(ref) || row["cover"] == ref;
     break;
   }
-  const auto label = direct ? tr("Unlink from this entry")
-                            : draft ? tr("Unlink from draft") : tr("Inherited · unlink on the original entry");
-  auto* unlink = menu->addAction(label, this, [this, listing, ref, draft, direct] {
-    if (direct) {
-      unlinkReference(listing, ref);
-    } else if (draft) {
-      draft->unlinkDraftImage(ref);
-      if (allGrid_) refreshAll(draft->linkedImages());
-    }
-  });
-  unlink->setObjectName("libraryUnlinkImage");
-  unlink->setEnabled(direct ? bool(unlinkReference) : draft != nullptr);
+  // A game character's images have no entry to unlink from here: only the catalog-wide delete.
+  if (!listing.isEmpty() || draft) {
+    const auto label = direct ? tr("Unlink from this entry")
+                              : draft ? tr("Unlink from draft") : tr("Inherited · unlink on the original entry");
+    auto* unlink = menu->addAction(label, this, [this, listing, ref, draft, direct] {
+      if (direct) {
+        unlinkReference(listing, ref);
+      } else if (draft) {
+        draft->unlinkDraftImage(ref);
+        if (allGrid_) refreshAll(draft->linkedImages());
+      }
+    });
+    unlink->setObjectName("libraryUnlinkImage");
+    unlink->setEnabled(direct ? bool(unlinkReference) : draft != nullptr);
+  }
   auto* host = menu->parentWidget()->window() == window() ? this : menu->parentWidget()->window();
   auto* remove = menu->addAction(tr("Delete image from all entries…"), this,
                                  [this, ref, host] { deleteReference(ref, host); });
@@ -376,7 +413,9 @@ void LibraryPage::showAll(int index, const QStringList& ids) {
   grid->opened = [this, dialog](QString id, QString) {
     view(allIds_, qMax(0, int(allIds_.indexOf(id))), dialog);
   };
+  // Index -1 is a game character: its images are unlinked in its Inspirations, not here.
   grid->imageActions = [this, index](QMenu* menu, QString, QString ref) {
+    if (index < 0) return imageActions(menu, {}, ref);
     imageActions(menu, sections_[index].current, ref, sections_[index].editor);
   };
   refreshAll(ids);

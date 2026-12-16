@@ -159,6 +159,44 @@ class CatalogPilotTest : public QObject {
     name->setText("Reed Keeper II");
     panel.findChild<QPushButton*>("gameSave")->click();
     QTRY_COMPARE(matrix->item(0, 0)->text(), "Reed Keeper II");
+
+    // Cards as on the Characters tab: cover, name, role and status badges, References (N).
+    tabs->setCurrentIndex(2);
+    auto* grid = panel.findChild<QWidget*>("gameGrid");
+    auto card = [&](const QString& title) -> QPushButton* {
+      for (auto* item : grid->findChildren<QPushButton*>("libraryCard"))
+        if (item->accessibleName() == title) return item;
+      return nullptr;
+    };
+    auto loaded = [&](const QString& title) {
+      auto* item = card(title);
+      return item && !item->findChild<QLabel*>("libraryCover")->pixmap().isNull();
+    };
+    QTRY_VERIFY(loaded("Amber Scout") && loaded("Reed Keeper II") && loaded("Slate Watcher"));
+    for (const auto& title : {"Amber Scout", "Reed Keeper II", "Slate Watcher"}) {
+      QCOMPARE(card(title)->findChildren<QLabel*>("libraryBadge").size(), 2);
+      QVERIFY(card(title)->findChild<QPushButton*>("libraryReferences"));
+    }
+    QCOMPARE(card("Amber Scout")->findChild<QPushButton*>("libraryReferences")->text(), "References (1)");
+    const auto reedCover = card("Reed Keeper II")->property("cover").toString();
+    QVERIFY(!reedCover.isEmpty() && !reedCover.startsWith("asset:"));
+    capture(&panel, "game-cards");
+    // Without its own cover, Amber Scout shows its canonical locked concept, for display only.
+    card("Amber Scout")->click();
+    QTRY_COMPARE(name->text(), "Amber Scout");
+    auto* portrait = panel.findChild<QWidget*>("gameDetails")->findChild<QLabel*>("libraryPortrait");
+    QVERIFY(portrait && !portrait->property("displayOnly").toBool());
+    QCOMPARE(panel.findChildren<QLabel*>("gameLinkedImage").size(), 1);
+    panel.findChild<QPushButton*>("gameClearCover")->click();
+    QVERIFY(portrait->property("displayOnly").toBool());
+    QVERIFY(portrait->property("libraryRef").toString().startsWith("asset:"));
+    panel.findChild<QPushButton*>("gameSave")->click();
+    QTRY_VERIFY(card("Amber Scout") && card("Amber Scout")->property("cover").toString().startsWith("asset:"));
+    QTRY_VERIFY(loaded("Amber Scout"));
+    QTRY_VERIFY(!portrait->pixmap().isNull());
+    QVERIFY(portrait->property("displayOnly").toBool());
+    QCOMPARE(card("Reed Keeper II")->property("cover").toString(), reedCover);
+    capture(&panel, "game-cards-concept");
   }
 
   void libraryListings() {
