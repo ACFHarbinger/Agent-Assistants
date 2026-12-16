@@ -6,6 +6,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -47,6 +48,8 @@ class CrawlWidget : public QWidget {
   // the "unknown" / em-dash lines rather than a guessed number.
   void show_source_status(const std::string& source, const std::string& sources_json);
   void show_preview_metrics(const std::string& preview_json);
+  // How long a job may sit in the queue before the tab shows it as a problem (tests shorten it).
+  void set_queued_warning_after(int seconds) { queued_warn_seconds_ = seconds; }
 
  private:
   void build_ui();
@@ -56,6 +59,8 @@ class CrawlWidget : public QWidget {
   // Follows one queued job until it ends; a newer job replaces it.
   void track_job(const QString& id);
   void poll_job();
+  // One crawl at a time from this tab: the button is off from the click until the job ends.
+  void set_busy(bool busy);
   void load_output_dir();
   void rebuild_exclude_chips();
   void remove_shown_chip(const rp::dashboard::query_chips::ChipView& chip);
@@ -77,6 +82,9 @@ class CrawlWidget : public QWidget {
   QString job_id_;
   int job_generation_ = 0;
   int poll_failures_ = 0;
+  bool busy_ = false;
+  QElapsedTimer job_clock_;
+  int64_t queued_warn_seconds_ = kQueuedWarnSeconds;
   QLabel* rate_label_ = nullptr;
   QLabel* paid_label_ = nullptr;
   QLabel* pass_label_ = nullptr;

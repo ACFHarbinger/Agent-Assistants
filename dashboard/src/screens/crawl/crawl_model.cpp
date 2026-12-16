@@ -152,6 +152,13 @@ JobView describe_result(const json_lite::Value& job) {
   }
   const std::string reasons = describe_skips(*result);
   const std::string checked = std::to_string(seen) + (seen == 1 ? " post" : " posts");
+  const json_lite::Value* by_reason = result->find("skip_reasons");
+  if (accepted == 0 && skipped > 0 && by_reason != nullptr &&
+      by_reason->int_or("job: already archived") == skipped) {
+    return {true, false,
+            "Nothing new to download: all " + checked + " checked are already saved in " +
+                result->string_or("target", "the archive folder") + "."};
+  }
   if (accepted == 0) {
     std::string text = "No files to download: all " + checked + " checked were skipped";
     text += reasons.empty() ? "." : " (" + reasons + ").";
@@ -178,7 +185,8 @@ JobView describe_result(const json_lite::Value& job) {
 
 }  // namespace
 
-JobView describe_job(const json_lite::Value& job) {
+JobView describe_job(const json_lite::Value& job, int64_t waited_seconds,
+                     int64_t queued_warn_seconds) {
   const std::string state = job.string_or("state");
   const std::string error = job.string_or("error");
   if (state == "succeeded") return describe_result(job);
@@ -195,8 +203,14 @@ JobView describe_job(const json_lite::Value& job) {
   if (state == "cancelled") return {true, false, "Crawl was cancelled."};
   if (state == "cancelling") return {false, false, "Cancelling the crawl…"};
   if (state == "queued") {
-    return {false, false,
-            "Waiting for the crawler to start…" + (error.empty() ? std::string() : " (" + error + ")")};
+    const bool late = waited_seconds >= queued_warn_seconds;
+    if (!error.empty()) return {false, late, "The crawl has not started yet: " + error};
+    if (!late) return {false, false, "Waiting for the crawler to start…"};
+    return {false, true,
+            "The crawl has been queued for " + std::to_string(waited_seconds) +
+                " s and no worker has picked it up. Nothing has been downloaded yet. Other jobs "
+                "may be holding the worker slots, or the control server is not running jobs; "
+                "check the Job Queue screen. Still waiting…"};
   }
   if (state == "running") {
     const std::string status = job.string_or("status_text");

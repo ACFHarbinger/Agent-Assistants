@@ -86,7 +86,9 @@ void CrawlWidget::build_ui() {
   output_dir_edit_->setPlaceholderText(
       "Leave blank for the pipeline archive (archive/crawl/<source>/<date>/<job>)");
   output_dir_edit_->setToolTip(
-      "Absolute folder on the control server's machine. Kept separately for each source.");
+      "Absolute folder on the control server's machine. Kept separately for each source.\n"
+      "Files are saved directly in it as <post id>.<extension>. If another source's file already "
+      "has that name, this one is saved as <source>-<post id>.<extension>.");
   output_browse_btn_ = new QPushButton("Browse…", this);
   output_browse_btn_->setObjectName(QStringLiteral("crawl-output-browse"));
   output_row->addWidget(output_dir_edit_, 1);
@@ -161,6 +163,14 @@ void CrawlWidget::show_error(const QString& text) {
   error_label_->setText(text);
 }
 
+void CrawlWidget::set_busy(bool busy) {
+  busy_ = busy;
+  enqueue_btn_->setEnabled(!busy_ && role_ != DashboardRole::Partner);
+  enqueue_btn_->setToolTip(busy_ ? QStringLiteral("Wait for this crawl to end, or cancel it in the "
+                                                  "Job Queue screen.")
+                                 : QString());
+}
+
 void CrawlWidget::load_output_dir() {
   // Loading is not an edit: nothing is written back.
   const QSignalBlocker block(output_dir_edit_);
@@ -170,6 +180,7 @@ void CrawlWidget::load_output_dir() {
 
 void CrawlWidget::enqueue() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (busy_) return;
   if (!api_) {
     show_error(QStringLiteral("Not connected to the control server, so no crawl was queued."));
     return;
@@ -189,16 +200,19 @@ void CrawlWidget::enqueue() {
   const int generation = ++job_generation_;
   poll_timer_->stop();
   job_id_.clear();
+  set_busy(true);
   show_message(QStringLiteral("Queueing the crawl…"));
   ApiRequest request;
   request.verb = "POST";
   request.path = QStringLiteral("/jobs/pipeline");
   request.body = QJsonDocument(obj).toJson(QJsonDocument::Compact);
   request.content_type = "application/json";
+  request.timeout_ms = 30000;
   api_->send(request, this, [this, dry, generation](const ApiResponse& resp) {
     if (generation != job_generation_) return;
     if (!resp.ok) {
       in_flight_ = 0;
+      set_busy(false);
       const QString reason = resp.error.isEmpty()
                                  ? QStringLiteral("Cannot reach the control server")
                                  : resp.error;
@@ -209,6 +223,7 @@ void CrawlWidget::enqueue() {
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
     const QString id = resp.json.object().value("id").toString();
     if (id.isEmpty()) {
+      set_busy(false);
       show_error(QStringLiteral(
           "The control server answered without a job id, so this crawl cannot be followed."));
       return;
@@ -224,6 +239,7 @@ void CrawlWidget::enqueue() {
 void CrawlWidget::track_job(const QString& id) {
   job_id_ = id;
   poll_failures_ = 0;
+  job_clock_.start();
   poll_timer_->start(kPollMs / 4);
 }
 
@@ -243,6 +259,7 @@ void CrawlWidget::poll_job() {
       const QString reason =
           resp.error.isEmpty() ? QStringLiteral("no usable answer") : resp.error;
       if (resp.status == 404 || ++poll_failures_ >= kMaxPollFailures) {
+        set_busy(false);
         show_error(QStringLiteral("Lost track of crawl job %1: %2. It may still be running; "
                                   "see the Job Queue screen.")
                        .arg(job_id_.left(8), reason));
@@ -253,7 +270,8 @@ void CrawlWidget::poll_job() {
       return;
     }
     poll_failures_ = 0;
-    const JobView view = describe_job(job);
+    const JobView view = describe_job(job, job_clock_.elapsed() / 1000, queued_warn_seconds_);
+    if (view.terminal) set_busy(false);
     if (view.problem) {
       show_error(QString::fromStdString(view.text));
     } else {
@@ -389,7 +407,7 @@ void CrawlWidget::set_role(DashboardRole role) {
   role_ = role;
   const bool partner = role == DashboardRole::Partner;
   dry_run_box_->setEnabled(!partner);
-  enqueue_btn_->setEnabled(!partner);
+  enqueue_btn_->setEnabled(!partner && !busy_);
   source_box_->setEnabled(!partner);
   include_edit_->setEnabled(!partner);
   exclude_edit_->setEnabled(!partner);

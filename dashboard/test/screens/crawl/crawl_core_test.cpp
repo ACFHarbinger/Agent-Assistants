@@ -73,6 +73,23 @@ int main() {
   };
   auto queued_view = view(R"({"state":"queued"})");
   expect(!queued_view.terminal && !queued_view.problem, "queued keeps polling");
+  auto view_after = [](const char* text, int64_t waited) {
+    Value row;
+    expect(rp::dashboard::json_lite::parse(text, row), "parse job row");
+    return describe_job(row, waited);
+  };
+  auto short_wait = view_after(R"({"state":"queued"})", kQueuedWarnSeconds - 1);
+  expect(!short_wait.problem && has(short_wait, "Waiting for the crawler"), "queued before the limit");
+  auto stuck = view_after(R"({"state":"queued"})", kQueuedWarnSeconds);
+  expect(!stuck.terminal && stuck.problem && has(stuck, "no worker has picked it up") &&
+             has(stuck, "Job Queue"),
+         "queued past the limit is a problem and keeps polling");
+  auto held = view_after(R"({"state":"queued","error":"waiting for a free job slot"})", 0);
+  expect(!held.terminal && !held.problem && has(held, "waiting for a free job slot"),
+         "a queued row's reason is shown");
+  auto held_late = view_after(R"({"state":"queued","error":"waiting for a free job slot"})", 600);
+  expect(!held_late.terminal && held_late.problem && has(held_late, "waiting for a free job slot"),
+         "a reason that lasts is a problem");
   auto running = view(R"({"state":"running","status_text":"2 of 3 posts checked"})");
   expect(!running.terminal && has(running, "2 of 3 posts checked"), "running shows progress");
   expect(!view(R"({"state":"cancelling"})").terminal, "cancelling keeps polling");
@@ -97,6 +114,16 @@ int main() {
   expect(filtered.problem && has(filtered, "banned-tag filter: 1") &&
              has(filtered, "not a still image: 3"),
          "all skipped names the reasons");
+  auto already = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":0,"skipped":3,
+         "skip_reasons":{"job: already archived":3},"target":"/example/out"}})");
+  expect(already.terminal && !already.problem && has(already, "already saved in /example/out"),
+         "a re-run with nothing new is not an error");
+  auto partly = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":0,"skipped":3,
+         "skip_reasons":{"job: already archived":2,"banned_tag_hits":1}}})");
+  expect(partly.problem && has(partly, "banned-tag filter: 1"),
+         "already-saved posts mixed with filtered ones keep the reasons");
   auto dry_done = view(
       R"({"state":"succeeded","result":{"mode":"dry-run","posts_seen":5,"accepted":4,"skipped":1}})");
   expect(!dry_done.problem && has(dry_done, "4 of 5") && has(dry_done, "Nothing was downloaded"),

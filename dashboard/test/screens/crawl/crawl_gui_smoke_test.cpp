@@ -197,6 +197,68 @@ int main(int argc, char* argv[]) {
   }
 
   {
+    // A crawl no worker picks up says so, and is still followed when one finally does.
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("POST /jobs/pipeline", 201, queued);
+    fake.reply(poll, 200, R"({"state":"queued"})");
+    CrawlWidget stuck;
+    stuck.set_queued_warning_after(0);
+    stuck.set_api(fake.make_client(&stuck));
+    stuck.set_draft(wanted);
+    if (auto* button = queue_button(stuck)) button->click();
+    auto* error = stuck.findChild<QLabel*>(QStringLiteral("crawl-error"));
+    check(wait_for([&] { return error && error->text().contains("no worker has picked it up"); }),
+          "a crawl that is never picked up is reported as a problem");
+    fake.reply(poll, 200, R"({"state":"queued","error":"waiting for a free job slot"})");
+    check(wait_for([&] { return error && error->text().contains("waiting for a free job slot"); }),
+          "the control server's reason for the wait is shown");
+    fake.reply(poll, 200,
+               R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":2,"skipped":1,"downloaded":2,"target":"/example/late"}})");
+    check(wait_for([&] { return shows(stuck, "/example/late"); }),
+          "polling continues past the warning");
+  }
+
+  {
+    // One crawl at a time: a second press while the first runs posts nothing.
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("POST /jobs/pipeline", 201, queued);
+    fake.reply(poll, 200, R"({"state":"running","status_text":"1 of 3 posts checked"})");
+    CrawlWidget busy;
+    busy.set_api(fake.make_client(&busy));
+    busy.set_draft(wanted);
+    auto* button = queue_button(busy);
+    if (button) button->click();
+    check(button && !button->isEnabled(), "the button is off as soon as it is pressed");
+    check(wait_for([&] { return shows(busy, "1 of 3 posts checked"); }), "first crawl is running");
+    if (button) button->click();
+    app.processEvents(QEventLoop::AllEvents, 200);
+    check(fake.count("POST", "/jobs/pipeline") == 1, "a second press while running posts nothing");
+    busy.set_role(DashboardRole::Overseer);
+    check(button && !button->isEnabled(), "a session reload does not switch the button back on");
+    fake.reply(poll, 200, R"({"state":"failed","error":"example: done"})");
+    check(wait_for([&] { return button && button->isEnabled(); }),
+          "the button is back once the crawl has ended");
+  }
+
+  {
+    // A refused enqueue and a job the server no longer knows both give the button back.
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("POST /jobs/pipeline", 403, R"({"error":"example: refused"})");
+    CrawlWidget refused;
+    refused.set_api(fake.make_client(&refused));
+    refused.set_draft(wanted);
+    auto* button = queue_button(refused);
+    if (button) button->click();
+    check(wait_for([&] { return shows(refused, "enqueue failed"); }), "a refused enqueue is shown");
+    check(button && button->isEnabled(), "the button is back after a refused enqueue");
+    fake.reply("POST /jobs/pipeline", 201, queued);
+    fake.reply(poll, 404, R"({"error":"example: no such job"})");
+    if (button) button->click();
+    check(wait_for([&] { return shows(refused, "Lost track of crawl job"); }), "a lost job is shown");
+    check(button && button->isEnabled(), "the button is back after the job is lost");
+  }
+
+  {
     // Without an include tag the tab says what is missing and posts nothing.
     rp::dashboard::test::FakeControl fake;
     CrawlWidget bare;
@@ -248,6 +310,8 @@ int main(int argc, char* argv[]) {
     check(body.contains("gelbooru-out") && body.contains("output_dir"), "folder is in the payload");
     check(body.contains("max_items"), "post limit is in the payload");
     if (dir) dir->clear();
+    check(wait_for([&] { return queue_button(second) && queue_button(second)->isEnabled(); }),
+          "the first crawl ends before the next is queued");
     if (auto* button = queue_button(second)) button->click();
     check(wait_for([&] { return fake.count("POST", "/jobs/pipeline") == 2; }), "second job posted");
     for (const auto& seen : fake.seen()) {

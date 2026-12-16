@@ -56,6 +56,10 @@ struct JobView {
   std::string text;
 };
 
-JobView describe_job(const json_lite::Value& job);
+// A job still queued after this long is shown as a problem, and polling goes on.
+inline constexpr int64_t kQueuedWarnSeconds = 20;
+
+JobView describe_job(const json_lite::Value& job, int64_t waited_seconds = 0,
+                     int64_t queued_warn_seconds = kQueuedWarnSeconds);
 
 }  // namespace rp::dashboard::crawl
