@@ -17,6 +17,10 @@
 
 namespace rp::dashboard::private_catalog {
 
+inline QStringList characterStatuses() {
+  return {"Concept", "Reference", "Active", "Archived"};
+}
+
 inline QStringList sourceTypes() {
   return {"Anime", "Hentai", "Manga", "Game", "Doujinshi", "Other"};
 }

@@ -152,9 +152,11 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   status_->setObjectName("libraryStatus");
   status_->setEditable(true);
   status_->setInsertPolicy(QComboBox::NoInsert);
+  if (!source)
+    status_->setToolTip(tr("Concept: under consideration\nReference: chosen inspiration\nActive: original game character"));
   status_->addItems(source ? QStringList{"Plan to Watch", "Watching / Reading", "Completed",
                                          "On Hold", "Dropped"}
-                           : QStringList{"Active", "Archived"});
+                           : characterStatuses());
   form->addRow(source ? tr("Title *") : tr("Name *"), name_);
   form->addRow(tr("Type"), type_);
   form->addRow(tr("Status"), status_);

@@ -66,7 +66,10 @@ class CatalogPilotTest : public QObject {
     };
     private_catalog::LibraryEditor person("character", nullptr);
     person.setEntry(character, listings, refs);
-    checkCover(person);
+    for (const auto& status : {"Active", "Concept", "Reference"}) {
+      person.findChild<QComboBox*>("libraryStatus")->setCurrentText(status);
+      checkCover(person);
+    }
 
     private_catalog::LibraryEditor series("source", nullptr);
     series.setEntry(source, listings, refs);
@@ -220,6 +223,22 @@ class CatalogPilotTest : public QObject {
       QVERIFY(grid->findChild<QLineEdit*>("librarySearch")->text().isEmpty());
     };
     create(1, characters, other, "Cloud Reader");
+    auto* status = other->findChild<QComboBox*>("libraryStatus");
+    auto* filter = characters->findChild<QComboBox*>("libraryStatus");
+    QVERIFY(status && filter);
+    QCOMPARE(status->currentText(), "Concept");
+    QVERIFY(filter->findData("Active") > 0 && filter->findData("Reference") > 0);
+    filter->setCurrentIndex(filter->findData("Concept"));
+    QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
+    status->setCurrentIndex(status->findText("Reference"));
+    other->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(other->isEnabled());
+    QTRY_VERIFY(characters->findChildren<QPushButton*>("libraryCard").isEmpty());
+    filter->setCurrentIndex(filter->findData("Reference"));
+    QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
+    characters->findChild<QPushButton*>("libraryCard")->click();
+    QCOMPARE(status->currentText(), "Reference");
+    filter->setCurrentIndex(0);
     create(0, sources, editor, "Cloud Garden");
 
     QTemporaryDir directory;

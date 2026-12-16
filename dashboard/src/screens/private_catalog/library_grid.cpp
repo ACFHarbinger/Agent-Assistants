@@ -178,6 +178,8 @@ void LibraryGrid::setRows(QJsonArray rows) {
     reset_->setEnabled(!rows_.isEmpty());
     if (kind_ == "source") {
       for (const auto& type : sourceTypes()) types << type.toLower();
+    } else {
+      statuses = characterStatuses();
     }
     for (const auto& value : rows_) {
       const auto row = value.toObject();
