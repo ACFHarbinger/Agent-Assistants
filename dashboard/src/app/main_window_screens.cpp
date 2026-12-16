@@ -34,6 +34,7 @@
 #include "screens/blind/blind_screen.hpp"
 #include "screens/bus/bus_screen.hpp"
 #include "screens/cast/register.hpp"
+#include "screens/figure_lab/screen/register.hpp"
 #include "screens/crawl/crawl_screen.hpp"
 #include "screens/curate/register.hpp"
 #include "screens/dataset/register.hpp"
@@ -164,6 +165,9 @@ void MainWindow::register_default_screens() {
       [this]() { return atlas_shell::create_atlas_screen(stack_); });
   reg(desc_or("cast", "Cast", "Command & Telemetry", "Character statistics"),
       [this]() { return cast::create_cast_screen(stack_); });
+  reg(desc_or("figure_lab", "Figure Lab", "Command & Telemetry",
+              "Measure concept art and character models against the cards; preview proportions"),
+      [this]() { return figure_lab::create_figure_lab_screen(stack_); });
   reg(desc_or("stats", "Stats", "Command & Telemetry", "Dataset and pipeline statistics"),
       []() { return std::make_unique<stats::StatsScreen>(); });
   reg(desc_or("economy", "Economy", "Command & Telemetry", "Cost ledger and spend breakdown"),

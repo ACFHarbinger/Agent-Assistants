@@ -47,6 +47,7 @@ from src.server.rp_handlers import (
     diversity,
     economy_summary,
     extract,
+    figure_lab,
     fsbrowse,
     get_set,
     gpu_usage,
@@ -454,10 +455,23 @@ _CAST_OTHER = tuple(
 _CAST = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL)
               for method, path, call in (*_CAST_OWN, *_CAST_OTHER))
 
+# Figure Lab (VIZ-STUDIO): reads like /cast; the writes go to the studio store outside the repo,
+# never to a card. Every row returns all three values.
+_FL = "/figure-lab"
+_FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, path, call in (
+    ("GET", _FL + "/subjects", lambda r: figure_lab.subjects(r.query)),
+    ("GET", _FL + "/model", lambda r: figure_lab.model(r.query)),
+    ("GET", _FL + "/landmarks", lambda r: figure_lab.landmarks(r.query)),
+    ("POST", _FL + "/landmarks", lambda r: figure_lab.save_landmarks(r.body)),
+    ("GET", _FL + "/proposals", lambda r: figure_lab.proposals(r.query)),
+    ("POST", _FL + "/proposals", lambda r: figure_lab.post_proposal(r.body, r.account)),
+    ("GET", _FL + "/traitmap", lambda r: figure_lab.traitmap(r.query)),
+))
+
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
     for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _BLIND, _STUDIO, _SETS, _FILES,
-                  _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST)
+                  _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST, _FIGURE_LAB)
     for row in group
 )
 

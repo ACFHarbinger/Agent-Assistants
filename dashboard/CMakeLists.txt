@@ -248,6 +248,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     search_qt
     stats_qt
     cast_qt
+    figure_lab_qt
     economy_qt
     playtests_qt
     bus_qt

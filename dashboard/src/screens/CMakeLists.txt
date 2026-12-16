@@ -443,6 +443,7 @@ add_screen_test(NAME editor_gui_smoke_test DIR editor SOURCES editor_gui_smoke_t
   LINK editor_qt GUI ANY_QT)
 
 add_subdirectory(atlas)
+add_subdirectory(figure_lab)
 if(TARGET private_catalog_qt AND TARGET atlas_buildings_qt)
   target_link_libraries(private_catalog_qt PUBLIC atlas_buildings_qt)
   target_compile_definitions(private_catalog_qt PRIVATE RP_GAME_GLB_VIEWER)

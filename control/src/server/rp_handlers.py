@@ -66,6 +66,7 @@ lore, media, overseer, research, review = _from(
 (bible,) = _from("src.dashboard.bible", "bible")
 (workbench,) = _from("src.dashboard.bridge", "jobs")
 (cast,) = _from("src.dashboard.cast", "routes")
+(figure_lab,) = _from("src.dashboard.figure_lab", "routes")
 credit_balance, credit_critique = _from("src.dashboard.credit_calls", "balance", "critique")
 fsbrowse, worktrees = _from("src.dashboard.files", "fsbrowse", "worktrees")
 (tasks,) = _from("src.dashboard.overseer", "tasks")
