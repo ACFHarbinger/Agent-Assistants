@@ -60,9 +60,13 @@ add_screen_test(NAME atlas_scene_gui_smoke_test DIR scene SOURCES atlas_scene_gu
 # pip-aware priority AABB declutter + causeway clustering, animation interpolation.
 # `atlas_map_qt`: the CPU QPainter widget.
 add_screen(atlas DIR map
-  CORE atlas_change_highlight.cpp atlas_change_highlight.hpp atlas_model.cpp atlas_model.hpp)
+  CORE atlas_change_highlight.cpp atlas_change_highlight.hpp
+    atlas_model.cpp atlas_model_layout.cpp atlas_model_parse.cpp atlas_model_view.cpp atlas_model.hpp)
 add_screen(atlas_map DIR map
-  QT atlas_map_widget.cpp atlas_map_widget.hpp
+  QT atlas_map_widget.cpp atlas_map_widget_assets.cpp atlas_map_widget_camera.cpp
+    atlas_map_widget_export.cpp atlas_map_widget_input.cpp atlas_map_widget_paint.cpp
+    atlas_map_widget_paint_hover.cpp atlas_map_widget_paint_pins.cpp atlas_map_widget_state.cpp
+    atlas_map_widget.hpp
   QT_LINK atlas_core Qt6::Widgets atlas_scene_core
   API)
 if(TARGET atlas_map_qt)
@@ -96,7 +100,8 @@ add_screen_test(NAME atlas_map_gui_smoke DIR map SOURCES atlas_map_gui_smoke_tes
 add_screen(atlas_tiles DIR tiles
   CORE atlas_poster_model.cpp atlas_poster_model.hpp atlas_tiles_model.cpp atlas_tiles_model.hpp
   CORE_LINK atlas_core
-  QT atlas_poster_export.cpp atlas_poster_export.hpp atlas_tiles_widget.cpp atlas_tiles_widget.hpp
+  QT atlas_poster_export.cpp atlas_poster_export_dialog.cpp atlas_poster_export.hpp
+    atlas_tiles_widget.cpp atlas_tiles_widget_pyramid.cpp atlas_tiles_widget.hpp
   QT_LINK atlas_tiles_core atlas_map_qt Qt6::Widgets)
 
 add_screen_test(NAME atlas_tiles_core_tests DIR tiles SOURCES atlas_tiles_core_test.cpp
@@ -199,7 +204,7 @@ add_screen_test(NAME atlas_cast_export_gui_smoke DIR shell SOURCES atlas_cast_ex
 add_screen(atlas_graph DIR graph
   CORE atlas_graph_model.cpp atlas_graph_model.hpp atlas_graph_path.cpp atlas_graph_path.hpp
   CORE_LINK atlas_shell_core
-  QT atlas_graph_widget.cpp atlas_graph_widget.hpp
+  QT atlas_graph_widget.cpp atlas_graph_widget_paint.cpp atlas_graph_widget.hpp
   QT_LINK atlas_graph_core Qt6::Widgets)
 
 add_screen_test(NAME atlas_graph_core_tests DIR graph SOURCES atlas_graph_core_test.cpp
