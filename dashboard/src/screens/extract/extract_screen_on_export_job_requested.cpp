@@ -47,25 +47,27 @@ void ExtractScreenWidget::on_export_job_requested(const QString& format,
       (format == "gif") ? extract::RecentRunKind::Gif : extract::RecentRunKind::Mp4;
   recents_panel_->record_run(kind, options_panel_->options(), options_panel_->settings(),
                              current_iso_utc(), 0, player_->duration_ms());
+  const bool from_queue = std::exchange(dispatching_from_queue_, false);
   if (!api_) {
-    export_panel_->set_status_text("Export " + format.toUpper() + ": control API not connected");
+    set_run_status("Export " + format.toUpper() + ": control API not connected");
     return;
   }
-  export_panel_->set_status_text("Exporting " + format.toUpper() + "...");
+  set_run_status("Exporting " + format.toUpper() + "...");
   QPointer<ExtractScreenWidget> self(this);
   api_->post_json("/extract/export-job", parse_qjson_object(json_payload),
-                  [self, format](const ApiResponse& resp) {
+                  [self, format, from_queue](const ApiResponse& resp) {
                     if (!self) return;
                     if (!resp.ok) {
-                      self->export_panel_->set_status_text("Export " + format + " failed: " +
+                      self->set_run_status("Export " + format + " failed: " +
                                                            resp.error);
                       self->set_status("Export " + format + " failed: " + resp.error);
                       return;
                     }
                     const QString id = extract_job_id(resp.json.object());
+                    if (from_queue) self->queue_panel_->note_dispatched_job(id.toStdString());
                     self->active_export_id_ = id.toStdString();
                     self->last_export_job_id_ = self->active_export_id_;
-                    self->export_panel_->set_status_text("Queued " + format.toUpper() +
+                    self->set_run_status("Queued " + format.toUpper() +
                                                          " export: " + id);
                     self->set_status("Queued " + format.toUpper() + " export " + id);
                     self->job_poll_timer_->start();
@@ -76,12 +78,18 @@ void ExtractScreenWidget::on_export_job_requested(const QString& format,
 void ExtractScreenWidget::on_hold_current_requested(extract::HoldKind kind) {
   queue_panel_->add_hold_item(options_panel_->options(), kind, player_->duration_ms(),
                               current_iso_utc());
-  side_tabs_->setCurrentWidget(queue_panel_);
-  set_status("Added current settings to On Hold queue.");
+  // The view stays where it is; the status line says the item was queued.
+  const QString what = kind == extract::HoldKind::ExportGif   ? QString("GIF")
+                       : kind == extract::HoldKind::ExportMp4 ? QString("MP4")
+                                                              : QString("Extract");
+  set_status(QString("Added %1 to queue (%2 on hold).")
+                 .arg(what)
+                 .arg(queue_panel_->model().hold_items().size()));
 }
 
 void ExtractScreenWidget::on_start_hold_item(const extract::HoldItem& item) {
   const auto settings = options_panel_->settings();
+  dispatching_from_queue_ = true;
   if (item.kind == extract::HoldKind::Extract) {
     on_extract_requested(QString::fromStdString(
         json_util::json_stringify(extract::build_extract_job_body(item.options, settings))));
@@ -110,6 +118,7 @@ void ExtractScreenWidget::on_cancel_server_job(const QString& job_id) {
 void ExtractScreenWidget::on_load_job_config(const extract::ExtractOptionsState& opts) {
   options_panel_->set_options(opts);
   export_panel_->set_options(opts);
+  sync_output_row();
   if (!opts.source.empty()) {
     if (opts.source_is_folder) open_episode_folder(QString::fromStdString(opts.source));
     else open_video_file(QString::fromStdString(opts.source), true);
@@ -133,7 +142,6 @@ void ExtractScreenWidget::on_view_job_frames(const QString& job_id) {
     if (json_util::json_parse(resp.raw_body.toStdString(), parsed)) {
       const auto items = extract::parse_run_frames_response(parsed);
       self->gallery_panel_->set_items(items, job_id.toStdString());
-      self->side_tabs_->setCurrentWidget(self->gallery_panel_);
       self->set_status(QString("Loaded %1 frame(s) from run %2.")
                            .arg(items.size())
                            .arg(job_id.left(8)));
@@ -153,7 +161,8 @@ void ExtractScreenWidget::on_add_recent_to_queue(const extract::RecentEntry& ent
   if (entry.kind == extract::RecentRunKind::Gif) kind = extract::HoldKind::ExportGif;
   else if (entry.kind == extract::RecentRunKind::Mp4) kind = extract::HoldKind::ExportMp4;
   queue_panel_->add_hold_item(entry.options, kind, entry.video_duration_ms, current_iso_utc());
-  side_tabs_->setCurrentWidget(queue_panel_);
+  set_status(QString("Added recent to queue (%1 on hold).")
+                 .arg(queue_panel_->model().hold_items().size()));
 }
 
 void ExtractScreenWidget::on_delete_paths_requested(const QString& json_payload) {
@@ -218,12 +227,12 @@ void ExtractScreenWidget::poll_server_jobs() {
         const std::string run = self->active_run_id_;
         self->active_run_id_.clear();
         if (job->state == "succeeded") {
-          self->export_panel_->set_status_text(
-              "Extract finished: " + QString::fromStdString(run).left(8));
-          self->on_view_job_frames(QString::fromStdString(run));
+          self->set_run_status("Extract finished: " + QString::fromStdString(run).left(8));
+          // Add the run's frames to the gallery; earlier output stays.
+          self->append_run_frames(QString::fromStdString(run));
         } else {
           const QString err = QString::fromStdString(job->error.empty() ? job->state : job->error);
-          self->export_panel_->set_status_text("Extract " + err);
+          self->set_run_status("Extract " + err);
           self->set_status("Extract job ended: " + err);
         }
       }
@@ -237,17 +246,18 @@ void ExtractScreenWidget::poll_server_jobs() {
         if (job->state == "succeeded") {
           self->last_export_output_path_ = job->result_output_path;
           const QString out = QString::fromStdString(job->result_output_path);
-          self->export_panel_->set_status_text(
+          self->set_run_status(
               out.isEmpty() ? "Export finished." : "Export saved: " + out);
           self->set_status(out.isEmpty() ? "Export finished." : "Export saved: " + out);
         } else {
           const QString err = QString::fromStdString(job->error.empty() ? job->state : job->error);
-          self->export_panel_->set_status_text("Export " + err);
+          self->set_run_status("Export " + err);
           self->set_status("Export job " + QString::fromStdString(eid).left(8) + " ended: " + err);
         }
       }
     }
 
+    self->update_run_progress();
     if (self->queue_panel_->model().active_jobs().empty() && self->active_run_id_.empty() &&
         self->active_export_id_.empty()) {
       self->job_poll_timer_->stop();

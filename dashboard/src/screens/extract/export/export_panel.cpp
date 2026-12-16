@@ -18,7 +18,8 @@ ExtractExportPanel::ExtractExportPanel(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
 
     auto* actions_row = new QHBoxLayout();
-    snapshot_btn_ = new QPushButton("Snapshot Frame", this);
+    snapshot_btn_ = new QPushButton("Quick Snapshot", this);
+    snapshot_btn_->setToolTip("Save the frame at the playhead now, without the picker (S)");
     pick_frame_btn_ = new QPushButton("Pick Frame…", this);
     pick_frame_btn_->setToolTip("Open frame-accurate snapshot picker dialog");
     extract_btn_ = new QPushButton("Extract Full Video", this);
@@ -156,6 +157,12 @@ void ExtractExportPanel::on_export_mp4() {
     emit export_job_requested("mp4", QString::fromStdString(json_util::json_stringify(payload)));
 }
 
+bool ExtractExportPanel::can_snapshot() const { return snapshot_btn_->isEnabled(); }
+
+bool ExtractExportPanel::can_extract() const { return extract_btn_->isEnabled(); }
+
+bool ExtractExportPanel::can_export() const { return gif_btn_->isEnabled(); }
+
 void ExtractExportPanel::refresh_labels() {
     const bool has_source = !options_.source.empty();
     const bool valid_out = validate_extract_output_dir(options_.out_dir, options_.source).empty();
@@ -174,6 +181,7 @@ void ExtractExportPanel::refresh_labels() {
         QString("Effective clip: %1 · GIF colors: %2 · FPS cap: %3")
             .arg(QString::fromStdString(format_time_ms(eff_ms)), QString::number(settings_.gif_colors),
                  QString::number(clamp_export_fps(options_.gif_fps, settings_))));
+    emit actions_refreshed();
 }
 
 }  // namespace rp::dashboard::extract

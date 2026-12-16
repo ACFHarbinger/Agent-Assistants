@@ -1,5 +1,6 @@
 #include "queue_panel.hpp"
 
+#include <QBoxLayout>
 #include <QComboBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -7,9 +8,12 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSpinBox>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace rp::dashboard::extract {
 
@@ -77,15 +81,23 @@ ExtractQueuePanel::ExtractQueuePanel(QWidget* parent) : QWidget(parent) {
     auto* rm_btn = new QPushButton("Remove", hold_box);
     auto* clr_btn = new QPushButton("Clear", hold_box);
     auto* start_one_btn = new QPushButton("Start Selected", hold_box);
-    auto* start_all_btn = new QPushButton("Start All", hold_box);
-    for (auto* b : {up_btn, down_btn, rm_btn, clr_btn, start_one_btn, start_all_btn}) {
+    for (auto* b : {up_btn, down_btn, rm_btn, clr_btn, start_one_btn}) {
         hold_btns->addWidget(b);
     }
     hold_layout->addLayout(hold_btns);
-    root->addWidget(hold_box);
+    // One primary button: Process Queue, which turns into Cancel Queue while a run is going.
+    process_btn_ = new QPushButton("Process Queue", hold_box);
+    process_btn_->setObjectName("extractProcessQueueButton");
+    hold_layout->addWidget(process_btn_);
+
+    // On Hold and In Process sit side by side when the panel is wide (apply_box_direction).
+    boxes_layout_ = new QBoxLayout(QBoxLayout::TopToBottom);
+    boxes_layout_->addWidget(hold_box);
+    root->addLayout(boxes_layout_, 1);
 
     // --- In Process / Finished (server jobs) ---
-    auto* jobs_box = new QGroupBox("Server Jobs (In Process / Finished)", this);
+    auto* jobs_box = new QGroupBox("In Process / Finished", this);
+    jobs_box_ = jobs_box;
     auto* jobs_layout = new QVBoxLayout(jobs_box);
     jobs_tree_ = new QTreeWidget(jobs_box);
     jobs_tree_->setHeaderLabels({"Job", "State", "Progress", "Rate / Status"});
@@ -103,7 +115,7 @@ ExtractQueuePanel::ExtractQueuePanel(QWidget* parent) : QWidget(parent) {
         job_btns->addWidget(b);
     }
     jobs_layout->addLayout(job_btns);
-    root->addWidget(jobs_box, 1);
+    boxes_layout_->addWidget(jobs_box, 1);
 
     summary_label_ = new QLabel(this);
     root->addWidget(summary_label_);
@@ -113,7 +125,7 @@ ExtractQueuePanel::ExtractQueuePanel(QWidget* parent) : QWidget(parent) {
     connect(rm_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_remove_hold);
     connect(clr_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_clear_hold);
     connect(start_one_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_start_selected);
-    connect(start_all_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_start_all);
+    connect(process_btn_, &QPushButton::clicked, this, &ExtractQueuePanel::on_process_queue);
 
     connect(cancel_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_cancel_job);
     connect(load_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_load_job_config);
@@ -121,7 +133,32 @@ ExtractQueuePanel::ExtractQueuePanel(QWidget* parent) : QWidget(parent) {
     connect(dismiss_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_dismiss_job);
     connect(clear_fin_btn, &QPushButton::clicked, this, &ExtractQueuePanel::on_clear_finished);
 
+    // Keep the stacked minimum width even while side by side, so the panel can shrink
+    // back below the side-by-side width (the layout would otherwise raise the minimum).
+    const QMargins m = root->contentsMargins();
+    setMinimumWidth(std::max(hold_box->minimumSizeHint().width(), jobs_box->minimumSizeHint().width()) +
+                    m.left() + m.right());
+    apply_box_direction();
     refresh_ui();
+}
+
+void ExtractQueuePanel::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    apply_box_direction();
+}
+
+void ExtractQueuePanel::apply_box_direction() {
+    // Side by side only when both boxes fit at their minimum width, so the boxes are never
+    // squeezed; the explicit minimum width (constructor) stays the stacked one.
+    const QWidget* hold = boxes_layout_->itemAt(0)->widget();
+    const int side_min = hold->minimumSizeHint().width() + jobs_box_->minimumSizeHint().width() +
+                         boxes_layout_->spacing() + layout()->contentsMargins().left() +
+                         layout()->contentsMargins().right();
+    const bool wide = width() >= std::max(kSideBySideMinWidth, side_min);
+    side_by_side_ = wide;
+    boxes_layout_->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    boxes_layout_->setStretch(0, wide ? 1 : 0);
+    boxes_layout_->setStretch(1, 1);
 }
 
 void ExtractQueuePanel::add_hold_item(const ExtractOptionsState& opts,
@@ -158,7 +195,53 @@ void ExtractQueuePanel::set_execution_mode(QueueExecutionMode mode, int parallel
 }
 
 void ExtractQueuePanel::start_queue_execution() {
-    on_start_all();
+    if (model_.hold_items().empty()) return;
+    run_jobs_.clear();
+    run_cancelled_ = false;
+    queue_running_ = true;
+    dispatch_queue_if_ready();
+    refresh_ui();
+}
+
+void ExtractQueuePanel::cancel_queue_execution() {
+    queue_running_ = false;
+    run_cancelled_ = true;
+    for (const auto& job : run_jobs_) {
+        if (!job.done) emit cancel_server_job_requested(QString::fromStdString(job.id));
+    }
+    refresh_ui();
+    emit queue_state_changed();
+}
+
+void ExtractQueuePanel::note_dispatched_job(const std::string& job_id) {
+    if (job_id.empty()) return;
+    run_jobs_.push_back(RunJob{job_id, false, false});
+    refresh_ui();
+}
+
+bool ExtractQueuePanel::queue_running() const {
+    if (run_cancelled_) return false;
+    if (queue_running_) return true;
+    for (const auto& job : run_jobs_) {
+        if (!job.done) return true;
+    }
+    return false;
+}
+
+QString ExtractQueuePanel::run_progress_text() const {
+    if (run_jobs_.empty() && !queue_running_) return {};
+    size_t done = 0;
+    for (const auto& job : run_jobs_) done += job.done ? 1 : 0;
+    const size_t total = run_jobs_.size() + (queue_running_ ? model_.hold_items().size() : 0);
+    return QString("%1/%2").arg(done).arg(total);
+}
+
+void ExtractQueuePanel::on_process_queue() {
+    if (queue_running()) {
+        cancel_queue_execution();
+    } else {
+        start_queue_execution();
+    }
 }
 
 void ExtractQueuePanel::refresh_ui() {
@@ -201,6 +284,26 @@ void ExtractQueuePanel::refresh_ui() {
 
     for (const auto& j : active) append_job(j);
     for (const auto& j : finished) append_job(j);
+
+    // A run job counts as done once the server reports it terminal, or once it has
+    // been seen and has since left the list (dismissed or cleared).
+    for (auto& job : run_jobs_) {
+        if (job.done) continue;
+        if (const auto entry = model_.find_job(job.id)) {
+            job.seen = true;
+            job.done = entry->is_terminal();
+        } else if (job.seen) {
+            job.done = true;
+        }
+    }
+    const bool running = queue_running();
+    process_btn_->setText(running ? "Cancel Queue" : "Process Queue");
+    process_btn_->setEnabled(running || !model_.hold_items().empty());
+    process_btn_->setToolTip(running ? "Stop starting held items and cancel the jobs this run started"
+                                     : "Start the On Hold items in order (Execution mode above)");
+    const QString progress = run_progress_text();
+    jobs_box_->setTitle(progress.isEmpty() ? QString("In Process / Finished")
+                                           : QString("In Process %1").arg(progress));
 
     const QString mode_tag =
         (model_.execution_mode() == QueueExecutionMode::Parallel)
@@ -257,17 +360,15 @@ void ExtractQueuePanel::on_clear_hold() {
 void ExtractQueuePanel::on_start_selected() {
     const QString id = selected_hold_id();
     if (id.isEmpty()) return;
+    if (!queue_running()) {
+        run_jobs_.clear();
+        run_cancelled_ = false;
+    }
     if (auto item = model_.take_hold(id.toStdString())) {
         refresh_ui();
         emit queue_state_changed();
         emit start_hold_item_requested(*item);
     }
-}
-
-void ExtractQueuePanel::on_start_all() {
-    if (model_.hold_items().empty()) return;
-    queue_running_ = true;
-    dispatch_queue_if_ready();
 }
 
 void ExtractQueuePanel::dispatch_queue_if_ready() {

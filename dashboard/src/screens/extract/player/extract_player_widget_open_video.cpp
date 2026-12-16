@@ -12,6 +12,7 @@
 #include <QPlainTextEdit>
 #include <QResizeEvent>
 #include <QTextEdit>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -357,8 +358,8 @@ void ExtractPlayerWidget::refresh_ui_from_session() {
     };
     set_start_btn_->setText(stamped("Start", cur->start_ms));
     set_end_btn_->setText(stamped("End", cur->end_ms));
-    ab_a_btn_->setText(stamped("Loop A", cur->ab_loop.a_ms));
-    ab_b_btn_->setText(stamped("Loop B", cur->ab_loop.b_ms));
+    ab_a_act_->setText(stamped("Loop A", cur->ab_loop.a_ms));
+    ab_b_act_->setText(stamped("Loop B", cur->ab_loop.b_ms));
     go_start_btn_->setEnabled(cur->start_ms.has_value());
     go_end_btn_->setEnabled(cur->end_ms.has_value());
 
@@ -376,8 +377,9 @@ void ExtractPlayerWidget::refresh_ui_from_session() {
     emit range_changed(cur->start_ms.value_or(0), cur->end_ms.value_or(0), valid_range,
                        static_cast<qint64>(eff_ms));
 
-    ab_toggle_btn_->setChecked(cur->ab_loop.is_active());
-    ab_toggle_btn_->setEnabled(cur->ab_loop.a_ms.has_value() && cur->ab_loop.b_ms.has_value());
+    ab_toggle_act_->setChecked(cur->ab_loop.is_active());
+    ab_toggle_act_->setEnabled(cur->ab_loop.a_ms.has_value() && cur->ab_loop.b_ms.has_value());
+    loop_btn_->setText(cur->ab_loop.is_active() ? "Loop: on" : "Loop");
 
     // Sync speed combo.
     int best_idx = 0;
@@ -404,12 +406,13 @@ void ExtractPlayerWidget::refresh_ui_from_session() {
     duration_label_->setText("/ 00:00:000");
     set_start_btn_->setText("Start [00:00]");
     set_end_btn_->setText("End [00:00]");
-    ab_a_btn_->setText("Loop A [00:00]");
-    ab_b_btn_->setText("Loop B [00:00]");
+    ab_a_act_->setText("Loop A [00:00]");
+    ab_b_act_->setText("Loop B [00:00]");
     go_start_btn_->setEnabled(false);
     go_end_btn_->setEnabled(false);
-    ab_toggle_btn_->setChecked(false);
-    ab_toggle_btn_->setEnabled(false);
+    ab_toggle_act_->setChecked(false);
+    ab_toggle_act_->setEnabled(false);
+    loop_btn_->setText("Loop");
     range_info_label_->setText("No video loaded");
   }
   updating_controls_ = false;
@@ -424,6 +427,7 @@ void ExtractPlayerWidget::refresh_ui_from_session() {
     updating_controls_ = prev;
     apply_player_viewport_size();
   }
+  refresh_cut_marks_ui();
   rebuild_chips_bar();
 }
 

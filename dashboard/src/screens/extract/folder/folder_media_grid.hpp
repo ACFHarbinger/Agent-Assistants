@@ -2,6 +2,7 @@
 
 #include "folder_thumb_cache.hpp"
 
+#include <QStringList>
 #include <QWidget>
 
 #include <atomic>
@@ -22,7 +23,8 @@ namespace rp::dashboard::extract {
 // - Selectable thumbnail width (120 / 160 / 200 px), inline filename filter, Extracted-only toggle
 // - Natural sort + "[extracted]" green border + active-video accent highlight
 // - Off-UI-thread JPEG thumbnail generation & disk cache under `$ROGUE_PLAY_DATA/extract/_thumbs/`
-// - Click opens video in tab; right-click Open / Close / Open External.
+// - Click opens video in tab; right-click Open or Close (whichever applies) / Open External.
+// - Tiles of videos open in another player tab get a blue border.
 class FolderMediaGridWidget : public QWidget {
     Q_OBJECT
 
@@ -36,6 +38,9 @@ class FolderMediaGridWidget : public QWidget {
     void clear_folder();
 
     void set_active_video_path(const QString& path);
+    // Videos open in a player tab; their tiles get an "open" border and the menu offers Close.
+    void set_open_video_paths(const QStringList& paths);
+    bool is_open_video(const QString& path) const { return open_video_paths_.contains(path); }
     void set_thumbnail_width(int width_px);
     int thumbnail_width() const { return thumb_w_; }
     void set_filter_text(const QString& text);
@@ -58,11 +63,14 @@ class FolderMediaGridWidget : public QWidget {
     void apply_thumb_for_index(int index, const QString& thumb_path, uint64_t gen);
     void apply_filter();
     void refresh_item_pixmap(int index);
-    static QPixmap build_tile_pixmap(const QImage& src, int w, int h, bool extracted, bool active);
+    static QPixmap build_tile_pixmap(const QImage& src, int w, int h, bool extracted, bool active,
+                                     bool open = false);
+    bool is_open_tile(const std::string& path) const;
 
     std::vector<FolderVideoEntry> entries_;
     std::string thumb_cache_dir_;
     QString active_video_path_;
+    QStringList open_video_paths_;
     int thumb_w_{120};
     int cached_count_{0};
 

@@ -585,23 +585,24 @@ did not are verbatim at the new pin.
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
-| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. |
+| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. |
 | `src/screens/extract/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/extract/export/export_model.cpp` | verbatim | |
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
-| `src/screens/extract/export/export_panel.cpp` | verbatim | |
-| `src/screens/extract/export/export_panel.hpp` | verbatim | |
+| `src/screens/extract/export/export_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): handlers are public slots, enable getters and `actions_refreshed` feed the action strip under the player; the instant button reads "Quick Snapshot". |
+| `src/screens/extract/export/export_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `export_panel.cpp`. |
 | `src/screens/extract/export/frame_picker_dialog.cpp` | verbatim | |
 | `src/screens/extract/export/frame_picker_dialog.hpp` | verbatim | |
-| `src/screens/extract/extract_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/extract/extract_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, full-width output gallery pane, action strip, one Extraction Settings tab, Video/Image subtab names; opening a video keeps the scanned folder. |
 | `src/screens/extract/extract_screen_detail.hpp` | ca-only | Helpers and private types split out of `extract_screen.cpp`. |
-| `src/screens/extract/extract_screen_on_export_job_requested.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. |
-| `src/screens/extract/extract_screen_restore_session.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. |
-| `src/screens/extract/extract_screen.hpp` | verbatim | |
+| `src/screens/extract/extract_screen_layout.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, action strip, Extraction Settings page and their wiring. |
+| `src/screens/extract/extract_screen_on_export_job_requested.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): no forced tab switches, queue-run job tracking, run frames appended to the gallery. |
+| `src/screens/extract/extract_screen_restore_session.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): clamps old `right_tab_index`, syncs the output row, loads the output folder at start. |
+| `src/screens/extract/extract_screen.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): accessors and members for the output row, action strip, run status and recents combo. |
 | `src/screens/extract/extract_screen_session.cpp` | verbatim | |
 | `src/screens/extract/extract_screen_session.hpp` | verbatim | |
-| `src/screens/extract/folder/folder_media_grid.cpp` | verbatim | |
-| `src/screens/extract/folder/folder_media_grid.hpp` | verbatim | |
+| `src/screens/extract/folder/folder_media_grid.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): tiles of videos open in a tab get a border; the context menu shows Open Video or Close Video Tab. |
+| `src/screens/extract/folder/folder_media_grid.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `folder_media_grid.cpp`. |
 | `src/screens/extract/folder/folder_thumb_cache.cpp` | verbatim | |
 | `src/screens/extract/folder/folder_thumb_cache.hpp` | verbatim | |
 | `src/screens/extract/gallery/gallery_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -609,8 +610,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/gallery/gallery_model_open.cpp` | ca-only | Definitions split out of `gallery_model.cpp`. |
 | `src/screens/extract/gallery/gallery_model.hpp` | verbatim | |
 | `src/screens/extract/gallery/gallery_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/extract/gallery/gallery_panel_on_delete_selected.cpp` | ca-only | Definitions split out of `gallery_panel.cpp`. |
-| `src/screens/extract/gallery/gallery_panel.hpp` | verbatim | |
+| `src/screens/extract/gallery/gallery_panel_on_delete_selected.cpp` | ca-only | Definitions split out of `gallery_panel.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): `append_items`. |
+| `src/screens/extract/gallery/gallery_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): `append_items` adds new outputs without a reload. |
 | `src/screens/extract/gallery/lightbox_dialog.cpp` | verbatim | |
 | `src/screens/extract/gallery/lightbox_dialog.hpp` | verbatim | |
 | `src/screens/extract/image_cutter/image_cutter_model.cpp` | verbatim | |
@@ -622,10 +623,13 @@ did not are verbatim at the new pin.
 | `src/screens/extract/options/options_panel.cpp` | verbatim | |
 | `src/screens/extract/options/options_panel.hpp` | verbatim | |
 | `src/screens/extract/player/README.md` | verbatim | |
-| `src/screens/extract/player/extract_player_widget.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/extract/player/extract_player_widget_open_video.cpp` | ca-only | Definitions split out of `extract_player_widget.cpp`. |
-| `src/screens/extract/player/extract_player_widget_rebuild_chips_bar.cpp` | ca-only | Definitions split out of `extract_player_widget.cpp`. |
-| `src/screens/extract/player/extract_player_widget.hpp` | verbatim | |
+| `src/screens/extract/player/extract_player_widget.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Set Cut Start/End and Add Cut separate from the range, A/B loop in a Loop menu, wrapping transport and range rows. |
+| `src/screens/extract/player/extract_player_widget_open_video.cpp` | ca-only | Definitions split out of `extract_player_widget.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): loop button text and cut-mark refresh. |
+| `src/screens/extract/player/extract_player_widget_rebuild_chips_bar.cpp` | ca-only | Definitions split out of `extract_player_widget.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): context menu adds "Add Cut from Range"; snapshot item reads "Quick Snapshot". |
+| `src/screens/extract/player/extract_player_widget_cut_marks.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): Set Cut Start/End and Add Cut. |
+| `src/screens/extract/player/flow_layout.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): wrapping row layout for the player controls. |
+| `src/screens/extract/player/flow_layout.hpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): see `flow_layout.cpp`. |
+| `src/screens/extract/player/extract_player_widget.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): cut-mark slots and accessors, Loop menu actions. |
 | `src/screens/extract/player/mpv_capi.hpp` | verbatim | |
 | `src/screens/extract/player/mpv_engine.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/extract/player/mpv_engine_detail.hpp` | ca-only | Helpers and private types split out of `mpv_engine.cpp`. |
@@ -650,8 +654,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/video_tabs_widget.hpp` | verbatim | |
 | `src/screens/extract/queue/queue_model.cpp` | verbatim | |
 | `src/screens/extract/queue/queue_model.hpp` | verbatim | |
-| `src/screens/extract/queue/queue_panel.cpp` | verbatim | |
-| `src/screens/extract/queue/queue_panel.hpp` | verbatim | |
+| `src/screens/extract/queue/queue_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): Process Queue / Cancel Queue toggle with done/total, boxes side by side when wide. |
+| `src/screens/extract/queue/queue_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `queue_panel.cpp`. |
 | `src/screens/extract/recents/recents_model.cpp` | verbatim | |
 | `src/screens/extract/recents/recents_model.hpp` | verbatim | |
 | `src/screens/extract/recents/recents_panel.cpp` | verbatim | |
@@ -1058,7 +1062,7 @@ did not are verbatim at the new pin.
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
-| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
+| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
@@ -1210,6 +1214,7 @@ did not are verbatim at the new pin.
 | `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
 | `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. |
+| `test/screens/extract/extract_screen_gui_test.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): offscreen test of the new layout, cut marks, output row, hold menu, queue toggle and tab clamp. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
 | `test/screens/extract/player/player_core_test.cpp` | verbatim | |

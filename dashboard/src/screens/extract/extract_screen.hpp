@@ -19,15 +19,21 @@
 #include "screens/extract/queue/queue_panel.hpp"
 #include "screens/extract/recents/recents_panel.hpp"
 
+class QComboBox;
 class QDragEnterEvent;
 class QDropEvent;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QProgressBar;
+class QPushButton;
+class QSpinBox;
 class QSplitter;
 class QTabWidget;
 class QTimer;
+class QToolButton;
+class QVBoxLayout;
 
 namespace rp::dashboard {
 
@@ -36,8 +42,13 @@ class ApiClient;
 // Unified native Extract screen widget (#227) merging #217's ExtractPlayerWidget
 // (left: libmpv OpenGL, multi-video tabs, scrub bar, frame step, A/B, shortcuts)
 // with #218's Options/Settings, Export, Queue, Recents, and Gallery/Lightbox
-// side panels (right), drag-and-drop file/folder open, Probe, live job polling,
-// and full ExtractScreenSession persistence across screen switches & restarts.
+// panels, drag-and-drop file/folder open, Probe, live job polling, and full
+// ExtractScreenSession persistence across screen switches & restarts.
+//
+// Layout, top to bottom (Image-Toolkit's Extract tab order):
+//   source bar; Output folder row; Available Media (gallery_splitter_ top);
+//   workspace (player + action strip | side tabs Extraction Settings / Queue /
+//   Recents); output-folder Gallery (output_splitter_ bottom, loaded at start).
 class ExtractScreenWidget : public QWidget {
   Q_OBJECT
 
@@ -57,6 +68,18 @@ class ExtractScreenWidget : public QWidget {
   QTabWidget* mode_tabs() const { return mode_tabs_; }
   QTabWidget* side_tabs() const { return side_tabs_; }
   QSplitter* gallery_splitter() const { return gallery_splitter_; }
+  // Vertical: [Available Media + workspace] over the output-folder Gallery.
+  QSplitter* output_splitter() const { return output_splitter_; }
+  QLineEdit* output_dir_edit() const { return out_dir_edit_; }
+  QComboBox* recents_combo() const { return recents_combo_; }
+  QLabel* run_status_label() const { return run_status_label_; }
+  QProgressBar* run_progress_bar() const { return run_progress_; }
+  // Action strip under the player.
+  QPushButton* strip_snapshot_button() const { return strip_snapshot_btn_; }
+  QPushButton* strip_extract_button() const { return strip_extract_btn_; }
+  QPushButton* strip_mp4_button() const { return strip_mp4_btn_; }
+  QPushButton* strip_gif_button() const { return strip_gif_btn_; }
+  QToolButton* strip_hold_button() const { return strip_hold_btn_; }
   QSplitter* main_splitter() const { return splitter_; }
   QLabel* probe_label() const { return probe_label_; }
   void reset_layout_state();
@@ -136,6 +159,23 @@ class ExtractScreenWidget : public QWidget {
  private:
   void build_ui();
   void wire_signals();
+  // Layout pieces and their wiring (extract_screen_layout.cpp).
+  void build_output_row(QWidget* page, QVBoxLayout* root);
+  QWidget* build_player_column(QWidget* parent);
+  QWidget* build_settings_page(QWidget* parent);
+  void wire_layout_signals();
+  void apply_out_dir(const QString& dir);
+  void open_out_dir(const QString& dir);
+  void commit_output_row();
+  void sync_output_row();
+  void refresh_action_strip();
+  void refresh_recents_combo();
+  void set_run_status(const QString& text);
+  void update_run_progress();
+  void append_run_frames(const QString& job_id);
+  void load_startup_gallery();
+  void sync_open_video_tiles();
+  void make_room_for_media();
   void scan_folder_media(const QString& folder_path);
   std::string resolve_effective_extract_root() const;
   static std::string current_iso_utc();
@@ -144,7 +184,18 @@ class ExtractScreenWidget : public QWidget {
 
   QTabWidget* mode_tabs_ = nullptr;
   QSplitter* gallery_splitter_ = nullptr;
+  QSplitter* output_splitter_ = nullptr;
   QSplitter* splitter_ = nullptr;
+  QLineEdit* out_dir_edit_ = nullptr;
+  QPushButton* strip_snapshot_btn_ = nullptr;
+  QPushButton* strip_extract_btn_ = nullptr;
+  QPushButton* strip_mp4_btn_ = nullptr;
+  QPushButton* strip_gif_btn_ = nullptr;
+  QToolButton* strip_hold_btn_ = nullptr;
+  QLabel* run_status_label_ = nullptr;
+  QProgressBar* run_progress_ = nullptr;
+  QComboBox* recents_combo_ = nullptr;
+  QSpinBox* recents_n_spin_ = nullptr;
   QLineEdit* source_edit_ = nullptr;
   QLabel* probe_label_ = nullptr;
   extract::FolderMediaGridWidget* folder_media_grid_ = nullptr;
@@ -170,6 +221,8 @@ class ExtractScreenWidget : public QWidget {
   QString last_browse_dir_;
   bool active_is_folder_ = false;
   bool restoring_session_ = false;
+  // Set while a held item is being started, so its server job id goes back to the queue.
+  bool dispatching_from_queue_ = false;
 
   ApiClient* api_ = nullptr;
 };

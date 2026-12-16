@@ -19,7 +19,8 @@ add_screen(extract_player DIR player
   CORE mpv_capi.hpp mpv_engine.cpp mpv_engine_subtitle_tracks.cpp mpv_engine.hpp mpv_loader.cpp mpv_loader.hpp
     player_session.cpp player_session.hpp shortcuts.cpp shortcuts.hpp time_format.cpp time_format.hpp
   CORE_LINK ${player_mpv_lib}
-  QT extract_player_widget.cpp extract_player_widget_open_video.cpp extract_player_widget_rebuild_chips_bar.cpp extract_player_widget.hpp mpv_widget.cpp mpv_widget.hpp
+  QT extract_player_widget.cpp extract_player_widget_open_video.cpp extract_player_widget_rebuild_chips_bar.cpp
+    extract_player_widget_cut_marks.cpp extract_player_widget.hpp flow_layout.cpp flow_layout.hpp mpv_widget.cpp mpv_widget.hpp
     scrub_bar_widget.cpp scrub_bar_widget.hpp time_input_widget.cpp time_input_widget.hpp
     video_tabs_widget.cpp video_tabs_widget.hpp
   QT_LINK extract_player_core Qt6::Widgets Qt6::OpenGLWidgets)
@@ -48,7 +49,8 @@ add_screen(extract_side DIR .
     recents/recents_panel.cpp recents/recents_panel.hpp gallery/gallery_panel.cpp gallery/gallery_panel_on_delete_selected.cpp gallery/gallery_panel.hpp
     gallery/lightbox_dialog.cpp gallery/lightbox_dialog.hpp folder/folder_media_grid.cpp
     folder/folder_media_grid.hpp image_cutter/image_cutter_panel.cpp image_cutter/image_cutter_panel.hpp
-    extract_screen.cpp extract_screen_on_export_job_requested.cpp extract_screen_restore_session.cpp extract_screen.hpp
+    extract_screen.cpp extract_screen_layout.cpp extract_screen_on_export_job_requested.cpp extract_screen_restore_session.cpp
+    extract_screen.hpp
   QT_LINK screen_common_qt extract_side_core Qt6::Widgets extract_player_qt
   API)
 
@@ -59,3 +61,5 @@ add_screen_program(extract_side_live_test DIR . SOURCES extract_side_live_test.c
   LINK extract_side_core)
 add_screen_test(NAME extract_side_gui_smoke_test DIR . SOURCES extract_side_gui_smoke_test.cpp
   LINK extract_side_qt GUI)
+add_screen_test(NAME extract_screen_gui_test DIR . SOURCES extract_screen_gui_test.cpp
+  LINK extract_side_qt screen_common_qt GUI)

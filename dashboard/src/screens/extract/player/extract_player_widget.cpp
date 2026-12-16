@@ -1,4 +1,5 @@
 #include "extract_player_widget.hpp"
+#include "flow_layout.hpp"
 
 #include <QAbstractSpinBox>
 #include <QAction>
@@ -12,6 +13,7 @@
 #include <QPlainTextEdit>
 #include <QResizeEvent>
 #include <QTextEdit>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -79,8 +81,8 @@ void ExtractPlayerWidget::build_ui() {
   root->addLayout(timeline_row);
 
   // 4. Main transport toolbar.
-  auto* transport = new QHBoxLayout();
-  transport->setSpacing(6);
+  // Wraps onto a second line only when the player column is too narrow for one.
+  auto* transport = new FlowLayout(nullptr, 6, 4);
 
   auto make_btn = [this](const QString& text, const QString& tip) {
     auto* btn = new QPushButton(text, this);
@@ -118,15 +120,25 @@ void ExtractPlayerWidget::build_ui() {
   speed_combo_->setCurrentText("1x");
   speed_combo_->setToolTip("Playback speed (- / + / 0)");
 
-  ab_a_btn_ = make_btn("Loop A [00:00]",
-                      "Set playback-loop in-point at the playhead (A). Not the extraction Start.");
-  ab_b_btn_ = make_btn("Loop B [00:00]",
-                      "Set playback-loop out-point at the playhead (B). Not the extraction End.");
-  ab_toggle_btn_ = make_btn("Loop", "Toggle playback loop between Loop A and Loop B (L)");
-  ab_toggle_btn_->setCheckable(true);
-  ab_clear_btn_ = make_btn("Clear loop", "Clear playback loop (Shift+A or Shift+L)");
-  ab_a_btn_->setMinimumWidth(128);
-  ab_b_btn_->setMinimumWidth(128);
+  // Playback loop (A/B) behind one menu button so it does not need its own row.
+  loop_btn_ = new QToolButton(this);
+  loop_btn_->setObjectName("extractLoopButton");
+  loop_btn_->setText("Loop");
+  loop_btn_->setPopupMode(QToolButton::InstantPopup);
+  loop_btn_->setFocusPolicy(Qt::NoFocus);
+  loop_btn_->setToolTip(
+      "Playback loop between Loop A and Loop B while you inspect the clip (A, B, L). "
+      "Extraction still uses Start/End.");
+  auto* loop_menu = new QMenu(loop_btn_);
+  ab_a_act_ = loop_menu->addAction("Loop A [00:00]");
+  ab_a_act_->setToolTip("Set playback-loop in-point at the playhead (A). Not the extraction Start.");
+  ab_b_act_ = loop_menu->addAction("Loop B [00:00]");
+  ab_b_act_->setToolTip("Set playback-loop out-point at the playhead (B). Not the extraction End.");
+  ab_toggle_act_ = loop_menu->addAction("Loop on/off (L)");
+  ab_toggle_act_->setCheckable(true);
+  ab_clear_act_ = loop_menu->addAction("Clear loop (Shift+A)");
+  loop_menu->setToolTipsVisible(true);
+  loop_btn_->setMenu(loop_menu);
 
   mute_btn_ = make_btn("Muted", "Mute / Unmute (M)");
   mute_btn_->setCheckable(true);
@@ -160,16 +172,18 @@ void ExtractPlayerWidget::build_ui() {
   vertical_player_check_->setFocusPolicy(Qt::NoFocus);
 
   fullscreen_btn_ = make_btn("Fullscreen", "Toggle Fullscreen (F, Esc to exit)");
+  // Short labels do not need the style's 80 px minimum button width.
+  play_btn_->setMaximumWidth(64);
+  frame_back_btn_->setMaximumWidth(40);
+  frame_fwd_btn_->setMaximumWidth(40);
 
   transport->addWidget(play_btn_);
   transport->addWidget(frame_back_btn_);
   transport->addWidget(frame_fwd_btn_);
-  transport->addSpacing(4);
   transport->addWidget(skip_back_btn_);
   transport->addWidget(skip_amount_spin_);
   transport->addWidget(skip_unit_combo_);
   transport->addWidget(skip_fwd_btn_);
-  transport->addSpacing(4);
   transport->addWidget(speed_combo_);
   subs_combo_ = new QComboBox(this);
   subs_combo_->setToolTip("Subtitles (off by default)");
@@ -178,38 +192,16 @@ void ExtractPlayerWidget::build_ui() {
     mpv_->engine().set_subtitle_track(subs_combo_->itemData(idx).toLongLong());
   });
   transport->addWidget(subs_combo_);
-  transport->addStretch(1);
+  transport->addWidget(loop_btn_);
+  // Audio / size / fullscreen share the transport row (Image-Toolkit keeps two rows under the video).
+  transport->add_stretch_marker();
+  transport->addWidget(mute_btn_);
+  transport->addWidget(volume_slider_);
+  transport->addWidget(wheel_step_spin_);
+  transport->addWidget(player_size_combo_);
+  transport->addWidget(vertical_player_check_);
+  transport->addWidget(fullscreen_btn_);
   root->addLayout(transport);
-
-  // 4b. Audio / size / fullscreen (no loop or range controls — those are the next rows).
-  auto* transport2 = new QHBoxLayout();
-  transport2->setSpacing(6);
-  transport2->addStretch(1);
-  transport2->addWidget(mute_btn_);
-  transport2->addWidget(volume_slider_);
-  transport2->addWidget(wheel_step_spin_);
-  transport2->addWidget(player_size_combo_);
-  transport2->addWidget(vertical_player_check_);
-  transport2->addWidget(fullscreen_btn_);
-  root->addLayout(transport2);
-
-  // 4c. Playback loop on its own row so Loop A/B times are not confused with
-  // extraction Start/End, and so the labels are not clipped by the audio row.
-  auto* loop_row = new QHBoxLayout();
-  loop_row->setSpacing(6);
-  auto* loop_caption = new QLabel("Playback loop", this);
-  loop_caption->setObjectName("extractLoopCaption");
-  loop_caption->setStyleSheet("color: #9aa7bd; font-weight: 600;");
-  loop_caption->setToolTip(
-      "In/out points for looping playback while you inspect the clip. "
-      "Extraction still uses Start/End on the next row.");
-  loop_row->addWidget(loop_caption);
-  loop_row->addWidget(ab_a_btn_);
-  loop_row->addWidget(ab_b_btn_);
-  loop_row->addWidget(ab_toggle_btn_);
-  loop_row->addWidget(ab_clear_btn_);
-  loop_row->addStretch(1);
-  root->addLayout(loop_row);
 
   connect(player_size_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
           [this](int) {
@@ -223,22 +215,27 @@ void ExtractPlayerWidget::build_ui() {
   });
 
   // 5. Range / Cuts / Tags quick strip (parity rows 33, 37-42).
-  auto* range_row = new QHBoxLayout();
-  range_row->setSpacing(6);
+  auto* range_row = new FlowLayout(nullptr, 6, 4);
 
   auto* range_caption = new QLabel("Extraction range", this);
   range_caption->setObjectName("extractRangeCaption");
   range_caption->setStyleSheet("color: #9aa7bd; font-weight: 600;");
   range_caption->setToolTip(
-      "Start/End of the range that Extract / Add Cut will use. "
-      "Not the playback loop on the row above.");
+      "Start/End of the range that Extract will use. Cuts have their own Cut Start/End marks. "
+      "Not the playback loop.");
   set_start_btn_ = make_btn("Start [00:00]", "Set extraction start at playhead ([)");
   go_start_btn_ = make_btn("Go", "Jump to extraction start and pause (Home)");
   set_end_btn_ = make_btn("End [00:00]", "Set extraction end at playhead (])");
   go_end_btn_ = make_btn("Go", "Jump to extraction end and pause (End)");
   clear_range_btn_ = make_btn("Clear range", "Clear extraction Start/End markers");
-  add_cut_btn_ = make_btn("Add Cut", "Add active range as a cut (C)");
+  cut_start_btn_ = make_btn("Set Cut Start", "Mark where the next cut starts, at the playhead");
+  cut_end_btn_ = make_btn("Set Cut End", "Mark where the next cut ends, at the playhead");
+  add_cut_btn_ = make_btn("Add Cut",
+                          "Cut the marked section out of the extraction (needs Cut End after "
+                          "Cut Start). C cuts the whole range instead.");
   add_tag_btn_ = make_btn("Add Tag", "Add named timeline tag at playhead (T)");
+  go_start_btn_->setMaximumWidth(44);
+  go_end_btn_->setMaximumWidth(44);
 
   range_info_label_ = new QLabel("No range selected", this);
   range_info_label_->setStyleSheet("color: #9aa7bd;");
@@ -249,10 +246,11 @@ void ExtractPlayerWidget::build_ui() {
   range_row->addWidget(set_end_btn_);
   range_row->addWidget(go_end_btn_);
   range_row->addWidget(clear_range_btn_);
-  range_row->addSpacing(6);
+  range_row->addWidget(cut_start_btn_);
+  range_row->addWidget(cut_end_btn_);
   range_row->addWidget(add_cut_btn_);
   range_row->addWidget(add_tag_btn_);
-  range_row->addStretch(1);
+  range_row->add_stretch_marker();
   range_row->addWidget(range_info_label_);
   root->addLayout(range_row);
 
@@ -420,10 +418,10 @@ void ExtractPlayerWidget::wire_signals() {
   });
 
   // A/B loop controls.
-  connect(ab_a_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::set_ab_a_here);
-  connect(ab_b_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::set_ab_b_here);
-  connect(ab_toggle_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::toggle_ab_loop);
-  connect(ab_clear_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::clear_ab_loop);
+  connect(ab_a_act_, &QAction::triggered, this, &ExtractPlayerWidget::set_ab_a_here);
+  connect(ab_b_act_, &QAction::triggered, this, &ExtractPlayerWidget::set_ab_b_here);
+  connect(ab_toggle_act_, &QAction::triggered, this, &ExtractPlayerWidget::toggle_ab_loop);
+  connect(ab_clear_act_, &QAction::triggered, this, &ExtractPlayerWidget::clear_ab_loop);
 
   // Audio & wheel & fullscreen.
   connect(mute_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::toggle_mute);
@@ -443,7 +441,9 @@ void ExtractPlayerWidget::wire_signals() {
   connect(set_end_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::set_range_end_here);
   connect(go_end_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::go_range_end);
   connect(clear_range_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::clear_range);
-  connect(add_cut_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::add_cut_from_range);
+  connect(cut_start_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::set_cut_start_here);
+  connect(cut_end_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::set_cut_end_here);
+  connect(add_cut_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::add_cut_from_marks);
   connect(add_tag_btn_, &QPushButton::clicked, this, [this]() { add_tag_here(); });
 }
 

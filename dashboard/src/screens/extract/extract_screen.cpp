@@ -88,6 +88,7 @@ void ExtractScreenWidget::build_ui() {
   top_bar->addWidget(probe_btn);
   top_bar->addWidget(probe_label_);
   root->addLayout(top_bar);
+  build_output_row(video_page, root);
 
   connect(open_vid_btn, &QPushButton::clicked, this, &ExtractScreenWidget::on_browse_video);
   connect(open_dir_btn, &QPushButton::clicked, this, &ExtractScreenWidget::on_browse_folder);
@@ -96,9 +97,16 @@ void ExtractScreenWidget::build_ui() {
           &ExtractScreenWidget::on_load_path_clicked);
   connect(probe_btn, &QPushButton::clicked, this, &ExtractScreenWidget::on_probe_clicked);
 
+  // Outer vertical splitter: [Available Media + workspace] over the output-folder Gallery,
+  // which is always visible full width, like Image-Toolkit's Extract tab.
+  output_splitter_ = new QSplitter(Qt::Vertical, video_page);
+  output_splitter_->setObjectName("extractOutputSplitter");
+  output_splitter_->setHandleWidth(6);
+  output_splitter_->setChildrenCollapsible(false);
+
   // Lane 31: Vertical drag-resizable splitter holding Available Media gallery (top)
   // and the main Player | Side Panels workspace (bottom), persisted via LayoutStore & session.
-  gallery_splitter_ = new QSplitter(Qt::Vertical, video_page);
+  gallery_splitter_ = new QSplitter(Qt::Vertical, output_splitter_);
   gallery_splitter_->setHandleWidth(6);
   gallery_splitter_->setChildrenCollapsible(false);
 
@@ -126,34 +134,33 @@ void ExtractScreenWidget::build_ui() {
   auto* workspace_scroll = new QScrollArea(gallery_splitter_);
   workspace_scroll->setWidgetResizable(true);
   workspace_scroll->setFrameShape(QFrame::NoFrame);
-  workspace_scroll->setMinimumHeight(220);
+  workspace_scroll->setMinimumHeight(200);  // It scrolls; the output gallery shares the page.
 
   splitter_ = new QSplitter(Qt::Horizontal, workspace_scroll);
   splitter_->setHandleWidth(6);
 
-  player_ = new extract::ExtractPlayerWidget(splitter_);
-  splitter_->addWidget(player_);
+  // Player column: the player with the Snapshot / Extract / MP4 / GIF / Hold strip under it.
+  splitter_->addWidget(build_player_column(splitter_));
 
   side_tabs_ = new QTabWidget(splitter_);
   options_panel_ = new extract::ExtractOptionsPanel(side_tabs_);
   export_panel_ = new extract::ExtractExportPanel(side_tabs_);
   queue_panel_ = new extract::ExtractQueuePanel(side_tabs_);
   recents_panel_ = new extract::ExtractRecentsPanel(side_tabs_);
-  gallery_panel_ = new extract::ExtractGalleryPanel(side_tabs_);
 
-  side_tabs_->addTab(options_panel_, "Options");
-  side_tabs_->addTab(export_panel_, "Export");
+  // Options and Export share one scrollable page, headed by the recents combo row.
+  side_tabs_->addTab(build_settings_page(side_tabs_), "Extraction Settings");
   side_tabs_->addTab(queue_panel_, "Queue");
   side_tabs_->addTab(recents_panel_, "Recents");
-  side_tabs_->addTab(gallery_panel_, "Gallery");
   splitter_->addWidget(side_tabs_);
 
   splitter_->setStretchFactor(0, 6);
   splitter_->setStretchFactor(1, 4);
   workspace_scroll->setWidget(splitter_);
   gallery_splitter_->addWidget(workspace_scroll);
-  gallery_splitter_->setStretchFactor(0, 1);
-  gallery_splitter_->setStretchFactor(1, 2);
+  // Available Media keeps its height when the page shrinks; the (scrolling) workspace gives.
+  gallery_splitter_->setStretchFactor(0, 0);
+  gallery_splitter_->setStretchFactor(1, 1);
 
   common::LayoutStore::bind_splitter("extract", "gallery", gallery_splitter_, {280, 560});
   common::LayoutStore::bind_splitter("extract", "main", splitter_, {680, 480});
@@ -163,13 +170,21 @@ void ExtractScreenWidget::build_ui() {
   connect(splitter_, &QSplitter::splitterMoved, this, [this](int, int) {
     if (!restoring_session_) emit session_dirty();
   });
-  root->addWidget(gallery_splitter_, 1);
+  output_splitter_->addWidget(gallery_splitter_);
+  gallery_panel_ = new extract::ExtractGalleryPanel(output_splitter_);
+  // Lower than the panel's natural minimum so a short window can still fit Available Media.
+  gallery_panel_->setMinimumHeight(140);
+  output_splitter_->addWidget(gallery_panel_);
+  output_splitter_->setStretchFactor(0, 3);
+  output_splitter_->setStretchFactor(1, 1);
+  common::LayoutStore::bind_splitter("extract", "output", output_splitter_, {700, 220});
+  root->addWidget(output_splitter_, 1);
 
   image_cutter_panel_ = new extract::ImageCutterPanel(mode_tabs_);
   image_cutter_panel_->set_default_out_root(resolve_effective_extract_root());
 
-  mode_tabs_->addTab(video_page, "Video Extract");
-  mode_tabs_->addTab(image_cutter_panel_, "Image Sheet");
+  mode_tabs_->addTab(video_page, "Video");
+  mode_tabs_->addTab(image_cutter_panel_, "Image");
   outer->addWidget(mode_tabs_, 1);
 }
 
@@ -219,29 +234,9 @@ void ExtractScreenWidget::wire_signals() {
   connect(options_panel_, &extract::ExtractOptionsPanel::options_changed, this,
           &ExtractScreenWidget::on_options_changed);
   connect(options_panel_, &extract::ExtractOptionsPanel::out_dir_changed, this,
-          [this](const QString& dir) {
-            queue_panel_->retarget_hold_out_dir(dir.toStdString());
-            if (!dir.isEmpty()) {
-              std::error_code ec;
-              if (std::filesystem::is_directory(std::filesystem::path(dir.toStdString()), ec) &&
-                  !ec) {
-                load_output_folder_gallery(dir);
-              }
-            }
-            if (!restoring_session_) emit session_dirty();
-          });
+          &ExtractScreenWidget::apply_out_dir);
   connect(options_panel_, &extract::ExtractOptionsPanel::open_out_dir_requested, this,
-          [this](const QString& dir) {
-            const QString target = dir.isEmpty()
-                                       ? QString::fromStdString(resolve_effective_extract_root())
-                                       : dir;
-            if (!target.isEmpty()) {
-              std::error_code ec;
-              std::filesystem::create_directories(std::filesystem::path(target.toStdString()), ec);
-              QDesktopServices::openUrl(QUrl::fromLocalFile(target));
-              set_status("Opened output folder: " + target);
-            }
-          });
+          &ExtractScreenWidget::open_out_dir);
   connect(options_panel_, &extract::ExtractOptionsPanel::settings_applied, this,
           &ExtractScreenWidget::on_settings_applied);
 
@@ -343,21 +338,16 @@ void ExtractScreenWidget::wire_signals() {
           &ExtractScreenWidget::set_status);
   connect(image_cutter_panel_, &extract::ImageCutterPanel::cut_completed, this,
           [this](const std::vector<extract::GalleryItem>& items) {
-            if (items.empty()) return;
-            gallery_panel_->set_items(items, "");
-            side_tabs_->setCurrentWidget(gallery_panel_);
+            if (!items.empty()) gallery_panel_->append_items(items);
           });
+  wire_layout_signals();
 }
 
 void ExtractScreenWidget::open_video_file(const QString& path, bool start_paused) {
   const QString clean = path.trimmed();
   if (clean.isEmpty()) return;
-  const auto parent_dir = std::filesystem::path(clean.toStdString()).parent_path().string();
-  if (folder_media_grid_->isVisible() && !active_folder_path_.empty() &&
-      parent_dir != active_folder_path_) {
-    folder_media_grid_->clear_folder();
-    active_folder_path_.clear();
-  }
+  // The scanned folder and Available Media stay when a video from elsewhere opens
+  // (Image-Toolkit keeps them until another folder is scanned).
   active_is_folder_ = false;
   source_edit_->setText(clean);
   player_->open_video(clean, start_paused);
