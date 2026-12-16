@@ -981,7 +981,7 @@ did not are verbatim at the new pin.
 | `src/ui/frame/inspector_drawer.hpp` | ca-only |  |
 | `src/ui/frame/layout_store.cpp` | adapted | QSettings organisation and application names come from `ca_control.hpp` so the dashboard never shares an RP dashboard's settings. |
 | `src/ui/frame/layout_store.hpp` | verbatim | |
-| `src/ui/frame/screen_status_strip.cpp` | verbatim | |
+| `src/ui/frame/screen_status_strip.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
 | `src/ui/frame/workspace_accent_rail.cpp` | ca-only | Workspace accent rail for the dashboard frame. |
 | `src/ui/frame/workspace_accent_rail.hpp` | ca-only |  |
@@ -1173,7 +1173,7 @@ did not are verbatim at the new pin.
 | `test/screens/inspect/inspect_core_test.cpp` | verbatim | |
 | `test/screens/inspect/inspect_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_core_test.cpp` | verbatim | |
-| `test/screens/jobs/jobs_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/jobs/jobs_gui_smoke_test.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
 | `test/screens/jobs/jobs_live_test.cpp` | verbatim | |
 | `test/screens/library/library_core_test.cpp` | adapted | Cover parsing and filtering notes, folder names and the vault endpoint. |
 | `test/screens/library/library_gui_smoke_test.cpp` | adapted | Verify the vault list reflects the notes supplied to the widget. |
