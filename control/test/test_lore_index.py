@@ -25,7 +25,7 @@ from src.dashboard.lore.index import (
 from src.server import serve
 from src.server.accounts import bootstrap_overseer
 
-FIXTURE_REL = "control/test/fixtures/lore_index_v0.json"
+FIXTURE = Path(__file__).parent / "fixtures" / "lore_index_v0.json"
 
 EXPECTED_CHARACTER_IDS = [
     "charlotte", "scarlett", "sabine", "seraphine",
@@ -279,14 +279,14 @@ class MermaidDialectTests(unittest.TestCase):
 class CommittedFixtureTests(unittest.TestCase):
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_committed_fixture_matches_build(self) -> None:
-        path = REPO_ROOT / FIXTURE_REL
-        self.assertTrue(path.is_file(), f"fixture missing: {FIXTURE_REL}")
+        path = FIXTURE
+        self.assertTrue(path.is_file(), f"fixture missing: {FIXTURE}")
         committed = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(committed, build_index(REPO_ROOT, include_lines=False))
 
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_committed_fixture_is_cleanly_formatted(self) -> None:
-        path = REPO_ROOT / FIXTURE_REL
+        path = FIXTURE
         self.assertEqual(path.read_text(encoding="utf-8"),
                          dumps(build_index(REPO_ROOT, include_lines=False)))
 
@@ -480,7 +480,7 @@ class EndpointTests(unittest.TestCase):
     def test_fixture_shape_still_matches(self) -> None:
         status, body = self._get("/lore/index")
         self.assertEqual(status, 200)
-        fixture = json.loads((REPO_ROOT / FIXTURE_REL).read_text(encoding="utf-8"))
+        fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
         self.assertEqual(_strip_lines(body), fixture)
 
 

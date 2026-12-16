@@ -8,6 +8,8 @@ here is drift. The rest of RP's `control/` (`src/dashboard/`, `src/artlab/`, `sr
 `controllers/`, the other tests) came over unchanged at the pin and is not listed, except
 for the `src/supervise/` files with a row below.
 
+Agent-Assistants adds `src/server/synthetic_catalog.py` for loopback catalog sessions with an injected catalog factory. This file has no counterpart at the RP pin.
+
 Pinned RP commit: `3f5c24db3c3fdcdf866b19837a9f73037ed10fc3`
 
 `test/test_upstream.py` checks every row: the CA file exists, the RP file
@@ -18,7 +20,7 @@ test is skipped.
 | CA path | RP path | Changes |
 | --- | --- | --- |
 | `src/shared/errors.py` | `control/src/shared/errors.py` | none |
-| `src/shared/request.py` | `control/src/shared/request.py` | none |
+| `src/shared/request.py` | `control/src/shared/request.py` | Adds the authorization field for authenticated requests. |
 | `src/__init__.py` | `control/src/__init__.py` | Restored from RP (CA's was empty): puts the repo root on `sys.path` so `common` imports, and the host repository too (`common.paths.repo_root()`), where `pipeline/` lives when this repository is a submodule. |
 | `src/server/__init__.py` | `control/src/server/__init__.py` | Re-exports both products' names: `ArtLabHandler` and `ControlHandler` (one class), `DashboardHTTPServer` and `ControlHTTPServer` (one class), `check_start`, `_host_allowed`, `_static`. |
 | `src/server/__main__.py` | `control/src/server/__main__.py` | Docstring names the one server; `python3 -m src.server` serves both route sets. |
@@ -31,7 +33,6 @@ test is skipped.
 | `src/server/accounts.py` | `control/src/server/accounts.py` | One store at `<data root>/control/accounts.json` (`src.agents.paths`); RP's `$ROGUE_PLAY_DATA/accounts/accounts.json` is copied once into it when no CA store exists and `CA_HOME` is unset (never read in place; wrong mode or bad JSON is a 503). Two logs: `access_log` (`<data root>/control/access.jsonl`, `/ca/`) and RP's `audit` (`ROGUE_PLAY_HOT/audit.jsonl`). Grants, `require_grant` and `main` (bootstrap by name) are RP's; `set_enabled` and `role_of` are CA's. |
 | `src/server/routes.py` | `control/src/server/routes.py` | CA's `RouteTable` for `/ca/` rows (refuses duplicates, unknown roles and unknown `{kind}`s) plus RP's `find`, `claims`, `handle`, `overseer_route`, `overseer_read` and prefix defaults. `handle` builds a `CallerRequest` (RP's `Request` plus the authenticated account). `ROLES` is both products' roles. `format_table()` prints RP's rows, then CA's, then the prefix defaults. `host_is_rogue_play()` is true when the host repository has `pipeline/`. |
 | `src/server/rp_table.py` | `control/src/server/routes.py` | New. RP's route rows and extra roles (`JOB_TOKEN`, `OVERSEER_READ`, `OVERSEER_IN_ADAPTER`, `EXPORT_GRANT`, `BY_JOB_KIND`), unchanged except that `Route`, `ANY`, `OPEN`, `OVERSEER` and `JSON` come from `src.agents.routes`, and each handler module is imported through `_from`: one that cannot be imported (the host repository has no `pipeline/`) becomes a stand-in whose handlers answer 503 with the reason, so the server starts anyway. `POST /bus/answer` and `/bus/task` stamp the caller's account (`src/server/bus_sender.py`, CA only) instead of the constant `overseer`. |
-| `src/server/synthetic_catalog.py` | `control/src/server/synthetic_catalog.py` | Host fixture is injected (`catalog_factory` / `receipt`); hybrid prep calls the injected factory with `hybrid=True`. Control never imports `pipeline` except contracts. Missing fixture still answers 503. |
 | `src/main.py` | `control/src/main.py` | RP's shim to `controllers/`; the docstring says which commands are CA's. |
 | `controllers/studio_dispatch.py` | `control/controllers/studio_dispatch.py` | `serve` takes CA's arguments (`add_serve_arguments`, default port 8878, `--allow-host`) and passes them to `src.server.main`; `accounts bootstrap\|list\|add\|enable\|disable` is CA's, and RP's `accounts <name>` still means bootstrap. A `JobError` prints `error: ...` and exits 1. |
 | `controllers/cli/arg_parser.py` | `control/controllers/cli/arg_parser.py` | The `serve` and `accounts` parsers as above. |

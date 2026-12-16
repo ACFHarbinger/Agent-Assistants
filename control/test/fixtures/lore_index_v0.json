@@ -1144,7 +1144,7 @@
       {
         "from": "aurora",
         "id": "e05",
-        "key": "5f629b9160bcd297",
+        "key": "fb5f97a01f919f4b",
         "label": "Set and Drawn gate; romance optional",
         "source": {
           "anchor": "#7-relationship-map",
@@ -1312,7 +1312,7 @@
       {
         "from": "melisande",
         "id": "e17",
-        "key": "6319cf73460bf390",
+        "key": "09f1025fe28c7ca4",
         "label": "Sunlit Edge gate; romance optional",
         "source": {
           "anchor": "#7-relationship-map",
@@ -1354,7 +1354,7 @@
       {
         "from": "michiko",
         "id": "e20",
-        "key": "a0962e005b6503d8",
+        "key": "3ab0abd4e131251c",
         "label": "spared her: born poor, rose through the ranks",
         "source": {
           "anchor": "#7-relationship-map",
@@ -1536,7 +1536,7 @@
       {
         "from": "rin",
         "id": "e33",
-        "key": "88545d8188fa9996",
+        "key": "2a21ed683a9476fe",
         "label": "Rain on Steel gate; fallen mainland, surviving island",
         "source": {
           "anchor": "#7-relationship-map",
