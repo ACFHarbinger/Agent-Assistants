@@ -298,6 +298,18 @@ class LegacyStoreMigrationTests(unittest.TestCase):
         self.assertFalse(own.exists())
         self.assertFalse(accounts.accounts_initialized())
 
+    def test_the_default_ca_home_the_dashboard_exports_still_imports_the_store(self):
+        # The dashboard's server launcher always sets CA_HOME, to the default root unless told otherwise.
+        from src.server import accounts
+        from src.shared.errors import JobError
+
+        self._legacy()
+        os.environ["CA_HOME"] = str(Path(self.tmp.name) / "rp" / "ca")
+        self.assertTrue(accounts.accounts_initialized())
+        with self.assertRaises(JobError) as caught:
+            accounts.authenticate("")
+        self.assertEqual(caught.exception.status, 401)
+
 
 class MergedServerBehaviourTests(unittest.TestCase):
     """Two decisions of the merge, pinned so a later change is deliberate."""

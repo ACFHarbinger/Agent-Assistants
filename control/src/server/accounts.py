@@ -31,11 +31,13 @@ def accounts_path() -> Path:
     ``$ROGUE_PLAY_DATA/accounts/accounts.json``. The first merged start copies that file once into
     the CA store (mode 0600, the original is left alone), so the install does not drop back to
     "no accounts, every caller is the overseer" and the dashboard, which reads only the CA store,
-    sees the same accounts the server does. The copy happens only when ``CA_HOME`` is unset (a CA
-    home names its own store). A legacy file with the wrong mode or unreadable JSON is refused (503),
+    sees the same accounts the server does. The copy happens when ``CA_HOME`` is unset or names that
+    default CA root (the dashboard's server launcher always exports it); any other CA home names
+    its own store. A legacy file with the wrong mode or unreadable JSON is refused (503),
     never skipped."""
     own = data_root() / "control" / "accounts.json"
-    if own.exists() or os.environ.get("CA_HOME", "").strip():
+    ca_home = os.environ.get("CA_HOME", "").strip()
+    if own.exists() or (ca_home and Path(ca_home).resolve() != (_rp_data_root() / "ca").resolve()):
         return own
     legacy = _rp_data_root() / "accounts" / "accounts.json"
     if legacy.exists():
