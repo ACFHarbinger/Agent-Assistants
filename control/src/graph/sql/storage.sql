@@ -68,3 +68,53 @@ DELETE FROM edges
 
 -- name: clear_nodes
 DELETE FROM nodes
+
+-- name: search_schema
+CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5(
+    node_id UNINDEXED,
+    doc,
+    tokenize='porter unicode61'
+);
+CREATE TABLE IF NOT EXISTS node_vectors (
+    node_id TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
+    dims INTEGER NOT NULL,
+    vec BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS consolidation_queue (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    proposed_by TEXT NOT NULL,
+    proposed_at TEXT NOT NULL,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_consolidation_status ON consolidation_queue(status);
+
+-- name: delete_node_fts
+DELETE FROM nodes_fts WHERE node_id = ?
+
+-- name: insert_node_fts
+INSERT INTO nodes_fts (node_id, doc) VALUES (?, ?)
+
+-- name: upsert_node_vector
+INSERT INTO node_vectors (node_id, dims, vec) VALUES (?, ?, ?)
+ON CONFLICT(node_id) DO UPDATE SET dims = excluded.dims, vec = excluded.vec
+
+-- name: delete_node_vector
+DELETE FROM node_vectors WHERE node_id = ?
+
+-- name: fts_search
+SELECT node_id, bm25(nodes_fts) AS rank FROM nodes_fts
+WHERE doc MATCH ? ORDER BY rank LIMIT ?
+
+-- name: all_node_vectors
+SELECT node_id, dims, vec FROM node_vectors
+
+-- name: clear_nodes_fts
+DELETE FROM nodes_fts
+
+-- name: clear_node_vectors
+DELETE FROM node_vectors

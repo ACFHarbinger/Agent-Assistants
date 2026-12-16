@@ -39,6 +39,63 @@ class GraphRetriever(Protocol):
         ...
 
 
+def reciprocal_rank_fusion(
+    ranked_lists: list[list[str]], *, k: int = 60, weights: list[float] | None = None
+) -> list[tuple[str, float]]:
+    """Combine ranked id lists with weighted RRF (robust across score scales)."""
+    if not ranked_lists:
+        return []
+    weights = weights or [1.0] * len(ranked_lists)
+    scores: dict[str, float] = {}
+    for w, ids in zip(weights, ranked_lists, strict=True):
+        for rank, node_id in enumerate(ids, start=1):
+            scores[node_id] = scores.get(node_id, 0.0) + w / (k + rank)
+    return sorted(scores.items(), key=lambda s: (-s[1], s[0]))
+
+
+class HybridGraphRetriever:
+    """FTS5 + hash embedding search fused with reciprocal rank fusion."""
+
+    def __init__(
+        self,
+        graph: ResearchGraph,
+        *,
+        fts_weight: float = 1.0,
+        embed_weight: float = 1.0,
+        rrf_k: int = 60,
+    ) -> None:
+        self.graph = graph
+        self.fts_weight = fts_weight
+        self.embed_weight = embed_weight
+        self.rrf_k = rrf_k
+        self._keyword = KeywordGraphRetriever(graph)
+
+    def search(
+        self, query: str, limit: int = 10, node_types: set[NodeType] | None = None
+    ) -> list[GraphHit]:
+        pool = max(limit * 4, 20)
+        fts_ids = [nid for nid, _ in self.graph.store.fts_search(query, limit=pool)]
+        emb_ids = [nid for nid, _ in self.graph.store.embedding_search(query, limit=pool)]
+        fused = reciprocal_rank_fusion(
+            [fts_ids, emb_ids],
+            k=self.rrf_k,
+            weights=[self.fts_weight, self.embed_weight],
+        )
+        if not fused and query.strip():
+            return self._keyword.search(query, limit=limit, node_types=node_types)
+        hits: list[GraphHit] = []
+        for node_id, score in fused:
+            if node_types and self.graph.get_node(node_id).type not in node_types:
+                continue
+            hits.append(self._keyword._hit(node_id, score))
+            if len(hits) >= limit:
+                break
+        return hits
+
+    def expand(self, node_id: str, depth: int = 1) -> list[GraphHit]:
+        return self._keyword.expand(node_id, depth=depth)
+
+
 class KeywordGraphRetriever:
     """Baseline retriever: token overlap over title, summary, tags and attrs, plus 1-hop context."""
 
@@ -94,4 +151,10 @@ def _tokens(text: str) -> list[str]:
     return [t for t in re.findall(r"[a-z0-9]+", text.lower()) if len(t) > 2]
 
 
-__all__ = ["GraphHit", "GraphRetriever", "KeywordGraphRetriever"]
+__all__ = [
+    "GraphHit",
+    "GraphRetriever",
+    "HybridGraphRetriever",
+    "KeywordGraphRetriever",
+    "reciprocal_rank_fusion",
+]

@@ -439,3 +439,20 @@ format remains available via `export --format json`. Both import formats
 validate edge types and apply the whole file in one transaction. Use
 `--format mermaid` or `--format dot` for diagrams. Add a paper from arXiv
 with `just rgraph arxiv ARXIV_ID --by NAME`; that command fetches metadata.
+
+`search` fuses SQLite FTS5 and a local hash embedding with reciprocal rank fusion
+(`--mode keyword` uses token overlap only). Nodes are indexed as they are written;
+run `reindex` once on a database created before the index existed. `gaps` lists
+methods never evaluated on a dataset, claims without evidence and papers without
+follow-ups. Proposed merges and edges wait in a queue until a reviewer approves or
+rejects them.
+
+```sh
+just rgraph search "lookahead prefetch" --limit 5
+just rgraph gaps --kind claim_no_evidence
+just rgraph reindex
+just rgraph propose-merge CANONICAL_ID DUPLICATE_ID --by NAME
+just rgraph propose-edge TYPE SOURCE_ID TARGET_ID --by NAME --source-link LINK
+just rgraph consolidation list
+just rgraph consolidation approve ITEM_ID --reviewer NAME
+```

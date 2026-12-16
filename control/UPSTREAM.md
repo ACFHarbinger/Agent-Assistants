@@ -36,6 +36,16 @@ test is skipped.
 
 Tests that patch `ROGUE_PLAY_DATA` also patch `CA_HOME`, so a developer's own `CA_HOME` is never touched. Tests of RP's that CA's same-named files replaced are kept under `_rp`: `test/test_route_table_rp.py` and `test/test_accounts_rp.py` (RP's `test_route_table.py` and `test_accounts.py` at the pin; the second differs only in its two `/health` assertions, which follow CA's open loopback `/health`). `test/test_server.py` holds both products' tests.
 
+## Ported after the pin
+
+Work from Rogue Play commits newer than the pin, ported by hand. New files do not exist at
+the pin, so they cannot be rows of the table above.
+
+- RP `7b52ccf9c` (rgraph hybrid search, gaps, consolidation queue): `src/graph/` (`__init__.py`,
+  `cli.py`, `graph.py`, `retrieval.py`, `storage.py`, and the new `embeddings.py`, `gaps.py`,
+  `consolidation.py`) and `test/graph/test_search_gaps_consolidation.py`. The SQL that RP
+  holds inline in `storage.py` and `consolidation.py` is in `src/graph/sql/` here.
+
 ## Rogue Play harness integration
 
 Rogue Play owns `control/test/test_research_exp.py`, `test_style_lab_score_extra.py` and

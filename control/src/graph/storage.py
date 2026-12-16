@@ -9,6 +9,7 @@ from pathlib import Path
 
 from src.agents.store._sql import load_sql
 
+from .embeddings import cosine, embed_text, node_document, pack_vector, unpack_vector
 from .schema import Edge, GraphError, Node, NodeType, check_edge_rule
 
 _SQL = load_sql("storage", Path(__file__).resolve().parent / "sql")
@@ -22,6 +23,8 @@ class SQLiteStore:
         self.conn = sqlite3.connect(self.path)
         self.conn.execute(_SQL["pragma_foreign_keys"])
         self.conn.executescript(_SQL["schema"])
+        self.conn.executescript(_SQL["search_schema"])
+        self._embed_dims = 64
 
     def close(self) -> None:
         self.conn.close()
@@ -47,6 +50,45 @@ class SQLiteStore:
 
         if cursor.rowcount == 0:
             raise GraphError(f"node type changed for {node.id}")
+        self._index_node(node)
+
+    # --- search index ---
+    def _index_node(self, node: Node) -> None:
+        doc = node_document(node.title, node.summary, node.tags, node.attrs)
+        self.conn.execute(_SQL["delete_node_fts"], (node.id,))
+        self.conn.execute(_SQL["insert_node_fts"], (node.id, doc))
+        vec = embed_text(doc, dims=self._embed_dims)
+        self.conn.execute(
+            _SQL["upsert_node_vector"], (node.id, self._embed_dims, pack_vector(vec))
+        )
+
+    def reindex_all(self) -> int:
+        """Rebuild FTS and embedding rows from nodes (after bulk import)."""
+        self.conn.execute(_SQL["clear_nodes_fts"])
+        self.conn.execute(_SQL["clear_node_vectors"])
+        nodes = self.all_nodes()
+        for node in nodes:
+            self._index_node(node)
+        self.conn.commit()
+        return len(nodes)
+
+    def fts_search(self, query: str, *, limit: int = 20) -> list[tuple[str, float]]:
+        needle = " ".join(query.split())
+        if not needle.strip():
+            return []
+        rows = self.conn.execute(_SQL["fts_search"], (needle, limit)).fetchall()
+        # bm25 rank is negative (smaller is better); flip to a positive score
+        return [(r[0], float(-r[1])) for r in rows]
+
+    def embedding_search(self, query: str, *, limit: int = 20) -> list[tuple[str, float]]:
+        q = embed_text(query, dims=self._embed_dims)
+        scored: list[tuple[float, str]] = []
+        for node_id, _dims, blob in self.conn.execute(_SQL["all_node_vectors"]).fetchall():
+            sim = cosine(q, unpack_vector(blob))
+            if sim > 0:
+                scored.append((sim, node_id))
+        scored.sort(key=lambda s: (-s[0], s[1]))
+        return [(nid, score) for score, nid in scored[:limit]]
 
     def get_node(self, node_id: str) -> Node | None:
         row = self.conn.execute(_SQL["get_node"], (node_id,)).fetchone()
@@ -61,6 +103,8 @@ class SQLiteStore:
 
     def delete_node(self, node_id: str) -> None:
         self.conn.execute(_SQL["delete_node_edges"], (node_id, node_id))
+        self.conn.execute(_SQL["delete_node_fts"], (node_id,))
+        self.conn.execute(_SQL["delete_node_vector"], (node_id,))
         self.conn.execute(_SQL["delete_node"], (node_id,))
         self.conn.commit()
 
@@ -157,6 +201,8 @@ def import_json(
         if replace:
             store.conn.execute(_SQL["clear_edges"])
             store.conn.execute(_SQL["clear_nodes"])
+            store.conn.execute(_SQL["clear_nodes_fts"])
+            store.conn.execute(_SQL["clear_node_vectors"])
         for node in nodes:
             store._write_node(node)
         for edge in edges:
