@@ -10,7 +10,8 @@ stdlib-only: all pixel work is a subprocess ``python -m pipeline.src.anim``.
 
 Path rules: a path must resolve under ``$ROGUE_PLAY_DATA`` or under the
 ``out_dir`` of a stitch job in the job store, and never under the forbidden
-output roots (``~/Downloads/Data``, ``Rogue-Play-Datasets``, ``game/``).
+output roots (``~/Downloads/Data``, ``Rogue-Play-Datasets/Outfits`` and
+``/Provenance``, ``game/``).
 """
 
 from __future__ import annotations

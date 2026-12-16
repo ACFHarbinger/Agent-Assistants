@@ -43,6 +43,8 @@ void test_stitch_modes_naming_and_validation() {
     // Forbidden output directories
     assert(!validate_stitch_output_dir("~/Downloads/Data/out").empty());
     assert(!validate_stitch_output_dir("/home/u/Rogue-Play-Datasets/Outfits/x").empty());
+    assert(!validate_stitch_output_dir("/home/u/Rogue-Play-Datasets/Provenance/x").empty());
+    assert(validate_stitch_output_dir("/home/u/Rogue-Play-Datasets/Stitches/x").empty());
     assert(!validate_stitch_output_dir("/repo/game/art").empty());
     assert(!validate_stitch_output_dir("/tmp/../bad").empty());
     assert(!validate_stitch_output_dir("$HOME/stitch").empty());

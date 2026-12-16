@@ -241,6 +241,14 @@ std::string format_navigation_uri(const NavigationRequest& req) {
   return oss.str();
 }
 
+bool is_protected_dataset_dir(std::string_view path) {
+  std::string norm = to_lower(trim(path));
+  std::replace(norm.begin(), norm.end(), '\\', '/');
+  norm = "/" + norm + "/";
+  return norm.find("/rogue-play-datasets/outfits/") != std::string::npos ||
+         norm.find("/rogue-play-datasets/provenance/") != std::string::npos;
+}
+
 std::string validate_output_dir(std::string_view out_dir) {
   std::string trimmed = trim(out_dir);
   if (trimmed.empty()) return "";
@@ -252,8 +260,8 @@ std::string validate_output_dir(std::string_view out_dir) {
   if (norm.find("/downloads/data") != std::string::npos || norm.rfind("~/downloads/data", 0) == 0) {
     return "Output folder cannot be under ~/Downloads/Data.";
   }
-  if (norm.find("rogue-play-datasets") != std::string::npos) {
-    return "Output folder cannot be under Rogue-Play-Datasets (read-only dataset root).";
+  if (is_protected_dataset_dir(norm)) {
+    return "Output folder cannot be in Rogue-Play-Datasets/Outfits or /Provenance.";
   }
   // Reject any path segment equal to "game".
   std::string padded = "/" + norm + "/";

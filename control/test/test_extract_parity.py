@@ -256,6 +256,45 @@ class ParityTests(unittest.TestCase):
         (Path(p["out_dir"]) / "a.gif").write_bytes(b"GIF89a")
         self.assertEqual(self.req("GET", "/extract/outputs?dir=" + urllib.parse.quote(p["out_dir"]))[0], 200)
 
+    def test_outputs_may_go_under_the_datasets_drive(self):
+        """Only Outfits (source art) and Provenance (the vault) are off limits there."""
+        clip = self.root / "clip.mp4"
+        clip.write_bytes(b"x")
+        req = {"source": str(clip), "start_ms": 0, "end_ms": 1000, "format": "mp4"}
+        picked = self.root / "Rogue-Play-Datasets" / "Scenes" / "ep1"
+        status, job, _ = self.req("POST", "/extract/export-job", {**req, "out_dir": str(picked)})
+        self.assertEqual(status, 201, job)
+        self.assertEqual(self.store.get(job["id"])["payload"]["out_dir"], str(picked))
+        picked.mkdir(parents=True)
+        shot = picked / "a.png"
+        shot.write_bytes(PNG)
+        self.assertEqual(extract_dashboard.confine(shot), shot)
+        self.assertEqual(self.req("GET", "/extract/outputs?dir=" + urllib.parse.quote(str(picked)))[0], 200)
+
+    def test_protected_dataset_folders_win_over_a_registered_parent(self):
+        datasets = self.root / "Rogue-Play-Datasets"
+        for name in ("Outfits", "Provenance", "Scenes"):
+            (datasets / name).mkdir(parents=True)
+            (datasets / name / "a.png").write_bytes(PNG)
+        extract_dashboard.register_root(datasets)
+        self.assertTrue(extract_dashboard.confine(datasets / "Scenes" / "a.png"))
+        body = self.req("POST", "/extract/delete",
+                        {"paths": [str(datasets / n / "a.png") for n in ("Outfits", "Provenance")]})[1]
+        self.assertEqual((len(body["moved"]), len(body["skipped"])), (0, 2))
+        self.assertTrue((datasets / "Outfits" / "a.png").is_file())
+
+    def test_default_folder_works_when_extract_is_a_link_to_the_datasets_drive(self):
+        real = self.root / "drive" / "Rogue-Play-Datasets" / "Extract"
+        real.parent.mkdir(parents=True)
+        (self.root / "extract").rename(real)
+        (self.root / "extract").symlink_to(real, target_is_directory=True)
+        clip = self.root / "clip.mp4"
+        clip.write_bytes(b"x")
+        status, job, _ = self.req("POST", "/extract/export-job", {
+            "source": str(clip), "start_ms": 0, "end_ms": 1000, "format": "mp4"})
+        self.assertEqual(status, 201, job)
+        self.assertEqual(extract_dashboard.confine(self.img), self.img.resolve())
+
     def test_export_job_validation_and_overseer_only(self):
         clip = self.root / "clip.mp4"
         clip.write_bytes(b"x")
@@ -263,7 +302,8 @@ class ParityTests(unittest.TestCase):
         self.assertEqual(self.req("POST", "/extract/export-job", ok, token="partner")[0], 403)
         for patch in ({"end_ms": 0}, {"format": "avi"}, {"fps": 99}, {"size": "9k"}, {"colors": 4},
                       {"speed": 9}, {"cuts_ms": [[5, 1]]}, {"out_dir": str(Path.home() / "Downloads/Data/x")},
-                      {"out_dir": str(self.root / "Rogue-Play-Datasets/x")}):
+                      {"out_dir": str(self.root / "Rogue-Play-Datasets/Outfits/x")},
+                      {"out_dir": str(self.root / "Rogue-Play-Datasets/Provenance")}):
             self.assertEqual(self.req("POST", "/extract/export-job", {**ok, **patch})[0], 400, patch)
         self.assertEqual(self.req("POST", "/extract/export-job", {**ok, "source": "/nonexistent.mp4"})[0], 404)
         self.assertEqual(self.store.list(), [])

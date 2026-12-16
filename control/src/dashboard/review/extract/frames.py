@@ -17,7 +17,10 @@ from src.supervise.broker import pipeline_command, worker_environment
 from src.supervise.store import JobStore, database_path
 
 _CLI_TIMEOUT = 300  # snapshot/export are small ranges; extraction goes through jobs
-_FORBIDDEN_OUT = ("Rogue-Play-Datasets",)
+# Source art and the catalog vault. Every other dataset folder may hold outputs: the default
+# $ROGUE_PLAY_DATA/extract is itself a link into Rogue-Play-Datasets on the overseer's machine.
+_FORBIDDEN_OUT = (("Rogue-Play-Datasets", "Outfits"), ("Rogue-Play-Datasets", "Provenance"),
+                  ("Downloads", "Data"))
 
 _stores: dict[str, JobStore] = {}
 
@@ -39,12 +42,9 @@ def _check_out_arg(value: object, *, source: object = None) -> Path:
     if not raw:
         raise JobError("out is required")
     resolved = Path(raw).expanduser().resolve()
-    parts = resolved.parts
-    for i, part in enumerate(parts):
-        if part in _FORBIDDEN_OUT:
-            raise JobError("out may not be under Rogue-Play-Datasets")
-        if part == "Downloads" and i + 1 < len(parts) and parts[i + 1] == "Data":
-            raise JobError("out may not be under ~/Downloads/Data")
+    for pair in zip(resolved.parts, resolved.parts[1:], strict=False):
+        if pair in _FORBIDDEN_OUT:
+            raise JobError(f"out may not be under {'/'.join(pair)}")
     if resolved.name == "game":
         raise JobError("out may not be the repo game/ directory")
     game = (repo_root() / "game").resolve()

@@ -634,8 +634,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/image_cutter/image_cutter_model.hpp` | verbatim | |
 | `src/screens/extract/image_cutter/image_cutter_panel.cpp` | verbatim | |
 | `src/screens/extract/image_cutter/image_cutter_panel.hpp` | verbatim | |
-| `src/screens/extract/options/options_model.cpp` | verbatim | |
-| `src/screens/extract/options/options_model.hpp` | verbatim | |
+| `src/screens/extract/options/options_model.cpp` | adapted | Output folders under Rogue-Play-Datasets are allowed except Outfits and Provenance. |
+| `src/screens/extract/options/options_model.hpp` | adapted | Comment on the narrowed dataset-folder refusal. |
 | `src/screens/extract/options/options_panel.cpp` | verbatim | |
 | `src/screens/extract/options/options_panel.hpp` | verbatim | |
 | `src/screens/extract/player/README.md` | verbatim | |
@@ -1230,7 +1230,7 @@ did not are verbatim at the new pin.
 | `test/screens/economy/economy_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/editor/editor_core_test.cpp` | adapted | Check note payloads, wiki links, math spans and vault paths. |
 | `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
-| `test/screens/extract/extract_side_core_test.cpp` | verbatim | |
+| `test/screens/extract/extract_side_core_test.cpp` | adapted | Cases for allowed dataset folders and the protected Outfits and Provenance. |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. |
 | `test/screens/extract/extract_screen_gui_test.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): offscreen test of the new layout, cut marks, output row, hold menu, queue toggle and tab clamp. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
@@ -1346,7 +1346,7 @@ did not are verbatim at the new pin.
 | `test/screens/server_path/server_path_fields_test.cpp` | ca-only | Each Agents path field opens the picker. |
 | `test/screens/stats/stats_core_test.cpp` | verbatim | |
 | `test/screens/stats/stats_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/stitch/stitch_core_test.cpp` | verbatim | |
+| `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. |
 | `test/screens/stitch/stitch_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/stitch/stitch_live_test.cpp` | verbatim | |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |

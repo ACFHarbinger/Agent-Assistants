@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <filesystem>
 
+#include "core/url_policy.hpp"
+
 namespace rp::dashboard::extract {
 
 namespace {
@@ -297,8 +299,8 @@ std::string validate_extract_output_dir(const std::string& out_dir, const std::s
         lower.rfind("downloads/data/", 0) == 0) {
         return "Output folder cannot be under ~/Downloads/Data (use $ROGUE_PLAY_DATA or another folder).";
     }
-    if (lower.find("rogue-play-datasets") != std::string::npos) {
-        return "Output folder cannot be under Rogue-Play-Datasets (read-only dataset root).";
+    if (is_protected_dataset_dir(norm)) {
+        return "Output folder cannot be in Rogue-Play-Datasets/Outfits (source art) or /Provenance (the catalog vault).";
     }
     if (path_has_segment(lower, "game")) {
         return "Dashboard extract outputs must not be written into game/.";

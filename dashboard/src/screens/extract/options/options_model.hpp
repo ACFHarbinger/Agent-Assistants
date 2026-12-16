@@ -106,8 +106,8 @@ int clamp_export_fps(int requested_fps, const ExtractSettings& settings);
 // filling out_dir from default_out_dir when out_dir is blank).
 void apply_settings_to_options(ExtractOptionsState& options, const ExtractSettings& settings);
 
-// Validates output folder against forbidden roots (~/Downloads/Data, Rogue-Play-Datasets,
-// game/, '..' traversal, shell $VAR strings, or overlapping source).
+// Validates output folder against forbidden roots (~/Downloads/Data, Outfits and Provenance in
+// Rogue-Play-Datasets, game/, '..' traversal, shell $VAR strings, or overlapping source).
 // Returns empty string when valid, otherwise a human-readable error message.
 std::string validate_extract_output_dir(const std::string& out_dir,
                                         const std::string& source_path = "");

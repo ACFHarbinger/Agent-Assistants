@@ -93,6 +93,12 @@ void test_options_and_settings_applied() {
     // Forbidden roots validation
     assert(!validate_extract_output_dir("~/Downloads/Data/out").empty());
     assert(!validate_extract_output_dir("/home/u/Rogue-Play-Datasets/Outfits/x").empty());
+    assert(!validate_extract_output_dir("/home/u/Rogue-Play-Datasets/Outfits").empty());
+    assert(!validate_extract_output_dir("/home/u/Rogue-Play-Datasets/Provenance").empty());
+    assert(validate_extract_output_dir("/home/u/Rogue-Play-Datasets/Extract/ep1").empty());
+    assert(validate_extract_output_dir("/home/u/Rogue-Play-Datasets/Outfits-frames").empty());
+    // A source on the datasets drive is still read-only.
+    assert(!validate_extract_output_dir("/tmp/Rogue-Play-Datasets/Scenes/ep1/out", "/tmp/Rogue-Play-Datasets/Scenes/ep1").empty());
     assert(!validate_extract_output_dir("/repo/game/art").empty());
     assert(!validate_extract_output_dir("/tmp/../escape").empty());
     assert(!validate_extract_output_dir("$ROGUE_PLAY_DATA/extract").empty());

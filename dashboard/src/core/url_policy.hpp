@@ -41,8 +41,12 @@ NavigationRequest parse_navigation_uri(std::string_view uri);
 // Formats a NavigationRequest back into "#/id?k=v".
 std::string format_navigation_uri(const NavigationRequest& req);
 
-// Rejects forbidden output directories per docs/planning/extract-tab.md:
-// never ~/Downloads/Data, Rogue-Play-Datasets, or game/. Returns empty string if allowed.
+// True inside the two dataset folders no tool may write to: Rogue-Play-Datasets/Outfits (source
+// art) and Rogue-Play-Datasets/Provenance (the catalog vault). Other dataset folders are fine.
+bool is_protected_dataset_dir(std::string_view path);
+
+// Rejects forbidden output directories per docs/planning/extract-tab.md: never ~/Downloads/Data,
+// a protected dataset folder, or game/. Returns empty string if allowed.
 std::string validate_output_dir(std::string_view out_dir);
 
 std::string url_decode(std::string_view encoded);

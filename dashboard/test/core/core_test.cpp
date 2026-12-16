@@ -109,7 +109,15 @@ void test_url_policy() {
 
   check(!rp::dashboard::validate_output_dir("~/Downloads/Data/ep1").empty(), "blocks ~/Downloads/Data");
   check(!rp::dashboard::validate_output_dir("/home/u/Rogue-Play-Datasets/Outfits").empty(),
-        "blocks Rogue-Play-Datasets");
+        "blocks the Outfits source set");
+  check(!rp::dashboard::validate_output_dir("/home/u/Rogue-Play-Datasets/Outfits/set1/").empty(),
+        "blocks folders inside Outfits");
+  check(!rp::dashboard::validate_output_dir("/home/u/Rogue-Play-Datasets/Provenance/x").empty(),
+        "blocks the catalog vault");
+  check(rp::dashboard::validate_output_dir("/home/u/Rogue-Play-Datasets/Extract/ep1").empty(),
+        "allows other folders under Rogue-Play-Datasets");
+  check(rp::dashboard::validate_output_dir("/home/u/Rogue-Play-Datasets/Outfits-frames").empty(),
+        "matches whole folder names, not prefixes");
   check(!rp::dashboard::validate_output_dir("/repo/game/art").empty(), "blocks game/");
   check(!rp::dashboard::validate_output_dir("/tmp/../etc").empty(), "blocks ..");
   check(rp::dashboard::validate_output_dir("/home/u/RoguePlay-Data/extract/ep1").empty(),

@@ -7,8 +7,8 @@ is a stdlib-only subprocess ``python -m pipeline.src.operations ...`` run from t
 pipeline package dir, exactly like the job worker. Output-root rules are
 enforced pipeline-side (``pipeline.src.operations.dashboard._check_out_dir``) and
 re-checked here before spawning: outputs never go under ``~/Downloads/Data``,
-``Rogue-Play-Datasets`` or the repo ``game/`` tree; sources are read-only local
-paths.
+``Rogue-Play-Datasets/Outfits``, ``Rogue-Play-Datasets/Provenance`` or the repo
+``game/`` tree; sources are read-only local paths.
 """
 
 from __future__ import annotations

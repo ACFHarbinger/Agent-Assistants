@@ -4,6 +4,7 @@
 #include <cctype>
 #include <set>
 
+#include "core/url_policy.hpp"
 #include "stitch_model_detail.hpp"
 
 namespace rp::dashboard::stitch {
@@ -233,9 +234,8 @@ std::string validate_stitch_output_dir(const std::string& out_dir) {
         lower.rfind("downloads/data/", 0) == 0) {
         return "Never write stitch outputs into ~/Downloads/Data.";
     }
-    if (lower.find("rogue-play-datasets/outfits") != std::string::npos ||
-        lower.find("rogue-play-datasets") != std::string::npos) {
-        return "Never write stitch outputs into Rogue-Play-Datasets.";
+    if (is_protected_dataset_dir(trimmed)) {
+        return "Never write stitch outputs into Rogue-Play-Datasets/Outfits (source art) or /Provenance (the catalog vault).";
     }
     if (path_has_segment(lower, "game")) {
         return "Never write stitch outputs into game/ (leave blank for $ROGUE_PLAY_DATA/stitch).";
