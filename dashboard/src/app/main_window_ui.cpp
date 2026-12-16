@@ -1,0 +1,499 @@
+#include "app/main_window_detail.hpp"
+
+#include <QFont>
+#include <QJsonObject>
+#include <QOpenGLWidget>
+#include <QShortcut>
+#include <QSizePolicy>
+#include <QVBoxLayout>
+
+#include "app/account_badge.hpp"
+#include "screens/extract/extract_screen.hpp"
+#include "ui/frame/layout_store.hpp"
+
+namespace rp::dashboard {
+
+using detail_main_window::EscapeEventFilter;
+using detail_main_window::kRoleScreenId;
+
+void MainWindow::build_ui() {
+  // Qt chooses the native window's surface type from its widget tree at first show.
+  // Adding Extract's first OpenGL widget later would destroy and recreate that window.
+  // A hidden child selects GL composition up front while the media screens stay lazy.
+  // Offscreen / minimal QPA cannot host QOpenGLWidget (it SIGSEGVs).
+  if (rp::dashboard::extract::MpvWidget::desktop_opengl_available()) {
+    auto* gl_surface = new QOpenGLWidget(this);
+    gl_surface->hide();
+  }
+
+  auto* central = new QWidget(this);
+  auto* root_layout = new QVBoxLayout(central);
+  root_layout->setContentsMargins(0, 0, 0, 0);
+  root_layout->setSpacing(0);
+
+  main_splitter_ = new QSplitter(Qt::Horizontal, central);
+  auto* splitter = main_splitter_;
+
+  // Left navigation sidebar
+  sidebar_ = new QWidget(splitter);
+  sidebar_->setMinimumWidth(160);
+  sidebar_->setMaximumWidth(320);
+  auto* side_layout = new QVBoxLayout(sidebar_);
+  side_layout->setContentsMargins(10, 12, 10, 12);
+  side_layout->setSpacing(8);
+
+  auto* brand = new QLabel("Dashboard", sidebar_);
+  QFont bf = brand->font();
+  bf.setPointSize(bf.pointSize() + 2);
+  bf.setBold(true);
+  brand->setFont(bf);
+  side_layout->addWidget(brand);
+
+  nav_filter_ = new QLineEdit(sidebar_);
+  nav_filter_->setPlaceholderText("Filter screens...");
+  nav_filter_->setClearButtonEnabled(true);
+  QObject::connect(nav_filter_, &QLineEdit::textChanged, this,
+                   [this](const QString& q) { rebuild_nav_tree(q); });
+  QObject::connect(nav_filter_, &QLineEdit::returnPressed, this, [this]() {
+    if (!nav_tree_) return;
+    for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
+      QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
+      if (!group || group->childCount() == 0) continue;
+      QTreeWidgetItem* first = group->child(0);
+      const QString sid = first ? first->data(0, kRoleScreenId).toString() : QString();
+      if (!sid.isEmpty()) {
+        navigate_to(NavigationRequest{sid.toStdString(), {}});
+        if (nav_filter_ && !nav_filter_->text().isEmpty()) {
+          nav_filter_->clear();
+        }
+        return;
+      }
+    }
+  });
+  side_layout->addWidget(nav_filter_);
+
+  nav_tree_ = new QTreeWidget(sidebar_);
+  nav_tree_->setHeaderHidden(true);
+  nav_tree_->setIndentation(14);
+  QObject::connect(nav_tree_, &QTreeWidget::itemClicked, this,
+                   [this](QTreeWidgetItem* item, int) {
+                     if (!item) return;
+                     const QString sid = item->data(0, kRoleScreenId).toString();
+                     if (!sid.isEmpty()) {
+                       navigate_to(NavigationRequest{sid.toStdString(), {}});
+                     }
+                   });
+  side_layout->addWidget(nav_tree_, 1);
+
+  auto* theme_row = new QHBoxLayout();
+  theme_row->addWidget(new QLabel("Theme:", sidebar_));
+  theme_box_ = new QComboBox(sidebar_);
+  theme_box_->addItem("Obsidian", "obsidian");
+  theme_box_->addItem("Velvet", "velvet");
+  theme_box_->addItem("Parchment", "parchment");
+  QObject::connect(theme_box_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                   [this](int idx) {
+                     if (idx < 0) return;
+                     apply_theme(theme_box_->itemData(idx).toString().toStdString());
+                   });
+  theme_row->addWidget(theme_box_, 1);
+  side_layout->addLayout(theme_row);
+  auto* preferences = new QPushButton(tr("Application Settings"), sidebar_);
+  preferences->setObjectName("openApplicationSettings");
+  preferences->setToolTip(tr("Application Settings (Ctrl+,)"));
+  preferences->setEnabled(settings_ != nullptr);
+  connect(preferences, &QPushButton::clicked, this, &MainWindow::open_application_settings);
+  side_layout->addWidget(preferences);
+
+  // Right content area: header bar + offline/crash/port-busy banner + stacked screens
+  auto* right = new QWidget(splitter);
+  auto* right_layout = new QVBoxLayout(right);
+  right_layout->setContentsMargins(0, 0, 0, 0);
+  right_layout->setSpacing(0);
+
+  header_bar_ = new QFrame(right);
+  header_bar_->setObjectName("headerBar");
+  auto* header_root = new QVBoxLayout(header_bar_);
+  header_root->setContentsMargins(12, 8, 16, 8);
+  header_root->setSpacing(4);
+
+  auto* header_top_row = new QHBoxLayout();
+  header_top_row->setContentsMargins(0, 0, 0, 0);
+  header_top_row->setSpacing(6);
+
+  sidebar_toggle_btn_ = new QPushButton(QStringLiteral("☰"), header_bar_);
+  sidebar_toggle_btn_->setObjectName(QStringLiteral("headerNavBtn"));
+  sidebar_toggle_btn_->setFixedWidth(32);
+  sidebar_toggle_btn_->setCursor(Qt::PointingHandCursor);
+  sidebar_toggle_btn_->setToolTip(QStringLiteral("Hide sidebar (Ctrl+B)"));
+  sidebar_toggle_btn_->setAccessibleName(QStringLiteral("Toggle navigation sidebar"));
+  QObject::connect(sidebar_toggle_btn_, &QPushButton::clicked, this,
+                   [this]() { toggle_sidebar(); });
+  header_top_row->addWidget(sidebar_toggle_btn_);
+
+  nav_back_btn_ = new QPushButton(QStringLiteral("<"), header_bar_);
+  nav_back_btn_->setObjectName(QStringLiteral("headerNavBtn"));
+  nav_back_btn_->setFixedWidth(30);
+  nav_back_btn_->setEnabled(false);
+  nav_back_btn_->setCursor(Qt::PointingHandCursor);
+  nav_back_btn_->setToolTip(QStringLiteral("Back (Alt+Left)"));
+  nav_back_btn_->setAccessibleName(QStringLiteral("Back"));
+  QObject::connect(nav_back_btn_, &QPushButton::clicked, this, [this]() { navigate_back(); });
+  header_top_row->addWidget(nav_back_btn_);
+
+  nav_forward_btn_ = new QPushButton(QStringLiteral(">"), header_bar_);
+  nav_forward_btn_->setObjectName(QStringLiteral("headerNavBtn"));
+  nav_forward_btn_->setFixedWidth(30);
+  nav_forward_btn_->setEnabled(false);
+  nav_forward_btn_->setCursor(Qt::PointingHandCursor);
+  nav_forward_btn_->setToolTip(QStringLiteral("Forward (Alt+Right)"));
+  nav_forward_btn_->setAccessibleName(QStringLiteral("Forward"));
+  QObject::connect(nav_forward_btn_, &QPushButton::clicked, this,
+                   [this]() { navigate_forward(); });
+  header_top_row->addWidget(nav_forward_btn_);
+
+  header_top_row->addStretch(1);
+
+  // Reserved layout slot for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
+  header_account_slot_ = new QWidget(header_bar_);
+  header_account_slot_->setObjectName(QStringLiteral("headerAccountSlot"));
+  header_account_slot_layout_ = new QHBoxLayout(header_account_slot_);
+  header_account_slot_layout_->setContentsMargins(0, 0, 0, 0);
+  header_account_slot_layout_->setSpacing(4);
+  header_account_slot_->hide();
+  header_top_row->addWidget(header_account_slot_);
+
+  health_pill_ = new QLabel("Control: checking...", header_bar_);
+  header_top_row->addWidget(health_pill_);
+
+  palette_btn_ = new QPushButton("Commands (Ctrl+K)", header_bar_);
+  palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");
+  QObject::connect(palette_btn_, &QPushButton::clicked, this,
+                   [this]() { open_command_palette(); });
+  header_top_row->addWidget(palette_btn_);
+
+  auto* settings = new QPushButton(tr("Settings"), header_bar_);
+  settings->setObjectName("headerSettings");
+  settings->setToolTip(tr("Application settings and keyboard shortcuts (Ctrl+,)"));
+  connect(settings, &QPushButton::clicked, this, &MainWindow::open_application_settings);
+  header_top_row->addWidget(settings);
+
+  check_dashboard_btn_ = new QPushButton("Check dashboard", header_bar_);
+  QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
+                   [this]() { check_control_health(); });
+  header_top_row->addWidget(check_dashboard_btn_);
+
+  questions_header_btn_ = new QPushButton(QStringLiteral("Questions (0)"), header_bar_);
+  questions_header_btn_->setObjectName(QStringLiteral("questionsHeaderBtn"));
+  questions_header_btn_->setProperty("role", QStringLiteral("primary"));
+  questions_header_btn_->setCursor(Qt::PointingHandCursor);
+  questions_header_btn_->setToolTip(
+      QStringLiteral("Jump to next question waiting on Cross (Ctrl+Shift+Q)"));
+  questions_header_btn_->hide();
+  QObject::connect(questions_header_btn_, &QPushButton::clicked, this,
+                   [this]() { open_next_waiting_question(); });
+  header_top_row->addWidget(questions_header_btn_);
+
+  inspector_toggle_btn_ = new QPushButton(QStringLiteral("Studio"), header_bar_);
+  inspector_toggle_btn_->setObjectName(QStringLiteral("inspectorToggleBtn"));
+  inspector_toggle_btn_->setProperty("role", QStringLiteral("ghost"));
+  inspector_toggle_btn_->setCursor(Qt::PointingHandCursor);
+  inspector_toggle_btn_->setToolTip(
+      QStringLiteral("Toggle docked Inspector & Theme Studio drawer (Ctrl+Shift+I)"));
+  QObject::connect(inspector_toggle_btn_, &QPushButton::clicked, this, [this]() {
+    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
+  });
+  header_top_row->addWidget(inspector_toggle_btn_);
+
+  header_root->addLayout(header_top_row);
+
+  // Second row: full-width title and subtitle so neither truncates at default window size.
+  auto* title_col = new QVBoxLayout();
+  title_col->setContentsMargins(0, 0, 0, 0);
+  title_col->setSpacing(2);
+  header_title_ = new QLabel("Overview", header_bar_);
+  QFont hf = header_title_->font();
+  hf.setPointSize(hf.pointSize() + 3);
+  hf.setBold(true);
+  header_title_->setFont(hf);
+  header_title_->setWordWrap(true);
+  header_title_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  header_summary_ = new QLabel("", header_bar_);
+  header_summary_->setObjectName("mutedLabel");
+  header_summary_->setWordWrap(true);
+  header_summary_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  header_summary_->hide();
+  title_col->addWidget(header_title_);
+  title_col->addWidget(header_summary_);
+  header_root->addLayout(title_col);
+
+  // Keep the account object available for the session controller even
+  // when the control server is running without accounts.
+  const auto auth = api_ ? api_->auth() : AuthResolution{};
+  auto* account_badge = new AccountBadge(auth, header_account_slot_);
+  header_account_slot_layout_->addWidget(account_badge);
+  header_account_slot_->setVisible(auth.accounts_initialized && !auth.role.empty());
+  header_bar_->installEventFilter(this);
+  right_layout->addWidget(header_bar_);
+
+  offline_banner_ = new QFrame(right);
+  offline_banner_->setObjectName("offlineBanner");
+  auto* banner_layout = new QHBoxLayout(offline_banner_);
+  banner_layout->setContentsMargins(16, 8, 16, 8);
+  banner_layout->setSpacing(10);
+  offline_banner_label_ = new QLabel(
+      "Control server offline — retrying automatically every 2 s.", offline_banner_);
+  offline_banner_label_->setWordWrap(true);
+  banner_layout->addWidget(offline_banner_label_, 1);
+
+  start_server_btn_ = new QPushButton("Start server", offline_banner_);
+  start_server_btn_->setVisible(launcher_ != nullptr);
+  QObject::connect(start_server_btn_, &QPushButton::clicked, this, [this]() {
+    if (!launcher_) return;
+    if (banner_mode_ == BannerMode::Crashed) {
+      launcher_->restart_server();
+    } else {
+      launcher_->ensure_running();
+    }
+  });
+  banner_layout->addWidget(start_server_btn_);
+
+  retry_now_btn_ = new QPushButton("Retry now", offline_banner_);
+  QObject::connect(retry_now_btn_, &QPushButton::clicked, this,
+                   [this]() { check_control_health(); });
+  banner_layout->addWidget(retry_now_btn_);
+  offline_banner_->hide();
+  right_layout->addWidget(offline_banner_);
+
+  stack_ = new QStackedWidget(right);
+  right_layout->addWidget(stack_, 1);
+
+  // Floating open-tasks tray: overlays the top-right of the screen area below the
+  // header on every screen; defaults collapsed so it never blocks controls on startup.
+  task_tray_ = new TaskTrayWidget(right);
+  // The toggle sits in the header bar next to Commands; the panel drops below the header.
+  header_top_row->insertWidget(header_top_row->indexOf(palette_btn_), task_tray_->header_button());
+  task_tray_->set_collapsed(!settings_ || settings_->value("ui.task_tray_collapsed") == "true");
+  QObject::connect(task_tray_, &TaskTrayWidget::collapsed_changed, this, [this](bool collapsed) {
+    if (settings_) settings_->set_bool("ui.task_tray_collapsed", collapsed);
+    place_task_tray();
+  });
+  QObject::connect(task_tray_, &TaskTrayWidget::task_activated, this, [this](const QString& id) {
+    navigate_to(NavigationRequest{"tasks", {{"open", id.toStdString()}}});
+  });
+  QObject::connect(task_tray_, &TaskTrayWidget::open_all_tasks_requested, this, [this]() {
+    if (task_tray_) task_tray_->set_collapsed(true);
+    navigate_to(NavigationRequest{"tasks", {}});
+  });
+  stack_->installEventFilter(this);
+
+  splitter->addWidget(sidebar_);
+  splitter->addWidget(right);
+  splitter->setStretchFactor(0, 0);
+  splitter->setStretchFactor(1, 1);
+  common::LayoutStore::bind_splitter("window", "main", splitter, {240, 1120});
+
+  auto* body_row = new QHBoxLayout();
+  body_row->setContentsMargins(0, 0, 0, 0);
+  body_row->setSpacing(0);
+
+  workspace_rail_ = new ui::WorkspaceAccentRail(central);
+  const QString ws_id = repo_root_.empty()
+                            ? QStringLiteral("Agent-Assistants")
+                            : QString::fromStdString(repo_root_);
+  workspace_rail_->set_workspace(ws_id);
+  body_row->addWidget(workspace_rail_, 0);
+  body_row->addWidget(splitter, 1);
+
+  inspector_drawer_ = new ui::InspectorDrawer(central);
+  theme_studio_ = new ui::ThemeStudioWidget(inspector_drawer_);
+  inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Theme, theme_studio_);
+  {
+    auto* tl_panel = new QWidget(inspector_drawer_);
+    tl_panel->setObjectName(QStringLiteral("d1TimelineDrawerPanel"));
+    auto* tl_layout = new QVBoxLayout(tl_panel);
+    tl_layout->setContentsMargins(10, 10, 10, 10);
+    tl_layout->setSpacing(8);
+    timeline_drawer_title_ = new QLabel(QStringLiteral("Select an agent or handoff"), tl_panel);
+    timeline_drawer_title_->setObjectName(QStringLiteral("d1TimelineDrawerTitle"));
+    QFont tf = timeline_drawer_title_->font();
+    tf.setBold(true);
+    tf.setPointSizeF(tf.pointSizeF() * 1.1);
+    timeline_drawer_title_->setFont(tf);
+    timeline_drawer_title_->setWordWrap(true);
+    timeline_drawer_provenance_ = new QLabel(QStringLiteral("UNKNOWN"), tl_panel);
+    timeline_drawer_provenance_->setObjectName(QStringLiteral("d1TimelineDrawerProvenance"));
+    timeline_drawer_summary_ = new QLabel(
+        QStringLiteral("Left-click any node, ribbon, or chart mark on Overview to inspect its "
+                       "live timeline context here."),
+        tl_panel);
+    timeline_drawer_summary_->setObjectName(QStringLiteral("d1TimelineDrawerSummary"));
+    timeline_drawer_summary_->setWordWrap(true);
+    auto* open_tl_btn = new QPushButton(QStringLiteral("Open Task Timeline"), tl_panel);
+    open_tl_btn->setObjectName(QStringLiteral("d1TimelineDrawerOpenBtn"));
+    QObject::connect(open_tl_btn, &QPushButton::clicked, this, [this]() {
+      navigate_to({"ca-overview", {{"tab", "timeline"}}});
+    });
+    tl_layout->addWidget(timeline_drawer_title_);
+    tl_layout->addWidget(timeline_drawer_provenance_);
+    tl_layout->addWidget(timeline_drawer_summary_);
+    tl_layout->addWidget(open_tl_btn);
+    tl_layout->addStretch(1);
+    inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Timeline, tl_panel);
+  }
+  QObject::connect(theme_studio_, &ui::ThemeStudioWidget::theme_changed, this,
+                   [this](const ThemeOptions& opts) { apply_theme_options(opts); });
+  body_row->addWidget(inspector_drawer_, 0);
+
+  root_layout->addLayout(body_row, 1);
+
+  // Lane 28: Persistent status bar (server, GPU slots, running jobs, bus activity, font scale).
+  persistent_status_bar_ = new QFrame(central);
+  persistent_status_bar_->setObjectName(QStringLiteral("persistentStatusBar"));
+  persistent_status_bar_->setAccessibleName(QStringLiteral("Persistent status bar"));
+  auto* sb_layout = new QHBoxLayout(persistent_status_bar_);
+  sb_layout->setContentsMargins(12, 4, 12, 4);
+  sb_layout->setSpacing(8);
+
+  footer_status_ = new QLabel(QStringLiteral("Ready"), persistent_status_bar_);
+  footer_status_->setAccessibleName(QStringLiteral("Status message"));
+  sb_layout->addWidget(footer_status_, 1);
+
+  auto make_pill = [this](const QString& text, const QString& tip, const QString& a11y) {
+    auto* btn = new QPushButton(text, persistent_status_bar_);
+    btn->setObjectName(QStringLiteral("statusPill"));
+    btn->setToolTip(tip);
+    btn->setAccessibleName(a11y);
+    btn->setCursor(Qt::PointingHandCursor);
+    return btn;
+  };
+
+  status_server_pill_ = make_pill(QStringLiteral("Server: Offline"),
+                                  QStringLiteral("Click to check control server health"),
+                                  QStringLiteral("Server health status"));
+  status_gpu_pill_ = make_pill(QStringLiteral("GPU: --"),
+                               QStringLiteral("Open Command & Telemetry screen"),
+                               QStringLiteral("GPU slot utilization"));
+  status_jobs_pill_ = make_pill(QStringLiteral("Jobs: Idle"),
+                                QStringLiteral("Open Job Queue screen"),
+                                QStringLiteral("Running and queued jobs"));
+  status_bus_pill_ = make_pill(QStringLiteral("Bus: 0 open"),
+                               QStringLiteral("Open Agent Bus screen"),
+                               QStringLiteral("Agent bus open claims"));
+  status_reminders_pill_ = make_pill(QStringLiteral("Reminders off"),
+                                     QStringLiteral("Toggle planner reminders"),
+                                     QStringLiteral("Reminder status"));
+
+  QObject::connect(status_server_pill_, &QPushButton::clicked, this,
+                   [this]() { check_control_health(); });
+  QObject::connect(status_gpu_pill_, &QPushButton::clicked, this,
+                   [this]() { navigate_to("telemetry"); });
+  QObject::connect(status_jobs_pill_, &QPushButton::clicked, this,
+                   [this]() { navigate_to("jobs"); });
+  QObject::connect(status_bus_pill_, &QPushButton::clicked, this,
+                   [this]() { navigate_to("bus"); });
+  QObject::connect(status_reminders_pill_, &QPushButton::clicked, this, [this]() {
+    if (!api_ || !control_online_) return;
+    QJsonObject body;
+    body.insert(QStringLiteral("enabled"), !reminder_status_.enabled);
+    api_->post_json(QStringLiteral("/ca/reminders/enabled"), body, [this](const ApiResponse& res) {
+      if (res.ok) refresh_status_bar();
+    });
+  });
+
+  font_dec_btn_ = make_pill(QStringLiteral("A-"), QStringLiteral("Decrease font size (Ctrl+-)"),
+                            QStringLiteral("Decrease font scale"));
+  font_pct_btn_ = make_pill(QStringLiteral("100%"), QStringLiteral("Reset font size (Ctrl+0)"),
+                            QStringLiteral("Current font scale"));
+  font_inc_btn_ = make_pill(QStringLiteral("A+"), QStringLiteral("Increase font size (Ctrl+=)"),
+                            QStringLiteral("Increase font scale"));
+  QObject::connect(font_dec_btn_, &QPushButton::clicked, this,
+                   [this]() { step_font_scale_by(-1); });
+  QObject::connect(font_pct_btn_, &QPushButton::clicked, this, [this]() { set_font_scale(1.0); });
+  QObject::connect(font_inc_btn_, &QPushButton::clicked, this,
+                   [this]() { step_font_scale_by(1); });
+
+  sb_layout->addWidget(status_server_pill_);
+  sb_layout->addWidget(status_gpu_pill_);
+  sb_layout->addWidget(status_jobs_pill_);
+  sb_layout->addWidget(status_bus_pill_);
+  sb_layout->addWidget(status_reminders_pill_);
+  sb_layout->addWidget(font_dec_btn_);
+  sb_layout->addWidget(font_pct_btn_);
+  sb_layout->addWidget(font_inc_btn_);
+  root_layout->addWidget(persistent_status_bar_);
+
+  // Lane 28: Non-blocking job completion/failure toast notification overlay.
+  toast_overlay_ = new QFrame(right);
+  toast_overlay_->setObjectName(QStringLiteral("toastOverlay"));
+  toast_overlay_->setAccessibleName(QStringLiteral("Job notification"));
+  auto* toast_l = new QHBoxLayout(toast_overlay_);
+  toast_l->setContentsMargins(12, 8, 10, 8);
+  toast_l->setSpacing(8);
+  auto* toast_text = new QVBoxLayout();
+  toast_text->setSpacing(2);
+  toast_title_label_ = new QLabel(toast_overlay_);
+  toast_title_label_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  toast_detail_label_ = new QLabel(toast_overlay_);
+  toast_detail_label_->setWordWrap(true);
+  toast_text->addWidget(toast_title_label_);
+  toast_text->addWidget(toast_detail_label_);
+  toast_l->addLayout(toast_text, 1);
+  toast_open_btn_ = new QPushButton(QStringLiteral("View"), toast_overlay_);
+  auto* toast_close_btn = new QPushButton(QStringLiteral("×"), toast_overlay_);
+  toast_close_btn->setObjectName(QStringLiteral("toastCloseBtn"));
+  toast_close_btn->setAccessibleName(QStringLiteral("Dismiss notification"));
+  toast_close_btn->setMaximumWidth(28);
+  QObject::connect(toast_open_btn_, &QPushButton::clicked, this, [this]() {
+    const std::string target = toast_target_screen_.empty() ? "jobs" : toast_target_screen_;
+    dismiss_notification();
+    navigate_to(target);
+  });
+  QObject::connect(toast_close_btn, &QPushButton::clicked, this,
+                   [this]() { dismiss_notification(); });
+  toast_l->addWidget(toast_open_btn_);
+  toast_l->addWidget(toast_close_btn);
+  toast_overlay_->hide();
+
+  toast_timer_ = new QTimer(this);
+  toast_timer_->setSingleShot(true);
+  toast_timer_->setInterval(8000);
+  QObject::connect(toast_timer_, &QTimer::timeout, this, [this]() { dismiss_notification(); });
+
+  // Accessibility: clean names & logical tab order.
+  if (nav_filter_) nav_filter_->setAccessibleName(QStringLiteral("Filter navigation screens"));
+  if (nav_tree_) nav_tree_->setAccessibleName(QStringLiteral("Navigation sidebar"));
+  if (theme_box_) theme_box_->setAccessibleName(QStringLiteral("Dashboard theme selector"));
+  if (nav_filter_ && nav_tree_) QWidget::setTabOrder(nav_filter_, nav_tree_);
+
+  setCentralWidget(central);
+  update_status_bar_pills();
+
+  // Global window shortcuts (#250 + Lane 28 font scaling): active across all screens.
+  auto bind_shortcut = [this](const QKeySequence& seq, auto&& fn) {
+    auto* sc = new QShortcut(seq, this);
+    sc->setContext(Qt::WindowShortcut);
+    QObject::connect(sc, &QShortcut::activated, this, std::forward<decltype(fn)>(fn));
+  };
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+K")), [this]() { open_command_palette(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+,")), [this]() { open_application_settings(); });
+  bind_shortcut(QKeySequence(Qt::Key_F1), [this]() { open_shortcut_help(); });
+  bind_shortcut(QKeySequence(Qt::Key_F5), [this]() { refresh_active_screen(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+R")), [this]() { refresh_active_screen(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+L")), [this]() { focus_nav_filter(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+B")), [this]() { toggle_sidebar(); });
+  bind_shortcut(QKeySequence(Qt::ALT | Qt::Key_Left), [this]() { navigate_back(); });
+  bind_shortcut(QKeySequence(Qt::ALT | Qt::Key_Right), [this]() { navigate_forward(); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+[")), [this]() { cycle_screen(-1); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+]")), [this]() { cycle_screen(1); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+=")), [this]() { step_font_scale_by(1); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl++")), [this]() { step_font_scale_by(1); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+-")), [this]() { step_font_scale_by(-1); });
+  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+0")), [this]() { set_font_scale(1.0); });
+
+  // Window-scoped Escape handling (nav filter clear -> toast dismiss -> task tray collapse)
+  // even when a child widget has focus, without interfering with dialogs or popups.
+  new EscapeEventFilter([this](QWidget* target) { return handle_escape_for_widget(target); }, this);
+}
+
+}  // namespace rp::dashboard
