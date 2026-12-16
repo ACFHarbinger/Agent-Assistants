@@ -149,8 +149,10 @@ add_screen(atlas_shell DIR shell
     atlas_retired_names_panel.cpp atlas_retired_names_panel.hpp
     atlas_screen.cpp atlas_screen.hpp
     atlas_screen_detail.hpp
-    atlas_screen_build.cpp atlas_screen_commands.cpp atlas_screen_feeds.cpp
-    atlas_screen_index.cpp atlas_screen_inspector.cpp atlas_screen_lists.cpp
+    atlas_screen_build.cpp atlas_screen_build_header.cpp
+    atlas_screen_build_inspector.cpp atlas_screen_build_tabs.cpp
+    atlas_screen_commands.cpp atlas_screen_feeds.cpp atlas_screen_index.cpp
+    atlas_screen_inspector.cpp atlas_screen_inspector_character.cpp atlas_screen_lists.cpp
     atlas_screen_navigation.cpp atlas_screen_saved_views.cpp atlas_screen_sources.cpp
     atlas_screen_tools.cpp
     atlas_timeline_panel.cpp atlas_timeline_panel.hpp
