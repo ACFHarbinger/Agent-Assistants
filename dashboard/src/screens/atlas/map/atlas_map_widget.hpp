@@ -319,6 +319,12 @@ class AtlasMapWidget : public QWidget {
   void set_hovered_item(std::string item_id);
   void set_hovered_building_internal(std::string region_id, std::string building_id);
   static QString building_cache_key(const std::string& region_id, const std::string& building_id);
+  // Parts of render_export_snapshot, in atlas_map_widget_export_layers.cpp.
+  static void render_export_buildings(QPainter& p, const ExportSnapshot& snap,
+                                      const MapView& logical_view, double lw, double lh, int pw,
+                                      int ph, const QRectF& plate_rect);
+  static void render_export_legend(QPainter& p, const ExportSnapshot& snap, bool include_legend,
+                                   double lw, double lh);
   Point2D current_uv(const std::string& pin_id) const;
   Point2D current_building_uv(const std::string& region_id, const std::string& building_id) const;
   void nudge_selected_by_plate_px(double dx, double dy);

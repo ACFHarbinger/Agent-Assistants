@@ -67,7 +67,8 @@ add_screen(atlas DIR map
     atlas_model.cpp atlas_model_layout.cpp atlas_model_parse.cpp atlas_model_view.cpp atlas_model.hpp)
 add_screen(atlas_map DIR map
   QT atlas_map_widget.cpp atlas_map_widget_assets.cpp atlas_map_widget_camera.cpp
-    atlas_map_widget_export.cpp atlas_map_widget_input.cpp atlas_map_widget_paint.cpp
+    atlas_map_widget_export.cpp atlas_map_widget_export_layers.cpp
+    atlas_map_widget_input.cpp atlas_map_widget_paint.cpp
     atlas_map_widget_paint_hover.cpp atlas_map_widget_paint_pins.cpp atlas_map_widget_state.cpp
     atlas_map_widget.hpp
   QT_LINK atlas_core Qt6::Widgets atlas_scene_core
