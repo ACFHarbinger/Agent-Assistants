@@ -1063,7 +1063,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_retired_names_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_saved_views_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_shell_core_test.cpp` | adapted | Exercise host world-map discovery from a nested submodule. |
-| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Checks generated relationship counts, unavailable, restored and hash-mismatched map plates, and cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. Takes RP `52eca47f0`'s check that an activation during an in-flight index fetch still loads the index. |
+| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Checks generated relationship counts, unavailable, restored and hash-mismatched map plates, and cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. Takes RP `52eca47f0`'s check that an activation during an in-flight index fetch still loads the index. The mock server waits for readable connections before serving requests. |
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_sample.json` | adapted | Matches RP `84a7c2eff`, after the pin: the age line quoted from the boss 1 brief follows the current roster ages. |

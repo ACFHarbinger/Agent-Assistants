@@ -1009,6 +1009,26 @@ int main(int argc, char* argv[]) {
     screen5.on_deactivated();
   }
 
+  // ---- destroyed while a field is being edited: ~QWidget hides a screen that is its own window
+  // after its members are gone, and the focused field then emits editingFinished
+  for (const char* name : {"caOrchestrateWorkDir", "caOrchestrateEndpoint"}) {
+    FakeTransport closing;
+    auto* cw = new CaOrchestrateWidget(nullptr, &closing, &closing);
+    cw->show();
+    cw->activateWindow();
+    auto* typed = cw->findChild<QLineEdit*>(name);
+    for (int i = 0; typed && i < cw->tabs()->count(); ++i) {
+      if (cw->tabs()->widget(i)->isAncestorOf(typed)) cw->tabs()->setCurrentIndex(i);
+    }
+    if (typed) typed->setFocus();
+    pump(20);
+    check(typed && typed->hasFocus(), std::string("closing: the field has the focus: ") + name);
+    if (typed) typed->setText("/typed/not/entered");
+    const size_t before = closing.sent.size();
+    delete cw;
+    check(closing.sent.size() == before, std::string("closing while editing sends nothing: ") + name);
+  }
+
   check(files_under(config_dir) == 0 && files_under(home_dir) == 0,
         "nothing is written under the user's config dir or HOME (QSettings in test mode: ~/.qttest)");
 

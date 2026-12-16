@@ -170,7 +170,12 @@ CaSettingsWidget::CaSettingsWidget(QWidget* parent, CaTransport* transport) : QW
   apply_scope();
 }
 
-CaSettingsWidget::~CaSettingsWidget() = default;
+CaSettingsWidget::~CaSettingsWidget() {
+  // ~QWidget closes a still-visible window after the members are gone, and the focus moving
+  // out of a child then emits signals (the workspace field's editingFinished) into handlers
+  // that use them. Cut every child's connections to this widget first.
+  for (QObject* child : findChildren<QObject*>()) disconnect(child, nullptr, this, nullptr);
+}
 
 void CaSettingsWidget::set_api(rp::dashboard::ApiClient* api) {
   if (own_transport_) own_transport_->use(api);
