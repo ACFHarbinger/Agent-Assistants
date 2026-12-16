@@ -9,11 +9,13 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPixmapCache>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
+
+#include <filesystem>
+#include <system_error>
 
 #include "app/application_settings_dialog.hpp"
 #include "app/dashboard_logging.hpp"
@@ -44,11 +46,21 @@ void ApplicationSettingsDialog::build_startup_page() {
   auto* account = new QGroupBox(tr("Active account"));
   auto* info = new QFormLayout(account);
   auto* name = new QLabel;
+  name->setObjectName("settingsAccountName");
   name->setTextFormat(Qt::PlainText);
-  name->setText(QString::fromStdString(window_->has_local_operator_ ? window_->local_operator_.name
-                                                                    : account_));
+  // Signed in: a local account is in use, or the preferences belong to a named account (with
+  // no account at all they are the machine's shared "local" file).
+  const bool signed_in = window_->has_local_operator_ || account_ != SettingsStore::kLocalAccount;
+  name->setText(window_->has_local_operator_ ? QString::fromStdString(window_->local_operator_.name)
+                : signed_in                  ? QString::fromStdString(account_)
+                                             : tr("Not signed in"));
   info->addRow(tr("Signed in as"), name);
-  info->addRow(hint_label(tr("Changes apply to this account and are remembered at next launch.")));
+  auto* scope_hint =
+      hint_label(signed_in ? tr("Changes apply to this account and are remembered at next launch.")
+                           : tr("No account is signed in. Changes are kept for this machine's "
+                                "local profile and are remembered at next launch."));
+  scope_hint->setObjectName("settingsScopeHint");
+  info->addRow(scope_hint);
   page->addWidget(account);
 
   // Always shown: these rows are account rows once someone has signed in.
@@ -93,14 +105,18 @@ void ApplicationSettingsDialog::build_startup_page() {
     return b;
   };
   auto* load = button(tr("Load"), "profileLoad");
+  load->setToolTip(tr("Stage the profile as a draft to preview; Update settings keeps it"));
+  auto* use = button(tr("Use"), "profileUse");
+  use->setToolTip(tr("Load the profile and save it now"));
   auto* save_as = button(tr("Save as"), "profileSaveAs");
   auto* overwrite = button(tr("Update"), "profileUpdate");
   auto* remove = button(tr("Delete"), "profileDelete");
   buttons->addStretch();
   profile_box->addLayout(buttons);
   profile_box->addWidget(hint_label(
-      tr("A profile holds the appearance and screen-default settings. Loading one stages it as a "
-         "draft; choose Update settings to keep it.")));
+      tr("A profile holds the appearance and screen-default settings. Load stages it as a draft; "
+         "choose Update settings to keep it. Use loads and saves it at once. Rows a profile does "
+         "not hold go back to their defaults.")));
   page->addWidget(profiles);
   auto refill = [this, list] {
     const QString current = list->currentText();
@@ -110,8 +126,12 @@ void ApplicationSettingsDialog::build_startup_page() {
     list->setCurrentIndex(std::max(0, list->findText(current)));
   };
   refill();
+  profiles_changed_ = refill;
   connect(load, &QPushButton::clicked, this, [this, list] {
     if (!list->currentText().isEmpty()) load_profile(list->currentText());
+  });
+  connect(use, &QPushButton::clicked, this, [this, list] {
+    if (!list->currentText().isEmpty()) use_profile(list->currentText());
   });
   connect(save_as, &QPushButton::clicked, this, [this, profile_name, list, refill] {
     const QString name = profile_name->text().trimmed();
@@ -131,9 +151,10 @@ void ApplicationSettingsDialog::build_startup_page() {
   connect(remove, &QPushButton::clicked, this, [this, list, refill] {
     if (!list->currentText().isEmpty() && delete_profile(list->currentText())) refill();
   });
-  on_changed([list, load, overwrite, remove] {
+  on_changed([list, load, use, overwrite, remove] {
     const bool any = list->count() > 0;
     load->setEnabled(any);
+    use->setEnabled(any);
     overwrite->setEnabled(any);
     remove->setEnabled(any);
   });
@@ -144,7 +165,8 @@ void ApplicationSettingsDialog::build_screen_defaults_page() {
   auto* page = add_page(kScreenDefaultsPage, tr("Screen defaults"));
   page->addWidget(hint_label(
       tr("What a screen shows the first time it opens. Once you change a filter on the screen "
-         "itself, the screen remembers that instead.")));
+         "itself, the screen remembers that instead; \"Reset window layout and screen filters\" "
+         "on the Reset page forgets those choices so these defaults apply again.")));
 
   // One section per screen; "Use this screen's current choices" copies what it last saved.
   auto section = [this, page](const QString& title, const char* screen_id,
@@ -244,31 +266,47 @@ void ApplicationSettingsDialog::build_display_page() {
 
 void ApplicationSettingsDialog::build_reset_page() {
   auto* page = add_page(kResetPage, tr("Reset"));
-  page->addWidget(hint_label(tr("Each action asks first. Resets are staged as a draft until you "
-                                "choose Update settings; clearing caches and logs happens at once.")));
-  auto* box = new QGroupBox(tr("Reset and clean up"));
-  auto* layout = new QVBoxLayout(box);
-  auto add = [layout](const QString& title, const char* object, const QString& detail) {
+  page->addWidget(hint_label(tr("Each action asks first. Settings resets are staged as a draft "
+                                "until you choose Update settings; the layout, profile, cache and "
+                                "log actions happen at once.")));
+  auto group = [page](const QString& title) {
+    auto* box = new QGroupBox(title);
+    auto* layout = new QVBoxLayout(box);
+    page->addWidget(box);
+    return layout;
+  };
+  auto add = [](QVBoxLayout* layout, const QString& title, const char* object, const QString& detail) {
     auto* row = new QHBoxLayout;
     auto* button = new QPushButton(title);
     button->setObjectName(object);
     button->setAutoDefault(false);
-    button->setMinimumWidth(240);
+    button->setMinimumWidth(300);
     row->addWidget(button);
     row->addWidget(hint_label(detail), 1);
     layout->addLayout(row);
     return button;
   };
-  auto* appearance = add(tr("Reset appearance"), "resetAppearance",
+  auto* staged = group(tr("Settings (staged until Update settings)"));
+  auto* appearance = add(staged, tr("Reset appearance"), "resetAppearance",
                          tr("Theme, accent, colours, fonts, density, corners and background."));
-  auto* shortcuts = add(tr("Reset shortcuts"), "resetShortcuts", tr("Every global shortcut."));
-  auto* everything = add(tr("Reset all settings"), "resetEverything",
+  auto* screen_defaults = add(staged, tr("Reset screen defaults"), "resetScreenDefaults",
+                              tr("What Tasks, Job Queue, Media and Library show when they first "
+                                 "open."));
+  auto* shortcuts = add(staged, tr("Reset shortcuts"), "resetShortcuts", tr("Every global shortcut."));
+  auto* everything = add(staged, tr("Reset all settings"), "resetEverything",
                          tr("Every setting on these pages, for this account."));
-  auto* thumbs = add(tr("Clear thumbnail cache"), "resetThumbnails",
-                     tr("Drops cached thumbnails from memory; they reload as you browse."));
-  auto* logs = add(tr("Delete log files"), "resetLogs",
+  auto* now = group(tr("Layout, profiles, caches and logs (at once)"));
+  auto* layout_reset = add(now, tr("Reset window layout and screen filters"), "resetLayout",
+                           tr("Window size, splitters, the sidebar and the filters each screen "
+                              "remembered. Open screens clear their filters now; from the next "
+                              "launch they open with their screen defaults."));
+  auto* profiles = add(now, tr("Delete all profiles"), "resetProfiles",
+                       tr("Removes every saved settings profile of this account."));
+  auto* thumbs = add(now, tr("Clear thumbnail cache"), "resetThumbnails",
+                     tr("Drops Review's cached thumbnails, in memory and on disk; they are made "
+                        "again as you browse."));
+  auto* logs = add(now, tr("Delete log files"), "resetLogs",
                    tr("Removes the dashboard's saved log files from this machine."));
-  page->addWidget(box);
   page->addStretch();
 
   auto stage_defaults = [this](const std::function<bool(const std::string&)>& match) {
@@ -288,6 +326,11 @@ void ApplicationSettingsDialog::build_reset_page() {
       stage_defaults([](const std::string& key) { return is_appearance_key(key); });
     }
   });
+  connect(screen_defaults, &QPushButton::clicked, this, [this, stage_defaults] {
+    if (confirm(tr("Reset every screen default?"))) {
+      stage_defaults([](const std::string& key) { return key.rfind("screen_defaults.", 0) == 0; });
+    }
+  });
   connect(shortcuts, &QPushButton::clicked, this, [this, stage_defaults] {
     if (confirm(tr("Reset every global shortcut?"))) {
       stage_defaults([](const std::string& key) { return key.rfind("ui.shortcuts.", 0) == 0; });
@@ -298,10 +341,40 @@ void ApplicationSettingsDialog::build_reset_page() {
       stage_defaults([](const std::string&) { return true; });
     }
   });
+  connect(layout_reset, &QPushButton::clicked, this, [this] {
+    if (!confirm(tr("Reset the window layout and forget every screen's saved filters?"))) return;
+    window_->reset_layout();
+    // reset_layout writes the sidebar row itself; keep this dialog in step without touching
+    // other drafts.
+    const std::string key = "ui.sidebar_collapsed";
+    if (saved_.count(key)) {
+      const std::string now_saved = store_->value(key);
+      if (draft_[key] == saved_[key]) draft_[key] = now_saved;
+      saved_[key] = now_saved;
+      refresh_controls();
+    }
+    notice_->setText(tr("Window layout and screen filters reset."));
+  });
+  connect(profiles, &QPushButton::clicked, this, [this] {
+    const QStringList names = profile_names();
+    if (names.isEmpty()) {
+      notice_->setText(tr("There are no saved profiles."));
+      return;
+    }
+    if (!confirm(tr("Delete all %1 saved profiles?").arg(names.size()))) return;
+    int removed = 0;
+    for (const QString& name : names) {
+      std::error_code ec;
+      if (std::filesystem::remove(profiles_dir() / (name.toStdString() + ".json"), ec)) ++removed;
+    }
+    if (profiles_changed_) profiles_changed_();
+    refresh_controls();
+    notice_->setText(tr("Deleted %1 profiles.").arg(removed));
+  });
   connect(thumbs, &QPushButton::clicked, this, [this] {
     if (!confirm(tr("Clear the thumbnail cache?"))) return;
-    QPixmapCache::clear();
-    notice_->setText(tr("Thumbnail cache cleared."));
+    const int removed = window_->clear_thumbnail_caches();
+    notice_->setText(tr("Thumbnail cache cleared (%1 files on disk).").arg(removed));
   });
   connect(logs, &QPushButton::clicked, this, [this] {
     if (!confirm(tr("Delete the dashboard's log files?"))) return;

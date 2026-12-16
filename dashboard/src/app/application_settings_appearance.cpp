@@ -16,12 +16,15 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStyle>
+#include <QTabBar>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -372,23 +375,74 @@ void ApplicationSettingsDialog::build_appearance_page() {
   auto* note = new QLabel(tr("Muted caption"));
   note->setObjectName("mutedLabel");
   auto* input = new QLineEdit(tr("Input field"));
+  // Every button state. Hover, pressed and focus cannot be held on a still widget, so those
+  // samples wear the state's colours from the resolved palette (see the style below).
   auto* buttons = new QHBoxLayout;
-  auto* primary = new QPushButton(tr("Primary"));
-  primary->setProperty("role", "primary");
-  auto* secondary = new QPushButton(tr("Secondary"));
-  buttons->addWidget(primary);
-  buttons->addWidget(secondary);
+  auto sample = [buttons](const QString& text, const char* object, const char* role = nullptr) {
+    auto* button = new QPushButton(text);
+    button->setObjectName(object);
+    button->setAutoDefault(false);
+    button->setFocusPolicy(Qt::NoFocus);
+    if (role) button->setProperty("role", role);
+    buttons->addWidget(button);
+    return button;
+  };
+  sample(tr("Primary"), "settingsPreviewPrimary", "primary");
+  sample(tr("Secondary"), "settingsPreviewSecondary");
+  sample(tr("Hover"), "settingsPreviewHover");
+  sample(tr("Pressed"), "settingsPreviewPressed");
+  sample(tr("Focus"), "settingsPreviewFocus");
+  sample(tr("Ghost"), "settingsPreviewGhost", "ghost");
+  sample(tr("Disabled"), "settingsPreviewDisabled")->setEnabled(false);
   buttons->addStretch();
+  auto* controls = new QHBoxLayout;
+  auto* check = new QCheckBox(tr("Checked option"));
+  check->setChecked(true);
+  auto* pill = new QLabel(tr("Status pill"));
+  pill->setObjectName("statusPill");
+  pill->setProperty("pillTone", "info");
+  controls->addWidget(check);
+  controls->addWidget(pill);
+  controls->addStretch();
+  auto* tabs = new QTabBar;
+  tabs->setObjectName("settingsPreviewTabs");
+  tabs->addTab(tr("Selected tab"));
+  tabs->addTab(tr("Tab"));
+  tabs->addTab(tr("Tab"));
+  tabs->setExpanding(false);
+  auto* list = new QListWidget;
+  list->setObjectName("settingsPreviewList");
+  list->addItems({tr("Selected row"), tr("Row"), tr("Row")});
+  list->setCurrentRow(0);
+  // Room for the three rows at any density (rows are at least @row_height tall).
+  list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  list->setFixedHeight(3 * std::max(40, list->fontMetrics().height() + 18) + 12);
   card_layout->addWidget(title);
   card_layout->addWidget(body);
   card_layout->addWidget(note);
   card_layout->addWidget(input);
   card_layout->addLayout(buttons);
+  card_layout->addLayout(controls);
+  card_layout->addWidget(tabs);
+  card_layout->addWidget(list);
   preview_layout->addWidget(card);
+  preview_layout->addWidget(muted(tr("Status pills, warnings and chips keep their own colours; "
+                                     "they cannot be overridden.")));
   on_changed([this, card] {
     ThemeOptions options = draft_theme_options();
     options.background.enabled = false;  // the card shows the colours, not the image
-    card->setStyleSheet(QString::fromStdString(stylesheet_for_theme(options)));
+    const auto colors = resolved_palette(options);
+    auto color = [&colors](const char* token) {
+      const auto it = colors.find(token);
+      return QString::fromStdString(it == colors.end() ? std::string() : it->second);
+    };
+    const QString states =
+        QStringLiteral(
+            "QPushButton#settingsPreviewHover { background: %1; border: 1px solid %2; }"
+            "QPushButton#settingsPreviewPressed { background: %3; }"
+            "QPushButton#settingsPreviewFocus { border: 2px solid %4; }")
+            .arg(color("button_hover"), color("accent"), color("button_pressed"), color("focus_ring"));
+    card->setStyleSheet(QString::fromStdString(stylesheet_for_theme(options)) + states);
   });
   page->addWidget(preview_box);
   page->addStretch();

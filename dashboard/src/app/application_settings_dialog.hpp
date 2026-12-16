@@ -83,6 +83,7 @@ class ApplicationSettingsDialog : public QDialog {
   QStringList profile_names() const;
   bool save_profile(const QString& name);
   bool load_profile(const QString& name);  // stages the profile as a draft
+  bool use_profile(const QString& name);   // loads the profile and saves it at once
   bool delete_profile(const QString& name);
 
   // ---- Test seams (the defaults open modal Qt dialogs) -----------------------------------
@@ -143,6 +144,7 @@ class ApplicationSettingsDialog : public QDialog {
   QLabel* notice_ = nullptr;
   QPushButton* relaunch_button_ = nullptr;
   QTreeWidget* effective_table_ = nullptr;
+  std::function<void()> profiles_changed_;  // refills the profile list
 
   std::map<std::string, std::string> draft_;
   std::map<std::string, std::string> saved_;
@@ -160,5 +162,7 @@ class ApplicationSettingsDialog : public QDialog {
 
 // Keys whose change only takes effect after a relaunch.
 bool relaunch_only_key(const std::string& key);
+// A ui.shortcuts.* value that binds real keys ("" = default, "none" = unbound).
+bool shortcut_text_binds(const std::string& text);
 
 }  // namespace rp::dashboard

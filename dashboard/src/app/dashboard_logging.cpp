@@ -30,6 +30,23 @@ FileSink& sink() {
   return instance;
 }
 
+// Set while this thread holds the sink mutex. A Qt message raised inside a QFile call made under
+// the lock (open, rename, remove) comes back through the message handler on the same thread;
+// it then goes to stderr only instead of locking the non-recursive mutex again.
+thread_local bool in_sink = false;
+
+// Locks the sink and marks this thread as inside it.
+class SinkLock {
+ public:
+  explicit SinkLock(FileSink& s) : lock_(s.mutex) { in_sink = true; }
+  ~SinkLock() { in_sink = false; }
+  SinkLock(const SinkLock&) = delete;
+  SinkLock& operator=(const SinkLock&) = delete;
+
+ private:
+  std::lock_guard<std::mutex> lock_;
+};
+
 QString file_name(const std::filesystem::path& dir, int index) {
   const auto base = dir / "dashboard.log";
   return QString::fromStdString(index == 0 ? base.string() : base.string() + "." + std::to_string(index));
@@ -45,8 +62,9 @@ void rotate(FileSink& s) {
 }
 
 void write_line(const QByteArray& line) {
+  if (in_sink) return;  // a message from inside the sink itself: stderr already has it
   FileSink& s = sink();
-  std::lock_guard<std::mutex> lock(s.mutex);
+  const SinkLock lock(s);
   if (!s.file) return;
   if (s.file->size() + line.size() + 1 > kMaxLogBytes) {
     rotate(s);
@@ -105,7 +123,7 @@ bool open_log_file(const std::filesystem::path& dir) {
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   FileSink& s = sink();
-  std::lock_guard<std::mutex> lock(s.mutex);
+  const SinkLock lock(s);
   s.dir = dir;
   s.file = std::make_unique<QFile>(file_name(dir, 0));
   if (!s.file->open(QIODevice::WriteOnly | QIODevice::Append)) {
@@ -117,20 +135,20 @@ bool open_log_file(const std::filesystem::path& dir) {
 
 void close_log_file() {
   FileSink& s = sink();
-  std::lock_guard<std::mutex> lock(s.mutex);
+  const SinkLock lock(s);
   s.file.reset();
 }
 
 bool log_file_open() {
   FileSink& s = sink();
-  std::lock_guard<std::mutex> lock(s.mutex);
+  const SinkLock lock(s);
   return s.file != nullptr;
 }
 
 int clear_logs(const std::filesystem::path& data_root) {
   const auto dir = log_dir(data_root);
   FileSink& s = sink();
-  std::lock_guard<std::mutex> lock(s.mutex);
+  const SinkLock lock(s);
   const bool reopen = s.file && s.dir == dir;
   if (reopen) s.file->close();
   int removed = 0;

@@ -153,6 +153,11 @@ class MainWindow : public QMainWindow {
   void request_relaunch();
   bool relaunch_requested() const { return relaunch_requested_; }
   const std::string& data_root() const { return data_root_; }
+  // Review's thumbnail cache: where its disk copies live, and a clear of both levels (the
+  // in-memory thumbnails of every open Review screen and the PNGs on disk). Returns the
+  // number of disk files removed. Thumbnails reload as Review is browsed.
+  std::string review_thumbnail_dir() const;
+  int clear_thumbnail_caches();
   ApplicationSettingsDialog* open_application_settings();
   std::string current_theme() const { return current_theme_; }
   ThemeOptions current_theme_options() const { return theme_options_; }

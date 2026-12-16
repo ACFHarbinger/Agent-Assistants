@@ -4,6 +4,8 @@
 #include "app/main_window.hpp"
 
 #include <QApplication>
+#include <QDir>
+#include <QFile>
 #include <QFont>
 
 #include <optional>
@@ -12,6 +14,7 @@
 #include "app/dashboard_logging.hpp"
 #include "core/global_shortcuts.hpp"
 #include "core/theme_settings.hpp"
+#include "screens/review/review_thumb_provider.hpp"
 
 namespace rp::dashboard {
 
@@ -178,6 +181,25 @@ QList<QKeySequence> MainWindow::shortcut_keys(const std::string& action_id) cons
     if (shortcut->isEnabled() && !shortcut->key().isEmpty()) out.push_back(shortcut->key());
   }
   return out;
+}
+
+std::string MainWindow::review_thumbnail_dir() const {
+  // The same folder Review gives its ThumbnailProvider (ReviewWidget::set_data_root).
+  const std::string& root = screen_data_root_.empty() ? data_root_ : screen_data_root_;
+  return root.empty() ? std::string() : root + "/dashboard/thumbs";
+}
+
+int MainWindow::clear_thumbnail_caches() {
+  for (auto* provider : findChildren<review::ThumbnailProvider*>()) provider->clear_memory_cache();
+  const std::string dir = review_thumbnail_dir();
+  if (dir.empty()) return 0;
+  // Only the provider's own cache files (it prunes the same pattern), never subfolders.
+  int removed = 0;
+  const QDir folder(QString::fromStdString(dir));
+  for (const QFileInfo& entry : folder.entryInfoList({QStringLiteral("*.png")}, QDir::Files)) {
+    if (QFile::remove(entry.absoluteFilePath())) ++removed;
+  }
+  return removed;
 }
 
 }  // namespace rp::dashboard

@@ -57,7 +57,7 @@ did not are verbatim at the new pin.
 | `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
 | `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
-| `src/app/main_window_settings.cpp` | ca-only | Applies the preference rows Application Settings edits (appearance, background, shortcuts, log level) and its preview and batch hooks. |
+| `src/app/main_window_settings.cpp` | ca-only | Applies the preference rows Application Settings edits (appearance, background, shortcuts, log level) and its preview and batch hooks; clears Review's thumbnail cache for the Reset page. |
 | `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. |

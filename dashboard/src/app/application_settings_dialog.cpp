@@ -39,6 +39,24 @@ bool managed_key(const std::string& key) {
 
 }  // namespace
 
+bool shortcut_text_binds(const std::string& text) {
+  // Empty is the default binding and "none" a deliberate unbinding. Anything else must parse
+  // into real keys, so an imported "foo" is refused instead of silently binding nothing.
+  if (text.empty() || text == "none") return true;
+  const auto parts = split_shortcut_keys(text);
+  if (parts.empty()) return false;
+  for (const auto& part : parts) {
+    const QKeySequence sequence =
+        QKeySequence::fromString(QString::fromStdString(part), QKeySequence::PortableText);
+    if (sequence.isEmpty()) return false;
+    for (int i = 0; i < sequence.count(); ++i) {
+      const Qt::Key key = sequence[i].key();
+      if (key == Qt::Key_unknown || key == Qt::Key(0)) return false;
+    }
+  }
+  return true;
+}
+
 bool relaunch_only_key(const std::string& key) {
   return key == "ui.startup_screen" || key == "ui.restore_last_screen" || key == "logging.to_file";
 }
@@ -291,7 +309,8 @@ bool ApplicationSettingsDialog::update_settings() {
   for (const auto& [key, value] : draft_) {
     if (value == saved(key)) continue;
     const auto* row = store_->definition(key);
-    if (!row || !accept_preference(*row, value)) {
+    if (!row || !accept_preference(*row, value) ||
+        (starts_with(key, "ui.shortcuts.") && !shortcut_text_binds(value))) {
       rejected << label_for(key);
       continue;
     }
@@ -511,9 +530,20 @@ bool ApplicationSettingsDialog::import_from(const QString& path) {
                                            .arg(QString::fromStdString(read.error), names.join(", ")));
     return false;
   }
+  QStringList unbound;
+  for (const auto& [key, value] : read.values) {
+    if (key.rfind("ui.shortcuts.", 0) == 0 && !shortcut_text_binds(value)) {
+      unbound << QString::fromStdString(key);
+    }
+  }
+  if (!unbound.isEmpty()) {
+    notice_->setText(tr("Nothing imported. These shortcuts are not keys: %1.").arg(unbound.join(", ")));
+    return false;
+  }
   stage_file_values(read.values);
-  QString message = tr("Imported %1 settings as a draft; the preview shows them. Choose Update "
-                       "settings to keep them or Close to discard them.")
+  QString message = tr("Imported %1 settings as a draft; the preview shows them. Settings the "
+                       "file does not list go back to their defaults. Choose Update settings to "
+                       "keep them or Close to discard them.")
                         .arg(read.values.size());
   if (read.ignored > 0) message += tr(" %1 keys were ignored.").arg(read.ignored);
   const ThemeOptions options = draft_theme_options();
@@ -557,6 +587,13 @@ bool ApplicationSettingsDialog::load_profile(const QString& name) {
   const QString path = QString::fromStdString((profiles_dir() / (name.toStdString() + ".json")).string());
   if (!import_from(path)) return false;
   notice_->setText(tr("Loaded the profile %1 as a draft. Choose Update settings to use it.").arg(name));
+  return true;
+}
+
+bool ApplicationSettingsDialog::use_profile(const QString& name) {
+  if (!load_profile(name)) return false;
+  if (!update_settings()) return false;  // the notice says what was refused; the draft stays
+  notice_->setText(tr("Using the profile %1.").arg(name));
   return true;
 }
 

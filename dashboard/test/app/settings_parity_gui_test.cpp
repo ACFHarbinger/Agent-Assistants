@@ -13,11 +13,15 @@
 #include <QFontDatabase>
 #include <QImage>
 #include <QLinearGradient>
+#include <QLabel>
+#include <QListWidget>
 #include <QLoggingCategory>
 #include <QPainter>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QPushButton>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTabWidget>
 #include <unistd.h>
 
@@ -33,11 +37,13 @@
 #include "app/dashboard_logging.hpp"
 #include "app/main_window.hpp"
 #include "app/server_launcher.hpp"
+#include "core/global_shortcuts.hpp"
 #include "core/local_account.hpp"
 #include "core/settings_store.hpp"
 #include "core/settings_transfer.hpp"
 #include "core/theme.hpp"
 #include "net/api_client.hpp"
+#include "screens/review/review_thumb_provider.hpp"
 #include "ui/frame/layout_store.hpp"
 
 namespace {
@@ -429,6 +435,143 @@ int main(int argc, char* argv[]) {
     dialog->reject();
   }
 
+  // ---- Profiles: Use; the startup wording ---------------------------------------------------------
+  {
+    Dialog* dialog = open();
+    auto* hint = dialog->findChild<QLabel*>("settingsScopeHint");
+    check(hint && hint->text().contains("this account"), "signed in, the startup hint names the account");
+    const std::string accent_before = prefs.value("ui.accent");
+    dialog->set_draft("ui.accent", "#123456");
+    check(dialog->save_profile("useme"), "save a profile to use");
+    dialog->set_draft("ui.accent", dialog->saved("ui.accent"));
+    check(!dialog->dirty() && prefs.value("ui.accent") == accent_before, "the draft is back to saved");
+    check(dialog->findChild<QPushButton*>("profileUse") != nullptr, "profiles have a Use button");
+    // The velvet accent override set above wins over the shared accent in the stylesheet, so
+    // check the applied options rather than the sheet text.
+    check(dialog->use_profile("useme") && prefs.value("ui.accent") == "#123456" && !dialog->dirty() &&
+              shell.current_theme_options().accent_override == "#123456",
+          "Use loads a profile, saves it at once and applies it");
+    dialog->set_draft("ui.accent", accent_before);
+    dialog->update_settings();
+    check(dialog->delete_profile("useme"), "delete the used profile");
+    dialog->reject();
+  }
+
+  // ---- Shortcut text must be real keys --------------------------------------------------------------
+  {
+    check(!shortcut_text_binds("foo") && !shortcut_text_binds("Ctrl+foo") &&
+              !shortcut_text_binds("Ctrl+Shift+Wibble; F5"),
+          "text that is not a key is refused");
+    check(shortcut_text_binds("") && shortcut_text_binds("none") && shortcut_text_binds("Ctrl+K") &&
+              shortcut_text_binds("Ctrl+Shift+B") && shortcut_text_binds("Alt+Left; F5"),
+          "real keys, the default and \"none\" are accepted");
+    bool stock_ok = true;
+    for (const auto& action : global_shortcut_actions()) stock_ok &= shortcut_text_binds(action.default_keys);
+    check(stock_ok, "every stock global shortcut passes the key check");
+    Dialog* dialog = open();
+    dialog->set_draft("ui.shortcuts.global.refresh", "foo");
+    check(!dialog->update_settings() && dialog->notice()->text().contains("not valid"),
+          "Update refuses a shortcut that binds nothing");
+    dialog->set_draft("ui.shortcuts.global.refresh", "");
+    const QString bad = images + "/bad-shortcut.json";
+    {
+      QFile out(bad);
+      check(out.open(QIODevice::WriteOnly), "write a bad-shortcut fixture");
+      out.write(QByteArray::fromStdString(settings_file_json(
+          {{"ui.accent", "#00aa00"}, {"ui.shortcuts.global.refresh", "foo"}}, "t")));
+    }
+    check(!dialog->import_from(bad) && dialog->draft("ui.accent") != "#00aa00" &&
+              dialog->notice()->text().contains("not keys"),
+          "an import with a shortcut that binds nothing changes nothing");
+    dialog->reject();
+  }
+
+  // ---- Preview card -------------------------------------------------------------------------------
+  {
+    Dialog* dialog = open();
+    auto* card = dialog->findChild<QWidget*>("settingsPreviewCard");
+    const char* samples[] = {"settingsPreviewPrimary", "settingsPreviewSecondary", "settingsPreviewHover",
+                             "settingsPreviewPressed", "settingsPreviewFocus",     "settingsPreviewGhost",
+                             "settingsPreviewDisabled"};
+    bool all = card != nullptr;
+    for (const char* name : samples) all &= card && card->findChild<QPushButton*>(name) != nullptr;
+    check(all, "the preview card shows every button state");
+    auto* list = card ? card->findChild<QListWidget*>("settingsPreviewList") : nullptr;
+    auto* tabs = card ? card->findChild<QTabBar*>("settingsPreviewTabs") : nullptr;
+    QLabel* pill = nullptr;
+    if (card) {
+      for (auto* label : card->findChildren<QLabel*>()) {
+        if (label->property("pillTone").isValid()) pill = label;
+      }
+    }
+    check(list && list->currentRow() == 0 && tabs && tabs->count() == 3 && pill,
+          "the preview card shows a selection, tabs and a pill");
+    dialog->set_draft("ui.colors.velvet.button_hover", "#335577");
+    dialog->set_draft("ui.colors.velvet.button_pressed", "#224466");
+    check(card && card->styleSheet().contains("#settingsPreviewHover { background: #335577",
+                                              Qt::CaseInsensitive) &&
+              card->styleSheet().contains("#settingsPreviewPressed { background: #224466",
+                                          Qt::CaseInsensitive),
+          "the hover and pressed samples follow their colour drafts");
+    choice = Dialog::UnsavedChoice::kDiscard;
+    dialog->reject();
+  }
+
+  // ---- Reset page: screen defaults, layout, profiles, thumbnail cache --------------------------------
+  {
+    Dialog* dialog = open();
+    auto click = [dialog](const char* name) {
+      auto* button = dialog->findChild<QPushButton*>(name);
+      check(button != nullptr, std::string("the Reset page has ") + name);
+      if (button) button->click();
+      pump();
+    };
+    check(dialog->saved("screen_defaults.tasks.status") == "done", "a screen default is saved");
+    click("resetScreenDefaults");
+    check(dialog->draft("screen_defaults.tasks.status") == "all" && dialog->dirty() &&
+              prefs.value("screen_defaults.tasks.status") == "done",
+          "Reset screen defaults stages the defaults");
+    dialog->set_draft("screen_defaults.tasks.status", "done");
+    check(!dialog->dirty(), "the staged reset can be taken back");
+
+    common::LayoutStore::save_filter_string("tasks", "status", "pending");
+    check(common::LayoutStore::saved_filter_text("tasks", "status").has_value(), "a screen saved a filter");
+    click("resetLayout");
+    check(!common::LayoutStore::saved_filter_text("tasks", "status").has_value() && !dialog->dirty(),
+          "Reset window layout forgets saved screen filters and leaves no draft");
+    check(common::LayoutStore::load_filter_string("tasks", "status", "all") == "done",
+          "after a layout reset the screen default applies again");
+    shell.resize(1440, 900);  // reset_layout puts the window back to its stock size
+
+    check(dialog->save_profile("one") && dialog->save_profile("two"), "save two profiles");
+    click("resetProfiles");
+    auto* combo = dialog->findChild<QComboBox*>("settingsProfiles");
+    check(dialog->profile_names().isEmpty() && combo && combo->count() == 0,
+          "Delete all profiles removes them and empties the list");
+
+    shell.navigate_to("review");
+    pump();
+    const auto providers = shell.findChildren<review::ThumbnailProvider*>();
+    check(!providers.isEmpty(), "Review's thumbnail provider sits under the window");
+    const QString thumbs = QString::fromStdString(shell.review_thumbnail_dir());
+    check(thumbs == QString::fromStdString((data_root / "dashboard" / "thumbs").string()),
+          "the cache folder is the one Review uses");
+    QDir().mkpath(thumbs + "/keep");
+    for (const char* name : {"/0123456789abcdef.png", "/fedcba9876543210.png", "/notes.txt",
+                             "/keep/0000000000000000.png"}) {
+      QFile f(thumbs + name);
+      check(f.open(QIODevice::WriteOnly) && f.write("x") == 1, "write a cache fixture");
+    }
+    click("resetThumbnails");
+    check(!QFile::exists(thumbs + "/0123456789abcdef.png") &&
+              !QFile::exists(thumbs + "/fedcba9876543210.png") && QFile::exists(thumbs + "/notes.txt") &&
+              QFile::exists(thumbs + "/keep/0000000000000000.png") &&
+              dialog->notice()->text().contains("2 files"),
+          "Clear thumbnail cache removes Review's cached PNGs and nothing else");
+    shell.navigate_to("overview");
+    dialog->reject();
+  }
+
   // ---- Log file ----------------------------------------------------------------------------------
   {
     const auto dir = dashboard_logging::log_dir(data_root);
@@ -494,6 +637,23 @@ int main(int argc, char* argv[]) {
       }
     }
     dialog->reject();
+  }
+
+  // ---- No account signed in: the startup hint says so ---------------------------------------------
+  {
+    const auto device_root = root / "device";
+    std::filesystem::create_directories(device_root, ec);
+    SettingsStore device(SettingsStore::default_path(device_root));
+    device.load();
+    MainWindow lone(&api, &device, &launcher, device_root.string(), device_root.string());
+    Dialog* dialog = lone.open_application_settings();
+    auto* hint = dialog ? dialog->findChild<QLabel*>("settingsScopeHint") : nullptr;
+    auto* name = dialog ? dialog->findChild<QLabel*>("settingsAccountName") : nullptr;
+    check(hint && hint->text().contains("No account is signed in") && name &&
+              name->text() == "Not signed in",
+          "with no account, the startup page does not claim per-account settings");
+    if (dialog) dialog->reject();
+    pump();
   }
 
   std::filesystem::remove_all(root, ec);
