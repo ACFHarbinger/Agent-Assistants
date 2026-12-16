@@ -27,18 +27,29 @@ def render(result: dict, key: str, top: int = 8) -> str:
     view = result["views"][key]
     meta = result["meta"]
     lines = [f"# Character statistics ({key})", "",
-             f"{view['n']} characters from {meta['cards']} cards ({_join(f'{n} {c}' for c, n in view['by_category'].items())}). "
-             f"Schema `{meta['schema']}`."]
+             (f"{view['n']} characters from {meta['cards']} cards ({_join(f'{n} {c}' for c, n in view['by_category'].items())}). "
+             f"Schema `{meta['schema']}`.")]
 
-    age = view["age"]
-    if age["overall"].get("n"):
+    def _age_block(title: str, age: dict) -> None:
+        if not age["overall"].get("n"):
+            return
         o = age["overall"]
         note = f"; {len(age['estimated_ids'])} estimated from apparent age" if age["estimated_ids"] else ""
-        lines += ["", "## Age", "",
-                  f"Mean {o['mean']}, median {o['median']}, range {o['min']}–{o['max']} (n={o['n']}{note}). "
-                  f"Empty bands: {_join(age_ranges(age['empty_bands'])) or 'none'}.", "",
-                  "| Category | n | Mean | Median | Range |", "|---|---|---|---|---|"]
-        lines += [f"| {c} | {s['n']} | {s['mean']} | {s['median']} | {s['min']}–{s['max']} |" for c, s in age["by_category"].items()]
+        empty = age["empty_bands"]
+        # Overflow labels ("61–99", "500+") are not always 5-year neighbours; merge only the dense ones.
+        dense = [b for b in empty if "–" in b and b.split("–")[0].isdigit()
+                 and int(b.split("–")[1]) - int(b.split("–")[0]) < 10]
+        rest = [b for b in empty if b not in dense]
+        shown = _join(age_ranges(dense) + rest) or "none"
+        lines.extend(["", f"## {title}", "",
+                      (f"Mean {o['mean']}, median {o['median']}, range {o['min']}–{o['max']} (n={o['n']}{note}). "
+                       f"Empty bands: {shown}."), "",
+                      "| Category | n | Mean | Median | Range |", "|---|---|---|---|---|"])
+        lines.extend(f"| {c} | {s['n']} | {s['mean']} | {s['median']} | {s['min']}–{s['max']} |"
+                     for c, s in age["by_category"].items())
+
+    _age_block("Age", view["age"])
+    _age_block("True age", view.get("true_age") or {})
 
     gaps = sorted(((p, c["gaps"]) for p, c in view["coverage"].items() if c["gaps"]), key=lambda x: (-len(x[1]), x[0]))
     lines += ["", "## Top gaps (allowed values nobody has)", ""]
@@ -75,8 +86,8 @@ def render(result: dict, key: str, top: int = 8) -> str:
     rom = view["romance"]
     names = {n["id"]: n["label"] for n in rom["nodes"]}
     lines += ["", "## Romance pairs", "",
-              f"{len(rom['edges'])} pairs. No pairs: {_join(names[i] for i in rom['unpaired']) or 'nobody'}. "
-              f"Listed on one card only: {len(rom['one_sided'])}. Without a gate: {len(rom['no_gate'])}."]
+              (f"{len(rom['edges'])} pairs. No pairs: {_join(names[i] for i in rom['unpaired']) or 'nobody'}. "
+              f"Listed on one card only: {len(rom['one_sided'])}. Without a gate: {len(rom['no_gate'])}.")]
 
     tbd = view["tbd"]
     lines += ["", "## TBD", "", f"{tbd['total']} undecided values across {sum(1 for c in tbd['characters'] if c['count'])} characters.", "",

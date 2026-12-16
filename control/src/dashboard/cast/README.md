@@ -42,6 +42,14 @@ shows the effect on diversity and the closest existing look-alikes.
 - Forms (personas, states, phases, skins) are laid over their base card. They are counted only
   with `--include-forms` or the Forms filter.
 - When `age` is null, `apparent_age` stands in and the character is marked as estimated.
+- `true_age` is years actually lived. The look chart (`age`) ignores it. The true-age
+  chart uses `true_age`, then `age`, then `apparent_age`. Overflow bands after 60 hold
+  decades and centuries so they do not collapse into 55–60.
+- Gaps, crowding and "what to design next" for age use the same 5-year bands as the
+  look histogram. A band that has characters (stated age or an estimate) is never
+  reported as empty, even when nobody wrote a decade label such as `40s`.
+- Multi-value fields (romance tags, features, traits, and any other list the schema
+  counts) are scored per tag, not as one combined set per character.
 
 ## Config
 

@@ -15,7 +15,7 @@ from src.dashboard.cast import compute, explore, relations, report, summary
 from src.dashboard.cast.__main__ import main
 from src.dashboard.cast.build import build, load_config
 from src.dashboard.cast.parser import TBD, InvalidCards, Record, load_cast, select
-from src.dashboard.cast.schema import load_schema
+from src.dashboard.cast.schema import Field, SchemaInfo, load_schema
 from rp_host import HOST as REPO, needs_host  # the card schema is the host's
 
 HERE = Path(__file__).resolve().parent
@@ -45,7 +45,7 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(info.get("stats.features").kind, "multi")
         self.assertEqual(info.get("personality.traits").kind, "tags")
         self.assertIsNotNone(info.get("category"))
-        self.assertEqual((info.age_min, info.age_max), (18, 60))
+        self.assertEqual((info.age_min, info.age_max), (18, 65))
 
     @needs_host("docs/design/characters/_card.schema.json")
     def test_an_age_bound_set_only_for_some_cards_is_still_read(self):
@@ -113,6 +113,15 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(any("age" in p for p in ctx.exception.problems))
 
 
+class ApparentAgeParseTests(unittest.TestCase):
+    def test_eighteen_nineteen_band_and_decade_labels(self):
+        self.assertEqual(compute._apparent_to_age("18-19", {}), 18)
+        self.assertEqual(compute._apparent_to_age("18–19", {}), 18)
+        self.assertEqual(compute._apparent_to_age("early-20s", {"early": 2, "default": 5}), 22)
+        self.assertEqual(compute._apparent_to_age("40s", {"default": 5}), 45)
+        self.assertIsNone(compute._apparent_to_age(None, {}))
+
+
 @needs_jsonschema
 @needs_host("docs/design/characters/_card.schema.json")
 class ComputeTests(unittest.TestCase):
@@ -142,11 +151,23 @@ class ComputeTests(unittest.TestCase):
     def test_age_bands_stats_and_apparent_age(self):
         age = self.view["age"]
         self.assertEqual(age["bands"][0]["label"], "18–19")
-        self.assertEqual(age["bands"][-1]["hi"], 60)
+        self.assertEqual(age["bands"][-1]["hi"], 65)
         self.assertEqual(age["estimated_ids"], ["cedar"])
         self.assertEqual(next(b for b in age["bands"] if b["lo"] == 45)["count"], 2)  # 45, and "40s" read as 45
         self.assertEqual(age["by_category"]["playable"], {"n": 2, "mean": 27.5, "median": 27.5, "min": 24, "max": 31})
         self.assertIn("35–39", age["empty_bands"])
+
+    def test_true_age_falls_back_then_uses_overflow_bands(self):
+        true = self.view["true_age"]
+        self.assertEqual(true["field"], "true_age")
+        self.assertEqual(true["bands"][0]["label"], "18–19")
+        self.assertEqual([b["label"] for b in true["bands"] if b["lo"] >= 61],
+                         ["61–99", "100–199", "200–499", "500+"])
+        self.assertEqual(next(b for b in true["bands"] if b["label"] == "100–199")["ids"], ["cedar"])
+        self.assertNotIn("cedar", true["estimated_ids"])
+        # Birch has no true_age, so 31 from age; cedar 140 from true_age, not the 40s stand-in.
+        self.assertEqual(true["by_category"]["playable"], {"n": 2, "mean": 27.5, "median": 27.5, "min": 24, "max": 31})
+        self.assertGreaterEqual(true["overall"]["max"], 140)
 
     def test_gaps_and_crowding(self):
         cov = self.view["coverage"]["stats.hair_colour"]
@@ -231,6 +252,20 @@ class ComputeTests(unittest.TestCase):
         self.assertIn({"path": "stats.hair_colour", "value": "black", "count": 2, "share": 0.5, "why": "share"}, nxt["avoid"])
         self.assertIn("35–39", nxt["empty_age_bands"])
 
+    def test_occupied_age_bands_are_not_apparent_age_gaps(self):
+        """Dune is 52: the chart has 50–54, so '50s' must not be reported as empty."""
+        occupied = {b["label"] for b in self.view["age"]["bands"] if b["count"]}
+        self.assertIn("50–54", occupied)
+        gaps = self.view["coverage"]["apparent_age"]["gaps"]
+        self.assertFalse(occupied & set(gaps))
+        self.assertNotIn("40s", gaps)
+        self.assertNotIn("50s", gaps)
+        nxt = self.view["design_next"]
+        self.assertFalse(occupied & set(nxt["empty_age_bands"]))
+        take_vals = [v for t in nxt["take"] if t["path"] == "apparent_age" for v in t["values"]]
+        self.assertNotIn("40s", take_vals)
+        self.assertNotIn("50s", take_vals)
+
     def test_cast_map_clusters_associations_rarity(self):
         v = self.view
         self.assertEqual(sorted(p["id"] for p in v["map"]["points"]), sorted(v["lookalikes"]["ids"]))
@@ -255,7 +290,7 @@ class ComputeTests(unittest.TestCase):
 class OutputTests(unittest.TestCase):
     def test_summary_has_every_part(self):
         text = summary.render(build(VALID, SCHEMA), "all/base")
-        for heading in ("## Age", "## Top gaps", "## Top crowding", "## Closest look-alikes", "## TBD", "## What to design next"):
+        for heading in ("## Age", "## True age", "## Top gaps", "## Top crowding", "## Closest look-alikes", "## TBD", "## What to design next"):
             self.assertIn(heading, text)
         self.assertIn("Fixture Alder / Fixture Birch", text)
         self.assertEqual(summary.age_ranges(["18–19", "40–44", "45–49"]), ["18–19", "40–49"])
@@ -284,6 +319,93 @@ class OutputTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "character_stats.json").exists())
         self.assertEqual(code, 2)
         self.assertIn("Refusing to compute", err.getvalue())
+
+
+class MetricBugTests(unittest.TestCase):
+    """Synthetic records only: these run when jsonschema is not installed."""
+
+    def _rec(self, cid, **data):
+        return Record(cid, cid, cid, cid, "npc", data, cid + ".md")
+
+    def test_occupied_bands_are_never_apparent_age_gaps(self):
+        schema = SchemaInfo("t", [Field("apparent_age", "enum",
+                                        ("early-20s", "mid-20s", "late-20s", "30s", "40s", "50s"))], 18, 60)
+        records = [
+            self._rec("a", age=42, apparent_age="mid-20s"),
+            self._rec("b", age=47),
+            self._rec("c", age=51),
+            self._rec("d", age=28, apparent_age="late-20s"),
+        ]
+        age_cfg = {"band_width": 5, "apparent_offsets": {"early": 2, "mid": 5, "late": 8, "default": 5}}
+        age = compute.ages(records, schema, age_cfg)
+        occupied = {b["label"] for b in age["bands"] if b["count"]}
+        self.assertTrue({"40–44", "45–49", "50–54"} <= occupied)
+        cov_cfg = {"max_share": 0.34, "max_count": 5, "min_decided": 4, "gap_ignore_values": []}
+        cover = compute.age_band_coverage(age, cov_cfg, "apparent_age")
+        self.assertFalse(occupied & set(cover["gaps"]))
+        self.assertNotIn("40s", cover["gaps"])
+        self.assertNotIn("50s", cover["gaps"])
+        counts = {f.path: compute.field_counts(records, f) for f in schema.fields}
+        nxt = compute.design_next(counts, schema, {"apparent_age": cover}, age,
+                                  {"top": 12, "min_age": 20, "exclude_fields": []}, cov_cfg)
+        self.assertFalse(occupied & set(nxt["empty_age_bands"]))
+        self.assertNotIn("40s", nxt["empty_age_bands"])
+        self.assertNotIn("50s", nxt["empty_age_bands"])
+        take_vals = [v for t in nxt["take"] if t["path"] == "apparent_age" for v in t["values"]]
+        self.assertNotIn("40s", take_vals)
+        self.assertNotIn("50s", take_vals)
+
+    def test_true_age_wins_over_stated_age_and_apparent_age(self):
+        schema = SchemaInfo("t", [], 18, 60)
+        records = [self._rec("a", age=24, true_age=42, apparent_age="mid-20s")]
+        cfg = {"band_width": 5, "apparent_offsets": {"default": 5}}
+        look = compute.ages(records, schema, cfg)
+        self.assertEqual(next(b for b in look["bands"] if b["lo"] == 20)["count"], 1)
+        self.assertEqual(next(b for b in look["bands"] if b["lo"] == 40)["count"], 0)
+        true = compute.ages(records, schema, cfg, field="true_age")
+        self.assertEqual(next(b for b in true["bands"] if b["lo"] == 40)["count"], 1)
+        self.assertEqual(next(b for b in true["bands"] if b["lo"] == 20)["count"], 0)
+        self.assertEqual(true["estimated_ids"], [])
+
+    def test_multi_value_diversity_is_per_tag_not_the_set(self):
+        fld = Field("preferences.romance_tags", "tags", ())
+        records = [
+            self._rec("a", preferences={"romance_tags": ["shared", "alpha"]}),
+            self._rec("b", preferences={"romance_tags": ["shared", "beta"]}),
+            self._rec("c", preferences={"romance_tags": ["shared", "gamma"]}),
+            self._rec("d", preferences={"romance_tags": ["shared", "delta"]}),
+        ]
+        counts = compute.field_counts(records, fld)
+        values = {v["value"]: v["count"] for v in counts["values"]}
+        self.assertEqual(values["shared"], 4)
+        self.assertEqual(values["alpha"], 1)
+        self.assertNotIn(("shared", "alpha"), values)
+        score = compute.diversity(counts, fld)["score"]
+        self.assertIsNotNone(score)
+        self.assertLess(score, 1.0)
+        # Combined-set scoring would be four unique lists and entropy 1.00.
+        self.assertEqual(compute.entropy([1, 1, 1, 1]), 1.0)
+
+    def test_features_and_traits_are_counted_per_tag(self):
+        features = Field("stats.features", "multi", ("glasses", "scars", "horns", "wings"))
+        traits = Field("personality.traits", "tags", ())
+        records = [
+            self._rec("a", stats={"features": ["glasses", "scars"]},
+                      personality={"traits": ["calm", "exact"]}),
+            self._rec("b", stats={"features": ["glasses"]},
+                      personality={"traits": ["calm", "gruff"]}),
+        ]
+        feat = {v["value"]: v["count"] for v in compute.field_counts(records, features)["values"]}
+        self.assertEqual((feat["glasses"], feat["scars"], feat["horns"]), (2, 1, 0))
+        tr = {v["value"]: v["count"] for v in compute.field_counts(records, traits)["values"]}
+        self.assertEqual((tr["calm"], tr["exact"], tr["gruff"]), (2, 1, 1))
+        self.assertLess(compute.diversity(compute.field_counts(records, features), features)["score"], 1.0)
+
+    def test_duplicate_tags_on_one_card_count_once(self):
+        fld = Field("preferences.romance_tags", "tags", ())
+        records = [self._rec("a", preferences={"romance_tags": ["lantern", "lantern"]})]
+        values = {v["value"]: v["count"] for v in compute.field_counts(records, fld)["values"]}
+        self.assertEqual(values["lantern"], 1)
 
 
 if __name__ == "__main__":
