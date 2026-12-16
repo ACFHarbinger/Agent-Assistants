@@ -160,15 +160,50 @@ class SupervisorTests(unittest.TestCase):
         self.until(lambda: self.store.get(high["id"])["state"] == "cancelled")
         self.assertIsNotNone(self.store.get(high["id"])["finished"])
 
+    def test_a_job_held_back_by_the_cpu_cap_says_why_until_it_starts(self):
+        first = self.supervisor.enqueue("crawl", priority=1)
+        second = self.supervisor.enqueue("crawl")
+        self.supervisor.tick()
+        self.assertEqual(self.store.get(first["id"])["state"], "running")
+        waiting = self.store.get(second["id"])
+        self.assertEqual(waiting["state"], "queued")
+        self.assertIn("waiting for a free job slot (1 CPU job running, limit 1)", waiting["error"])
+        with patch.object(self.store, "update", wraps=self.store.update) as update:
+            self.supervisor.tick()
+            self.supervisor.tick()
+        self.assertEqual([c for c in update.call_args_list if c.args[0] == second["id"]], [])
+        self.supervisor.cancel(first["id"])
+        self.until(lambda: self.store.get(second["id"])["state"] == "running")
+        self.assertIsNone(self.store.get(second["id"])["error"])
+
+    def test_cancelling_a_held_back_job_drops_the_waiting_reason(self):
+        self.supervisor.enqueue("crawl", priority=1)
+        second = self.supervisor.enqueue("crawl")
+        self.supervisor.tick()
+        self.assertIsNotNone(self.store.get(second["id"])["error"])
+        cancelled = self.supervisor.cancel(second["id"])
+        self.assertEqual(cancelled["state"], "cancelled")
+        self.assertIsNone(cancelled["error"])
+
     @needs_host()
     def test_stub_worker_command_reads_row_and_succeeds(self):
         self.supervisor.worker_factory = self.supervisor._spawn
-        row = self.supervisor.enqueue("crawl")
+        row = self.supervisor.enqueue("enrich")  # a kind with no runner in the worker
         self.until(lambda: self.store.get(row["id"])["state"] == "succeeded")
         result = self.store.get(row["id"])
         self.assertIsNotNone(result["started"])
         self.assertIsNone(result["error"])
         self.assertEqual(self.broker.calls, [])  # CPU work never probes a GPU.
+
+    @needs_host("pipeline/test/test_crawl_job_worker.py")  # a host whose worker runs crawls
+    def test_crawl_worker_failure_reaches_the_job_row(self):
+        self.supervisor.worker_factory = self.supervisor._spawn
+        row = self.supervisor.enqueue("crawl")  # no source: refused before any request
+        self.until(lambda: self.store.get(row["id"])["state"] in ("succeeded", "failed"),
+                   timeout=20)
+        result = self.store.get(row["id"])
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("source is required", result["error"])
 
     def test_failed_worker_and_failed_launch(self):
         self.script = "raise SystemExit(7)"
@@ -265,6 +300,7 @@ class SupervisorTests(unittest.TestCase):
         self.supervisor.tick()
         self.assertEqual(self.store.get(row["id"])["state"], "interrupted")
         self.assertEqual(self.store.get(queued["id"])["state"], "queued")
+        self.assertIn("before the control server restart", self.store.get(queued["id"])["error"])
         self.assertEqual(self.broker.calls, [])
         self.until(lambda: self.store.get(queued["id"])["state"] == "running")
         process.wait(timeout=2)

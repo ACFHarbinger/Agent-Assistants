@@ -17,9 +17,30 @@ class BrokerError(RuntimeError):
     """GPU allocation or broker communication failed; no unsafe fallback."""
 
 
-def pipeline_command() -> list[str]:
-    """The pipeline package is ``pipeline.src``, run from the repository root."""
-    python = os.environ.get("ROGUE_PLAY_PIPELINE_PYTHON", "").strip() or resolve_pipeline_python()
+# Third-party packages a job kind imports that a partial pipeline venv may lack. The
+# crawler decrypts its site credentials; without ``cryptography`` it cannot start.
+_KIND_PACKAGES = {"crawl": ("cryptography",)}
+
+
+def _venv_has(venv: Path, packages: tuple[str, ...]) -> bool:
+    return (venv / "bin/python").exists() and all(
+        any(venv.glob(f"lib/python*/site-packages/{name}/__init__.py")) for name in packages)
+
+
+def pipeline_command(kind: str | None = None) -> list[str]:
+    """The pipeline package is ``pipeline.src``, run from the repository root.
+
+    ``ROGUE_PLAY_PIPELINE_PYTHON`` wins. A kind listed in ``_KIND_PACKAGES`` then takes the
+    first of the pipeline's and the host's venv that has its packages. Everything else
+    goes through ``resolve_pipeline_python``.
+    """
+    python = os.environ.get("ROGUE_PLAY_PIPELINE_PYTHON", "").strip()
+    if not python:
+        needed = _KIND_PACKAGES.get(kind or "")
+        root = repo_root()
+        venvs = [root / "pipeline/.venv", root / ".venv"] if needed else []
+        capable = [v for v in venvs if _venv_has(v, needed)]
+        python = str(capable[0] / "bin/python") if capable else resolve_pipeline_python()
     return [python, "-m", "pipeline.src"]
 
 

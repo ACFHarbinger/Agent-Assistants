@@ -53,6 +53,86 @@ int main() {
   const Value live = build_enqueue_payload("danbooru", q, false);
   expect(live.find("confirm")->bool_val == true, "live confirm true");
 
+  // post limit and output folder
+  expect(payload->int_or("max_items") == 100, "payload default max_items");
+  expect(payload->find("output_dir") == nullptr, "no output_dir by default");
+  const Value placed = build_enqueue_payload("gelbooru", q, false, "  /example/out dir ", 3);
+  expect(placed.find("payload")->string_or("output_dir") == "/example/out dir", "output_dir trimmed");
+  expect(placed.find("payload")->int_or("max_items") == 3, "payload max_items");
+  const Value blank_dir = build_enqueue_payload("gelbooru", q, false, "   ", 3);
+  expect(blank_dir.find("payload")->find("output_dir") == nullptr, "blank output_dir left out");
+
+  // what the tab says about a job row
+  auto view = [](const char* text) {
+    Value row;
+    expect(rp::dashboard::json_lite::parse(text, row), "parse job row");
+    return describe_job(row);
+  };
+  auto has = [](const JobView& v, const char* needle) {
+    return v.text.find(needle) != std::string::npos;
+  };
+  auto queued_view = view(R"({"state":"queued"})");
+  expect(!queued_view.terminal && !queued_view.problem, "queued keeps polling");
+  auto view_after = [](const char* text, int64_t waited) {
+    Value row;
+    expect(rp::dashboard::json_lite::parse(text, row), "parse job row");
+    return describe_job(row, waited);
+  };
+  auto short_wait = view_after(R"({"state":"queued"})", kQueuedWarnSeconds - 1);
+  expect(!short_wait.problem && has(short_wait, "Waiting for the crawler"), "queued before the limit");
+  auto stuck = view_after(R"({"state":"queued"})", kQueuedWarnSeconds);
+  expect(!stuck.terminal && stuck.problem && has(stuck, "no worker has picked it up") &&
+             has(stuck, "Job Queue"),
+         "queued past the limit is a problem and keeps polling");
+  auto held = view_after(R"({"state":"queued","error":"waiting for a free job slot"})", 0);
+  expect(!held.terminal && !held.problem && has(held, "waiting for a free job slot"),
+         "a queued row's reason is shown");
+  auto held_late = view_after(R"({"state":"queued","error":"waiting for a free job slot"})", 600);
+  expect(!held_late.terminal && held_late.problem && has(held_late, "waiting for a free job slot"),
+         "a reason that lasts is a problem");
+  auto running = view(R"({"state":"running","status_text":"2 of 3 posts checked"})");
+  expect(!running.terminal && has(running, "2 of 3 posts checked"), "running shows progress");
+  expect(!view(R"({"state":"cancelling"})").terminal, "cancelling keeps polling");
+  auto failed = view(R"({"state":"failed","error":"example: HTTP 401"})");
+  expect(failed.terminal && failed.problem && has(failed, "example: HTTP 401"), "failed shows error");
+  auto silent = view(R"({"state":"failed","error":null})");
+  expect(silent.terminal && silent.problem && has(silent, "no reason"), "failed without text");
+  auto interrupted = view(R"({"state":"interrupted","error":"supervisor restarted"})");
+  expect(interrupted.problem && has(interrupted, "supervisor restarted"), "interrupted");
+  auto cancelled = view(R"({"state":"cancelled"})");
+  expect(cancelled.terminal && !cancelled.problem, "cancelled");
+  auto stub = view(R"({"state":"succeeded","result":{"stub":true,"dry_run":false}})");
+  expect(stub.terminal && stub.problem && has(stub, "did not run"), "stub is a problem");
+  expect(view(R"({"state":"succeeded","result":null})").problem, "no result is a problem");
+  expect(view(R"({"state":"succeeded","result":{}})").problem, "unreadable result is a problem");
+  expect(view(R"({"state":"exploded"})").problem, "unknown state is a problem");
+  auto none = view(R"({"state":"succeeded","result":{"mode":"real","posts_seen":0,"accepted":0}})");
+  expect(none.problem && has(none, "no posts"), "zero posts");
+  auto filtered = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":4,"accepted":0,"skipped":4,
+         "skip_reasons":{"banned_tag_hits":1,"job: not a still image":3}}})");
+  expect(filtered.problem && has(filtered, "banned-tag filter: 1") &&
+             has(filtered, "not a still image: 3"),
+         "all skipped names the reasons");
+  auto already = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":0,"skipped":3,
+         "skip_reasons":{"job: already archived":3},"target":"/example/out"}})");
+  expect(already.terminal && !already.problem && has(already, "already saved in /example/out"),
+         "a re-run with nothing new is not an error");
+  auto partly = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":0,"skipped":3,
+         "skip_reasons":{"job: already archived":2,"banned_tag_hits":1}}})");
+  expect(partly.problem && has(partly, "banned-tag filter: 1"),
+         "already-saved posts mixed with filtered ones keep the reasons");
+  auto dry_done = view(
+      R"({"state":"succeeded","result":{"mode":"dry-run","posts_seen":5,"accepted":4,"skipped":1}})");
+  expect(!dry_done.problem && has(dry_done, "4 of 5") && has(dry_done, "Nothing was downloaded"),
+         "dry run summary");
+  auto real_done = view(
+      R"({"state":"succeeded","result":{"mode":"real","posts_seen":3,"accepted":2,"skipped":1,
+         "downloaded":2,"target":"/example/out"}})");
+  expect(!real_done.problem && has(real_done, "2 files saved to /example/out"), "real summary");
+
   // session role
   Value session;
   expect(rp::dashboard::json_lite::parse(R"({"role": "partner"})", session), "parse session");
@@ -194,6 +274,49 @@ int main() {
   expect(linked.ready && linked.root_id == "img1" && linked.edges.size() == 2 &&
              linked.line == "Graph neighbourhood: same_post image:img2, tag node:cast-a",
          "graph edges render");
+
+  // The worker reports which ratings a crawl could keep; every outcome shows them.
+  {
+    using rp::dashboard::crawl::describe_job;
+    const auto view = [](const std::string& result) {
+      rp::dashboard::json_lite::Value job;
+      expect(rp::dashboard::json_lite::parse(
+                 std::string(R"({"state":"succeeded","result":)") + result + "}", job),
+             "ratings fixture parses");
+      return describe_job(job).text;
+    };
+    const auto ends_with = [](const std::string& text, const std::string& tail) {
+      return text.size() >= tail.size() &&
+             text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    const std::string safe = " Ratings used: general, sensitive.";
+    expect(ends_with(view(R"({"mode":"real","posts_seen":4,"accepted":2,"skipped":2,"downloaded":2,
+                             "target":"/out","ratings":["g","s"]})"), safe),
+           "finished crawl names its ratings");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":4,"accepted":2,"skipped":2,
+                             "ratings":["g","s"]})"), safe),
+           "dry run names its ratings");
+    expect(ends_with(view(R"({"mode":"real","posts_seen":4,"accepted":0,"skipped":4,
+                             "ratings":["g","s"]})"), safe),
+           "a crawl with every post skipped names its ratings");
+    expect(ends_with(view(R"({"mode":"real","posts_seen":2,"accepted":0,"skipped":2,
+                             "skip_reasons":{"job: already archived":2},"ratings":["g","s"]})"), safe),
+           "a crawl with nothing new names its ratings");
+    expect(ends_with(view(R"({"mode":"real","posts_seen":0,"ratings":["g","s"]})"), safe),
+           "a crawl that found no posts names its ratings");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":1,"accepted":1,"ratings":["e"]})"),
+                     " Ratings used: explicit."),
+           "a chosen rating is shown as chosen");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":1,"accepted":1,"ratings":["q","e"]})"),
+                     " Ratings used: questionable, explicit."),
+           "several ratings are listed");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":1,"accepted":0,"skipped":1,"ratings":[]})"),
+                     " Ratings used: none."),
+           "an empty rating set is said outright");
+    expect(view(R"({"mode":"dry-run","posts_seen":1,"accepted":1})").find("Ratings") ==
+               std::string::npos,
+           "a worker that reports no ratings gets no ratings line");
+  }
 
   std::cout << "crawl_core_test OK\n";
   return 0;

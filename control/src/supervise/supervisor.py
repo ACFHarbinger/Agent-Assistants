@@ -265,7 +265,7 @@ class Supervisor:
 
     def _spawn(self, row: dict, env: dict) -> subprocess.Popen:
         return subprocess.Popen(
-            [*pipeline_command(), row["kind"], "--job", row["id"]],
+            [*pipeline_command(row["kind"]), row["kind"], "--job", row["id"]],
             env=env, cwd=repo_root() / "pipeline", start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
@@ -284,6 +284,17 @@ class Supervisor:
                 self._stop.set()
                 _LOG.exception("Pipeline scheduler stopped; restart after checking its workers")
                 return
+
+    def _held_back(self, request, cpu_running: int) -> str | None:
+        """Why a queued row may not start on this tick, or ``None`` when it may."""
+        if self._orphans:
+            return ("waiting for a worker from before the control server restart to stop; "
+                    "no job starts until it has exited")
+        if request is None and cpu_running >= self.cpu_job_cap:
+            return (f"waiting for a free job slot ({cpu_running} CPU "
+                    f"{'job' if cpu_running == 1 else 'jobs'} running, limit {self.cpu_job_cap}); "
+                    "it starts when one ends, or cancel one in the Job Queue")
+        return None
 
     def tick(self) -> None:
         with self._lock:
@@ -335,7 +346,11 @@ class Supervisor:
             cpu_running = sum(r.lease is None for r in self._running.values())
             for row in self.store.list("queued", limit=None):
                 request = row["gpu_request"]
-                if (request is None and cpu_running >= self.cpu_job_cap) or self._orphans:
+                held_back = self._held_back(request, cpu_running)
+                if held_back:
+                    # The job stays queued; record why once, not on every tick.
+                    if row["error"] != held_back:
+                        self.store.update(row["id"], error=held_back)
                     continue
                 lease = None
                 if request is not None:
@@ -444,7 +459,8 @@ class Supervisor:
                 return row
             running = self._running.get(job_id)
             if running is None:
-                self.store.update(job_id, state="cancelled", finished=timestamp())
+                # A queued row's error only says why it had not started yet.
+                self.store.update(job_id, state="cancelled", finished=timestamp(), error=None)
             elif running.cancel_at is None:
                 running.cancel_at = time.monotonic()
                 self.store.update(job_id, state="cancelling")
