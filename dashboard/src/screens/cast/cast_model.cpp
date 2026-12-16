@@ -2,6 +2,8 @@
 
 #include <QSet>
 
+#include <vector>
+
 #include "screens/cast/cast_parse_common.hpp"
 
 namespace rp::dashboard::cast {
@@ -170,12 +172,17 @@ View parse_view(const QJsonObject& data) {
                            str(r, "form"), obj(r, "values")});
   }
   parse_counts(view, &out);
-  const QJsonObject age = obj(view, "age");
-  for (const auto& b : objects(age, "bands")) {
-    out.ages.push_back({str(b, "label"), integer(b, "count"), integer(b, "estimated"),
-                        int_map(obj(b, "by_category")),
-                        strings(b.value(QStringLiteral("ids")))});
-  }
+  auto parse_age_bands = [](const QJsonObject& age) {
+    std::vector<AgeBand> bands;
+    for (const auto& b : objects(age, "bands")) {
+      bands.push_back({str(b, "label"), integer(b, "count"), integer(b, "estimated"),
+                       int_map(obj(b, "by_category")),
+                       strings(b.value(QStringLiteral("ids")))});
+    }
+    return bands;
+  };
+  out.ages = parse_age_bands(obj(view, "age"));
+  out.true_ages = parse_age_bands(obj(view, "true_age"));
   parse_relations(view, &out);
   out.tbd_total = integer(obj(view, "tbd"), "total");
   const QJsonObject next = obj(view, "design_next");

@@ -71,12 +71,15 @@ void CharactersView::fill() {
     list_->insertRow(row);
     const QJsonValue age = r.values.value(QStringLiteral("age"));
     const QString apparent = r.values.value(QStringLiteral("apparent_age")).toString();
+    const QJsonValue true_age = r.values.value(QStringLiteral("true_age"));
+    QString age_text = age.isDouble() ? value_text(age)
+                                      : apparent.isEmpty() ? QStringLiteral("TBD") : apparent;
+    if (true_age.isDouble() && (!age.isDouble() || true_age.toDouble() != age.toDouble())) {
+      age_text += QStringLiteral(" / %1").arg(value_text(true_age));
+    }
     list_->setItem(row, 0, cell(r.label, r.id));
     list_->setItem(row, 1, cell(r.category, r.id));
-    list_->setItem(row, 2, cell(age.isDouble() ? value_text(age)
-                                               : apparent.isEmpty() ? QStringLiteral("TBD")
-                                                                    : apparent,
-                                r.id));
+    list_->setItem(row, 2, cell(age_text, r.id));
     list_->setItem(row, 3, cell(view_.rarity.contains(r.id)
                                     ? QString::number(view_.rarity.value(r.id), 'f', 2)
                                     : QStringLiteral("-"),

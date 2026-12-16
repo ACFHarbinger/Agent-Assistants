@@ -44,6 +44,8 @@ class OverviewView : public ViewBase {
   QLabel* tile_values_[5] = {};
   BarChart* ages_ = nullptr;
   QLabel* ages_note_ = nullptr;
+  BarChart* true_ages_ = nullptr;
+  QLabel* true_ages_note_ = nullptr;
   QComboBox* count_field_ = nullptr;
   BarChart* counts_ = nullptr;
   QTableWidget* gaps_ = nullptr;
