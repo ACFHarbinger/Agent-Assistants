@@ -20,7 +20,9 @@ add_screen(screen_common DIR ../ui/frame ANY_QT
      workspace_accent_rail.cpp workspace_accent_rail.hpp
      inspector_drawer.cpp inspector_drawer.hpp
      ../theme/theme_studio_widget.cpp ../theme/theme_studio_widget.hpp
-     ../charts/hub_charts.cpp ../charts/hub_charts.hpp
+     ../charts/hub_charts.cpp ../charts/hub_charts_handoff.cpp ../charts/hub_charts_heatmap.cpp
+     ../charts/hub_charts_orion.cpp ../charts/hub_charts_orion_paint.cpp
+     ../charts/hub_charts_scrubber.cpp ../charts/hub_charts.hpp
   QT_LINK Qt6::Widgets dashboard_core)
 
 # The picker for paths on the control server, used by screens in several families.

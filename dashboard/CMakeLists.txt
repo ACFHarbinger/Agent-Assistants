@@ -39,14 +39,18 @@ add_library(dashboard_core STATIC
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
   src/core/local_account.cpp
+  src/core/local_account_catalog.cpp
   src/core/nav_registry.cpp
   src/core/preference_catalog.cpp
   src/core/server_config.cpp
+  src/core/server_config_hosts.cpp
   src/core/settings_store.cpp
+  src/core/settings_store_values.cpp
   src/core/status_bar_model.cpp
   src/core/reminder_status.cpp
   src/core/taskbar_overflow.cpp
   src/core/theme.cpp
+  src/core/theme_stylesheet.cpp
   src/core/url_policy.cpp
 )
 # Compile the control board's canonical aliases into the standalone dashboard.
@@ -195,6 +199,12 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/launcher_server_control.cpp
     src/app/launcher_server_control.hpp
     src/app/main_window.cpp
+    src/app/main_window_activity.cpp
+    src/app/main_window_commands.cpp
+    src/app/main_window_navigation.cpp
+    src/app/main_window_screens.cpp
+    src/app/main_window_status.cpp
+    src/app/main_window_ui.cpp
     src/app/application_settings.cpp
     src/app/main_window.hpp
     src/app/server_launcher.cpp
