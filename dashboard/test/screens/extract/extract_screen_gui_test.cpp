@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -158,6 +159,31 @@ int main(int argc, char** argv) {
   p->clear_range();
   app.processEvents();
   expect(w.strip_extract_button()->text() == "Extract Full Video", "no range: Extract Full Video");
+
+  // --- The A/B loop moved into a menu; its L key still goes through the player's key filter ---
+  {
+    // A text field with focus swallows player keys by design; start from no focus.
+    if (QWidget* f = QApplication::focusWidget()) f->clearFocus();
+    auto press_key = [&](Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+      QKeyEvent ev(QEvent::KeyPress, key, mods);
+      QApplication::sendEvent(p, &ev);
+      app.processEvents();
+    };
+    p->seek_to_ms(3000, true);
+    press_key(Qt::Key_A);
+    p->seek_to_ms(7000, true);
+    press_key(Qt::Key_B);
+    const auto* ab = p->session().active() ? &p->session().active()->ab_loop : nullptr;
+    expect(ab && ab->a_ms == 3000 && ab->b_ms == 7000, "A and B keys set the loop points");
+    const bool before = ab && ab->enabled;
+    press_key(Qt::Key_L);
+    const bool after = ab && ab->enabled;
+    expect(before != after, "L key toggles the A/B loop");
+    expect(p->loop_button()->text() == (after ? "Loop: on" : "Loop"), "Loop button shows the loop state");
+    press_key(Qt::Key_A, Qt::ShiftModifier);
+    expect(ab && !ab->enabled && !ab->a_ms && !ab->b_ms, "Shift+A clears the loop");
+    expect(p->loop_button()->text() == "Loop", "Loop button resets after clearing");
+  }
 
   // --- G2: Output folder row binds both ways ---
   const QString out_a = QString::fromStdString((root / "out-a").string());
