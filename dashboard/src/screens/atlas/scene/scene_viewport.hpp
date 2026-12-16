@@ -155,6 +155,8 @@ class AtlasSceneViewport : public QWidget {
   void update_hud_toggle_style();
   void prune_selection_and_hover();
   int hit_test_building(const QPointF& pos) const;
+  // Sky, ground gradient, perspective grid and horizon line (first layer of paintEvent).
+  void paint_backdrop(QPainter& p, double w, double h, double focal) const;
   void paint_compass_pill(QPainter& p, double w) const;
   void paint_hover_pill(QPainter& p, double w, double h) const;
   void reload_placements();
