@@ -20,7 +20,7 @@ from src.agents import background, events, listeners
 from golden_support import load_fixture
 from src.agents.agent import commands, llm_seam, memory_recall, periodic_consolidation
 from src.agents.agent.task_state import TaskHandles
-from src.agents.listeners import sockets, tcp_server, wire
+from src.agents.listeners import sockets, tcp_server, wake_preview, wire
 from src.agents.settings import SettingsStore
 from src.shared.errors import JobError
 from support import TempHome
@@ -476,7 +476,7 @@ class PendingWakesEnrichmentTest(ListenerCase):
             msg = send_message(hub, "codex", "claude", "wake", "withheld body")
             gated = request_wake(hub, "claude", route + " withheld summary", msg["id"], True)
             duplicate = request_wake(hub, "claude", "withheld fallback", msg["id"], False)
-            payload = {item["id"]: item for item in tcp_server.pending_wakes_payload(hub)}
+            payload = {item["id"]: item for item in wake_preview.pending_wakes_payload(hub)}
         self.assertNotIn("withheld", json.dumps(payload))
         self.assertEqual(payload[gated["id"]]["reason"], route)
         self.assertIsNone(payload[duplicate["id"]]["reason"])
@@ -498,7 +498,7 @@ class PendingWakesEnrichmentTest(ListenerCase):
             ):
                 msg = send_message(hub, "codex", "dev", kind, "withheld", subject=subject)
                 request_wake(hub, target, reason, msg["id"], False)
-            payload = tcp_server.pending_wakes_payload(hub)
+            payload = wake_preview.pending_wakes_payload(hub)
         self.assertEqual(len(payload), 4)
         self.assertNotIn("withheld", json.dumps(payload))
         for item in payload:
@@ -514,22 +514,22 @@ class PendingWakesEnrichmentTest(ListenerCase):
             secret = request_wake(hub, "dev", "MY_API_KEY=withheld", None, True)
             long = request_wake(hub, "dev", "check\x00\n" + ("word " * 80), None, True)
             private = request_wake(hub, "dev", "[PRIVATE] withheld", None, True)
-            payload = {item["id"]: item for item in tcp_server.pending_wakes_payload(hub)}
+            payload = {item["id"]: item for item in wake_preview.pending_wakes_payload(hub)}
         self.assertEqual(payload[secret["id"]]["reason"], "[REDACTED]")
         self.assertIsNone(payload[private["id"]]["reason"])
         reason = payload[long["id"]]["reason"]
         self.assertTrue(reason.startswith("check word "))
-        self.assertLessEqual(len(reason), tcp_server.MAX_MESSAGE_PREVIEW_CHARS)
+        self.assertLessEqual(len(reason), wake_preview.MAX_MESSAGE_PREVIEW_CHARS)
 
     def test_message_preview_sanitizes_control_chars_whitespace_markdown_and_caps_length(self) -> None:
         raw = (
             "  Check\x00\x07\u202e   `build`  [release notes](https://example.com/?token=shouldnotleak)\r\n\t"
             "```bash\necho hi\n```\n" + ("word " * 80)
         )
-        preview = tcp_server.sanitize_message_preview(raw)
+        preview = wake_preview.sanitize_message_preview(raw)
         self.assertIsNotNone(preview)
         assert preview is not None
-        self.assertLessEqual(len(preview), tcp_server.MAX_MESSAGE_PREVIEW_CHARS)
+        self.assertLessEqual(len(preview), wake_preview.MAX_MESSAGE_PREVIEW_CHARS)
         self.assertTrue(preview.endswith("..."))
         self.assertNotIn("\x00", preview)
         self.assertNotIn("\x07", preview)
@@ -565,7 +565,7 @@ class PendingWakesEnrichmentTest(ListenerCase):
         ]
         for text, secret_value in cases:
             with self.subTest(secret=secret_value):
-                preview = tcp_server.sanitize_message_preview(text)
+                preview = wake_preview.sanitize_message_preview(text)
                 self.assertIsNotNone(preview)
                 assert preview is not None
                 self.assertNotIn(secret_value, preview)
