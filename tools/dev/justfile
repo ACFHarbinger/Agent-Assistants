@@ -63,10 +63,28 @@ install-tui:
 control:
     cd control && PYTHONPATH=. python3 -m src.main serve --host 127.0.0.1 --port 8878
 
-# Build and launch the Qt dashboard; its Server screen starts CA control
+# Build and launch the Qt dashboard; its Server screen starts CA control.
+# The build waits on DASHBOARD_BUILD_LOCK (default dashboard/build/.build.lock), so it
+# never links while another build or clean runs in the same tree. The lock is released
+# before the app starts.
 [no-cd]
 dashboard:
-    cd dashboard && cmake --preset debug && cmake --build --preset debug && build/debug/ca_dashboard
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd dashboard
+    lock="${DASHBOARD_BUILD_LOCK:-$PWD/build/.build.lock}"
+    mkdir -p "$(dirname "$lock")"
+    build() { cmake --preset debug && cmake --build --preset debug; }
+    if command -v flock >/dev/null; then
+        exec 9>"$lock"
+        flock -n 9 || { echo "Waiting for another dashboard build to finish ($lock)..."; flock 9; }
+        build
+        flock -u 9
+        exec 9>&-
+    else
+        build
+    fi
+    exec build/debug/ca_dashboard
 
 # Launch the keyboard-driven Ratatui terminal client from the current source.
 [no-cd]
