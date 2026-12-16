@@ -14,6 +14,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -549,8 +550,16 @@ class MockLoreServer {
       while (running_) {
         const int client = ::accept(fd_, nullptr, nullptr);
         if (client < 0) break;
+        // A speculative connection can remain idle when the GUI stops. Bound
+        // the read so stop() can join the server even with a client still open.
+        const timeval timeout{1, 0};
+        ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
         char buf[2048] = {};
         const ssize_t n = ::recv(client, buf, sizeof(buf) - 1, 0);
+        if (n <= 0) {
+          ::close(client);
+          continue;
+        }
         const std::string req(n > 0 ? buf : "", n > 0 ? static_cast<size_t>(n) : 0);
 
         int code = 200;
@@ -745,6 +754,9 @@ void wait_until(QApplication& app, const std::function<bool()>& pred, int max_ms
 }  // namespace
 
 int main(int argc, char* argv[]) {
+  // The missing-plate fixture must not fall back to the real host map.
+  qunsetenv("ROGUE_PLAY_HOST_ROOT");
+  qunsetenv("ROGUE_PLAY_REPO");
   qputenv("QT_QPA_PLATFORM", "offscreen");
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
