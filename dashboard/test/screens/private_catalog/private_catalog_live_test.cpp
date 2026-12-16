@@ -36,6 +36,54 @@ class CatalogPilotTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void coverPickerUsesDraftAssociations() {
+    QJsonArray refs, characterRefs;
+    QSet<QString> expected;
+    for (int i = 0; i < 43; ++i) {
+      const auto id = QString("ref-%1").arg(i);
+      refs.append(QJsonObject{{"ref_id", id}, {"label", id}, {"tier", i < 34 ? "T1" : "T2"}});
+      characterRefs.append(id);
+      expected.insert(id);
+    }
+    refs.append(QJsonObject{{"ref_id", "direct"}});
+    refs.append(QJsonObject{{"ref_id", "unrelated"}});
+    const QJsonObject character{{"kind", "character"}, {"id", "guide"}, {"name", "Guide"},
+                                {"refs", characterRefs}, {"links", QJsonArray{"series"}}};
+    const QJsonObject source{{"kind", "source"}, {"id", "series"}, {"name", "Series"},
+                             {"refs", QJsonArray{"direct"}}};
+    const QJsonArray listings{source, character};
+    auto checkCover = [&](private_catalog::LibraryEditor& editor) {
+      editor.findChild<QPushButton*>("libraryCover")->click();
+      auto* choices = editor.findChild<QListWidget*>("libraryChoices");
+      QVERIFY(choices);
+      QCOMPARE(choices->count(), expected.size());
+      QSet<QString> actual;
+      for (int i = 0; i < choices->count(); ++i)
+        actual.insert(choices->item(i)->data(Qt::UserRole).toString());
+      QCOMPARE(actual, expected);
+      choices->window()->close();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    private_catalog::LibraryEditor person("character", nullptr);
+    person.setEntry(character, listings, refs);
+    checkCover(person);
+
+    private_catalog::LibraryEditor series("source", nullptr);
+    series.setEntry(source, listings, refs);
+    series.findChild<QPushButton*>("libraryLinks")->click();
+    auto* links = series.findChild<QListWidget*>("libraryChoices");
+    QCOMPARE(links->count(), 1);
+    links->item(0)->setCheckState(Qt::Checked);
+    series.findChild<QDialog*>("libraryPicker")->accept();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    expected.insert("direct");
+    checkCover(series);
+
+    series.setEntry({}, listings, refs);
+    expected.clear();
+    checkCover(series);
+  }
+
   void libraryListings() {
     ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
     private_catalog::PrivateCatalogWidget panel;
@@ -222,6 +270,14 @@ class CatalogPilotTest : public QObject {
       QTRY_VERIFY(editor->isEnabled());
       QTRY_VERIFY(!editor->findChild<QLabel*>("libraryPortrait")->pixmap().isNull());
     };
+    editor->findChild<QPushButton*>("libraryImages")->click();
+    auto* selection = editor->findChild<QDialog*>("libraryPicker");
+    QVERIFY(selection);
+    auto* images = selection->findChild<QListWidget*>("libraryChoices");
+    QVERIFY(images && images->count() > 0);
+    images->item(0)->setCheckState(Qt::Checked);
+    selection->accept();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     editor->findChild<QPushButton*>("libraryCover")->click();
     auto* picker = editor->findChild<QDialog*>("libraryPicker");
     QVERIFY(picker);

@@ -1,4 +1,5 @@
 #include "library_editor.hpp"
+#include "library_associations.hpp"
 #include "library_frame.hpp"
 #include "library_import.hpp"
 #include "library_mal.hpp"
@@ -588,13 +589,14 @@ void LibraryEditor::choose(Picker picker) {
   auto* choices = new QListWidget;
   choices->setObjectName("libraryChoices");
   layout->addWidget(choices);
-  const auto selected = id_set(entities ? entity_links_ : related ? links_ : images_);
+  const auto selected = single ? LibraryAssociations(listings_).refIds(kind_, images_, links_)
+                               : id_set(entities ? entity_links_ : related ? links_ : images_);
   const auto& rows = related ? listings_ : references_;
   for (const auto& value : rows) {
     const auto row = value.toObject();
     if (related && ((row.value("kind").toString() == kind_) != entities || row.value("id") == id_)) continue;
     const auto id = row.value(related ? "id" : "ref_id").toString();
-    if (id.isEmpty()) continue;
+    if (id.isEmpty() || (single && !selected.contains(id))) continue;
     auto* choice = new QListWidgetItem(row.value(related ? "name" : "label").toString(id), choices);
     choice->setData(Qt::UserRole, id);
     if (!single)
