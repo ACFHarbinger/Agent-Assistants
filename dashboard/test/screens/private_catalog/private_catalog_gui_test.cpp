@@ -9,6 +9,8 @@
 #include "screens/private_catalog/private_catalog_workspace.hpp"
 
 #include <QBuffer>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QImage>
@@ -903,6 +905,76 @@ class PrivateCatalogTest : public QObject {
     QCOMPARE(choices->item(0)->checkState(), Qt::Checked);
     editor->findChild<QDialog*>("libraryPicker")->accept();
     QVERIFY(!editor->dirty());  // OK with nothing changed must not unlink the new image
+  }
+
+  void imageMenuUnlinksLocallyAndConfirmsGlobalDeletion() {
+    QJsonArray linked{"a", "b", "c", "d", "e", "f"}, refs;
+    for (const auto& id : linked) refs.append(QJsonObject{{"ref_id", id}, {"label", id}});
+    QJsonObject request;
+    private_catalog::CatalogWorkspace workspace(
+        [&](const QString& route, const QJsonObject& body, ApiCallback done) {
+          if (route != "query") return;
+          const auto op = body["op"].toString();
+          if (op == "unlink-ref" || op == "delete-ref") {
+            request = body;
+            linked.removeAt(linked.toVariantList().indexOf(body["ref_id"].toVariant()));
+            if (op == "delete-ref")
+              for (int i = 0; i < refs.size(); ++i)
+                if (refs[i].toObject()["ref_id"] == body["ref_id"]) refs.removeAt(i);
+          }
+          ApiResponse reply;
+          reply.ok = true;
+          reply.status = 200;
+          QJsonObject row{{"kind", "source"}, {"name", "Story"}, {"id", "series"}, {"refs", linked}};
+          reply.json = QJsonDocument(QJsonObject{{"ok", true}, {"refs", refs}, {"listings", QJsonArray{row}}});
+          done(reply);
+        }, nullptr, true);
+    workspace.resize(1500, 900);
+    workspace.show();
+    workspace.open();
+    auto action = [](QWidget* target, const char* name) {
+      auto pos = target->rect().center();
+      QContextMenuEvent event(QContextMenuEvent::Mouse, pos, target->mapToGlobal(pos));
+      QApplication::sendEvent(target, &event);
+      auto* menu = target->findChild<QMenu*>();
+      if (!menu) return false;
+      auto* item = menu->findChild<QAction*>(name);
+      menu->hide();
+      if (!item || !item->isEnabled()) return false;
+      item->trigger();
+      return true;
+    };
+    auto* editor = workspace.findChild<QWidget*>("sourceEditor");
+    QLabel* first = nullptr;
+    for (auto* image : editor->findChildren<QLabel*>())
+      if (image->property("libraryRef") == "a") first = image;
+    QVERIFY(first);
+    QVERIFY(action(first, "libraryUnlinkImage"));
+    QCOMPARE(request, (QJsonObject{{"op", "unlink-ref"}, {"listing", "series"}, {"ref_id", "a"}}));
+    auto* more = editor->findChild<QPushButton*>("libraryMoreImages");
+    QVERIFY(more);
+    more->click();
+    auto* window = workspace.findChild<QDialog*>("libraryAllImages");
+    QVERIFY(window);
+    QTRY_COMPARE(window->findChildren<QPushButton*>("libraryThumbnail").size(), 5);
+    auto* tile = window->findChild<QPushButton*>("libraryThumbnail");
+    const auto id = tile->property("id").toString();
+    QVERIFY(action(tile, "libraryDeleteImage"));
+    QPointer<QMessageBox> box = window->findChild<QMessageBox*>();
+    QVERIFY(box && box->checkBox() && !box->checkBox()->isChecked());
+    QCOMPARE(box->defaultButton(), box->button(QMessageBox::Cancel));
+    box->button(QMessageBox::Cancel)->click();
+    QTRY_VERIFY(!box);
+    QCOMPARE(request["op"].toString(), "unlink-ref");
+    QVERIFY(action(tile, "libraryDeleteImage"));
+    box = window->findChild<QMessageBox*>();
+    QVERIFY(box);
+    box->checkBox()->setChecked(true);
+    box->button(QMessageBox::Yes)->click();
+    QCOMPARE(request, (QJsonObject{{"op", "delete-ref"}, {"ref_id", id}, {"delete_files", true}}));
+    QTRY_COMPARE(window->findChildren<QPushButton*>("libraryThumbnail").size(), 4);
+    QVERIFY(window->isVisible());
+    QCOMPARE(window->windowTitle(), "Linked images (4)");
   }
 
   void moreButtonAndDoubleClicksReportTheRightImages() {

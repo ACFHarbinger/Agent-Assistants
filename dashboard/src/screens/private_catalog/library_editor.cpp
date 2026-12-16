@@ -17,6 +17,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QMenu>
 #include <QUrl>
 #include <QFileInfo>
 #include <QTextDocument>
@@ -679,7 +680,10 @@ void LibraryEditor::refreshChoices(QJsonArray listings, QJsonArray references) {
   const auto refs = ids_of(references_, "ref_id");
   if (entities_) refresh("entity_links", entity_links_, ids_of(listings_, "id"));
   refresh("links", links_, ids_of(listings_, "id"));
+  const bool lostCoverLink = original_["refs"].toArray().contains(cover_) &&
+                             !entry["refs"].toArray().contains(cover_);
   refresh("refs", images_, refs);
+  if (lostCoverLink && cover_ != entry["cover"].toString()) cover_.clear();
   const auto latest_cover = entry.value("cover").toString();
   if (cover_data_.isEmpty() && cover_ == original_.value("cover").toString()) cover_ = latest_cover;
   if (!refs.contains(cover_) && cover_ != latest_cover) cover_.clear();
@@ -816,6 +820,16 @@ void LibraryEditor::update_links() {
       : tr("Import a video directory or link a source with episodes first."));
 }
 
+void LibraryEditor::unlinkDraftImage(const QString& ref) {
+  auto ids = id_set(images_);
+  ids.remove(ref);
+  images_ = sorted_ids(ids);
+  if (cover_ == ref) cover_.clear();
+  update_images();
+}
+
+QStringList LibraryEditor::linkedImages() const { return tag_names(images_); }
+
 void LibraryEditor::update_images() {
   // Replace rather than reuse labels so an old thumbnail request cannot repaint a new record.
   clear_images(portrait_);
@@ -833,6 +847,16 @@ void LibraryEditor::update_images() {
       image->setCursor(Qt::PointingHandCursor);
       image->setToolTip(tr("Double-click to view"));
     }
+    if (imageActions && !id.isEmpty() && !id.startsWith("cover:")) {
+      image->setToolTip(tr("Double-click to view · Right-click for image actions"));
+      image->setContextMenuPolicy(Qt::CustomContextMenu);
+      connect(image, &QWidget::customContextMenuRequested, image, [this, image, id](QPoint pos) {
+        auto* menu = new QMenu(image);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        imageActions(menu, id_, id);
+        menu->popup(image->mapToGlobal(pos));
+      });
+    }
     layout->addWidget(image);
     if (layout == portrait_ && !cover_data_.isEmpty())
       image->setPixmap(QPixmap::fromImage(preview_image(cover_data_, image->size())));
@@ -849,7 +873,7 @@ void LibraryEditor::update_images() {
     more->setToolTip(tr("Show all %1 linked images").arg(images_.size()));
     more->setCursor(Qt::PointingHandCursor);
     connect(more, &QPushButton::clicked, this, [this] {
-      if (openAllImages) openAllImages(tag_names(images_));
+      if (openAllImages) openAllImages(linkedImages());
     });
     strip_->addWidget(more);
   }

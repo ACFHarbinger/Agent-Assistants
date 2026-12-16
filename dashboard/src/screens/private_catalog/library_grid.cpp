@@ -348,6 +348,15 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
       layout->addWidget(from, 0, Qt::AlignHCenter);
       card->setToolTip((name + '\n' + via).toHtmlEscaped());
     }
+    if (imageActions) {
+      card->setContextMenuPolicy(Qt::CustomContextMenu);
+      connect(card, &QWidget::customContextMenuRequested, card, [this, card, id](QPoint pos) {
+        auto* menu = new QMenu(card);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        imageActions(menu, {}, id);
+        menu->popup(card->mapToGlobal(pos));
+      });
+    }
     return card;
   }
 
@@ -377,11 +386,15 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
   layout->addWidget(refs, 0, Qt::AlignHCenter);
   connect(refs, &QPushButton::clicked, this, open);
   card->setContextMenuPolicy(Qt::CustomContextMenu);
-  connect(card, &QPushButton::customContextMenuRequested, card, [this, card, open, id](QPoint pos) {
+  connect(card, &QPushButton::customContextMenuRequested, card, [this, card, cover, ref, open, id](QPoint pos) {
     auto* menu = new QMenu(card);
     menu->setObjectName("libraryMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(tr("View references"), card, open)->setObjectName("libraryViewReferences");
+    if (imageActions && cover->geometry().contains(pos) && !ref.isEmpty() && !ref.startsWith("cover:")) {
+      menu->addSeparator();
+      imageActions(menu, id, ref);
+    }
     if (!remove) { menu->popup(card->mapToGlobal(pos)); return; }
     menu->addSeparator();
     menu->addAction(tr("Delete entry…"), card, [this, id] {

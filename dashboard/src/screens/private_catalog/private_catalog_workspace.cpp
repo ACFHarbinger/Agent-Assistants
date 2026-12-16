@@ -52,6 +52,13 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
   pages_->setObjectName("catalogPages");
   library_ = new LibraryPage(fetch_, make_references(personal), personal, pages_);
   pages_->addTab(library_, tr("References"));
+  library_->unlinkReference = [this](QString listing, QString ref) {
+    mutate({{"op", "unlink-ref"}, {"listing", listing}, {"ref_id", ref}},
+           [this] { load_overview(ref_id()); });
+  };
+  library_->deleteReference = [this, personal](QString id, QWidget* host) {
+    confirmDeleteReference(id, host, personal);
+  };
   library_->write = [this](const QJsonObject& request) {
     if (writing_) return;
     writing_ = true;
@@ -191,7 +198,11 @@ void CatalogWorkspace::mutate(const QJsonObject& request, std::function<void()> 
     }
     ++overview_request_;
     clear_reports();
+    const auto result = r.json.object();
     message_->setText(tr("Changes saved."));
+    if (result.contains("removed"))
+      diskNotice_ = tr("Reference deleted. Files removed from disk: %1 · skipped: %2")
+                        .arg(result["removed"].toInt()).arg(result["skipped"].toInt());
     refresh();
   });
 }
@@ -228,6 +239,10 @@ void CatalogWorkspace::apply_overview(const QJsonObject& overview, const QString
   select_ref();
   load_card();
   refresh_visible_report();
+  if (!diskNotice_.isEmpty()) {
+    message_->setText(std::exchange(diskNotice_, QString{}));
+    return;
+  }
   const auto counts = overview.value("counts").toObject();
   message_->setText(tr("%1 cards · %2 decisions · %3 distinctions")
                         .arg(counts.value("cards").toInt())
@@ -334,30 +349,45 @@ QWidget* CatalogWorkspace::make_references(bool personal) {
              load_overview(id);
            });
   });
-  connect(remove, &QPushButton::clicked, this, [this] {
-    const auto id = ref_id();
-    if (id.isEmpty()) return;
-    auto* confirm = new QMessageBox(QMessageBox::Question, tr("Delete reference"),
-        tr("Delete this reference and its associated curator notes?"),
-        QMessageBox::Yes | QMessageBox::Cancel, this);
-    confirm->setDefaultButton(QMessageBox::Cancel);
-    confirm->setAttribute(Qt::WA_DeleteOnClose);
-    connect(confirm, &QMessageBox::finished, this, [this, id](int result) {
-      if (result == QMessageBox::Yes)
-        mutate({{"op", "delete-ref"}, {"ref_id", id}}, [this, id] {
-          drafts_.remove(id);
-          for (const auto& card : cards_) {
-            const CardKey key{card.toObject().value("asset_id").toString(), id};
-            review_drafts_.remove(key);
-            donor_drafts_.remove(key);
-          }
-          references_->setCurrentRow(-1);
-          load_overview();
-        });
-    });
-    confirm->open();
+  connect(remove, &QPushButton::clicked, this, [this, personal] {
+    confirmDeleteReference(ref_id(), this, personal);
   });
   return page;
+}
+
+void CatalogWorkspace::confirmDeleteReference(const QString& id, QWidget* host, bool personal) {
+  if (id.isEmpty()) return;
+  auto* confirm = new QMessageBox(QMessageBox::Warning, tr("Delete reference"),
+      tr("Delete “%1” from the entire catalog?").arg(display_name(refs_, "ref_id", id)),
+      QMessageBox::Yes | QMessageBox::Cancel, host);
+  confirm->setTextFormat(Qt::PlainText);
+  confirm->setInformativeText(tr("All entries will lose this image, including covers. Its notes and "
+                                 "reviews will also be deleted. This cannot be undone."));
+  if (personal) {
+    auto* disk = new QCheckBox(tr("Also permanently delete verified, unshared files from disk"));
+    disk->setObjectName("libraryDeleteFiles");
+    disk->setToolTip(tr("Deletes all eligible copies in reference volumes. Imported originals outside the library are kept."));
+    confirm->setCheckBox(disk);
+  }
+  confirm->button(QMessageBox::Yes)->setText(tr("Delete everywhere"));
+  confirm->setDefaultButton(QMessageBox::Cancel);
+  confirm->setAttribute(Qt::WA_DeleteOnClose);
+  connect(confirm, &QMessageBox::finished, this, [this, id, confirm](int result) {
+    if (result != QMessageBox::Yes) return;
+    QJsonObject request{{"op", "delete-ref"}, {"ref_id", id}};
+    if (confirm->checkBox() && confirm->checkBox()->isChecked()) request.insert("delete_files", true);
+    mutate(request, [this, id] {
+      drafts_.remove(id);
+      for (const auto& card : cards_) {
+        const CardKey key{card.toObject().value("asset_id").toString(), id};
+        review_drafts_.remove(key);
+        donor_drafts_.remove(key);
+      }
+      references_->setCurrentRow(-1);
+      load_overview();
+    });
+  });
+  confirm->open();
 }
 
 QString CatalogWorkspace::ref_id() const {

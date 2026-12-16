@@ -56,10 +56,12 @@ class CatalogWorkspace : public QWidget {
   void load_seed();
   void clear_reports();
   void refresh_visible_report();
+  void confirmDeleteReference(const QString& id, QWidget* host, bool personal);
   void mutate(const QJsonObject& request, std::function<void()> refresh);
   QString ref_id() const;
 
   Fetch fetch_;
+  QString diskNotice_;
   QJsonArray refs_;
   QJsonArray cards_;
   QJsonObject card_;

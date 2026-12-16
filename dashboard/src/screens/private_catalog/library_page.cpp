@@ -12,6 +12,7 @@
 #include <QDialog>
 #include <QHBoxLayout>
 #include <QMessageBox>
+#include <QMenu>
 #include <QSet>
 #include <QSplitter>
 #include <QTabWidget>
@@ -77,7 +78,13 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
     };
     grid->opened = [this](QString id, QString) { view({id}, 0, this); };
     editor->openImages = [this](QStringList ids, int start) { view(ids, start, this); };
-    editor->openAllImages = [this](QStringList ids) { showAll(ids); };
+    editor->openAllImages = [this, index](QStringList ids) { showAll(index, ids); };
+    grid->imageActions = [this](QMenu* menu, QString listing, QString ref) {
+      imageActions(menu, listing, ref);
+    };
+    editor->imageActions = [this, editor](QMenu* menu, QString listing, QString ref) {
+      imageActions(menu, listing, ref, editor);
+    };
     editor->openImageData = [this](QByteArray data) {
       new LibraryViewer(fetch_, {LibraryViewItem{{}, tr("Cover image"), data}}, 0, this);
     };
@@ -120,6 +127,9 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
   records_ = wrap(records);
   images_ = new LibraryGrid("gallery", this);
   images_->thumbnail = thumb;
+  images_->imageActions = [this](QMenu* menu, QString, QString ref) {
+    imageActions(menu, galleryListing_, ref);
+  };
   images_->opened = [this](QString id, QString) {
     view(galleryIds_, qMax(0, int(galleryIds_.indexOf(id))), this);
   };
@@ -215,6 +225,8 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
     select(tab, active);
   }
   savedTab_ = -1;
+  if (currentWidget() == images_->parentWidget()) gallery(galleryListing_);
+  if (allGrid_) refreshAll(sections_[allIndex_].editor->linkedImages());
 }
 
 QJsonArray LibraryPage::rowsFor(const QString& kind) const {
@@ -269,6 +281,7 @@ void LibraryPage::choose(Tab& tab, const QString& id) {
 }
 
 void LibraryPage::gallery(const QString& id) {
+  galleryListing_ = id;
   QSet<QString> linked;
   QHash<QString, QStringList> via;
   for (const auto& value : listings_) {
@@ -320,25 +333,63 @@ void LibraryPage::view(const QStringList& ids, int index, QWidget* parent) {
   new LibraryViewer(fetch_, items, index, parent);
 }
 
-void LibraryPage::showAll(const QStringList& ids) {
+void LibraryPage::imageActions(QMenu* menu, const QString& listing, const QString& ref,
+                               LibraryEditor* draft) {
+  bool direct = false;
+  for (const auto& value : listings_) {
+    const auto row = value.toObject();
+    if (row["id"] != listing) continue;
+    direct = row["refs"].toArray().contains(ref) || row["cover"] == ref;
+    break;
+  }
+  const auto label = direct ? tr("Unlink from this entry")
+                            : draft ? tr("Unlink from draft") : tr("Inherited · unlink on the original entry");
+  auto* unlink = menu->addAction(label, this, [this, listing, ref, draft, direct] {
+    if (direct) {
+      unlinkReference(listing, ref);
+    } else if (draft) {
+      draft->unlinkDraftImage(ref);
+      if (allGrid_) refreshAll(draft->linkedImages());
+    }
+  });
+  unlink->setObjectName("libraryUnlinkImage");
+  unlink->setEnabled(direct ? bool(unlinkReference) : draft != nullptr);
+  auto* host = menu->parentWidget()->window() == window() ? this : menu->parentWidget()->window();
+  auto* remove = menu->addAction(tr("Delete image from all entries…"), this,
+                                 [this, ref, host] { deleteReference(ref, host); });
+  remove->setObjectName("libraryDeleteImage");
+  remove->setEnabled(bool(deleteReference));
+}
+
+void LibraryPage::showAll(int index, const QStringList& ids) {
   auto* dialog = new QDialog(this);
   dialog->setObjectName("libraryAllImages");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Linked images (%1)").arg(ids.size()));
+  allIndex_ = index;
   dialog->resize(1040, 720);
   auto* layout = new QVBoxLayout(dialog);
   auto* grid = new LibraryGrid("gallery", dialog);
   layout->addWidget(grid);
   grid->thumbnail = [this](QLabel* label, const QString& id) { thumbnail(label, id); };
   // The viewer belongs to this window, or the window would block it.
-  grid->opened = [this, ids, dialog](QString id, QString) {
-    view(ids, qMax(0, int(ids.indexOf(id))), dialog);
+  allGrid_ = grid;
+  grid->opened = [this, dialog](QString id, QString) {
+    view(allIds_, qMax(0, int(allIds_.indexOf(id))), dialog);
   };
+  grid->imageActions = [this, index](QMenu* menu, QString, QString ref) {
+    imageActions(menu, sections_[index].current, ref, sections_[index].editor);
+  };
+  refreshAll(ids);
+  dialog->open();
+}
+
+void LibraryPage::refreshAll(const QStringList& ids) {
+  allIds_ = ids;
+  allGrid_->window()->setWindowTitle(tr("Linked images (%1)").arg(ids.size()));
   QJsonArray rows;
   for (const auto& id : ids)
     rows.append(QJsonObject{{"id", id}, {"cover", id}, {"name", labelFor(id)}});
-  grid->setRows(rows);
-  dialog->open();
+  allGrid_->setRows(rows);
 }
 
 void LibraryPage::thumbnail(QLabel* target, const QString& id) {

@@ -10,6 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QMenu;
 class QLineEdit;
 class QPushButton;
 class QScrollArea;
@@ -31,6 +32,7 @@ class LibraryGrid : public QWidget {
   std::function<void()> add, importDir;
   std::function<void(int)> reset;
   std::function<void(bool)> basedOn;
+  std::function<void(QMenu*, QString, QString)> imageActions;
   std::function<void(QLabel*, QString)> thumbnail;
   // Double-click on an image: a gallery tile (its id and name) or an entry's cover.
   std::function<void(QString, QString)> opened;

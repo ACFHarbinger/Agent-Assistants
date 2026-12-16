@@ -8,6 +8,8 @@
 #include <QQueue>
 #include <QStackedWidget>
 
+class QMenu;
+
 namespace rp::dashboard::private_catalog {
 
 class LibraryEditor;
@@ -20,6 +22,8 @@ class LibraryPage final : public QStackedWidget {
   LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool personal, QWidget* parent);
   void populate(const QJsonArray& listings, const QJsonArray& references, QJsonObject categories);
   void showRecords();
+  std::function<void(QString, QWidget*)> deleteReference;
+  std::function<void(QString, QString)> unlinkReference;
   void populateGames(const QJsonObject& data, const QString& saved = {});
   void saved(const QString& id, const QString& deleted, const QString& resetKind);
   std::function<void(const QJsonObject&)> write;
@@ -42,7 +46,14 @@ class LibraryPage final : public QStackedWidget {
   void gallery(const QString& id);
   QString labelFor(const QString& id) const;
   void view(const QStringList& ids, int index, QWidget* parent);
-  void showAll(const QStringList& ids);
+  void imageActions(QMenu* menu, const QString& listing, const QString& ref,
+                    LibraryEditor* draft = nullptr);
+  void showAll(int index, const QStringList& ids);
+  void refreshAll(const QStringList& ids);
+  QPointer<LibraryGrid> allGrid_;
+  int allIndex_ = -1;
+  QStringList allIds_;
+  QString galleryListing_;
   QStringList galleryIds_;
   void thumbnail(QLabel* target, const QString& id);
   void next();

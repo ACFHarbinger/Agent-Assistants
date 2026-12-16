@@ -14,6 +14,7 @@ class QStringListModel;
 class QGroupBox;
 class QHBoxLayout;
 class QLabel;
+class QMenu;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
@@ -44,10 +45,13 @@ class LibraryEditor : public QWidget {
   std::function<void(QJsonObject)> save;
   std::function<void(QString)> remove;
   std::function<void(QString, QJsonArray)> addEpisodes;
+  std::function<void(QMenu*, QString, QString)> imageActions;
   std::function<void(QLabel*, QString)> thumbnail;
   // Full-window preview of these images, starting at an index, and of an unsaved cover.
   std::function<void(QStringList, int)> openImages;
   std::function<void(QByteArray)> openImageData;
+  void unlinkDraftImage(const QString& ref);
+  QStringList linkedImages() const;
   // A window with every linked image.
   std::function<void(QStringList)> openAllImages;
 
