@@ -53,7 +53,8 @@ the pin, so they cannot be rows of the table above.
 - RP `7b52ccf9c` (rgraph hybrid search, gaps, consolidation queue): `src/graph/` (`__init__.py`,
   `cli.py`, `graph.py`, `retrieval.py`, `storage.py`, and the new `embeddings.py`, `gaps.py`,
   `consolidation.py`) and `test/graph/test_search_gaps_consolidation.py`. The SQL that RP
-  holds inline in `storage.py` and `consolidation.py` is in `src/graph/sql/` here.
+  holds inline in `storage.py` and `consolidation.py` is in `src/graph/sql/` here. Unlike
+  RP, `fts_search` quotes each query word, so FTS5 syntax in a query is matched as text.
 - RP `222153240` (pipeline interpreter resolution): the new `src/shared/pipeline_python.py` and
   `test/test_pipeline_python.py`, and their callers `src/supervise/broker.py`,
   `src/dashboard/bench/job.py`, `src/dashboard/research/runs/paths.py` and

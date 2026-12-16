@@ -32,6 +32,13 @@ def test_hybrid_search_prefers_relevant_title(graph, prov):
     assert hits[0].node_id == "method:fts-baseline"
 
 
+def test_fts_search_treats_fts5_syntax_as_plain_text(graph, prov):
+    graph.add_node(_node("method:plug", NodeType.METHOD, "Plug-and-play adapter", prov=prov))
+    assert [nid for nid, _ in graph.store.fts_search("plug-and-play")] == ["method:plug"]
+    for query in ('say "hi', "NOT", "-", "a:b", "(x", "NEAR(", "*"):
+        assert graph.store.fts_search(query) == [], query
+
+
 def test_gaps_method_dataset_and_claims(graph, prov):
     graph.add_node(_node("method:alpha", NodeType.METHOD, "Alpha method", prov=prov))
     graph.add_node(_node("dataset:synth-a", NodeType.DATASET, "Synth bench A", prov=prov))

@@ -73,8 +73,9 @@ class SQLiteStore:
         return len(nodes)
 
     def fts_search(self, query: str, *, limit: int = 20) -> list[tuple[str, float]]:
-        needle = " ".join(query.split())
-        if not needle.strip():
+        # Each word becomes a quoted phrase, so MATCH reads no operators or column filters in it.
+        needle = " ".join('"' + word.replace('"', '""') + '"' for word in query.split())
+        if not needle:
             return []
         rows = self.conn.execute(_SQL["fts_search"], (needle, limit)).fetchall()
         # bm25 rank is negative (smaller is better); flip to a positive score
