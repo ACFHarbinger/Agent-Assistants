@@ -341,6 +341,11 @@ class AtlasWidget : public QWidget {
 
  private:
   void build_ui();
+  // Sections of build_ui(), called from it in layout order.
+  void build_header_bar(QVBoxLayout* root);
+  void build_inspector_tab();
+  void build_directory_and_gaps_tabs();
+  void build_feed_tabs();
   void restore_persisted_filters();
   void load_saved_views_from_store();
   void persist_saved_views_to_store();
@@ -354,6 +359,7 @@ class AtlasWidget : public QWidget {
   void sync_connection_panel_visibility();
   void on_graph_entity_clicked(const QString& id);
   void refresh_inspector(bool animate_crossfade = false);
+  void refresh_inspector_character(bool animate_crossfade);
   void trigger_inspector_crossfade();
   void apply_drawer_width(int target_width, bool animate);
   // A §7 edge label as shown: lore-only unless Show GDD / Mechanics is on (Rule 4).

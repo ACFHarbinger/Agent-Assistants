@@ -114,31 +114,47 @@ add_screen_test(NAME atlas_poster_gui_smoke DIR tiles SOURCES atlas_poster_gui_s
 add_screen(atlas_shell DIR shell
   CORE atlas_cast_export_model.cpp atlas_cast_export_model.hpp
     atlas_changes_model.cpp atlas_changes_model.hpp
+    atlas_changes_model_format.cpp
     atlas_char_sheet_model.cpp atlas_char_sheet_model.hpp
     atlas_commit_diff_model.cpp atlas_commit_diff_model.hpp
     atlas_completeness_model.cpp atlas_completeness_model.hpp
+    atlas_completeness_model_ranking.cpp
     atlas_concordance_model.cpp atlas_concordance_model.hpp
     atlas_decisions_model.cpp atlas_decisions_model.hpp
     atlas_docs_health_model.cpp atlas_docs_health_model.hpp
     atlas_index_model.cpp atlas_index_model.hpp
+    atlas_index_model_display.cpp atlas_index_model_queries.cpp
     atlas_open_questions_model.cpp atlas_open_questions_model.hpp
     atlas_retired_names_model.cpp atlas_retired_names_model.hpp
     atlas_timeline_model.cpp atlas_timeline_model.hpp
     atlas_saved_views.cpp atlas_saved_views.hpp
   CORE_LINK dashboard_core
   QT atlas_cast_export.cpp atlas_cast_export.hpp
+    atlas_cast_export_dialog.cpp atlas_cast_export_render.cpp
     atlas_char_sheet_export.cpp atlas_char_sheet_export.hpp
+    atlas_char_sheet_export_render.cpp
     atlas_completeness_card.cpp atlas_completeness_card.hpp
     atlas_connection_panel.cpp atlas_connection_panel.hpp
+    atlas_connection_panel_render.cpp
     atlas_saved_views_panel.cpp atlas_saved_views_panel.hpp
     atlas_changes_panel.cpp atlas_changes_panel.hpp
+    atlas_changes_panel_cards.cpp atlas_changes_panel_filters.cpp
     atlas_commit_diff_dialog.cpp atlas_commit_diff_dialog.hpp
+    atlas_commit_diff_dialog_files.cpp
     atlas_decisions_panel.cpp atlas_decisions_panel.hpp
+    atlas_decisions_panel_cards.cpp
     atlas_docs_health_panel.cpp atlas_docs_health_panel.hpp
     atlas_mentions_section.cpp atlas_mentions_section.hpp
     atlas_open_questions_panel.cpp atlas_open_questions_panel.hpp
     atlas_retired_names_panel.cpp atlas_retired_names_panel.hpp
     atlas_screen.cpp atlas_screen.hpp
+    atlas_screen_detail.hpp
+    atlas_screen_build.cpp atlas_screen_build_header.cpp
+    atlas_screen_build_inspector.cpp atlas_screen_build_tabs.cpp
+    atlas_screen_commands.cpp atlas_screen_feeds.cpp atlas_screen_index.cpp
+    atlas_screen_inspector.cpp atlas_screen_inspector_character.cpp atlas_screen_lists.cpp
+    atlas_screen_navigation.cpp atlas_screen_saved_views.cpp atlas_screen_sources.cpp
+    atlas_screen_tools.cpp
     atlas_timeline_panel.cpp atlas_timeline_panel.hpp
     register.cpp register.hpp
   QT_LINK atlas_shell_core dashboard_api screen_common_qt Qt6::Widgets atlas_map_qt atlas_tiles_qt)
