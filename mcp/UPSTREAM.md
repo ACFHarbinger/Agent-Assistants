@@ -5,6 +5,11 @@ share one implementation. Pinned RP commit: `3f5c24db3c3fdcdf866b19837a9f73037ed
 (rows marked "import" below) took the servers RP added since from RP's
 `f9e43f93a842833d3ec10ff300416dbd6ec6ca5a` (RP tag `ca-import-pin`; its branch was merged into RP main as rebased copies and deleted).
 
+RP deleted its own `mcp/` on 2026-12-16; its agents launch the servers here through the submodule.
+RP changed nothing under `mcp/` after the pin but two text lines (a README note and the `bridge`
+description), so nothing further was carried over. Every RP-origin tool has the same name and
+input schema here, and every RP fixture is in a `fixtures/project/` folder byte for byte.
+
 | CA path | RP path | Class | Changes |
 | --- | --- | --- | --- |
 | `.gitignore` | `mcp/.gitignore` | verbatim | none |
@@ -12,7 +17,7 @@ share one implementation. Pinned RP commit: `3f5c24db3c3fdcdf866b19837a9f73037ed
 | `<name>/src/server.py` (the `sys.path` bootstrap at the top) | `mcp/godot/src/server.py` | adapted | Puts `../bridge/src` on the path instead of `../_common/src`. The rest of each file is a port of the Rust crate, not RP code. |
 | `blender/pyproject.toml`, `blender/src/server.py` (bootstrap) | `mcp/godot/pyproject.toml`, `mcp/godot/src/server.py` | adapted | Same changes as the rows above, copied from `ableton/` (lane X2-blender); the rest is a port of `crates/mcp/blender`. |
 | `krita/pyproject.toml`, `krita/src/server.py` (the `sys.path` bootstrap) | `mcp/godot/pyproject.toml`, `mcp/godot/src/server.py` | adapted | Same changes as the `<name>` rows above (lane X2-krita); the rest of `krita/` is a port of `crates/mcp/krita`, not RP code. |
-| `godot/` (editor tools) | none | not RP code | CA's port of `crates/mcp/godot` (editor-plugin bridge via `bridge`). `godot/` is the merge of this server and RP's `mcp/godot`: RP's tools are copied from RP's `mcp/godot` at the pin (rows below), and when the trees merge RP's directory is deleted in favour of this one. |
+| `godot/` (editor tools) | none | not RP code | CA's port of `crates/mcp/godot` (editor-plugin bridge via `bridge`). `godot/` is the merge of this server and RP's `mcp/godot`: RP's tools are copied from RP's `mcp/godot` at the pin (rows below), and RP's directory has since been deleted in favour of this one. |
 | `godot/pyproject.toml` | `mcp/godot/pyproject.toml` | adapted | Rows above, plus `pillow>=10.0` (RP's dependency) for the copied tools. |
 | `godot/src/analysis.py`, `gimp.py`, `scripts/gimp2_convert.scm`, `scripts/gimp3_convert.py` | `mcp/godot/src/` (same names) | verbatim | none |
 | `godot/src/spritesheet.py`, `toolchain.py` | `mcp/godot/src/` (same names) | adapted | `from constants import` is `from project_constants import` (CA has its own `constants.py`). |

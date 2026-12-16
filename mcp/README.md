@@ -27,7 +27,7 @@ official SDK (`mcp>=1.2,<2`, `FastMCP`) and runs from its own uv environment
 | [inkscape](inkscape/) | Inkscape CLI (`inkscape`) and SVG XML | `health` / `inkscape_info`, `inspect_svg`, `export_svg`, `batch_export_icons`, `query_bounds`, `optimize_plain_svg` |
 | [media](media/) | FFmpeg and FFprobe | `health` / `media_info`, `probe_media`, `process_sfx`, `generate_sfx_tone`, `mix_audio`, `convert_to_ogv`, `extract_frames`, `make_contact_sheet` |
 | [comfyui](comfyui/) | `comfy-cli` | `health`, `init_node`, `validate_node`, `pack_node`, `init_build`, `validate_build` |
-| [colab](colab/) | `google-colab-cli` 0.8.1; online, everything sent leaves this machine ([sign-in and limits](colab/README.md)) | `health`, `list_sessions`, `new_session`, `run_job`, `run_code`, `upload_file`, `download_file` and more |
+| [colab](colab/) | `google-colab-cli` 0.8.1; online, everything sent leaves this machine ([sign-in and limits](colab/README.md)) | `health`, `list_sessions`, `new_session`, `run_job`, `run_code`, `upload_file`, `download_file`, `stop_session` and more |
 
 [claude](claude/) is a separate stdio server (the Claude Code channel bridge), not a creative tool.
 Every editor bridge also lists `remember` and `recall`, and takes `--workspace DIR` (or
