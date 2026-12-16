@@ -97,7 +97,7 @@ add_screen_test(NAME tasks_gui_smoke_test DIR tasks SOURCES tasks_gui_smoke_test
 # ---- overview ----------------------------------------------------------------
 add_screen(overview
   CORE overview_model.cpp overview_model.hpp
-  QT overview_screen.cpp overview_screen.hpp register.cpp register.hpp)
+  QT overview_screen.cpp overview_screen_render.cpp overview_screen.hpp register.cpp register.hpp)
 add_screen_test(NAME overview_core_tests DIR overview SOURCES overview_core_test.cpp LINK overview_core)
 add_screen_test(NAME overview_live_test DIR overview SOURCES overview_live_test.cpp LINK overview_core
   LIVE_PORT_ENV RP_OVERVIEW_LIVE_PORT)
@@ -107,7 +107,8 @@ add_screen_test(NAME overview_gui_smoke_test DIR overview SOURCES overview_gui_s
 # ---- jobs --------------------------------------------------------------------
 add_screen(jobs
   CORE jobs_model.cpp jobs_model.hpp
-  QT jobs_screen.cpp jobs_screen.hpp register.cpp register.hpp)
+  QT jobs_screen.cpp jobs_screen_queue.cpp jobs_screen_workbench.cpp jobs_screen.hpp
+    register.cpp register.hpp)
 add_screen_test(NAME jobs_core_tests DIR jobs SOURCES jobs_core_test.cpp LINK jobs_core)
 add_screen_test(NAME jobs_live_test DIR jobs SOURCES jobs_live_test.cpp LINK jobs_core
   LIVE_PORT_ENV RP_JOBS_LIVE_PORT)
@@ -153,7 +154,7 @@ add_screen_test(NAME bench_review_gui_smoke_test DIR bench_review SOURCES bench_
 # ---- library -----------------------------------------------------------------
 add_screen(library
   CORE library_model.cpp library_model.hpp
-  QT library_screen.cpp library_screen.hpp register.cpp register.hpp)
+  QT library_screen.cpp library_screen_views.cpp library_screen.hpp register.cpp register.hpp)
 add_screen_test(NAME library_core_tests DIR library SOURCES library_core_test.cpp LINK library_core)
 add_screen_test(NAME library_live_test DIR library SOURCES library_live_test.cpp LINK library_core
   LIVE_PORT_ENV RP_LIBRARY_LIVE_PORT)
@@ -164,7 +165,7 @@ add_screen_test(NAME library_gui_smoke_test DIR library SOURCES library_gui_smok
 add_screen(curate
   CORE curate_model.cpp
   CORE_LINK dashboard_core
-  QT curate_screen.cpp curate_screen.hpp register.cpp register.hpp)
+  QT curate_screen.cpp curate_screen_actions.cpp curate_screen.hpp register.cpp register.hpp)
 add_screen_test(NAME curate_core_tests DIR curate SOURCES curate_core_test.cpp LINK curate_core)
 add_screen_test(NAME curate_live_test DIR curate SOURCES curate_live_test.cpp LINK curate_core
   LIVE_PORT_ENV RP_CURATE_LIVE_PORT)
@@ -181,8 +182,9 @@ add_screen_test(NAME dataset_gui_smoke_test DIR dataset SOURCES dataset_gui_smok
 
 # ---- inspect -----------------------------------------------------------------
 add_screen(inspect
-  CORE inspect_model.cpp
-  QT inspect_screen.cpp inspect_screen.hpp register.cpp register.hpp)
+  CORE inspect_model.cpp inspect_model_metrics.cpp
+  QT inspect_screen.cpp inspect_screen_canvas.cpp inspect_screen_refs.cpp inspect_screen.hpp
+    register.cpp register.hpp)
 add_screen_test(NAME inspect_core_tests DIR inspect SOURCES inspect_core_test.cpp LINK inspect_core)
 add_screen_test(NAME inspect_gui_smoke_test DIR inspect SOURCES inspect_gui_smoke_test.cpp
   LINK inspect_qt GUI)
@@ -199,7 +201,7 @@ add_screen_test(NAME gallery_gui_smoke_test DIR gallery SOURCES gallery_gui_smok
 add_screen(media
   CORE media_core_model.cpp
   CORE_LINK dashboard_core
-  QT media_screen.cpp media_screen.hpp register.cpp register.hpp)
+  QT media_screen.cpp media_screen_files.cpp media_screen.hpp register.cpp register.hpp)
 add_screen_test(NAME media_core_tests DIR media SOURCES media_core_test.cpp LINK media_core)
 add_screen_test(NAME media_gui_smoke_test DIR media SOURCES media_gui_smoke_test.cpp LINK media_qt GUI)
 
@@ -287,7 +289,7 @@ add_screen_test(NAME provenance_gui_smoke_test DIR provenance SOURCES provenance
 add_screen(search
   CORE search_model.cpp
   CORE_LINK dashboard_core
-  QT search_screen.cpp search_screen.hpp)
+  QT search_screen.cpp search_screen_query.cpp search_screen.hpp)
 add_screen_test(NAME search_core_tests DIR search SOURCES search_core_test.cpp LINK search_core)
 add_screen_test(NAME search_live_test DIR search SOURCES search_live_test.cpp LINK search_core
   LIVE_PORT_ENV RP_SEARCH_LIVE_PORT)
@@ -349,8 +351,9 @@ if(TARGET dashboard_api)
 endif()
 # Core: parsing, payloads and upload pre-checks.
 add_screen(playtests
-  CORE playtests_model.cpp playtests_model.hpp
-  QT register.cpp register.hpp playtests_screen.cpp playtests_screen.hpp media_panel.cpp media_panel.hpp
+  CORE playtests_model.cpp playtests_model_format.cpp playtests_model.hpp
+  QT register.cpp register.hpp playtests_screen.cpp playtests_screen_session.cpp playtests_screen.hpp
+    media_panel.cpp media_panel_transfer.cpp media_panel.hpp
     telemetry_panel.cpp telemetry_panel.hpp compare_view.cpp compare_view.hpp qt_json.hpp
   QT_LINK screen_common_qt playtests_core Qt6::Widgets Qt6::Network ${playtests_media_libs}
   API)
@@ -373,7 +376,7 @@ endif()
 add_screen(bus ANY_QT API_CLIENT
   CORE bus_model.cpp bus_model.hpp kanban_model.cpp kanban_model.hpp
   CORE_LINK dashboard_core
-  QT register.cpp register.hpp bus_screen.cpp bus_screen.hpp bus_row_style.cpp bus_row_style.hpp
+  QT register.cpp register.hpp bus_screen.cpp bus_screen_views.cpp bus_screen.hpp bus_row_style.cpp bus_row_style.hpp
     kanban_board.cpp kanban_board.hpp)
 add_screen_test(NAME bus_core_tests DIR bus SOURCES bus_core_test.cpp LINK bus_core)
 add_screen_test(NAME bus_agent_colors_tests DIR bus SOURCES agent_colors_test.cpp LINK dashboard_core)
@@ -384,9 +387,10 @@ add_screen_test(NAME bus_kanban_gui_smoke_test DIR bus SOURCES kanban_gui_smoke_
 add_screen_test(NAME bus_gui_smoke_test DIR bus SOURCES bus_gui_smoke_test.cpp LINK bus_qt GUI ANY_QT)
 
 add_screen(telemetry ANY_QT API_CLIENT
-  CORE telemetry_theme.hpp telemetry_model.cpp telemetry_model.hpp
-  QT register.cpp register.hpp telemetry_screen.cpp telemetry_screen.hpp
-    telemetry_widgets.cpp telemetry_widgets.hpp)
+  CORE telemetry_theme.hpp telemetry_model.cpp telemetry_model_analysis.cpp telemetry_model.hpp
+  QT register.cpp register.hpp telemetry_screen.cpp telemetry_screen_render.cpp telemetry_screen.hpp
+    telemetry_widgets.cpp telemetry_widgets_charts.cpp telemetry_widgets_detail.hpp
+    telemetry_widgets.hpp)
 add_screen_test(NAME telemetry_core_tests DIR telemetry SOURCES telemetry_core_test.cpp LINK telemetry_core)
 add_screen_test(NAME telemetry_gui_smoke_test DIR telemetry SOURCES telemetry_gui_smoke_test.cpp
   LINK telemetry_qt GUI ANY_QT)
@@ -428,7 +432,7 @@ add_screen_test(NAME blind_gui_smoke_test DIR blind SOURCES blind_gui_smoke_test
 
 add_screen(editor ANY_QT API_CLIENT
   CORE editor_model.cpp editor_model.hpp
-  QT register.cpp register.hpp editor_screen.cpp editor_screen.hpp)
+  QT register.cpp register.hpp editor_screen.cpp editor_screen_notes.cpp editor_screen.hpp)
 add_screen_test(NAME editor_core_tests DIR editor SOURCES editor_core_test.cpp LINK editor_core)
 add_screen_test(NAME editor_gui_smoke_test DIR editor SOURCES editor_gui_smoke_test.cpp
   LINK editor_qt GUI ANY_QT)
@@ -747,7 +751,7 @@ endif()
 # Whiteboard ("whiteboard"): spatial note cards and typed relations over /ca/whiteboard.
 # Distinct from ca-board (Kanban). Core is Qt-free so it builds with the core-only preset.
 add_screen(whiteboard ANY_QT API_CLIENT
-  CORE whiteboard_core.cpp whiteboard_core.hpp
+  CORE whiteboard_core.cpp whiteboard_core_codec.cpp whiteboard_core.hpp
   QT register.cpp register.hpp whiteboard_screen.cpp whiteboard_screen.hpp
      whiteboard_canvas.cpp whiteboard_canvas.hpp)
 add_screen_test(NAME whiteboard_core_tests DIR whiteboard SOURCES whiteboard_core_test.cpp
