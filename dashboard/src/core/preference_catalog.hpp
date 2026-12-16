@@ -48,7 +48,12 @@ std::optional<std::string> accept_preference(const PreferenceDefinition& definit
 // [A-Za-z0-9_-]{1,64}: the control server's account names, and safe as a file name.
 bool valid_account_key(std::string_view key);
 
-// Every key the dashboard itself persists.
+// Every key the dashboard itself persists (application_preferences() included).
 const std::vector<PreferenceDefinition>& builtin_preferences();
+
+// The rows Application Settings edits beyond the original ones: appearance (accent, density,
+// corner radius, font, colour overrides, background image), startup, display, screen
+// defaults, shortcuts and logging.
+const std::vector<PreferenceDefinition>& application_preferences();
 
 }  // namespace rp::dashboard

@@ -36,6 +36,7 @@ add_library(dashboard_core STATIC
   src/core/auth.cpp
   src/core/ca_control.cpp
   src/core/command_palette.cpp
+  src/core/global_shortcuts.cpp
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
   src/core/local_account.cpp
@@ -46,11 +47,13 @@ add_library(dashboard_core STATIC
   src/core/server_config_hosts.cpp
   src/core/settings_store.cpp
   src/core/settings_store_values.cpp
+  src/core/settings_transfer.cpp
   src/core/status_bar_model.cpp
   src/core/reminder_status.cpp
   src/core/taskbar_overflow.cpp
   src/core/theme.cpp
   src/core/theme_stylesheet.cpp
+  src/core/theme_settings.cpp
   src/core/url_policy.cpp
 )
 # Compile the control board's canonical aliases into the standalone dashboard.
@@ -120,6 +123,11 @@ if(BUILD_TESTING)
   target_link_libraries(theme_tests PRIVATE dashboard_core)
   target_compile_options(theme_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME theme_tests COMMAND theme_tests)
+
+  add_executable(settings_parity_tests test/core/settings_parity_test.cpp)
+  target_link_libraries(settings_parity_tests PRIVATE dashboard_core)
+  target_compile_options(settings_parity_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME settings_parity_tests COMMAND settings_parity_tests)
 
   # Every verbatim file under dashboard/ still matches Rogue Play at the pin (UPSTREAM.md).
   # Prints "skipped" and passes when the RP repo or the pinned commit is not available.

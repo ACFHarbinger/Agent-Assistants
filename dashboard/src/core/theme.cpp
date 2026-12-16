@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "core/agent_colors.hpp"
 #include "core/theme_detail.hpp"
 
 namespace rp::dashboard {
@@ -137,11 +138,39 @@ std::string ascii_lower_trim(std::string_view s) {
   return out;
 }
 
+bool same_layer(const BackgroundLayer& lhs, const BackgroundLayer& rhs) {
+  return lhs.path == rhs.path && lhs.fit == rhs.fit && lhs.opacity == rhs.opacity &&
+         lhs.dim == rhs.dim;
+}
+
+bool same_background(const BackgroundOptions& lhs, const BackgroundOptions& rhs) {
+  if (lhs.enabled != rhs.enabled || lhs.surface_opacity != rhs.surface_opacity ||
+      lhs.per_theme != rhs.per_theme || !same_layer(lhs.global, rhs.global) ||
+      lhs.by_theme.size() != rhs.by_theme.size()) {
+    return false;
+  }
+  for (const auto& [theme, layer] : lhs.by_theme) {
+    const auto other = rhs.by_theme.find(theme);
+    if (other == rhs.by_theme.end() || !same_layer(layer, other->second)) return false;
+  }
+  return true;
+}
+
+BackgroundLayer normalize_layer(const BackgroundLayer& layer) {
+  BackgroundLayer out = layer;
+  if (!is_valid_background_path(out.path)) out.path.clear();
+  out.opacity = std::clamp(out.opacity, 10, 100);
+  out.dim = std::clamp(out.dim, 0, 90);
+  return out;
+}
+
 }  // namespace
 
 bool operator==(const ThemeOptions& lhs, const ThemeOptions& rhs) {
   return lhs.theme_id == rhs.theme_id && lhs.accent_override == rhs.accent_override &&
-         lhs.density == rhs.density && std::fabs(lhs.font_scale - rhs.font_scale) < 1e-6;
+         lhs.density == rhs.density && std::fabs(lhs.font_scale - rhs.font_scale) < 1e-6 &&
+         lhs.colors == rhs.colors && lhs.corner_radius == rhs.corner_radius &&
+         lhs.font_family == rhs.font_family && same_background(lhs.background, rhs.background);
 }
 
 bool operator!=(const ThemeOptions& lhs, const ThemeOptions& rhs) { return !(lhs == rhs); }
@@ -240,6 +269,154 @@ ThemeOptions normalize_theme_options(const ThemeOptions& options) {
   out.font_scale = std::isfinite(options.font_scale)
                        ? std::clamp(options.font_scale, kThemeMinFontScale, kThemeMaxFontScale)
                        : 1.0;
+  for (const auto& [theme, tokens] : options.colors) {
+    const std::string id = ascii_lower_trim(theme);
+    if (id != "obsidian" && id != "velvet" && id != "parchment") continue;
+    for (const auto& [token, hex] : tokens) {
+      const std::string clean = normalize_hex_color(hex);
+      if (is_color_token(token) && !clean.empty()) out.colors[id][token] = clean;
+    }
+  }
+  out.corner_radius = is_corner_radius_choice(options.corner_radius) ? options.corner_radius : -1;
+  out.font_family = is_valid_font_family(options.font_family) ? options.font_family : std::string();
+  while (!out.font_family.empty() && out.font_family.back() == ' ') out.font_family.pop_back();
+  while (!out.font_family.empty() && out.font_family.front() == ' ') out.font_family.erase(0, 1);
+  out.background.enabled = options.background.enabled;
+  out.background.surface_opacity = std::clamp(options.background.surface_opacity, 60, 100);
+  out.background.per_theme = options.background.per_theme;
+  out.background.global = normalize_layer(options.background.global);
+  for (std::string_view theme : known_theme_ids()) {
+    const auto it = options.background.by_theme.find(std::string(theme));
+    out.background.by_theme[std::string(theme)] =
+        normalize_layer(it == options.background.by_theme.end() ? BackgroundLayer{} : it->second);
+  }
+  return out;
+}
+
+const std::vector<ColorToken>& color_tokens() {
+  static const std::vector<ColorToken> kTokens = {
+      {"accent", "Accent", "Accent"},
+      {"accent_hover", "Accent hover", "Accent"},
+      {"accent_text", "Text on accent", "Accent"},
+      {"button_bg", "Button", "Buttons"},
+      {"button_text", "Button text", "Buttons"},
+      {"button_hover", "Button hover", "Buttons"},
+      {"button_pressed", "Button pressed", "Buttons"},
+      {"window_bg", "Window", "Surfaces"},
+      {"sidebar_bg", "Sidebar", "Surfaces"},
+      {"surface", "Cards and panels", "Surfaces"},
+      {"surface_alt", "Inputs", "Surfaces"},
+      {"surface_hover", "Hover", "Surfaces"},
+      {"text", "Text", "Text"},
+      {"text_secondary", "Secondary text", "Text"},
+      {"text_muted", "Muted text", "Text"},
+      {"border", "Border", "Borders"},
+      {"border_strong", "Strong border", "Borders"},
+      {"selection_bg", "Selection", "Selection and focus"},
+      {"selection_text", "Selected text", "Selection and focus"},
+      {"focus_ring", "Focus ring", "Selection and focus"},
+  };
+  return kTokens;
+}
+
+bool is_color_token(std::string_view id) {
+  for (const auto& token : color_tokens()) {
+    if (id == token.id) return true;
+  }
+  return false;
+}
+
+std::string background_fit_id(BackgroundFit fit) {
+  switch (fit) {
+    case BackgroundFit::Fit: return "fit";
+    case BackgroundFit::Stretch: return "stretch";
+    case BackgroundFit::Tile: return "tile";
+    case BackgroundFit::Center: return "center";
+    case BackgroundFit::Fill:
+    default: return "fill";
+  }
+}
+
+BackgroundFit parse_background_fit(std::string_view id) {
+  const std::string clean = ascii_lower_trim(id);
+  if (clean == "fit") return BackgroundFit::Fit;
+  if (clean == "stretch") return BackgroundFit::Stretch;
+  if (clean == "tile") return BackgroundFit::Tile;
+  if (clean == "center") return BackgroundFit::Center;
+  return BackgroundFit::Fill;
+}
+
+bool is_background_fit_id(std::string_view id) {
+  return id == "fill" || id == "fit" || id == "stretch" || id == "tile" || id == "center";
+}
+
+BackgroundLayer effective_background(const ThemeOptions& options) {
+  if (options.background.per_theme) {
+    const auto it = options.background.by_theme.find(normalize_theme_id(options.theme_id));
+    return it == options.background.by_theme.end() ? BackgroundLayer{} : it->second;
+  }
+  return options.background.global;
+}
+
+bool background_requested(const ThemeOptions& options) {
+  return options.background.enabled && !effective_background(options).path.empty();
+}
+
+bool is_valid_font_family(std::string_view family) {
+  if (family.size() > 128) return false;
+  return std::all_of(family.begin(), family.end(), [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+           c == ' ' || c == '_' || c == '.' || c == ',' || c == '\'' || c == '-';
+  });
+}
+
+bool is_valid_background_path(std::string_view path) {
+  if (path.empty()) return true;
+  if (path.size() > 4096 || path.front() != '/') return false;
+  if (path.find("://") != std::string_view::npos) return false;
+  return std::none_of(path.begin(), path.end(), [](char c) {
+    const auto u = static_cast<unsigned char>(c);
+    return u < 0x20 || u == 0x7f;
+  });
+}
+
+bool is_corner_radius_choice(int radius) {
+  for (const int choice : kCornerRadiusChoices) {
+    if (choice == radius) return true;
+  }
+  return false;
+}
+
+std::vector<ContrastCheck> contrast_checks(const ThemeOptions& options) {
+  const auto palette = resolved_palette(options);
+  struct Pair {
+    const char* fg;
+    const char* bg;
+    const char* fg_template;
+    const char* bg_template;
+    bool must_read;
+  };
+  static const Pair kPairs[] = {
+      {"text", "window_bg", "text", "bg", true},
+      {"text", "surface", "text", "surface", true},
+      {"text", "surface_alt", "text", "surface_alt", false},
+      {"text", "sidebar_bg", "text", "bg_sidebar", false},
+      {"text_secondary", "surface", "text_secondary", "surface", false},
+      {"text_muted", "window_bg", "muted", "bg", false},
+      {"button_text", "button_bg", "button_text", "button_bg", true},
+      {"button_text", "button_hover", "button_text", "button_hover", false},
+      {"accent_text", "accent", "accent_text", "accent", false},
+      {"selection_text", "selection_bg", "selection_text", "selection_bg", false},
+  };
+  std::vector<ContrastCheck> out;
+  for (const auto& pair : kPairs) {
+    ContrastCheck check;
+    check.foreground = pair.fg;
+    check.background = pair.bg;
+    check.ratio = contrast_ratio(palette.at(pair.fg_template), palette.at(pair.bg_template));
+    check.blocking = pair.must_read && check.ratio < kContrastFloor;
+    out.push_back(check);
+  }
   return out;
 }
 

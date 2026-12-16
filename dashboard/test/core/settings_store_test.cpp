@@ -114,7 +114,8 @@ const std::vector<Key>& keys() {
 
 void test_catalog() {
   const auto& catalog = rp::dashboard::builtin_preferences();
-  check(catalog.size() == keys().size(), "catalog holds exactly the known keys");
+  check(catalog.size() == keys().size() + rp::dashboard::application_preferences().size(),
+        "catalog holds exactly the known keys and the Application Settings rows");
   SettingsStore store("unused/preferences/device.json");
   for (const Key& key : keys()) {
     const auto* row = store.definition(key.name);

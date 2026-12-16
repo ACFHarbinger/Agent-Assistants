@@ -4,26 +4,109 @@
 namespace rp::dashboard {
 using namespace detail_theme;
 
-std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
+namespace {
+
+std::string override_for(const ThemeOptions& opts, const char* token) {
+  const auto set = opts.colors.find(opts.theme_id);
+  if (set == opts.colors.end()) return {};
+  const auto it = set->second.find(token);
+  return it == set->second.end() ? std::string() : it->second;
+}
+
+std::string rgba_text(const std::string& hex, int percent) {
+  Rgb c{};
+  if (!parse_hex_rgb(hex, c)) return hex;
+  return "rgba(" + std::to_string(c.r) + ", " + std::to_string(c.g) + ", " + std::to_string(c.b) +
+         ", " + std::to_string(std::clamp(percent, 0, 100) * 255 / 100) + ")";
+}
+
+// One pass over the template: every @identifier found in `tokens` is replaced, anything else is
+// copied, so no token can eat the start of a longer one.
+std::string substitute(std::string_view tmpl, const std::map<std::string, std::string>& tokens) {
+  std::string out;
+  out.reserve(tmpl.size() + tmpl.size() / 4);
+  for (size_t i = 0; i < tmpl.size();) {
+    if (tmpl[i] != '@') {
+      out.push_back(tmpl[i++]);
+      continue;
+    }
+    size_t end = i + 1;
+    while (end < tmpl.size() &&
+           ((tmpl[end] >= 'a' && tmpl[end] <= 'z') || (tmpl[end] >= '0' && tmpl[end] <= '9') ||
+            tmpl[end] == '_')) {
+      ++end;
+    }
+    const auto it = tokens.find(std::string(tmpl.substr(i + 1, end - i - 1)));
+    if (it == tokens.end()) {
+      out.append(tmpl.substr(i, end - i));
+    } else {
+      out.append(it->second);
+    }
+    i = end;
+  }
+  return out;
+}
+
+}  // namespace
+
+std::map<std::string, std::string> resolved_palette(const ThemeOptions& raw_options) {
   const ThemeOptions opts = normalize_theme_options(raw_options);
   const ThemePalette& p = palette_for(opts.theme_id);
   const bool is_light = (opts.theme_id == "parchment");
-  const DensityMetrics dm = metrics_for_density(opts.density);
-  const double scale = opts.font_scale;
-
-  auto px = [scale](int base) {
-    return std::to_string(std::max(8, static_cast<int>(std::llround(base * scale)))) + "px";
+  std::map<std::string, std::string> t = {
+      {"bg", p.bg},
+      {"surface", p.bg_raised},
+      {"surface_alt", p.bg_input},
+      {"surface_hover", p.surface_hover},
+      {"border", p.border},
+      {"border_strong", p.border_strong},
+      {"text", p.text},
+      {"text_secondary", p.text_secondary},
+      {"muted", p.text_muted},
+      {"bg_sidebar", p.bg_sidebar},
+      {"raised", p.bg_raised},
+      {"input", p.bg_input},
+      {"section", p.header_section},
+      {"header_border", p.header_border},
+      {"disabled_bg", p.disabled_bg},
+      {"disabled_text", p.disabled_text},
+      {"banner_bg", p.banner_bg},
+      {"banner_border", p.banner_border},
+      {"banner_text", p.banner_text},
+      {"ok", p.ok},
+      {"ok_bg", p.ok_bg},
+      {"warn", p.warn},
+      {"warn_bg", p.warn_bg},
+      {"error", p.error},
+      {"error_bg", p.error_bg},
+      {"info", p.info},
+      {"info_bg", p.info_bg},
+      {"est", p.est},
+      {"est_bg", p.est_bg},
+      {"danger_text", p.danger_text},
+      {"danger_hover_text", "#ffffff"},
   };
-  auto raw_px = [](int v) { return std::to_string(v) + "px"; };
+  // Surfaces, text and borders the person chose, before anything derives from them.
+  static const std::pair<const char*, const char*> kDirect[] = {
+      {"window_bg", "bg"},           {"sidebar_bg", "bg_sidebar"},
+      {"surface", "surface"},        {"surface_alt", "surface_alt"},
+      {"surface_hover", "surface_hover"}, {"text", "text"},
+      {"text_secondary", "text_secondary"}, {"text_muted", "muted"},
+      {"border", "border"},          {"border_strong", "border_strong"},
+  };
+  for (const auto& [token, name] : kDirect) {
+    if (auto hex = override_for(opts, token); !hex.empty()) t[name] = hex;
+  }
 
-  // Resolve effective accent tokens (base theme default or override).
+  // Accent: the theme's own override beats the shared accent, which beats the palette.
   std::string accent = p.accent;
   std::string accent_hover = p.accent_hover;
   std::string accent_soft = p.accent_soft;
   std::string accent_text = p.accent_text;
-
-  if (!opts.accent_override.empty()) {
-    accent = opts.accent_override;
+  std::string chosen = override_for(opts, "accent");
+  if (chosen.empty()) chosen = opts.accent_override;
+  if (!chosen.empty()) {
+    accent = chosen;
     bool matched_preset = false;
     for (const auto& preset : accent_presets()) {
       if (accent == preset.hex) {
@@ -37,7 +120,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
     if (parse_hex_rgb(accent, accent_rgb)) {
       if (!matched_preset) {
         Rgb bg_rgb{};
-        parse_hex_rgb(p.bg, bg_rgb);
+        parse_hex_rgb(t["bg"], bg_rgb);
         accent_hover = is_light ? format_hex_rgb(blend_rgb(accent_rgb, {0, 0, 0}, 0.16))
                                 : format_hex_rgb(blend_rgb(accent_rgb, {255, 255, 255}, 0.20));
         accent_soft = is_light ? format_hex_rgb(blend_rgb({255, 255, 255}, accent_rgb, 0.15))
@@ -47,29 +130,83 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       accent_text = (relative_luminance(accent_rgb) > 0.36) ? "#090e1a" : "#ffffff";
     }
   }
+  if (auto hex = override_for(opts, "accent_hover"); !hex.empty()) accent_hover = hex;
+  if (auto hex = override_for(opts, "accent_text"); !hex.empty()) accent_text = hex;
+  t["accent"] = accent;
+  t["accent_hover"] = accent_hover;
+  t["accent_soft"] = accent_soft;
+  t["accent_text"] = accent_text;
 
-  const std::string btn_pad = raw_px(dm.btn_pad_v) + " " + raw_px(dm.btn_pad_h);
-  const std::string input_pad = raw_px(std::max(3, dm.btn_pad_v - 1)) + " " +
-                                raw_px(std::max(6, dm.btn_pad_h - 3));
-  const std::string card_pad = raw_px(dm.card_pad);
-  const std::string row_height = raw_px(dm.row_height);
-  const std::string radius_sm = raw_px(std::max(4, dm.radius - 2));
-  const std::string radius_md = raw_px(dm.radius);
-  const std::string danger_hover_text = "#ffffff";
+  // Buttons, selection and focus follow the tokens above unless chosen themselves; a chosen
+  // button colour also re-derives its hover and pressed shades.
+  const std::string button_bg = override_for(opts, "button_bg");
+  t["button_bg"] = button_bg.empty() ? t["surface_alt"] : button_bg;
+  t["button_text"] = t["text"];
+  t["button_hover"] = t["surface_hover"];
+  t["button_pressed"] = t["bg"];
+  Rgb button_rgb{};
+  if (!button_bg.empty() && parse_hex_rgb(button_bg, button_rgb)) {
+    t["button_hover"] = is_light ? format_hex_rgb(blend_rgb(button_rgb, {0, 0, 0}, 0.06))
+                                 : format_hex_rgb(blend_rgb(button_rgb, {255, 255, 255}, 0.10));
+    t["button_pressed"] = format_hex_rgb(blend_rgb(button_rgb, {0, 0, 0}, is_light ? 0.14 : 0.25));
+  }
+  t["selection_bg"] = t["accent_soft"];
+  t["selection_text"] = t["text"];
+  t["focus_ring"] = t["accent"];
+  for (const char* token : {"button_text", "button_hover", "button_pressed", "selection_bg",
+                            "selection_text", "focus_ring"}) {
+    if (auto hex = override_for(opts, token); !hex.empty()) t[token] = hex;
+  }
+  return t;
+}
+
+std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
+  const ThemeOptions opts = normalize_theme_options(raw_options);
+  const DensityMetrics dm = metrics_for_density(opts.density);
+  const double scale = opts.font_scale;
+
+  auto px = [scale](int base) {
+    return std::to_string(std::max(8, static_cast<int>(std::llround(base * scale)))) + "px";
+  };
+  auto raw_px = [](int v) { return std::to_string(v) + "px"; };
+
+  std::map<std::string, std::string> tokens = resolved_palette(opts);
+  tokens["canvas"] = tokens["bg"];
+  // Provenance badges and status pills keep the stock palette: they are not overridable.
+  const ThemePalette& stock = palette_for(opts.theme_id);
+  tokens["stock_surface_alt"] = stock.bg_input;
+  tokens["stock_border_strong"] = stock.border_strong;
+  tokens["stock_muted"] = stock.text_muted;
+  tokens["btn_pad"] = raw_px(dm.btn_pad_v) + " " + raw_px(dm.btn_pad_h);
+  tokens["input_pad"] = raw_px(std::max(3, dm.btn_pad_v - 1)) + " " +
+                        raw_px(std::max(6, dm.btn_pad_h - 3));
+  tokens["card_pad"] = raw_px(dm.card_pad);
+  tokens["row_height"] = raw_px(dm.row_height);
+  if (opts.corner_radius >= 0) {
+    tokens["radius_sm"] = raw_px(std::max(0, opts.corner_radius - 2));
+    tokens["radius_md"] = raw_px(opts.corner_radius);
+  } else {
+    tokens["radius_sm"] = raw_px(std::max(4, dm.radius - 2));
+    tokens["radius_md"] = raw_px(dm.radius);
+  }
+  tokens["fs_stat_val"] = px(22);
+  tokens["fs_caption"] = px(11);
+  tokens["fs_sub"] = px(10);
+  tokens["fs_base"] = px(13);
 
   // Placeholders are @token so they never collide with QSS braces.
   const char* tmpl = R"(
-      QMainWindow, QWidget { background: @bg; color: @text; font-size: @fs_base; }
-      QStackedWidget, QScrollArea, QAbstractScrollArea { background: @bg; border: none; }
+      QMainWindow, QWidget { background: @canvas; color: @text; font-size: @fs_base; }
+      QStackedWidget, QScrollArea, QAbstractScrollArea { background: @canvas; border: none; }
       QTreeWidget, QLineEdit, QComboBox, QPlainTextEdit, QListWidget, QTableWidget, QSpinBox,
       QTextEdit {
         background: @surface_alt; border: 1px solid @border_strong; padding: @input_pad;
         border-radius: @radius_sm; color: @text;
-        selection-background-color: @accent_soft; selection-color: @text;
+        selection-background-color: @selection_bg; selection-color: @selection_text;
       }
       QTreeWidget:focus, QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus,
       QListWidget:focus, QTableWidget:focus, QSpinBox:focus, QTextEdit:focus {
-        border: 2px solid @accent;
+        border: 2px solid @focus_ring;
       }
       QHeaderView::section {
         background: @section; color: @text_secondary; border: 1px solid @border;
@@ -110,25 +247,25 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
 
       /* Semantic buttons: default QPushButton is neutral Secondary */
       QPushButton {
-        background: @surface_alt; color: @text; border: 1px solid @border_strong;
+        background: @button_bg; color: @button_text; border: 1px solid @border_strong;
         padding: @btn_pad; border-radius: @radius_sm; font-weight: 600;
       }
       QPushButton:hover {
-        background: @surface_hover; border: 1px solid @accent; color: @text;
+        background: @button_hover; border: 1px solid @accent; color: @button_text;
       }
-      QPushButton:pressed { background: @bg; }
+      QPushButton:pressed { background: @button_pressed; }
       QPushButton:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
       }
-      QPushButton:focus { border: 2px solid @accent; }
+      QPushButton:focus { border: 2px solid @focus_ring; }
 
       QPushButton[role="secondary"] {
-        background: @surface_alt; color: @text; border: 1px solid @border_strong;
+        background: @button_bg; color: @button_text; border: 1px solid @border_strong;
       }
       QPushButton[role="secondary"]:hover {
-        background: @surface_hover; border: 1px solid @accent; color: @text;
+        background: @button_hover; border: 1px solid @accent; color: @button_text;
       }
-      QPushButton[role="secondary"]:focus { border: 2px solid @accent; }
+      QPushButton[role="secondary"]:focus { border: 2px solid @focus_ring; }
 
       QPushButton[role="primary"] {
         background: @accent; color: @accent_text; border: 1px solid @accent;
@@ -150,7 +287,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @surface_hover; color: @text; border: 1px solid @border;
       }
       QPushButton[role="ghost"]:focus {
-        border: 2px solid @accent; color: @text;
+        border: 2px solid @focus_ring; color: @text;
       }
       QPushButton[role="ghost"]:disabled {
         background: transparent; color: @disabled_text; border: 1px solid transparent;
@@ -163,7 +300,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @error; color: @danger_hover_text; border: 1px solid @error;
       }
       QPushButton[role="danger"]:focus {
-        border: 2px solid @accent;
+        border: 2px solid @focus_ring;
       }
       QPushButton[role="danger"]:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
@@ -173,7 +310,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         padding: 0px; font-weight: 700;
       }
       QPushButton#inspectorDrawerClose:focus {
-        border: 2px solid @accent;
+        border: 2px solid @focus_ring;
       }
 
       /* Theme Studio controls */
@@ -185,7 +322,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @surface_hover; border: 1px solid @accent;
       }
       QPushButton#themeCard:focus {
-        border: 2px solid @accent;
+        border: 2px solid @focus_ring;
       }
       QPushButton#themeCard[selected="true"] {
         background: @accent_soft; border: 2px solid @accent; color: @text;
@@ -198,7 +335,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton#densityBtn:focus {
-        border: 2px solid @accent; color: @text;
+        border: 2px solid @focus_ring; color: @text;
       }
       QPushButton#densityBtn[selected="true"] {
         background: @accent_soft; color: @text; border: 1px solid @accent;
@@ -211,7 +348,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @surface_hover; border: 1px solid @accent;
       }
       QPushButton#accentSwatch:focus {
-        border: 2px solid @accent;
+        border: 2px solid @focus_ring;
       }
       QPushButton#accentSwatch[selected="true"] {
         background: @accent_soft; border: 2px solid @accent; color: @text;
@@ -227,7 +364,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         border-radius: 9px; padding: 2px 8px; font-size: @fs_sub; font-weight: 700;
       }
       QLabel[provenance="unknown"] {
-        background: @surface_alt; color: @muted; border: 1px solid @border_strong;
+        background: @stock_surface_alt; color: @stock_muted; border: 1px solid @stock_border_strong;
         border-radius: 9px; padding: 2px 8px; font-size: @fs_sub; font-weight: 700;
       }
 
@@ -242,7 +379,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton#headerNavBtn:focus, QFrame#headerBar QPushButton#headerNavBtn:focus {
-        border: 2px solid @accent; color: @text;
+        border: 2px solid @focus_ring; color: @text;
       }
       QPushButton#headerNavBtn:disabled, QFrame#headerBar QPushButton#headerNavBtn:disabled {
         background: @bg; color: @disabled_text; border: 1px solid @border;
@@ -262,7 +399,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         padding: 0px; text-align: left; font-weight: normal;
       }
       QPushButton#statCard:hover { background: @surface_hover; border: 1px solid @accent; color: @text; }
-      QPushButton#statCard:focus { border: 2px solid @accent; color: @text; }
+      QPushButton#statCard:focus { border: 2px solid @focus_ring; color: @text; }
       QFrame#pipelineRow {
         background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm;
       }
@@ -281,7 +418,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton#taskTrayHeader:focus, QFrame#headerBar QPushButton#taskTrayHeader:focus {
-        border: 2px solid @accent; color: @text;
+        border: 2px solid @focus_ring; color: @text;
       }
       QLabel#taskTrayTitle {
         background: transparent; border: none; color: @text;
@@ -346,7 +483,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
       }
       QPushButton#statusPill:hover { border: 1px solid @accent; background: @surface_hover; }
-      QPushButton#statusPill:focus { border: 2px solid @accent; }
+      QPushButton#statusPill:focus { border: 2px solid @focus_ring; }
       QPushButton#statusPill[pillTone="ok"], QLabel[pillTone="ok"] {
         background: @ok_bg; border: 1px solid @ok; color: @ok;
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
@@ -364,7 +501,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
       }
       QPushButton#statusPill[pillTone="muted"], QLabel[pillTone="muted"] {
-        background: @surface_alt; border: 1px solid @border_strong; color: @muted;
+        background: @stock_surface_alt; border: 1px solid @stock_border_strong; color: @stock_muted;
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
       }
       QLabel#serverHostWarning {
@@ -384,7 +521,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         text-align: center;
       }
       QProgressBar::chunk { background: @accent; border-radius: 2px; }
-      QTabBar { background: @bg; }
+      QTabBar { background: @canvas; }
       QTabBar::tab {
         background: transparent; color: @muted; border: 1px solid transparent;
         border-bottom: 2px solid transparent; border-radius: @radius_sm;
@@ -394,24 +531,24 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QTabBar::tab:selected {
         background: @surface_hover; color: @text; border-bottom: 2px solid @accent;
       }
-      QTabBar::tab:focus { border: 1px solid @accent; }
-      QTabWidget::pane { border: 1px solid @border; background: @bg; border-radius: @radius_sm; }
-      QStatusBar, QStatusBar QLabel { background: @bg; color: @muted; }
+      QTabBar::tab:focus { border: 1px solid @focus_ring; }
+      QTabWidget::pane { border: 1px solid @border; background: @canvas; border-radius: @radius_sm; }
+      QStatusBar, QStatusBar QLabel { background: @canvas; color: @muted; }
       QSplitter::handle { background: @border; width: 3px; height: 3px; }
       QSplitter::handle:hover { background: @accent; }
       QTreeWidget::item, QListWidget::item, QTableWidget::item {
         min-height: @row_height;
       }
       QTreeWidget::item:selected, QListWidget::item:selected, QTableWidget::item:selected {
-        background: @accent_soft; color: @text;
+        background: @selection_bg; color: @selection_text;
       }
       QTreeWidget::item:hover, QListWidget::item:hover { background: @surface_hover; }
       QMenu { background: @surface; color: @text; border: 1px solid @border_strong; }
-      QMenu::item:selected { background: @accent_soft; color: @text; }
+      QMenu::item:selected { background: @selection_bg; color: @selection_text; }
       QToolTip { background: @surface; color: @text; border: 1px solid @border_strong; }
-      QScrollBar:vertical { background: @bg; width: 10px; margin: 0; }
+      QScrollBar:vertical { background: @canvas; width: 10px; margin: 0; }
       QScrollBar::handle:vertical { background: @border_strong; min-height: 24px; border-radius: 4px; }
-      QScrollBar:horizontal { background: @bg; height: 10px; margin: 0; }
+      QScrollBar:horizontal { background: @canvas; height: 10px; margin: 0; }
       QScrollBar::handle:horizontal { background: @border_strong; min-width: 24px; border-radius: 4px; }
       QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
       QCheckBox { background: transparent; spacing: 6px; }
@@ -425,7 +562,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QCheckBox::indicator:checked:disabled { background: @disabled_text; }
       QComboBox QAbstractItemView {
         background: @surface_alt; color: @text; border: 1px solid @border_strong;
-        selection-background-color: @accent_soft; selection-color: @text;
+        selection-background-color: @selection_bg; selection-color: @selection_text;
       }
       QSlider::groove:horizontal {
         height: 4px; background: @border_strong; border-radius: 2px;
@@ -440,55 +577,42 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QSlider::handle:horizontal:hover { background: @accent_hover; }
     )";
 
-  std::string out = tmpl;
-  // Longer tokens first so shorter prefixes cannot eat longer token names.
-  out = replace_all(out, "@danger_hover_text", danger_hover_text);
-  out = replace_all(out, "@danger_text", p.danger_text);
-  out = replace_all(out, "@fs_stat_val", px(22));
-  out = replace_all(out, "@fs_caption", px(11));
-  out = replace_all(out, "@fs_sub", px(10));
-  out = replace_all(out, "@fs_base", px(13));
-  out = replace_all(out, "@row_height", row_height);
-  out = replace_all(out, "@input_pad", input_pad);
-  out = replace_all(out, "@card_pad", card_pad);
-  out = replace_all(out, "@btn_pad", btn_pad);
-  out = replace_all(out, "@radius_sm", radius_sm);
-  out = replace_all(out, "@radius_md", radius_md);
-  out = replace_all(out, "@accent_hover", accent_hover);
-  out = replace_all(out, "@accent_soft", accent_soft);
-  out = replace_all(out, "@accent_text", accent_text);
-  out = replace_all(out, "@accent", accent);
-  out = replace_all(out, "@disabled_bg", p.disabled_bg);
-  out = replace_all(out, "@disabled_text", p.disabled_text);
-  out = replace_all(out, "@header_border", p.header_border);
-  out = replace_all(out, "@banner_bg", p.banner_bg);
-  out = replace_all(out, "@banner_border", p.banner_border);
-  out = replace_all(out, "@banner_text", p.banner_text);
-  out = replace_all(out, "@surface_hover", p.surface_hover);
-  out = replace_all(out, "@surface_alt", p.bg_input);
-  out = replace_all(out, "@surface", p.bg_raised);
-  out = replace_all(out, "@border_strong", p.border_strong);
-  out = replace_all(out, "@border", p.border);
-  out = replace_all(out, "@text_secondary", p.text_secondary);
-  out = replace_all(out, "@text", p.text);
-  out = replace_all(out, "@bg_sidebar", p.bg_sidebar);
-  out = replace_all(out, "@bg", p.bg);
-  out = replace_all(out, "@raised", p.bg_raised);
-  out = replace_all(out, "@input", p.bg_input);
-  out = replace_all(out, "@section", p.header_section);
-  out = replace_all(out, "@muted", p.text_muted);
-  out = replace_all(out, "@ok_bg", p.ok_bg);
-  out = replace_all(out, "@ok", p.ok);
-  out = replace_all(out, "@warn_bg", p.warn_bg);
-  out = replace_all(out, "@warn", p.warn);
-  out = replace_all(out, "@error_bg", p.error_bg);
-  out = replace_all(out, "@error", p.error);
-  out = replace_all(out, "@info_bg", p.info_bg);
-  out = replace_all(out, "@info", p.info);
-  out = replace_all(out, "@est_bg", p.est_bg);
-  out = replace_all(out, "@est", p.est);
-  (void)p.label;
-  return out;
+
+  // Rules that exist only for a choice the person made, so the stock theme is unchanged.
+  std::string extra;
+  if (!override_for(opts, "sidebar_bg").empty()) {
+    extra += R"(
+      QWidget#navSidebar, QWidget#navSidebar QLabel { background: @bg_sidebar; }
+    )";
+  }
+  if (!override_for(opts, "button_bg").empty() || !override_for(opts, "button_pressed").empty()) {
+    extra += R"(
+      QPushButton[role="secondary"]:pressed, QPushButton[role="ghost"]:pressed {
+        background: @button_pressed;
+      }
+    )";
+  }
+  // A background image: containers turn transparent so the canvas under them shows; cards,
+  // inputs and the sidebar may be see-through; dialogs, menus, popups and tooltips stay solid.
+  if (background_requested(opts)) {
+    tokens["surface_solid"] = tokens["surface"];
+    tokens["surface_alt_solid"] = tokens["surface_alt"];
+    tokens["bg_solid"] = tokens["bg"];
+    tokens["canvas"] = "transparent";
+    const int alpha = opts.background.surface_opacity;
+    if (alpha < 100) {
+      for (const char* name : {"surface", "surface_alt", "bg_sidebar"}) {
+        tokens[name] = rgba_text(tokens[name], alpha);
+      }
+    }
+    extra += R"(
+      QDialog { background: @bg_solid; }
+      QMenu, QToolTip { background: @surface_solid; }
+      QComboBox QAbstractItemView { background: @surface_alt_solid; }
+    )";
+  }
+
+  return substitute(std::string(tmpl) + extra, tokens);
 }
 
 }  // namespace rp::dashboard

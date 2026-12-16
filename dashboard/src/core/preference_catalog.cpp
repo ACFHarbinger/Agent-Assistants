@@ -7,7 +7,10 @@
 #include <locale>
 #include <sstream>
 
+#include "core/global_shortcuts.hpp"
+#include "core/nav_registry.hpp"
 #include "core/status_bar_model.hpp"
+#include "core/theme.hpp"
 
 namespace rp::dashboard {
 
@@ -167,7 +170,111 @@ const std::vector<PreferenceDefinition>& builtin_preferences() {
       {"ca.board.workspace", S::kAccount, T::kString, "", {}, "Board: workspace"},
       {"ca.terminals.workspace", S::kAccount, T::kString, "", {}, "Terminals: workspace"},
   };
-  return catalog;
+  static const std::vector<PreferenceDefinition> full = [] {
+    std::vector<PreferenceDefinition> rows = catalog;
+    rows.insert(rows.end(), application_preferences().begin(), application_preferences().end());
+    return rows;
+  }();
+  return full;
+}
+
+const std::vector<PreferenceDefinition>& application_preferences() {
+  using S = PreferenceScope;
+  using T = PreferenceType;
+  static const std::vector<PreferenceDefinition> rows = [] {
+    auto one_of = [](std::vector<std::string> allowed) {
+      return [allowed = std::move(allowed)](const std::string& text) {
+        return std::find(allowed.begin(), allowed.end(), text) != allowed.end();
+      };
+    };
+    auto hex = [](const std::string& text) { return text.empty() || is_valid_hex_color(text); };
+    auto path = [](const std::string& text) { return is_valid_background_path(text); };
+    std::vector<PreferenceDefinition> out = {
+        // ---- ACCOUNT: appearance (Application Settings > Appearance and Themes). ------------
+        {"ui.accent", S::kAccount, T::kString, "", hex, "Accent colour"},
+        {"ui.density", S::kAccount, T::kString, "comfortable",
+         one_of({"compact", "comfortable", "spacious"}), "Density"},
+        {"ui.corner_radius", S::kAccount, T::kInt, "-1",
+         [](const std::string& text) {
+           int value = 0;
+           std::from_chars(text.data(), text.data() + text.size(), value);
+           return is_corner_radius_choice(value);
+         },
+         "Corner radius"},
+        {"ui.font_family", S::kAccount, T::kString, "",
+         [](const std::string& text) { return is_valid_font_family(text); }, "Font family"},
+    };
+    for (const auto theme : known_theme_ids()) {
+      for (const auto& token : color_tokens()) {
+        out.push_back({"ui.colors." + std::string(theme) + "." + token.id, S::kAccount, T::kString,
+                       "", hex,
+                       std::string(palette_for(theme).label) + " colour: " + token.label});
+      }
+    }
+    std::vector<std::string> fits = {"fill", "fit", "stretch", "tile", "center"};
+    out.push_back({"ui.background.enabled", S::kAccount, T::kBool, "false", {}, "Background image"});
+    out.push_back({"ui.background.surface_opacity", S::kAccount, T::kInt, "100",
+                   int_range(60, 100), "Background: card opacity"});
+    out.push_back({"ui.background.per_theme", S::kAccount, T::kBool, "false", {},
+                   "Background: one image per theme"});
+    auto layer = [&](const std::string& prefix, const std::string& label) {
+      out.push_back({prefix + "path", S::kAccount, T::kString, "", path, label + "image file"});
+      out.push_back({prefix + "fit", S::kAccount, T::kString, "fill", one_of(fits), label + "fit"});
+      out.push_back({prefix + "opacity", S::kAccount, T::kInt, "100", int_range(10, 100),
+                     label + "image opacity"});
+      out.push_back({prefix + "dim", S::kAccount, T::kInt, "35", int_range(0, 90), label + "dim"});
+    };
+    layer("ui.background.", "Background: ");
+    for (const auto theme : known_theme_ids()) {
+      layer("ui.background." + std::string(theme) + ".",
+            "Background (" + std::string(palette_for(theme).label) + "): ");
+    }
+
+    // ---- ACCOUNT: startup and display. -------------------------------------------------------
+    out.push_back({"ui.startup_screen", S::kAccount, T::kString, "",
+                   [](const std::string& text) {
+                     if (text.empty()) return true;
+                     for (const auto& screen : default_screen_descriptors()) {
+                       if (screen.id == text) return true;
+                     }
+                     return false;
+                   },
+                   "Start screen"});
+    out.push_back({"ui.restore_last_screen", S::kAccount, T::kBool, "true", {},
+                   "Restore the last screen"});
+    out.push_back({"ui.thumbnail_px", S::kAccount, T::kInt, "185", int_range(64, 512),
+                   "Default thumbnail size"});
+
+    // ---- ACCOUNT: the values a screen opens with when it has none saved. No search text and
+    // no tier, tag, age, locked, exclude or safe-share default is offered here.
+    out.push_back({"screen_defaults.tasks.status", S::kAccount, T::kString, "all",
+                   one_of({"all", "pending", "in_progress", "done", "rejected"}),
+                   "Tasks: status filter"});
+    out.push_back({"screen_defaults.tasks.unread_only", S::kAccount, T::kBool, "false", {},
+                   "Tasks: unread only"});
+    out.push_back({"screen_defaults.jobs.status", S::kAccount, T::kInt, "0", int_range(0, 3),
+                   "Job Queue: status filter"});
+    out.push_back({"screen_defaults.media.kind", S::kAccount, T::kString, "",
+                   one_of({"", "image", "video", "model"}), "Media: kind"});
+    out.push_back({"screen_defaults.media.unreviewed", S::kAccount, T::kBool, "false", {},
+                   "Media: unreviewed only"});
+    out.push_back({"screen_defaults.library.issues_only", S::kAccount, T::kBool, "false", {},
+                   "Library: issues only"});
+
+    // ---- ACCOUNT: rebindable window shortcuts. -------------------------------------------
+    for (const auto& action : global_shortcut_actions()) {
+      out.push_back({shortcut_preference_key(action.id), S::kAccount, T::kString, "",
+                     [](const std::string& text) { return valid_shortcut_text(text); },
+                     std::string("Shortcut: ") + action.description});
+    }
+
+    // ---- DEVICE: this machine's dashboard log, read before anyone signs in. ----------------
+    out.push_back({"logging.level", S::kDevice, T::kString, "default",
+                   one_of({"default", "debug", "info", "warning", "error"}), "Log level"});
+    out.push_back({"logging.to_file", S::kDevice, T::kBool, "false", {}, "Write a log file"});
+    return out;
+  }();
+  return rows;
 }
 
 }  // namespace rp::dashboard
