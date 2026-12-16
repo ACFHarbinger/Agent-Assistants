@@ -448,7 +448,7 @@ add_screen_test(NAME ca_home_gui_smoke_test DIR agents SOURCES ca_home_gui_smoke
 add_screen(ca_chat
   CORE ca_chat_core.cpp ca_chat_core.hpp
   CORE_LINK dashboard_core
-  QT register.cpp register.hpp ca_chat_screen.cpp ca_chat_screen.hpp)
+  QT register.cpp register.hpp ca_chat_screen.cpp ca_chat_screen_ui.cpp ca_chat_screen.hpp)
 add_screen_test(NAME ca_chat_core_tests DIR ca_chat SOURCES ca_chat_core_test.cpp LINK ca_chat_core)
 add_screen_test(NAME ca_chat_gui_smoke_test DIR ca_chat SOURCES ca_chat_gui_smoke_test.cpp
   LINK ca_chat_qt GUI)
@@ -458,7 +458,7 @@ add_screen_test(NAME ca_chat_gui_smoke_test DIR ca_chat SOURCES ca_chat_gui_smok
 add_screen(ca_memory
   CORE ca_memory_core.cpp ca_memory_core.hpp
   CORE_LINK dashboard_core
-  QT register.cpp register.hpp ca_memory_screen.cpp ca_memory_screen.hpp
+  QT register.cpp register.hpp ca_memory_screen.cpp ca_memory_screen_ui.cpp ca_memory_screen.hpp
      memory_graph_view.cpp memory_graph_view.hpp)
 add_screen_test(NAME ca_memory_core_tests DIR ca_memory SOURCES ca_memory_core_test.cpp LINK ca_memory_core)
 add_screen_test(NAME ca_memory_gui_smoke_test DIR ca_memory SOURCES ca_memory_gui_smoke_test.cpp
@@ -504,9 +504,9 @@ cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL ca_s1_link_shell)
 # graph, ring layout and camera; the widget draws through QOpenGLWidget when Qt
 # OpenGLWidgets is installed and the platform renders it, else through QPainter.
 add_screen(ca_topology
-  CORE topology_core.cpp topology_core.hpp
+  CORE topology_core.cpp topology_core_graph.cpp topology_core_camera.cpp topology_core.hpp
   CORE_LINK dashboard_core
-  QT register.cpp register.hpp ca_topology_screen.cpp ca_topology_screen.hpp
+  QT register.cpp register.hpp ca_topology_screen.cpp ca_topology_screen_canvas.cpp ca_topology_screen.hpp
      topology_canvas.cpp topology_canvas.hpp)
 if(TARGET ca_topology_qt)
   find_package(Qt6OpenGLWidgets QUIET)
@@ -528,7 +528,8 @@ add_screen_test(NAME ca_topology_gui_smoke_test DIR ca_topology SOURCES ca_topol
 add_screen(ca_overview
   CORE ca_common.cpp ca_common.hpp ca_overview_core.cpp ca_overview_core.hpp
   CORE_LINK dashboard_core
-  QT register.cpp register.hpp ca_overview_screen.cpp ca_overview_screen.hpp
+  QT register.cpp register.hpp ca_overview_screen.cpp ca_overview_screen_layout.cpp
+     ca_overview_screen_visuals.cpp ca_overview_screen.hpp
      ca_api_transport.hpp ca_tone.hpp ca_widgets.hpp)
 add_screen_test(NAME ca_overview_core_tests DIR ca_overview SOURCES ca_overview_core_test.cpp
   LINK ca_overview_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")
@@ -542,7 +543,7 @@ endif()
 # ---- ca-ops (CA, lane S2) ----------------------------------------------------
 # Operations: System, Usage, Tools, Wakes and Scorecard tabs.
 add_screen(ca_ops
-  CORE ca_ops_core.cpp ca_ops_core.hpp
+  CORE ca_ops_core.cpp ca_ops_core_wakes_scorecard.cpp ca_ops_core.hpp
   CORE_LINK ca_overview_core dashboard_core
   QT register.cpp register.hpp ca_ops_screen.cpp ca_ops_screen.hpp ca_ops_tabs.hpp
      ca_ops_system.cpp ca_ops_usage.cpp ca_ops_tools.cpp ca_ops_wakes.cpp ca_ops_scorecard.cpp
@@ -575,7 +576,7 @@ endif()
 add_screen(ca_tasks
   CORE ca_reply.cpp ca_reply.hpp ca_tasks_core.cpp ca_tasks_core.hpp planner_items.cpp planner_items.hpp
   CORE_LINK dashboard_core
-  QT register.cpp register.hpp ca_tasks_screen.cpp ca_tasks_screen.hpp ca_widgets.hpp)
+  QT register.cpp register.hpp ca_tasks_screen.cpp ca_tasks_screen_ui.cpp ca_tasks_screen.hpp ca_widgets.hpp)
 add_screen_test(NAME ca_tasks_core_tests DIR ca_tasks SOURCES ca_tasks_core_test.cpp
   golden_output.hpp LINK ca_tasks_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")
 add_screen_test(NAME planner_items_core_tests DIR ca_tasks SOURCES planner_items_test.cpp
@@ -592,7 +593,7 @@ endif()
 add_screen(ca_board
   CORE ca_board_core.cpp ca_board_core.hpp
   CORE_LINK dashboard_core ca_tasks_core
-  QT register.cpp register.hpp ca_board_screen.cpp ca_board_screen.hpp)
+  QT register.cpp register.hpp ca_board_screen.cpp ca_board_screen_ui.cpp ca_board_screen.hpp)
 add_screen_test(NAME ca_board_core_tests DIR ca_board SOURCES ca_board_core_test.cpp
   LINK ca_board_core DEFINES CA_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/../fixtures/golden")
 add_screen_test(NAME ca_board_gui_smoke_test DIR ca_board SOURCES ca_board_gui_smoke_test.cpp
@@ -645,10 +646,10 @@ if(NOT TARGET PkgConfig::VTERM)
   message(STATUS "ca_terminals: libvterm not found (apt libvterm-dev); terminal panes will not render output")
 endif()
 add_screen(ca_terminals
-  CORE pty_session.cpp pty_session.hpp terminal_screen.cpp terminal_screen.hpp
+  CORE pty_session.cpp pty_session.hpp terminal_screen.cpp terminal_screen_style.cpp terminal_screen.hpp
        grid_layout.cpp grid_layout.hpp browser_policy.cpp browser_policy.hpp
        web_harness.cpp web_harness.hpp
-       terminal_grid_model.cpp terminal_grid_model.hpp
+       terminal_grid_model.cpp terminal_grid_model_panes.cpp terminal_grid_model.hpp
   CORE_LINK ca_overview_core dashboard_core util
   QT register.cpp register.hpp ca_terminals_screen.cpp ca_terminals_screen.hpp
      pty_hub.cpp pty_hub.hpp terminal_view.cpp terminal_view.hpp
@@ -688,10 +689,11 @@ endif()
 # Settings: the React Settings window's eleven tabs over the settings, credentials, danger,
 # roles and MCP routes. The MCP status parsers are ca-ops' (ca_ops_core).
 add_screen(ca_settings
-  CORE ca_settings_core.cpp ca_settings_core.hpp
+  CORE ca_settings_core.cpp ca_settings_core_orchestration.cpp ca_settings_core_admin.cpp ca_settings_core.hpp
   CORE_LINK ca_ops_core ca_overview_core dashboard_core
   QT register.cpp register.hpp ca_settings_screen.cpp ca_settings_screen.hpp ca_settings_tabs.hpp
-     ca_settings_widgets.hpp ca_settings_base.cpp ca_settings_agents.cpp ca_settings_mcp.cpp
+     ca_settings_widgets.hpp ca_settings_base.cpp ca_settings_agents.cpp ca_settings_agents_harnesses.cpp
+     ca_settings_mcp.cpp
      ca_settings_dashboard.cpp
      ca_settings_credentials.cpp ca_settings_sync.cpp ca_settings_orchestration.cpp ca_settings_danger.cpp)
 add_screen_test(NAME ca_settings_core_tests DIR ca_settings SOURCES ca_settings_core_test.cpp
@@ -718,11 +720,14 @@ endif()
 # TaskTab, ApprovalPanel and OsToolApprovalModal dialogs. The llama.cpp launch body is
 # ca_terminals_core's.
 add_screen(ca_orchestrate
-  CORE ca_orchestrate_core.cpp ca_orchestrate_core.hpp ca_orchestrate_remote.cpp ca_orchestrate_remote.hpp
+  CORE ca_orchestrate_core.cpp ca_orchestrate_core_harness.cpp ca_orchestrate_core.hpp
+       ca_orchestrate_remote.cpp ca_orchestrate_remote.hpp
        ca_orchestrate_approvals.cpp ca_orchestrate_approvals.hpp
   CORE_LINK ca_overview_core ca_tasks_core ca_terminals_core dashboard_core
-  QT register.cpp register.hpp ca_orchestrate_screen.cpp ca_orchestrate_screen.hpp
-     ca_orchestrate_dialogs.cpp ca_orchestrate_dialogs.hpp)
+  QT register.cpp register.hpp ca_orchestrate_screen.cpp ca_orchestrate_screen_layout.cpp
+     ca_orchestrate_screen_runs.cpp ca_orchestrate_screen_remote.cpp ca_orchestrate_screen_approvals.cpp
+     ca_orchestrate_screen.hpp
+     ca_orchestrate_dialogs.cpp ca_orchestrate_dialogs_approval.cpp ca_orchestrate_dialogs.hpp)
 add_screen_test(NAME ca_orchestrate_core_tests DIR ca_orchestrate SOURCES ca_orchestrate_core_test.cpp
   LINK ca_orchestrate_core)
 add_screen_test(NAME ca_orchestrate_gui_smoke_test DIR ca_orchestrate SOURCES ca_orchestrate_gui_smoke_test.cpp
