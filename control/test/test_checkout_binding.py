@@ -13,8 +13,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src import REPO_ROOT
+from common.paths import repo_root
 
 _DECOY_PATHS = """\
 from pathlib import Path
@@ -56,6 +58,10 @@ class CheckoutBindingTests(unittest.TestCase):
                     "CA_HOME": str(Path(tmp.name) / "ca")}
         self.env.pop("PYTHONSAFEPATH", None)
         self.env.pop("ROGUE_PLAY_HOST_ROOT", None)  # these tests bind to the checkout holding the code
+        # A submodule resolves the enclosing project as the workflow host.
+        with patch.dict(os.environ):
+            os.environ.pop("ROGUE_PLAY_HOST_ROOT", None)
+            self.host = repo_root()
 
     def _run(self, *args: str) -> str:
         done = subprocess.run([sys.executable, *args], cwd=self.cwd, env=self.env,
@@ -64,7 +70,7 @@ class CheckoutBindingTests(unittest.TestCase):
         return done.stdout
 
     def test_cli_checks_the_workflows_of_its_own_checkout(self) -> None:
-        expected = sorted(p.name for p in (REPO_ROOT / "pipeline/data/comfyui/workflows").glob("*.json"))
+        expected = sorted(p.name for p in (self.host / "pipeline/data/comfyui/workflows").glob("*.json"))
         for module in ("src.main", "controllers"):
             with self.subTest(module=module):
                 report = self._run("-m", module, "workflows")
@@ -73,7 +79,7 @@ class CheckoutBindingTests(unittest.TestCase):
                 self.assertEqual(len(json.loads(report)["workflows"]), len(expected))
 
     def test_roots_and_worker_path_stay_in_its_own_checkout(self) -> None:
-        self.assertEqual(json.loads(self._run("-c", _PROBE)), [str(REPO_ROOT)] * 3)
+        self.assertEqual(json.loads(self._run("-c", _PROBE)), [str(self.host)] * 3)
 
 
 if __name__ == "__main__":
