@@ -25,6 +25,8 @@ class ExtractGalleryPanel : public QWidget {
 
     void set_items(const std::vector<GalleryItem>& items, const std::string& run_id = "");
     void append_item(const GalleryItem& item);
+    // Adds the items whose path is not shown yet, keeping the rest; returns how many were added.
+    size_t append_items(const std::vector<GalleryItem>& items);
     void set_thumbnail_size(int px);
     int thumbnail_size() const { return thumb_size_px_; }
 

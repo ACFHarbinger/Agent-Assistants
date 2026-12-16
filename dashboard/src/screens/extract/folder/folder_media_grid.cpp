@@ -136,12 +136,15 @@ FolderMediaGridWidget::FolderMediaGridWidget(QWidget* parent) : QWidget(parent) 
         const QString path = item->data(Qt::UserRole).toString();
         if (path.isEmpty()) return;
         QMenu menu(this);
-        auto* act_open = menu.addAction("Open Video");
-        auto* act_close = menu.addAction("Close Video Tab");
+        const bool open = open_video_paths_.contains(path) || path == active_video_path_;
+        QAction* act_open = open ? nullptr : menu.addAction("Open Video");
+        QAction* act_close = open ? menu.addAction("Close Video Tab") : nullptr;
         menu.addSeparator();
         auto* act_ext = menu.addAction("Open in External Player");
         QAction* chosen = menu.exec(grid_->viewport()->mapToGlobal(pos));
-        if (chosen == act_open) {
+        if (chosen == nullptr) {
+            return;
+        } else if (chosen == act_open) {
             emit open_video_requested(path);
         } else if (chosen == act_close) {
             emit close_video_requested(path);
@@ -163,7 +166,7 @@ void FolderMediaGridWidget::stop_worker() {
 }
 
 QPixmap FolderMediaGridWidget::build_tile_pixmap(const QImage& src, int w, int h, bool extracted,
-                                                 bool active) {
+                                                 bool active, bool open) {
     QPixmap pm(w, h);
     pm.fill(QColor(24, 22, 26));
     QPainter p(&pm);
@@ -180,6 +183,11 @@ QPixmap FolderMediaGridWidget::build_tile_pixmap(const QImage& src, int w, int h
     }
     if (active) {
         QPen pen(QColor(209, 86, 72));  // Velvet accent highlight for open video
+        pen.setWidth(3);
+        p.setPen(pen);
+        p.drawRect(1, 1, w - 3, h - 3);
+    } else if (open) {
+        QPen pen(QColor(84, 160, 255));  // Open in another player tab
         pen.setWidth(3);
         p.setPen(pen);
         p.drawRect(1, 1, w - 3, h - 3);
@@ -201,6 +209,18 @@ void FolderMediaGridWidget::set_active_video_path(const QString& path) {
     for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
         refresh_item_pixmap(i);
     }
+}
+
+void FolderMediaGridWidget::set_open_video_paths(const QStringList& paths) {
+    if (open_video_paths_ == paths) return;
+    open_video_paths_ = paths;
+    for (int i = 0; i < static_cast<int>(entries_.size()); ++i) {
+        refresh_item_pixmap(i);
+    }
+}
+
+bool FolderMediaGridWidget::is_open_tile(const std::string& path) const {
+    return open_video_paths_.contains(QString::fromStdString(path));
 }
 
 void FolderMediaGridWidget::set_thumbnail_width(int width_px) {
@@ -277,8 +297,8 @@ void FolderMediaGridWidget::refresh_item_pixmap(int index) {
     if (!e.thumb_cache_path.empty() && fs::exists(e.thumb_cache_path, ec) && !ec) {
         img.load(QString::fromStdString(e.thumb_cache_path));
     }
-    grid_->item(index)->setIcon(
-        QIcon(build_tile_pixmap(img, thumb_w_, thumb_h, e.extracted, is_active)));
+    grid_->item(index)->setIcon(QIcon(
+        build_tile_pixmap(img, thumb_w_, thumb_h, e.extracted, is_active, is_open_tile(e.path))));
 }
 
 void FolderMediaGridWidget::set_folder(const std::string& folder_path,
@@ -317,13 +337,16 @@ void FolderMediaGridWidget::set_folder(const std::string& folder_path,
         const bool is_active =
             !active_video_path_.isEmpty() && active_video_path_.toStdString() == e.path;
 
-        QPixmap tile = is_active ? build_tile_pixmap(QImage(), thumb_w_, thumb_h, e.extracted, true)
-                                 : (e.extracted ? placeholder_extracted : placeholder_normal);
+        const bool is_open = is_open_tile(e.path);
+        QPixmap tile = (is_active || is_open)
+                           ? build_tile_pixmap(QImage(), thumb_w_, thumb_h, e.extracted, is_active,
+                                               is_open)
+                           : (e.extracted ? placeholder_extracted : placeholder_normal);
         bool has_cached = false;
         if (!e.thumb_cache_path.empty() && fs::exists(e.thumb_cache_path, ec) && !ec) {
             QImage img(QString::fromStdString(e.thumb_cache_path));
             if (!img.isNull()) {
-                tile = build_tile_pixmap(img, thumb_w_, thumb_h, e.extracted, is_active);
+                tile = build_tile_pixmap(img, thumb_w_, thumb_h, e.extracted, is_active, is_open);
                 has_cached = true;
                 ++cached_count_;
             }
@@ -401,7 +424,8 @@ void FolderMediaGridWidget::apply_thumb_for_index(int index, const QString& thum
     const bool is_active =
         !active_video_path_.isEmpty() && active_video_path_.toStdString() == entry.path;
     grid_->item(index)->setIcon(
-        QIcon(build_tile_pixmap(img, thumb_w_, thumb_h, entry.extracted, is_active)));
+        QIcon(build_tile_pixmap(img, thumb_w_, thumb_h, entry.extracted, is_active,
+                                is_open_tile(entry.path))));
     ++cached_count_;
     thumb_status_label_->setText(
         QString("Thumbnails: %1/%2 cached").arg(cached_count_).arg(entries_.size()));

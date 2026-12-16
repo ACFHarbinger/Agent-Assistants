@@ -850,8 +850,14 @@ int main(int argc, char* argv[]) {
               ew->gallery_splitter()->setSizes({180, 620});
               ew->restore_session(saved);
               app.processEvents();
+              // Compared as a share of the splitter: the output gallery pane below it
+              // takes part of the page, so absolute heights depend on the window.
               const auto restored_sizes = ew->gallery_splitter()->sizes();
-              check(restored_sizes.size() == 2 && restored_sizes[0] >= 280,
+              const int restored_total =
+                  restored_sizes.size() == 2 ? restored_sizes[0] + restored_sizes[1] : 0;
+              const double restored_ratio =
+                  restored_total > 0 ? static_cast<double>(restored_sizes[0]) / restored_total : 0.0;
+              check(restored_ratio > 0.40 && restored_ratio < 0.55,
                     "Lane 31 restore_session restores resized gallery splitter height");
             }
           }

@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "mpv_widget.hpp"
 #include "player_session.hpp"
@@ -20,6 +21,9 @@
 #include "shortcuts.hpp"
 #include "time_input_widget.hpp"
 #include "video_tabs_widget.hpp"
+
+class QAction;
+class QToolButton;
 
 namespace rp::dashboard::extract {
 
@@ -33,7 +37,9 @@ namespace rp::dashboard::extract {
 //   - Click-to-type timestamp field (`TimeInputWidget`, parity rows 20-21)
 //   - Transport controls: Play/Pause, Frame Back/Forward, configurable Skip,
 //     Speed 0.25x-4x, A/B loop controls, Mute/Volume, Fullscreen, Wheel step
-//   - Range/Cuts/Tags quick bar + right-click context menu (parity rows 37-43)
+//   - Range/Cuts/Tags quick bar + right-click context menu (parity rows 37-43);
+//     cuts have their own Cut Start / Cut End marks, separate from the range
+//   - Playback loop (A/B) behind one "Loop" menu button in the transport row
 //   - Complete Image-Toolkit keyboard shortcut filter (parity rows 22-25, 34)
 class ExtractPlayerWidget : public QWidget {
   Q_OBJECT
@@ -58,14 +64,22 @@ class ExtractPlayerWidget : public QWidget {
   bool is_fullscreen() const { return fullscreen_; }
   QString player_size_preset() const;
   bool is_vertical_player() const;
-  QString ab_a_button_text() const { return ab_a_btn_ ? ab_a_btn_->text() : QString(); }
-  QString ab_b_button_text() const { return ab_b_btn_ ? ab_b_btn_->text() : QString(); }
+  QString ab_a_button_text() const { return ab_a_act_ ? ab_a_act_->text() : QString(); }
+  QString ab_b_button_text() const { return ab_b_act_ ? ab_b_act_->text() : QString(); }
   QString range_start_button_text() const {
     return set_start_btn_ ? set_start_btn_->text() : QString();
   }
   QString range_end_button_text() const {
     return set_end_btn_ ? set_end_btn_->text() : QString();
   }
+  QString cut_start_button_text() const {
+    return cut_start_btn_ ? cut_start_btn_->text() : QString();
+  }
+  QString cut_end_button_text() const { return cut_end_btn_ ? cut_end_btn_->text() : QString(); }
+  bool add_cut_enabled() const { return add_cut_btn_ && add_cut_btn_->isEnabled(); }
+  std::optional<int64_t> pending_cut_start_ms() const { return pending_cut_start_ms_; }
+  std::optional<int64_t> pending_cut_end_ms() const { return pending_cut_end_ms_; }
+  QToolButton* loop_button() const { return loop_btn_; }
 
   // Persistence helpers for SettingsStore (#216 / #218).
   QString save_session_json() const;
@@ -101,6 +115,11 @@ class ExtractPlayerWidget : public QWidget {
   void toggle_ab_loop();
   void clear_ab_loop();
   void add_cut_from_range();
+  // Cut marks, independent of the extraction range: Add Cut uses them and then resets them.
+  void set_cut_start_here();
+  void set_cut_end_here();
+  void add_cut_from_marks();
+  void clear_cut_marks();
   void add_tag_here(const QString& label = QString());
 
  signals:
@@ -130,6 +149,7 @@ class ExtractPlayerWidget : public QWidget {
   void apply_player_viewport_size();
   void refresh_ui_from_session();
   void rebuild_chips_bar();
+  void refresh_cut_marks_ui();
   void show_context_menu(const QPoint& global_pos, std::optional<int64_t> at_ms);
   bool dispatch_action(PlayerAction action);
   static KeyCode map_qt_key(int qt_key);
@@ -161,10 +181,11 @@ class ExtractPlayerWidget : public QWidget {
   QComboBox* subs_combo_ = nullptr;
   uint64_t subs_loaded_count_ = 0;
   void refresh_subtitle_tracks();
-  QPushButton* ab_a_btn_ = nullptr;
-  QPushButton* ab_b_btn_ = nullptr;
-  QPushButton* ab_toggle_btn_ = nullptr;
-  QPushButton* ab_clear_btn_ = nullptr;
+  QToolButton* loop_btn_ = nullptr;
+  QAction* ab_a_act_ = nullptr;
+  QAction* ab_b_act_ = nullptr;
+  QAction* ab_toggle_act_ = nullptr;
+  QAction* ab_clear_act_ = nullptr;
   QPushButton* mute_btn_ = nullptr;
   QSlider* volume_slider_ = nullptr;
   QSpinBox* wheel_step_spin_ = nullptr;
@@ -178,7 +199,12 @@ class ExtractPlayerWidget : public QWidget {
   QPushButton* set_end_btn_ = nullptr;
   QPushButton* go_end_btn_ = nullptr;
   QPushButton* clear_range_btn_ = nullptr;
+  QPushButton* cut_start_btn_ = nullptr;
+  QPushButton* cut_end_btn_ = nullptr;
   QPushButton* add_cut_btn_ = nullptr;
+  std::optional<int64_t> pending_cut_start_ms_;
+  std::optional<int64_t> pending_cut_end_ms_;
+  std::string cut_marks_path_;
   QPushButton* add_tag_btn_ = nullptr;
   QLabel* range_info_label_ = nullptr;
   QWidget* chips_bar_ = nullptr;

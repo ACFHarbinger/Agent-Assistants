@@ -23,6 +23,7 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <algorithm>
+#include <unordered_set>
 
 
 
@@ -80,6 +81,19 @@ void ExtractGalleryPanel::on_send_to_stitch() {
     if (!param.empty()) {
         emit send_to_stitch_requested(QString::fromStdString(param));
     }
+}
+
+size_t ExtractGalleryPanel::append_items(const std::vector<GalleryItem>& items) {
+    std::unordered_set<std::string> known;
+    for (const auto& existing : all_items_) known.insert(existing.path);
+    size_t added = 0;
+    for (const auto& item : items) {
+        if (!known.insert(item.path).second) continue;
+        all_items_.push_back(item);
+        ++added;
+    }
+    if (added > 0) rebuild_view();
+    return added;
 }
 
 }  // namespace rp::dashboard::extract

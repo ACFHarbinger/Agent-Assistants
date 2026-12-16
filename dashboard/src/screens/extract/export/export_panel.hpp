@@ -24,6 +24,19 @@ class ExtractExportPanel : public QWidget {
     void set_video_duration_ms(int64_t duration_ms);
     void set_current_time_ms(int64_t t_ms);
     void set_status_text(const QString& text);
+    int64_t video_duration_ms() const { return duration_ms_; }
+
+    // Enable rules shared with the Extract screen's action strip (one source of truth).
+    bool can_snapshot() const;
+    bool can_extract() const;
+    bool can_export() const;
+
+  public slots:
+    // Same paths as this panel's buttons: output-folder check and long-run confirmation.
+    void on_snapshot();
+    void on_extract();
+    void on_export_gif();
+    void on_export_mp4();
 
   signals:
     void snapshot_requested(const QString& json_payload);
@@ -32,12 +45,8 @@ class ExtractExportPanel : public QWidget {
     void export_job_requested(const QString& format, const QString& json_payload);
     void hold_current_requested(rp::dashboard::extract::HoldKind kind);
     void export_params_changed(int gif_fps, double speed, bool keep_audio);
-
-  private slots:
-    void on_snapshot();
-    void on_extract();
-    void on_export_gif();
-    void on_export_mp4();
+    // Emitted after the labels and enable states are recomputed.
+    void actions_refreshed();
 
   private:
     void refresh_labels();

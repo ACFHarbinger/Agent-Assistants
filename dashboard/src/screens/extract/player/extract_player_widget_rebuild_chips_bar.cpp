@@ -198,7 +198,9 @@ void ExtractPlayerWidget::show_context_menu(const QPoint& global_pos,
   QAction* set_start_act = menu.addAction("Set Range Start");
   QAction* set_end_act = menu.addAction("Set Range End");
   menu.addSeparator();
-  QAction* snap_act = menu.addAction("Snapshot Frame");
+  QAction* cut_range_act = menu.addAction("Add Cut from Range");
+  cut_range_act->setEnabled(session_.has_valid_range());
+  QAction* snap_act = menu.addAction("Quick Snapshot");
   QAction* extract_act = menu.addAction("Extract Video Range");
   extract_act->setEnabled(session_.has_valid_range());
   QAction* ext_player_act = menu.addAction("Open in External Player");
@@ -213,6 +215,8 @@ void ExtractPlayerWidget::show_context_menu(const QPoint& global_pos,
   } else if (chosen == set_end_act) {
     session_.set_end_ms(target_ms);
     refresh_ui_from_session();
+  } else if (chosen == cut_range_act) {
+    add_cut_from_range();
   } else if (chosen == snap_act) {
     emit snapshot_requested(static_cast<qint64>(snap_to_frame_ms(target_ms, fps())));
   } else if (chosen == extract_act) {
