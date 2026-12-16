@@ -65,7 +65,8 @@ class RunsBase(unittest.TestCase):
         env = patch.dict(os.environ, {"ROGUE_PLAY_RESEARCH_RUNS": str(self.runs),
                                       "ROGUE_PLAY_REF_FRAMES": str(self.ref),
                                       "ROGUE_PLAY_DATA": str(self.tmp / "data"),
-                                      "ROGUE_PLAY_HOT": str(self.tmp / "hot")})
+                                      "ROGUE_PLAY_HOT": str(self.tmp / "hot"),
+                                      "ROGUE_PLAY_TEST_NO_REAL_BUS": "1"})
         env.start()
         self.addCleanup(env.stop)
         self.cfg = {"workflow_defaults": {"cfg": 5.0, "seeds": [101, 202]},
@@ -115,7 +116,8 @@ class ExpScriptTests(RunsBase):
         fake = self.tmp / "fakepython"
         fake.write_text(FAKE_PYTHON.format(python=sys.executable))
         fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-        env = dict(os.environ, ROGUE_PLAY_STYLE_PYTHON=str(fake), BASE=base, AGENT="tester")
+        env = dict(os.environ, ROGUE_PLAY_STYLE_PYTHON=str(fake), BASE=base, AGENT="tester",
+                   ROGUE_PLAY_TEST_NO_REAL_BUS="1")
         env.pop("ROGUE_PLAY_GPU_LOCK_HELD", None)
         proc = subprocess.run([sys.executable, str(REPO / "harness" / "src" / "style_lab" / "exp.py"),
                                name, shots, edit], env=env, capture_output=True, text=True, timeout=60, check=False)
