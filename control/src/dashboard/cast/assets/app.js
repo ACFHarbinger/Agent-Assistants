@@ -83,14 +83,21 @@ function fields(v) {
     toggle, legend(), state.fieldsAsTable ? fieldTable(v) : el("div", { class: "grid" }, DATA.meta.fields.filter((f) => v.counts[f.path].unset.count < v.n || !v.n).map((f) => fieldCard(v, f))));
 }
 
-function ageSection(v) {
-  const a = v.age, o = a.overall;
+function ageChart(a, kind) {
+  const o = a.overall;
   const cols = a.bands.map((b) => ({ label: b.label, count: b.count, ids: b.ids, segments: segs(b.by_category), mark: b.estimated ? "*" : "",
     html: `<b>${b.label}</b>: ${b.count}${b.estimated ? ` (${b.estimated} estimated)` : ""}${b.count ? "<br>" + names(b.ids) : ""}` }));
   const stats = el("table", {}, el("thead", {}, el("tr", {}, ["Category", "n", "Mean", "Median", "Range"].map((h) => el("th", {}, h)))),
     el("tbody", {}, Object.entries({ all: o, ...a.by_category }).filter(([, s]) => s.n).map(([c, s]) => el("tr", {}, el("td", {}, c), el("td", { class: "num" }, s.n), el("td", { class: "num" }, s.mean), el("td", { class: "num" }, s.median), el("td", { class: "num" }, `${s.min}–${s.max}`)))));
-  return section("age", "Age", `Five-year bands across ${DATA.meta.age_range.join("–")}. * marks a band holding an age estimated from apparent age (${a.estimated_ids.length} in view). ${a.tbd_ids.length} with no age at all.`,
-    el("div", { class: "two" }, columnChart(cols, { onPick: (c) => pick(c.ids, `age ${c.label}`) }), stats));
+  return el("div", {}, el("h3", {}, kind === "true_age" ? "True age" : "Apparent age"),
+    el("div", { class: "two" }, columnChart(cols, { onPick: (c) => pick(c.ids, `${kind} ${c.label}`) }), stats));
+}
+function ageSection(v) {
+  const a = v.age, t = v.true_age;
+  const kids = [ageChart(a, "age")];
+  if (t) kids.push(ageChart(t, "true_age"));
+  return section("age", "Age", `Apparent age is the adult look (five-year bands across ${DATA.meta.age_range.join("–")}). True age is years lived; it falls back to age when unset, and uses extra bands after 60 so centuries stay off the mortal chart. * marks a band holding an age estimated from apparent age (${a.estimated_ids.length} in view). ${a.tbd_ids.length} with no age at all.`,
+    ...kids);
 }
 
 function diversitySection(v) {

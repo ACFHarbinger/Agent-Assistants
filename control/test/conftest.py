@@ -42,5 +42,6 @@ def _bus_gpu_claims_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     import os
 
+    monkeypatch.setenv("ROGUE_PLAY_TEST_NO_REAL_BUS", "1")
     if "ROGUE_PLAY_BUS_LOG" not in os.environ:
         monkeypatch.setenv("ROGUE_PLAY_BUS_GPU_CLAIMS", "0")

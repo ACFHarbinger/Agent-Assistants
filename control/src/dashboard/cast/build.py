@@ -19,13 +19,21 @@ def load_config(path: str | Path | None = None) -> dict:
 
 def build_view(records: list[Record], schema: SchemaInfo, cfg: dict) -> dict:
     cov_cfg, look_cfg = cfg.get("coverage", {}), cfg.get("lookalike", {})
+    age = compute.ages(records, schema, cfg.get("age", {}))
     counts = {f.path: compute.field_counts(records, f) for f in schema.fields}
     skip = set(cov_cfg.get("exclude_fields", []))
-    cover = {f.path: compute.coverage(counts[f.path], f, cov_cfg) for f in schema.fields if f.path not in skip}
+    cover = {}
+    for f in schema.fields:
+        if f.path in skip:
+            continue
+        if f.path in compute.AGE_BAND_FIELDS:
+            cover[f.path] = compute.age_band_coverage(age, cov_cfg, f.path)
+        else:
+            cover[f.path] = compute.coverage(counts[f.path], f, cov_cfg)
     diversity = sorted((compute.diversity(counts[f.path], f, cov_cfg.get("min_decided", 0))
                         for f in schema.fields if f.path not in skip),
                        key=lambda d: (d["score"] is None, d["score"] if d["score"] is not None else 0, d["path"]))
-    age = compute.ages(records, schema, cfg.get("age", {}))
+    true_age = compute.ages(records, schema, cfg.get("age", {}), field="true_age")
     look = relations.lookalikes(records, look_cfg)
     ex_cfg = cfg.get("explore", {})
     return {
@@ -35,6 +43,7 @@ def build_view(records: list[Record], schema: SchemaInfo, cfg: dict) -> dict:
         "coverage": cover,
         "diversity": diversity,
         "age": age,
+        "true_age": true_age,
         "lookalikes": look,
         "palettes": relations.palettes(records, cfg.get("palette", {})),
         "romance": relations.romance(records),
@@ -73,7 +82,7 @@ def build(cards_path, schema_path, config_path=None) -> dict:
         "records": [{"id": r.id, "base_id": r.base_id, "label": r.label, "category": r.category, "form": r.form_id,
                      "form_kind": r.form_kind, "file": r.file,
                      # null is TBD; an absent key is left out
-                     "values": {p: r.value(p) for p in [f.path for f in schema.fields] + ["physical.palette", "age"]
+                     "values": {p: r.value(p) for p in [f.path for f in schema.fields] + ["physical.palette", "age", "true_age"]
                                 if r.state(p)[0] != "unset"}}
                     for r in records],
         "views": views,

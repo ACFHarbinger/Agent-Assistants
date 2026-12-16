@@ -8,13 +8,18 @@ age:
   band_width: 5            # years per histogram band
   # Offset inside a decade used when only apparent_age is known ("early-20s" -> 22).
   apparent_offsets: {early: 2, mid: 5, late: 8, default: 5}
+  # Extra true_age bands after the mortal 18–60 range, so centuries do not collapse into 55–60.
+  overflow: [[61, 99], [100, 199], [200, 499], [500, null]]
 
 coverage:
   max_share: 0.34          # a value held by more than this share of decided characters is crowded
   max_count: 5             # ... or by more than this many characters
   min_decided: 4           # fields with fewer decided characters are not judged
-  # Not judged for gaps, crowding or diversity: bookkeeping fields and optional second slots.
-  exclude_fields: [status, squad, art.status, art.tier, art.expressions, stats.hair_colour_2, stats.eye_colour_2, stats.palette_accent, abilities.weapon_2]
+  # Not judged for gaps, crowding or diversity: bookkeeping fields, optional second slots and the
+  # conditional hair_colours list (only present when hair_colour is multicolour).
+  # apparent_age gaps/crowding are the 5-year chart bands, not the schema decade labels.
+  # true_age is years lived; it has its own histogram, not a categorical coverage field.
+  exclude_fields: [status, squad, art.status, art.tier, art.expressions, stats.hair_colour_2, stats.hair_colours, stats.eye_colour_2, stats.palette_accent, abilities.weapon_2, true_age]
   no_crowding_fields: [category]   # gaps are still reported for these
   # Values that mean "does not apply"; an empty one is not a gap.
   gap_ignore_values: ["n/a", "none", "non-human", "other", "non-combat"]
@@ -23,7 +28,8 @@ design_next:
   top: 12
   # Empty age bands that end below this are still counted, but not proposed as something to design.
   min_age: 20
-  exclude_fields: [category, wing, apparent_age]
+  # apparent_age decade labels are not suggested; empty_age_bands uses the 5-year chart.
+  exclude_fields: [category, wing]
 
 lookalike:
   top: 10                  # closest pairs listed in the summary

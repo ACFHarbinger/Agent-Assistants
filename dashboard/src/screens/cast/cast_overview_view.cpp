@@ -8,6 +8,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <vector>
 
 #include "screens/cast/cast_charts.hpp"
 #include "screens/cast/cast_model.hpp"
@@ -36,6 +37,30 @@ QMap<QString, QString> labels_of(const View& view) {
   QMap<QString, QString> out;
   for (const Record& r : view.records) out.insert(r.id, r.label);
   return out;
+}
+
+int fill_age_bars(BarChart* chart, QLabel* note, const View& view, const std::vector<AgeBand>& bands,
+                  const QStringList& order) {
+  std::vector<Bar> bars;
+  int estimated = 0;
+  for (const AgeBand& band : bands) {
+    Bar bar;
+    bar.label = band.label;
+    bar.segments = segments(order, band.by_category);
+    bar.value_text = QString::number(band.count);
+    bar.ids = band.ids;
+    bar.tip = QStringLiteral("%1: %2 character(s)\n%3")
+                  .arg(band.label)
+                  .arg(band.count)
+                  .arg(names(view, band.ids));
+    estimated += band.estimated;
+    bars.push_back(std::move(bar));
+  }
+  chart->set_names(labels_of(view));
+  chart->set_bars(std::move(bars), BarChart::Mode::Stacked);
+  chart->setVisible(!bands.empty());
+  note->setVisible(!bands.empty());
+  return estimated;
 }
 
 }  // namespace
@@ -73,10 +98,15 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   QVBoxLayout* body = nullptr;
   auto* age_box = section(QStringLiteral("Age bands"), page, &body);
   ages_ = new BarChart(age_box);
-  ages_->setAccessibleName(QStringLiteral("Characters per age band"));
-  ages_note_ = muted_label(QString(), age_box);
+  ages_->setAccessibleName(QStringLiteral("Characters per apparent age band"));
+  ages_note_ = muted_label(QStringLiteral("Apparent age (the adult look)."), age_box);
   body->addWidget(ages_);
   body->addWidget(ages_note_);
+  true_ages_ = new BarChart(age_box);
+  true_ages_->setAccessibleName(QStringLiteral("Characters per true age band"));
+  true_ages_note_ = muted_label(QStringLiteral("True age (years lived)."), age_box);
+  body->addWidget(true_ages_);
+  body->addWidget(true_ages_note_);
   body->addStretch(1);
   top->addWidget(age_box, 1);
 
@@ -127,7 +157,7 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   outer->addWidget(scroll_page(page, this));
 
   connect(count_field_, &QComboBox::currentIndexChanged, this, [this]() { fill_counts(); });
-  for (BarChart* chart : {ages_, counts_}) {
+  for (BarChart* chart : {ages_, true_ages_, counts_}) {
     connect(chart, &Chart::character_picked, this, &ViewBase::character_picked);
     connect(chart, &Chart::character_opened, this, &ViewBase::character_opened);
   }
@@ -156,26 +186,17 @@ void OverviewView::set_data(const Meta& meta, const View& view) {
                          view.tbd_total};
   for (int i = 0; i < 5; ++i) tile_values_[i]->setText(QString::number(values[i]));
 
-  std::vector<Bar> bars;
-  int estimated = 0;
-  for (const AgeBand& band : view.ages) {
-    Bar bar;
-    bar.label = band.label;
-    bar.segments = segments(order, band.by_category);
-    bar.value_text = QString::number(band.count);
-    bar.ids = band.ids;
-    bar.tip = QStringLiteral("%1: %2 character(s)\n%3")
-                  .arg(band.label)
-                  .arg(band.count)
-                  .arg(names(view, band.ids));
-    estimated += band.estimated;
-    bars.push_back(std::move(bar));
-  }
-  ages_->set_names(labels_of(view));
-  ages_->set_bars(std::move(bars), BarChart::Mode::Stacked);
-  ages_note_->setText(estimated ? QStringLiteral("%1 age(s) estimated from apparent age.")
+  const int estimated = fill_age_bars(ages_, ages_note_, view, view.ages, order);
+  ages_note_->setText(estimated ? QStringLiteral("Apparent age (the adult look). %1 estimated from the band.")
                                       .arg(estimated)
-                                : QString());
+                                : QStringLiteral("Apparent age (the adult look)."));
+  const int true_estimated = fill_age_bars(true_ages_, true_ages_note_, view, view.true_ages, order);
+  true_ages_note_->setText(
+      view.true_ages.empty()
+          ? QString()
+          : (true_estimated
+                 ? QStringLiteral("True age (years lived). %1 estimated from the band.").arg(true_estimated)
+                 : QStringLiteral("True age (years lived). Falls back to age when unset.")));
 
   {
     const QSignalBlocker block(count_field_);
@@ -317,6 +338,7 @@ void OverviewView::fill_next() {
 
 void OverviewView::set_selected(const QString& id) {
   ages_->set_selected(id);
+  true_ages_->set_selected(id);
   counts_->set_selected(id);
 }
 

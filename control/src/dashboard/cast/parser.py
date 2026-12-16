@@ -64,9 +64,13 @@ def _overlay(base: dict, over: dict) -> dict:
     return out
 
 
-def load_cast(cards_path: str | Path, schema_path: str | Path, include_forms: bool = True) -> list[Record]:
-    """Validate first; refuse to go on when a card is invalid. Forms follow their base record."""
-    cards, problems = validate_cards.check(str(schema_path), [str(cards_path)])
+def load_cast(cards_path: str | Path, schema_path: str | Path, include_forms: bool = True,
+              extra: str | Path | None = None) -> list[Record]:
+    """Validate first; refuse to go on when a card is invalid. Forms follow their base record.
+
+    `extra` is the relationship map's side file of non-card nodes when it does not sit in the card folder.
+    """
+    cards, problems = validate_cards.check(str(schema_path), [str(cards_path)], None if extra is None else str(extra))
     if problems:
         raise InvalidCards(problems)
     records: list[Record] = []

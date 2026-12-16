@@ -7,6 +7,7 @@ category: staff
 age: null
 role: "fixture role"
 apparent_age: 40s
+true_age: 140
 species: automaton
 location: null
 wing: null

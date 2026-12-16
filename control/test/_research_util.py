@@ -133,7 +133,8 @@ class RunsBase(unittest.TestCase):
         env = patch.dict(os.environ, {"ROGUE_PLAY_RESEARCH_RUNS": str(self.runs),
                                       "ROGUE_PLAY_REF_FRAMES": str(self.ref),
                                       "ROGUE_PLAY_DATA": str(self.tmp / "data"),
-                                      "ROGUE_PLAY_HOT": str(self.tmp / "hot")})
+                                      "ROGUE_PLAY_HOT": str(self.tmp / "hot"),
+                                      "ROGUE_PLAY_TEST_NO_REAL_BUS": "1"})
         env.start()
         self.addCleanup(env.stop)
         # The default pool, whatever this shell points at: no URL or pool of the developer's,

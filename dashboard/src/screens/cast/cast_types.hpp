@@ -175,6 +175,7 @@ struct View {
   std::vector<Coverage> coverage;
   std::vector<Diversity> diversity;  // lowest score first, as sent
   std::vector<AgeBand> ages;
+  std::vector<AgeBand> true_ages;  // years lived; empty on older /cast replies
   QStringList matrix_ids;
   QStringList matrix_labels;
   std::vector<std::vector<std::optional<double>>> matrix;

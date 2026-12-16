@@ -168,6 +168,7 @@ _ALIASES = {
     "Rory": "aurora",
     "Rin": "rin",
     "Rin Kurogane": "rin",
+    "The Camellia": "rin",
     "Melisande": "melisande",
     "Yuzuki": "yuzuki",
     "Yuzuki, the Hydra": "yuzuki",
