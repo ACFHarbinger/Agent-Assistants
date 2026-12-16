@@ -14,6 +14,8 @@ _DEFAULT_PROBE = "import PIL, numpy"
 
 
 def _imports(probe: str, python: str) -> bool:
+    if not python:  # sys.executable can be empty, and Path("") exists
+        return False
     found = shutil.which(python) if python == "python3" else Path(python).exists()
     if not found:
         return False
