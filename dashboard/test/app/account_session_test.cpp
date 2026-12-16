@@ -431,7 +431,7 @@ void full_script(Context& c) {
   });
   c.add("no advice to start a server that answered", [] {
     for (auto* label : window()->findChildren<QLabel*>()) {
-      require(!label->isVisible() || !label->text().contains("art-serve"), "no start-server hint for a 403");
+      require(!label->isVisible() || !label->text().contains("just app control"), "no start-server hint for a 403");
     }
     for (auto* button : window()->findChildren<QPushButton*>()) {
       require(!button->isVisible() || !button->text().startsWith("Bus:"), "no bus count for a partner");

@@ -16,6 +16,9 @@ import subprocess
 from urllib.parse import unquote, urlsplit
 
 
+# Both relative to the scanned repository: a host keeps its baseline in host/config/,
+# this repository alone in control/config/.
+HOST_BASELINE = Path("host/config/docs-links-baseline.json")
 BASELINE = Path("control/config/docs-links-baseline.json")
 SCOPES = frozenset({"design", "planning", "all"})
 _FALLBACK_EXCLUDED = {"node_modules", ".venv", "venv", "build", "_build", "dist", "out", "site"}
@@ -252,9 +255,14 @@ def baseline_rows(findings: list[Finding]) -> list[dict]:
             in sorted(Counter(finding.key for finding in findings).items())]
 
 
+def baseline_path(repo: Path) -> Path:
+    host = repo / HOST_BASELINE
+    return host if host.is_file() else repo / BASELINE
+
+
 def report(repo: Path, *, scope: str = "all", include_archive: bool = True) -> dict:
     result = scan(repo, scope=scope, include_archive=include_archive)
-    baseline = repo / BASELINE
+    baseline = baseline_path(repo)
     rows = json.loads(baseline.read_text(encoding="utf-8")) if baseline.is_file() else []
     known = Counter({(row["source"], row["kind"], row["target"]): row["count"]
                      for row in rows})

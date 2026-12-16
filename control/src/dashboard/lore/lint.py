@@ -19,7 +19,8 @@ and adds the repo-hygiene checks the issue lists:
   (today: region ``unlock_rules``, link ``id``) → FAILURE
 - retired-name leak (#321): a ``retired_names`` entry (lore_bible §1 canon
   rule 5, #305) appearing in any ``docs/design/**/*.md`` outside the §1
-  section itself → FAILURE, unless the mention is allowlisted in
+  section itself → FAILURE, unless the mention is allowlisted in the
+  repository's ``host/config/retired-name-allowlist.txt``, else its
   ``control/config/retired-name-allowlist.txt`` (deliberate documentation of
   the retirement); ``docs/archive/`` is out of scope
 - portrait gaps (U1 #273): characters with ``available: false`` in
@@ -86,12 +87,21 @@ BUILDING_KEY_SKIP: dict[str, str] = {}
 #   <repo-relative file>\t<retired name>\t<quote substring (optional)>
 # An entry matches a hit when file and name match and the substring (if given)
 # appears in the offending line. Blank lines and `#` comments are ignored.
+# Both relative to the linted repository: a host keeps its list in host/config/,
+# this repository alone in control/config/.
+HOST_RETIRED_LEAK_ALLOWLIST_REL = "host/config/retired-name-allowlist.txt"
 RETIRED_LEAK_ALLOWLIST_REL = "control/config/retired-name-allowlist.txt"
 CANON_RULES_HEADER = "## 1. Canon rules"
 
 
+def retired_allowlist_rel(repo: Path) -> str:
+    if (repo / HOST_RETIRED_LEAK_ALLOWLIST_REL).is_file():
+        return HOST_RETIRED_LEAK_ALLOWLIST_REL
+    return RETIRED_LEAK_ALLOWLIST_REL
+
+
 def _load_retired_allowlist(repo: Path) -> set[tuple[str, str, str]]:
-    path = repo / RETIRED_LEAK_ALLOWLIST_REL
+    path = repo / retired_allowlist_rel(repo)
     out: set[tuple[str, str, str]] = set()
     if not path.is_file():
         return out
@@ -153,7 +163,7 @@ def _check_retired_name_leaks(repo: Path, index: dict) -> list[dict]:
                     "retired-name-leak",
                     f"{rel}:{lineno}: retired name {name!r} (former slot "
                     f"{former_of!r}) outside lore_bible §1 rule 5 — deliberate "
-                    f"mentions belong in {RETIRED_LEAK_ALLOWLIST_REL}",
+                    f"mentions belong in {retired_allowlist_rel(repo)}",
                     file=rel, line=lineno, name=name, former_of=former_of))
     return findings
 

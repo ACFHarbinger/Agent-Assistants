@@ -42,6 +42,13 @@ jobs:
       - name: Install locked app and test dependencies
         working-directory: app
         run: uv sync --frozen --group dev --python 3.12
+      - name: Mount the app at the host's submodule path
+        # The host's common/ is a link into the submodule, and its code and tests find the app there.
+        run: |
+          mount="$GITHUB_WORKSPACE/host/submodules/agent-assistants"
+          mkdir -p "$mount"
+          rmdir "$mount"
+          ln -s "$GITHUB_WORKSPACE/app" "$mount"
       - name: Exercise control against the host checkout
         working-directory: app/control
         env:
@@ -56,22 +63,26 @@ jobs:
             exit 1
           fi
           tail -n 1 "$RUNNER_TEMP/host-control.log" | grep -Eo '[0-9]+ (passed|skipped|xfailed|xpassed)' || true
-      - name: Run the host-owned harness and control tests against this app
-        working-directory: app/control
+      - name: Run the host-owned tests against this app
+        working-directory: host
         env:
           ROGUE_PLAY_HOST_ROOT: ${{ github.workspace }}/host
           ROGUE_PLAY_BUS_GPU_CLAIMS: '0'
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          # Control and common come from this app, including in child Python processes.
-          # The host provides its canonical tests, harness, and test fixtures.
-          export PYTHONPATH="$PWD:$PWD/..:$ROGUE_PLAY_HOST_ROOT"
-          host_tests="$ROGUE_PLAY_HOST_ROOT/control/test"
-          if ! ../.venv/bin/python -m pytest -q -c pyproject.toml \
-            "$host_tests/test_research_exp.py" \
-            "$host_tests/test_style_lab_score_extra.py" \
-            "$host_tests/test_style_lab_significance.py" > "$RUNNER_TEMP/host-hybrid.log" 2>&1; then
-            echo "Host-owned harness tests failed. Reproduce locally with the same host revision."
+          app="$ROGUE_PLAY_HOST_ROOT/submodules/agent-assistants"
+          # host.* comes from the host; src and common from the app, also in child processes.
+          export PYTHONPATH="$ROGUE_PLAY_HOST_ROOT:$app/control:$app"
+          run_tests() {
+            "$GITHUB_WORKSPACE/app/.venv/bin/python" -m pytest -q \
+              -c "$GITHUB_WORKSPACE/app/control/pyproject.toml" "$@" >> "$RUNNER_TEMP/host-tests.log" 2>&1
+          }
+          # Two runs: each test folder has its own conftest and helpers.
+          if ! { run_tests "$PWD/host/test" && run_tests \
+            "$PWD/harness/test/test_control_research_exp.py" \
+            "$PWD/harness/test/test_control_style_lab_score_extra.py" \
+            "$PWD/harness/test/test_control_style_lab_significance.py"; }; then
+            echo "Host-owned tests failed. Reproduce locally with the same host revision."
             exit 1
           fi
-          tail -n 1 "$RUNNER_TEMP/host-hybrid.log" | grep -Eo '[0-9]+ (passed|skipped|xfailed|xpassed)' || true
+          grep -Eo '[0-9]+ (passed|skipped|xfailed|xpassed)' "$RUNNER_TEMP/host-tests.log" || true

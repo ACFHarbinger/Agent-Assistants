@@ -202,7 +202,7 @@ void test_patch_buildings_real_world_map() {
   check(!split_building_edit_key("annex", rid, bid), "plain region id is not a building key");
   check(!split_building_edit_key("a/b/c", rid, bid), "nested slash rejected");
 
-  // Origins include all 13 buildings alongside regions.
+  // Origins include every world_map building alongside regions.
   std::map<std::string, RegionOrigin> origins;
   check(read_region_origins(text, origins), "read_region_origins succeeds");
   check(origins.count(vs_key) == 1 && origins[vs_key].coord_confidence == "drafted" &&

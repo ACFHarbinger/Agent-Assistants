@@ -15,6 +15,7 @@ from controllers.cli.runner import call_main
 # name -> "module:main". main(argv) is preferred; main() reads sys.argv.
 TOOLS: dict[str, str] = {
     "board": "src.board.cli:main",
+    "graph": "src.graph.cli:main",
     "lore-lint": "src.dashboard.lore.lint:main",
     "lore-sync": "src.dashboard.lore.sync:main",
     "lore-changes": "src.dashboard.lore.changes:main",
@@ -27,6 +28,7 @@ TOOLS: dict[str, str] = {
 
 HELP: dict[str, str] = {
     "board": "GitHub Project #34 board CLI (list/claim/start/beat/block/done/stale/mirror)",
+    "graph": "repository knowledge graph (needs the graph extra)",
     "lore-lint": "lore lint on the live repo",
     "lore-sync": "report-only engine-vs-lore sync",
     "lore-changes": "lore change feed",

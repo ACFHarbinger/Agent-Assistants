@@ -2264,6 +2264,37 @@ int main(int argc, char* argv[]) {
           "Decisions ScreenStatusStrip enters Error state when control server is down");
   }
 
+  // A fetch that starts while the control server is still down must not swallow
+  // the activation that runs once the server is up. The status strip is still
+  // Loading, not Error, when that second activation arrives.
+  {
+    MockLoreServer retry_server;
+    check(retry_server.port() > 0, "retry mock server started");
+    retry_server.start(
+        {{500, R"({"error":"lore index is not servable"})"}, {200, kFixtureJson}},
+        make_tiny_png(QColor("#3e9b78")), make_tiny_png(QColor("#ee9442")));
+    rp::dashboard::ApiClient retry_api(tmp);
+    retry_api.set_base_url("http://127.0.0.1:" + std::to_string(retry_server.port()));
+    rp::dashboard::atlas_shell::AtlasScreen retry_screen;
+    rp::dashboard::ScreenContext retry_ctx;
+    retry_ctx.api = &retry_api;
+    retry_ctx.data_root = tmp.string();
+    retry_ctx.repo_root = tmp.string();
+    retry_screen.attach(retry_ctx);
+    auto* retry_w = retry_screen.atlas_widget();
+    const auto retry_nav = rp::dashboard::parse_navigation_uri("#/atlas");
+    retry_screen.on_activated(retry_nav);
+    check(retry_w->status_strip()->state() == StripState::Loading,
+          "first Atlas activation starts the lore fetch");
+    retry_screen.on_activated(retry_nav);
+    wait_until(app, [&]() { return retry_w->index_loaded(); }, 4000);
+    check(retry_w->index_loaded(),
+          "a second activation while the first fetch is in flight still loads /lore/index");
+    check(retry_w->status_strip()->state() != StripState::Error,
+          "the stale server-down response does not replace the loaded index");
+    retry_server.stop();
+  }
+
   std::filesystem::remove_all(tmp, ec);
   if (g_failures > 0) {
     std::cerr << "atlas_shell_gui_smoke FAILED (" << g_failures << " failures)\n";

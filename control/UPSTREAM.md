@@ -10,6 +10,9 @@ for the `src/supervise/` files with a row below.
 
 Agent-Assistants adds `src/server/synthetic_catalog.py` for loopback catalog sessions with an injected catalog factory. This file has no counterpart at the RP pin.
 
+Rogue Play has since deleted its `control/` and runs this app's. The pin stays: the RP paths
+below are read from Rogue Play's history.
+
 Pinned RP commit: `3f5c24db3c3fdcdf866b19837a9f73037ed10fc3`
 
 `test/test_upstream.py` checks every row: the CA file exists, the RP file
@@ -32,7 +35,7 @@ test is skipped.
 | `src/server/security.py` | `control/src/server/security.py` | `_host_allowed(server, host, policy)` holds both rules: policy `ca` (for `/ca/`) accepts the configured host, `--allow-host` names and, on a wildcard bind, any IP literal; policy `rp` (every other path) is RP's R1 rule, which does not accept IP literals on a wildcard bind; policy `health` (`GET /health`, which clients of both products probe by address) is served when either rule serves it. Both honour `ssh-forwarded`. `is_loopback` added. `_static`, the job and pipeline path patterns and the body limits are RP's. |
 | `src/server/accounts.py` | `control/src/server/accounts.py` | One store at `<data root>/control/accounts.json` (`src.agents.paths`); RP's `$ROGUE_PLAY_DATA/accounts/accounts.json` is copied once into it when no CA store exists and `CA_HOME` is unset (never read in place; wrong mode or bad JSON is a 503). Two logs: `access_log` (`<data root>/control/access.jsonl`, `/ca/`) and RP's `audit` (`ROGUE_PLAY_HOT/audit.jsonl`). Grants, `require_grant` and `main` (bootstrap by name) are RP's; `set_enabled` and `role_of` are CA's. |
 | `src/server/routes.py` | `control/src/server/routes.py` | CA's `RouteTable` for `/ca/` rows (refuses duplicates, unknown roles and unknown `{kind}`s) plus RP's `find`, `claims`, `handle`, `overseer_route`, `overseer_read` and prefix defaults. `handle` builds a `CallerRequest` (RP's `Request` plus the authenticated account). `ROLES` is both products' roles. `format_table()` prints RP's rows, then CA's, then the prefix defaults. `host_is_rogue_play()` is true when the host repository has `pipeline/`. |
-| `src/server/rp_table.py` | `control/src/server/routes.py` | New. RP's route rows and extra roles (`JOB_TOKEN`, `OVERSEER_READ`, `OVERSEER_IN_ADAPTER`, `EXPORT_GRANT`, `BY_JOB_KIND`), unchanged except that `Route`, `ANY`, `OPEN`, `OVERSEER` and `JSON` come from `src.agents.routes`, and each handler module is imported through `_from`: one that cannot be imported (the host repository has no `pipeline/`) becomes a stand-in whose handlers answer 503 with the reason, so the server starts anyway. `POST /bus/answer` and `/bus/task` stamp the caller's account (`src/server/bus_sender.py`, CA only) instead of the constant `overseer`. |
+| `src/server/rp_table.py` | `control/src/server/routes.py` | New. RP's route rows and extra roles (`JOB_TOKEN`, `OVERSEER_READ`, `OVERSEER_IN_ADAPTER`, `EXPORT_GRANT`, `BY_JOB_KIND`), unchanged except that `Route`, `ANY`, `OPEN`, `OVERSEER` and `JSON` come from `src.agents.routes`, and each handler module is imported through `_from`: one that cannot be imported (the host repository has no `pipeline/`) becomes a stand-in whose handlers answer 503 with the reason, so the server starts anyway. `POST /bus/answer` and `/bus/task` stamp the caller's account (`src/server/bus_sender.py`, CA only) instead of the constant `overseer`. Has the two overseer `/credit/*` rows that RP added after the pin (`82db1b502`). |
 | `src/main.py` | `control/src/main.py` | RP's shim to `controllers/`; the docstring says which commands are CA's. |
 | `controllers/studio_dispatch.py` | `control/controllers/studio_dispatch.py` | `serve` takes CA's arguments (`add_serve_arguments`, default port 8878, `--allow-host`) and passes them to `src.server.main`; `accounts bootstrap\|list\|add\|enable\|disable` is CA's, and RP's `accounts <name>` still means bootstrap. A `JobError` prints `error: ...` and exits 1. |
 | `controllers/cli/arg_parser.py` | `control/controllers/cli/arg_parser.py` | The `serve` and `accounts` parsers as above. |
@@ -64,12 +67,24 @@ the pin, so they cannot be rows of the table above.
   `src/dashboard/bench/job.py`, `src/dashboard/research/runs/paths.py` and
   `src/dashboard/sandbox/` (RP's `detect_pipeline_python` wrapper is not kept). `job.py` also
   puts `control/` on `sys.path`: it is run by path and imports `src`.
+- RP `82db1b502`, `eae822e03`, `548cb4ecb`, `0491dfdc8` (shared credit call): the new
+  `src/dashboard/credit_calls.py` and `test/test_credit_calls.py`, its two rows and prefix
+  defaults in `src/server/rp_table.py`, and the `/credit` rows of
+  `test/fixtures/route_golden.json`. Taken from RP's `host/src/credit.py` (moved there in
+  `f72cbb4b6`). Unlike RP, the client is imported from the host repository
+  (`common.paths.repo_root()`), and a host without `generation/` answers 503.
+- RP `1f63e3b66` (downloading crawls are overseer-only): the gate is in `rp_handler.py`, its
+  cases in `test/test_review_fixes.py`.
+- RP `1ac11c6a7`: the narrowed `except` in `src/dashboard/review/blind/bt.py`.
+- RP `06fd606fd` (tests stay off the real agent bus): `test/conftest.py`,
+  `test/_research_util.py`, `test/test_research_review.py`.
+- RP `0491dfdc8`: `test/test_bus_claims.py` skips the real-bus test when the bus has no posts.
 
 ## Rogue Play harness integration
 
-Rogue Play owns `control/test/test_research_exp.py`, `test_style_lab_score_extra.py` and
-`test_style_lab_significance.py`. The host workflow runs those files from its pinned
-Rogue Play checkout against this app. Its private fake-process fixtures stay there.
+Rogue Play owns the tests of its `harness/` that drive this app:
+`harness/test/test_control_research_exp.py`, `test_control_style_lab_score_extra.py` and
+`test_control_style_lab_significance.py`. Their fake-process fixtures stay there.
 This app's `control/test/_research_util.py` supplies the fixtures used by its own tests.
 
 ## The Rust sources

@@ -208,7 +208,7 @@ void CaTopologyWidget::set_api(rp::dashboard::ApiClient* api) {
 void CaTopologyWidget::fail(const QString& message) {
   in_flight_ = false;
   refresh_btn_->setEnabled(true);
-  // The shared strip's error hint names Rogue Play's `just art-serve`; this one names CA's.
+  // The shared strip's error hint names `just app control`; this one names CA's.
   status_strip_->set_empty(QStringLiteral("Could not read CA control: ") + message,
                            QStringLiteral("Start or attach CA control on the Server screen, then Refresh."));
 }

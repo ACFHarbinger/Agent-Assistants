@@ -204,7 +204,7 @@ add_screen_test(NAME atlas_completeness_core_tests DIR shell SOURCES atlas_compl
 add_screen_test(NAME atlas_retired_names_core_tests DIR shell SOURCES atlas_retired_names_core_test.cpp
   LINK atlas_shell_core
   DEFINES
-    RP_ATLAS_LORE_INDEX_FIXTURE="${atlas_repo_dir}/control/test/fixtures/lore_index_v0.json"
+    RP_ATLAS_LORE_INDEX_FIXTURE="${PROJECT_SOURCE_DIR}/../control/test/fixtures/lore_index_v0.json"
     RP_ATLAS_CONCORDANCE_RETIRED_FIXTURE="${shell_fixtures}/lore_concordance_retired_sample.json")
 
 if(TARGET atlas_shell_qt)

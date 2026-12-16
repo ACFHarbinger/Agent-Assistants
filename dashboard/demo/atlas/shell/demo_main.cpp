@@ -473,7 +473,9 @@ int main(int argc, char* argv[]) {
   }
 
   const auto fixture = fixture_override.empty()
-                           ? (repo_root / "control/test/fixtures/lore_index_v0.json")
+                           ? std::filesystem::path(__FILE__)
+                                     .parent_path().parent_path().parent_path().parent_path()
+                                     .parent_path() / "control/test/fixtures/lore_index_v0.json"
                            : fixture_override;
   std::ifstream fin(fixture, std::ios::binary);
   const std::string index_json((std::istreambuf_iterator<char>(fin)),

@@ -201,8 +201,9 @@ the old one is signed out.
 ## Rogue Play credit
 
 Open **Agents → Operations → Rogue Play credit** to check the balance or plan an image
-critique. Set `CA_RP_CREDIT_URL` to an RP control origin (for example
-`http://127.0.0.1:8877`) and `ROGUE_PLAY_DASHBOARD_TOKEN` to an RP overseer token
+critique. Set `CA_RP_CREDIT_URL` to the origin of a server that serves Rogue Play's
+`/credit/balance` and `/credit/critique` routes (the handlers are in Rogue Play's
+`host/src/credit.py`) and `ROGUE_PLAY_DASHBOARD_TOKEN` to an overseer token for it
 before launching the app. The other Operations tabs use the regular Agent-Assistants
 connection. For a remote RP host, use its trusted HTTPS endpoint or a local tunnel.
 

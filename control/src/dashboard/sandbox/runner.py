@@ -16,18 +16,20 @@ import time
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from common.paths import app_root
+
 from src.shared.pipeline_python import resolve_pipeline_python
 
 
 def find_dashboard_binary() -> Path:
-    root = repo_root() / "dashboard" / "build"
-    for rel in ("debug/rogue_play_dashboard", "release/rogue_play_dashboard"):
+    root = app_root() / "dashboard" / "build"
+    for rel in ("debug/ca_dashboard", "release/ca_dashboard"):
         cand = root / rel
         if cand.is_file() and os.access(cand, os.X_OK):
             return cand
     raise FileNotFoundError(
-        "native dashboard binary not found under dashboard/build/{debug,release}/rogue_play_dashboard; "
-        "run 'just dashboard-build' first"
+        f"native dashboard binary not found under {root}/{{debug,release}}/ca_dashboard; "
+        f"run 'just build::dashboard' in {app_root()} first"
     )
 
 
@@ -94,14 +96,17 @@ def run_sandbox(
     base_url = f"http://127.0.0.1:{chosen_port}"
 
     env = dict(os.environ)
-    ctrl_pp = str(repo_root() / "control")
+    ctrl_pp = str(app_root() / "control")  # the server is the app's, whatever the host is
     existing_pp = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{ctrl_pp}:{existing_pp}" if existing_pp else ctrl_pp
     env["ROGUE_PLAY_DATA"] = str(root)
     env.pop("ROGUE_PLAY_HOT", None)  # the sandbox's own <root>/hot, not the caller's
+    env.pop("CA_HOME", None)  # likewise <root>/ca
+    env.pop("CA_DASHBOARD_TOKEN", None)
     env["ROGUE_PLAY_PACKS"] = str(packs_dir)
     env["ROGUE_PLAY_PIPELINE_PYTHON"] = resolve_pipeline_python()
     env["ROGUE_PLAY_CONTROL_URL"] = base_url
+    env["CA_CONTROL_URL"] = base_url  # the dashboard reads this one first
 
     with tempfile.TemporaryFile() as log:
         server = subprocess.Popen(
@@ -166,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--port", type=int, default=None, help="Explicit spare loopback port (never 8877)")
     run_p.add_argument("--reseed", action="store_true", help="Wipe and reseed the sandbox before launch")
     run_p.add_argument("--seed-only", action="store_true", help="Seed the sandbox and exit without launching UI")
-    run_p.add_argument("dashboard_args", nargs="*", help="Extra arguments forwarded to rogue_play_dashboard")
+    run_p.add_argument("dashboard_args", nargs="*", help="Extra arguments forwarded to ca_dashboard")
 
     clean_p = sub.add_parser("clean", help="Remove the throwaway sandbox directory")
     clean_p.add_argument("--root", type=Path, default=None, help="Override sandbox root (must be named sandbox*)")

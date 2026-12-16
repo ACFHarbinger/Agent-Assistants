@@ -109,6 +109,14 @@ class DocsLinkTests(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 self.assertEqual(main.main(["docs-links", "--strict"]), 1)
 
+    def test_host_config_baseline_wins_over_control_config(self):
+        self.write("docs/notes.md", "[Missing](lost.md)\n")
+        baseline = docs_links.baseline_rows(docs_links.scan(self.repo)["findings"])
+        self.write(docs_links.HOST_BASELINE, json.dumps(baseline))
+        self.assertEqual(docs_links.report(self.repo)["counts"]["baseline"], 1)
+        self.write(docs_links.BASELINE, json.dumps(baseline))
+        self.write(docs_links.HOST_BASELINE, "[]")
+        self.assertEqual(docs_links.report(self.repo)["counts"]["new"], 1)
 
     def test_git_index_excludes_untracked_docs_and_reads_worktree_edits(self):
         subprocess.run(["git", "init", "-q", self.repo], check=True)

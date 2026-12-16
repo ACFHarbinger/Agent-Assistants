@@ -135,7 +135,7 @@ void CaHomeWidget::show_health(const HealthView& view) {
     ++row;
   }
   // The card above carries the result. The shared strip's error hint names Rogue Play's
-  // `just art-serve`, so it is only used here while a check is in flight.
+  // `just app control`, so it is only used here while a check is in flight.
   status_strip_->clear();
 }
 

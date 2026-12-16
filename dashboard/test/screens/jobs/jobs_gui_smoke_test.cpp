@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
          "error strip shows the caller's message");
   expect(!failed.accessibleDescription().contains(QStringLiteral("is unreachable")),
          "an HTTP 500 is not reported as an unreachable server");
-  expect(failed.accessibleDescription().contains(QStringLiteral("just art-serve")),
+  expect(failed.accessibleDescription().contains(QStringLiteral("just app control")),
          "error strip still says how to start the server");
 
   auto screen = create_jobs_screen();
@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
   expect(strip->property("statusState").toString() == QLatin1String("error"),
          "a failed reload uses the error status strip");
   const QString error_copy = strip_text(strip);
-  expect(error_copy.contains(QStringLiteral("just art-serve")),
+  expect(error_copy.contains(QStringLiteral("just app control")),
          "error state says to start the control server");
 
   if (const char* port_env = std::getenv("RP_JOBS_LIVE_PORT"); port_env && *port_env) {

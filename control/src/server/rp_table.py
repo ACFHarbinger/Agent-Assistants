@@ -40,6 +40,8 @@ from src.server.rp_handlers import (
     catalog,
     check_workflows,
     create_set,
+    credit_balance,
+    credit_critique,
     current_report,
     dataset_stats,
     diversity,
@@ -195,6 +197,8 @@ _OVERVIEW = (
     ("GET", "/economy", ANY, lambda r: economy_summary()),
     ("POST", "/economy/entries", ANY, overseer.add_economy_entry, 201),
     ("POST", "/jobs/{id32}/rating", ANY, overseer.rate_art_job),
+    ("GET", "/credit/balance", OVERSEER, credit_balance),
+    ("POST", "/credit/critique", OVERSEER, credit_critique),
 )
 
 _TASKS = (
@@ -469,6 +473,7 @@ _ALL_PATHS = frozenset({
     "/board/project", "/board/project/move",  # GitHub Project kanban mirror and card moves
     "/research/runs/t1-batch", "/research/runs/t1-batch/undo",  # a shot+seed T1 batch
     "/accounts",
+    "/credit/balance", "/credit/critique",
 })
 _ALL_PREFIXES = (
     "/playtests/",  # playtest media may be adult content

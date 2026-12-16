@@ -1,6 +1,6 @@
 // Standalone real-window launcher & Wayland verification driver for AtlasMapWidget
 // (#263, #276 U4, #284 U8b, #292 U8f).
-// Defaults to the LIVE `control` lore-index (`cd control && PYTHONPATH=. python3 -m src.main lore-index`)
+// Defaults to the host repository's LIVE lore-index (`host/bin/host lore-index`)
 // so the demo can never diverge from the real dashboard again. Optional overrides:
 //   --fixture <path>      Load a specific JSON file instead of live lore-index
 //   --control-dir <path>  Run live lore-index from a specific control/ directory
@@ -41,21 +41,28 @@ std::string read_file(const std::filesystem::path& p) {
   return ss.str();
 }
 
-bool load_live_lore_index(const std::filesystem::path& control_dir, std::string& json_out,
+bool load_live_lore_index(const std::filesystem::path& repo_root,
+                          const std::filesystem::path& control_dir, std::string& json_out,
                           std::string& err_out) {
   QProcess proc;
-  proc.setWorkingDirectory(QString::fromStdString(control_dir.string()));
-  QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-  env.insert("PYTHONPATH", ".");
-  proc.setProcessEnvironment(env);
-  proc.start("python3", {"-m", "src.main", "lore-index"});
+  if (control_dir.empty()) {
+    proc.setWorkingDirectory(QString::fromStdString(repo_root.string()));
+    proc.start(QString::fromStdString((repo_root / "host" / "bin" / "host").string()),
+               {"lore-index"});
+  } else {
+    proc.setWorkingDirectory(QString::fromStdString(control_dir.string()));
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("PYTHONPATH", ".");
+    proc.setProcessEnvironment(env);
+    proc.start("python3", {"-m", "src.main", "lore-index"});
+  }
   if (!proc.waitForStarted(5000)) {
-    err_out = "failed to start python3 -m src.main lore-index";
+    err_out = "failed to start lore-index";
     return false;
   }
   if (!proc.waitForFinished(15000)) {
     proc.kill();
-    err_out = "timed out waiting for python3 -m src.main lore-index";
+    err_out = "timed out waiting for lore-index";
     return false;
   }
   if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
@@ -120,10 +127,7 @@ int main(int argc, char** argv) {
   }
 
   const std::filesystem::path repo_root(RP_ATLAS_REPO_ROOT);
-  const std::filesystem::path control_dir =
-      control_dir_override.isEmpty()
-          ? (repo_root / "control")
-          : std::filesystem::path(control_dir_override.toStdString());
+  const std::filesystem::path control_dir(control_dir_override.toStdString());
   const auto plate_path = repo_root / "game/art/concepts/world-map/base-map-locked.png";
 
   std::string json_text;
@@ -138,12 +142,12 @@ int main(int argc, char** argv) {
     source_tag = "fixture: " + fp.filename().string();
   } else {
     std::string live_err;
-    if (!load_live_lore_index(control_dir, json_text, live_err)) {
-      std::cerr << "Failed to build live lore-index from " << control_dir << ": " << live_err
-                << "\n";
+    const std::filesystem::path source = control_dir.empty() ? repo_root : control_dir;
+    if (!load_live_lore_index(repo_root, control_dir, json_text, live_err)) {
+      std::cerr << "Failed to build live lore-index from " << source << ": " << live_err << "\n";
       return 1;
     }
-    source_tag = "live lore-index (" + control_dir.string() + ")";
+    source_tag = "live lore-index (" + source.string() + ")";
   }
 
   QMainWindow win;

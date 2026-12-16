@@ -117,8 +117,8 @@ did not are verbatim at the new pin.
 | `src/screens/agents/ca_home_screen.hpp` | ca-only |  |
 | `src/screens/agents/register.cpp` | ca-only |  |
 | `src/screens/agents/register.hpp` | ca-only |  |
-| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. Lists the sibling sources of files split to stay at 500 lines or fewer. |
-| `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. |
+| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. The lore index fixture comes from this repository's `control/`, not the host's. Lists the sibling sources of files split to stay at 500 lines or fewer. |
+| `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. Takes RP `4e26919ed`'s note on the six procedural landmarks. |
 | `src/screens/atlas/buildings/atlas_building_mesh.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/buildings/atlas_building_mesh_info.cpp` | ca-only | Definitions split out of `atlas_building_mesh.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_mesh.hpp` | verbatim | |
@@ -1054,16 +1054,16 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_retired_names_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_saved_views_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_shell_core_test.cpp` | adapted | Exercise host world-map discovery from a nested submodule. |
-| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Checks generated relationship counts, unavailable, restored and hash-mismatched map plates, and cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. |
+| `test/screens/atlas/shell/atlas_shell_gui_smoke_test.cpp` | adapted | Checks generated relationship counts, unavailable, restored and hash-mismatched map plates, and cleanup after an empty index. Checks the authentic locked artwork when the host supplies it. Takes RP `52eca47f0`'s check that an activation during an in-flight index fetch still loads the index. |
 | `test/screens/atlas/shell/fixtures/lore_commit_diff_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_concordance_retired_sample.json` | verbatim | |
-| `test/screens/atlas/shell/fixtures/lore_concordance_sample.json` | verbatim | |
-| `test/screens/atlas/shell/fixtures/lore_decisions_sample.json` | adapted | Uses Rin in the lore fixture to match the current character name. |
+| `test/screens/atlas/shell/fixtures/lore_concordance_sample.json` | adapted | Matches RP `84a7c2eff`, after the pin: the age line quoted from the boss 1 brief follows the current roster ages. |
+| `test/screens/atlas/shell/fixtures/lore_decisions_sample.json` | adapted | Matches RP after the pin: Rin's rename (`615d29790`) and her identity line without the youngest-playable claim (`6f4b71898`). |
 | `test/screens/atlas/shell/fixtures/lore_docs_links_sample.json` | verbatim | |
 | `test/screens/atlas/shell/fixtures/lore_open_questions_sample.json` | verbatim | |
 | `test/screens/atlas/tiles/atlas_poster_core_test.cpp` | verbatim | |
-| `test/screens/atlas/tiles/atlas_poster_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Waits for the off-thread landmark icons before exporting. |
-| `test/screens/atlas/tiles/atlas_tiles_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
+| `test/screens/atlas/tiles/atlas_poster_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Waits for the off-thread landmark icons before exporting. Reads the lore index fixture from this repository's `control/`, not the host's. |
+| `test/screens/atlas/tiles/atlas_tiles_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Takes RP's later comment, which no longer counts the buildings. |
 | `test/screens/atlas/tiles/atlas_tiles_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/bench_review/bench_review_core_test.cpp` | verbatim | |
 | `test/screens/bench_review/bench_review_gui_smoke_test.cpp` | verbatim | |
@@ -1091,7 +1091,7 @@ did not are verbatim at the new pin.
 | `test/screens/ca_memory/ca_memory_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_ops/ca_ops_core_test.cpp` | ca-only |  |
 | `test/screens/ca_ops/ca_ops_gui_smoke_test.cpp` | ca-only |  |
-| `test/screens/ca_ops/ca_rp_credit_gui_test.cpp` | ca-only | RP connection setup and authorization isolation using a loopback fixture. |
+| `test/screens/ca_ops/ca_rp_credit_gui_test.cpp` | ca-only | RP connection setup and authorization isolation using a loopback fixture. Covers the dry plan and a cancelled paid call, from the credit case RP added to its screen token test (the panel is an Operations tab here; RP's `credit_screen.hpp` is not imported). |
 | `test/screens/ca_ops/ca_s2_screenshots.cpp` | ca-only | Screenshot program for both S2 screens (not a ctest). |
 | `test/screens/ca_ops/seed_s2_screens.py` | ca-only | Seeds a scratch CA control through its routes for the screenshots. |
 | `test/screens/ca_ops/test_seed_s2_screens.py` | ca-only | The seed script's URL guard (ctest `ca_s2_seed_guard_test`). |

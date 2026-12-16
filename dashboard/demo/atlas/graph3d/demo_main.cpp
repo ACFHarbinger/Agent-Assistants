@@ -83,8 +83,10 @@ int main(int argc, char** argv) {
     }
   }
 
-  if (fixture_path.empty() && !repo_root.empty()) {
-    fixture_path = repo_root / "control/test/fixtures/lore_index_v0.json";
+  if (fixture_path.empty()) {
+    const auto app_root = std::filesystem::path(__FILE__)
+                              .parent_path().parent_path().parent_path().parent_path().parent_path();
+    fixture_path = (repo_root.empty() ? app_root : repo_root) / "control/test/fixtures/lore_index_v0.json";
   }
 
   rp::dashboard::atlas_shell::AtlasIndex idx;

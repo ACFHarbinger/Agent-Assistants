@@ -1,5 +1,6 @@
 // Verify the optional RP connection with an ephemeral loopback server and a fake CA transport.
 #include <QApplication>
+#include <QCheckBox>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHostAddress>
@@ -7,11 +8,13 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
+#include <QTimer>
 
 #include <iostream>
 #include <functional>
@@ -77,6 +80,7 @@ int main(int argc, char** argv) {
       if (incoming.startsWith("POST ")) {
         response = QJsonDocument::fromJson(incoming.mid(end + 4)).object();
         response["model"] = "mock-vision";
+        response["outbound_prompt"] = "Critique: " + response["brief"].toString();
         response["balance"] = balance;
       }
       const auto body = QJsonDocument(response).toJson(QJsonDocument::Compact);
@@ -91,9 +95,14 @@ int main(int argc, char** argv) {
   configured.set_active(true);
   auto* image = configured.findChild<QLineEdit*>("creditImage");
   auto* brief = configured.findChild<QPlainTextEdit*>("creditBrief");
+  auto* paid = configured.findChild<QCheckBox*>("creditPaid");
   auto* submit = configured.findChild<QPushButton*>("creditSubmit");
   auto* result = configured.findChild<QPlainTextEdit*>("creditResult");
-  if (!image || !brief || !submit || !result) return 1;
+  if (!image || !brief || !paid || !submit || !result) return 1;
+  if (paid->isChecked() || submit->isEnabled()) {
+    std::cerr << "A paid call must be off and submission disabled until there is an image and a brief\n";
+    return 1;
+  }
   image->setText("/control/test.png");
   brief->setPlainText("Check the outlines");
   if (!wait_until([&] { return submit->isEnabled(); })) return 1;
@@ -116,6 +125,35 @@ int main(int argc, char** argv) {
   if (!plan["live"].isBool() || plan["live"].toBool() || plan["max_tokens"].toInt() != 800 ||
       plan["image"].toString() != image->text() || plan["brief"].toString() != brief->toPlainText()) {
     std::cerr << "An ordinary submission must plan the supplied image and brief\n";
+    return 1;
+  }
+  const QString planned = result->toPlainText();
+  if (!planned.contains("Dry run") || !planned.contains(image->text()) || !planned.contains("800") ||
+      !planned.contains("Critique: Check the outlines")) {
+    std::cerr << "The plan must show the image, the token limit and the outbound prompt\n";
+    return 1;
+  }
+
+  paid->click();
+  if (!paid->isChecked()) return 1;
+  bool cancel_is_default = false;
+  QTimer::singleShot(0, [&] {
+    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    if (box) {
+      cancel_is_default = box->defaultButton() == box->button(QMessageBox::Cancel);
+      box->reject();
+    }
+  });
+  submit->click();
+  QElapsedTimer quiet;
+  quiet.start();
+  while (quiet.elapsed() < 500) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+    QThread::msleep(5);
+  }
+  if (!cancel_is_default || paid->isChecked() || requests.size() != 2 ||
+      result->toPlainText() != planned) {
+    std::cerr << "A paid call must ask first, default to Cancel and send nothing when cancelled\n";
     return 1;
   }
   return 0;

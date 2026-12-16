@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import unittest
 from pathlib import Path
@@ -67,6 +68,47 @@ class SandboxTests(unittest.TestCase):
                     sandbox.run_sandbox(sandbox_root=root, port=port, seed_only=True)
                 health.assert_not_called()
             self.assertFalse((root / ".sandbox_seeded.json").exists())
+
+    def test_dashboard_binary_is_the_apps_not_the_hosts(self) -> None:
+        with TemporaryDirectory() as tmp:
+            app = Path(tmp) / "app"
+            host = Path(tmp) / "host"
+            stale = host / "dashboard" / "build" / "debug" / "ca_dashboard"
+            stale.parent.mkdir(parents=True)
+            stale.write_text("")
+            stale.chmod(0o755)
+            with patch("src.dashboard.sandbox.runner.app_root", return_value=app), \
+                    patch("src.dashboard.sandbox.runner.repo_root", return_value=host):
+                with self.assertRaisesRegex(FileNotFoundError, "ca_dashboard"):
+                    sandbox.find_dashboard_binary()
+                built = app / "dashboard" / "build" / "debug" / "ca_dashboard"
+                built.parent.mkdir(parents=True)
+                built.write_text("")
+                built.chmod(0o755)
+                self.assertEqual(sandbox.find_dashboard_binary(), built)
+
+    def test_server_is_the_apps_and_takes_nothing_live_from_the_caller(self) -> None:
+        class Started(Exception):
+            pass
+
+        live = {"CA_HOME": "/nonexistent/ca", "CA_DASHBOARD_TOKEN": "not-a-token",
+                "CA_CONTROL_URL": "http://127.0.0.1:1"}
+        with TemporaryDirectory() as tmp:
+            app = Path(tmp) / "app"
+            with patch.dict(os.environ, live), \
+                    patch("src.dashboard.sandbox.runner.app_root", return_value=app), \
+                    patch("src.dashboard.sandbox.runner.resolve_pipeline_python",
+                          return_value="python3"), \
+                    patch("src.dashboard.sandbox.runner.subprocess.Popen",
+                          side_effect=Started) as popen, \
+                    self.assertRaises(Started):
+                sandbox.run_sandbox(sandbox_root=Path(tmp) / "sandbox", port=19999,
+                                    seed_only=True)
+            env = popen.call_args.kwargs["env"]
+            self.assertEqual(env["PYTHONPATH"].split(":")[0], str(app / "control"))
+            self.assertEqual(env["CA_CONTROL_URL"], "http://127.0.0.1:19999")
+            self.assertNotIn("CA_HOME", env)
+            self.assertNotIn("CA_DASHBOARD_TOKEN", env)
 
     @needs_host("pipeline/data/comfyui/workflows")
     def test_seed_only_end_to_end_and_clean(self) -> None:

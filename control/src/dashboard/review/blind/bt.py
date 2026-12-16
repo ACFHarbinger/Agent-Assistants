@@ -466,7 +466,7 @@ def loso_spearman(rows: list[dict], metric_key: str, rating_key: str, group_key:
     else:
         try:
             record = record_ok(_RHO_SPEC, overall, "all groups")
-        except Exception as exc:  # pragma: no cover - defensive
+        except (TypeError, ValueError, OverflowError) as exc:  # pragma: no cover - malformed metric
             record = record_error(_RHO_SPEC, "all groups", f"{type(exc).__name__}: {exc}")
     return {"overall": overall, "overall_record": record.to_json(),
             "per_group": per_group, "n_groups": len(groups), "n_rows": len(rows)}

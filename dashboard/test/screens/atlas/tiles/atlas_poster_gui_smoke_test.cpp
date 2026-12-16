@@ -235,7 +235,10 @@ int main(int argc, char** argv) {
   using namespace rp::dashboard::atlas_tiles;
 
   const std::filesystem::path repo(RP_ATLAS_REPO_ROOT);
-  const auto fixture = repo / "control/test/fixtures/lore_index_v0.json";
+  // This repository's fixture; `repo` is the host that holds the art.
+  const auto fixture = std::filesystem::path(__FILE__)
+                           .parent_path().parent_path().parent_path().parent_path().parent_path()
+                           .parent_path() / "control/test/fixtures/lore_index_v0.json";
   const auto plate = repo / "game/art/concepts/world-map/base-map-locked.png";
   const auto tmp_data = std::filesystem::temp_directory_path() / "rp_atlas_poster_smoke";
   std::filesystem::remove_all(tmp_data);

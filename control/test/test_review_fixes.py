@@ -85,9 +85,15 @@ class OverseerGateTests(ServerCase):
         self.assertEqual(self.call("POST", "/jobs/pipeline", {"kind": "crawl", "payload": {}}, self.partner)[0], 201)
 
     def test_crawl_that_downloads_or_names_a_folder_needs_overseer(self):
-        live = {"kind": "crawl", "confirm": True, "payload": {"dry_run": False}}
-        placed = {"kind": "crawl", "payload": {"output_dir": str(self.root / "out")}}
-        for body in (live, placed):
+        out = str(self.root / "out")
+        placed = {"kind": "crawl", "payload": {"output_dir": out}}
+        refused = (
+            {"kind": "crawl", "confirm": True, "payload": {"dry_run": False}},
+            placed,
+            {"kind": "crawl", "payload": {"dry_run": True, "output_dir": out}},
+            {"kind": "crawl", "confirm": True, "payload": {"dry_run": False, "output_dir": out}},
+        )
+        for body in refused:
             self.assertEqual(self.call("POST", "/jobs/pipeline", body, self.partner)[0], 403, body)
         self.assertEqual(self.supervisor.store.list(), [])
 
@@ -110,7 +116,9 @@ class OverseerGateTests(ServerCase):
     def test_cancel_of_a_downloading_crawl_needs_overseer(self):
         live = self.supervisor.enqueue("crawl", {"dry_run": False})
         self.assertEqual(self.call("POST", f"/jobs/pipeline/{live['id']}/cancel", {}, self.partner)[0], 403)
-        dry = self.supervisor.enqueue("crawl", {})
+        placed = self.supervisor.enqueue("crawl", {"output_dir": str(self.root / "out")})
+        self.assertEqual(self.call("POST", f"/jobs/pipeline/{placed['id']}/cancel", {}, self.partner)[0], 403)
+        dry =self.supervisor.enqueue("crawl", {})
         self.assertEqual(self.call("POST", f"/jobs/pipeline/{dry['id']}/cancel", {}, self.partner)[0], 200)
 
     def test_cancel_extract_needs_overseer(self):

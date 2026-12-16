@@ -15,6 +15,11 @@ building id wins it.
 | 2 | `<repo>/game/art/models/atlas/<region>/` | `repo-tracked (cleared)` |
 | 3 | `$ROGUE_PLAY_DATA/atlas/models/<region>/` | `nc_internal_only (not for game/)` |
 
+The six landmarks that previously had no GLB or no world-map site
+(`island_harbour_town`, `academy_courtyard`, `gallery_hall`,
+`moonperch_lodge`, `dawnward_gate`, `concord_hall`) ship under path 2.
+Rebuild them with `just atlas-buildings --install-repo`.
+
 Inside a folder, a building is either flat, `<id>.glb`, or nested,
 `<id>/<id>.glb`. When both exist in the same folder, the flat file wins.
 LODs sit beside LOD0 as `<id>_lod1.glb` and `<id>_lod2.glb`. Stats are read from

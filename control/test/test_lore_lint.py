@@ -30,7 +30,7 @@ COPY_PATHS = (
     "game/art/concepts/world-map/base-map-locked.png",
     "game/data/assets/manifest.json",
     "game/art/concepts/manifest.json",
-    "control/config/retired-name-allowlist.txt",  # #321 leak allowlist
+    lore_lint.retired_allowlist_rel(REPO),  # #321 leak allowlist
 )
 
 
@@ -285,6 +285,26 @@ class RetiredNameLeakTests(unittest.TestCase):
         # §1-exempt line stays exempt; both outside-§1 hits allowlisted by
         # their quote substrings.
         self.assertEqual(findings, [])
+
+    def test_allowlist_from_host_config(self):
+        (self.root / "control/config").rmdir()
+        (self.root / "host/config").mkdir(parents=True)
+        (self.root / "host/config/retired-name-allowlist.txt").write_text(
+            "docs/design/bibles/lore_bible.md\tQuicksilver Mirror\tnot allowlisted\n",
+            encoding="utf-8")
+        self.assertEqual(self.check(), [])
+
+    def test_host_config_allowlist_wins_over_control_config(self):
+        (self.root / "control/config/retired-name-allowlist.txt").write_text(
+            "docs/design/bibles/lore_bible.md\tQuicksilver Mirror\tnot allowlisted\n",
+            encoding="utf-8")
+        self.assertEqual(self.check(), [])
+        (self.root / "host/config").mkdir(parents=True)
+        (self.root / "host/config/retired-name-allowlist.txt").write_text(
+            "# nothing allowed\n", encoding="utf-8")
+        findings = self.check()
+        self.assertEqual(len(findings), 1)
+        self.assertIn("belong in host/config/retired-name-allowlist.txt", findings[0]["message"])
 
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_live_repo_has_zero_unallowlisted_leaks(self):

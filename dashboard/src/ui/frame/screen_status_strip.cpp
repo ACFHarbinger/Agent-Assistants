@@ -53,7 +53,7 @@ void ScreenStatusStrip::set_empty(const QString& title, const QString& hint) {
 void ScreenStatusStrip::set_error(const QString& text) {
   state_ = State::Error;
   title_ = text;
-  hint_ = QStringLiteral("If the control server is not running, start it (just art-serve).");
+  hint_ = QStringLiteral("If the control server is not running, start it (just app control).");
   rebuild();
 }
 
