@@ -22,7 +22,7 @@ inline QStringList characterStatuses() {
 }
 
 inline QStringList characterRoles() {
-  return {"staff", "boss", "elite", "playable", "mob", "other"};
+  return {"staff", "boss", "elite", "playable", "mob", "event", "other"};
 }
 
 inline QStringList sourceTypes() {

@@ -1225,23 +1225,23 @@ class CatalogPilotTest : public QObject {
     show(game);
     auto* role = form->findChild<QComboBox*>("libraryRole");
     QVERIFY(role->isEnabled());
-    role->setCurrentIndex(role->findData("boss"));
+    role->setCurrentIndex(role->findData("event"));
     save();
     QVERIFY(!QTest::currentTestFailed());
-    QCOMPARE(sent["role"].toString(), "boss");
+    QCOMPARE(sent["role"].toString(), "event");
     QVERIFY(!sent.contains("entity_relations") && !sent.contains("relation_change"));
     reload();
     QVERIFY(!QTest::currentTestFailed());
-    QCOMPARE(stored[game]["role"].toString(), "boss");
+    QCOMPARE(stored[game]["role"].toString(), "event");
     QCOMPARE(stored[origin]["role"].toString(), "");
     QCOMPARE(stored[outfit]["role"].toString(), "");
     auto* filter = grid->findChild<QComboBox*>("libraryRoleFilter");
     QVERIFY(filter);
-    filter->setCurrentIndex(filter->findData("boss"));
+    filter->setCurrentIndex(filter->findData("event"));
     QTRY_COMPARE(grid->findChildren<QPushButton*>("libraryCard").size(), 1);
     grid->findChild<QPushButton*>("libraryCard")->click();
     QTRY_COMPARE(form->findChild<QLineEdit*>("libraryName")->text(), game);
-    QCOMPARE(form->findChild<QComboBox*>("libraryRole")->currentData().toString(), "boss");
+    QCOMPARE(form->findChild<QComboBox*>("libraryRole")->currentData().toString(), "event");
     filter->setCurrentIndex(0);
 
     // 4. Plain saves of an unrelated field, from the character with the role and from the other
@@ -1285,7 +1285,7 @@ class CatalogPilotTest : public QObject {
                          event(type("based_on", "in"), QJsonValue::Null, "Wrong original")}));
     QCOMPARE(stored_type(game, outfit).toObject(), type("alt_outfit_of", "in"));
     QCOMPARE(events(game, outfit).size(), 1);
-    QCOMPARE(stored[game]["role"].toString(), "boss");
+    QCOMPARE(stored[game]["role"].toString(), "event");
     show(origin);
     QVERIFY(!typeOf(game));
     history = form->findChild<QPlainTextEdit*>("libraryRelationHistory")->toPlainText();

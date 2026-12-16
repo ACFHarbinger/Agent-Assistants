@@ -545,7 +545,7 @@ class PrivateCatalogTest : public QObject {
     private_catalog::LibraryGrid grid("character", nullptr);
     auto older = character("older", "Older", {});
     older.remove("role");
-    const QJsonArray all{character("a", "A", {}, {}, "boss"), character("b", "B", {}, {}, "staff"),
+    const QJsonArray all{character("a", "A", {}, {}, "boss"), character("b", "B", {}, {}, "event"),
                          character("c", "C", {}, {}, "boss"), character("d", "D", {}), older};
     grid.setRows(all);
     auto* filter = grid.findChild<QComboBox*>("libraryRoleFilter");
@@ -553,10 +553,12 @@ class PrivateCatalogTest : public QObject {
     QVERIFY(filter && stats);
     QStringList items;
     for (int i = 0; i < filter->count(); ++i) items << filter->itemText(i);
-    QCOMPARE(items, (QStringList{"All Roles", "Staff", "Boss", "Elite", "Playable", "Mob", "Other", "No role"}));
+    QCOMPARE(items, (QStringList{"All Roles", "Staff", "Boss", "Elite", "Playable", "Mob", "Event", "Other", "No role"}));
     QVERIFY(stats->text().endsWith("showing 5"));
     pick(filter, "Boss");
     QVERIFY(stats->text().endsWith("showing 2"));
+    pick(filter, "Event");
+    QVERIFY(stats->text().endsWith("showing 1"));
     pick(filter, "Mob");
     QVERIFY(stats->text().endsWith("showing 0"));
     pick(filter, "No role");
