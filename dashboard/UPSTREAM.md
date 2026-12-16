@@ -750,6 +750,8 @@ did not are verbatim at the new pin.
 | `src/screens/private_catalog/library_import.hpp` | ca-only | Directory import dialog entry point. |
 | `src/screens/private_catalog/library_grid.cpp` | ca-only | Responsive listing cards and reference thumbnails. |
 | `src/screens/private_catalog/library_grid.hpp` | ca-only | Library grid controls and selection. |
+| `src/screens/private_catalog/library_viewer.cpp` | ca-only | Full-window preview of References images: browse, zoom, rotate, copy. |
+| `src/screens/private_catalog/library_viewer.hpp` | ca-only | References image viewer interface. |
 | `src/screens/private_catalog/library_page.cpp` | ca-only | Listings, gallery and preview navigation. |
 | `src/screens/private_catalog/library_page.hpp` | ca-only | Session-local library page. |
 | `src/screens/private_catalog/private_catalog_controls.hpp` | ca-only | Session-local controls and preview rendering for the private catalog. |
