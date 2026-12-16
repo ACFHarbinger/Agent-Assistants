@@ -1,5 +1,6 @@
 #include "library_tags.hpp"
 #include "library_page.hpp"
+#include "library_associations.hpp"
 #include "library_editor.hpp"
 #include "library_import.hpp"
 #include "library_grid.hpp"
@@ -150,14 +151,18 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
   references_ = references;
   listings_ = listings;
   cache_.clear();
+  const LibraryAssociations associations(listings);
   for (auto& tab : sections_) {
     QJsonArray rows;
     QJsonObject active;
     for (const auto& value : listings) {
-      const auto item = value.toObject();
-      if (item["kind"] != tab.kind) continue;
+      auto item = value.toObject();
+      if (item.value("kind") != tab.kind) continue;
+      // Keep the editor selection (including its initial fallback) direct-only.
+      if (active.isEmpty() || item.value("id") == tab.current) active = item;
+      const auto ids = associations.refIds(tab.kind, item.value("refs").toArray(), item.value("links").toArray());
+      item.insert("refs", QJsonArray::fromStringList(ids.values()));
       rows.append(item);
-      if (item["id"] == tab.current) active = item;
     }
     tab.editor->setTagLibrary(categories);
     tab.grid->setRows(rows);
@@ -165,7 +170,6 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
       tab.editor->refreshChoices(listings_, references_);
       continue;
     }
-    if (active.isEmpty() && !rows.isEmpty()) active = rows.first().toObject();
     select(tab, active);
   }
   savedTab_ = -1;
@@ -211,15 +215,17 @@ void LibraryPage::choose(Tab& tab, const QString& id) {
 void LibraryPage::gallery(const QString& id) {
   QSet<QString> linked;
   for (const auto& value : listings_) {
-    if (value.toObject()["id"] != id) continue;
-    for (const auto& key : value.toObject()["refs"].toArray()) linked.insert(key.toString());
+    const auto row = value.toObject();
+    if (row["id"] != id) continue;
+    linked = LibraryAssociations(listings_).refIds(
+        row["kind"].toString(), row["refs"].toArray(), row["links"].toArray());
     break;
   }
   QJsonArray rows;
   for (const auto& value : references_) {
     const auto ref = value.toObject();
     const auto key = ref["ref_id"].toString();
-    if (linked.contains(key))
+    if (linked.remove(key))
       rows.append(QJsonObject{{"id",key},{"cover",key},{"name",ref["label"]},{"tags",QJsonObject{{"Reference",ref["tags"]}}}});
   }
   images_->setRows(rows);

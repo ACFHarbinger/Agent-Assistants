@@ -737,6 +737,7 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
 | `src/screens/provenance/provenance_screen.cpp` | verbatim | |
+| `src/screens/private_catalog/library_associations.hpp` | ca-only | Resolve direct and character-derived references for listing views. |
 | `src/screens/private_catalog/library_editor.cpp` | ca-only | Source and character details, relationships and images. |
 | `src/screens/private_catalog/library_editor.hpp` | ca-only | Session-bound listing editor. |
 | `src/screens/private_catalog/library_frame.cpp` | ca-only | Preview an episode frame for an entry cover. |
