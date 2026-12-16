@@ -54,14 +54,11 @@ class DataVizTest(TempHome):
         )
         self.assertEqual(out["html"], "")
 
-    def test_example_plugin_is_a_placeholder(self) -> None:
-        grant_store.set_grants(
-            "example-data-viz",
-            ["read_nodes", "ui_slot:experiment-panel:data-viz"],
-        )
+    def test_a_hash_prefixed_experiment_tag_still_counts(self) -> None:
+        # Kept from the deleted example-data-viz placeholder, which matched "#Experiment" too.
         out = invoke_plugin(
-            "example-data-viz", "onNodeOpen",
-            {"node": {"id": "e1", "supertags": ["Experiment"]}},
+            "data-viz", "onNodeOpen",
+            {"node": {"id": "e1", "supertags": ["#Experiment"]}},
             store=self.store,
         )
-        self.assertIn("placeholder", out["html"].lower())
+        self.assertIn("<svg", out["html"])

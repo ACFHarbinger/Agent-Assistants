@@ -32,7 +32,8 @@ def escape(text) -> str:
 
 
 def is_experiment(supertags) -> bool:
-    return any(str(tag).lower() == "experiment" for tag in (supertags or []))
+    """True for an ``Experiment`` supertag, written with or without its ``#``, in any case."""
+    return any(str(tag).lstrip("#").casefold() == "experiment" for tag in (supertags or []))
 
 
 def parse_csv(text: str) -> dict | None:

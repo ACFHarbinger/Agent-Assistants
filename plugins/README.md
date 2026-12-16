@@ -11,7 +11,6 @@ Two kinds of folder live here:
 | ------ | ----------- |
 | [paper-importer](paper-importer/) | DOI or arXiv id → `#Paper` note. Metadata is fetched by the host from `api.crossref.org`, `doi.org` or `export.arxiv.org`. |
 | [data-viz](data-viz/) | Charts CSV/JSON files attached to an `#Experiment` note (SVG + preview table) in `experiment-panel:data-viz`. |
-| [example-data-viz](example-data-viz/) | Placeholder; superseded by `data-viz`. |
 
 Grant permissions through `PUT /ca/plugins/{name}/grants`. Invoke with
 `POST /ca/plugins/{name}/invoke`. Paper import also has

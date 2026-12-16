@@ -14,7 +14,7 @@
 
 ### Plugin Sandbox (Weeks 1–2)
 
-- [x] `PluginManifest` format (`plugin.json`) — reference at `plugins/example-data-viz/plugin.json`
+- [x] `PluginManifest` format (`plugin.json`) — reference at `plugins/data-viz/plugin.json`
 - [ ] Load from `~/.second-mind/plugins/<name>/` on startup (v1)
 - [ ] Blob URL Web Worker instantiation (v1)
 - [ ] Permissioned postMessage API (v1):

@@ -196,7 +196,7 @@ and still cite the now-in-repo lab report
 | `frontend/src/plugins/permissions.ts` | `control/src/agents/plugins/permissions.py` |
 | `plugins/paper-importer/` (JS worker) | `plugins/paper-importer/` (Python `importer.py` + the same recorded fixtures) |
 | `plugins/data-viz/` | `plugins/data-viz/viz.py` |
-| `plugins/example-data-viz/` | `plugins/example-data-viz/viz.py` |
+| `plugins/example-data-viz/` | none: the placeholder was deleted on 2026-12-16; `plugins/data-viz/` replaces it |
 | `frontend/src-tauri/src/clip_server.rs`, `vault/clip.rs`, `commands/clipper.rs` | `control/src/agents/clipper/` + `control/src/agents/routes/clipper.py` (`POST /ca/clipper/clip`) |
 | `extensions/web-clipper/` | `extensions/web-clipper/` (posts to the control service, default port **8878**, path `/ca/clipper/clip`) |
 | `schemas/029_web_clip.cozo` | `schemas/029_web_clip.cozo` (for the knowledge lane's Cozo migrator) |

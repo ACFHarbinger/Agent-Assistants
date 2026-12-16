@@ -1,7 +1,7 @@
 """Second-Mind plugin sandbox, ported to the control service.
 
-Discovery, grants, a permissioned host, and the three reference plugins
-(``paper-importer``, ``data-viz``, ``example-data-viz``). Knowledge writes go
+Discovery, grants, a permissioned host, and the two reference plugins
+(``paper-importer``, ``data-viz``). Knowledge writes go
 through ``knowledge.KnowledgeStore`` (file-backed stub until Cozo is wired).
 """
 

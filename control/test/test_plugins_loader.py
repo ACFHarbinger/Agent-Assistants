@@ -93,7 +93,7 @@ class DiscoverTest(TempHome):
 
     def test_reference_plugins_have_valid_manifests(self) -> None:
         plugins = discover(Path("/no-user"), bundled=REPO_PLUGINS)
-        for name in ("data-viz", "paper-importer", "example-data-viz"):
+        for name in ("data-viz", "paper-importer"):
             plugin = next((p for p in plugins if p.name == name), None)
             self.assertIsNotNone(plugin, name)
             self.assertIsNone(plugin.error, name)
