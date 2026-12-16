@@ -2,6 +2,7 @@
 
 #include "private_catalog_controls.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QLabel>
@@ -100,6 +101,13 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
     };
     type_ = combo("libraryType", tr("Type"));
     status_ = combo("libraryStatus", tr("Status"));
+    if (kind_ == "character") {
+      role_ = combo("libraryRoleFilter", tr("Role"));
+      role_->addItem(tr("All Roles"));
+      for (const auto& role : characterRoles()) role_->addItem(caption(role), role);
+      role_->addItem(tr("No role"), QString(""));
+      connect(role_, &QComboBox::currentIndexChanged, this, &LibraryGrid::filterRows);
+    }
     sort_ = combo("librarySort", tr("Sort by"));
     order_ = combo("libraryOrder", tr("Order"));
     sort_->addItem(kind_ == "source" ? tr("Sort by: Title") : tr("Sort by: Name"), "name");
@@ -129,6 +137,10 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
   auto* summary = new QHBoxLayout;
   summary->addWidget(stats_, 1);
   if (!images_) {
+    basedOn_ = new QCheckBox(tr("Include \"Based on\" images"), this);
+    basedOn_->setObjectName("libraryBasedOnImages");
+    summary->addWidget(basedOn_);
+    connect(basedOn_, &QCheckBox::toggled, this, [this](bool on) { if (basedOn) basedOn(on); });
     reset_ = new QPushButton(kind_ == "source" ? tr("Clear all sources…") : tr("Clear all characters…"));
     reset_->setObjectName("libraryReset");
     reset_->setProperty("role", "danger");
@@ -152,7 +164,7 @@ void LibraryGrid::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
   if (!filters_) return;
   auto* toolbar = static_cast<QGridLayout*>(layout()->itemAt(0)->layout());
-  const bool compact = width() < (kind_ == "source" ? 980 : 865);
+  const bool compact = width() < 980;
   if (compact == (toolbar->itemAtPosition(1, 0) != nullptr)) return;
   toolbar->removeWidget(filters_);
   toolbar->setColumnStretch(2, compact ? 0 : 3);
@@ -160,10 +172,17 @@ void LibraryGrid::resizeEvent(QResizeEvent* event) {
 }
 
 void LibraryGrid::clearFilters() {
-  const QSignalBlocker search(search_), type(type_), status(status_);
+  const QSignalBlocker search(search_), type(type_), status(status_), role(role_);
   search_->clear();
   type_->setCurrentIndex(0);
   status_->setCurrentIndex(0);
+  if (role_) role_->setCurrentIndex(0);
+}
+
+void LibraryGrid::setBasedOn(bool on) {
+  if (!basedOn_) return;
+  const QSignalBlocker block(basedOn_);
+  basedOn_->setChecked(on);
 }
 
 void LibraryGrid::setRows(QJsonArray rows) {
@@ -199,6 +218,9 @@ void LibraryGrid::filterRows() {
     const auto row = value.toObject();
     if (!images_ && ((type_->currentIndex() > 0 && row.value("type") != type_->currentData().toString()) ||
                      (status_->currentIndex() > 0 && row.value("status") != status_->currentData().toString())))
+      continue;
+    // A row from an older catalog has no role key at all, which is also "No role".
+    if (role_ && role_->currentIndex() > 0 && row.value("role").toString() != role_->currentData().toString())
       continue;
     if (matches(row, query)) filtered_.append(row);
   }
@@ -314,7 +336,20 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
   if (thumbnail && !ref.isEmpty()) thumbnail(cover, ref);
   card->setProperty("cover", ref);
   card->installEventFilter(this);
-  if (images_) return card;
+  if (images_) {
+    const auto via = row.value("via").toString();
+    if (!via.isEmpty()) {
+      cover->setFixedSize(180, 118);
+      auto* from = label({});
+      from->setObjectName("libraryVia");
+      from->setFixedSize(180, 18);
+      from->setText(from->fontMetrics().elidedText(via, Qt::ElideRight, 176));
+      from->setToolTip(via);
+      layout->addWidget(from, 0, Qt::AlignHCenter);
+      card->setToolTip((name + '\n' + via).toHtmlEscaped());
+    }
+    return card;
+  }
 
   auto* title = label({});
   title->setObjectName("libraryName");

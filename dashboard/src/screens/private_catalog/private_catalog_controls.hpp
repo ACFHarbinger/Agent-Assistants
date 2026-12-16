@@ -21,6 +21,10 @@ inline QStringList characterStatuses() {
   return {"Concept", "Reference", "Active", "Archived"};
 }
 
+inline QStringList characterRoles() {
+  return {"staff", "boss", "elite", "playable", "mob", "other"};
+}
+
 inline QStringList sourceTypes() {
   return {"Anime", "Hentai", "Manga", "Game", "Doujinshi", "Other"};
 }

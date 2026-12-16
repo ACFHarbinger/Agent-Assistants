@@ -82,6 +82,50 @@ struct Fixture {
   QWidget* session() { return panel.findChild<QWidget*>("catalogSession"); }
 };
 
+QJsonObject relation(const QString& type, const QString& direction = {}) {
+  return {{"relation", type}, {"direction", direction}};
+}
+
+QJsonObject character(const QString& id, const QString& name, const QJsonArray& refs,
+                      const QJsonObject& relations = {}, const QString& role = {}) {
+  return {{"kind", "character"}, {"id", id}, {"name", name}, {"type", "character"},
+          {"status", "Concept"}, {"refs", refs},
+          {"entity_links", QJsonArray::fromStringList(relations.keys())},
+          {"entity_relations", relations}, {"role", role}, {"relation_history", QJsonArray{}}};
+}
+
+QComboBox* relationCombo(QWidget& editor, const QString& peer) {
+  for (auto* box : editor.findChildren<QComboBox*>("libraryRelationType"))
+    if (box->property("peer").toString() == peer) return box;
+  return nullptr;
+}
+
+void pick(QComboBox* box, const QString& text) {
+  const int index = box->findText(text);
+  QVERIFY2(index >= 0, qPrintable(text));
+  box->setCurrentIndex(index);
+}
+
+// What a picker lists: each row's id and whether it is checked. Closes the picker again.
+QStringList pickerRows(QWidget* editor, const char* opener) {
+  editor->findChild<QPushButton*>(opener)->click();
+  auto* dialog = editor->findChild<QDialog*>("libraryPicker");
+  QStringList out;
+  if (!dialog) return out;
+  auto* choices = dialog->findChild<QListWidget*>("libraryChoices");
+  for (int i = 0; i < choices->count(); ++i)
+    out << choices->item(i)->data(Qt::UserRole).toString() + ':' +
+               QString::number(int(choices->item(i)->checkState()));
+  delete dialog;
+  return out;
+}
+
+QPushButton* referencesButton(QWidget* grid, const QString& id) {
+  for (auto* button : grid->findChildren<QPushButton*>("libraryReferences"))
+    if (button->property("id").toString() == id) return button;
+  return nullptr;
+}
+
 // Echo the pilot handshake on demand. No real catalog or user data is used.
 class PilotPanel final : public PrivateCatalogWidget {
  public:
@@ -145,6 +189,420 @@ class PrivateCatalogTest : public QObject {
     button->click();
     QVERIFY(gallery->isVisible());
     QVERIFY(gallery->findChild<QLabel*>("libraryStats")->text().startsWith("44 images total"));
+  }
+
+  void basedOnToggleKeepsSavedRefsAndBothPickersDirect() {
+    const QJsonArray refs{QJsonObject{{"ref_id", "own"}, {"label", "Own"}},
+                          QJsonObject{{"ref_id", "borrowed"}, {"label", "Borrowed"}},
+                          QJsonObject{{"ref_id", "series"}, {"label", "Series"}}};
+    auto game = character("game", "Game Fixture", {"own"}, {{"origin", relation("based_on", "out")}});
+    game.insert("links", QJsonArray{"s"});
+    const auto origin = character("origin", "Origin Fixture", {"borrowed"},
+                                  {{"game", relation("based_on", "in")}});
+    const QJsonObject series{{"kind", "source"}, {"id", "s"}, {"name", "Series Fixture"},
+                             {"refs", QJsonArray{"series"}}, {"links", QJsonArray{"origin"}}};
+    private_catalog::LibraryPage page([](auto, auto, auto) {}, new QWidget, false, nullptr);
+    QList<QJsonObject> saves;
+    page.write = [&](const QJsonObject& body) { saves.append(body["listing"].toObject()); };
+    page.populate({game, origin, series}, refs, {});
+    page.resize(1600, 900);
+    page.show();
+    auto* tabs = page.findChild<QTabWidget*>("libraryTabs");
+    for (int tab = 0; tab < 2; ++tab) {
+      const QString kind = tab ? "character" : "source";
+      tabs->setCurrentIndex(tab);
+      auto* editor = page.findChild<QWidget*>(kind + "Editor");
+      auto* grid = page.findChild<QWidget*>(kind + "Grid");
+      auto* toggle = grid->findChild<QCheckBox*>("libraryBasedOnImages");
+      QVERIFY(toggle);
+      QCOMPARE(toggle->text(), "Include \"Based on\" images");
+      QVERIFY(!toggle->isChecked());
+      const QString id = tab ? "game" : "s";
+      QTRY_VERIFY(referencesButton(grid, id));
+      QCOMPARE(referencesButton(grid, id)->text(), "References (" + QString::number(tab ? 1 : 2) + ")");
+      editor->findChild<QPushButton*>("librarySave")->click();
+      const auto off = saves.takeLast();
+      const auto references = pickerRows(editor, "libraryImages");
+      const auto covers = pickerRows(editor, "libraryCover");
+      QCOMPARE(references.size(), 3);
+      QVERIFY(!covers.isEmpty());
+
+      // Unsaved text must survive: the toggle only rebuilds the cards.
+      auto* notes = editor->findChild<QPlainTextEdit*>("libraryNotes");
+      notes->setPlainText("draft");
+      toggle->click();
+      QTRY_VERIFY(referencesButton(grid, id));
+      QCOMPARE(referencesButton(grid, id)->text(), "References (" + QString::number(tab ? 2 : 3) + ")");
+      QCOMPARE(notes->toPlainText(), "draft");
+      notes->clear();
+      editor->findChild<QPushButton*>("librarySave")->click();
+      QCOMPARE(saves.takeLast(), off);
+      QCOMPARE(off["refs"].toArray(), QJsonArray{tab ? "own" : "series"});
+      QCOMPARE(pickerRows(editor, "libraryImages"), references);
+      QCOMPARE(pickerRows(editor, "libraryCover"), covers);
+
+      auto* other = page.findChild<QWidget*>(QString(tab ? "source" : "character") + "Grid")
+                        ->findChild<QCheckBox*>("libraryBasedOnImages");
+      QVERIFY(other->isChecked());
+      other->click();
+      QVERIFY(!toggle->isChecked());
+      QTRY_VERIFY(referencesButton(grid, id));
+      QCOMPARE(referencesButton(grid, id)->text(), "References (" + QString::number(tab ? 1 : 2) + ")");
+    }
+    QVERIFY(!page.findChild<QWidget*>("galleryGrid")->findChild<QCheckBox*>("libraryBasedOnImages"));
+  }
+
+  void basedOnCountsDriveTheImageSortAndTheGalleryNamesTheListing() {
+    const QJsonArray refs{QJsonObject{{"ref_id", "own"}, {"label", "Own"}},
+                          QJsonObject{{"ref_id", "one"}, {"label", "One"}},
+                          QJsonObject{{"ref_id", "two"}, {"label", "Two"}},
+                          QJsonObject{{"ref_id", "x"}, {"label", "X"}},
+                          QJsonObject{{"ref_id", "y"}, {"label", "Y"}}};
+    const auto game = character("game", "Aa Game", {"own"}, {{"origin", relation("based_on", "out")}});
+    const auto origin = character("origin", "Origin Fixture", {"own", "one", "two"},
+                                  {{"game", relation("based_on", "in")}});
+    const auto lone = character("lone", "Lone Fixture", {"x", "y"});
+    private_catalog::LibraryPage page([](auto, auto, auto) {}, new QWidget, false, nullptr);
+    page.populate({game, origin, lone}, refs, {});
+    page.resize(1600, 900);
+    page.show();
+    page.findChild<QTabWidget*>("libraryTabs")->setCurrentIndex(1);
+    auto* grid = page.findChild<QWidget*>("characterGrid");
+    auto* sort = grid->findChild<QComboBox*>("librarySort");
+    sort->setCurrentIndex(sort->findData("refs"));
+    const auto first = [grid]() -> QString {
+      QPushButton* best = nullptr;
+      for (auto* card : grid->findChildren<QPushButton*>("libraryCard"))
+        if (!best || card->y() < best->y() || (card->y() == best->y() && card->x() < best->x())) best = card;
+      return best ? best->property("id").toString() : QString{};
+    };
+    QTRY_COMPARE(first(), "game");  // 1, 3 and 2 direct images
+    grid->findChild<QComboBox*>("libraryOrder")->setCurrentIndex(1);
+    QTRY_COMPARE(first(), "origin");
+    grid->findChild<QComboBox*>("libraryOrder")->setCurrentIndex(0);
+    auto* toggle = grid->findChild<QCheckBox*>("libraryBasedOnImages");
+    QVERIFY(toggle);
+    toggle->click();
+    QTRY_COMPARE(first(), "lone");  // game and origin now both count 3
+
+    QTRY_VERIFY(referencesButton(grid, "game"));
+    referencesButton(grid, "game")->click();
+    auto* gallery = page.findChild<QWidget*>("galleryGrid");
+    QVERIFY(gallery->isVisible());
+    QTRY_COMPARE(gallery->findChildren<QPushButton*>("libraryThumbnail").size(), 3);
+    QMap<QString, QString> via;
+    for (auto* card : gallery->findChildren<QPushButton*>("libraryThumbnail")) {
+      auto* label = card->findChild<QLabel*>("libraryVia");
+      via.insert(card->property("id").toString(), label ? label->toolTip() : QString{});
+    }
+    // "own" is linked to both, so it is not there because of the toggle.
+    QCOMPARE(via, (QMap<QString, QString>{{"own", ""}, {"one", "via Origin Fixture"},
+                                          {"two", "via Origin Fixture"}}));
+  }
+
+  void basedOnInheritanceTruthTable() {
+    // game is based on origin; origin is based on root. kin is related, alt is an alt outfit.
+    const QJsonArray listings{
+        character("game", "Game", {"g"}, {{"origin", relation("based_on", "out")},
+                                          {"kin", relation("related")},
+                                          {"alt", relation("alt_outfit_of", "in")}}),
+        character("origin", "Origin", {"o"}, {{"game", relation("based_on", "in")},
+                                              {"root", relation("based_on", "out")}}),
+        character("root", "Root", {"r"}, {{"origin", relation("based_on", "in")}}),
+        character("kin", "Kin", {"k"}, {{"game", relation("related")}}),
+        character("alt", "Alt", {"a"}, {{"game", relation("alt_outfit_of", "out")}}),
+        QJsonObject{{"kind", "source"}, {"id", "s"}, {"refs", QJsonArray{"series"}},
+                    {"links", QJsonArray{"origin"}}}};
+    const private_catalog::LibraryAssociations index(listings);
+    using Ids = QSet<QString>;
+    // based_on out, and nothing from related or alt_outfit_of; root is two hops away.
+    QCOMPARE(index.refIds("character", {"g"}, {"s"}, "game", true), (Ids{"g", "o"}));
+    // based_on in (game) and out (root).
+    QCOMPARE(index.refIds("character", {"o"}, {"s"}, "origin", true), (Ids{"o", "g", "r"}));
+    QCOMPARE(index.refIds("character", {"r"}, {}, "root", true), (Ids{"r", "o"}));
+    QCOMPARE(index.refIds("character", {"k"}, {}, "kin", true), (Ids{"k"}));
+    QCOMPARE(index.refIds("character", {"a"}, {}, "alt", true), (Ids{"a"}));
+    // A source gains the characters based on its linked ones, but not what those are based on.
+    QCOMPARE(index.refIds("source", {"series"}, {"origin"}, "s", true), (Ids{"series", "o", "g"}));
+    QCOMPARE(index.refIds("source", {"series"}, {"root"}, "s", true), (Ids{"series", "r", "o"}));
+    QCOMPARE(index.refIds("source", {"series"}, {"game"}, "s", true), (Ids{"series", "g"}));
+    // The series' own images stay with the series.
+    for (const QString id : {"game", "origin", "root", "kin", "alt"})
+      QVERIFY(!index.refIds("character", {}, {"s"}, id, true).contains("series"));
+    // Either row of a link is enough to know about it.
+    const private_catalog::LibraryAssociations oneSided(QJsonArray{
+        character("game", "Game", {"g"}, {{"origin", relation("based_on", "out")}}),
+        QJsonObject{{"kind", "character"}, {"id", "origin"}, {"refs", QJsonArray{"o"}}}});
+    QCOMPARE(oneSided.refIds("character", {"o"}, {}, "origin", true), (Ids{"o", "g"}));
+    // Toggle off is what it always was.
+    QCOMPARE(index.refIds("character", {"g"}, {"s"}, "game", false), (Ids{"g"}));
+    QCOMPARE(index.refIds("character", {"g"}, {"s"}), (Ids{"g"}));
+    QCOMPARE(index.refIds("source", {"series"}, {"origin"}, "s", false), (Ids{"series", "o"}));
+    QCOMPARE(index.refIds("source", {"series"}, {"origin"}), (Ids{"series", "o"}));
+    // Only the images the toggle adds are attributed.
+    using Via = QHash<QString, QStringList>;
+    QCOMPARE(index.via("character", {"o", "g"}, {}, "origin"), (Via{{"r", {"root"}}}));
+    QCOMPARE(index.via("source", {"series"}, {"origin"}, "s"), (Via{{"g", {"game"}}}));
+  }
+
+  void typeChangeAloneIsDirtyAndSendsOnlyThatLink() {
+    private_catalog::LibraryEditor editor("character", nullptr);
+    const auto entry = character("hero", "Hero Fixture", {}, {{"one", relation("related")},
+                                                              {"two", relation("based_on", "in")}},
+                                 "boss");
+    const QJsonArray listings{entry, character("one", "Peer One", {}), character("two", "Peer Two", {}),
+                              character("three", "Peer Three", {})};
+    QList<QJsonObject> saves;
+    editor.save = [&](QJsonObject row) { saves.append(row); };
+    editor.setEntry(entry, listings, {});
+    auto* save = editor.findChild<QPushButton*>("librarySave");
+    auto* role = editor.findChild<QComboBox*>("libraryRole");
+    auto* reason = editor.findChild<QLineEdit*>("libraryRelationReason");
+    QVERIFY(role && reason);
+    QCOMPARE(role->count(), 7);
+    QCOMPARE(role->itemText(0), "Not set");
+    QCOMPARE(role->currentData().toString(), "boss");
+    QCOMPARE(editor.findChildren<QComboBox*>("libraryRelationType").size(), 2);
+    auto* one = relationCombo(editor, "one");
+    auto* two = relationCombo(editor, "two");
+    QVERIFY(one && two);
+    QStringList words;
+    for (int i = 0; i < one->count(); ++i) words << one->itemText(i);
+    QCOMPARE(words, (QStringList{"Related", "Based on Peer One", "Peer One is based on this",
+                                 "Alt outfit of Peer One", "Peer One is an alt outfit of this"}));
+    QCOMPARE(two->currentText(), "Peer Two is based on this");
+
+    QVERIFY(!editor.dirty());
+    save->click();
+    for (const auto* key : {"role", "entity_relations", "relation_change", "relation_history"})
+      QVERIFY2(!saves.last().contains(key), key);
+
+    pick(one, "Based on Peer One");
+    QVERIFY(editor.dirty());
+    reason->setText("  same silhouette  ");
+    editor.window()->setProperty("catalogOperator", "fixture-operator");
+    save->click();
+    auto expected = relation("based_on", "out");
+    expected.insert("from", relation("related"));
+    QCOMPARE(saves.last()["entity_relations"].toObject(), (QJsonObject{{"one", expected}}));
+    QCOMPARE(saves.last()["relation_change"].toObject(),
+             (QJsonObject{{"actor", "fixture-operator"}, {"reason", "same silhouette"}}));
+    QVERIFY(!saves.last().contains("role"));
+
+    const QList<QPair<QString, QJsonObject>> choices{
+        {"Peer One is based on this", relation("based_on", "in")},
+        {"Alt outfit of Peer One", relation("alt_outfit_of", "out")},
+        {"Peer One is an alt outfit of this", relation("alt_outfit_of", "in")}};
+    for (const auto& [text, value] : choices) {
+      pick(one, text);
+      save->click();
+      auto sent = value;
+      sent.insert("from", relation("related"));
+      QCOMPARE(saves.last()["entity_relations"].toObject(), (QJsonObject{{"one", sent}}));
+    }
+    pick(one, "Related");
+    QVERIFY(!editor.dirty());
+    pick(two, "Related");
+    save->click();
+    auto back = relation("related");
+    back.insert("from", relation("based_on", "in"));
+    QCOMPARE(saves.last()["entity_relations"].toObject(), (QJsonObject{{"two", back}}));
+    pick(two, "Peer Two is based on this");
+    QVERIFY(!editor.dirty());
+
+    role->setCurrentIndex(role->findData("elite"));
+    QVERIFY(editor.dirty());
+    save->click();
+    QCOMPARE(saves.last()["role"].toString(), "elite");
+    QVERIFY(!saves.last().contains("entity_relations"));
+    QVERIFY(!saves.last().contains("relation_change"));
+    role->setCurrentIndex(0);
+    save->click();
+    QVERIFY(saves.last().contains("role"));
+    QCOMPARE(saves.last()["role"].toString(), "");
+    role->setCurrentIndex(role->findData("boss"));
+    QVERIFY(!editor.dirty());
+
+    // A link added here has no stored type to name in "from".
+    editor.findChild<QPushButton*>("libraryEntityLinks")->click();
+    auto* list = editor.findChild<QListWidget*>("libraryChoices");
+    QVERIFY(list);
+    for (int i = 0; i < list->count(); ++i)
+      if (list->item(i)->data(Qt::UserRole).toString() == "three") list->item(i)->setCheckState(Qt::Checked);
+    editor.findChild<QDialog*>("libraryPicker")->accept();
+    auto* three = relationCombo(editor, "three");
+    QVERIFY(three);
+    save->click();
+    QVERIFY(!saves.last().contains("entity_relations"));
+    QVERIFY(saves.last().contains("relation_change"));
+    pick(three, "Alt outfit of Peer Three");
+    save->click();
+    QCOMPARE(saves.last()["entity_relations"].toObject(),
+             (QJsonObject{{"three", relation("alt_outfit_of", "out")}}));
+  }
+
+  void relationHistoryNamesThePeers() {
+    private_catalog::LibraryEditor editor("character", nullptr);
+    auto entry = character("hero", "Hero Fixture", {}, {{"one", relation("based_on", "out")}});
+    entry.insert("relation_history", QJsonArray{
+        QJsonObject{{"changed_at", "2026-01-01"}, {"actor", "first"}, {"peer", "one"}, {"reason", ""},
+                    {"previous", QJsonValue::Null}, {"current", relation("related")}},
+        QJsonObject{{"changed_at", "2026-01-02"}, {"actor", "second"}, {"peer", "one"}, {"reason", "kit agreed"},
+                    {"previous", relation("related")}, {"current", relation("based_on", "out")}}});
+    editor.setEntry(entry, {entry, character("one", "Peer One", {})}, {});
+    auto* history = editor.findChild<QPlainTextEdit*>("libraryRelationHistory");
+    QVERIFY(history && history->isReadOnly());
+    QCOMPARE(history->toPlainText(),
+             QString::fromUtf8("2026-01-02 · second · Peer One · Related → Based on Peer One  kit agreed\n"
+                               "2026-01-01 · first · Peer One · Not linked → Related"));
+  }
+
+  void refreshKeepsDraftTypeAndRoleAndAdoptsRemoteChanges() {
+    private_catalog::LibraryEditor editor("character", nullptr);
+    const auto one = character("one", "Peer One", {}), two = character("two", "Peer Two", {});
+    const auto entry = character("hero", "Hero Fixture", {}, {{"one", relation("related")},
+                                                              {"two", relation("related")}}, "boss");
+    QJsonObject sent;
+    editor.save = [&](QJsonObject row) { sent = row; };
+    editor.setEntry(entry, {entry, one, two}, {});
+    auto* role = editor.findChild<QComboBox*>("libraryRole");
+    auto* save = editor.findChild<QPushButton*>("librarySave");
+    QVERIFY(role && relationCombo(editor, "one") && relationCombo(editor, "two"));
+
+    pick(relationCombo(editor, "one"), "Based on Peer One");
+    // Remotely: both links retyped and the role changed. Only the first link has a draft here.
+    auto remote = character("hero", "Hero Fixture", {}, {{"one", relation("alt_outfit_of", "in")},
+                                                         {"two", relation("based_on", "in")}}, "elite");
+    editor.refreshChoices({remote, one, two}, {});
+    QCOMPARE(relationCombo(editor, "one")->currentText(), "Based on Peer One");
+    QCOMPARE(relationCombo(editor, "two")->currentText(), "Peer Two is based on this");
+    QCOMPARE(role->currentData().toString(), "elite");
+    save->click();
+    auto expected = relation("based_on", "out");
+    // Still the type the edit started from, so the backend can refuse to overwrite the remote one.
+    expected.insert("from", relation("related"));
+    QCOMPARE(sent["entity_relations"].toObject(), (QJsonObject{{"one", expected}}));
+    QVERIFY(!sent.contains("role"));
+
+    role->setCurrentIndex(role->findData("mob"));
+    remote.insert("role", "staff");
+    editor.refreshChoices({remote, one, two}, {});
+    QCOMPARE(role->currentData().toString(), "mob");
+    save->click();
+    QCOMPARE(sent["role"].toString(), "mob");
+
+    // Unlinking drops the draft type; linking again starts from the stored one.
+    const auto setLinked = [&](Qt::CheckState state) {
+      editor.findChild<QPushButton*>("libraryEntityLinks")->click();
+      auto* dialog = editor.findChild<QDialog*>("libraryPicker");
+      auto* list = dialog->findChild<QListWidget*>("libraryChoices");
+      for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->data(Qt::UserRole).toString() == "one") list->item(i)->setCheckState(state);
+      dialog->accept();
+      delete dialog;
+    };
+    setLinked(Qt::Unchecked);
+    QVERIFY(!relationCombo(editor, "one"));
+    save->click();
+    QVERIFY(!sent.contains("entity_relations"));
+    QVERIFY(sent.contains("relation_change"));
+    setLinked(Qt::Checked);
+    QVERIFY(relationCombo(editor, "one"));
+    QCOMPARE(relationCombo(editor, "one")->currentText(), "Peer One is an alt outfit of this");
+    save->click();
+    QVERIFY(!sent.contains("entity_relations"));
+    QVERIFY(!sent.contains("relation_change"));
+
+    // A link removed remotely takes its draft type with it.
+    pick(relationCombo(editor, "two"), "Alt outfit of Peer Two");
+    editor.refreshChoices({character("hero", "Hero Fixture", {}, {{"one", relation("alt_outfit_of", "in")}},
+                                     "staff"), one, two}, {});
+    QVERIFY(!relationCombo(editor, "two"));
+    save->click();
+    QVERIFY(!sent.contains("entity_relations"));
+  }
+
+  void roleFilterIncludesNoRoleAndIsCleared() {
+    private_catalog::LibraryGrid grid("character", nullptr);
+    auto older = character("older", "Older", {});
+    older.remove("role");
+    const QJsonArray all{character("a", "A", {}, {}, "boss"), character("b", "B", {}, {}, "staff"),
+                         character("c", "C", {}, {}, "boss"), character("d", "D", {}), older};
+    grid.setRows(all);
+    auto* filter = grid.findChild<QComboBox*>("libraryRoleFilter");
+    auto* stats = grid.findChild<QLabel*>("libraryStats");
+    QVERIFY(filter && stats);
+    QStringList items;
+    for (int i = 0; i < filter->count(); ++i) items << filter->itemText(i);
+    QCOMPARE(items, (QStringList{"All Roles", "Staff", "Boss", "Elite", "Playable", "Mob", "Other", "No role"}));
+    QVERIFY(stats->text().endsWith("showing 5"));
+    pick(filter, "Boss");
+    QVERIFY(stats->text().endsWith("showing 2"));
+    pick(filter, "Mob");
+    QVERIFY(stats->text().endsWith("showing 0"));
+    pick(filter, "No role");
+    QVERIFY(stats->text().endsWith("showing 2"));
+    grid.setRows(all);
+    QCOMPARE(filter->currentText(), "No role");
+    grid.clearFilters();
+    QCOMPARE(filter->currentIndex(), 0);
+    grid.setRows(all);
+    QVERIFY(stats->text().endsWith("showing 5"));
+
+    private_catalog::LibraryGrid sources("source", nullptr);
+    QVERIFY(!sources.findChild<QComboBox*>("libraryRoleFilter"));
+    sources.clearFilters();
+  }
+
+  void olderBackendRowsRenderAndSaveWithoutNewKeys() {
+    const QJsonObject hero{{"kind", "character"}, {"id", "hero"}, {"name", "Hero Fixture"},
+                           {"type", "character"}, {"status", "Concept"}, {"refs", QJsonArray{"own"}},
+                           {"entity_links", QJsonArray{"one"}}};
+    const QJsonObject one{{"kind", "character"}, {"id", "one"}, {"name", "Peer One"},
+                          {"type", "character"}, {"status", "Concept"}, {"refs", QJsonArray{"theirs"}},
+                          {"entity_links", QJsonArray{"hero"}}};
+    const QJsonObject two{{"kind", "character"}, {"id", "two"}, {"name", "Peer Two"},
+                          {"type", "character"}, {"status", "Concept"}};
+    private_catalog::LibraryPage page([](auto, auto, auto) {}, new QWidget, false, nullptr);
+    QJsonObject sent;
+    page.write = [&](const QJsonObject& body) { sent = body["listing"].toObject(); };
+    page.populate({hero, one, two}, {}, {});
+    page.resize(1600, 900);
+    page.show();
+    page.findChild<QTabWidget*>("libraryTabs")->setCurrentIndex(1);
+    auto* editor = page.findChild<QWidget*>("characterEditor");
+    auto* grid = page.findChild<QWidget*>("characterGrid");
+    auto* role = editor->findChild<QComboBox*>("libraryRole");
+    QVERIFY(role);
+    QCOMPARE(role->currentText(), "Not set");
+    QVERIFY(!role->isEnabled());
+    auto* combo = relationCombo(*editor, "one");
+    QVERIFY(combo);
+    QCOMPARE(combo->currentText(), "Related");
+    QVERIFY(!combo->isEnabled());
+    auto* save = editor->findChild<QPushButton*>("librarySave");
+    const auto withoutNewKeys = [&sent] {
+      for (const auto* key : {"role", "entity_relations", "relation_change", "relation_history"})
+        if (sent.contains(key)) return QString(key);
+      return QString();
+    };
+    save->click();
+    QCOMPARE(sent["id"].toString(), "hero");
+    QCOMPARE(withoutNewKeys(), QString());
+
+    // Changing which entities are linked still saves the way the old backend expects.
+    editor->findChild<QPushButton*>("libraryEntityLinks")->click();
+    auto* list = editor->findChild<QListWidget*>("libraryChoices");
+    QVERIFY(list);
+    for (int i = 0; i < list->count(); ++i) list->item(i)->setCheckState(Qt::Checked);
+    editor->findChild<QDialog*>("libraryPicker")->accept();
+    save->click();
+    QCOMPARE(sent["entity_links"].toArray(), (QJsonArray{"one", "two"}));
+    QCOMPARE(withoutNewKeys(), QString());
+
+    grid->findChild<QCheckBox*>("libraryBasedOnImages")->click();
+    QTRY_VERIFY(referencesButton(grid, "hero"));
+    QCOMPARE(referencesButton(grid, "hero")->text(), "References (1)");
   }
 
   void cancelledOrFailedPilotCanRetry() {

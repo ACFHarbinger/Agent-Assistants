@@ -58,6 +58,14 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
       });
     };
     grid->gallery = [this](QString id) { gallery(id); };
+    // Display only: the cards are rebuilt and the editors are left alone.
+    grid->basedOn = [this](bool on) {
+      basedOn_ = on;
+      for (const auto& section : sections_) {
+        section.grid->setBasedOn(on);
+        section.grid->setRows(rowsFor(section.kind));
+      }
+    };
     grid->opened = [this](QString id, QString) { view({id}, 0, this); };
     editor->openImages = [this](QStringList ids, int start) { view(ids, start, this); };
     editor->openAllImages = [this](QStringList ids) { showAll(ids); };
@@ -165,21 +173,17 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
   references_ = references;
   listings_ = listings;
   cache_.clear();
-  const LibraryAssociations associations(listings);
   for (auto& tab : sections_) {
-    QJsonArray rows;
+    // The editor selection (including its initial fallback) stays direct-only; only the cards
+    // show inherited images.
     QJsonObject active;
     for (const auto& value : listings) {
-      auto item = value.toObject();
+      const auto item = value.toObject();
       if (item.value("kind") != tab.kind) continue;
-      // Keep the editor selection (including its initial fallback) direct-only.
       if (active.isEmpty() || item.value("id") == tab.current) active = item;
-      const auto ids = associations.refIds(tab.kind, item.value("refs").toArray(), item.value("links").toArray());
-      item.insert("refs", QJsonArray::fromStringList(ids.values()));
-      rows.append(item);
     }
     tab.editor->setTagLibrary(categories);
-    tab.grid->setRows(rows);
+    tab.grid->setRows(rowsFor(tab.kind));
     if ((tab.creating || tab.editor->dirty()) && (savedTab_ < 0 || &tab != &sections_[savedTab_])) {
       tab.editor->refreshChoices(listings_, references_);
       continue;
@@ -187,6 +191,20 @@ void LibraryPage::populate(const QJsonArray& listings, const QJsonArray& referen
     select(tab, active);
   }
   savedTab_ = -1;
+}
+
+QJsonArray LibraryPage::rowsFor(const QString& kind) const {
+  const LibraryAssociations associations(listings_);
+  QJsonArray rows;
+  for (const auto& value : listings_) {
+    auto item = value.toObject();
+    if (item.value("kind") != kind) continue;
+    const auto ids = associations.refIds(kind, item.value("refs").toArray(), item.value("links").toArray(),
+                                         item.value("id").toString(), basedOn_);
+    item.insert("refs", QJsonArray::fromStringList(ids.values()));
+    rows.append(item);
+  }
+  return rows;
 }
 
 void LibraryPage::select(Tab& tab, const QJsonObject& row) {
@@ -228,20 +246,32 @@ void LibraryPage::choose(Tab& tab, const QString& id) {
 
 void LibraryPage::gallery(const QString& id) {
   QSet<QString> linked;
+  QHash<QString, QStringList> via;
   for (const auto& value : listings_) {
     const auto row = value.toObject();
     if (row["id"] != id) continue;
-    linked = LibraryAssociations(listings_).refIds(
-        row["kind"].toString(), row["refs"].toArray(), row["links"].toArray());
+    const LibraryAssociations associations(listings_);
+    const auto kind = row["kind"].toString();
+    linked = associations.refIds(kind, row["refs"].toArray(), row["links"].toArray(), id, basedOn_);
+    if (basedOn_) via = associations.via(kind, row["refs"].toArray(), row["links"].toArray(), id);
     break;
   }
+  QHash<QString, QString> names;
+  if (!via.isEmpty())
+    for (const auto& value : listings_)
+      names.insert(value.toObject()["id"].toString(), value.toObject()["name"].toString());
   QJsonArray rows;
   galleryIds_.clear();
   for (const auto& value : references_) {
     const auto ref = value.toObject();
     const auto key = ref["ref_id"].toString();
-    if (linked.remove(key) && (galleryIds_.append(key), true))
-      rows.append(QJsonObject{{"id",key},{"cover",key},{"name",ref["label"]},{"tags",QJsonObject{{"Reference",ref["tags"]}}}});
+    if (!linked.remove(key)) continue;
+    galleryIds_.append(key);
+    QJsonObject image{{"id",key},{"cover",key},{"name",ref["label"]},{"tags",QJsonObject{{"Reference",ref["tags"]}}}};
+    QStringList from;
+    for (const auto& peer : via.value(key)) from << names.value(peer, peer);
+    if (!from.isEmpty()) image.insert("via", tr("via %1").arg(from.join(", ")));
+    rows.append(image);
   }
   images_->setRows(rows);
   setCurrentWidget(images_->parentWidget());

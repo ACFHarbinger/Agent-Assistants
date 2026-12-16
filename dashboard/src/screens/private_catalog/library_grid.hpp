@@ -7,6 +7,7 @@
 
 #include <functional>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -22,11 +23,14 @@ class LibraryGrid : public QWidget {
   void clearFilters();
   void setRows(QJsonArray rows);
   void setSelected(QString id);
+  // Shows the state of the "based on" toggle without reporting it as a click.
+  void setBasedOn(bool on);
 
   std::function<void(QString)> selected;
   std::function<void(QString)> gallery, remove;
   std::function<void()> add, importDir;
   std::function<void(int)> reset;
+  std::function<void(bool)> basedOn;
   std::function<void(QLabel*, QString)> thumbnail;
   // Double-click on an image: a gallery tile (its id and name) or an entry's cover.
   std::function<void(QString, QString)> opened;
@@ -49,7 +53,8 @@ class LibraryGrid : public QWidget {
   QLineEdit* search_;
   QLabel* stats_;
   QPushButton* reset_ = nullptr;
-  QComboBox *type_ = nullptr, *status_ = nullptr, *sort_ = nullptr, *order_ = nullptr;
+  QCheckBox* basedOn_ = nullptr;
+  QComboBox *type_ = nullptr, *status_ = nullptr, *role_ = nullptr, *sort_ = nullptr, *order_ = nullptr;
   QWidget* filters_ = nullptr;
   QScrollArea* scroll_;
 };

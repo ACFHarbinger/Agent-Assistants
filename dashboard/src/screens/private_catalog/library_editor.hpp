@@ -23,6 +23,8 @@ class QTreeWidget;
 
 namespace rp::dashboard::private_catalog {
 
+class LibraryRelations;
+
 class LibraryEditor : public QWidget {
  public:
   LibraryEditor(QString kind, QWidget* parent);
@@ -75,6 +77,7 @@ class LibraryEditor : public QWidget {
   QStringListModel* suggestions_;
   QJsonArray entity_links_;
   QPlainTextEdit* linked_entities_ = nullptr;
+  LibraryRelations* relations_ = nullptr;
   QSpinBox *year_ = nullptr, *total_ = nullptr;
   QDoubleSpinBox* score_ = nullptr;
   QLineEdit* url_ = nullptr;

@@ -3,6 +3,7 @@
 #include "library_frame.hpp"
 #include "library_import.hpp"
 #include "library_mal.hpp"
+#include "library_relations.hpp"
 
 #include <limits>
 #include <QCompleter>
@@ -160,6 +161,10 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
                            : characterStatuses());
   form->addRow(source ? tr("Title *") : tr("Name *"), name_);
   form->addRow(tr("Type"), type_);
+  if (!source) {
+    relations_ = new LibraryRelations(page, this);
+    relations_->addRoleRow(form);
+  }
   form->addRow(tr("Status"), status_);
   if (!source) {
     status_reason_ = edit("libraryStatusReason", page);
@@ -198,6 +203,7 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
     entityRow->addWidget(select);
     connect(select, &QPushButton::clicked, this, [this] { choose(Picker::Entities); });
     form->addRow(tr("Entities"), entityRow);
+    relations_->addLinkRows(form);
     entities_ = edit("libraryEntities", page);
     entities_->setPlaceholderText(tr("Separate entities with commas"));
     form->addRow(tr("Additional names"), entities_);
@@ -326,6 +332,8 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
     add_tag();
     if (!save || !tag_->text().trimmed().isEmpty()) return;
     auto row = values();
+    if (relations_)
+      relations_->addTo(row, id_set(entity_links_) != id_set(original_.value("entity_links").toArray()));
     if (status_reason_) {
       const auto next = row["status"].toString();
       const auto reason = status_reason_->text().trimmed();
@@ -638,6 +646,7 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
     status_history_->setPlainText(events.join('\n'));
   }
   notes_->setPlainText(entry.value("notes").toString());
+  if (relations_) relations_->load(entry, listings_);
   if (entities_) entities_->setText(tag_names(entry.value("entities").toArray()).join(", "));
   update_links();
   update_images();
@@ -675,6 +684,7 @@ void LibraryEditor::refreshChoices(QJsonArray listings, QJsonArray references) {
   if (cover_data_.isEmpty() && cover_ == original_.value("cover").toString()) cover_ = latest_cover;
   if (!refs.contains(cover_) && cover_ != latest_cover) cover_.clear();
   original_.insert("cover", latest_cover);
+  if (relations_) relations_->refresh(entry, listings_);
   update_links();
   update_images();
 }
@@ -700,7 +710,8 @@ QJsonObject LibraryEditor::values() const {
 }
 
 bool LibraryEditor::dirty() const {
-  return !tag_->text().trimmed().isEmpty() || values() != original_;
+  return !tag_->text().trimmed().isEmpty() || values() != original_ ||
+         (relations_ && relations_->dirty());
 }
 
 void LibraryEditor::choose(Picker picker) {
@@ -797,6 +808,7 @@ void LibraryEditor::update_links() {
     if (selected.contains(row.value("id").toString())) names << row.value("name").toString();
   }
   if (linked_entities_) linked_entities_->setPlainText(entityNames.join(", "));
+  if (relations_) relations_->setPeers(entity_links_);
   associated_->setPlainText(names.join(", "));
   const bool available = !videos().isEmpty();
   frame_button_->setEnabled(available);

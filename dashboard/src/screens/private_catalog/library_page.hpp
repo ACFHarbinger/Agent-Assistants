@@ -36,6 +36,7 @@ class LibraryPage final : public QStackedWidget {
   void confirmReset(int index, int count, bool personal);
   void choose(Tab& tab, const QString& id);
   void select(Tab& tab, const QJsonObject& row);
+  QJsonArray rowsFor(const QString& kind) const;
   void gallery(const QString& id);
   QString labelFor(const QString& id) const;
   void view(const QStringList& ids, int index, QWidget* parent);
@@ -54,5 +55,6 @@ class LibraryPage final : public QStackedWidget {
   QCache<QString, QPixmap> cache_{96};
   int savedTab_ = -1;
   bool busy_ = false;
+  bool basedOn_ = false;
 };
 }  // namespace rp::dashboard::private_catalog

@@ -256,6 +256,7 @@ add_screen(private_catalog
   QT private_catalog_screen.cpp private_catalog_screen.hpp
      library_mal.cpp library_mal.hpp library_tags.cpp library_tags.hpp
      library_frame.cpp library_frame.hpp library_import.cpp library_import.hpp library_editor.cpp library_editor.hpp library_grid.cpp library_grid.hpp library_viewer.cpp library_viewer.hpp
+     library_relations.cpp library_relations.hpp
      library_page.cpp library_page.hpp
      private_catalog_controls.hpp
      private_catalog_discovery.cpp private_catalog_discovery.hpp
