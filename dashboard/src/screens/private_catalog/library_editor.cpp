@@ -300,8 +300,14 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   auto* images = section(main, tr("Linked Images"));
   strip_ = new QHBoxLayout;
   images->addLayout(strip_);
-  auto* select = button(tr("Select Images"), "libraryImages", page);
-  images->addWidget(select);
+  auto* image_actions = new QHBoxLayout;
+  images->addLayout(image_actions);
+  image_files_button_ = button(tr("Select Images"), "libraryImageFiles", page);
+  image_files_button_->hide();
+  image_actions->addWidget(image_files_button_);
+  connect(image_files_button_, &QPushButton::clicked, this, [this] { chooseImageFiles(); });
+  auto* select = button(tr("Select References"), "libraryImages", page);
+  image_actions->addWidget(select);
   connect(select, &QPushButton::clicked, this, [this] { choose(Picker::Images); });
   auto* buttons = new QHBoxLayout;
   save_button_ = button(tr("Save"), "librarySave", page);
@@ -400,6 +406,59 @@ void LibraryEditor::addEpisodeFiles(const QStringList& files) {
   }
   openLibraryAddEpisodes(this, name_->text(), known_episodes_, files,
                          [this, id = id_](QJsonArray rows) { if (addEpisodes) addEpisodes(id, rows); });
+}
+
+void LibraryEditor::setImageImport(std::function<void(QString, QStringList)> handler) {
+  add_images_ = std::move(handler);
+  image_files_button_->setVisible(bool(add_images_));
+  update_image_import();
+}
+
+void LibraryEditor::update_image_import() {
+  image_files_button_->setEnabled(!id_.isEmpty());
+  image_files_button_->setToolTip(id_.isEmpty() ? tr("Create this entry first, then add images to it.")
+      : tr("Choose PNG or JPEG files. They are copied into the catalog and linked to this entry."));
+}
+
+// Linking reloads the entry from the catalog, so unsaved edits have to be settled first.
+bool LibraryEditor::readyForImages() {
+  if (id_.isEmpty() || !add_images_) return false;
+  if (!dirty()) return true;
+  auto* box = new QMessageBox(QMessageBox::Information, tr("Unsaved changes"),
+      tr("Save or discard your edits before selecting images."), QMessageBox::Ok, this);
+  box->setObjectName("libraryImagesUnsaved");
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->open();
+  return false;
+}
+
+void LibraryEditor::chooseImageFiles() {
+  if (!readyForImages()) return;
+  auto* picker = new QFileDialog(this, tr("Select Images"));
+  picker->setObjectName("libraryImagePicker");
+  picker->setAttribute(Qt::WA_DeleteOnClose);
+  picker->setFileMode(QFileDialog::ExistingFiles);
+  // The catalog previews these two formats only.
+  picker->setNameFilter(tr("Images (*.png *.jpg *.jpeg)"));
+  connect(picker, &QFileDialog::filesSelected, this, [this, id = id_](const QStringList& files) {
+    if (id == id_) addImageFiles(files);
+  });
+  picker->open();
+}
+
+void LibraryEditor::addImageFiles(const QStringList& files) {
+  if (files.isEmpty() || !readyForImages()) return;
+  // One catalog request holds at most 200 paths and 64 KiB of JSON.
+  qsizetype bytes = 0;
+  for (const auto& file : files) bytes += file.toUtf8().size() + 8;
+  if (files.size() > 200 || bytes > 56 * 1024) {
+    auto* box = new QMessageBox(QMessageBox::Information, tr("Select Images"),
+        tr("That is too many files for one go. Select them in smaller batches."), QMessageBox::Ok, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+    return;
+  }
+  add_images_(id_, files);
 }
 
 bool LibraryEditor::eventFilter(QObject* watched, QEvent* event) {
@@ -575,6 +634,7 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
   update_images();
   update_tags();
   delete_button_->setEnabled(!id_.isEmpty());
+  update_image_import();
   save_button_->setEnabled(!name_->text().trimmed().isEmpty());
   scroll_->verticalScrollBar()->setValue(0);
   original_ = values();
@@ -642,7 +702,7 @@ void LibraryEditor::choose(Picker picker) {
   dialog->setObjectName("libraryPicker");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(entities ? tr("Select Entities") : related ? (kind_ == "source" ? tr("Select Characters") : tr("Select Sources"))
-                                 : (single ? tr("Browse Image") : tr("Select Images")));
+                                 : (single ? tr("Browse Image") : tr("Select References")));
   dialog->resize(440, single ? 620 : 510);
   auto* layout = new QVBoxLayout(dialog);
   auto* search = edit("libraryPickerSearch", dialog);

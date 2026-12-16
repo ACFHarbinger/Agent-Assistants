@@ -1,5 +1,6 @@
 #include "../ca_tasks/fake_control.hpp"
 #include "screens/private_catalog/library_associations.hpp"
+#include "screens/private_catalog/library_editor.hpp"
 #include "screens/private_catalog/library_page.hpp"
 #include "screens/private_catalog/private_catalog_discovery.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
@@ -10,6 +11,11 @@
 #include <QComboBox>
 #include <QImage>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -336,6 +342,85 @@ class PrivateCatalogTest : public QObject {
        "matched_tags":[],"families":[]}]})"));
     QCOMPARE(results->rowCount(), 0);
     QVERIFY(status->text().contains("No matches"));
+  }
+
+  void selectImagesNeedsAHandlerASavedEntryAndNoEdits() {
+    private_catalog::LibraryEditor editor("character", nullptr);
+    auto* images = editor.findChild<QPushButton*>("libraryImageFiles");
+    auto* references = editor.findChild<QPushButton*>("libraryImages");
+    QVERIFY(images && references);
+    QCOMPARE(images->text(), "Select Images");
+    QCOMPARE(references->text(), "Select References");
+    const QJsonObject entry{{"kind", "character"}, {"id", "guide"}, {"name", "Guide"},
+                            {"type", "character"}, {"status", "Concept"}};
+    editor.setEntry(entry, QJsonArray{entry}, {});
+    QVERIFY(!images->isVisibleTo(&editor));  // no handler, as in the synthetic pilot
+
+    QList<QPair<QString, QStringList>> sent;
+    editor.setImageImport([&](QString id, QStringList files) { sent.append({id, files}); });
+    QVERIFY(images->isVisibleTo(&editor) && images->isEnabled());
+    editor.addImageFiles({"/fixture/front.png"});
+    QCOMPARE(sent.size(), 1);
+    QCOMPARE(sent.first().first, "guide");
+    QCOMPARE(sent.first().second, QStringList{"/fixture/front.png"});
+
+    editor.findChild<QPlainTextEdit*>("libraryNotes")->setPlainText("unsaved");
+    editor.addImageFiles({"/fixture/back.png"});
+    QCOMPARE(sent.size(), 1);
+    QVERIFY(editor.findChild<QMessageBox*>("libraryImagesUnsaved"));
+
+    editor.setEntry({}, {}, {});
+    QVERIFY(!images->isEnabled());
+  }
+
+  void selectedImagesStayLinkedThroughSelectReferences() {
+    bool added = false;
+    QJsonObject request;
+    const auto answer = [](const QJsonObject& body) {
+      ApiResponse response;
+      response.status = 200;
+      response.ok = true;
+      response.json = QJsonDocument(body);
+      return response;
+    };
+    private_catalog::CatalogWorkspace workspace(
+        [&](const QString& route, const QJsonObject& body, ApiCallback done) {
+          if (route != "query") return;
+          const auto op = body.value("op").toString();
+          if (op == "add-images") {
+            request = body;
+            added = true;
+            done(answer({{"ok", true}, {"id", "source:fixture"}, {"linked", 1}}));
+            return;
+          }
+          QJsonArray refs, linked;
+          if (added) {
+            refs.append(QJsonObject{{"ref_id", "ref-new"}, {"label", "front"}});
+            linked.append("ref-new");
+          }
+          done(answer({{"refs", refs},
+                       {"listings", QJsonArray{QJsonObject{{"kind", "source"}, {"id", "source:fixture"},
+                            {"name", "Fixture series"}, {"type", "anime"}, {"refs", linked}}}},
+                       {"cards", QJsonArray{}}, {"rows", QJsonArray{}}}));
+        }, nullptr, true);
+    workspace.show();
+    workspace.open();
+    auto* editor = static_cast<private_catalog::LibraryEditor*>(
+        workspace.findChild<QWidget*>("sourceEditor"));
+    QVERIFY(editor);
+    editor->addImageFiles({"/fixture/front.png"});
+    QCOMPARE(request.value("listing").toString(), "source:fixture");
+    QCOMPARE(request.value("paths").toArray(), QJsonArray{"/fixture/front.png"});
+    QVERIFY(workspace.findChild<QLabel*>("catalogNotice")->text().startsWith("Linked 1 images"));
+
+    editor->findChild<QPushButton*>("libraryImages")->click();
+    auto* choices = editor->findChild<QListWidget*>("libraryChoices");
+    QVERIFY(choices);
+    QCOMPARE(choices->count(), 1);
+    QCOMPARE(choices->item(0)->text(), "front");
+    QCOMPARE(choices->item(0)->checkState(), Qt::Checked);
+    editor->findChild<QDialog*>("libraryPicker")->accept();
+    QVERIFY(!editor->dirty());  // OK with nothing changed must not unlink the new image
   }
 
   void latePreviewCannotReplaceNewSelection() {

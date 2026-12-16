@@ -59,13 +59,15 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     const bool tagging = request["op"] == "add-library-tag";
     const bool importing = request.value("op") == "import-listings";
     const bool adding = request.value("op") == "add-episodes";
+    const bool linking = request.value("op") == "add-images";
     const auto resetKind = request["op"] == "reset-listings" ? request["kind"].toString() : QString{};
     if (!resetKind.isEmpty())
       message_->setText(request["backup"].toBool() ? tr("Backing up before deletion…") : tr("Deleting entries…"));
     else
-      message_->setText(importing ? tr("Importing series…") : adding ? tr("Adding episodes…") : tr("Saving…"));
+      message_->setText(importing ? tr("Importing series…") : adding ? tr("Adding episodes…")
+                        : linking ? tr("Adding images…") : tr("Saving…"));
     const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
-    fetch_("query", request, [this, tagging, importing, adding, deleted, resetKind](const ApiResponse& response) {
+    fetch_("query", request, [this, tagging, importing, adding, linking, deleted, resetKind](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
       if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
@@ -77,6 +79,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
         }
         message_->setText(tagging ? tr("Could not save this category or tag.") : importing ? tr("Import failed. Check the selected series and metadata.")
                                     : adding ? tr("Could not add these episode files. Check for episode numbers already used by this series.")
+                                    : linking ? tr("Could not add these images.")
                                     : tr("Could not save this listing. Check the fields and linked items."));
         return;
       }
@@ -86,13 +89,19 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           : adding ? tr("Added %1 episode files · skipped %2 already registered").arg(result["added"].toInt())
                                                                                 .arg(result["skipped"].toInt())
           : tr("Changes saved.");
+      if (linking) {
+        notice = tr("Linked %1 images").arg(result["linked"].toInt());
+        if (result["existing"].toInt()) notice += tr(" · %1 already linked").arg(result["existing"].toInt());
+        if (result["skipped"].toInt())
+          notice += tr(" · %1 skipped (only PNG or JPEG files up to 24 MB can be added)").arg(result["skipped"].toInt());
+      }
       if (!resetKind.isEmpty()) {
         notice = tr("Deleted %1 entries.").arg(result["deleted"].toInt());
         const auto backup = result["backup"].toString();
         if (!backup.isEmpty()) notice += tr(" Backup saved — %1").arg(backup);
       }
       ++overview_request_;
-      fetch_("query", {{"op", "overview"}}, [this, tagging, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
+      fetch_("query", {{"op", "overview"}}, [this, tagging, linking, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
         writing_ = false;
         setEnabled(true);
         const auto rows = refreshed.json.object().value("listings");
@@ -102,7 +111,12 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           return;
         }
         if (!tagging) library_->saved(id, deleted, resetKind);
-        library_->populate(rows.toArray(), refs_, refreshed.json.object()["tag_library"].toObject());
+        // New images are new reference records. Populating from the cached list would leave
+        // them out of Select References, where pressing OK would then unlink them.
+        if (linking)
+          apply_overview(refreshed.json.object());
+        else
+          library_->populate(rows.toArray(), refs_, refreshed.json.object()["tag_library"].toObject());
         message_->setText(notice);
       });
     });
@@ -182,36 +196,39 @@ void CatalogWorkspace::mutate(const QJsonObject& request, std::function<void()> 
 void CatalogWorkspace::load_overview(const QString& selected_ref) {
   const auto serial = ++overview_request_;
   query({{"op", "overview"}}, [this, serial, selected_ref](const QJsonObject& overview) {
-    if (serial != overview_request_) return;
-    loading_choices_ = true;
-    refs_ = overview.value("refs").toArray();
-    library_->populate(overview.value("listings").toArray(), refs_, overview["tag_library"].toObject());
-    cards_ = overview.value("cards").toArray();
-    discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
-    references_->clear();
-    int row = 0;
-    for (const auto& value : refs_) {
-      const auto ref = value.toObject();
-      auto* item = new QListWidgetItem(ref.value("label").toString(), references_);
-      item->setData(Qt::UserRole, ref.value("ref_id").toString());
-      mark_draft(item, drafts_.contains(ref.value("ref_id").toString()));
-      if (!selected_ref.isEmpty() && item->data(Qt::UserRole).toString() == selected_ref)
-        row = references_->count() - 1;
-    }
-    if (references_->count()) references_->setCurrentRow(row);
-    choices(card_choice_, cards_, "asset_id");
-    const bool assets = trace_direction_->currentIndex() == 0;
-    choices(trace_start_, assets ? cards_ : refs_, assets ? "asset_id" : "ref_id");
-    loading_choices_ = false;
-    select_ref();
-    load_card();
-    refresh_visible_report();
-    const auto counts = overview.value("counts").toObject();
-    message_->setText(tr("%1 cards · %2 decisions · %3 distinctions")
-                          .arg(counts.value("cards").toInt())
-                          .arg(counts.value("decisions").toInt())
-                          .arg(counts.value("distinctions").toInt()));
+    if (serial == overview_request_) apply_overview(overview, selected_ref);
   });
+}
+
+void CatalogWorkspace::apply_overview(const QJsonObject& overview, const QString& selected_ref) {
+  loading_choices_ = true;
+  refs_ = overview.value("refs").toArray();
+  library_->populate(overview.value("listings").toArray(), refs_, overview["tag_library"].toObject());
+  cards_ = overview.value("cards").toArray();
+  discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
+  references_->clear();
+  int row = 0;
+  for (const auto& value : refs_) {
+    const auto ref = value.toObject();
+    auto* item = new QListWidgetItem(ref.value("label").toString(), references_);
+    item->setData(Qt::UserRole, ref.value("ref_id").toString());
+    mark_draft(item, drafts_.contains(ref.value("ref_id").toString()));
+    if (!selected_ref.isEmpty() && item->data(Qt::UserRole).toString() == selected_ref)
+      row = references_->count() - 1;
+  }
+  if (references_->count()) references_->setCurrentRow(row);
+  choices(card_choice_, cards_, "asset_id");
+  const bool assets = trace_direction_->currentIndex() == 0;
+  choices(trace_start_, assets ? cards_ : refs_, assets ? "asset_id" : "ref_id");
+  loading_choices_ = false;
+  select_ref();
+  load_card();
+  refresh_visible_report();
+  const auto counts = overview.value("counts").toObject();
+  message_->setText(tr("%1 cards · %2 decisions · %3 distinctions")
+                        .arg(counts.value("cards").toInt())
+                        .arg(counts.value("decisions").toInt())
+                        .arg(counts.value("distinctions").toInt()));
 }
 
 void CatalogWorkspace::add_reference() {

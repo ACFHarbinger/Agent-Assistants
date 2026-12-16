@@ -32,6 +32,7 @@ class CatalogWorkspace : public QWidget {
   using JsonDone = std::function<void(const QJsonObject&)>;
   void query(const QJsonObject& request, JsonDone done);
   void load_overview(const QString& selected_ref = {});
+  void apply_overview(const QJsonObject& overview, const QString& selected_ref = {});
   QWidget* make_references(bool personal);
   void add_reference();
   QWidget* make_cards();

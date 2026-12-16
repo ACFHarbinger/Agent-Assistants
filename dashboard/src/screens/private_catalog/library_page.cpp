@@ -61,6 +61,11 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
     editor->addEpisodes = [this](QString id, QJsonArray rows) {
       write({{"op", "add-episodes"}, {"source", id}, {"episodes", rows}});
     };
+    // Only the personal catalog reads files from this machine.
+    if (personal)
+      editor->setImageImport([this](QString id, QStringList files) {
+        write({{"op", "add-images"}, {"listing", id}, {"paths", QJsonArray::fromStringList(files)}});
+      });
     grid->remove = [editor](QString id) { editor->confirmDelete(id); };
     editor->remove = [this](QString id) { write({{"op","delete-listing"},{"id",id}}); };
   }

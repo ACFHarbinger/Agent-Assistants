@@ -36,6 +36,9 @@ class LibraryEditor : public QWidget {
   bool dirty() const;
   // Preview and register video files for the open series; also reached by drag-and-drop.
   void addEpisodeFiles(const QStringList& files);
+  // Shows Select Images. The handler copies the files into the catalog and links them to the entry.
+  void setImageImport(std::function<void(QString, QStringList)> handler);
+  void addImageFiles(const QStringList& files);
   std::function<void(QJsonObject)> save;
   std::function<void(QString)> remove;
   std::function<void(QString, QJsonArray)> addEpisodes;
@@ -53,6 +56,9 @@ class LibraryEditor : public QWidget {
   QJsonObject values() const;
   bool eventFilter(QObject* watched, QEvent* event) override;
   void chooseEpisodeFiles();
+  void chooseImageFiles();
+  bool readyForImages();
+  void update_image_import();
 
   const QString kind_;
   QString id_, cover_, saved_status_;
@@ -79,6 +85,8 @@ class LibraryEditor : public QWidget {
   QLineEdit* local_file_ = nullptr;
   QListWidget* episodes_ = nullptr;
   QPushButton* add_episodes_button_ = nullptr;
+  QPushButton* image_files_button_ = nullptr;
+  std::function<void(QString, QStringList)> add_images_;
   QJsonArray known_episodes_;
   QGroupBox* episode_box_ = nullptr;
   QPushButton *save_button_, *delete_button_;
