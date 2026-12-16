@@ -378,7 +378,8 @@ class PrivateCatalogTest : public QObject {
     auto* role = editor.findChild<QComboBox*>("libraryRole");
     auto* reason = editor.findChild<QLineEdit*>("libraryRelationReason");
     QVERIFY(role && reason);
-    QCOMPARE(role->count(), 7);
+    QCOMPARE(role->count(), 8);
+    QCOMPARE(role->itemText(role->findData("event")), "Event");
     QCOMPARE(role->itemText(0), "Not set");
     QCOMPARE(role->currentData().toString(), "boss");
     QCOMPARE(editor.findChildren<QComboBox*>("libraryRelationType").size(), 2);
