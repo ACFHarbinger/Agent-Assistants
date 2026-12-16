@@ -131,11 +131,19 @@ class CrawlInterpreterTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        # The usual choice is ``resolve_pipeline_python``: give it the same root, and let
+        # any interpreter file that exists pass its import probe (the venvs here are empty).
+        resolver = "src.shared.pipeline_python"
         for patch in (mock.patch.dict(os.environ),
-                      mock.patch("src.supervise.broker.repo_root", return_value=self.root)):
+                      mock.patch("src.supervise.broker.repo_root", return_value=self.root),
+                      mock.patch(f"{resolver}.repo_root", return_value=self.root),
+                      mock.patch(f"{resolver}.data_root", return_value=self.root / "data"),
+                      mock.patch(f"{resolver}._imports",
+                                 side_effect=lambda probe, python: Path(python).exists())):
             patch.start()
             self.addCleanup(patch.stop)
-        os.environ.pop("ROGUE_PLAY_PIPELINE_PYTHON", None)
+        for name in ("ROGUE_PLAY_PIPELINE_PYTHON", "ROGUE_PLAY_STYLE_PYTHON"):
+            os.environ.pop(name, None)
 
     def venv(self, folder, *, cryptography):
         python = self.root / folder / "bin/python"
