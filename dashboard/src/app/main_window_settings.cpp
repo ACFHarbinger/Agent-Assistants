@@ -84,6 +84,10 @@ bool MainWindow::apply_background(const ThemeOptions& options) {
   const bool shown = background_canvas_->set_background(options.background.enabled, layer,
                                                         QColor(QString::fromStdString(palette.at("bg"))));
   if (shown || !background_requested(options)) {
+    // Take the old notice off the status line once the image loads (or is switched off).
+    if (!background_notice_.isEmpty() && footer_status_ && footer_status_->text() == background_notice_) {
+      footer_status_->clear();
+    }
     background_notice_.clear();
     background_notice_path_.clear();
   } else if (background_notice_path_ != layer.path) {

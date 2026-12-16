@@ -118,6 +118,17 @@ int main(int argc, char* argv[]) {
 
   // Single-instance handoff: unless a one-shot run or `--new-instance`, focus the
   // already-running dashboard for this data root and forward `--video` / `--screen`.
+  // Application Settings > Relaunch starts the new process from this destructor. It is declared
+  // before the guard so it runs after the guard has closed (and unlinked) its socket; the new
+  // process then binds that socket itself instead of having it removed underneath it.
+  struct RelaunchOnExit {
+    QString program;
+    QStringList arguments;
+    bool armed = false;
+    ~RelaunchOnExit() {
+      if (armed) QProcess::startDetached(program, arguments);
+    }
+  } relaunch_on_exit{QCoreApplication::applicationFilePath(), QCoreApplication::arguments().mid(1)};
   rp::dashboard::SingleInstanceGuard instance_guard(data_root);
   const bool use_single_instance = !one_shot && !parser.isSet(new_instance);
   if (use_single_instance) {
@@ -297,11 +308,6 @@ int main(int argc, char* argv[]) {
   const auto tokens = rp::dashboard::make_token_store();
   const int code = rp::dashboard::run_account_app(account_app, settings, *tokens);
   launcher.stop_if_owned();
-  // Application Settings > Relaunch. The event loop has ended, so this process no longer
-  // answers a second launch: the new one finds no live window and starts on its own.
-  if (app.property("dashboardRelaunch").toBool()) {
-    QProcess::startDetached(QCoreApplication::applicationFilePath(),
-                            QCoreApplication::arguments().mid(1));
-  }
+  relaunch_on_exit.armed = app.property("dashboardRelaunch").toBool();
   return code != 0 ? code : screenshot_status;
 }

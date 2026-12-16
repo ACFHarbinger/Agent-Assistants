@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
+#include <vector>
 
 #include "core/ca_control.hpp"
 
@@ -24,14 +26,16 @@ QString& backing_file_ref() {
 
 QString qkey(const std::string& key) { return QString::fromStdString(key); }
 
-struct ProviderSlot {
-  int token = 0;
-  LayoutStore::DefaultProvider provider;
+// Installed providers, newest last. A window removes only its own, so a window closing after
+// its replacement was built (an account switch) leaves the new one's provider in place.
+struct ProviderSlots {
+  int next_token = 0;
+  std::vector<std::pair<int, LayoutStore::DefaultProvider>> providers;
 };
 
-ProviderSlot& provider_slot() {
-  static ProviderSlot slot;
-  return slot;
+ProviderSlots& provider_slots() {
+  static ProviderSlots registry;
+  return registry;
 }
 
 std::optional<QString> screen_default(std::string_view screen_id, std::string_view name) {
@@ -42,20 +46,22 @@ std::optional<QString> screen_default(std::string_view screen_id, std::string_vi
 }  // namespace
 
 int LayoutStore::set_default_provider(DefaultProvider provider) {
-  ProviderSlot& slot = provider_slot();
-  slot.provider = std::move(provider);
-  return ++slot.token;
+  ProviderSlots& registry = provider_slots();
+  registry.providers.emplace_back(++registry.next_token, std::move(provider));
+  return registry.next_token;
 }
 
 void LayoutStore::clear_default_provider(int token) {
-  ProviderSlot& slot = provider_slot();
-  if (slot.token == token) slot.provider = nullptr;
+  auto& providers = provider_slots().providers;
+  providers.erase(std::remove_if(providers.begin(), providers.end(),
+                                 [token](const auto& entry) { return entry.first == token; }),
+                  providers.end());
 }
 
 std::optional<QString> LayoutStore::preference_default(const std::string& key) {
-  const ProviderSlot& slot = provider_slot();
-  if (!slot.provider) return std::nullopt;
-  return slot.provider(key);
+  const auto& providers = provider_slots().providers;
+  if (providers.empty() || !providers.back().second) return std::nullopt;
+  return providers.back().second(key);
 }
 
 std::optional<QString> LayoutStore::saved_filter_text(std::string_view screen_id,

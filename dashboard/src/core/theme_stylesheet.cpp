@@ -599,13 +599,18 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
     tokens["surface_alt_solid"] = tokens["surface_alt"];
     tokens["bg_solid"] = tokens["bg"];
     tokens["canvas"] = "transparent";
+    // The sidebar keeps its own fill (the window colour unless chosen) so the navigation never
+    // sits straight on the image.
+    tokens["sidebar_fill"] =
+        override_for(opts, "sidebar_bg").empty() ? tokens["bg"] : tokens["bg_sidebar"];
     const int alpha = opts.background.surface_opacity;
     if (alpha < 100) {
-      for (const char* name : {"surface", "surface_alt", "bg_sidebar"}) {
+      for (const char* name : {"surface", "surface_alt", "bg_sidebar", "sidebar_fill"}) {
         tokens[name] = rgba_text(tokens[name], alpha);
       }
     }
     extra += R"(
+      QWidget#navSidebar { background: @sidebar_fill; }
       QDialog { background: @bg_solid; }
       QMenu, QToolTip { background: @surface_solid; }
       QComboBox QAbstractItemView { background: @surface_alt_solid; }

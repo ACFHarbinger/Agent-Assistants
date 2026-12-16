@@ -318,6 +318,13 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME dashboard_ca_gui_smoke COMMAND dashboard_ca_gui_smoke)
     set_tests_properties(dashboard_ca_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(settings_parity_gui_tests test/app/settings_parity_gui_test.cpp)
+    target_link_libraries(settings_parity_gui_tests PRIVATE dashboard_shell)
+    target_include_directories(settings_parity_gui_tests PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(settings_parity_gui_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME settings_parity_gui_tests COMMAND settings_parity_gui_tests)
+    set_tests_properties(settings_parity_gui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
     target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)
     target_include_directories(hybrid_chrome_test PRIVATE ${DASHBOARD_TEST_ROOT})

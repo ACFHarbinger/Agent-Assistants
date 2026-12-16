@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStyle>
 #include <QVBoxLayout>
 
 #include <cmath>
@@ -226,7 +227,9 @@ void ApplicationSettingsDialog::build_appearance_page() {
       } else {
         const QString tone = worst < kContrastFloor ? tr("too low") : worst < kContrastWarn ? tr("low") : tr("ok");
         badge->setText(QStringLiteral("%1:1 %2").arg(worst, 0, 'f', 1).arg(tone));
-        badge->setProperty("pillTone", worst < kContrastFloor ? "error" : worst < kContrastWarn ? "warning" : "ok");
+        badge->setProperty("pillTone", worst < kContrastFloor ? "error" : worst < kContrastWarn ? "warn" : "ok");
+        badge->style()->unpolish(badge);
+        badge->style()->polish(badge);
         badge->setToolTip(tr("Contrast of the text pairs that use this colour (4.5:1 reads well; "
                              "under 3:1 is refused)."));
       }

@@ -40,17 +40,27 @@ did not are verbatim at the new pin.
 | `src/app/login_dialog.hpp` | ca-only | |
 | `src/app/local_login_window.cpp` | ca-only | Machine account chooser: create, sign in, optional password. |
 | `src/app/local_login_window.hpp` | ca-only | |
-| `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. Signs in before the window exists and rebuilds it after a switch or log out (`app/account_session`). |
-| `src/app/application_settings.cpp` | ca-only | Account preferences window and searchable shortcut reference. |
+| `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. Signs in before the window exists and rebuilds it after a switch or log out (`app/account_session`). The log handler lives in `app/dashboard_logging`; the log level and log file come from the preferences, and Application Settings can ask for a relaunch, started after the single-instance socket has closed. |
+| `src/app/application_settings.cpp` | ca-only | Opens the Application Settings window (one at a time). |
+| `src/app/application_settings_appearance.cpp` | ca-only | Application Settings: the Appearance and Themes page. |
+| `src/app/application_settings_dialog.cpp` | ca-only | Application Settings window: drafts, live preview, Update/Reload/Reset/Close, export, import and profiles. |
+| `src/app/application_settings_dialog.hpp` | ca-only | |
+| `src/app/application_settings_pages.cpp` | ca-only | Application Settings: Startup and Profiles, Screen defaults, Display and Media, Reset. |
+| `src/app/application_settings_system.cpp` | ca-only | Application Settings: System and Logging, Shortcuts. |
+| `src/app/background_canvas.cpp` | ca-only | The window's central widget: plain colour, or the chosen background image with fit, opacity and dimming. |
+| `src/app/background_canvas.hpp` | ca-only | |
+| `src/app/dashboard_logging.cpp` | ca-only | Log filters, the stderr handler (moved from `main.cpp`), log level and the optional rotating log file. |
+| `src/app/dashboard_logging.hpp` | ca-only | |
 | `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/app/main_window_activity.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_commands.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
 | `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_settings.cpp` | ca-only | Applies the preference rows Application Settings edits (appearance, background, shortcuts, log level) and its preview and batch hooks. |
 | `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
-| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. |
+| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
 | `src/app/shortcut_help_dialog.cpp` | verbatim | |
@@ -83,6 +93,10 @@ did not are verbatim at the new pin.
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
 | `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
 | `src/core/preference_catalog.hpp` | ca-only |  |
+| `src/core/global_shortcuts.cpp` | ca-only | The rebindable global shortcuts and their default keys. |
+| `src/core/global_shortcuts.hpp` | ca-only | |
+| `src/core/settings_transfer.cpp` | ca-only | Settings export/import file: allowlist, all-or-none validation. |
+| `src/core/settings_transfer.hpp` | ca-only | |
 | `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
 | `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/server_config_hosts.cpp` | ca-only | Definitions split out of `server_config.cpp`. |
@@ -99,7 +113,9 @@ did not are verbatim at the new pin.
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/theme_detail.hpp` | ca-only | Helpers and private types split out of `theme.cpp`. |
 | `src/core/theme_stylesheet.cpp` | ca-only | Definitions split out of `theme.cpp`. |
-| `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls. |
+| `src/core/theme_settings.cpp` | ca-only | ThemeOptions to and from the `ui.*` preference rows. |
+| `src/core/theme_settings.hpp` | ca-only | |
+| `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls, per-theme colour overrides, corner radius, font family and a background image; the default theme is `velvet` (the catalog default). |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
 | `src/core/url_policy.hpp` | merged | Default control URL and port 8878 (RP: 8877); comments. |
 | `src/net/account_probe.cpp` | ca-only | Asks `/health` whose a token is, on a client of its own. |
@@ -1027,8 +1043,8 @@ did not are verbatim at the new pin.
 | `src/ui/data/query_desk.hpp` | verbatim | |
 | `src/ui/frame/inspector_drawer.cpp` | ca-only | Slide-out inspector for the active workspace. |
 | `src/ui/frame/inspector_drawer.hpp` | ca-only |  |
-| `src/ui/frame/layout_store.cpp` | adapted | QSettings organisation and application names come from `ca_control.hpp` so the dashboard never shares an RP dashboard's settings. |
-| `src/ui/frame/layout_store.hpp` | verbatim | |
+| `src/ui/frame/layout_store.cpp` | adapted | QSettings organisation and application names come from `ca_control.hpp` so the dashboard never shares an RP dashboard's settings. Filter loads consult the default provider before their fallback. |
+| `src/ui/frame/layout_store.hpp` | adapted | A default provider: a screen with no saved filter falls back to the person's `screen_defaults.*` preference. |
 | `src/ui/frame/screen_status_strip.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
 | `src/ui/frame/workspace_accent_rail.cpp` | ca-only | Workspace accent rail for the dashboard frame. |
@@ -1057,6 +1073,7 @@ did not are verbatim at the new pin.
 | `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. `--serve` keeps a personal catalog up for a normal dashboard launch, and personal mode keeps accounts in `CA_HOME`. Also names that control in `CA_TEST_CONTROL_URL` for the guarded test program. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
+| `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
@@ -1068,6 +1085,7 @@ did not are verbatim at the new pin.
 | `test/core/core_json_test.cpp` | verbatim | |
 | `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. Checks host overrides, mounted and standalone app roots. The corrupt-settings case corrupts the account file too. Auth cases assert that no token or name is read from the store. |
 | `test/core/settings_store_test.cpp` | ca-only | Catalog, coercion, migration, reset, corrupt files, accounts and two instances. |
+| `test/core/settings_parity_test.cpp` | ca-only | Every preference row round-trips; colour, theme option and export/import checks. |
 | `test/core/reminder_status_test.cpp` | ca-only |  |
 | `test/core/status_bar_model_test.cpp` | adapted | Check the revised parchment palette. |
 | `test/core/taskbar_overflow_test.cpp` | ca-only |  |
