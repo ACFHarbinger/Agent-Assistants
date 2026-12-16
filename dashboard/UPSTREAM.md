@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -42,7 +42,14 @@ did not are verbatim at the new pin.
 | `src/app/local_login_window.hpp` | ca-only | |
 | `src/app/main.cpp` | merged | RP's `--video` and Extract hand-off plus CA app/org names, `--screenshot`, the dashboard root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), and the control URL from the form (default 8878) or `CA_CONTROL_URL` / `ROGUE_PLAY_CONTROL_URL`; drops RP's one-time `desk/` move. Starts control from the app checkout and gives screens the host checkout and art data directory before initial navigation. Signs in before the window exists and rebuilds it after a switch or log out (`app/account_session`). |
 | `src/app/application_settings.cpp` | ca-only | Account preferences window and searchable shortcut reference. |
-| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. |
+| `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/app/main_window_activity.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_commands.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
+| `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
@@ -68,16 +75,20 @@ did not are verbatim at the new pin.
 | `src/core/json/json_util.hpp` | verbatim | |
 | `src/core/layout_keys.cpp` | verbatim | |
 | `src/core/layout_keys.hpp` | verbatim | |
-| `src/core/local_account.cpp` | ca-only | Local account file, catalog key size check, per-account layout path. |
+| `src/core/local_account.cpp` | ca-only | Local account file, catalog key size check, per-account layout path. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/core/local_account_catalog.cpp` | ca-only | Definitions split out of `local_account.cpp`. |
+| `src/core/local_account_detail.hpp` | ca-only | Helpers and private types split out of `local_account.cpp`. |
 | `src/core/local_account.hpp` | ca-only | |
 | `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
 | `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
 | `src/core/preference_catalog.hpp` | ca-only |  |
 | `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
-| `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. |
+| `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/core/server_config_hosts.cpp` | ca-only | Definitions split out of `server_config.cpp`. |
 | `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. |
-| `src/core/settings_store.cpp` | adapted | Typed, scoped preferences: `preferences/device.json` and `preferences/accounts/<key>.json`, migration from the flat `native_settings.json`, merge on save for two instances, account switching and subscribers. RP's public API is unchanged. |
+| `src/core/settings_store.cpp` | adapted | Typed, scoped preferences: `preferences/device.json` and `preferences/accounts/<key>.json`, migration from the flat `native_settings.json`, merge on save for two instances, account switching and subscribers. RP's public API is unchanged. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/core/settings_store_values.cpp` | ca-only | Definitions split out of `settings_store.cpp`. |
 | `src/core/settings_store.hpp` | adapted | See `settings_store.cpp`. |
 | `src/core/reminder_status.cpp` | ca-only | Second-Mind ReminderStatus: parse GET /ca/reminders/status and format the status-bar pill. |
 | `src/core/reminder_status.hpp` | ca-only |  |
@@ -85,7 +96,9 @@ did not are verbatim at the new pin.
 | `src/core/status_bar_model.hpp` | verbatim | |
 | `src/core/taskbar_overflow.cpp` | ca-only | Second-Mind taskbar overflow math for strips. |
 | `src/core/taskbar_overflow.hpp` | ca-only |  |
-| `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). |
+| `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/core/theme_detail.hpp` | ca-only | Helpers and private types split out of `theme.cpp`. |
+| `src/core/theme_stylesheet.cpp` | ca-only | Definitions split out of `theme.cpp`. |
 | `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls. |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
 | `src/core/url_policy.hpp` | merged | Default control URL and port 8878 (RP: 8877); comments. |
@@ -103,13 +116,22 @@ did not are verbatim at the new pin.
 | `src/screens/agents/ca_home_screen.hpp` | ca-only |  |
 | `src/screens/agents/register.cpp` | ca-only |  |
 | `src/screens/agents/register.hpp` | ca-only |  |
-| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. |
+| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. Lists the sibling sources of files split to stay at 500 lines or fewer. |
 | `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. |
-| `src/screens/atlas/buildings/atlas_building_mesh.cpp` | verbatim | |
+| `src/screens/atlas/buildings/atlas_building_mesh.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/buildings/atlas_building_mesh_info.cpp` | ca-only | Definitions split out of `atlas_building_mesh.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_mesh.hpp` | verbatim | |
-| `src/screens/atlas/buildings/atlas_building_model.cpp` | verbatim | |
+| `src/screens/atlas/buildings/atlas_building_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/buildings/atlas_building_model_camera.cpp` | ca-only | Definitions split out of `atlas_building_model.cpp`. |
+| `src/screens/atlas/buildings/atlas_building_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_building_model.cpp`. |
+| `src/screens/atlas/buildings/atlas_building_model_gltf.cpp` | ca-only | Definitions split out of `atlas_building_model.cpp`. |
+| `src/screens/atlas/buildings/atlas_building_model_test_glb.cpp` | ca-only | Definitions split out of `atlas_building_model.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_model.hpp` | verbatim | |
-| `src/screens/atlas/buildings/atlas_building_viewer.cpp` | verbatim | |
+| `src/screens/atlas/buildings/atlas_building_viewer.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/buildings/atlas_building_viewer_detail.hpp` | ca-only | Helpers and private types split out of `atlas_building_viewer.cpp`. |
+| `src/screens/atlas/buildings/atlas_building_viewer_panels.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
+| `src/screens/atlas/buildings/atlas_building_viewer_ui.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
+| `src/screens/atlas/buildings/atlas_building_viewer_window.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_viewer.hpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_buildings.qrc` | verbatim | |
 | `src/screens/atlas/buildings/qml/AtlasBuildingViewer3D.qml` | verbatim | |
@@ -118,65 +140,117 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph/atlas_graph_model.hpp` | verbatim | |
 | `src/screens/atlas/graph/atlas_graph_path.cpp` | verbatim | |
 | `src/screens/atlas/graph/atlas_graph_path.hpp` | verbatim | |
-| `src/screens/atlas/graph/atlas_graph_widget.cpp` | verbatim | |
+| `src/screens/atlas/graph/atlas_graph_widget.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/graph/atlas_graph_widget_paint.cpp` | ca-only | Definitions split out of `atlas_graph_widget.cpp`. |
 | `src/screens/atlas/graph/atlas_graph_widget.hpp` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d.qrc` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.cpp` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | verbatim | |
+| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_model_camera.cpp` | ca-only | Definitions split out of `atlas_graph_3d_model.cpp`. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/atlas_graph_3d_window.cpp` | verbatim | |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window_controller.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window_detail.hpp` | ca-only | Helpers and private types split out of `atlas_graph_3d_window.cpp`. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window_portraits.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window_ui.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window.hpp` | verbatim | |
 | `src/screens/atlas/graph3d/qml/AtlasGraph3D.qml` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.cpp` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.hpp` | verbatim | |
-| `src/screens/atlas/map/atlas_map_widget.cpp` | adapted | Building icons fall back to the bare landmark PNGs: models override root, repo game/art/models/atlas, then the data dir (@2x first). Shows a waiting state until plate metadata arrives. A missing plate invalidates pending loads and displays the cause with any known dimensions and hash. |
-| `src/screens/atlas/map/atlas_map_widget.hpp` | adapted | Header comment names the icon lookup order. Adds a way to report an unavailable plate and excludes in-progress loads from the valid image state. |
-| `src/screens/atlas/map/atlas_model.cpp` | adapted | Adds building_sprite_rel_path_repo / _repo_2x. |
+| `src/screens/atlas/map/atlas_map_widget.cpp` | adapted | Building icons fall back to the bare landmark PNGs: models override root, repo game/art/models/atlas, then the data dir (@2x first). Shows a waiting state until plate metadata arrives. A missing plate invalidates pending loads and displays the cause with any known dimensions and hash. Split into sibling files to keep each .cpp at 500 lines or fewer; the building-layer and legend statements of `render_export_snapshot` moved into private static members. |
+| `src/screens/atlas/map/atlas_map_widget_assets.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_camera.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_detail.hpp` | ca-only | Helpers and private types split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_export.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_export_layers.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_input.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_paint.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_paint_hover.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_paint_pins.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget_state.cpp` | ca-only | Definitions split out of `atlas_map_widget.cpp`. |
+| `src/screens/atlas/map/atlas_map_widget.hpp` | adapted | Header comment names the icon lookup order. Adds a way to report an unavailable plate and excludes in-progress loads from the valid image state. Declares the private parts of `render_export_snapshot`. |
+| `src/screens/atlas/map/atlas_model.cpp` | adapted | Adds building_sprite_rel_path_repo / _repo_2x. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/map/atlas_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_model.cpp`. |
+| `src/screens/atlas/map/atlas_model_layout.cpp` | ca-only | Definitions split out of `atlas_model.cpp`. |
+| `src/screens/atlas/map/atlas_model_parse.cpp` | ca-only | Definitions split out of `atlas_model.cpp`. |
+| `src/screens/atlas/map/atlas_model_view.cpp` | ca-only | Definitions split out of `atlas_model.cpp`. |
 | `src/screens/atlas/map/atlas_model.hpp` | adapted | Declares the repo icon paths and their lookup order. |
 | `src/screens/atlas/scene/scene_models.cpp` | verbatim | |
 | `src/screens/atlas/scene/scene_models.hpp` | verbatim | |
-| `src/screens/atlas/scene/scene_nav_model.cpp` | verbatim | |
+| `src/screens/atlas/scene/scene_nav_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/scene/scene_nav_model_camera.cpp` | ca-only | Definitions split out of `scene_nav_model.cpp`. |
+| `src/screens/atlas/scene/scene_nav_model_detail.hpp` | ca-only | Helpers and private types split out of `scene_nav_model.cpp`. |
 | `src/screens/atlas/scene/scene_nav_model.hpp` | verbatim | |
-| `src/screens/atlas/scene/scene_placement.cpp` | verbatim | |
+| `src/screens/atlas/scene/scene_placement.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/scene/scene_placement_detail.hpp` | ca-only | Helpers and private types split out of `scene_placement.cpp`. |
+| `src/screens/atlas/scene/scene_placement_framing.cpp` | ca-only | Definitions split out of `scene_placement.cpp`. |
+| `src/screens/atlas/scene/scene_placement_surroundings.cpp` | ca-only | Definitions split out of `scene_placement.cpp`. |
 | `src/screens/atlas/scene/scene_placement.hpp` | verbatim | |
 | `src/screens/atlas/scene/scene_plots.cpp` | ca-only | |
 | `src/screens/atlas/scene/scene_plots.hpp` | ca-only | |
-| `src/screens/atlas/scene/scene_viewport.cpp` | adapted | Codex plots: discovery per relayout, ground fallback, plot-ground layout, Billboard/Landmark/Plot tiers, streaming within the triangle budget, HUD plot line. |
-| `src/screens/atlas/scene/scene_viewport.hpp` | adapted | Plot accessors, plots override root, plot and billboard state. |
-| `src/screens/atlas/shell/atlas_cast_export.cpp` | verbatim | |
+| `src/screens/atlas/scene/scene_viewport.cpp` | adapted | Codex plots: discovery per relayout, ground fallback, plot-ground layout, Billboard/Landmark/Plot tiers, streaming within the triangle budget, HUD plot line. Split into sibling files to keep each .cpp at 500 lines or fewer; the sky, grid and horizon statements of `paintEvent` moved into the private member `paint_backdrop`. |
+| `src/screens/atlas/scene/scene_viewport_detail.hpp` | ca-only | Helpers and private types split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport_hud.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport_input.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport_layout.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport_overlays.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport_paint.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport_paint_detail.hpp` | ca-only | Helpers and private types split out of `scene_viewport.cpp`. |
+| `src/screens/atlas/scene/scene_viewport.hpp` | adapted | Plot accessors, plots override root, plot and billboard state. Declares the private `paint_backdrop`. |
+| `src/screens/atlas/shell/atlas_cast_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_cast_export_dialog.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. |
+| `src/screens/atlas/shell/atlas_cast_export_render.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. |
 | `src/screens/atlas/shell/atlas_cast_export.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_cast_export_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_cast_export_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_changes_model.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_changes_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_changes_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_changes_model.cpp`. |
+| `src/screens/atlas/shell/atlas_changes_model_format.cpp` | ca-only | Definitions split out of `atlas_changes_model.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_changes_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_changes_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_changes_panel_cards.cpp` | ca-only | Definitions split out of `atlas_changes_panel.cpp`. |
+| `src/screens/atlas/shell/atlas_changes_panel_detail.hpp` | ca-only | Helpers and private types split out of `atlas_changes_panel.cpp`. |
+| `src/screens/atlas/shell/atlas_changes_panel_filters.cpp` | ca-only | Definitions split out of `atlas_changes_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_char_sheet_export.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_char_sheet_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_char_sheet_export_detail.hpp` | ca-only | Helpers and private types split out of `atlas_char_sheet_export.cpp`. |
+| `src/screens/atlas/shell/atlas_char_sheet_export_render.cpp` | ca-only | Definitions split out of `atlas_char_sheet_export.cpp`. |
 | `src/screens/atlas/shell/atlas_char_sheet_export.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_char_sheet_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_char_sheet_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_commit_diff_dialog.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_commit_diff_dialog.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_commit_diff_dialog_files.cpp` | ca-only | Definitions split out of `atlas_commit_diff_dialog.cpp`. |
 | `src/screens/atlas/shell/atlas_commit_diff_dialog.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_commit_diff_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_commit_diff_model.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_completeness_card.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_completeness_card.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_completeness_model.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_completeness_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_completeness_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_completeness_model.cpp`. |
+| `src/screens/atlas/shell/atlas_completeness_model_ranking.cpp` | ca-only | Definitions split out of `atlas_completeness_model.cpp`. |
 | `src/screens/atlas/shell/atlas_completeness_model.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_concordance_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_concordance_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_connection_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_connection_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_connection_panel_detail.hpp` | ca-only | Helpers and private types split out of `atlas_connection_panel.cpp`. |
+| `src/screens/atlas/shell/atlas_connection_panel_render.cpp` | ca-only | Definitions split out of `atlas_connection_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_connection_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_decisions_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_decisions_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_decisions_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_decisions_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_decisions_panel_cards.cpp` | ca-only | Definitions split out of `atlas_decisions_panel.cpp`. |
+| `src/screens/atlas/shell/atlas_decisions_panel_detail.hpp` | ca-only | Helpers and private types split out of `atlas_decisions_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_decisions_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_model.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_index_model.cpp` | adapted | Find the host world map from a nested dashboard submodule or an explicit host checkout. |
+| `src/screens/atlas/shell/atlas_index_model.cpp` | adapted | Find the host world map from a nested dashboard submodule or an explicit host checkout. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_index_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_index_model.cpp`. |
+| `src/screens/atlas/shell/atlas_index_model_display.cpp` | ca-only | Definitions split out of `atlas_index_model.cpp`. |
+| `src/screens/atlas/shell/atlas_index_model_queries.cpp` | ca-only | Definitions split out of `atlas_index_model.cpp`. |
 | `src/screens/atlas/shell/atlas_index_model.hpp` | adapted | Declare host_repo_root for host-relative Atlas data access. |
 | `src/screens/atlas/shell/atlas_mentions_section.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_mentions_section.hpp` | verbatim | |
@@ -192,21 +266,38 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_saved_views.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views_panel.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_screen.cpp` | adapted | Loads the indexed plate from the host checkout, reports missing or invalid paths, and clears stale map data when the index cannot supply a model. |
-| `src/screens/atlas/shell/atlas_screen.hpp` | adapted | Adds the Timeline drawer tab. |
+| `src/screens/atlas/shell/atlas_screen.cpp` | adapted | Loads the indexed plate from the host checkout, reports missing or invalid paths, and clears stale map data when the index cannot supply a model. Split into sibling files to keep each .cpp at 500 lines or fewer; `build_ui` and `refresh_inspector` are divided into private member functions that hold their statements unchanged. |
+| `src/screens/atlas/shell/atlas_screen_build.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_build_header.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_build_inspector.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_build_tabs.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_commands.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_detail.hpp` | ca-only | Helpers and private types split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_feeds.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_index.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_inspector.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_inspector_character.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_lists.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_navigation.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_saved_views.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_sources.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_tools.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen.hpp` | adapted | Adds the Timeline drawer tab. Declares the private parts of `build_ui` and `refresh_inspector`. |
 | `src/screens/atlas/shell/atlas_timeline_model.cpp` | ca-only | Backstory timeline tab: parser and search for `/lore/timeline`. |
 | `src/screens/atlas/shell/atlas_timeline_model.hpp` | ca-only | |
 | `src/screens/atlas/shell/atlas_timeline_panel.cpp` | ca-only | Backstory timeline tab in the Atlas drawer. |
 | `src/screens/atlas/shell/atlas_timeline_panel.hpp` | ca-only | |
 | `src/screens/atlas/shell/register.cpp` | verbatim | |
 | `src/screens/atlas/shell/register.hpp` | verbatim | |
-| `src/screens/atlas/tiles/atlas_poster_export.cpp` | verbatim | |
+| `src/screens/atlas/tiles/atlas_poster_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/tiles/atlas_poster_export_dialog.cpp` | ca-only | Definitions split out of `atlas_poster_export.cpp`. |
 | `src/screens/atlas/tiles/atlas_poster_export.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_model.cpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_model.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_tiles_model.cpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_tiles_model.hpp` | verbatim | |
-| `src/screens/atlas/tiles/atlas_tiles_widget.cpp` | adapted | Invalidating the plate also invalidates pending tile builds so an older image cannot repopulate the overlay. |
+| `src/screens/atlas/tiles/atlas_tiles_widget.cpp` | adapted | Invalidating the plate also invalidates pending tile builds so an older image cannot repopulate the overlay. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/tiles/atlas_tiles_widget_pyramid.cpp` | ca-only | Definitions split out of `atlas_tiles_widget.cpp`. |
 | `src/screens/atlas/tiles/atlas_tiles_widget.hpp` | verbatim | |
 | `src/screens/bench_review/bench_review_model.cpp` | verbatim | |
 | `src/screens/bench_review/bench_review_model.hpp` | verbatim | |
@@ -229,7 +320,8 @@ did not are verbatim at the new pin.
 | `src/screens/bus/bus_model.hpp` | adapted | Expose the question recipient flag and waiting-question helpers. |
 | `src/screens/bus/bus_row_style.cpp` | verbatim | |
 | `src/screens/bus/bus_row_style.hpp` | verbatim | |
-| `src/screens/bus/bus_screen.cpp` | adapted | A 403 on the claims read shows the reason without the "start the server" hint or Retry. |
+| `src/screens/bus/bus_screen.cpp` | adapted | A 403 on the claims read shows the reason without the "start the server" hint or Retry. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/bus/bus_screen_views.cpp` | ca-only | Definitions split out of `bus_screen.cpp`. |
 | `src/screens/bus/bus_screen.hpp` | adapted | Expose question focus, push refresh and waiting-count signals to the shell. |
 | `src/screens/bus/kanban_board.cpp` | verbatim | |
 | `src/screens/bus/kanban_board.hpp` | verbatim | |
@@ -239,7 +331,9 @@ did not are verbatim at the new pin.
 | `src/screens/bus/register.hpp` | verbatim | |
 | `src/screens/ca_board/ca_board_core.cpp` | ca-only | ProjectBoard and BranchList parsing, counts, filters, request bodies. |
 | `src/screens/ca_board/ca_board_core.hpp` | ca-only |  |
-| `src/screens/ca_board/ca_board_screen.cpp` | ca-only | The `ca-board` screen (lane S2): Board and Branches tabs. |
+| `src/screens/ca_board/ca_board_screen.cpp` | ca-only | The `ca-board` screen (lane S2): Board and Branches tabs. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_board/ca_board_screen_detail.hpp` | ca-only | Helpers and private types split out of `ca_board_screen.cpp`. |
+| `src/screens/ca_board/ca_board_screen_ui.cpp` | ca-only | Definitions split out of `ca_board_screen.cpp`. |
 | `src/screens/ca_board/ca_board_screen.hpp` | ca-only |  |
 | `src/screens/ca_board/register.cpp` | ca-only |  |
 | `src/screens/ca_board/register.hpp` | ca-only |  |
@@ -251,7 +345,8 @@ did not are verbatim at the new pin.
 | `src/screens/ca_channels/register.hpp` | ca-only |  |
 | `src/screens/ca_chat/ca_chat_core.cpp` | ca-only | Lane S1: channel filtering, dedupe, unread counts, chat request bodies. |
 | `src/screens/ca_chat/ca_chat_core.hpp` | ca-only |  |
-| `src/screens/ca_chat/ca_chat_screen.cpp` | ca-only | Lane S1: the `ca-chat` screen. |
+| `src/screens/ca_chat/ca_chat_screen.cpp` | ca-only | Lane S1: the `ca-chat` screen. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_chat/ca_chat_screen_ui.cpp` | ca-only | Definitions split out of `ca_chat_screen.cpp`. |
 | `src/screens/ca_chat/ca_chat_screen.hpp` | ca-only |  |
 | `src/screens/ca_chat/register.cpp` | ca-only |  |
 | `src/screens/ca_chat/register.hpp` | ca-only |  |
@@ -269,13 +364,17 @@ did not are verbatim at the new pin.
 | `src/screens/ca_journal/register.hpp` | ca-only |  |
 | `src/screens/ca_memory/ca_memory_core.cpp` | ca-only | Lane S1: memory parsing, search paths, graph layout. |
 | `src/screens/ca_memory/ca_memory_core.hpp` | ca-only |  |
-| `src/screens/ca_memory/ca_memory_screen.cpp` | ca-only | Lane S1: the `ca-memory` screen. |
+| `src/screens/ca_memory/ca_memory_screen.cpp` | ca-only | Lane S1: the `ca-memory` screen. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_memory/ca_memory_screen_detail.hpp` | ca-only | Helpers and private types split out of `ca_memory_screen.cpp`. |
+| `src/screens/ca_memory/ca_memory_screen_ui.cpp` | ca-only | Definitions split out of `ca_memory_screen.cpp`. |
 | `src/screens/ca_memory/ca_memory_screen.hpp` | ca-only |  |
 | `src/screens/ca_memory/memory_graph_view.cpp` | ca-only | Lane S1: the QGraphicsView memory graph. |
 | `src/screens/ca_memory/memory_graph_view.hpp` | ca-only |  |
 | `src/screens/ca_memory/register.cpp` | ca-only |  |
 | `src/screens/ca_memory/register.hpp` | ca-only |  |
-| `src/screens/ca_ops/ca_ops_core.cpp` | ca-only | Lane S2: `ca-ops` parsers, tones, bodies and paths (System, Usage, Tools, Wakes, Scorecard). |
+| `src/screens/ca_ops/ca_ops_core.cpp` | ca-only | Lane S2: `ca-ops` parsers, tones, bodies and paths (System, Usage, Tools, Wakes, Scorecard). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_ops/ca_ops_core_detail.hpp` | ca-only | Helpers and private types split out of `ca_ops_core.cpp`. |
+| `src/screens/ca_ops/ca_ops_core_wakes_scorecard.cpp` | ca-only | Definitions split out of `ca_ops_core.cpp`. |
 | `src/screens/ca_ops/ca_ops_core.hpp` | ca-only |  |
 | `src/screens/ca_ops/ca_ops_scorecard.cpp` | ca-only | Scorecard tab. |
 | `src/screens/ca_ops/ca_ops_screen.cpp` | ca-only | The `ca-ops` screen and its tab switching. |
@@ -289,13 +388,22 @@ did not are verbatim at the new pin.
 | `src/screens/ca_ops/register.hpp` | ca-only |  |
 | `src/screens/ca_orchestrate/ca_orchestrate_approvals.cpp` | ca-only | OS tool proposals (port of `osToolProposal.ts`), gated tasks and wakes, oversight roles. |
 | `src/screens/ca_orchestrate/ca_orchestrate_approvals.hpp` | ca-only |  |
-| `src/screens/ca_orchestrate/ca_orchestrate_core.cpp` | ca-only | Run form and body, `/ca/events` cursor, run session, harness and llama.cpp parsing. |
+| `src/screens/ca_orchestrate/ca_orchestrate_core.cpp` | ca-only | Run form and body, `/ca/events` cursor, run session, harness and llama.cpp parsing. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_orchestrate/ca_orchestrate_core_detail.hpp` | ca-only | Helpers and private types split out of `ca_orchestrate_core.cpp`. |
+| `src/screens/ca_orchestrate/ca_orchestrate_core_harness.cpp` | ca-only | Definitions split out of `ca_orchestrate_core.cpp`. |
 | `src/screens/ca_orchestrate/ca_orchestrate_core.hpp` | ca-only |  |
-| `src/screens/ca_orchestrate/ca_orchestrate_dialogs.cpp` | ca-only | TaskTab, ApprovalPanel and OsToolApprovalModal as non-modal dialogs. |
+| `src/screens/ca_orchestrate/ca_orchestrate_dialogs.cpp` | ca-only | TaskTab, ApprovalPanel and OsToolApprovalModal as non-modal dialogs. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_orchestrate/ca_orchestrate_dialogs_approval.cpp` | ca-only | Definitions split out of `ca_orchestrate_dialogs.cpp`. |
+| `src/screens/ca_orchestrate/ca_orchestrate_dialogs_detail.hpp` | ca-only | Helpers and private types split out of `ca_orchestrate_dialogs.cpp`. |
 | `src/screens/ca_orchestrate/ca_orchestrate_dialogs.hpp` | ca-only |  |
 | `src/screens/ca_orchestrate/ca_orchestrate_remote.cpp` | ca-only | Listener, endpoint link/health and Telegram/Discord remote routes and parsing. |
 | `src/screens/ca_orchestrate/ca_orchestrate_remote.hpp` | ca-only |  |
-| `src/screens/ca_orchestrate/ca_orchestrate_screen.cpp` | ca-only | The `ca-orchestrate` screen (lane S3): React Orchestrate -> Setup & Config and Remote. |
+| `src/screens/ca_orchestrate/ca_orchestrate_screen.cpp` | ca-only | The `ca-orchestrate` screen (lane S3): React Orchestrate -> Setup & Config and Remote. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_orchestrate/ca_orchestrate_screen_approvals.cpp` | ca-only | Definitions split out of `ca_orchestrate_screen.cpp`. |
+| `src/screens/ca_orchestrate/ca_orchestrate_screen_detail.hpp` | ca-only | Helpers and private types split out of `ca_orchestrate_screen.cpp`. |
+| `src/screens/ca_orchestrate/ca_orchestrate_screen_layout.cpp` | ca-only | Definitions split out of `ca_orchestrate_screen.cpp`. |
+| `src/screens/ca_orchestrate/ca_orchestrate_screen_remote.cpp` | ca-only | Definitions split out of `ca_orchestrate_screen.cpp`. |
+| `src/screens/ca_orchestrate/ca_orchestrate_screen_runs.cpp` | ca-only | Definitions split out of `ca_orchestrate_screen.cpp`. |
 | `src/screens/ca_orchestrate/ca_orchestrate_screen.hpp` | ca-only |  |
 | `src/screens/ca_orchestrate/register.cpp` | ca-only |  |
 | `src/screens/ca_orchestrate/register.hpp` | ca-only |  |
@@ -304,7 +412,9 @@ did not are verbatim at the new pin.
 | `src/screens/ca_overview/ca_common.hpp` | ca-only |  |
 | `src/screens/ca_overview/ca_overview_core.cpp` | ca-only | Lane S2: `ca-overview` parsers and view model. |
 | `src/screens/ca_overview/ca_overview_core.hpp` | ca-only |  |
-| `src/screens/ca_overview/ca_overview_screen.cpp` | ca-only | The `ca-overview` screen (overview, timeline, activity). |
+| `src/screens/ca_overview/ca_overview_screen.cpp` | ca-only | The `ca-overview` screen (overview, timeline, activity). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_overview/ca_overview_screen_layout.cpp` | ca-only | Definitions split out of `ca_overview_screen.cpp`. |
+| `src/screens/ca_overview/ca_overview_screen_visuals.cpp` | ca-only | Definitions split out of `ca_overview_screen.cpp`. |
 | `src/screens/ca_overview/ca_overview_screen.hpp` | ca-only |  |
 | `src/screens/ca_overview/ca_tone.hpp` | ca-only | Tone to theme colour. |
 | `src/screens/ca_overview/ca_widgets.hpp` | ca-only | Shared card and table builders. |
@@ -318,9 +428,14 @@ did not are verbatim at the new pin.
 | `src/screens/ca_schedule/planner_calendar.hpp` | ca-only |  |
 | `src/screens/ca_schedule/register.cpp` | ca-only |  |
 | `src/screens/ca_schedule/register.hpp` | ca-only |  |
-| `src/screens/ca_settings/ca_settings_agents.cpp` | ca-only | Agents & harnesses tab. |
+| `src/screens/ca_settings/ca_settings_agents.cpp` | ca-only | Agents & harnesses tab. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_settings/ca_settings_agents_detail.hpp` | ca-only | Helpers and private types split out of `ca_settings_agents.cpp`. |
+| `src/screens/ca_settings/ca_settings_agents_harnesses.cpp` | ca-only | Definitions split out of `ca_settings_agents.cpp`. |
 | `src/screens/ca_settings/ca_settings_base.cpp` | ca-only | Tab base; General, Workspace, Memory and Diagnostics tabs. |
-| `src/screens/ca_settings/ca_settings_core.cpp` | ca-only | Lane S3: `ca-settings` parsers, request bodies, React checks and texts (React's 11 tabs and Dashboard). |
+| `src/screens/ca_settings/ca_settings_core.cpp` | ca-only | Lane S3: `ca-settings` parsers, request bodies, React checks and texts (React's 11 tabs and Dashboard). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_settings/ca_settings_core_admin.cpp` | ca-only | Definitions split out of `ca_settings_core.cpp`. |
+| `src/screens/ca_settings/ca_settings_core_detail.hpp` | ca-only | Helpers and private types split out of `ca_settings_core.cpp`. |
+| `src/screens/ca_settings/ca_settings_core_orchestration.cpp` | ca-only | Definitions split out of `ca_settings_core.cpp`. |
 | `src/screens/ca_settings/ca_settings_core.hpp` | ca-only |  |
 | `src/screens/ca_settings/ca_settings_credentials.cpp` | ca-only | Credentials tab (write-only values). |
 | `src/screens/ca_settings/ca_settings_dashboard.cpp` | ca-only | Dashboard tab: the dashboard's own preferences with save, discard, reset to default and reload. |
@@ -338,7 +453,9 @@ did not are verbatim at the new pin.
 | `src/screens/ca_tasks/ca_reply.hpp` | ca-only |  |
 | `src/screens/ca_tasks/ca_tasks_core.cpp` | ca-only | Task and timeline parsing, stages, allowed actions, request bodies. |
 | `src/screens/ca_tasks/ca_tasks_core.hpp` | ca-only |  |
-| `src/screens/ca_tasks/ca_tasks_screen.cpp` | ca-only | The `ca-tasks` screen (lane S2). |
+| `src/screens/ca_tasks/ca_tasks_screen.cpp` | ca-only | The `ca-tasks` screen (lane S2). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_tasks/ca_tasks_screen_detail.hpp` | ca-only | Helpers and private types split out of `ca_tasks_screen.cpp`. |
+| `src/screens/ca_tasks/ca_tasks_screen_ui.cpp` | ca-only | Definitions split out of `ca_tasks_screen.cpp`. |
 | `src/screens/ca_tasks/ca_tasks_screen.hpp` | ca-only |  |
 | `src/screens/ca_tasks/ca_widgets.hpp` | ca-only | Banner, status pill and stat tile shared by the S2 screens. |
 | `src/screens/ca_tasks/planner_items.cpp` | ca-only | Second-Mind work-item parser for GET `/ca/planner/items` on ca-tasks. |
@@ -361,24 +478,31 @@ did not are verbatim at the new pin.
 | `src/screens/ca_terminals/pty_session.hpp` | ca-only |  |
 | `src/screens/ca_terminals/register.cpp` | ca-only |  |
 | `src/screens/ca_terminals/register.hpp` | ca-only |  |
-| `src/screens/ca_terminals/terminal_grid_model.cpp` | ca-only | Grid state and the CA control calls (relaunch, presence, layouts, llama.cpp). |
+| `src/screens/ca_terminals/terminal_grid_model.cpp` | ca-only | Grid state and the CA control calls (relaunch, presence, layouts, llama.cpp). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_terminals/terminal_grid_model_panes.cpp` | ca-only | Definitions split out of `terminal_grid_model.cpp`. |
 | `src/screens/ca_terminals/terminal_grid_model.hpp` | ca-only |  |
-| `src/screens/ca_terminals/terminal_screen.cpp` | ca-only | libvterm (MIT) screen wrapper: cells, scrollback, keys. |
+| `src/screens/ca_terminals/terminal_screen.cpp` | ca-only | libvterm (MIT) screen wrapper: cells, scrollback, keys. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_terminals/terminal_screen_style.cpp` | ca-only | Definitions split out of `terminal_screen.cpp`. |
 | `src/screens/ca_terminals/terminal_screen.hpp` | ca-only |  |
 | `src/screens/ca_terminals/terminal_view.cpp` | ca-only | Paints a terminal pane with QPainter; keys to the PTY. |
 | `src/screens/ca_terminals/terminal_view.hpp` | ca-only |  |
 | `src/screens/ca_terminals/web_harness.cpp` | ca-only | Official `dsh` web-app start/stop bodies and session parse (`/ca/harness/web/*`). |
 | `src/screens/ca_terminals/web_harness.hpp` | ca-only |  |
-| `src/screens/ca_topology/ca_topology_screen.cpp` | ca-only | The `ca-topology` screen (lane S5): the React Orion 3D collaboration view. |
+| `src/screens/ca_topology/ca_topology_screen.cpp` | ca-only | The `ca-topology` screen (lane S5): the React Orion 3D collaboration view. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_topology/ca_topology_screen_canvas.cpp` | ca-only | Definitions split out of `ca_topology_screen.cpp`. |
+| `src/screens/ca_topology/ca_topology_screen_detail.hpp` | ca-only | Helpers and private types split out of `ca_topology_screen.cpp`. |
 | `src/screens/ca_topology/ca_topology_screen.hpp` | ca-only |  |
 | `src/screens/ca_topology/register.cpp` | ca-only |  |
 | `src/screens/ca_topology/register.hpp` | ca-only |  |
 | `src/screens/ca_topology/topology_canvas.cpp` | ca-only | One QPainter routine; a QOpenGLWidget host when the platform renders it, else a QWidget host. |
 | `src/screens/ca_topology/topology_canvas.hpp` | ca-only |  |
-| `src/screens/ca_topology/topology_core.cpp` | ca-only | Qt-free graph, ring layout, camera and picking. |
+| `src/screens/ca_topology/topology_core.cpp` | ca-only | Qt-free graph, ring layout, camera and picking. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/ca_topology/topology_core_camera.cpp` | ca-only | Definitions split out of `topology_core.cpp`. |
+| `src/screens/ca_topology/topology_core_detail.hpp` | ca-only | Helpers and private types split out of `topology_core.cpp`. |
+| `src/screens/ca_topology/topology_core_graph.cpp` | ca-only | Definitions split out of `topology_core.cpp`. |
 | `src/screens/ca_topology/topology_core.hpp` | ca-only |  |
 | `src/screens/cast/cast_bar_chart.cpp` | verbatim | |
-| `src/screens/cast/cast_characters_view.cpp` | verbatim | |
+| `src/screens/cast/cast_characters_view.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_characters_view.hpp` | verbatim | |
 | `src/screens/cast/cast_chart.cpp` | verbatim | |
 | `src/screens/cast/cast_chart.hpp` | verbatim | |
@@ -392,10 +516,10 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_lookalikes_view.cpp` | verbatim | |
 | `src/screens/cast/cast_lookalikes_view.hpp` | verbatim | |
 | `src/screens/cast/cast_matrix_chart.cpp` | verbatim | |
-| `src/screens/cast/cast_model.cpp` | verbatim | |
+| `src/screens/cast/cast_model.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_model.hpp` | verbatim | |
-| `src/screens/cast/cast_overview_view.cpp` | verbatim | |
-| `src/screens/cast/cast_overview_view.hpp` | verbatim | |
+| `src/screens/cast/cast_overview_view.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
+| `src/screens/cast/cast_overview_view.hpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_parse_common.hpp` | verbatim | |
 | `src/screens/cast/cast_profile_panel.cpp` | verbatim | |
 | `src/screens/cast/cast_profile_panel.hpp` | verbatim | |
@@ -410,7 +534,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_squads_view.hpp` | verbatim | |
 | `src/screens/cast/cast_theme.cpp` | verbatim | |
 | `src/screens/cast/cast_theme.hpp` | verbatim | |
-| `src/screens/cast/cast_types.hpp` | verbatim | |
+| `src/screens/cast/cast_types.hpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
 | `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
@@ -428,7 +552,8 @@ did not are verbatim at the new pin.
 | `src/screens/curate/README.md` | verbatim | |
 | `src/screens/curate/curate_model.cpp` | verbatim | |
 | `src/screens/curate/curate_model.hpp` | verbatim | |
-| `src/screens/curate/curate_screen.cpp` | verbatim | |
+| `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/curate/curate_screen_actions.cpp` | ca-only | Definitions split out of `curate_screen.cpp`. |
 | `src/screens/curate/curate_screen.hpp` | verbatim | |
 | `src/screens/curate/register.cpp` | verbatim | |
 | `src/screens/curate/register.hpp` | verbatim | |
@@ -454,7 +579,8 @@ did not are verbatim at the new pin.
 | `src/screens/editor/README.md` | adapted | Document the Notes tab and the vault routes used by the shared editor. |
 | `src/screens/editor/editor_model.cpp` | adapted | Parse vault notes, wiki links, math spans and backlinks and construct vault requests. |
 | `src/screens/editor/editor_model.hpp` | adapted | Expose note, link and math types and the vault request helpers. |
-| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. |
+| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/editor/editor_screen_notes.cpp` | ca-only | Definitions split out of `editor_screen.cpp`. |
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
@@ -543,47 +669,58 @@ did not are verbatim at the new pin.
 | `src/screens/hpo/register.cpp` | verbatim | |
 | `src/screens/hpo/register.hpp` | verbatim | |
 | `src/screens/inspect/README.md` | verbatim | |
-| `src/screens/inspect/inspect_model.cpp` | verbatim | |
+| `src/screens/inspect/inspect_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/inspect/inspect_model_metrics.cpp` | ca-only | Definitions split out of `inspect_model.cpp`. |
 | `src/screens/inspect/inspect_model.hpp` | verbatim | |
-| `src/screens/inspect/inspect_screen.cpp` | verbatim | |
+| `src/screens/inspect/inspect_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/inspect/inspect_screen_canvas.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
+| `src/screens/inspect/inspect_screen_refs.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
 | `src/screens/inspect/inspect_screen.hpp` | verbatim | |
 | `src/screens/inspect/register.cpp` | verbatim | |
 | `src/screens/inspect/register.hpp` | verbatim | |
 | `src/screens/jobs/README.md` | verbatim | |
 | `src/screens/jobs/jobs_model.cpp` | verbatim | |
 | `src/screens/jobs/jobs_model.hpp` | verbatim | |
-| `src/screens/jobs/jobs_screen.cpp` | verbatim | |
+| `src/screens/jobs/jobs_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/jobs/jobs_screen_queue.cpp` | ca-only | Definitions split out of `jobs_screen.cpp`. |
+| `src/screens/jobs/jobs_screen_workbench.cpp` | ca-only | Definitions split out of `jobs_screen.cpp`. |
 | `src/screens/jobs/jobs_screen.hpp` | verbatim | |
 | `src/screens/jobs/register.cpp` | verbatim | |
 | `src/screens/jobs/register.hpp` | verbatim | |
 | `src/screens/library/README.md` | adapted | Document vault browsing and opening notes in Editor. |
 | `src/screens/library/library_model.cpp` | adapted | Parse, group and filter vault notes alongside recipes. |
 | `src/screens/library/library_model.hpp` | adapted | Declare vault note summaries, filtering and folder helpers. |
-| `src/screens/library/library_screen.cpp` | adapted | Display the vault list and open selected notes in Editor. |
+| `src/screens/library/library_screen.cpp` | adapted | Display the vault list and open selected notes in Editor. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/library/library_screen_views.cpp` | ca-only | Definitions split out of `library_screen.cpp`. |
 | `src/screens/library/library_screen.hpp` | adapted | Declare controls and state for the vault list and note navigation. |
 | `src/screens/library/register.cpp` | verbatim | |
 | `src/screens/library/register.hpp` | verbatim | |
 | `src/screens/media/README.md` | verbatim | |
 | `src/screens/media/media_core_model.cpp` | verbatim | |
 | `src/screens/media/media_core_model.hpp` | verbatim | |
-| `src/screens/media/media_screen.cpp` | verbatim | |
+| `src/screens/media/media_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/media/media_screen_files.cpp` | ca-only | Definitions split out of `media_screen.cpp`. |
 | `src/screens/media/media_screen.hpp` | verbatim | |
 | `src/screens/media/register.cpp` | verbatim | |
 | `src/screens/media/register.hpp` | verbatim | |
 | `src/screens/overview/README.md` | verbatim | |
 | `src/screens/overview/overview_model.cpp` | verbatim | |
 | `src/screens/overview/overview_model.hpp` | verbatim | |
-| `src/screens/overview/overview_screen.cpp` | verbatim | |
+| `src/screens/overview/overview_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/overview/overview_screen_render.cpp` | ca-only | Definitions split out of `overview_screen.cpp`. |
 | `src/screens/overview/overview_screen.hpp` | verbatim | |
 | `src/screens/overview/register.cpp` | verbatim | |
 | `src/screens/overview/register.hpp` | verbatim | |
 | `src/screens/playtests/compare_view.cpp` | verbatim | |
 | `src/screens/playtests/compare_view.hpp` | verbatim | |
-| `src/screens/playtests/media_panel.cpp` | verbatim | |
+| `src/screens/playtests/media_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/playtests/media_panel_transfer.cpp` | ca-only | Definitions split out of `media_panel.cpp`. |
 | `src/screens/playtests/media_panel.hpp` | verbatim | |
-| `src/screens/playtests/playtests_model.cpp` | verbatim | |
+| `src/screens/playtests/playtests_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/playtests/playtests_model_format.cpp` | ca-only | Definitions split out of `playtests_model.cpp`. |
 | `src/screens/playtests/playtests_model.hpp` | verbatim | |
-| `src/screens/playtests/playtests_screen.cpp` | verbatim | |
+| `src/screens/playtests/playtests_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/playtests/playtests_screen_session.cpp` | ca-only | Definitions split out of `playtests_screen.cpp`. |
 | `src/screens/playtests/playtests_screen.hpp` | verbatim | |
 | `src/screens/playtests/qt_json.hpp` | verbatim | |
 | `src/screens/playtests/register.cpp` | verbatim | |
@@ -724,7 +861,8 @@ did not are verbatim at the new pin.
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/search/search_model.cpp` | verbatim | |
 | `src/screens/search/search_model.hpp` | verbatim | |
-| `src/screens/search/search_screen.cpp` | verbatim | |
+| `src/screens/search/search_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/search/search_screen_query.cpp` | ca-only | Definitions split out of `search_screen.cpp`. |
 | `src/screens/search/search_screen.hpp` | verbatim | |
 | `src/screens/server/register.cpp` | verbatim | |
 | `src/screens/server/register.hpp` | verbatim | |
@@ -777,12 +915,16 @@ did not are verbatim at the new pin.
 | `src/screens/tasks/tasks_screen.hpp` | verbatim | |
 | `src/screens/telemetry/register.cpp` | verbatim | |
 | `src/screens/telemetry/register.hpp` | verbatim | |
-| `src/screens/telemetry/telemetry_model.cpp` | verbatim | |
+| `src/screens/telemetry/telemetry_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/telemetry/telemetry_model_analysis.cpp` | ca-only | Definitions split out of `telemetry_model.cpp`. |
 | `src/screens/telemetry/telemetry_model.hpp` | verbatim | |
-| `src/screens/telemetry/telemetry_screen.cpp` | verbatim | |
+| `src/screens/telemetry/telemetry_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/telemetry/telemetry_screen_render.cpp` | ca-only | Definitions split out of `telemetry_screen.cpp`. |
 | `src/screens/telemetry/telemetry_screen.hpp` | verbatim | |
 | `src/screens/telemetry/telemetry_theme.hpp` | verbatim | |
-| `src/screens/telemetry/telemetry_widgets.cpp` | verbatim | |
+| `src/screens/telemetry/telemetry_widgets.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/telemetry/telemetry_widgets_charts.cpp` | ca-only | Definitions split out of `telemetry_widgets.cpp`. |
+| `src/screens/telemetry/telemetry_widgets_detail.hpp` | ca-only | Helpers and private types split out of `telemetry_widgets.cpp`. |
 | `src/screens/telemetry/telemetry_widgets.hpp` | verbatim | |
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | verbatim | |
@@ -816,11 +958,18 @@ did not are verbatim at the new pin.
 | `src/screens/whiteboard/register.hpp` | ca-only |  |
 | `src/screens/whiteboard/whiteboard_canvas.cpp` | ca-only | QGraphicsView canvas: note cards and typed relation arrows. |
 | `src/screens/whiteboard/whiteboard_canvas.hpp` | ca-only |  |
-| `src/screens/whiteboard/whiteboard_core.cpp` | ca-only | Qt-free port of Second-Mind whiteboard board/layout/relations/card-open. |
+| `src/screens/whiteboard/whiteboard_core.cpp` | ca-only | Qt-free port of Second-Mind whiteboard board/layout/relations/card-open. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/whiteboard/whiteboard_core_codec.cpp` | ca-only | Definitions split out of `whiteboard_core.cpp`. |
 | `src/screens/whiteboard/whiteboard_core.hpp` | ca-only |  |
 | `src/screens/whiteboard/whiteboard_screen.cpp` | ca-only | The `whiteboard` screen: picker, palette, canvas, `/ca/whiteboard`. |
 | `src/screens/whiteboard/whiteboard_screen.hpp` | ca-only | |
-| `src/ui/charts/hub_charts.cpp` | ca-only | Hub chart widgets and rendering. |
+| `src/ui/charts/hub_charts.cpp` | ca-only | Hub chart widgets and rendering. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/ui/charts/hub_charts_detail.hpp` | ca-only | Helpers and private types split out of `hub_charts.cpp`. |
+| `src/ui/charts/hub_charts_handoff.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
+| `src/ui/charts/hub_charts_heatmap.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
+| `src/ui/charts/hub_charts_orion.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
+| `src/ui/charts/hub_charts_orion_paint.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
+| `src/ui/charts/hub_charts_scrubber.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
 | `src/ui/charts/hub_charts.hpp` | ca-only |  |
 | `src/ui/data/query_chips.hpp` | verbatim | |
 | `src/ui/data/query_desk.hpp` | verbatim | |
@@ -857,7 +1006,7 @@ did not are verbatim at the new pin.
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
-| `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. |
+| `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
 | `test/app/screen_token_test.cpp` | adapted | The client takes the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts, and the token from `CA_DASHBOARD_TOKEN`. |
