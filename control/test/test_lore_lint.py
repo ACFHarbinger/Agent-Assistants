@@ -82,12 +82,13 @@ class LiveRepoTests(unittest.TestCase):
         portrait_gaps = {g["character"] for g in report["gaps"] if g["rule"] == "portrait-gap"}
         self.assertEqual(portrait_gaps, {
             "client", "childhood_friend", "louise", "maelis", "kestra", "victoria",
+            "maerith", "mireille",
         })
         self.assertTrue(report["ok"])
         tier_warnings = [w for w in report["warnings"] if w["rule"] == "portrait-tier-null"]
         # every mapped portrait has a tier row (game/art/concepts/manifest.json, 2026-11-28)
         self.assertEqual(tier_warnings, [])
-        self.assertEqual(report["counts"]["portrait_gaps"], 6)
+        self.assertEqual(report["counts"]["portrait_gaps"], 8)
 
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_plate_hash_matches_on_live_repo(self):

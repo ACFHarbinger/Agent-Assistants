@@ -33,7 +33,7 @@ EXPECTED_CHARACTER_IDS = [
     "thalassa", "aster", "circlet_guard",
     "louise", "maelis", "kestra", "victoria",
     "vaelen", "nyxara",
-    "rose", "verity", "michiko", "izumi", "tsuki",
+    "rose", "verity", "michiko", "maerith", "mireille", "izumi", "tsuki",
     "cord_bound_bailiff", "client", "childhood_friend",
 ]
 EXPECTED_REGION_IDS = [
@@ -146,8 +146,8 @@ class LoreIndexShapeTests(unittest.TestCase):
         self.assertEqual(graph["source_anchor"], "#7-relationship-map")
         # §7 is generated from the cast cards (host/src/cast/relation_map.py); the Annex staff are
         # cards but not lore entities, so their nodes and edges stay out of the atlas graph.
-        self.assertEqual(len(graph["edges"]), 36)
-        self.assertEqual(len(graph["nodes"]), 19)
+        self.assertEqual(len(graph["edges"]), 38)
+        self.assertEqual(len(graph["nodes"]), 21)
         nodes = {n["mermaid_id"]: n for n in graph["nodes"]}
         self.assertEqual(nodes["x_iron_conservatory"]["id"], "conservatory_faction")
         self.assertEqual(nodes["x_sovereign_sanctum"]["id"], "sovereign_sanctum")
@@ -474,7 +474,7 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(body["index_version"], 0)
         charlotte = next(c for c in body["characters"] if c["id"] == "charlotte")
         self.assertIsInstance(charlotte["lore"]["line"], int)
-        self.assertEqual(len(body["graph"]["edges"]), 36)
+        self.assertEqual(len(body["graph"]["edges"]), 38)
 
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_fixture_shape_still_matches(self) -> None:

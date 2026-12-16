@@ -848,6 +848,64 @@
     },
     {
       "aliases": [
+        "Maerith",
+        "Maerith Solenne"
+      ],
+      "brief": {
+        "anchor": "#elite-11-design-brief--maerith-solenne-the-short-measure--draft",
+        "file": "docs/design/characters/elites/maerith-solenne.md",
+        "line": null,
+        "quote": "Elite 11 Design Brief — Maerith Solenne, the Short Measure — DRAFT"
+      },
+      "confidence": "doc",
+      "id": "maerith",
+      "kind": "elite",
+      "links": [],
+      "lore": null,
+      "name": "Maerith Solenne",
+      "portrait": {
+        "available": false,
+        "crop": null,
+        "path": null,
+        "source": null,
+        "tier": null,
+        "url_full": null,
+        "url_thumb": null
+      },
+      "squad": null,
+      "squad_source": null
+    },
+    {
+      "aliases": [
+        "Mireille",
+        "Mireille Kade"
+      ],
+      "brief": {
+        "anchor": "#elite-8-design-brief--mireille-kade-the-long-measure--draft",
+        "file": "docs/design/characters/elites/mireille-kade.md",
+        "line": null,
+        "quote": "Elite 8 Design Brief — Mireille Kade, the Long Measure — DRAFT"
+      },
+      "confidence": "doc",
+      "id": "mireille",
+      "kind": "elite",
+      "links": [],
+      "lore": null,
+      "name": "Mireille Kade",
+      "portrait": {
+        "available": false,
+        "crop": null,
+        "path": null,
+        "source": null,
+        "tier": null,
+        "url_full": null,
+        "url_thumb": null
+      },
+      "squad": null,
+      "squad_source": null
+    },
+    {
+      "aliases": [
         "Izumi",
         "Izumi Uma"
       ],
@@ -1310,8 +1368,22 @@
         "to": "thalassa"
       },
       {
-        "from": "melisande",
+        "from": "maerith",
         "id": "e17",
+        "key": "2d3785d754f19c24",
+        "label": "taught her the railgun, handed it down; fights beside her",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_maerith -->|\"taught her the railgun,\\nhanded it down; fights beside her\"| c_mireille"
+        },
+        "style": "solid",
+        "to": "mireille"
+      },
+      {
+        "from": "melisande",
+        "id": "e18",
         "key": "09f1025fe28c7ca4",
         "label": "Sunlit Edge gate; romance optional",
         "source": {
@@ -1325,7 +1397,7 @@
       },
       {
         "from": "melisande",
-        "id": "e18",
+        "id": "e19",
         "key": "d5fde6bb00976761",
         "label": "Safe Harbour gate; older, motherly commander",
         "source": {
@@ -1336,20 +1408,6 @@
         },
         "style": "bidirectional",
         "to": "yuzuki"
-      },
-      {
-        "from": "michiko",
-        "id": "e19",
-        "key": "0c353b1a397d1a93",
-        "label": "eastern empire beyond it; border absorbed; raises its dead",
-        "source": {
-          "anchor": "#7-relationship-map",
-          "file": "docs/design/bibles/lore_bible.md",
-          "line": null,
-          "quote": "c_michiko -->|\"eastern empire beyond it;\\nborder absorbed; raises its dead\"| x_sovereign_sanctum"
-        },
-        "style": "solid",
-        "to": "sovereign_sanctum"
       },
       {
         "from": "michiko",
@@ -1366,8 +1424,36 @@
         "to": "rin"
       },
       {
-        "from": "nyxara",
+        "from": "michiko",
         "id": "e21",
+        "key": "0c353b1a397d1a93",
+        "label": "eastern empire beyond it; border absorbed; raises its dead",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_michiko -->|\"eastern empire beyond it;\\nborder absorbed; raises its dead\"| x_sovereign_sanctum"
+        },
+        "style": "solid",
+        "to": "sovereign_sanctum"
+      },
+      {
+        "from": "mireille",
+        "id": "e22",
+        "key": "505882a39beae6a3",
+        "label": "her teacher; heir to the railgun she handed down",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_mireille -->|\"her teacher; heir to\\nthe railgun she handed down\"| c_maerith"
+        },
+        "style": "solid",
+        "to": "maerith"
+      },
+      {
+        "from": "nyxara",
+        "id": "e23",
         "key": "027997fd23c947b6",
         "label": "brand, care, willing devotion",
         "source": {
@@ -1380,8 +1466,22 @@
         "to": "thalassa"
       },
       {
+        "from": "rin",
+        "id": "e24",
+        "key": "2a21ed683a9476fe",
+        "label": "Rain on Steel gate; fallen mainland, surviving island",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_rin <-->|\"Rain on Steel gate;\\nfallen mainland, surviving island\"| c_yuzuki"
+        },
+        "style": "bidirectional",
+        "to": "yuzuki"
+      },
+      {
         "from": "rose",
-        "id": "e22",
+        "id": "e25",
         "key": "22ad85a2ff332cbc",
         "label": "went freely; content pet, envious of the favourite",
         "source": {
@@ -1395,7 +1495,7 @@
       },
       {
         "from": "rose",
-        "id": "e23",
+        "id": "e26",
         "key": "3172fc7de1962e3e",
         "label": "rival for Arbiter",
         "source": {
@@ -1409,7 +1509,7 @@
       },
       {
         "from": "sabine",
-        "id": "e24",
+        "id": "e27",
         "key": "74c3ba7700f5978f",
         "label": "stayed with the wounded on that mission",
         "source": {
@@ -1423,7 +1523,7 @@
       },
       {
         "from": "sabine",
-        "id": "e25",
+        "id": "e28",
         "key": "f4f07a47446d34a7",
         "label": "Sterile field gate; romance optional",
         "source": {
@@ -1437,7 +1537,7 @@
       },
       {
         "from": "sabine",
-        "id": "e26",
+        "id": "e29",
         "key": "834fad3157b93e37",
         "label": "Marginalia gate; romance optional",
         "source": {
@@ -1451,7 +1551,7 @@
       },
       {
         "from": "sabine",
-        "id": "e27",
+        "id": "e30",
         "key": "9c2355aa9f07a57a",
         "label": "does not replace mentor or boss",
         "source": {
@@ -1465,7 +1565,7 @@
       },
       {
         "from": "scarlett",
-        "id": "e28",
+        "id": "e31",
         "key": "1c756c10809ca22c",
         "label": "recruited after the failed hit; later Comrades or Dating parity",
         "source": {
@@ -1479,7 +1579,7 @@
       },
       {
         "from": "scarlett",
-        "id": "e29",
+        "id": "e32",
         "key": "eddde3466f057a94",
         "label": "contract on",
         "source": {
@@ -1493,7 +1593,7 @@
       },
       {
         "from": "client",
-        "id": "e30",
+        "id": "e33",
         "key": "fc325cd66fe45bbd",
         "label": "hired; deliberately withheld",
         "source": {
@@ -1507,7 +1607,7 @@
       },
       {
         "from": "seraphine",
-        "id": "e31",
+        "id": "e34",
         "key": "928e48f2aa494291",
         "label": "Conservatory rivals",
         "source": {
@@ -1521,7 +1621,7 @@
       },
       {
         "from": "thalassa",
-        "id": "e32",
+        "id": "e35",
         "key": "6582059f1b438800",
         "label": "mentor, then stage-1 boss",
         "source": {
@@ -1534,22 +1634,8 @@
         "to": "charlotte"
       },
       {
-        "from": "rin",
-        "id": "e33",
-        "key": "2a21ed683a9476fe",
-        "label": "Rain on Steel gate; fallen mainland, surviving island",
-        "source": {
-          "anchor": "#7-relationship-map",
-          "file": "docs/design/bibles/lore_bible.md",
-          "line": null,
-          "quote": "c_rin <-->|\"Rain on Steel gate;\\nfallen mainland, surviving island\"| c_yuzuki"
-        },
-        "style": "bidirectional",
-        "to": "yuzuki"
-      },
-      {
         "from": "vaelen",
-        "id": "e34",
+        "id": "e36",
         "key": "9d2e7789f39db0c2",
         "label": "scientific collaboration",
         "source": {
@@ -1563,7 +1649,7 @@
       },
       {
         "from": "vaelen",
-        "id": "e35",
+        "id": "e37",
         "key": "61dcf30c1cddef63",
         "label": "twins, shared face",
         "source": {
@@ -1577,7 +1663,7 @@
       },
       {
         "from": "vaelen",
-        "id": "e36",
+        "id": "e38",
         "key": "969144d5373d2a14",
         "label": "Thalassa defeated her, then was captured",
         "source": {
@@ -1712,6 +1798,22 @@
         "subgraph": "elites"
       },
       {
+        "display": "Maerith Solenne",
+        "id": "maerith",
+        "kind": "elite",
+        "line": null,
+        "mermaid_id": "c_maerith",
+        "subgraph": "elites"
+      },
+      {
+        "display": "Mireille Kade",
+        "id": "mireille",
+        "kind": "elite",
+        "line": null,
+        "mermaid_id": "c_mireille",
+        "subgraph": "elites"
+      },
+      {
         "display": "Childhood friend mentioned only",
         "id": "childhood_friend",
         "kind": "anonymous",
@@ -1782,7 +1884,9 @@
         "label": "Stage elites",
         "members": [
           "c_rose",
-          "c_michiko"
+          "c_michiko",
+          "c_maerith",
+          "c_mireille"
         ]
       }
     ]

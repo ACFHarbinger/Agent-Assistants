@@ -73,6 +73,10 @@ _CHARACTERS = (
     ("michiko", "Empress Michiko Kawashima", "elite", None, "elites/michiko-kawashima.md",
      "### 6.4 Other named figures",
      "**Empress Michiko Kawashima, the Necromancer:**", "doc"),
+    # Stage elites that appear in the generated §7 map (from their cards' relations) but have no
+    # lore_bible section yet: the card is the only source, so there is no bible header or quote.
+    ("maerith", "Maerith Solenne", "elite", None, "elites/maerith-solenne.md", None, None, "doc"),
+    ("mireille", "Mireille Kade", "elite", None, "elites/mireille-kade.md", None, None, "doc"),
     ("izumi", "Izumi Uma", "figure", None, None,
      "### 6.4 Other named figures", "**Izumi Uma**", "doc"),
     ("tsuki", "Tsuki", "figure", None, None,
@@ -209,6 +213,10 @@ _ALIASES = {
     "Michiko": "michiko",
     "Michiko Kawashima": "michiko",
     "Empress Michiko Kawashima": "michiko",
+    "Maerith": "maerith",
+    "Maerith Solenne": "maerith",
+    "Mireille": "mireille",
+    "Mireille Kade": "mireille",
     "Izumi": "izumi",
     "Izumi Uma": "izumi",
     "Tsuki": "tsuki",

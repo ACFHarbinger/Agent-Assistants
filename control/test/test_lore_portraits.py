@@ -19,7 +19,8 @@ from src.dashboard.lore.index import LoreIndexError, build_index
 from src.server import serve
 from src.server.accounts import bootstrap_overseer
 
-EXPECTED_GAPS = {"client", "childhood_friend", "louise", "maelis", "kestra", "victoria"}
+EXPECTED_GAPS = {"client", "childhood_friend", "louise", "maelis", "kestra", "victoria",
+                 "maerith", "mireille"}
 
 
 def _manifest_rows_by_path(repo: Path) -> dict:
