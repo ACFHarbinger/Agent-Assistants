@@ -86,8 +86,8 @@ int main() {
   std::string err;
   const std::string json = read_file(fixture_path());
   check(parse_lore_index_json(json, idx, &err), "parse lore_index_v0.json: " + err);
-  check(idx.graph_nodes.size() == 19 && idx.graph_edges.size() == 36,
-        "fixture loaded 19 nodes and 36 edges");
+  check(idx.graph_nodes.size() == 21 && idx.graph_edges.size() == 38,
+        "fixture loaded 21 nodes and 38 edges");
 
   // Edge ids follow the generated map's sorted order, so look the edge up by what it says.
   std::string contract_id;

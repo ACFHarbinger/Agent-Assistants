@@ -1075,7 +1075,7 @@ did not are verbatim at the new pin.
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. |
 | `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
-| `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 19-node, 36-edge graph. |
+| `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 21-node, 38-edge graph. |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | adapted | Verify the generated relationship counts with mechanics shown and hidden. |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | adapted | Resolve the contract relationship by its endpoints and label because the generated map sorts its edges. |
 | `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | verbatim | |

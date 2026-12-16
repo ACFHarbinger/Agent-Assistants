@@ -67,18 +67,18 @@ int main(int argc, char** argv) {
   w.fit_to_window();
   app.processEvents();
 
-  check(w.layout_node_count() == 19, "widget layout has 19 nodes");
-  check(w.layout_edge_count() == 36, "widget layout has 36 edges");
-  check(w.visible_node_count() == 19, "mechanics ON shows 19 nodes");
-  check(w.visible_edge_count() == 36, "mechanics ON shows 36 edges");
+  check(w.layout_node_count() == 21, "widget layout has 21 nodes");
+  check(w.layout_edge_count() == 38, "widget layout has 38 edges");
+  check(w.visible_node_count() == 21, "mechanics ON shows 21 nodes");
+  check(w.visible_edge_count() == 38, "mechanics ON shows 38 edges");
 
   w.set_show_mechanics(false);
   app.processEvents();
-  check(w.visible_edge_count() == 36, "mechanics OFF keeps every relationship");
+  check(w.visible_edge_count() == 38, "mechanics OFF keeps every relationship");
   for (const auto& lab : w.edge_labels()) {
     check(lab.text.find("gate") == std::string::npos, "mechanics OFF: no gate title in labels");
   }
-  check(w.visible_node_count() == 19, "mechanics OFF still shows every node");
+  check(w.visible_node_count() == 21, "mechanics OFF still shows every node");
 
   const auto* ch = rp::dashboard::atlas_graph::find_layout_node(w.layout(), "charlotte");
   check(ch != nullptr, "charlotte in widget layout");
