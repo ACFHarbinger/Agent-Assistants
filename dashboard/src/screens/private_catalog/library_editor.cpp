@@ -160,6 +160,20 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   form->addRow(source ? tr("Title *") : tr("Name *"), name_);
   form->addRow(tr("Type"), type_);
   form->addRow(tr("Status"), status_);
+  if (!source) {
+    status_reason_ = edit("libraryStatusReason", page);
+    status_reason_->setPlaceholderText(tr("Why this status? Required for Reference"));
+    form->addRow(tr("Decision reason"), status_reason_);
+    status_history_ = new QPlainTextEdit(page);
+    status_history_->setObjectName("libraryStatusHistory");
+    status_history_->setReadOnly(true);
+    status_history_->setMaximumHeight(100);
+    status_history_->setPlaceholderText(tr("No recorded decisions"));
+    form->addRow(tr("Status history"), status_history_);
+    connect(status_, &QComboBox::currentTextChanged, this, [this](const QString& text) {
+      status_reason_->setEnabled(text.trimmed() != saved_status_);
+    });
+  }
   auto* picker = new QHBoxLayout;
   associated_ = new QPlainTextEdit;
   associated_->setObjectName("libraryAssociated");
@@ -303,7 +317,39 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   });
   connect(save_button_, &QPushButton::clicked, this, [this] {
     add_tag();
-    if (save && tag_->text().trimmed().isEmpty()) save(values());
+    if (!save || !tag_->text().trimmed().isEmpty()) return;
+    auto row = values();
+    if (status_reason_) {
+      const auto next = row["status"].toString();
+      const auto reason = status_reason_->text().trimmed();
+      QJsonObject change{{"from", saved_status_}, {"reason", reason}};
+      const auto actor = window()->property("catalogOperator").toString();
+      if (!actor.isEmpty()) change.insert("actor", actor);
+      if (next.compare("Reference", Qt::CaseInsensitive) == 0 &&
+          saved_status_.compare("Reference", Qt::CaseInsensitive) != 0) {
+        if (reason.isEmpty()) {
+          status_reason_->setFocus();
+          status_reason_->setPlaceholderText(tr("Enter why this reference was chosen before saving"));
+          return;
+        }
+        auto* box = new QMessageBox(QMessageBox::Question, tr("Confirm Reference"),
+            tr("Have Overseer Cross and Rogue Play Cross agreed on the character kit and locked "
+               "%1 as its reference?").arg(name_->text()), QMessageBox::Yes | QMessageBox::Cancel, this);
+        box->setTextFormat(Qt::PlainText);
+        box->setObjectName("libraryReferenceConfirm");
+        box->setDefaultButton(QMessageBox::Cancel);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        change.insert("confirmed", true);
+        row.insert("status_change", change);
+        connect(box, &QMessageBox::finished, this, [this, row](int answer) {
+          if (answer == QMessageBox::Yes && save && row.value("id").toString() == id_) save(row);
+        });
+        box->open();
+        return;
+      }
+      row.insert("status_change", change);
+    }
+    save(row);
   });
   connect(delete_button_, &QPushButton::clicked, this, [this] { confirmDelete(id_); });
   setEntry({}, {}, {});
@@ -508,7 +554,21 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
   const auto type = entry.value("type").toString(type_->itemData(0).toString());
   if (type_->findData(type) < 0) type_->addItem(type, type);
   type_->setCurrentIndex(type_->findData(type));
+  saved_status_ = entry.value("status").toString();
   status_->setCurrentText(entry.value("status").toString(status_->itemText(0)));
+  if (status_reason_) {
+    status_reason_->clear();
+    status_reason_->setEnabled(status_->currentText() != saved_status_);
+    QStringList events;
+    for (const auto& value : entry.value("status_history").toArray()) {
+      const auto event = value.toObject();
+      events.prepend(QString("%1 · %2 · %3 → %4  %5")
+          .arg(event["changed_at"].toString(), event["actor"].toString(),
+               event["previous"].toString().isEmpty() ? tr("New") : event["previous"].toString(),
+               event["current"].toString(), event["reason"].toString()));
+    }
+    status_history_->setPlainText(events.join('\n'));
+  }
   notes_->setPlainText(entry.value("notes").toString());
   if (entities_) entities_->setText(tag_names(entry.value("entities").toArray()).join(", "));
   update_links();

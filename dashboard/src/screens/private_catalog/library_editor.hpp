@@ -55,7 +55,9 @@ class LibraryEditor : public QWidget {
   void chooseEpisodeFiles();
 
   const QString kind_;
-  QString id_, cover_;
+  QString id_, cover_, saved_status_;
+  QLineEdit* status_reason_ = nullptr;
+  QPlainTextEdit* status_history_ = nullptr;
   QByteArray cover_data_;
   QPushButton* frame_button_;
   QJsonObject original_, tags_, tag_library_;

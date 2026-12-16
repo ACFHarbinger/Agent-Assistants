@@ -80,6 +80,7 @@ QIcon MainWindow::make_app_icon() {
 void MainWindow::set_local_operator(LocalAccountStore* store, const LocalAccount& who) {
   local_accounts_ = store;
   local_operator_ = who;
+  setProperty("catalogOperator", QString::fromStdString(who.name));
   has_local_operator_ = store != nullptr && !who.id.empty();
   delete account_watcher_;
   account_watcher_ = nullptr;

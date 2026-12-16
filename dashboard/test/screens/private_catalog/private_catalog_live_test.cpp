@@ -231,13 +231,24 @@ class CatalogPilotTest : public QObject {
     filter->setCurrentIndex(filter->findData("Concept"));
     QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
     status->setCurrentIndex(status->findText("Reference"));
-    other->findChild<QPushButton*>("librarySave")->click();
+    other->findChild<QLineEdit*>("libraryStatusReason")->setText("Kit agreed");
+    for (auto answer : {QMessageBox::Cancel, QMessageBox::Yes}) {
+      other->findChild<QPushButton*>("librarySave")->click();
+      auto* confirm = other->findChild<QMessageBox*>("libraryReferenceConfirm");
+      QVERIFY(confirm);
+      QCOMPARE(confirm->defaultButton(), confirm->button(QMessageBox::Cancel));
+      confirm->button(answer)->click();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      if (answer == QMessageBox::Cancel)
+        QCOMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
+    }
     QTRY_VERIFY(other->isEnabled());
     QTRY_VERIFY(characters->findChildren<QPushButton*>("libraryCard").isEmpty());
     filter->setCurrentIndex(filter->findData("Reference"));
     QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
     characters->findChild<QPushButton*>("libraryCard")->click();
     QCOMPARE(status->currentText(), "Reference");
+    QVERIFY(other->findChild<QPlainTextEdit*>("libraryStatusHistory")->toPlainText().contains("Kit agreed"));
     filter->setCurrentIndex(0);
     create(0, sources, editor, "Cloud Garden");
 
