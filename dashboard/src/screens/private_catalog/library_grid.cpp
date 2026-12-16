@@ -83,7 +83,7 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
   if (images_) {
     toolbar->addWidget(search_, 0, 0);
   } else {
-    auto* heading = new QLabel(kind_ == "source" ? tr("Sources") : tr("Characters"), this);
+    auto* heading = new QLabel(kind_ == "source" ? tr("Sources") : kind_ == "game" ? tr("Game characters") : tr("Characters"), this);
     heading->setObjectName("libraryHeading");
     toolbar->addWidget(heading, 0, 0);
     toolbar->addWidget(search_, 0, 1);
@@ -136,7 +136,7 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
   stats_->setObjectName("libraryStats");
   auto* summary = new QHBoxLayout;
   summary->addWidget(stats_, 1);
-  if (!images_) {
+  if (!images_ && kind_ != "game") {
     basedOn_ = new QCheckBox(tr("Include \"Based on\" images"), this);
     basedOn_->setObjectName("libraryBasedOnImages");
     summary->addWidget(basedOn_);
@@ -194,10 +194,10 @@ void LibraryGrid::setRows(QJsonArray rows) {
   }
   if (!images_) {
     QStringList types, statuses;
-    reset_->setEnabled(!rows_.isEmpty());
+    if (reset_) reset_->setEnabled(!rows_.isEmpty());
     if (kind_ == "source") {
       for (const auto& type : sourceTypes()) types << type.toLower();
-    } else {
+    } else if (kind_ == "character") {
       statuses = characterStatuses();
     }
     for (const auto& value : rows_) {
@@ -382,6 +382,7 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
     menu->setObjectName("libraryMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(tr("View references"), card, open)->setObjectName("libraryViewReferences");
+    if (!remove) { menu->popup(card->mapToGlobal(pos)); return; }
     menu->addSeparator();
     menu->addAction(tr("Delete entry…"), card, [this, id] {
       if (remove) remove(id);

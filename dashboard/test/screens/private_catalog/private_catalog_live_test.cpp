@@ -19,6 +19,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTreeWidget>
 #include <QTemporaryDir>
 #include <QSplitter>
 #include <QFile>
@@ -85,6 +86,79 @@ class CatalogPilotTest : public QObject {
     series.setEntry({}, listings, refs);
     expected.clear();
     checkCover(series);
+  }
+
+  void gameLibrary() {
+    ApiClient api(qEnvironmentVariable("CA_HOME").toStdString());
+    private_catalog::PrivateCatalogWidget panel;
+    panel.set_api(&api);
+    panel.setStyleSheet(QString::fromStdString(stylesheet_for_theme("obsidian")));
+    panel.resize(1580, 1050);
+    panel.show();
+    panel.consider_auto_unlock();
+    QTRY_VERIFY(panel.findChild<QWidget*>("gameGrid"));
+    auto* tabs = panel.findChild<QTabWidget*>("libraryTabs");
+    QVERIFY(tabs);
+    tabs->setCurrentIndex(2);
+    auto* details = panel.findChild<QTabWidget*>("gameDetails");
+    auto* assets = panel.findChild<QTableWidget*>("gameAssets");
+    auto* name = panel.findChild<QLineEdit*>("gameName");
+    QVERIFY(details && assets && name);
+    QTRY_COMPARE(name->text(), "Amber Scout");
+    QTRY_COMPARE(assets->rowCount(), 5);
+    const auto shots = qEnvironmentVariable("RP_SYNTHETIC_GAME_SHOTS");
+    auto capture = [&](QWidget* view, const QString& file) {
+      if (shots.isEmpty()) return;
+      QTest::qWait(250);
+      QVERIFY(view->grab().save(shots + "/" + file + ".png"));
+    };
+    capture(&panel, "game-characters");
+    details->setCurrentIndex(2);
+    QVERIFY(panel.findChild<QTreeWidget*>("gameLineage")->topLevelItemCount());
+    capture(&panel, "lineage");
+    details->setCurrentIndex(1);
+    assets->clearSelection();
+    for (int r = 0; r < assets->rowCount(); ++r) {
+      if (assets->item(r, 1)->text() == "concept")
+        assets->selectionModel()->select(assets->model()->index(r, 0),
+                                         QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    }
+    QCOMPARE(assets->selectionModel()->selectedRows().size(), 2);
+    capture(&panel, "versions");
+    panel.findChild<QPushButton*>("gameAction4")->click();
+    auto* compare = panel.findChild<QDialog*>("assetCompare");
+    QVERIFY(compare);
+    auto* strip = compare->findChild<QWidget*>("compareStrip");
+    QVERIFY(strip);
+    QTRY_COMPARE(strip->property("loadedImages").toInt(), 3);
+    capture(compare, "compare");
+    compare->close();
+    QVERIFY(!assets->alternatingRowColors());
+    assets->setCurrentCell(0, 0);
+    QTimer::singleShot(0, &panel, [&] {
+      auto* editor = panel.findChild<QDialog*>("assetEditor");
+      QVERIFY(editor);
+      editor->findChild<QComboBox*>("assetState")->setCurrentText("approved");
+      editor->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save)->click();
+    });
+    panel.findChild<QPushButton*>("gameAction2")->click();
+    QTRY_COMPARE(assets->item(0, 3)->text(), "approved");
+    tabs->setCurrentIndex(3);
+    auto* matrix = panel.findChild<QTableWidget*>("coverageTable");
+    QVERIFY(matrix && matrix->isVisible());
+    QCOMPARE(matrix->rowCount(), 3);
+    capture(&panel, "coverage");
+    panel.findChild<QComboBox*>("coverageRole")->setCurrentText("Staff");
+    QCOMPARE(matrix->rowCount(), 1);
+    QTest::mouseClick(matrix->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      matrix->visualItemRect(matrix->item(0, 4)).center());
+    QCOMPARE(tabs->currentIndex(), 2);
+    QCOMPARE(details->currentIndex(), 1);
+    QCOMPARE(name->text(), "Reed Keeper");
+    details->setCurrentIndex(0);
+    name->setText("Reed Keeper II");
+    panel.findChild<QPushButton*>("gameSave")->click();
+    QTRY_COMPARE(matrix->item(0, 0)->text(), "Reed Keeper II");
   }
 
   void libraryListings() {
@@ -442,7 +516,7 @@ class CatalogPilotTest : public QObject {
     auto* notes = editor->findChild<QPlainTextEdit*>("libraryNotes");
     notes->setPlainText("Unsaved draft");
 
-    tabs->setCurrentIndex(2);
+    tabs->setCurrentIndex(4);
     panel.findChild<QLineEdit*>("libraryNewCategory")->setText("Seasons");
     panel.findChild<QPushButton*>("libraryAddCategory")->click();
     QTRY_COMPARE(panel.findChild<QComboBox*>("libraryTagTarget")->currentText(), "Seasons");
@@ -1097,8 +1171,9 @@ class CatalogPilotTest : public QObject {
     QVERIFY(!QTest::currentTestFailed());
     QCOMPARE(stored_type(game, origin).toObject(), type("related", ""));
     QCOMPARE(stored_type(origin, game).toObject(), type("related", ""));
-    // Nothing before this needed v10, and only a v10 catalog records link history.
-    QVERIFY(events(game, origin).isEmpty());
+    // The seeded game library already uses v11, so even the first plain link is recorded.
+    const auto initial = event(QJsonValue::Null, type("related", ""), "");
+    QCOMPARE(events(game, origin), QJsonArray{initial});
     show(game);
     choose(origin, "Based on " + origin);
     form->findChild<QLineEdit*>("libraryRelationReason")->setText("Game take on the original");
@@ -1112,9 +1187,9 @@ class CatalogPilotTest : public QObject {
     QCOMPARE(stored_type(game, origin).toObject(), type("based_on", "out"));
     QCOMPARE(stored_type(origin, game).toObject(), type("based_on", "in"));
     QCOMPARE(events(game, origin),
-             (QJsonArray{event(type("related", ""), type("based_on", "out"), "Game take on the original")}));
+             (QJsonArray{initial, event(type("related", ""), type("based_on", "out"), "Game take on the original")}));
     QCOMPARE(events(origin, game),
-             (QJsonArray{event(type("related", ""), type("based_on", "in"), "Game take on the original")}));
+             (QJsonArray{initial, event(type("related", ""), type("based_on", "in"), "Game take on the original")}));
     show(origin);
     QVERIFY(typeOf(game));
     QCOMPARE(typeOf(game)->currentText(), game + " is based on this");
@@ -1141,7 +1216,7 @@ class CatalogPilotTest : public QObject {
              (QJsonArray{event(QJsonValue::Null, type("alt_outfit_of", "in"), "Winter set")}));
     QCOMPARE(events(outfit, game),
              (QJsonArray{event(QJsonValue::Null, type("alt_outfit_of", "out"), "Winter set")}));
-    QCOMPARE(events(game, origin).size(), 1);
+    QCOMPARE(events(game, origin).size(), 2);
     show(outfit);
     QVERIFY(typeOf(game));
     QCOMPARE(typeOf(game)->currentText(), "Alt outfit of " + game);
@@ -1203,10 +1278,10 @@ class CatalogPilotTest : public QObject {
     QCOMPARE(stored[game]["entity_links"].toArray(), QJsonArray{id(outfit)});
     QVERIFY(stored[origin]["entity_links"].toArray().isEmpty());
     QCOMPARE(events(game, origin),
-             (QJsonArray{event(type("related", ""), type("based_on", "out"), "Game take on the original"),
+             (QJsonArray{initial, event(type("related", ""), type("based_on", "out"), "Game take on the original"),
                          event(type("based_on", "out"), QJsonValue::Null, "Wrong original")}));
     QCOMPARE(events(origin, game),
-             (QJsonArray{event(type("related", ""), type("based_on", "in"), "Game take on the original"),
+             (QJsonArray{initial, event(type("related", ""), type("based_on", "in"), "Game take on the original"),
                          event(type("based_on", "in"), QJsonValue::Null, "Wrong original")}));
     QCOMPARE(stored_type(game, outfit).toObject(), type("alt_outfit_of", "in"));
     QCOMPARE(events(game, outfit).size(), 1);

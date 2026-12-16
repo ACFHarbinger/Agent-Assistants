@@ -258,10 +258,14 @@ add_screen(private_catalog
      library_frame.cpp library_frame.hpp library_import.cpp library_import.hpp library_editor.cpp library_editor.hpp library_grid.cpp library_grid.hpp library_viewer.cpp library_viewer.hpp
      library_relations.cpp library_relations.hpp
      library_page.cpp library_page.hpp
+     game_library.cpp game_library.hpp game_assets.cpp game_compare.cpp
+     library_dedup.cpp library_dedup.hpp
      private_catalog_controls.hpp
      private_catalog_discovery.cpp private_catalog_discovery.hpp
      private_catalog_workspace.cpp private_catalog_workspace.hpp
   QT_LINK dashboard_api Qt6::Widgets)
+add_screen_test(NAME library_dedup_test DIR private_catalog SOURCES library_dedup_test.cpp
+  LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
 add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp
   LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
 add_screen_test(NAME catalog_access_gui_test DIR private_catalog SOURCES catalog_access_gui_test.cpp
@@ -439,6 +443,10 @@ add_screen_test(NAME editor_gui_smoke_test DIR editor SOURCES editor_gui_smoke_t
   LINK editor_qt GUI ANY_QT)
 
 add_subdirectory(atlas)
+if(TARGET private_catalog_qt AND TARGET atlas_buildings_qt)
+  target_link_libraries(private_catalog_qt PUBLIC atlas_buildings_qt)
+  target_compile_definitions(private_catalog_qt PRIVATE RP_GAME_GLB_VIEWER)
+endif()
 
 # The Agents screens (`agents`, `ca_*`, `whiteboard`); include() keeps this directory's scope.
 include(${CMAKE_CURRENT_SOURCE_DIR}/agents_screens.cmake)

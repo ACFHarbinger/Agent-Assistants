@@ -1,0 +1,121 @@
+#include "core/server_config.hpp"
+#include "screens/private_catalog/library_dedup.hpp"
+
+#include <QDialog>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtTest>
+
+#include <filesystem>
+
+using namespace rp::dashboard;
+
+class LibraryDedupTest final : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void reviewAcrossFolders() {
+    namespace fs = std::filesystem;
+    const auto app = resolve_repo_root(QCoreApplication::applicationDirPath().toStdString(),
+                                       fs::current_path());
+    const auto host = resolve_host_root(app);
+    if (!fs::is_regular_file(host / "pipeline/src/web/crawl_dedup.py"))
+      QSKIP("Requires a Rogue Play host checkout with the dedup CLI");
+
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto root = QFileInfo(temp.path()).canonicalFilePath();
+    QVERIFY(!root.isEmpty());
+    const QString folder = root + "/new crawl";
+    const QString against = root + "/existing library";
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(QDir().mkpath(against));
+    const auto keep = against + "/original.png";
+    const auto selected = folder + "/copy.png";
+    const auto untouched = folder + "/other.png";
+    const auto moved = folder + "/_dupes/copy.png";
+    QImage image(84, 64, QImage::Format_RGB32);
+    image.fill(Qt::darkCyan);
+    image.setPixelColor(10, 10, Qt::white);
+    QVERIFY(image.save(keep));
+    QVERIFY(QFile::copy(keep, selected));
+    QVERIFY(QFile::copy(keep, untouched));
+
+    QWidget parent;
+    bool reviewed = false;
+    QTimer::singleShot(0, &parent, [&] {
+      auto* dialog = parent.findChild<QDialog*>("libraryDedupDialog");
+      const auto cleanup = qScopeGuard([&] {
+        for (auto* child : parent.findChildren<QDialog*>()) child->done(QDialog::Rejected);
+      });
+      QVERIFY(dialog);
+      auto* target = dialog->findChild<QLineEdit*>("dedupFolder");
+      auto* library = dialog->findChild<QLineEdit*>("dedupAgainst");
+      auto* scan = dialog->findChild<QPushButton*>("dedupScan");
+      auto* move = dialog->findChild<QPushButton*>("dedupMove");
+      auto* status = dialog->findChild<QLabel*>("dedupStatus");
+      auto* pairs = dialog->findChild<QListWidget*>("dedupPairs");
+      QVERIFY(target && library && scan && move && status && pairs);
+      target->setText(folder);
+      library->setText(against);
+      scan->click();
+      QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), 15000);
+      QVERIFY2(pairs->count() == 2, qPrintable(status->text()));
+      QVERIFY(!move->isEnabled());
+      QCOMPARE(pairs->item(0)->checkState(), Qt::Unchecked);
+      QCOMPARE(pairs->item(1)->checkState(), Qt::Unchecked);
+      int previews = 0;
+      QString details;
+      for (auto* label : dialog->findChildren<QLabel*>()) {
+        if (!label->pixmap().isNull()) ++previews;
+        details += label->text();
+      }
+      QCOMPARE(previews, 2);
+      QVERIFY(details.contains(keep));
+      QVERIFY(details.contains(selected));
+      QVERIFY(QFile::exists(selected));
+      QVERIFY(!QDir(folder + "/_dupes").exists());
+
+      pairs->item(0)->setCheckState(Qt::Checked);
+      QVERIFY(move->isEnabled());
+      for (auto answer : {QMessageBox::No, QMessageBox::Yes}) {
+        bool confirmed = false;
+        QTimer::singleShot(0, dialog, [&, answer] {
+          auto* box = dialog->findChild<QMessageBox*>();
+          if (!box) return;
+          confirmed = box->defaultButton() == box->button(QMessageBox::No) &&
+                      box->detailedText().contains(selected) &&
+                      !box->detailedText().contains(untouched);
+          box->button(answer)->click();
+        });
+        move->click();
+        QVERIFY(confirmed);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), 15000);
+        QVERIFY(QFile::exists(keep));
+        QVERIFY(QFile::exists(untouched));
+        if (answer == QMessageBox::No) {
+          QVERIFY(QFile::exists(selected));
+          QVERIFY(!QFile::exists(moved));
+        }
+      }
+      QVERIFY2(QFile::exists(moved), qPrintable(status->text()));
+      QVERIFY(!QFile::exists(selected));
+      QCOMPARE(QImage(moved), QImage(keep));
+      QCOMPARE(pairs->count(), 0);
+      QVERIFY(!move->isEnabled());
+      reviewed = true;
+    });
+    private_catalog::openLibraryDedup(&parent);
+    QVERIFY(reviewed);
+  }
+};
+
+QTEST_MAIN(LibraryDedupTest)
+#include "library_dedup_test.moc"

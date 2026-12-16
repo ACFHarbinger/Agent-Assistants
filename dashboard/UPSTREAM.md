@@ -754,6 +754,12 @@ did not are verbatim at the new pin.
 | `src/screens/private_catalog/library_viewer.hpp` | ca-only | References image viewer interface. |
 | `src/screens/private_catalog/library_relations.cpp` | ca-only | Character role and typed entity links in the listing editor. |
 | `src/screens/private_catalog/library_relations.hpp` | ca-only | Role and link-type draft interface. |
+| `src/screens/private_catalog/game_library.cpp` | ca-only | Game library and duplicate review. |
+| `src/screens/private_catalog/game_library.hpp` | ca-only | Game library and duplicate review. |
+| `src/screens/private_catalog/game_assets.cpp` | ca-only | Game library and duplicate review. |
+| `src/screens/private_catalog/game_compare.cpp` | ca-only | Game library and duplicate review. |
+| `src/screens/private_catalog/library_dedup.cpp` | ca-only | Game library and duplicate review. |
+| `src/screens/private_catalog/library_dedup.hpp` | ca-only | Game library and duplicate review. |
 | `src/screens/private_catalog/library_page.cpp` | ca-only | Listings, gallery and preview navigation. |
 | `src/screens/private_catalog/library_page.hpp` | ca-only | Session-local library page. |
 | `src/screens/private_catalog/private_catalog_controls.hpp` | ca-only | Session-local controls and preview rendering for the private catalog. |
@@ -1003,6 +1009,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
 | `test/screens/private_catalog/catalog_access_gui_test.cpp` | ca-only | Catalog access on unlocks; access off stays locked. |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
+| `test/screens/private_catalog/library_dedup_test.cpp` | ca-only | Synthetic duplicate review. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
 | `test/ui/hub_charts_test.cpp` | ca-only | Hub chart rendering and empty states. |
 | `test/ui/hybrid_chrome_test.cpp` | ca-only | Workspace frame, inspector and theme controls. |

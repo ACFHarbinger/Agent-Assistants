@@ -56,6 +56,8 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
     if (writing_) return;
     writing_ = true;
     setEnabled(false);
+    const bool game = request["op"] == "save-game-character" || request["op"] == "save-game-asset" ||
+                      request["op"] == "edit-inspiration-role";
     const bool tagging = request["op"] == "add-library-tag";
     const bool importing = request.value("op") == "import-listings";
     const bool adding = request.value("op") == "add-episodes";
@@ -67,10 +69,10 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
       message_->setText(importing ? tr("Importing series…") : adding ? tr("Adding episodes…")
                         : linking ? tr("Adding images…") : tr("Saving…"));
     const auto deleted = request.value("op") == "delete-listing" ? request["id"].toString() : QString{};
-    fetch_("query", request, [this, tagging, importing, adding, linking, deleted, resetKind](const ApiResponse& response) {
+    fetch_("query", request, [this, game, tagging, importing, adding, linking, deleted, resetKind](const ApiResponse& response) {
       const auto result = response.json.object();
       const auto id = result.value("id").toString();
-      if (!response.ok || (id.isEmpty() && !result.value("ok").toBool())) {
+      if (!response.ok || (id.isEmpty() && !result.value("ok").toBool() && !(game && result.contains("role")))) {
         writing_ = false;
         setEnabled(true);
         if (!resetKind.isEmpty()) {
@@ -101,7 +103,7 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
         if (!backup.isEmpty()) notice += tr(" Backup saved — %1").arg(backup);
       }
       ++overview_request_;
-      fetch_("query", {{"op", "overview"}}, [this, tagging, linking, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
+      fetch_("query", {{"op", "overview"}}, [this, game, tagging, linking, id, notice, deleted, resetKind](const ApiResponse& refreshed) {
         writing_ = false;
         setEnabled(true);
         const auto rows = refreshed.json.object().value("listings");
@@ -110,13 +112,14 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
           message_->setText(notice + tr(" Reopen the catalog to refresh the listings."));
           return;
         }
-        if (!tagging) library_->saved(id, deleted, resetKind);
+        if (!game && !tagging) library_->saved(id, deleted, resetKind);
         // New images are new reference records. Populating from the cached list would leave
         // them out of Select References, where pressing OK would then unlink them.
         if (linking)
           apply_overview(refreshed.json.object());
         else
           library_->populate(rows.toArray(), refs_, refreshed.json.object()["tag_library"].toObject());
+        if (!linking) library_->populateGames(refreshed.json.object(), game ? id : QString{});
         message_->setText(notice);
       });
     });
@@ -204,6 +207,7 @@ void CatalogWorkspace::apply_overview(const QJsonObject& overview, const QString
   loading_choices_ = true;
   refs_ = overview.value("refs").toArray();
   library_->populate(overview.value("listings").toArray(), refs_, overview["tag_library"].toObject());
+  library_->populateGames(overview);
   cards_ = overview.value("cards").toArray();
   discovery_->set_choices(refs_, cards_, overview.value("hybrid_available").toBool());
   references_->clear();

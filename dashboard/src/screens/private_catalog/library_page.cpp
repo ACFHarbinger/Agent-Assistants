@@ -1,3 +1,5 @@
+#include "game_library.hpp"
+#include "library_dedup.hpp"
 #include "library_tags.hpp"
 #include "library_page.hpp"
 #include "library_associations.hpp"
@@ -25,7 +27,14 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
   tabs_->setObjectName("libraryTabs");
   addWidget(tabs_);
   auto* manage = button(tr("Manage images"), "libraryRecords", tabs_);
-  tabs_->setCornerWidget(manage);
+  auto* tools = new QWidget(tabs_);
+  auto* actions = new QHBoxLayout(tools);
+  actions->setContentsMargins(0,0,0,0);
+  auto* dedup = button(tr("Find duplicates…"), "libraryDedup", tools);
+  actions->addWidget(dedup);
+  actions->addWidget(manage);
+  connect(dedup, &QPushButton::clicked, this, [this] { openLibraryDedup(this); });
+  tabs_->setCornerWidget(tools);
   connect(manage, &QPushButton::clicked, this, &LibraryPage::showRecords);
   const auto thumb = [this](QLabel* label, const QString& id) { thumbnail(label, id); };
   for (const QString& kind : {QStringLiteral("source"), QStringLiteral("character")}) {
@@ -84,6 +93,17 @@ LibraryPage::LibraryPage(CatalogWorkspace::Fetch fetch, QWidget* records, bool p
     grid->remove = [editor](QString id) { editor->confirmDelete(id); };
     editor->remove = [this](QString id) { write({{"op","delete-listing"},{"id",id}}); };
   }
+  games_ = new GameLibrary(fetch_,tabs_);
+  games_->thumbnail = thumb;
+  games_->view = [this](const QStringList& ids) { view(ids,0,this); };
+  games_->write = [this](QJsonObject data) { write(data); };
+  games_->openCharacter = [this](const QString& id) {
+    tabs_->setCurrentIndex(1);
+    sections_[1].grid->clearFilters();
+    choose(sections_[1],id);
+  };
+  tabs_->addTab(games_,tr("Game characters"));
+  tabs_->addTab(games_->coverage(),tr("Coverage"));
   tags_ = new LibraryTags(tabs_);
   tags_->write = [this](QJsonObject request) { write(request); };
   tabs_->addTab(tags_, tr("Tags"));
@@ -160,6 +180,10 @@ void LibraryPage::saved(const QString& id, const QString& deleted, const QString
   auto& tab = sections_[savedTab_];
   if (!id.isEmpty() && id != tab.current) tab.grid->clearFilters();
   tab.current = id;
+}
+
+void LibraryPage::populateGames(const QJsonObject& data, const QString& saved) {
+  games_->populate(data,saved);
 }
 
 void LibraryPage::showRecords() { setCurrentWidget(records_); }
