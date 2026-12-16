@@ -8,6 +8,8 @@
 #include <QVBoxLayout>
 
 #include "app/account_badge.hpp"
+#include "app/background_canvas.hpp"
+#include "core/theme_settings.hpp"
 #include "screens/extract/extract_screen.hpp"
 #include "ui/frame/layout_store.hpp"
 
@@ -26,7 +28,9 @@ void MainWindow::build_ui() {
     gl_surface->hide();
   }
 
-  auto* central = new QWidget(this);
+  // The central widget paints the window colour, or the background image when one is set.
+  background_canvas_ = new BackgroundCanvas(this);
+  auto* central = background_canvas_;
   auto* root_layout = new QVBoxLayout(central);
   root_layout->setContentsMargins(0, 0, 0, 0);
   root_layout->setSpacing(0);
@@ -36,6 +40,7 @@ void MainWindow::build_ui() {
 
   // Left navigation sidebar
   sidebar_ = new QWidget(splitter);
+  sidebar_->setObjectName(QStringLiteral("navSidebar"));
   sidebar_->setMinimumWidth(160);
   sidebar_->setMaximumWidth(320);
   auto* side_layout = new QVBoxLayout(sidebar_);
@@ -341,6 +346,10 @@ void MainWindow::build_ui() {
     tl_layout->addStretch(1);
     inspector_drawer_->set_tab_widget(ui::InspectorDrawer::DrawerTab::Timeline, tl_panel);
   }
+  // The drawer studio edits the same preference rows as Application Settings.
+  if (settings_) {
+    theme_studio_->set_options_source([this] { return load_theme_options(*settings_); });
+  }
   QObject::connect(theme_studio_, &ui::ThemeStudioWidget::theme_changed, this,
                    [this](const ThemeOptions& opts) { apply_theme_options(opts); });
   body_row->addWidget(inspector_drawer_, 0);
@@ -469,27 +478,26 @@ void MainWindow::build_ui() {
   setCentralWidget(central);
   update_status_bar_pills();
 
-  // Global window shortcuts (#250 + Lane 28 font scaling): active across all screens.
-  auto bind_shortcut = [this](const QKeySequence& seq, auto&& fn) {
-    auto* sc = new QShortcut(seq, this);
-    sc->setContext(Qt::WindowShortcut);
-    QObject::connect(sc, &QShortcut::activated, this, std::forward<decltype(fn)>(fn));
-  };
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+K")), [this]() { open_command_palette(); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+,")), [this]() { open_application_settings(); });
-  bind_shortcut(QKeySequence(Qt::Key_F1), [this]() { open_shortcut_help(); });
-  bind_shortcut(QKeySequence(Qt::Key_F5), [this]() { refresh_active_screen(); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+R")), [this]() { refresh_active_screen(); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+L")), [this]() { focus_nav_filter(); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+B")), [this]() { toggle_sidebar(); });
-  bind_shortcut(QKeySequence(Qt::ALT | Qt::Key_Left), [this]() { navigate_back(); });
-  bind_shortcut(QKeySequence(Qt::ALT | Qt::Key_Right), [this]() { navigate_forward(); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+[")), [this]() { cycle_screen(-1); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+]")), [this]() { cycle_screen(1); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+=")), [this]() { step_font_scale_by(1); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl++")), [this]() { step_font_scale_by(1); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+-")), [this]() { step_font_scale_by(-1); });
-  bind_shortcut(QKeySequence(QStringLiteral("Ctrl+0")), [this]() { set_font_scale(1.0); });
+  // Global window shortcuts (#250 + Lane 28 font scaling): active across all screens. The
+  // keys come from ui.shortcuts.<id> when the person rebound them (apply_shortcut_bindings).
+  bind_global_shortcut("global.command_palette", [this]() { open_command_palette(); });
+  bind_global_shortcut("global.settings", [this]() { open_application_settings(); });
+  bind_global_shortcut("global.shortcut_help", [this]() { open_shortcut_help(); });
+  bind_global_shortcut("global.refresh", [this]() { refresh_active_screen(); });
+  bind_global_shortcut("global.focus_nav_filter", [this]() { focus_nav_filter(); });
+  bind_global_shortcut("global.toggle_sidebar", [this]() { toggle_sidebar(); });
+  bind_global_shortcut("global.back", [this]() { navigate_back(); });
+  bind_global_shortcut("global.forward", [this]() { navigate_forward(); });
+  bind_global_shortcut("global.previous_screen", [this]() { cycle_screen(-1); });
+  bind_global_shortcut("global.next_screen", [this]() { cycle_screen(1); });
+  bind_global_shortcut("global.font_larger", [this]() { step_font_scale_by(1); });
+  bind_global_shortcut("global.font_smaller", [this]() { step_font_scale_by(-1); });
+  bind_global_shortcut("global.font_reset", [this]() { set_font_scale(1.0); });
+  bind_global_shortcut("global.next_question", [this]() { open_next_waiting_question(); });
+  bind_global_shortcut("global.inspector", [this]() {
+    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
+  });
+  apply_shortcut_bindings();
 
   // Window-scoped Escape handling (nav filter clear -> toast dismiss -> task tray collapse)
   // even when a child widget has focus, without interfering with dialogs or popups.

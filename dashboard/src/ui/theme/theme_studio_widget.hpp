@@ -6,15 +6,18 @@
 // (Compact / Comfortable / Spacious), a live font-scale slider [0.85, 1.50],
 // and an embedded Live Preview Sandbox card.
 //
-// Persists to QSettings (IniFormat via LayoutStore / optional explicit INI
-// path for test isolation) under `ui/theme`, `ui/accent`, `ui/density`, and
-// `ui/font_scale`, and emits `theme_changed(ThemeOptions)` on every live
-// change so MainWindow can re-apply the application stylesheet immediately.
+// Emits `theme_changed(ThemeOptions)` on every live change; MainWindow applies it and stores
+// it in the account's preference rows (ui.theme, ui.accent, ui.density, ui.font_scale), the
+// same rows Application Settings edits. With an options source set (MainWindow sets one),
+// Reload reads from it. Without one the widget keeps its old standalone behaviour and
+// persists to QSettings (IniFormat via LayoutStore / optional explicit INI path) under
+// `ui/theme`, `ui/accent`, `ui/density`, and `ui/font_scale`.
 
 #include <QMetaType>
 #include <QString>
 #include <QWidget>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -43,8 +46,11 @@ class ThemeStudioWidget : public QWidget {
                    bool persist = false,
                    bool emit_signal = false);
   void reload_from_settings();
+  // Resets what this panel shows (theme, accent, density, text size) and keeps the rest.
   void reset_to_defaults();
   void apply_and_save();
+  // Where Reload reads the saved options; while set, the widget never writes layout.ini.
+  void set_options_source(std::function<rp::dashboard::ThemeOptions()> source);
 
   // Static persistence helpers for MainWindow startup & tests.
   static rp::dashboard::ThemeOptions load_saved_options(
@@ -80,6 +86,7 @@ class ThemeStudioWidget : public QWidget {
   void commit_change(bool persist = true);
 
   QString settings_ini_path_;
+  std::function<rp::dashboard::ThemeOptions()> options_source_;
   rp::dashboard::ThemeOptions options_;
   bool syncing_ = false;
 

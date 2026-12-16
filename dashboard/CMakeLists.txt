@@ -212,8 +212,18 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/main_window_navigation.cpp
     src/app/main_window_screens.cpp
     src/app/main_window_status.cpp
+    src/app/main_window_settings.cpp
     src/app/main_window_ui.cpp
     src/app/application_settings.cpp
+    src/app/application_settings_dialog.cpp
+    src/app/application_settings_dialog.hpp
+    src/app/application_settings_pages.cpp
+    src/app/application_settings_appearance.cpp
+    src/app/application_settings_system.cpp
+    src/app/background_canvas.cpp
+    src/app/background_canvas.hpp
+    src/app/dashboard_logging.cpp
+    src/app/dashboard_logging.hpp
     src/app/main_window.hpp
     src/app/server_launcher.cpp
     src/app/server_launcher.hpp

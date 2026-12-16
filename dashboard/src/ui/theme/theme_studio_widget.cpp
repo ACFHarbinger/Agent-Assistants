@@ -142,20 +142,31 @@ void ThemeStudioWidget::set_options(const rp::dashboard::ThemeOptions& options,
   options_ = rp::dashboard::normalize_theme_options(options);
   sync_controls_from_options();
   update_preview();
-  if (persist) save_options(options_, settings_ini_path_);
+  if (persist && !options_source_) save_options(options_, settings_ini_path_);
   if (emit_signal) emit theme_changed(options_);
 }
 
+void ThemeStudioWidget::set_options_source(std::function<rp::dashboard::ThemeOptions()> source) {
+  options_source_ = std::move(source);
+}
+
 void ThemeStudioWidget::reload_from_settings() {
-  set_options(load_saved_options(settings_ini_path_), /*persist*/ false, /*emit_signal*/ true);
+  set_options(options_source_ ? options_source_() : load_saved_options(settings_ini_path_),
+              /*persist*/ false, /*emit_signal*/ true);
 }
 
 void ThemeStudioWidget::reset_to_defaults() {
-  set_options(rp::dashboard::ThemeOptions{}, /*persist*/ true, /*emit_signal*/ true);
+  const rp::dashboard::ThemeOptions stock;
+  rp::dashboard::ThemeOptions next = options_;
+  next.theme_id = stock.theme_id;
+  next.accent_override = stock.accent_override;
+  next.density = stock.density;
+  next.font_scale = stock.font_scale;
+  set_options(next, /*persist*/ true, /*emit_signal*/ true);
 }
 
 void ThemeStudioWidget::apply_and_save() {
-  save_options(options_, settings_ini_path_);
+  if (!options_source_) save_options(options_, settings_ini_path_);
   emit theme_changed(options_);
 }
 
@@ -469,7 +480,7 @@ void ThemeStudioWidget::commit_change(bool persist) {
   options_ = rp::dashboard::normalize_theme_options(options_);
   sync_controls_from_options();
   update_preview();
-  if (persist) save_options(options_, settings_ini_path_);
+  if (persist && !options_source_) save_options(options_, settings_ini_path_);
   emit theme_changed(options_);
 }
 

@@ -9,6 +9,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -61,6 +62,18 @@ class LayoutStore {
                             std::string_view name,
                             QSplitter* splitter,
                             const QList<int>& default_sizes = {});
+
+  // Preference defaults a screen falls back to when it has no saved value of its own. The
+  // shell installs a provider over its SettingsStore: given "screen_defaults.<screen>.<name>"
+  // (or another catalog key such as "ui.thumbnail_px") it returns the value the person set, or
+  // nothing. The load_filter_* calls below consult it before their hard-coded fallback.
+  using DefaultProvider = std::function<std::optional<QString>(const std::string& key)>;
+  // Returns a token for clear_default_provider, so a window only removes its own provider.
+  static int set_default_provider(DefaultProvider provider);
+  static void clear_default_provider(int token);
+  static std::optional<QString> preference_default(const std::string& key);
+  // The raw saved filter value, if this screen has saved one.
+  static std::optional<QString> saved_filter_text(std::string_view screen_id, std::string_view name);
 
   // Per-screen filter values.
   static void save_filter_string(std::string_view screen_id,
