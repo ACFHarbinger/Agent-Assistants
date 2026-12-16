@@ -33,6 +33,8 @@ ctest --preset core-only
 
 Tests start fake servers on free loopback ports only, never 8877 or 8878. Tests that need Rogue
 Play's live data or a running Rogue Play server run against fixtures or skip with a message.
+Every test program is also built with `test/support/no_live_control.cpp`, so a client that takes
+its server from the environment gets a closed port and never the default control URL.
 `BUILD.md` has the just recipes and the CI notes.
 
 The icon set (`resources/icons/dashboard_icons.qrc`) is Rogue Play's `game/art/ui`, which lives in

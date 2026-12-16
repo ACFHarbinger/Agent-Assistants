@@ -6,6 +6,12 @@ set shell := ["bash", "-c"]
 [no-cd]
 all: control common mcp dashboard tui
 
+# Run a command cut off from the live machine: private network, no session bus, throwaway homes and bus log.
+[no-cd]
+[positional-arguments]
+isolated *args:
+    @python3 "{{ justfile_directory() }}/common/isolated_run.py" "$@"
+
 # CA control (stdlib Python). Worker tests use CA_WORKER_PYTHON, else the repo .venv.
 [no-cd]
 control:

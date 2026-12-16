@@ -143,6 +143,8 @@ def main() -> int:
             origin = f"http://127.0.0.1:{server.server_port}"
             child_environment.update({
                 "CA_CONTROL_URL": origin,
+                # The test program uses only the server its runner names (test/support/no_live_control.hpp).
+                "CA_TEST_CONTROL_URL": origin,
                 "RP_CATALOG_SESSION_ORIGIN": origin,
                 "RP_CATALOG_SESSION_TOKEN": launch_token,
                 "RP_CATALOG_SESSION_MODE": mode,

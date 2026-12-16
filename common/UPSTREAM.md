@@ -13,6 +13,7 @@
 | `gpu_env.py`, `test/test_common_gpu_env.py` | `harness/src/agent/gpu_env.py` (generic part), new test | derived | The test-isolation helper without the style-lab `_main_runs` patch, so `control/` tests need nothing from `harness`. Added on RP branch `agent/claude-harness-tests`; identical bytes in both trees. RP's harness copy wraps it. |
 | `data_backup.py`, `test/test_common_data_backup.py` | none | CA-only | Local backups of the data Git does not hold (`just helper::backup`). |
 | `test/test_common_bus_guard.py` | none | CA-only | What counts as a test run; a real job keeps its GPU bus claims. |
+| `isolated_run.py`, `test/test_common_isolated_run.py` | none | CA-only | Runs a command cut off from the live machine (`just test::isolated`). |
 
 `gpu_lock` still reads `paths.repo_root()` for the bus log, so under a submodule it finds the host's
 `.agent/bus/events.jsonl`, not this repository's.

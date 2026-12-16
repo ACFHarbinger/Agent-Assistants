@@ -8,8 +8,10 @@
 #include <QWindow>
 
 #include "app/main_window.hpp"
+#include "net/api_client.hpp"
 #include "screens/extract/extract_screen.hpp"
 #include "support/isolated_settings.hpp"
+#include "support/no_live_control.hpp"
 
 namespace {
 
@@ -42,8 +44,6 @@ class ExtractNavigationTest : public QObject {
     QTemporaryDir root;
     QVERIFY(root.isValid());
     qputenv("ROGUE_PLAY_DATA", root.path().toUtf8());
-    // The window has no client, so its screens make their own: never on a live server.
-    qputenv("CA_CONTROL_URL", "http://127.0.0.1:9");
     const auto dir = root.path().toStdString();
     rp::dashboard::MainWindow window(nullptr, nullptr, nullptr, dir, dir,
                                      rp::dashboard::NavigationRequest{"overview", {}});
@@ -87,6 +87,14 @@ class ExtractNavigationTest : public QObject {
     if (desktop) QTRY_VERIFY(shows_red_frame(screen->player()->mpv_widget()));
     QCOMPARE(window.winId(), original_id);
     QVERIFY(visibility.isEmpty());
+
+    // The window has no client, so its screens made their own: none may aim at a live
+    // server (support/no_live_control.hpp).
+    const auto clients = window.findChildren<rp::dashboard::ApiClient*>();
+    QVERIFY(!clients.isEmpty());
+    for (const auto* client : clients) {
+      QCOMPARE(client->base_url().port, rp::dashboard::test::closed_control_port());
+    }
   }
 };
 

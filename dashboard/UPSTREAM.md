@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -1003,12 +1003,12 @@ did not are verbatim at the new pin.
 | `test/ui/hub_charts_test.cpp` | ca-only | Hub chart rendering and empty states. |
 | `test/ui/hybrid_chrome_test.cpp` | ca-only | Workspace frame, inspector and theme controls. |
 | `tools/test_run_catalog_pilot.py` | ca-only | Checks personal storage, key resolution, overrides and disposable launcher sessions. |
-| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. `--serve` keeps a personal catalog up for a normal dashboard launch, and personal mode keeps accounts in `CA_HOME`. |
+| `tools/run_catalog_pilot.py` | ca-only | Launch the synthetic catalog with temporary settings and credentials; injects the host fixture into control. `--serve` keeps a personal catalog up for a normal dashboard launch, and personal mode keeps accounts in `CA_HOME`. Also names that control in `CA_TEST_CONTROL_URL` for the guarded test program. |
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
-| `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. |
+| `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. |
-| `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. |
+| `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
 | `test/app/screen_token_test.cpp` | adapted | The client takes the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts, and the token from `CA_DASHBOARD_TOKEN`. |
@@ -1283,6 +1283,9 @@ did not are verbatim at the new pin.
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
 | `test/support/host_repo.hpp` | ca-only | Skip helper for the Atlas tests that read the host repository's `game/data`. |
 | `test/support/isolated_settings.hpp` | verbatim | |
+| `test/support/no_live_control.cpp` | ca-only | Built into every test program: before `main()`, points `CA_CONTROL_URL` at a closed port of the process's own (or at the server a runner names in `CA_TEST_CONTROL_URL`), unsets `ROGUE_PLAY_CONTROL_URL` and refuses a live port named by `--port`, `--url` or `RP_*_LIVE_PORT`. |
+| `test/support/no_live_control.hpp` | ca-only | The closed port's number, for tests that assert where their clients aim. |
+| `test/support/no_live_control_test.cpp` | ca-only | The guard itself (ctests `no_live_control_*`). |
 | `tools/check_upstream_drift.py` | ca-only | This drift check. |
 | `tools/static-analysis/README.md` | verbatim | |
 | `tools/static-analysis/baseline.txt` | adapted | Paths of known findings follow code moved into split sibling files; no findings added or removed. |
