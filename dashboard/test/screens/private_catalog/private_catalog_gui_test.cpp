@@ -1,4 +1,6 @@
 #include "../ca_tasks/fake_control.hpp"
+#include "screens/private_catalog/library_associations.hpp"
+#include "screens/private_catalog/library_page.hpp"
 #include "screens/private_catalog/private_catalog_discovery.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/private_catalog/private_catalog_workspace.hpp"
@@ -90,6 +92,53 @@ class PrivateCatalogTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void onlySourcesInheritAndUnlinkPreservesSharedRefs() {
+    const private_catalog::LibraryAssociations index(QJsonArray{
+        QJsonObject{{"kind","character"},{"id","a"},{"refs",QJsonArray{"one","shared"}}},
+        QJsonObject{{"kind","character"},{"id","b"},{"refs",QJsonArray{"two","shared"}}},
+        QJsonObject{{"kind","source"},{"id","s"},{"refs",QJsonArray{"own"}}}});
+    const QJsonArray direct{"own", "two"};
+    QCOMPARE(index.refIds("source", direct, {"a", "b", "missing"}), (QSet<QString>{"own", "one", "two", "shared"}));
+    QCOMPARE(index.refIds("source", direct, {"b"}), (QSet<QString>{"own", "two", "shared"}));
+    QCOMPARE(index.refIds("source", direct, {}), (QSet<QString>{"own", "two"}));
+    QCOMPARE(index.refIds("character", {"one", "shared"}, {"s"}), (QSet<QString>{"one", "shared"}));
+    const private_catalog::LibraryAssociations refreshed(QJsonArray{
+        QJsonObject{{"kind", "character"}, {"id", "a"}, {"refs", QJsonArray{"shared"}}}});
+    QCOMPARE(refreshed.refIds("source", direct, {"a"}), (QSet<QString>{"own", "two", "shared"}));
+  }
+
+  void sourceGalleryIncludesBothTiersButSavesOnlyDirectRefs() {
+    QJsonArray ids, refs;
+    for (int i = 0; i < 43; ++i) {
+      const auto id = QString("ref-%1").arg(i);
+      ids.append(id);
+      refs.append(QJsonObject{{"ref_id", id}, {"label", id}, {"tier", i < 34 ? "T1" : "T2"}});
+    }
+    refs.append(QJsonObject{{"ref_id", "series-only"}, {"label", "Series only"}});
+    const QJsonArray direct{"ref-0", "series-only"};
+    const QJsonObject series{{"kind","source"},{"id","s"},{"name","Series"},
+                             {"refs",direct},{"links",QJsonArray{"a"}}};
+    const QJsonObject actor{{"kind","character"},{"id","a"},{"name","Actor"},
+                            {"refs",ids},{"links",QJsonArray{"s"}}};
+    private_catalog::LibraryPage page([](auto, auto, auto) {}, new QWidget, false, nullptr);
+    QJsonObject saved;
+    page.write = [&](const QJsonObject& body) { saved = body["listing"].toObject(); };
+    page.populate({series, actor}, refs, {});
+    page.show();
+    auto* editor = page.findChild<QWidget*>("sourceEditor");
+    auto* grid = page.findChild<QWidget*>("sourceGrid");
+    auto* gallery = page.findChild<QWidget*>("galleryGrid");
+    QVERIFY(editor && grid && gallery);
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QCOMPARE(saved["refs"].toArray(), direct);
+    QTRY_VERIFY(grid->findChild<QPushButton*>("libraryReferences"));
+    auto* button = grid->findChild<QPushButton*>("libraryReferences");
+    QCOMPARE(button->text(), "References (44)");
+    button->click();
+    QVERIFY(gallery->isVisible());
+    QVERIFY(gallery->findChild<QLabel*>("libraryStats")->text().startsWith("44 images total"));
+  }
+
   void cancelledOrFailedPilotCanRetry() {
     if (QStandardPaths::findExecutable("cat").isEmpty()) QSKIP("Needs the cat utility");
     qunsetenv("RP_CATALOG_SESSION_ORIGIN");
