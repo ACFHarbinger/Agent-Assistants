@@ -4,6 +4,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGraphicsOpacityEffect>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -47,6 +48,12 @@ QString tagsText(const QJsonObject& row) {
     for (const auto& value : it.value().toArray()) parts.append(value.toString());
   }
   return parts.join(' ');
+}
+
+// Characters marked Dropped stay out of the grid unless the Status filter asks for them.
+// Sources use the same word as a watch status and are never hidden.
+bool droppedCharacter(const QString& kind, const QJsonObject& row) {
+  return kind == "character" && row.value("status").toString() == "Dropped";
 }
 
 bool matches(const QJsonObject& row, const QString& text) {
@@ -214,11 +221,16 @@ void LibraryGrid::setRows(QJsonArray rows) {
 void LibraryGrid::filterRows() {
   const QString query = search_->text().trimmed();
   filtered_.clear();
+  int hidden = 0;
   for (const auto& value : rows_) {
     const auto row = value.toObject();
     if (!images_ && ((type_->currentIndex() > 0 && row.value("type") != type_->currentData().toString()) ||
                      (status_->currentIndex() > 0 && row.value("status") != status_->currentData().toString())))
       continue;
+    if (!images_ && status_->currentIndex() == 0 && droppedCharacter(kind_, row)) {
+      ++hidden;
+      continue;
+    }
     // A row from an older catalog has no role key at all, which is also "No role".
     if (role_ && role_->currentIndex() > 0 && row.value("role").toString() != role_->currentData().toString())
       continue;
@@ -238,8 +250,10 @@ void LibraryGrid::filterRows() {
       return desc ? compare(b, a) : compare(a, b);
     });
   }
-  stats_->setText((images_ ? tr("%1 images total · showing %2") : tr("%1 entries total · showing %2"))
-                      .arg(rows_.size()).arg(filtered_.size()));
+  auto stats = (images_ ? tr("%1 images total · showing %2") : tr("%1 entries total · showing %2"))
+                   .arg(rows_.size()).arg(filtered_.size());
+  if (hidden) stats += tr(" · %n dropped hidden (Status filter: Dropped)", nullptr, hidden);
+  stats_->setText(stats);
   qDeleteAll(visible_);
   visible_.clear();
   scroll_->verticalScrollBar()->setValue(0);
@@ -360,6 +374,12 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
     return card;
   }
 
+  if (droppedCharacter(kind_, row)) {
+    auto* dim = new QGraphicsOpacityEffect(card);
+    dim->setOpacity(0.5);
+    card->setGraphicsEffect(dim);
+    card->setProperty("dropped", true);
+  }
   auto* title = label({});
   title->setObjectName("libraryName");
   title->setFixedWidth(168);

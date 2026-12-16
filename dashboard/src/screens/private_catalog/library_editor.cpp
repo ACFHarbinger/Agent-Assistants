@@ -153,13 +153,17 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   for (const auto& type : types) type_->addItem(type, type.toLower());
   status_ = new QComboBox;
   status_->setObjectName("libraryStatus");
-  status_->setEditable(true);
-  status_->setInsertPolicy(QComboBox::NoInsert);
-  if (!source)
-    status_->setToolTip(tr("Concept: under consideration\nReference: chosen inspiration\nActive: original game character"));
-  status_->addItems(source ? QStringList{"Plan to Watch", "Watching / Reading", "Completed",
-                                         "On Hold", "Dropped"}
-                           : characterStatuses());
+  if (source) {
+    status_->setEditable(true);
+    status_->setInsertPolicy(QComboBox::NoInsert);
+    status_->addItems({"Plan to Watch", "Watching / Reading", "Completed", "On Hold", "Dropped"});
+  } else {
+    // A fixed list: the catalog refuses any other value. Our own characters live in Game characters.
+    status_->setToolTip(tr("Concept: under consideration\nReference: chosen inspiration\n"
+                           "Archived: work done, no fitting game character yet\n"
+                           "Dropped: not used (hidden unless the Status filter shows Dropped)"));
+    for (const auto& status : characterStatuses()) status_->addItem(status, status);
+  }
   form->addRow(source ? tr("Title *") : tr("Name *"), name_);
   form->addRow(tr("Type"), type_);
   if (!source) {
@@ -169,7 +173,7 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   form->addRow(tr("Status"), status_);
   if (!source) {
     status_reason_ = edit("libraryStatusReason", page);
-    status_reason_->setPlaceholderText(tr("Why this status? Required for Reference"));
+    status_reason_->setPlaceholderText(tr("Why this status? Required for every change"));
     form->addRow(tr("Decision reason"), status_reason_);
     status_history_ = new QPlainTextEdit(page);
     status_history_->setObjectName("libraryStatusHistory");
@@ -177,8 +181,8 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
     status_history_->setMaximumHeight(100);
     status_history_->setPlaceholderText(tr("No recorded decisions"));
     form->addRow(tr("Status history"), status_history_);
-    connect(status_, &QComboBox::currentTextChanged, this, [this](const QString& text) {
-      status_reason_->setEnabled(text.trimmed() != saved_status_);
+    connect(status_, &QComboBox::currentIndexChanged, this, [this] {
+      status_reason_->setEnabled(id_.isEmpty() ? false : status_->currentData().toString() != saved_status_);
     });
   }
   auto* picker = new QHBoxLayout;
@@ -341,18 +345,28 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
       QJsonObject change{{"from", saved_status_}, {"reason", reason}};
       const auto actor = window()->property("catalogOperator").toString();
       if (!actor.isEmpty()) change.insert("actor", actor);
-      if (next.compare("Reference", Qt::CaseInsensitive) == 0 &&
-          saved_status_.compare("Reference", Qt::CaseInsensitive) != 0) {
-        if (reason.isEmpty()) {
-          status_reason_->setFocus();
-          status_reason_->setPlaceholderText(tr("Enter why this reference was chosen before saving"));
-          return;
-        }
-        auto* box = new QMessageBox(QMessageBox::Question, tr("Confirm Reference"),
-            tr("Have Overseer Cross and Rogue Play Cross agreed on the character kit and locked "
-               "%1 as its reference?").arg(name_->text()), QMessageBox::Yes | QMessageBox::Cancel, this);
+      // A new entry starts as Concept with no reason; every later change needs one.
+      if (!id_.isEmpty() && next != saved_status_ && reason.isEmpty()) {
+        status_reason_->setFocus();
+        status_reason_->setPlaceholderText(tr("Enter why the status changes before saving"));
+        return;
+      }
+      const bool decided = !id_.isEmpty() && next != saved_status_ &&
+                           (next == "Reference" || next == "Archived" || next == "Dropped");
+      if (decided) {
+        const bool reference = next == "Reference";
+        const auto question = reference
+            ? tr("Have Overseer Cross and Rogue Play Cross agreed on the character kit and locked "
+                 "%1 as its reference?").arg(name_->text())
+            : next == "Archived"
+                ? tr("Did Overseer Cross or Rogue Play Cross decide to archive %1? The work is done "
+                     "and no game character fits it yet.").arg(name_->text())
+                : tr("Did Overseer Cross or Rogue Play Cross decide to drop %1? Dropped entries are "
+                     "hidden unless the Status filter shows Dropped.").arg(name_->text());
+        auto* box = new QMessageBox(QMessageBox::Question, tr("Confirm %1").arg(next), question,
+                                    QMessageBox::Yes | QMessageBox::Cancel, this);
         box->setTextFormat(Qt::PlainText);
-        box->setObjectName("libraryReferenceConfirm");
+        box->setObjectName(reference ? "libraryReferenceConfirm" : "libraryStatusConfirm");
         box->setDefaultButton(QMessageBox::Cancel);
         box->setAttribute(Qt::WA_DeleteOnClose);
         change.insert("confirmed", true);
@@ -632,10 +646,28 @@ void LibraryEditor::setEntry(QJsonObject entry, QJsonArray listings, QJsonArray 
   if (type_->findData(type) < 0) type_->addItem(type, type);
   type_->setCurrentIndex(type_->findData(type));
   saved_status_ = entry.value("status").toString();
-  status_->setCurrentText(entry.value("status").toString(status_->itemText(0)));
+  if (status_reason_) {
+    // Characters: the fixed list, plus the stored value when it is a legacy one (such as Active
+    // from before the migration) so an unrelated edit saves it unchanged.
+    const QSignalBlocker block(status_);
+    status_->clear();
+    for (const auto& status : characterStatuses()) status_->addItem(status, status);
+    if (id_.isEmpty()) {
+      saved_status_.clear();
+      status_->setCurrentIndex(0);
+    } else if (status_->findData(saved_status_) < 0) {
+      status_->addItem(saved_status_.isEmpty() ? tr("(no status, legacy)")
+                                               : tr("%1 (legacy)").arg(saved_status_), saved_status_);
+      status_->setCurrentIndex(status_->count() - 1);
+    } else {
+      status_->setCurrentIndex(status_->findData(saved_status_));
+    }
+  } else {
+    status_->setCurrentText(entry.value("status").toString(status_->itemText(0)));
+  }
   if (status_reason_) {
     status_reason_->clear();
-    status_reason_->setEnabled(status_->currentText() != saved_status_);
+    status_reason_->setEnabled(false);
     QStringList events;
     for (const auto& value : entry.value("status_history").toArray()) {
       const auto event = value.toObject();
@@ -695,7 +727,8 @@ void LibraryEditor::refreshChoices(QJsonArray listings, QJsonArray references) {
 
 QJsonObject LibraryEditor::values() const {
   QJsonObject row{{"id", id_}, {"kind", kind_}, {"name", name_->text().trimmed()},
-          {"type", type_->currentData().toString()}, {"status", status_->currentText().trimmed()},
+          {"type", type_->currentData().toString()},
+          {"status", status_reason_ ? status_->currentData().toString() : status_->currentText().trimmed()},
           {"notes", notes_->toPlainText()}, {"cover", cover_}, {"refs", images_},
           {"links", links_}, {"tags", tags_}, {"entities", entities_ ? tag_list(entities_) : QJsonArray{}}};
   if (entities_) {
