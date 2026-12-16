@@ -1,5 +1,6 @@
 #include "app/main_window.hpp"
 
+#include <QApplication>
 #include <QColor>
 #include <QGuiApplication>
 #include <QIcon>
@@ -18,8 +19,11 @@
 #include <utility>
 
 #include "app/account_badge.hpp"
+#include "app/background_canvas.hpp"
+#include "app/dashboard_logging.hpp"
 #include "app/launcher_server_control.hpp"
 #include "core/theme.hpp"
+#include "core/theme_settings.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "screens/ca_settings/ca_settings_screen.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
@@ -158,22 +162,23 @@ MainWindow::MainWindow(ApiClient* api,
   server_control_ = std::make_shared<LauncherServerControl>(launcher_);
   register_default_screens();
 
-  // The profile owns theme and text size. The layout file holds the
-  // studio's accent and density and is separate for each local operator.
-  ThemeOptions initial_opts = ui::ThemeStudioWidget::load_saved_options();
+  // The preference rows hold every appearance choice; with no store (some tests) the layout
+  // file's old studio keys still apply.
+  migrate_layout_theme();
+  apply_theme_options(settings_ ? load_theme_options(*settings_)
+                                : ui::ThemeStudioWidget::load_saved_options(),
+                      false);
+  apply_shortcut_bindings();
   if (settings_) {
-    initial_opts.theme_id = normalize_theme_id(settings_->value("ui.theme"));
-    initial_opts.font_scale = QString::fromStdString(settings_->value("ui.font_scale")).toDouble();
+    dashboard_logging::apply_level(settings_->value("logging.level"));
+    // Screens fall back to the person's screen defaults (and Review to the default thumbnail
+    // size) when they have no saved value of their own.
+    screen_default_provider_ = common::LayoutStore::set_default_provider(
+        [store = settings_](const std::string& key) -> std::optional<QString> {
+          if (!store->definition(key) || !store->contains(key)) return std::nullopt;
+          return QString::fromStdString(store->value(key));
+        });
   }
-  apply_theme_options(initial_opts, false);
-
-  auto* next_q_sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Q")), this);
-  QObject::connect(next_q_sc, &QShortcut::activated, this,
-                   [this]() { open_next_waiting_question(); });
-  auto* inspector_sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+I")), this);
-  QObject::connect(inspector_sc, &QShortcut::activated, this, [this]() {
-    if (inspector_drawer_) inspector_drawer_->toggle_expanded();
-  });
 
   restore_window_geometry();
   const bool start_sidebar_collapsed =
@@ -185,16 +190,11 @@ MainWindow::MainWindow(ApiClient* api,
     // Nothing is written back: a reset key has to stay unset.
     const int subscription = settings_->subscribe([this](const std::string& key,
                                                          const std::string& value) {
-      if (key == "ui.theme" && normalize_theme_id(value) != current_theme_) {
-        apply_theme(value, false);
-      } else if (key == "ui.font_scale") {
-        set_font_scale(QString::fromStdString(value).toDouble(), false);
-      } else if (key == "ui.sidebar_collapsed" && (value == "true") != sidebar_collapsed_) {
-        apply_sidebar_collapsed(value == "true", false);
-      } else if (key == "ui.task_tray_collapsed" && task_tray_) {
-        const QSignalBlocker block(task_tray_);  // collapsed_changed persists
-        task_tray_->set_collapsed(value == "true");
+      if (settings_batch_depth_ > 0) {
+        settings_batch_pending_ = true;
+        return;
       }
+      apply_setting_change(key, value);
     });
     QObject::connect(this, &QObject::destroyed,
                      [store = settings_, subscription] { store->unsubscribe(subscription); });
@@ -254,18 +254,63 @@ MainWindow::MainWindow(ApiClient* api,
       navigate_to("overview");
     }
   } else {
-    const auto saved_route = common::LayoutStore::load_last_route();
+    // ui.restore_last_screen (default on) reopens where the person was; ui.startup_screen is
+    // the screen to start on otherwise, or when nothing was saved.
+    const bool restore = !settings_ || settings_->get_bool("ui.restore_last_screen", true);
+    const std::string startup = settings_ ? settings_->value("ui.startup_screen") : std::string();
     bool navigated = false;
-    if (saved_route.has_value()) {
-      navigated = navigate_to(*saved_route);
-    }
-    if (!navigated) {
-      const std::string initial_screen =
-          settings_ ? settings_->get_string("ui.last_screen", "overview") : "overview";
-      if (!navigate_to(initial_screen)) {
-        navigate_to("overview");
+    if (restore) {
+      if (const auto saved_route = common::LayoutStore::load_last_route()) {
+        navigated = navigate_to(*saved_route);
       }
     }
+    if (!navigated && !startup.empty()) navigated = navigate_to(startup);
+    if (!navigated && restore) {
+      navigated = navigate_to(settings_ ? settings_->get_string("ui.last_screen", "overview")
+                                        : std::string("overview"));
+    }
+    if (!navigated) navigate_to("overview");
+  }
+}
+
+MainWindow::~MainWindow() {
+  if (screen_default_provider_ != 0) {
+    common::LayoutStore::clear_default_provider(screen_default_provider_);
+  }
+}
+
+void MainWindow::migrate_layout_theme() {
+  // The drawer studio used to keep accent and density in layout.ini. Copy them into the
+  // preference rows once (only when the row is unset), then drop the old keys so a later
+  // reset does not bring them back. Theme and text size were already in the preferences.
+  if (!settings_) return;
+  auto layout = common::LayoutStore::make_settings();
+  bool changed = false;
+  const QString accent = layout->value(QString::fromLatin1(ui::ThemeStudioWidget::kKeyAccent)).toString();
+  if (!accent.isEmpty() && !settings_->contains("ui.accent")) {
+    changed |= settings_->set_value("ui.accent", normalize_hex_color(accent.toStdString()));
+  }
+  const QString density =
+      layout->value(QString::fromLatin1(ui::ThemeStudioWidget::kKeyDensity)).toString();
+  if (!density.isEmpty() && density != QLatin1String("comfortable") &&
+      !settings_->contains("ui.density")) {
+    changed |= settings_->set_value("ui.density", density_id(parse_density(density.toStdString())));
+  }
+  if (changed && !settings_->save()) return;  // keep the old keys until the copy is durable
+  for (const char* key : {ui::ThemeStudioWidget::kKeyTheme, ui::ThemeStudioWidget::kKeyAccent,
+                          ui::ThemeStudioWidget::kKeyDensity, ui::ThemeStudioWidget::kKeyFontScale}) {
+    layout->remove(QString::fromLatin1(key));
+  }
+  layout->sync();
+}
+
+void MainWindow::request_relaunch() {
+  // main() starts the new process after this one has stopped listening for a second launch.
+  relaunch_requested_ = true;
+  qApp->setProperty("dashboardRelaunch", true);
+  if (!close()) {  // a screen with unsaved work held the window
+    relaunch_requested_ = false;
+    qApp->setProperty("dashboardRelaunch", false);
   }
 }
 

@@ -1,6 +1,8 @@
 // Qt 6 Widgets layer for the native dashboard Review screen (#219). See review_screen.hpp.
 #include "review_screen.hpp"
 
+#include "ui/frame/layout_store.hpp"
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QChildEvent>
@@ -127,7 +129,10 @@ void ReviewWidget::restore_session() {
     LibraryState state;
     state.dir = settings.value(lib + QStringLiteral("/dir")).toString().toStdString();
     state.open_key = settings.value(lib + QStringLiteral("/open")).toString().toStdString();
-    state.thumb_px = settings.value(lib + QStringLiteral("/thumb"), 185).toInt();
+    // The person's default thumbnail size (ui.thumbnail_px) when this library has none saved.
+    const int default_thumb =
+        rp::dashboard::common::LayoutStore::preference_default("ui.thumbnail_px").value_or("185").toInt();
+    state.thumb_px = settings.value(lib + QStringLiteral("/thumb"), default_thumb).toInt();
     state.unreviewed_only = settings.value(lib + QStringLiteral("/unreviewed"), false).toBool();
     library_state_[lib.toStdString()] = state;
   }

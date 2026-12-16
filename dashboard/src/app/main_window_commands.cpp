@@ -1,4 +1,5 @@
 #include "app/main_window.hpp"
+#include "core/global_shortcuts.hpp"
 
 #include <memory>
 #include <string>
@@ -170,7 +171,23 @@ std::vector<ShortcutGroup> MainWindow::collect_shortcut_groups() const {
       screen_shortcuts = it->second->shortcuts();
     }
   }
-  return build_shortcut_groups(active_label, screen_shortcuts, default_global_shortcuts());
+  // A rebound global shortcut shows its own keys; the stock list otherwise.
+  bool rebound = false;
+  for (const auto& action : global_shortcut_actions()) {
+    rebound |= settings_ && settings_->contains(shortcut_preference_key(action.id));
+  }
+  if (!rebound) return build_shortcut_groups(active_label, screen_shortcuts, default_global_shortcuts());
+  std::vector<ShortcutHint> globals;
+  for (const auto& action : global_shortcut_actions()) {
+    QStringList keys;
+    for (const QKeySequence& key : shortcut_keys(action.id)) {
+      keys << key.toString(QKeySequence::PortableText);
+    }
+    globals.push_back({keys.join(QStringLiteral(" / ")).toStdString(), action.description, "Global"});
+  }
+  globals.push_back({"Esc", "Clear nav filter, dismiss toast, collapse task tray, or close dialog",
+                     "Global"});
+  return build_shortcut_groups(active_label, screen_shortcuts, globals);
 }
 
 CommandPaletteDialog* MainWindow::open_command_palette() {

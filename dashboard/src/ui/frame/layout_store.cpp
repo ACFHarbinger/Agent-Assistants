@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
+#include <vector>
 
 #include "core/ca_control.hpp"
 
@@ -24,7 +26,51 @@ QString& backing_file_ref() {
 
 QString qkey(const std::string& key) { return QString::fromStdString(key); }
 
+// Installed providers, newest last. A window removes only its own, so a window closing after
+// its replacement was built (an account switch) leaves the new one's provider in place.
+struct ProviderSlots {
+  int next_token = 0;
+  std::vector<std::pair<int, LayoutStore::DefaultProvider>> providers;
+};
+
+ProviderSlots& provider_slots() {
+  static ProviderSlots registry;
+  return registry;
+}
+
+std::optional<QString> screen_default(std::string_view screen_id, std::string_view name) {
+  return LayoutStore::preference_default("screen_defaults." + std::string(screen_id) + "." +
+                                         std::string(name));
+}
+
 }  // namespace
+
+int LayoutStore::set_default_provider(DefaultProvider provider) {
+  ProviderSlots& registry = provider_slots();
+  registry.providers.emplace_back(++registry.next_token, std::move(provider));
+  return registry.next_token;
+}
+
+void LayoutStore::clear_default_provider(int token) {
+  auto& providers = provider_slots().providers;
+  providers.erase(std::remove_if(providers.begin(), providers.end(),
+                                 [token](const auto& entry) { return entry.first == token; }),
+                  providers.end());
+}
+
+std::optional<QString> LayoutStore::preference_default(const std::string& key) {
+  const auto& providers = provider_slots().providers;
+  if (providers.empty() || !providers.back().second) return std::nullopt;
+  return providers.back().second(key);
+}
+
+std::optional<QString> LayoutStore::saved_filter_text(std::string_view screen_id,
+                                                      std::string_view name) {
+  auto s = make_settings();
+  const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
+  if (!s->contains(key)) return std::nullopt;
+  return s->value(key).toString();
+}
 
 void LayoutStore::set_backing_file(const QString& ini_path) {
   backing_file_ref() = ini_path.trimmed();
@@ -184,7 +230,11 @@ QString LayoutStore::load_filter_string(std::string_view screen_id,
                                         std::string_view name,
                                         const QString& fallback) {
   auto s = make_settings();
-  return s->value(qkey(rp::dashboard::screen_filter_key(screen_id, name)), fallback).toString();
+  const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
+  if (!s->contains(key)) {
+    if (const auto preferred = screen_default(screen_id, name)) return *preferred;
+  }
+  return s->value(key, fallback).toString();
 }
 
 void LayoutStore::save_filter_bool(std::string_view screen_id,
@@ -199,7 +249,11 @@ bool LayoutStore::load_filter_bool(std::string_view screen_id,
                                    std::string_view name,
                                    bool fallback) {
   auto s = make_settings();
-  return s->value(qkey(rp::dashboard::screen_filter_key(screen_id, name)), fallback).toBool();
+  const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
+  if (!s->contains(key)) {
+    if (const auto preferred = screen_default(screen_id, name)) return *preferred == "true";
+  }
+  return s->value(key, fallback).toBool();
 }
 
 void LayoutStore::save_filter_int(std::string_view screen_id, std::string_view name, int value) {
@@ -210,7 +264,15 @@ void LayoutStore::save_filter_int(std::string_view screen_id, std::string_view n
 
 int LayoutStore::load_filter_int(std::string_view screen_id, std::string_view name, int fallback) {
   auto s = make_settings();
-  return s->value(qkey(rp::dashboard::screen_filter_key(screen_id, name)), fallback).toInt();
+  const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
+  if (!s->contains(key)) {
+    bool ok = false;
+    if (const auto preferred = screen_default(screen_id, name)) {
+      const int value = preferred->toInt(&ok);
+      if (ok) return value;
+    }
+  }
+  return s->value(key, fallback).toInt();
 }
 
 void LayoutStore::save_filter_list(std::string_view screen_id,

@@ -286,7 +286,7 @@ void test_theme_studio_persistence() {
   // Session 4: defaults survive restart after reset_to_defaults().
   {
     const ThemeOptions after_reset = ThemeStudioWidget::load_saved_options(ini_path);
-    check(after_reset.theme_id == "obsidian", "reset restores default obsidian theme");
+    check(after_reset.theme_id == rp::dashboard::kDefaultThemeId, "reset restores the default theme");
     check(after_reset.density == UiDensity::Comfortable, "reset restores comfortable density");
     check(std::fabs(after_reset.font_scale - 1.0) < 1e-4, "reset restores 1.0 font_scale");
     check(after_reset.accent_override.empty(), "reset clears accent override");

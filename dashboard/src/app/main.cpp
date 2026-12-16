@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QPixmap>
+#include <QProcess>
 #include <QString>
 #include <QTimer>
 
@@ -18,6 +19,7 @@
 #include <optional>
 
 #include "app/account_session.hpp"
+#include "app/dashboard_logging.hpp"
 #include "app/local_login_window.hpp"
 #include "app/main_window.hpp"
 #include "core/local_account.hpp"
@@ -44,22 +46,9 @@ void install_qt_runtime_filters() {
     qputenv("QTWEBENGINE_CHROMIUM_FLAGS",
             "--use-gl=angle --enable-features=Vulkan --use-vulkan=native");
   }
-  // QT_LOGGING_RULES still overrides this. FFmpeg banner is a GPL notice; the
-  // QFuture line is Qt Multimedia listing more than one audio device.
-  QLoggingCategory::setFilterRules(
-      "qt.qpa.services.warning=false\n"
-      "qt.multimedia.ffmpeg.info=false\n"
-      "qt.core.qfuture.continuations.warning=false\n");
-  qInstallMessageHandler([](QtMsgType type, const QMessageLogContext& ctx, const QString& msg) {
-    if (msg.contains(QLatin1String(
-            "GBM is not supported with the current configuration. Fallback to Vulkan rendering in Chromium."))) {
-      return;
-    }
-    if (msg.startsWith(QLatin1String("spaVisitChoice:"))) return;
-    const QByteArray local = qFormatLogMessage(type, ctx, msg).toLocal8Bit();
-    std::fwrite(local.constData(), 1, static_cast<size_t>(local.size()), stderr);
-    std::fputc('\n', stderr);
-  });
+  // The fixed noise filters and the stderr handler; logging.level and logging.to_file adjust
+  // them once the preferences are read.
+  rp::dashboard::dashboard_logging::install_message_handler();
 }
 
 }  // namespace
@@ -129,6 +118,17 @@ int main(int argc, char* argv[]) {
 
   // Single-instance handoff: unless a one-shot run or `--new-instance`, focus the
   // already-running dashboard for this data root and forward `--video` / `--screen`.
+  // Application Settings > Relaunch starts the new process from this destructor. It is declared
+  // before the guard so it runs after the guard has closed (and unlinked) its socket; the new
+  // process then binds that socket itself instead of having it removed underneath it.
+  struct RelaunchOnExit {
+    QString program;
+    QStringList arguments;
+    bool armed = false;
+    ~RelaunchOnExit() {
+      if (armed) QProcess::startDetached(program, arguments);
+    }
+  } relaunch_on_exit{QCoreApplication::applicationFilePath(), QCoreApplication::arguments().mid(1)};
   rp::dashboard::SingleInstanceGuard instance_guard(data_root);
   const bool use_single_instance = !one_shot && !parser.isSet(new_instance);
   if (use_single_instance) {
@@ -143,6 +143,11 @@ int main(int argc, char* argv[]) {
 
   rp::dashboard::SettingsStore settings(rp::dashboard::SettingsStore::default_path(data_root));
   settings.load();
+  // Device preferences, read before anyone signs in. The log file needs a relaunch to change.
+  rp::dashboard::dashboard_logging::apply_level(settings.value("logging.level"));
+  if (!one_shot && settings.get_bool("logging.to_file", false)) {
+    rp::dashboard::dashboard_logging::open_log_file(rp::dashboard::dashboard_logging::log_dir(data_root));
+  }
 
   // A second launch while the account chooser is up brings it forward.
   QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested, &app, []() {
@@ -303,5 +308,6 @@ int main(int argc, char* argv[]) {
   const auto tokens = rp::dashboard::make_token_store();
   const int code = rp::dashboard::run_account_app(account_app, settings, *tokens);
   launcher.stop_if_owned();
+  relaunch_on_exit.armed = app.property("dashboardRelaunch").toBool();
   return code != 0 ? code : screenshot_status;
 }

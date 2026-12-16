@@ -768,7 +768,7 @@ void test_theme_palettes() {
   check(normalize_theme_id("velvet") == "velvet", "velvet id");
   check(normalize_theme_id("obsidian") == "obsidian", "obsidian id");
   check(normalize_theme_id("parchment") == "parchment", "parchment id");
-  check(normalize_theme_id("nope") == "obsidian", "unknown theme falls back to obsidian");
+  check(normalize_theme_id("nope") == "velvet", "unknown theme falls back to the default");
   check(known_theme_ids().size() == 3, "three shipped themes");
 
   const auto& velvet = palette_for("velvet");

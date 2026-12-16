@@ -142,37 +142,6 @@ void MainWindow::check_control_health() {
   });
 }
 
-void MainWindow::apply_theme_options(const ThemeOptions& options, bool persist) {
-  const ThemeOptions clean = normalize_theme_options(options);
-  theme_options_ = clean;
-  current_theme_ = clean.theme_id;
-  font_scale_ = clean.font_scale;
-  // Painted widgets read the palette from this; set it before the restyle repaints them.
-  setProperty("theme_id", QString::fromStdString(clean.theme_id));
-  setStyleSheet(QString::fromStdString(stylesheet_for_theme(clean)));
-  update_tasks_nav_badge();
-  update_questions_nav_badge();
-  update_status_bar_pills();
-  if (theme_box_) {
-    const int idx = theme_box_->findData(QString::fromStdString(clean.theme_id));
-    if (idx >= 0 && theme_box_->currentIndex() != idx) {
-      theme_box_->blockSignals(true);
-      theme_box_->setCurrentIndex(idx);
-      theme_box_->blockSignals(false);
-    }
-  }
-  if (theme_studio_ && theme_studio_->current_options() != clean) {
-    theme_studio_->set_options(clean, false, false);
-  }
-  if (persist) ui::ThemeStudioWidget::save_options(clean);
-  if (persist && settings_) {
-    settings_->set_string("ui.theme", clean.theme_id);
-    settings_->set_string("ui.font_scale", std::to_string(clean.font_scale));
-    settings_->save();
-  }
-  place_task_tray();
-}
-
 void MainWindow::apply_theme(const std::string& theme_id, bool persist) {
   ThemeOptions next = theme_options_;
   next.theme_id = normalize_theme_id(theme_id);

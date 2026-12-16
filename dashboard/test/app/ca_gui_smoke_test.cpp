@@ -28,6 +28,7 @@
 #include <thread>
 
 #include "support/isolated_settings.hpp"
+#include "app/application_settings_dialog.hpp"
 #include "app/main_window.hpp"
 #include "app/server_launcher.hpp"
 #include "screens/ca_settings/ca_settings_screen.hpp"
@@ -573,14 +574,16 @@ int main(int argc, char* argv[]) {
       auto* scale = dialog->findChild<QSpinBox*>("ui.font_scale");
       auto* panels = dialog->findChild<QCheckBox*>("ui.sidebar_collapsed");
       auto* tabs = dialog->findChild<QTabWidget*>();
-      check(tabs && tabs->tabText(2) == "Shortcuts", "settings includes shortcuts");
+      bool has_shortcuts = false;
+      for (int i = 0; tabs && i < tabs->count(); ++i) has_shortcuts |= tabs->tabText(i) == "Shortcuts";
+      check(has_shortcuts, "settings includes shortcuts");
       const auto capture = [&](QString name) {
         app.processEvents();
         const auto dir = qEnvironmentVariable("RP_SYNTHETIC_LIBRARY_SHOTS");
         if (!dir.isEmpty()) check(dialog->grab().save(dir + "/" + name + ".png"), "settings shot");
       };
       capture("account");
-      tabs->setCurrentIndex(1);
+      tabs->setCurrentIndex(ApplicationSettingsDialog::kAppearancePage);
       const auto old = theme->palette().color(QPalette::Base);
       theme->setCurrentIndex(theme->findData("parchment"));
       scale->setValue(115);

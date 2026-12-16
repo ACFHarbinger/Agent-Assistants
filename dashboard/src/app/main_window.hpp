@@ -45,6 +45,9 @@
 
 namespace rp::dashboard {
 
+class ApplicationSettingsDialog;
+class BackgroundCanvas;
+
 class MainWindow : public QMainWindow {
   Q_OBJECT
 
@@ -65,6 +68,7 @@ class MainWindow : public QMainWindow {
              std::string screen_data_root = {},
              std::string account_layout_ini = {},
              QWidget* parent = nullptr);
+  ~MainWindow() override;
 
   // Shows `who` in the window title and, when that account may open it,
   // unlocks References from the local catalog key.
@@ -130,7 +134,31 @@ class MainWindow : public QMainWindow {
   void set_header_account_badge(QWidget* badge);
 
   void apply_theme(const std::string& theme_id, bool persist = true);
+  // Applies `options`; with `persist` it also writes them to the preference rows (or, with no
+  // SettingsStore, to layout.ini).
   void apply_theme_options(const ThemeOptions& options, bool persist = true);
+  // Shows draft options without storing them (Application Settings preview);
+  // revert_theme_preview() goes back to what the preferences hold.
+  void preview_theme_options(const ThemeOptions& options);
+  void revert_theme_preview();
+  // While a batch is open, preference changes are collected and applied once at the end.
+  void begin_settings_batch();
+  void end_settings_batch();
+  BackgroundCanvas* background_canvas() const { return background_canvas_; }
+  // The one notice shown when the background image file cannot be read (empty when fine).
+  QString background_notice() const { return background_notice_; }
+  // The keys bound to a global action (ui.shortcuts.<id>), in order.
+  QList<QKeySequence> shortcut_keys(const std::string& action_id) const;
+  // Starts a new dashboard process once this one has closed.
+  void request_relaunch();
+  bool relaunch_requested() const { return relaunch_requested_; }
+  const std::string& data_root() const { return data_root_; }
+  // Review's thumbnail cache: where its disk copies live, and a clear of both levels (the
+  // in-memory thumbnails of every open Review screen and the PNGs on disk). Returns the
+  // number of disk files removed. Thumbnails reload as Review is browsed.
+  std::string review_thumbnail_dir() const;
+  int clear_thumbnail_caches();
+  ApplicationSettingsDialog* open_application_settings();
   std::string current_theme() const { return current_theme_; }
   ThemeOptions current_theme_options() const { return theme_options_; }
   void set_font_scale(double scale, bool persist = true);
@@ -207,6 +235,8 @@ class MainWindow : public QMainWindow {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  friend class ApplicationSettingsDialog;
+
   struct LazyFactory {
     ScreenDescriptor descriptor;
     std::function<std::unique_ptr<Screen>()> create;
@@ -227,8 +257,13 @@ class MainWindow : public QMainWindow {
   void restore_window_geometry();
   void refresh_local_access();
   bool may_use_private_routes() const;
-  void open_application_settings();
   void wire_account_settings(Screen* screen);
+  void apply_setting_change(const std::string& key, const std::string& value);
+  void apply_settings_from_store();
+  bool apply_background(const ThemeOptions& options);
+  void bind_global_shortcut(const char* action_id, std::function<void()> handler);
+  void apply_shortcut_bindings();
+  void migrate_layout_theme();
   void wire_catalog_screen(Screen* screen);
   void save_window_geometry();
   void place_task_tray();
@@ -248,8 +283,20 @@ class MainWindow : public QMainWindow {
   std::string data_root_;         // the dashboard's own data root (settings, layouts, accounts)
   std::string screen_data_root_;  // ScreenContext::data_root for the art screens; empty = data_root_
   std::string repo_root_;
-  std::string current_theme_ = "obsidian";
+  std::string current_theme_ = kDefaultThemeId;
   ThemeOptions theme_options_{};
+  BackgroundCanvas* background_canvas_ = nullptr;
+  QString background_notice_;
+  std::string background_notice_path_;
+  struct GlobalShortcut {
+    std::function<void()> handler;
+    std::vector<QShortcut*> shortcuts;
+  };
+  std::map<std::string, GlobalShortcut> global_shortcuts_;
+  int settings_batch_depth_ = 0;
+  bool settings_batch_pending_ = false;
+  bool relaunch_requested_ = false;
+  int screen_default_provider_ = 0;
   double font_scale_ = 1.0;
 
   std::vector<std::string> screen_order_;

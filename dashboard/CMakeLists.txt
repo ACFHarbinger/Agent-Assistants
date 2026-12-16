@@ -36,6 +36,7 @@ add_library(dashboard_core STATIC
   src/core/auth.cpp
   src/core/ca_control.cpp
   src/core/command_palette.cpp
+  src/core/global_shortcuts.cpp
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
   src/core/local_account.cpp
@@ -46,11 +47,13 @@ add_library(dashboard_core STATIC
   src/core/server_config_hosts.cpp
   src/core/settings_store.cpp
   src/core/settings_store_values.cpp
+  src/core/settings_transfer.cpp
   src/core/status_bar_model.cpp
   src/core/reminder_status.cpp
   src/core/taskbar_overflow.cpp
   src/core/theme.cpp
   src/core/theme_stylesheet.cpp
+  src/core/theme_settings.cpp
   src/core/url_policy.cpp
 )
 # Compile the control board's canonical aliases into the standalone dashboard.
@@ -120,6 +123,11 @@ if(BUILD_TESTING)
   target_link_libraries(theme_tests PRIVATE dashboard_core)
   target_compile_options(theme_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME theme_tests COMMAND theme_tests)
+
+  add_executable(settings_parity_tests test/core/settings_parity_test.cpp)
+  target_link_libraries(settings_parity_tests PRIVATE dashboard_core)
+  target_compile_options(settings_parity_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME settings_parity_tests COMMAND settings_parity_tests)
 
   # Every verbatim file under dashboard/ still matches Rogue Play at the pin (UPSTREAM.md).
   # Prints "skipped" and passes when the RP repo or the pinned commit is not available.
@@ -204,8 +212,18 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/main_window_navigation.cpp
     src/app/main_window_screens.cpp
     src/app/main_window_status.cpp
+    src/app/main_window_settings.cpp
     src/app/main_window_ui.cpp
     src/app/application_settings.cpp
+    src/app/application_settings_dialog.cpp
+    src/app/application_settings_dialog.hpp
+    src/app/application_settings_pages.cpp
+    src/app/application_settings_appearance.cpp
+    src/app/application_settings_system.cpp
+    src/app/background_canvas.cpp
+    src/app/background_canvas.hpp
+    src/app/dashboard_logging.cpp
+    src/app/dashboard_logging.hpp
     src/app/main_window.hpp
     src/app/server_launcher.cpp
     src/app/server_launcher.hpp
@@ -299,6 +317,13 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     target_compile_options(dashboard_ca_gui_smoke PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME dashboard_ca_gui_smoke COMMAND dashboard_ca_gui_smoke)
     set_tests_properties(dashboard_ca_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(settings_parity_gui_tests test/app/settings_parity_gui_test.cpp)
+    target_link_libraries(settings_parity_gui_tests PRIVATE dashboard_shell)
+    target_include_directories(settings_parity_gui_tests PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(settings_parity_gui_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME settings_parity_gui_tests COMMAND settings_parity_gui_tests)
+    set_tests_properties(settings_parity_gui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
     target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)
