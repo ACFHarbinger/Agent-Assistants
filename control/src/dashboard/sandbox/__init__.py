@@ -56,7 +56,6 @@ from .runner import (  # noqa: F401
 )
 from .seeding import (  # noqa: F401
     _http,
-    detect_pipeline_python,
     find_spare_port,
     seed_blind_pack,
     seed_sandbox_via_api,

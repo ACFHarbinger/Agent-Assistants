@@ -16,6 +16,8 @@ import time
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from src.shared.pipeline_python import resolve_pipeline_python
+
 
 def find_dashboard_binary() -> Path:
     root = repo_root() / "dashboard" / "build"
@@ -98,7 +100,7 @@ def run_sandbox(
     env["ROGUE_PLAY_DATA"] = str(root)
     env.pop("ROGUE_PLAY_HOT", None)  # the sandbox's own <root>/hot, not the caller's
     env["ROGUE_PLAY_PACKS"] = str(packs_dir)
-    env["ROGUE_PLAY_PIPELINE_PYTHON"] = detect_pipeline_python()
+    env["ROGUE_PLAY_PIPELINE_PYTHON"] = resolve_pipeline_python()
     env["ROGUE_PLAY_CONTROL_URL"] = base_url
 
     with tempfile.TemporaryFile() as log:
@@ -197,7 +199,6 @@ def main(argv: list[str] | None = None) -> int:
 # Sibling imports come last so the modules can import each other in any order.
 from .fixtures import _SEED_MANIFEST, default_sandbox_root, repo_root, validate_sandbox_root
 from .seeding import (
-    detect_pipeline_python,
     find_spare_port,
     seed_blind_pack,
     seed_sandbox_via_api,

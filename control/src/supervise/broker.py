@@ -6,10 +6,11 @@ import json
 import os
 import selectors
 import subprocess
-import sys
 from pathlib import Path
 
 from common.paths import repo_root
+
+from src.shared.pipeline_python import resolve_pipeline_python
 
 
 class BrokerError(RuntimeError):
@@ -18,10 +19,7 @@ class BrokerError(RuntimeError):
 
 def pipeline_command() -> list[str]:
     """The pipeline package is ``pipeline.src``, run from the repository root."""
-    python = os.environ.get("ROGUE_PLAY_PIPELINE_PYTHON")
-    if not python:
-        venv = repo_root() / "pipeline/.venv/bin/python"
-        python = str(venv) if venv.exists() else sys.executable
+    python = os.environ.get("ROGUE_PLAY_PIPELINE_PYTHON", "").strip() or resolve_pipeline_python()
     return [python, "-m", "pipeline.src"]
 
 

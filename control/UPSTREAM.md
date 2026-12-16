@@ -45,6 +45,11 @@ the pin, so they cannot be rows of the table above.
   `cli.py`, `graph.py`, `retrieval.py`, `storage.py`, and the new `embeddings.py`, `gaps.py`,
   `consolidation.py`) and `test/graph/test_search_gaps_consolidation.py`. The SQL that RP
   holds inline in `storage.py` and `consolidation.py` is in `src/graph/sql/` here.
+- RP `222153240` (pipeline interpreter resolution): the new `src/shared/pipeline_python.py` and
+  `test/test_pipeline_python.py`, and their callers `src/supervise/broker.py`,
+  `src/dashboard/bench/job.py`, `src/dashboard/research/runs/paths.py` and
+  `src/dashboard/sandbox/` (RP's `detect_pipeline_python` wrapper is not kept). `job.py` also
+  puts `control/` on `sys.path`: it is run by path and imports `src`.
 
 ## Rogue Play harness integration
 

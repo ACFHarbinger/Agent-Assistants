@@ -13,6 +13,7 @@ from common.paths import repo_root
 
 from src.shared.errors import JobError
 from src.shared.paths import data_root
+from src.shared.pipeline_python import resolve_pipeline_python
 
 DEV_SHOTS = ("dev1_cap", "dev2_bucket", "dev3_gym", "dev4_behind", "dev5_cheer_stand",
              "dev6_cheer_shock", "dev7_bikini_up", "dev8_closeup")
@@ -49,7 +50,9 @@ def ref_root() -> Path:
 
 
 def style_python() -> str:
-    return os.environ.get("ROGUE_PLAY_STYLE_PYTHON", "").strip() or "python3"
+    if explicit := os.environ.get("ROGUE_PLAY_STYLE_PYTHON", "").strip():
+        return explicit
+    return resolve_pipeline_python()
 
 
 def comfy_url() -> str:

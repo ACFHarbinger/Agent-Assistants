@@ -1,4 +1,4 @@
-"""Port, health and pipeline discovery, and seeding a sandbox through the API.
+"""Port and health discovery, and seeding a sandbox through the API.
 
 Part of :mod:`src.dashboard.sandbox` (split from one module; the package re-exports every name)."""
 
@@ -6,10 +6,7 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import socket
-import subprocess
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -38,30 +35,6 @@ def find_spare_port(start: int = _SPARE_PORT_START, end: int = _SPARE_PORT_END) 
                 continue
             return port
     raise RuntimeError(f"no free loopback port found in {start}..{end}")
-
-
-def detect_pipeline_python() -> str:
-    """Find a Python interpreter that can import Pillow + NumPy for stitch jobs."""
-    candidates: list[str] = []
-    if env_py := os.environ.get("ROGUE_PLAY_PIPELINE_PYTHON", "").strip():
-        candidates.append(env_py)
-    candidates.extend([
-        str(repo_root() / "pipeline" / ".venv" / "bin" / "python"),
-        str(Path.home() / "RoguePlay-Data" / "venvs" / "pyiqa-0.1.15" / "bin" / "python"),
-        sys.executable,
-    ])
-    for py in candidates:
-        if not py or not Path(py).exists():
-            continue
-        probe = subprocess.run(
-            [py, "-c", "import PIL, numpy"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-        if probe.returncode == 0:
-            return py
-    return sys.executable
 
 
 def _http(
@@ -348,5 +321,4 @@ from .fixtures import (
     make_gradient_png,
     make_pair_png,
     make_pan_frame_png,
-    repo_root,
 )

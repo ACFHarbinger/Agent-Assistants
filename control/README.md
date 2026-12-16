@@ -353,7 +353,9 @@ Creation and cancellation of the last four require an overseer; creation also
 requires `confirm: true`. Crawl payloads default to `dry_run: true`.
 
 Workers run as `python -m pipeline.src <kind> --job <id>` from the repository root, using
-`ROGUE_PLAY_PIPELINE_PYTHON`, else `pipeline/.venv/bin/python` if it exists, else the control interpreter. The supervisor passes
+`ROGUE_PLAY_PIPELINE_PYTHON`, else the first of `ROGUE_PLAY_STYLE_PYTHON`, `pipeline/.venv/bin/python`,
+the pyiqa venv under the data root, the control interpreter and `python3` that can import Pillow and
+NumPy (the control interpreter if none can; `src/shared/pipeline_python.py`). The supervisor passes
 `ROGUE_PLAY_JOB_DB` with the resolved database path, a per-job
 `ROGUE_PLAY_JOB_TOKEN` (hashed in `worker_processes`), and
 `ROGUE_PLAY_CONTROL_URL` for the loopback dashboard. The stub worker POSTs one
