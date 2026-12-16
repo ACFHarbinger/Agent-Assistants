@@ -275,6 +275,49 @@ int main() {
              linked.line == "Graph neighbourhood: same_post image:img2, tag node:cast-a",
          "graph edges render");
 
+  // The worker reports which ratings a crawl could keep; every outcome shows them.
+  {
+    using rp::dashboard::crawl::describe_job;
+    const auto view = [](const std::string& result) {
+      rp::dashboard::json_lite::Value job;
+      expect(rp::dashboard::json_lite::parse(
+                 std::string(R"({"state":"succeeded","result":)") + result + "}", job),
+             "ratings fixture parses");
+      return describe_job(job).text;
+    };
+    const auto ends_with = [](const std::string& text, const std::string& tail) {
+      return text.size() >= tail.size() &&
+             text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    const std::string safe = " Ratings used: general, sensitive.";
+    expect(ends_with(view(R"({"mode":"real","posts_seen":4,"accepted":2,"skipped":2,"downloaded":2,
+                             "target":"/out","ratings":["g","s"]})"), safe),
+           "finished crawl names its ratings");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":4,"accepted":2,"skipped":2,
+                             "ratings":["g","s"]})"), safe),
+           "dry run names its ratings");
+    expect(ends_with(view(R"({"mode":"real","posts_seen":4,"accepted":0,"skipped":4,
+                             "ratings":["g","s"]})"), safe),
+           "a crawl with every post skipped names its ratings");
+    expect(ends_with(view(R"({"mode":"real","posts_seen":2,"accepted":0,"skipped":2,
+                             "skip_reasons":{"job: already archived":2},"ratings":["g","s"]})"), safe),
+           "a crawl with nothing new names its ratings");
+    expect(ends_with(view(R"({"mode":"real","posts_seen":0,"ratings":["g","s"]})"), safe),
+           "a crawl that found no posts names its ratings");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":1,"accepted":1,"ratings":["e"]})"),
+                     " Ratings used: explicit."),
+           "a chosen rating is shown as chosen");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":1,"accepted":1,"ratings":["q","e"]})"),
+                     " Ratings used: questionable, explicit."),
+           "several ratings are listed");
+    expect(ends_with(view(R"({"mode":"dry-run","posts_seen":1,"accepted":0,"skipped":1,"ratings":[]})"),
+                     " Ratings used: none."),
+           "an empty rating set is said outright");
+    expect(view(R"({"mode":"dry-run","posts_seen":1,"accepted":1})").find("Ratings") ==
+               std::string::npos,
+           "a worker that reports no ratings gets no ratings line");
+  }
+
   std::cout << "crawl_core_test OK\n";
   return 0;
 }

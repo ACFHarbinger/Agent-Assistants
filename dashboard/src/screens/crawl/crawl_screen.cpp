@@ -64,7 +64,7 @@ void CrawlWidget::build_ui() {
   exclude_edit_ = new QLineEdit(this);
   exclude_edit_->setPlaceholderText("exclude tags (comma separated)");
   rating_edit_ = new QLineEdit(this);
-  rating_edit_->setPlaceholderText("rating filter (optional, e.g. s)");
+  rating_edit_->setPlaceholderText("blank: general and sensitive only; or one rating: g, s, q or e");
   exclude_chips_host_ = new QWidget(this);
   auto* chips_layout = new QHBoxLayout(exclude_chips_host_);
   chips_layout->setContentsMargins(0, 0, 0, 0);

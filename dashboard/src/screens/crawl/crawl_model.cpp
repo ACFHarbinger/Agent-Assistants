@@ -125,6 +125,24 @@ std::string describe_skips(const json_lite::Value& result) {
   return out;
 }
 
+// " Ratings used: general, sensitive." from the worker's rating letters; empty when it sent none.
+std::string describe_ratings(const json_lite::Value& result) {
+  const json_lite::Value* ratings = result.find("ratings");
+  if (ratings == nullptr || !ratings->is_array()) return {};
+  std::string names;
+  for (const auto& item : ratings->arr_val) {
+    if (!item.is_string()) continue;
+    std::string name = item.str_val;
+    if (name == "g") name = "general";
+    if (name == "s") name = "sensitive";
+    if (name == "q") name = "questionable";
+    if (name == "e") name = "explicit";
+    if (!names.empty()) names += ", ";
+    names += name;
+  }
+  return " Ratings used: " + (names.empty() ? std::string("none") : names) + ".";
+}
+
 JobView describe_result(const json_lite::Value& job) {
   const json_lite::Value* result = job.find("result");
   if (result == nullptr || !result->is_object()) {
@@ -144,11 +162,13 @@ JobView describe_result(const json_lite::Value& job) {
   const int64_t accepted = result->int_or("accepted");
   const int64_t skipped = result->int_or("skipped");
   const bool dry = result->string_or("mode") == "dry-run";
+  const std::string ratings = describe_ratings(*result);
   if (seen == 0) {
     return {true, true,
             "The site returned no posts for this query. Check how the tags are spelled; "
             "the permanent exclude filters are always part of the query. "
-            "Nothing was downloaded."};
+            "Nothing was downloaded." +
+                ratings};
   }
   const std::string reasons = describe_skips(*result);
   const std::string checked = std::to_string(seen) + (seen == 1 ? " post" : " posts");
@@ -157,13 +177,13 @@ JobView describe_result(const json_lite::Value& job) {
       by_reason->int_or("job: already archived") == skipped) {
     return {true, false,
             "Nothing new to download: all " + checked + " checked are already saved in " +
-                result->string_or("target", "the archive folder") + "."};
+                result->string_or("target", "the archive folder") + "." + ratings};
   }
   if (accepted == 0) {
     std::string text = "No files to download: all " + checked + " checked were skipped";
     text += reasons.empty() ? "." : " (" + reasons + ").";
     text += " The filters decide what is skipped; nothing was downloaded.";
-    return {true, true, text};
+    return {true, true, text + ratings};
   }
   std::string text;
   if (dry) {
@@ -180,7 +200,7 @@ JobView describe_result(const json_lite::Value& job) {
     text += " Skipped " + std::to_string(skipped);
     text += reasons.empty() ? "." : " (" + reasons + ").";
   }
-  return {true, false, text};
+  return {true, false, text + ratings};
 }
 
 }  // namespace
