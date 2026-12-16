@@ -44,6 +44,7 @@ class LibraryPage final : public QStackedWidget {
   void select(Tab& tab, const QJsonObject& row);
   QJsonArray rowsFor(const QString& kind) const;
   void gallery(const QString& id);
+  void gameGallery(const QString& id);
   QString labelFor(const QString& id) const;
   void view(const QStringList& ids, int index, QWidget* parent);
   void imageActions(QMenu* menu, const QString& listing, const QString& ref,
@@ -53,7 +54,7 @@ class LibraryPage final : public QStackedWidget {
   QPointer<LibraryGrid> allGrid_;
   int allIndex_ = -1;
   QStringList allIds_;
-  QString galleryListing_;
+  QString galleryListing_, galleryGame_;
   QStringList galleryIds_;
   void thumbnail(QLabel* target, const QString& id);
   void next();

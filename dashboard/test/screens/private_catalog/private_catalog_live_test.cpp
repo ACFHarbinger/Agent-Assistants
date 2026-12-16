@@ -67,7 +67,7 @@ class CatalogPilotTest : public QObject {
     };
     private_catalog::LibraryEditor person("character", nullptr);
     person.setEntry(character, listings, refs);
-    for (const auto& status : {"Active", "Concept", "Reference"}) {
+    for (const auto& status : {"Concept", "Reference", "Archived"}) {
       person.findChild<QComboBox*>("libraryStatus")->setCurrentText(status);
       checkCover(person);
     }
@@ -159,6 +159,44 @@ class CatalogPilotTest : public QObject {
     name->setText("Reed Keeper II");
     panel.findChild<QPushButton*>("gameSave")->click();
     QTRY_COMPARE(matrix->item(0, 0)->text(), "Reed Keeper II");
+
+    // Cards as on the Characters tab: cover, name, role and status badges, References (N).
+    tabs->setCurrentIndex(2);
+    auto* grid = panel.findChild<QWidget*>("gameGrid");
+    auto card = [&](const QString& title) -> QPushButton* {
+      for (auto* item : grid->findChildren<QPushButton*>("libraryCard"))
+        if (item->accessibleName() == title) return item;
+      return nullptr;
+    };
+    auto loaded = [&](const QString& title) {
+      auto* item = card(title);
+      return item && !item->findChild<QLabel*>("libraryCover")->pixmap().isNull();
+    };
+    QTRY_VERIFY(loaded("Amber Scout") && loaded("Reed Keeper II") && loaded("Slate Watcher"));
+    for (const auto& title : {"Amber Scout", "Reed Keeper II", "Slate Watcher"}) {
+      QCOMPARE(card(title)->findChildren<QLabel*>("libraryBadge").size(), 2);
+      QVERIFY(card(title)->findChild<QPushButton*>("libraryReferences"));
+    }
+    QCOMPARE(card("Amber Scout")->findChild<QPushButton*>("libraryReferences")->text(), "References (1)");
+    const auto reedCover = card("Reed Keeper II")->property("cover").toString();
+    QVERIFY(!reedCover.isEmpty() && !reedCover.startsWith("asset:"));
+    capture(&panel, "game-cards");
+    // Without its own cover, Amber Scout shows its canonical locked concept, for display only.
+    card("Amber Scout")->click();
+    QTRY_COMPARE(name->text(), "Amber Scout");
+    auto* portrait = panel.findChild<QWidget*>("gameDetails")->findChild<QLabel*>("libraryPortrait");
+    QVERIFY(portrait && !portrait->property("displayOnly").toBool());
+    QCOMPARE(panel.findChildren<QLabel*>("gameLinkedImage").size(), 1);
+    panel.findChild<QPushButton*>("gameClearCover")->click();
+    QVERIFY(portrait->property("displayOnly").toBool());
+    QVERIFY(portrait->property("libraryRef").toString().startsWith("asset:"));
+    panel.findChild<QPushButton*>("gameSave")->click();
+    QTRY_VERIFY(card("Amber Scout") && card("Amber Scout")->property("cover").toString().startsWith("asset:"));
+    QTRY_VERIFY(loaded("Amber Scout"));
+    QTRY_VERIFY(!portrait->pixmap().isNull());
+    QVERIFY(portrait->property("displayOnly").toBool());
+    QCOMPARE(card("Reed Keeper II")->property("cover").toString(), reedCover);
+    capture(&panel, "game-cards-concept");
   }
 
   void libraryListings() {
@@ -303,7 +341,20 @@ class CatalogPilotTest : public QObject {
     auto* filter = characters->findChild<QComboBox*>("libraryStatus");
     QVERIFY(status && filter);
     QCOMPARE(status->currentText(), "Concept");
-    QVERIFY(filter->findData("Active") > 0 && filter->findData("Reference") > 0);
+    // The fixed Characters set: no Active (our own characters are Game characters), no free text.
+    QVERIFY(!status->isEditable());
+    QCOMPARE(status->count(), 4);
+    for (const auto* value : {"Concept", "Reference", "Archived", "Dropped"})
+      QVERIFY(status->findData(value) >= 0 && filter->findData(value) > 0);
+    QCOMPARE(status->findData("Active"), -1);
+    QCOMPARE(filter->findData("Active"), -1);
+    // The rehearsal drops two coverless characters: hidden by default, shown dimmed by the filter.
+    QVERIFY(characters->findChild<QLabel*>("libraryStats")->text().contains("2 dropped hidden"));
+    filter->setCurrentIndex(filter->findData("Dropped"));
+    QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 2);
+    for (auto* dropped : characters->findChildren<QPushButton*>("libraryCard"))
+      QVERIFY(dropped->graphicsEffect() && dropped->property("dropped").toBool());
+    capture("characters-dropped");
     filter->setCurrentIndex(filter->findData("Concept"));
     QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
     status->setCurrentIndex(status->findText("Reference"));
@@ -325,8 +376,48 @@ class CatalogPilotTest : public QObject {
     characters->findChild<QPushButton*>("libraryCard")->click();
     QCOMPARE(status->currentText(), "Reference");
     QVERIFY(other->findChild<QPlainTextEdit*>("libraryStatusHistory")->toPlainText().contains("Kit agreed"));
+    // Archived and Dropped need a reason and the same kind of confirmation as Reference.
+    auto* reason = other->findChild<QLineEdit*>("libraryStatusReason");
+    auto* characterSearch = characters->findChild<QLineEdit*>("librarySearch");
+    auto confirmStatus = [&](const char* next, const QString& why) {
+      status->setCurrentIndex(status->findData(next));
+      reason->clear();
+      other->findChild<QPushButton*>("librarySave")->click();
+      QVERIFY(!other->findChild<QMessageBox*>("libraryStatusConfirm"));
+      reason->setText(why);
+      other->findChild<QPushButton*>("librarySave")->click();
+      auto* box = other->findChild<QMessageBox*>("libraryStatusConfirm");
+      QVERIFY(box);
+      QCOMPARE(box->defaultButton(), box->button(QMessageBox::Cancel));
+      box->button(QMessageBox::Yes)->click();
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      QTRY_VERIFY(other->isEnabled());
+    };
+    confirmStatus("Archived", "Work done, no game character fits yet");
+    QTRY_VERIFY(characters->findChildren<QPushButton*>("libraryCard").isEmpty());
+    characterSearch->setText("Cloud Reader");
+    filter->setCurrentIndex(filter->findData("Archived"));
+    QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
+    characters->findChild<QPushButton*>("libraryCard")->click();
+    QCOMPARE(status->currentText(), "Archived");
+    confirmStatus("Dropped", "Not a fit for any kit");
+    filter->setCurrentIndex(0);
+    QTRY_VERIFY(characters->findChildren<QPushButton*>("libraryCard").isEmpty());
+    filter->setCurrentIndex(filter->findData("Dropped"));
+    QTRY_COMPARE(characters->findChildren<QPushButton*>("libraryCard").size(), 1);
+    characterSearch->clear();
     filter->setCurrentIndex(0);
     create(0, sources, editor, "Cloud Garden");
+    // A Source keeps Dropped as a watch status: free to set and never hidden or dimmed.
+    auto* sourceStatus = editor->findChild<QComboBox*>("libraryStatus");
+    QVERIFY(sourceStatus->isEditable());
+    sourceStatus->setCurrentText("Dropped");
+    editor->findChild<QPushButton*>("librarySave")->click();
+    QTRY_VERIFY(editor->isEnabled());
+    search->setText("Cloud Garden");
+    QTRY_COMPARE(sources->findChildren<QPushButton*>("libraryCard").size(), 1);
+    QVERIFY(!sources->findChild<QPushButton*>("libraryCard")->graphicsEffect());
+    search->clear();
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

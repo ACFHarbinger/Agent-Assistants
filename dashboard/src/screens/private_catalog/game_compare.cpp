@@ -166,7 +166,7 @@ void GameLibrary::openNode(QTreeWidgetItem* item) {
   const auto kind = item->data(0, Qt::UserRole).toString();
   const auto id = item->data(1, Qt::UserRole).toString();
   if (kind == "character") openCharacter(id);
-  if (kind == "ref") view({id});
+  if (kind == "ref") open({id}, 0);
   if (kind == "asset") editAsset(id, false);
   if (kind == "game") details_->setCurrentIndex(0);
 }

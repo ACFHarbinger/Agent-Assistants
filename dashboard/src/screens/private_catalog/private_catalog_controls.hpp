@@ -17,8 +17,10 @@
 
 namespace rp::dashboard::private_catalog {
 
+// Characters listings only. The server's CHARACTER_STATUS_MACHINE (listing_history.py in the
+// host's catalog) decides which change is allowed; game characters keep Active/Concept/Archived.
 inline QStringList characterStatuses() {
-  return {"Concept", "Reference", "Active", "Archived"};
+  return {"Concept", "Reference", "Archived", "Dropped"};
 }
 
 inline QStringList characterRoles() {

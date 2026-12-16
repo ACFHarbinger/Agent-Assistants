@@ -1,4 +1,5 @@
 #include "../ca_tasks/fake_control.hpp"
+#include "screens/private_catalog/game_library.hpp"
 #include "screens/private_catalog/library_associations.hpp"
 #include "screens/private_catalog/library_editor.hpp"
 #include "screens/private_catalog/library_grid.hpp"
@@ -1038,6 +1039,158 @@ class PrivateCatalogTest : public QObject {
     QTest::mouseDClick(card, Qt::LeftButton, {}, name->geometry().center());
     QCOMPARE(galleries, QStringList{"series"});
     QCOMPARE(opened.size(), 1);
+  }
+
+  void gameCardsShowTheirCoverOrAConceptForDisplayOnly() {
+    // Ids only. Concepts: a canonical locked one wins over a newer approved one; otherwise the
+    // newest non-rejected concept; otherwise the first linked reference; otherwise nothing.
+    auto conceptAsset = [](const char* id, const char* game, const char* state, const char* created, int version,
+                      bool canonical = false) {
+      return QJsonObject{{"id", id}, {"game_id", game}, {"kind", "concept"}, {"state", state},
+                         {"created", created}, {"version", version}, {"canonical", canonical},
+                         {"name", id}, {"paths", QJsonArray{}}, {"inspirations", QJsonArray{}}};
+    };
+    const QJsonArray assets{
+        conceptAsset("c-old", "g-locked", "approved", "2026-02-01", 3),
+        conceptAsset("c-lock", "g-locked", "locked", "2026-01-01", 2, true),
+        conceptAsset("c-v1", "g-latest", "approved", "2026-02-01", 1),
+        conceptAsset("c-v2", "g-latest", "draft", "2026-02-01", 2),
+        conceptAsset("c-rej", "g-latest", "rejected", "2026-04-01", 3),
+        QJsonObject{{"id", "m-1"}, {"game_id", "g-refs"}, {"kind", "model"}, {"state", "locked"},
+                    {"created", "2026-05-01"}, {"version", 1}, {"canonical", true}}};
+    QJsonArray refs, many, links;
+    for (int i = 0; i < 6; ++i) {
+      const auto id = QString("ref-%1").arg(i);
+      refs.append(QJsonObject{{"ref_id", id}, {"label", "Study " + id}});
+      many.append(id);
+      links.append(QJsonObject{{"kind", "ref"}, {"id", id}, {"role", "pose"}, {"note", ""}});
+    }
+    auto game = [](const char* id, const char* role, QString cover, QJsonArray refIds = {},
+                   QJsonArray inspirations = {}) {
+      return QJsonObject{{"id", id}, {"name", QString("Name %1").arg(id)}, {"status", "Concept"},
+                         {"notes", ""}, {"kind", "game"}, {"cover", cover},
+                         {"tags", QJsonObject{{"Role", QJsonArray{role}}, {"Traits", QJsonArray{"calm", "tall"}}}},
+                         {"refs", refIds}, {"inspirations", inspirations}};
+    };
+    const QJsonObject overview{
+        {"game_characters",
+         QJsonArray{game("g-cover", "Staff", "ref-0", QJsonArray{"ref-1"},
+                         QJsonArray{QJsonObject{{"kind", "ref"}, {"id", "ref-1"}, {"role", "pose"}, {"note", ""}}}),
+                    game("g-locked", "Enemies", ""), game("g-latest", "Playable", ""),
+                    game("g-refs", "Staff", "", many, links), game("g-none", "Staff", "")}},
+        {"game_assets", assets},
+        {"inspiration_roles", QJsonArray{"other", "pose"}},
+        {"refs", refs},
+        {"listings", QJsonArray{}}};
+    QCOMPARE(private_catalog::gameDisplayCover(overview["game_characters"].toArray()[1].toObject(), assets),
+             "asset:c-lock");
+
+    QStringList fetched, all;
+    QList<QJsonObject> writes;
+    QTabWidget tabs;
+    auto* library = new private_catalog::GameLibrary(
+        [&](const QString&, const QJsonObject& body, ApiCallback) { fetched << body["ref_id"].toString(); }, &tabs);
+    tabs.addTab(library, "Game characters");
+    QPixmap solid(64, 64);
+    solid.fill(Qt::darkCyan);
+    library->thumbnail = [&](QLabel* label, QString id) {
+      label->setProperty("libraryRef", id);
+      label->setPixmap(solid);
+    };
+    library->write = [&](QJsonObject request) { writes << request; };
+    library->openAllImages = [&](QStringList ids) { all = ids; };
+    tabs.resize(1580, 1000);
+    tabs.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+    library->populate(overview, {});
+
+    const QHash<QString, QString> expected{{"g-cover", "ref-0"}, {"g-locked", "asset:c-lock"},
+                                           {"g-latest", "asset:c-v2"}, {"g-refs", "ref-0"}, {"g-none", ""}};
+    auto card = [&](const QString& id) -> QPushButton* {
+      for (auto* item : library->findChildren<QPushButton*>("libraryCard"))
+        if (item->property("id") == id) return item;
+      return nullptr;
+    };
+    QTRY_VERIFY(card("g-none"));
+    for (auto it = expected.begin(); it != expected.end(); ++it) {
+      auto* item = card(it.key());
+      QVERIFY2(item, qPrintable(it.key()));
+      QCOMPARE(item->size(), QSize(180, 228));
+      QCOMPARE(item->property("cover").toString(), it.value());
+      auto* cover = item->findChild<QLabel*>("libraryCover");
+      QVERIFY(cover);
+      QCOMPARE(cover->size(), QSize(130, 130));
+      QCOMPARE(cover->pixmap().isNull(), it.value().isEmpty());
+      if (it.value().isEmpty()) QCOMPARE(cover->text(), "No image");
+      QCOMPARE(item->findChild<QLabel*>("libraryName")->text(), "Name " + it.key());
+      const auto badges = item->findChildren<QLabel*>("libraryBadge");
+      QCOMPARE(badges.size(), 2);
+      QCOMPARE(badges[1]->text(), "Concept");
+      auto* count = item->findChild<QPushButton*>("libraryReferences");
+      QVERIFY(count);
+      QCOMPARE(count->text(), QString("References (%1)").arg(it.key() == "g-refs" ? 6 : it.key() == "g-cover"));
+    }
+    QCOMPARE(card("g-locked")->findChildren<QLabel*>("libraryBadge")[0]->text(), "Enemies");
+
+    auto* portrait = library->findChild<QLabel*>("libraryPortrait");
+    QVERIFY(portrait && portrait->property("libraryImage").toBool());
+    QCOMPARE(portrait->size(), QSize(160, 160));
+    auto chips = [&] {
+      QStringList out;
+      for (auto* chip : library->findChild<QWidget*>("gameTraitChips")->findChildren<QLabel*>("libraryTag"))
+        out << chip->text();
+      return out;
+    };
+    // A coverless row shows its concept, says so, and saves no cover.
+    card("g-locked")->click();
+    QCOMPARE(portrait->property("libraryRef").toString(), "asset:c-lock");
+    QVERIFY(portrait->property("displayOnly").toBool());
+    QCOMPARE(chips(), (QStringList{"calm", "tall"}));
+    library->findChild<QPushButton*>("gameSave")->click();
+    QCOMPARE(writes.size(), 1);
+    QCOMPARE(writes.last()["listing"].toObject()["cover"].toString(), QString());
+    QVERIFY(!writes.last()["listing"].toObject().contains("cover_data"));
+
+    // A row with a cover shows that cover; clearing it falls back for display and saves none.
+    card("g-cover")->click();
+    QCOMPARE(portrait->property("libraryRef").toString(), "ref-0");
+    QVERIFY(!portrait->property("displayOnly").toBool());
+    library->findChild<QPushButton*>("gameClearCover")->click();
+    QCOMPARE(portrait->property("libraryRef").toString(), "ref-1");
+    QVERIFY(portrait->property("displayOnly").toBool());
+    library->findChild<QPushButton*>("gameSave")->click();
+    QCOMPARE(writes.last()["listing"].toObject()["cover"].toString(), QString());
+    QCOMPARE(writes.last()["listing"].toObject()["id"].toString(), "g-cover");
+
+    // Linked images: four thumbnails, then +N; double-clicks open the full-screen viewer.
+    card("g-refs")->click();
+    QCoreApplication::processEvents();
+    const auto strip = library->findChildren<QLabel*>("gameLinkedImage");
+    QCOMPARE(strip.size(), 4);
+    QCOMPARE(strip[2]->property("libraryRef").toString(), "ref-2");
+    auto* more = library->findChild<QPushButton*>("libraryMoreImages");
+    QVERIFY(more);
+    QCOMPARE(more->text(), "+2");
+    more->click();
+    QCOMPARE(all, (QStringList{"ref-0", "ref-1", "ref-2", "ref-3", "ref-4", "ref-5"}));
+    fetched.clear();
+    QTest::mouseDClick(strip[2], Qt::LeftButton);
+    QTRY_COMPARE(fetched, QStringList{"ref-2"});
+    for (auto* viewer : library->findChildren<QDialog*>()) viewer->close();
+    fetched.clear();
+    QTest::mouseDClick(portrait, Qt::LeftButton);
+    QTRY_COMPARE(fetched, QStringList{"ref-0"});
+    for (auto* viewer : library->findChildren<QDialog*>()) viewer->close();
+    // The strip follows an unlink before any save.
+    auto* table = library->findChild<QTableWidget*>("inspirationLinks");
+    table->removeRow(0);
+    table->removeRow(0);
+    QTRY_VERIFY(!library->findChild<QPushButton*>("libraryMoreImages"));
+    QCOMPARE(library->findChildren<QLabel*>("gameLinkedImage").size(), 4);
+    card("g-none")->click();
+    QCOMPARE(portrait->property("libraryRef").toString(), QString());
+    QCOMPARE(portrait->text(), "No image");
+    QVERIFY(library->findChildren<QLabel*>("gameLinkedImage").isEmpty());
   }
 
   void viewerCyclesThroughImagesAndDropsStaleReplies() {
