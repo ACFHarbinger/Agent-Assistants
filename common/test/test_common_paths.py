@@ -58,7 +58,7 @@ class PathCase(unittest.TestCase):
         self.assertEqual(paths.hot_root(), self.tmp / "hot")
 
     def test_repo_root(self):
-        self.assertTrue((paths.repo_root() / "common" / "paths.py").is_file())
+        self.assertTrue((paths.app_root() / "common" / "paths.py").is_file())
 
     def test_host_root_override_and_app_root(self):
         inferred_host = paths.repo_root()
