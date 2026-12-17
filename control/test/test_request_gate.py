@@ -94,6 +94,7 @@ WRITES = [
     ("POST", "/research/runs/t1-batch/undo", {"batch_id": "0" * 8 + "-0000-0000-0000-" + "0" * 12}),
     ("POST", "/blind4/sheet", {}),
     ("POST", "/blind4/pick", {}),
+    ("POST", "/blind4/reasons", {}),
     ("POST", "/blind4/queue", {}),
     ("POST", "/no/such/route", {}),
 ]

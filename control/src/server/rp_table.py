@@ -249,6 +249,7 @@ _BLIND = (
     ("GET", "/blind4/progress", OVERSEER, lambda r: best_of_four.progress()),
     ("POST", "/blind4/queue", OVERSEER, review.blind4_queue, 201),
     ("POST", "/blind4/pick", OVERSEER, lambda r: best_of_four.record_pick(r.body), 201),
+    ("POST", "/blind4/reasons", OVERSEER, lambda r: best_of_four.record_win_reasons(r.body), 201),
     ("GET", "/blind", ANY, lambda r: list_packs()),
     ("GET", "/blind/{slug}", ANY, lambda r: pack_info(r.args[0])),
     ("GET", "/blind/{slug}/pair", ANY, review.blind_pair, 200, PNG),
