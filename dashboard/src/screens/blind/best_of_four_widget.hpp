@@ -46,7 +46,8 @@ class BestOfFourWidget : public QWidget {
   int displayed_candidate_count() const;
   int last_selected_slot() const { return last_selected_slot_; }
   FourCompare* compare() const { return compare_; }
-  // Keys 1 to 4 pick that candidate and 0 rejects all; the shortcuts call this.
+  // Keys 1 to 4 pick that candidate and 0 rejects all; the shortcuts call this. A logged pick is
+  // final, so the first press only selects and the same key again logs it.
   void press_digit(int digit);
   bool comparing() const;
 
@@ -103,6 +104,7 @@ class BestOfFourWidget : public QWidget {
   FourCompare* compare_ = nullptr;
   unsigned loaded_slots_ = 0;    // bit per slot whose image is on screen
   bool reason_chosen_ = false;   // the reject-all reason was picked from the list for this sheet
+  int armed_digit_ = -1;         // the key pressed once and waiting for its second press
   QGroupBox* reasons_box_ = nullptr;
   QHBoxLayout* chips_row_ = nullptr;
   QLineEdit* reasons_note_ = nullptr;

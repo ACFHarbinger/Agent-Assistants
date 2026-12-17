@@ -28,6 +28,7 @@ BestOfFourWidget::BestOfFourWidget(QWidget* parent) : QWidget(parent) {
 // was when the tab was opened and a digit is typed into that field instead.
 void BestOfFourWidget::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
+  armed_digit_ = -1;
   setFocus(Qt::OtherFocusReason);
 }
 
@@ -152,7 +153,10 @@ void BestOfFourWidget::build_ui() {
   connect(skip, &QPushButton::clicked, this, &BestOfFourWidget::hide_reason_chips);
 
   // Only a choice made in the list counts; the combo's own first entry is not a reason anyone gave.
-  connect(reject_reason_box_, &QComboBox::activated, this, [this] { reason_chosen_ = true; });
+  connect(reject_reason_box_, &QComboBox::activated, this, [this] {
+    reason_chosen_ = true;
+    armed_digit_ = -1;
+  });
   for (int digit = 0; digit <= 4; ++digit) {
     auto* shortcut = new QShortcut(QKeySequence(Qt::Key_0 + digit), this);
     shortcut->setObjectName(QString("fourKey%1").arg(digit));
@@ -211,7 +215,7 @@ void BestOfFourWidget::build_compare(QWidget* grid_page) {
   bar->addWidget(new QLabel("against", this));
   bar->addWidget(slot_b_box_);
   bar->addStretch(1);
-  bar->addWidget(new QLabel("Keys: 1 to 4 pick, 0 rejects all", this));
+  bar->addWidget(new QLabel("Keys: 1 to 4 pick, 0 rejects all (press twice)", this));
 
   stack_ = new QStackedWidget(this);
   compare_ = new FourCompare(stack_);
@@ -240,6 +244,7 @@ void BestOfFourWidget::build_compare(QWidget* grid_page) {
 void BestOfFourWidget::reset_compare() {
   loaded_slots_ = 0;
   reason_chosen_ = false;
+  armed_digit_ = -1;
   compare_->clear();
   view_box_->setCurrentIndex(0);
   slot_a_box_->setEnabled(false);
@@ -259,17 +264,20 @@ void BestOfFourWidget::press_digit(int digit) {
     status_label_->setText("Keys work once all four images are on screen.");
     return;
   }
-  if (digit > 0) {
-    if (pick_buttons_[digit - 1]->isEnabled()) submit_pick(digit);
-    return;
-  }
-  if (!reject_button_->isEnabled()) return;
-  if (!reason_chosen_) {
+  if (!(digit > 0 ? pick_buttons_[digit - 1] : reject_button_)->isEnabled()) return;
+  if (digit == 0 && !reason_chosen_) {
     status_label_->setText("Choose a reject-all reason from the list, then press 0.");
     reject_reason_box_->setFocus(Qt::ShortcutFocusReason);
     return;
   }
-  submit_pick(0);
+  if (armed_digit_ != digit) {
+    armed_digit_ = digit;
+    status_label_->setText(digit > 0
+        ? QString("Candidate %1 selected. Press %1 again to log it.").arg(digit)
+        : QString("Reject all selected. Press 0 again to log it."));
+    return;
+  }
+  submit_pick(digit);
 }
 
 void BestOfFourWidget::show_reason_chips(const std::string& sheet_id, const std::string& reviewer, int slot,
@@ -534,6 +542,7 @@ void BestOfFourWidget::load_images() {
 
 void BestOfFourWidget::submit_pick(int selected_slot) {
   if (!active_) return;
+  armed_digit_ = -1;
   last_selected_slot_ = selected_slot;
   hide_reason_chips();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT

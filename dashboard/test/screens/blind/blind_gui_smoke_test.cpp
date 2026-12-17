@@ -271,6 +271,7 @@ bool win_reasons_session() {
   control.reply("POST /blind4/pick", 200, R"({"pick_count":1,"win_reasons":["signature","palette"]})");
   if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
   widget.press_digit(2);
+  widget.press_digit(2);
   if (!until([&] { return !box->isHidden() && loaded(second); })) return false;
   if (!box->title().contains("candidate 2")) return false;
   QPushButton* palette = nullptr;
@@ -308,6 +309,7 @@ bool win_reasons_session() {
   reasons->setCurrentIndex(1);
   emit reasons->activated(1);
   if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+  widget.press_digit(0);
   widget.press_digit(0);
   if (!until([&] { return loaded(third); })) return false;
   if (control.count("POST", "/blind4/pick") != picks_before + 1 || !box->isHidden()) return false;
@@ -426,14 +428,23 @@ void best_of_four_compare_checks(Check check) {
   compare->actual_size();
   check(compare->view().zoom == 1.0, "native size is one screen pixel per image pixel");
 
-  // Keys. With no server a pick goes no further than last_selected_slot.
+  // Keys. With no server a pick goes no further than last_selected_slot. A logged pick is final,
+  // so a key only selects, and the same key again logs it.
   if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
   auto* key3 = four.findChild<QShortcut*>("fourKey3");
   check(key3 && key3->key() == QKeySequence(Qt::Key_3) && !key3->autoRepeat(), "key 3 is bound, without auto-repeat");
   if (key3) emit key3->activated();
-  check(four.last_selected_slot() == 3, "key 3 picks candidate 3");
+  check(four.last_selected_slot() == -1, "one press of key 3 logs nothing");
+  check(four.status_text().contains("Press 3 again"), "one press of key 3 says how to log it");
   four.press_digit(1);
-  check(four.last_selected_slot() == 1, "key 1 picks candidate 1");
+  check(four.last_selected_slot() == -1, "a different key moves the selection and logs nothing");
+  if (key3) emit key3->activated();
+  check(four.last_selected_slot() == -1, "coming back to key 3 after another key starts over");
+  if (key3) emit key3->activated();
+  check(four.last_selected_slot() == 3, "key 3 twice picks candidate 3");
+  four.press_digit(1);
+  four.press_digit(1);
+  check(four.last_selected_slot() == 1, "key 1 twice picks candidate 1");
 
   four.press_digit(0);
   check(four.last_selected_slot() == 1, "key 0 does not commit the reason the list merely starts on");
@@ -446,7 +457,9 @@ void best_of_four_compare_checks(Check check) {
     emit reasons->activated(0);
     if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
     four.press_digit(0);
-    check(four.last_selected_slot() == 0, "key 0 rejects all once a reason was chosen");
+    check(four.last_selected_slot() == 1, "one press of key 0 logs nothing");
+    four.press_digit(0);
+    check(four.last_selected_slot() == 0, "key 0 twice rejects all once a reason was chosen");
   }
 
   QLineEdit* reviewer = nullptr;
@@ -469,6 +482,13 @@ void best_of_four_compare_checks(Check check) {
   check(!four.comparing() && compare->picture().isNull(), "the next sheet carries no comparison over");
   four.press_digit(2);
   check(four.last_selected_slot() == -1, "keys wait again for the next sheet's images");
+  for (int slot = 1; slot <= 4; ++slot) four.set_slot_image(slot, QPixmap::fromImage(plain));
+  four.press_digit(2);
+  sheet.sheet_id = "623e4567-e89b-12d3-a456-426614174000";
+  four.set_sheet(sheet);
+  for (int slot = 1; slot <= 4; ++slot) four.set_slot_image(slot, QPixmap::fromImage(plain));
+  four.press_digit(2);
+  check(four.last_selected_slot() == -1, "a key pressed on the previous sheet does not count towards this one");
 
   // The pick keys are scoped to the widget, so opening its tab has to bring focus with it.
   QWidget window;
