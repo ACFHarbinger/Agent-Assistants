@@ -20,6 +20,7 @@ top-level folders (``curated`` and ``batches``) are reachable.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -119,7 +120,10 @@ def _root(name: str, worktree_id: str | None = None) -> Path:
 
 
 def _resolve(root_name: str, rel: str, worktree_id: str | None = None) -> Path:
-    root = _root(root_name, worktree_id)
+    return _resolve_under(_root(root_name, worktree_id), root_name, rel)
+
+
+def _resolve_under(root: Path, root_name: str, rel: str) -> Path:
     text = rel or ""
     if text.startswith("/") or text.startswith("~"):
         raise JobError("invalid media path")
@@ -143,6 +147,29 @@ def _empty_listing(root_name: str, rel: str, worktree_id: str | None) -> dict:
     base = "/".join(p for p in (rel or "").split("/") if p)
     return {"root": root_name, "path": base, "dirs": [], "files": [], "truncated": False,
             "worktree": worktree_id}
+
+
+def _revision(stat: os.stat_result) -> str:
+    """Cheap freshness token for listings. Only the rated file is hashed."""
+    fields = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return hashlib.blake2s(str(fields).encode(), digest_size=16).hexdigest()
+
+
+def _matches(row: dict, revision: str, size: int, mtime: int) -> bool:
+    if "revision" in row:
+        return row["revision"] == revision
+    # Old path-only reviews cannot prove content identity. Reject visible changes.
+    return (row.get("size", size) == size and
+            (not isinstance(row.get("ts"), (int, float)) or mtime <= row["ts"]))
+
+
+def _matches_file(row: dict, path: Path) -> bool:
+    try:
+        stat = path.stat()
+    except OSError:
+        # Keep historical unsigned rows readable, even for retired paths.
+        return "revision" not in row
+    return _matches(row, _revision(stat), stat.st_size, int(stat.st_mtime))
 
 
 def _list_one(root_name: str, rel: str, worktree_id: str | None) -> dict:
@@ -170,6 +197,7 @@ def _list_one(root_name: str, rel: str, worktree_id: str | None) -> dict:
                 "kind": _KINDS[item.suffix.lower()][0],
                 "size": stat.st_size,
                 "mtime": int(stat.st_mtime),
+                "revision": _revision(stat),
                 "has_record": item.with_suffix(".take.json").is_file(),
             }
             if worktree_id:
@@ -287,11 +315,26 @@ def latest_verdicts(root_name: str, rel_dir: str = "", worktree_id: str | None =
         if worktree_id and tree and tree != worktree_id:
             continue
         latest[(tree, rel)] = row
-    return {"root": root_name, "worktree": worktree_id, "verdicts": list(latest.values())}
+    current = []
+    directories: dict[str, Path] = {}
+    for (tree, rel), row in latest.items():
+        try:
+            if tree not in directories:
+                directories[tree] = _root(root_name, tree or worktree_id)
+            path = _resolve_under(directories[tree], root_name, rel)
+        except (JobError, OSError, RuntimeError):
+            continue
+        if _matches_file(row, path):
+            current.append(row)
+    return {"root": root_name, "worktree": worktree_id, "verdicts": current}
 
 
 def save_verdict(root_name: str, rel: str, verdict: str, note: str, watched_all: bool,
-                 worktree_id: str | None = None, score: int | None = None) -> dict:
+                 worktree_id: str | None = None, score: int | None = None, *,
+                 wrong_for_character: bool | None = None, sha256: str | None = None,
+                 revision: str | None = None) -> dict:
+    if wrong_for_character is not None and type(wrong_for_character) is not bool:
+        raise JobError("wrong_for_character must be a boolean")
     if verdict not in _VERDICTS:
         raise JobError("verdict must be keep, maybe or reject")
     if score is not None and (type(score) is not int or not 0 <= score <= 4):
@@ -300,15 +343,33 @@ def save_verdict(root_name: str, rel: str, verdict: str, note: str, watched_all:
         raise JobError("note is too long")
     tree = pick_tree(root_name, worktree_id)
     path, _ = file_info(root_name, rel, tree)
+    # Pin the opened file and recheck the path after hashing. A stale preview or
+    # a replacement mid-read must never stamp a rating onto different bytes.
+    conflict = "Media changed. Reload the preview before rating it."
+    try:
+        with path.open("rb") as stream:
+            stat = os.fstat(stream.fileno())
+            token = _revision(stat)
+            if revision is not None and revision != token:
+                raise JobError(conflict, 409)
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if token != _revision(path.stat()) or (sha256 is not None and sha256 != digest):
+                raise JobError(conflict, 409)
+    except OSError as exc:
+        raise JobError(conflict, 409) from exc
     row = {
         "ts": int(time.time()),
         "root": root_name,
         "path": "/".join(p for p in rel.split("/") if p),
-        "size": path.stat().st_size,
+        "size": stat.st_size,
+        "sha256": digest,
+        "revision": token,
         "verdict": verdict,
         "watched_all": bool(watched_all),
         "note": note.strip(),
     }
+    if wrong_for_character is not None:
+        row["wrong_for_character"] = wrong_for_character
     if score is not None:
         row["score"] = score
     if tree:
@@ -407,7 +468,13 @@ def _mark_reviewed(root_name: str, rel_dir: str, files: list[dict], worktree_id:
     for entry in files:
         rel = f"{prefix}/{entry['name']}" if prefix else entry["name"]
         tree = str(entry.get("worktree") or worktree_id or "")
-        entry["reviewed"] = (tree, rel) in latest
+        prior = latest.get((tree, rel))
+        entry["reviewed"] = prior is not None and _matches(
+            prior, entry["revision"], entry["size"], entry["mtime"])
+        if prior and entry["reviewed"]:
+            for key in ("score", "wrong_for_character", "sha256"):
+                if key in prior:
+                    entry[key] = prior[key]
         entry["seen"] = (root_name, tree, rel) in opened
     return files
 
@@ -480,7 +547,8 @@ def unreviewed(worktree_id: str | None = None) -> dict:
                 truncated = True
                 break
             tree = ident or ""
-            if (root_name, tree, rel) in latest or (root_name, tree, rel) in opened:
+            key = (root_name, tree, rel)
+            if key in opened or (key in latest and _matches_file(latest[key], root / rel)):
                 continue
             by_root[root_name] += 1
             key = tree or "default"

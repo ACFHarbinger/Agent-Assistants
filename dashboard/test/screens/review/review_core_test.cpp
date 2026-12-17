@@ -91,7 +91,8 @@ void test_listing_merge() {
 
 void test_verdict_index() {
   const std::string array_body = R"({"verdicts": [
-    {"path": "a.png", "verdict": "keep", "note": "n", "watched_all": true, "ts": 7, "score": 3},
+    {"path": "a.png", "verdict": "keep", "note": "n", "watched_all": true, "ts": 7, "score": 3,
+     "revision": "version-1", "sha256": "abc", "wrong_for_character": true},
     {"path": "b.png", "worktree": "kimi", "verdict": "reject", "note": "", "watched_all": false, "ts": 8, "score": null}
   ]})";
   JsonValue payload;
@@ -101,6 +102,13 @@ void test_verdict_index() {
   assert(index.at("a.png").verdict == "keep");
   assert(index.at("a.png").watched_all);
   assert(index.at("a.png").has_score && index.at("a.png").score == 3);
+  assert(index.at("a.png").sha256 == "abc" && index.at("a.png").wrong_for_character);
+  GridItem item;
+  item.name = "a.png";
+  item.revision = "version-1";
+  assert(is_reviewed(item, index) && verdict_of(item, index));
+  item.revision = "version-2";
+  assert(!is_reviewed(item, index) && !verdict_of(item, index));
   assert(index.count("kimi::b.png") == 1);
   assert(!index.at("kimi::b.png").has_score);
   // bare-map shape also works
@@ -239,6 +247,13 @@ void test_url_builders() {
   assert(json_parse(verdict_request_json(Library::Concepts, "a.png", "reject", "", false, std::nullopt, std::nullopt),
                     no_score));
   assert(!no_score.has("score"));
+  assert(!no_score.has("wrong_for_character") && !no_score.has("sha256") && !no_score.has("revision"));
+  JsonValue checked;
+  assert(json_parse(verdict_request_json(Library::Concepts, "a.png", "keep", "", false, std::nullopt,
+                                         0, false, "digest", "version"), checked));
+  assert(checked.has("wrong_for_character") && !checked.at("wrong_for_character").as_bool());
+  assert(checked.at("sha256").as_string() == "digest" && checked.at("revision").as_string() == "version");
+  assert(checked.at("score").as_int() == 0);
 }
 
 void test_parse_review_nav() {
@@ -344,11 +359,12 @@ void test_display_helpers() {
 void test_struct_parsers() {
   std::string error;
   auto listing = media_listing_from_json(
-      R"({"root":"concepts","path":"","dirs":["batch-1"],"files":[{"name":"a.png","kind":"image","size":10,"mtime":5,"has_record":true,"reviewed":true,"seen":false}],"truncated":false})",
+      R"({"root":"concepts","path":"","dirs":["batch-1"],"files":[{"name":"a.png","kind":"image","size":10,"mtime":5,"revision":"version","has_record":true,"reviewed":true,"seen":false}],"truncated":false})",
       &error);
   assert(listing.has_value());
   assert(listing->dirs.size() == 1);
   assert(listing->files[0].has_record && listing->files[0].reviewed);
+  assert(listing->files[0].revision == "version");
   assert(!media_listing_from_json("[1,2]", &error).has_value() && !error.empty());
 
   auto packs = pack_listing_from_json(

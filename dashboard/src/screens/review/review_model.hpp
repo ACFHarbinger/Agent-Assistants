@@ -70,6 +70,7 @@ struct MediaFile {
   std::optional<std::string> worktree;
   bool reviewed = false;
   bool seen = false;
+  std::string revision{};
 };
 
 struct MediaListing {
@@ -103,6 +104,9 @@ struct Verdict {
   long long ts = 0;
   bool has_score = false;
   int score = 0;  // 0..4, valid only when has_score
+  std::string sha256{};
+  std::string revision{};
+  bool wrong_for_character = false;
 };
 
 // Keyed lookup matching the web screen: "tree::path" when a worktree is set,
@@ -145,6 +149,7 @@ struct GridItem {
   bool reviewed = false;
   bool seen = false;
   std::string rel;  // path inside the library (set by the widget)
+  std::string revision{};
 };
 
 std::string item_key(const GridItem& item);
@@ -238,7 +243,9 @@ std::string seen_dir_request_json(Library root, const std::string& dir, const st
                                   bool recursive);
 std::string verdict_request_json(Library root, const std::string& rel, const std::string& verdict, const std::string& note,
                                  bool watched_all, const std::optional<std::string>& worktree,
-                                 const std::optional<int>& score);
+                                 const std::optional<int>& score,
+                                 std::optional<bool> wrong_for_character = std::nullopt,
+                                 const std::string& sha256 = {}, const std::string& revision = {});
 
 // ---------------------------------------------------------------------------
 // Deep links (#/review?library=...&type=...&dir=...&paths=...&worktrees=...&unreviewed=1)

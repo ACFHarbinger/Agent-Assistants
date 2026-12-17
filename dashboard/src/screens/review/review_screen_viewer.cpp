@@ -24,6 +24,7 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QCryptographicHash>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
@@ -134,6 +135,8 @@ void ReviewWidget::toggle_unreviewed_only() {
 }
 
 void ReviewWidget::rebuild_viewer() {
+  const auto generation = ++viewer_generation_;
+  displayed_sha256_.clear();
   const GridItem* item = find_by_key(filtered_, open_key_);
   if (!item) item = find_by_key(items_, open_key_);
   if (!open_key_.empty() && item) {
@@ -147,16 +150,28 @@ void ReviewWidget::rebuild_viewer() {
         is_pack_root(item->library)
             ? gallery_image_url(item_rel(*item, ""), item->worktree, tick_)
             : media_file_url(item->library, item_rel(*item, ""), item->worktree);
+    const Verdict* prior = verdict_of(*item, verdicts_);
     if (item->kind == Kind::Image) {
       viewer_stack_->setCurrentIndex(0);
+      viewer_image_->setText(QStringLiteral("Loading image…"));
       if (is_pack_root(item->library)) {
         meta_panel_->clear();
       } else {
         meta_panel_->load(library_id(item->library), item_rel(*item, ""), item->worktree);
       }
-      api_.get_bytes(qstr(url), [this](const rp::dashboard::ApiResponse& reply) {
+      api_.get_bytes(qstr(url), [this, guard = QPointer<ReviewWidget>(this), generation,
+                                 expected = prior ? prior->sha256 : std::string{}]
+                                (const rp::dashboard::ApiResponse& reply) {
+        if (!guard || generation != viewer_generation_) return;
         QPixmap pixmap;
-        if (pixmap.loadFromData(reply.raw_body)) {
+        if (reply.ok && pixmap.loadFromData(reply.raw_body)) {
+          const auto digest = QCryptographicHash::hash(reply.raw_body, QCryptographicHash::Sha256)
+                                  .toHex().toStdString();
+          if (!expected.empty() && expected != digest) {
+            viewer_image_->setText(QStringLiteral("Image changed. Refresh the listing to review it."));
+            return;
+          }
+          displayed_sha256_ = digest;
           const double factor = zoom_.value_or(0.0);  // 0 = fit width
           const int target_w = factor > 0 ? static_cast<int>(pixmap.width() * factor)
                                           : std::min(920, viewer_image_->width() - 12);
@@ -192,20 +207,18 @@ void ReviewWidget::rebuild_viewer() {
       viewer_image_->setText(QStringLiteral("3D model preview is a follow-up (web GlbViewer); the file stays listed here."));
     }
     // Verdict form pre-fill, like the web useEffect on openRel.
-    const Verdict* prior = nullptr;
-    auto it = verdicts_.find(verdict_key(item_rel(*item, ""), item->worktree));
-    if (it == verdicts_.end()) it = verdicts_.find(item_rel(*item, ""));
-    if (it != verdicts_.end()) prior = &it->second;
     note_edit_->blockSignals(true);
     note_edit_->setPlainText(prior ? qstr(prior->note) : QString());
     note_edit_->blockSignals(false);
     watched_check_->setChecked(prior && prior->watched_all);
+    wrong_check_->setChecked(prior && prior->wrong_for_character);
     for (auto* button : score_buttons_) button->setChecked(false);
     if (prior && prior->has_score && prior->score >= 0 &&
         prior->score < static_cast<int>(score_buttons_.size()))
       score_buttons_[static_cast<size_t>(prior->score)]->setChecked(true);
     QString last = prior ? QStringLiteral("Last verdict: ") + mark_for(*prior) : QString();
     if (prior && prior->watched_all) last += QStringLiteral(", watched every frame");
+    if (prior && prior->wrong_for_character) last += QStringLiteral(", wrong for this character");
     if (prior && prior->has_score) last += QStringLiteral(", score %1/4").arg(prior->score);
     if (prior && !prior->note.empty()) last += QStringLiteral(" — ") + qstr(prior->note);
     last_verdict_label_->setText(last);
@@ -274,12 +287,11 @@ void ReviewWidget::rebuild_clip_area() {
     compare_clip_->setVisible(true);
     sync_group_.add_player(0.0);
     // Compare verdict pre-fill from the prior verdict, like the web effect.
-    auto it = verdicts_.find(verdict_key(target_rel, target->worktree));
-    if (it == verdicts_.end()) it = verdicts_.find(target_rel);
+    const Verdict* prior = verdict_of(*target, verdicts_);
     compare_note_edit_->blockSignals(true);
-    compare_note_edit_->setPlainText(it != verdicts_.end() ? qstr(it->second.note) : QString());
+    compare_note_edit_->setPlainText(prior ? qstr(prior->note) : QString());
     compare_note_edit_->blockSignals(false);
-    compare_watched_check_->setChecked(it != verdicts_.end() && it->second.watched_all);
+    compare_watched_check_->setChecked(prior && prior->watched_all);
   } else if (compare_clip_) {
     compare_clip_->pause_playback();
     compare_clip_->setVisible(false);
@@ -320,7 +332,8 @@ void ReviewWidget::submit_compare_verdict(const std::string& verdict) {
   const std::string rel = item_rel(*target, "");
   post_json(QStringLiteral("/media/verdict"),
             verdict_request_json(target->library, rel, verdict, stdstr(compare_note_edit_->toPlainText()),
-                                 compare_watched_check_->isChecked(), target->worktree, std::nullopt),
+                                 compare_watched_check_->isChecked(), target->worktree, std::nullopt,
+                                 std::nullopt, {}, target->revision),
             [this](const QString&) {
               emit status_message(QStringLiteral("Compare verdict saved"));
               set_notice(QStringLiteral("Compare verdict saved."));
@@ -331,6 +344,10 @@ void ReviewWidget::submit_compare_verdict(const std::string& verdict) {
 void ReviewWidget::submit_verdict(const std::string& verdict) {
   const GridItem* item = find_by_key(filtered_, open_key_);
   if (!item || is_pack_root(item->library)) return;
+  if (item->kind == Kind::Image && displayed_sha256_.empty()) {
+    set_error(QStringLiteral("Load the image before saving a verdict."));
+    return;
+  }
   std::optional<int> score;
   for (size_t i = 0; i < score_buttons_.size(); ++i) {
     if (score_buttons_[i]->isChecked()) score = static_cast<int>(i);
@@ -338,7 +355,8 @@ void ReviewWidget::submit_verdict(const std::string& verdict) {
   const std::string rel = item_rel(*item, "");
   post_json(QStringLiteral("/media/verdict"),
             verdict_request_json(item->library, rel, verdict, stdstr(note_edit_->toPlainText()),
-                                 watched_check_->isChecked(), item->worktree, score),
+                                 watched_check_->isChecked(), item->worktree, score,
+                                 wrong_check_->isChecked(), displayed_sha256_, item->revision),
             [this](const QString&) {
               emit status_message(QStringLiteral("Verdict saved"));
               set_notice(QStringLiteral("Verdict saved."));

@@ -237,6 +237,9 @@ void ReviewWidget::build_ui() {
   verdict_row->addWidget(new QLabel(QStringLiteral("Verdict note:"), viewer_));
   watched_check_ = new QCheckBox(QStringLiteral("I watched every frame"), viewer_);
   verdict_row->addWidget(watched_check_);
+  wrong_check_ = new QCheckBox(QStringLiteral("Wrong for this character"), viewer_);
+  wrong_check_->setToolTip(QStringLiteral("Flag a character mismatch independently of image quality."));
+  verdict_row->addWidget(wrong_check_);
   verdict_row->addStretch(1);
   note_edit_ = new QPlainTextEdit(viewer_);
   note_edit_->setMaximumHeight(64);

@@ -193,13 +193,19 @@ JsonValue build_media_verdict_payload(const std::string& root,
                                       const std::string& note,
                                       std::optional<int> score,
                                       bool watched,
-                                      const std::string& worktree) {
+                                      const std::string& worktree,
+                                      std::optional<bool> wrong_for_character,
+                                      const std::string& sha256,
+                                      const std::string& revision) {
     JsonObject obj;
     obj["root"] = root;
     obj["path"] = rel;
     obj["verdict"] = to_lower(trim(verdict));
     obj["note"] = note;
     obj["watched_all"] = watched;
+    if (wrong_for_character.has_value()) obj["wrong_for_character"] = *wrong_for_character;
+    if (!sha256.empty()) obj["sha256"] = sha256;
+    if (!revision.empty()) obj["revision"] = revision;
     if (score.has_value()) obj["score"] = std::clamp(*score, 0, 4);
     if (!worktree.empty()) obj["worktree"] = worktree;
     return JsonValue(std::move(obj));
@@ -242,6 +248,10 @@ MediaDirListing parse_media_listing(const JsonValue& v) {
             else entry.kind = classify_media_extension(entry.name);
             if (const auto* f = elem.find("size")) entry.size_bytes = f->as_int(0);
             if (const auto* f = elem.find("mtime")) entry.mtime = f->as_int(0);
+            if (const auto* f = elem.find("revision")) entry.revision = f->as_string();
+            if (const auto* f = elem.find("sha256")) entry.sha256 = f->as_string();
+            if (const auto* f = elem.find("wrong_for_character")) entry.wrong_for_character = f->as_bool();
+            if (const auto* f = elem.find("score"); f && f->is_number()) entry.score = static_cast<int>(f->as_int());
             if (const auto* f = elem.find("has_record")) entry.has_record = f->as_bool(false);
             if (const auto* f = elem.find("reviewed")) entry.reviewed = f->as_bool(false);
             if (const auto* f = elem.find("seen")) entry.seen = f->as_bool(false);
@@ -283,6 +293,9 @@ std::vector<MediaVerdict> parse_media_verdicts(const JsonValue& v) {
         if (const auto* f = row.find("note")) mv.note = f->as_string();
         if (const auto* f = row.find("watched")) mv.watched = f->as_bool(false);
         if (const auto* f = row.find("created")) mv.created = f->as_string();
+        if (const auto* f = row.find("revision")) mv.revision = f->as_string();
+        if (const auto* f = row.find("sha256")) mv.sha256 = f->as_string();
+        if (const auto* f = row.find("wrong_for_character")) mv.wrong_for_character = f->as_bool();
         return mv;
     };
 

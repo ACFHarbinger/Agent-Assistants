@@ -39,6 +39,17 @@ int main() {
     const JsonValue vp = build_media_verdict_payload("concepts", "mob-1/a.png", "keep", "clean hands", 9, true, "art-lab");
     assert(vp.find("score")->as_int() == 4);  // clamped 0..4
     assert(vp.find("worktree")->as_string() == "art-lab");
+    assert(!vp.find("wrong_for_character") && !vp.find("sha256") && !vp.find("revision"));
+    const auto checked = build_media_verdict_payload("concepts", "a.png", "keep", "", 0, false,
+                                                      "main", true, "digest", "version");
+    assert(checked.find("wrong_for_character")->as_bool() && checked.find("score")->as_int() == 0);
+    assert(checked.find("sha256")->as_string() == "digest" && checked.find("revision")->as_string() == "version");
+    JsonValue verdicts;
+    assert(json_parse(R"({"verdicts":[{"path":"a.png","sha256":"digest","revision":"version",
+                                      "wrong_for_character":true,"score":0}]})", verdicts));
+    const auto prior = parse_media_verdicts(verdicts);
+    assert(prior.size() == 1 && prior[0].wrong_for_character && prior[0].score == 0);
+    assert(prior[0].sha256 == "digest" && prior[0].revision == "version");
 
     // Listing, verdicts, unreviewed, and filter parsing
     JsonValue list_v;
@@ -48,7 +59,8 @@ int main() {
       "dirs": ["v2"],
       "files": [
         {"name": "a.png", "kind": "image", "size": 100, "mtime": 10, "has_record": true, "reviewed": false, "seen": false, "worktree": "art-lab"},
-        {"name": "b.png", "kind": "image", "size": 200, "mtime": 20, "has_record": false, "reviewed": true, "seen": true, "worktree": "art-lab"},
+        {"name": "b.png", "kind": "image", "size": 200, "mtime": 20, "has_record": false, "reviewed": true, "seen": true, "worktree": "art-lab",
+         "sha256":"digest", "revision":"version", "wrong_for_character":true, "score":0},
         {"name": "clip.mp4", "kind": "video", "size": 300, "mtime": 30, "has_record": false, "reviewed": false, "seen": false}
       ],
       "truncated": false
@@ -56,6 +68,8 @@ int main() {
 
     const auto listing = parse_media_listing(list_v);
     assert(listing.files.size() == 3);
+    assert(listing.files[1].wrong_for_character && listing.files[1].score == 0);
+    assert(listing.files[1].revision == "version" && listing.files[1].sha256 == "digest");
     assert(listing.files[0].scoped_key() == "art-lab::mob-1/a.png");
     assert(listing.files[2].scoped_key() == "mob-1/clip.mp4");
 

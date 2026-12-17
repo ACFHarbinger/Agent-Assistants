@@ -52,6 +52,9 @@ inline Verdict verdict_from_json(const JsonValue& v) {
   out.verdict = v.at("verdict").as_string();
   out.note = v.at("note").as_string();
   out.watched_all = v.at("watched_all").as_bool();
+  out.wrong_for_character = v.at("wrong_for_character").as_bool();
+  out.sha256 = v.at("sha256").as_string();
+  out.revision = v.at("revision").as_string();
   out.ts = v.at("ts").as_int();
   const JsonValue& score = v.at("score");
   if (score.is_number()) {

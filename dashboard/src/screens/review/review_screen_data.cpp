@@ -215,6 +215,7 @@ void ReviewWidget::refresh_listing() {
             item.worktree = file.worktree;
             item.size = file.size;
             item.mtime = file.mtime;
+            item.revision = file.revision;
             item.has_record = file.has_record;
             item.reviewed = file.reviewed;
             item.seen = file.seen;
@@ -239,6 +240,7 @@ void ReviewWidget::refresh_listing() {
         item.worktree = file.worktree;
         item.size = file.size;
         item.mtime = file.mtime;
+        item.revision = file.revision;
         item.has_record = file.has_record;
         item.reviewed = file.reviewed;
         item.seen = file.seen;
@@ -373,6 +375,7 @@ void ReviewWidget::expand_subfolders_bfs(std::vector<std::string> top_subs, int 
         item.worktree = file.worktree;
         item.size = file.size;
         item.mtime = file.mtime;
+        item.revision = file.revision;
         item.has_record = file.has_record;
         item.reviewed = file.reviewed;
         item.seen = file.seen;

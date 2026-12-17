@@ -46,7 +46,9 @@ def save_verdict(r: Request):
     return media.save_verdict(
         str(payload.get("root") or ""), str(payload.get("path") or ""),
         str(payload.get("verdict") or ""), str(payload.get("note") or ""),
-        payload.get("watched_all") is True, _body_tree(payload), payload.get("score"))
+        payload.get("watched_all") is True, _body_tree(payload), payload.get("score"),
+        wrong_for_character=payload.get("wrong_for_character"),
+        sha256=payload.get("sha256"), revision=payload.get("revision"))
 
 
 def unreviewed(r: Request):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -191,6 +192,71 @@ class MediaTests(unittest.TestCase):
         lines = media._log().read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 4)
 
+    def test_digest_tracks_bytes_without_hashing_listings(self):
+        path = self.ui / "icons/cost.png"
+        original = path.stat()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        initial = media.list_dir("ui", "icons")["files"][0]
+        before = media.unreviewed()["total"]
+        row = media.save_verdict("ui", "icons/cost.png", "keep", "", False, score=0,
+                                 wrong_for_character=True, sha256=digest, revision=initial["revision"])
+        self.assertEqual(row["sha256"], digest)
+        with patch("hashlib.file_digest", side_effect=AssertionError("bulk hashing")):
+            current = media.list_dir("ui", "icons")["files"][0]
+            self.assertTrue(current["reviewed"])
+            self.assertTrue(current["wrong_for_character"])
+            self.assertEqual(current["score"], 0)
+            self.assertEqual(media.latest_verdicts("ui")["verdicts"], [row])
+            self.assertEqual(media.unreviewed()["total"], before - 1)
+            # Same name, same size and same mtime, but a different file.
+            replacement = path.with_suffix(".new")
+            replacement.write_bytes(b"x" * original.st_size)
+            os.utime(replacement, ns=(original.st_atime_ns, original.st_mtime_ns))
+            replacement.replace(path)
+            fresh = media.list_dir("ui", "icons")["files"][0]
+            self.assertFalse(fresh["reviewed"])
+            self.assertNotIn("wrong_for_character", fresh)
+            self.assertNotIn("score", fresh)
+            self.assertEqual(media.latest_verdicts("ui")["verdicts"], [])
+            self.assertEqual(media.unreviewed()["total"], before)
+        for stale in ({"sha256": digest}, {"revision": initial["revision"]}):
+            with self.assertRaises(JobError) as ctx:
+                media.save_verdict("ui", "icons/cost.png", "keep", "", False, **stale)
+            self.assertEqual(ctx.exception.status, 409)
+        self.assertEqual(media._read_log(), [row])
+        legacy_client = media.save_verdict("ui", "icons/cost.png", "keep", "", False)
+        self.assertNotIn("wrong_for_character", legacy_client)
+        self.assertNotEqual(row["sha256"], legacy_client["sha256"])
+        self.assertEqual(media._read_log(), [row, legacy_client])
+
+    def test_verdict_legacy_row_and_boolean_flag(self):
+        old = {"path": "icons/cost.png", "root": "ui", "verdict": "maybe", "size": 8}
+        media._log().write_text(json.dumps(old) + "\n", encoding="utf-8")
+        self.assertEqual(media.latest_verdicts("ui")["verdicts"], [old])
+        self.assertTrue(media.list_dir("ui", "icons")["files"][0]["reviewed"])
+        for bad in (1, "false", [], 0):
+            with self.assertRaises(JobError):
+                media.save_verdict("ui", "icons/cost.png", "keep", "", False,
+                                   wrong_for_character=bad)
+        new = media.save_verdict("ui", "icons/cost.png", "reject", "", False,
+                                 wrong_for_character=False)
+        self.assertIs(new["wrong_for_character"], False)
+        self.assertNotIn("score", new)
+        self.assertEqual(media._read_log(), [old, new])
+
+    def test_replacement_during_digest_does_not_save(self):
+        real_digest = hashlib.file_digest
+
+        def replace(stream, algo):
+            digest = real_digest(stream, algo)
+            (self.ui / "icons/cost.png").write_bytes(b"changed")
+            return digest
+
+        with patch("hashlib.file_digest", side_effect=replace), self.assertRaises(JobError) as ctx:
+            media.save_verdict("ui", "icons/cost.png", "keep", "", False)
+        self.assertEqual(ctx.exception.status, 409)
+        self.assertEqual(media._read_log(), [])
+
     def test_http_range_and_verdict(self):
         headers = {"Authorization": "Bearer " + bootstrap_overseer("test-overseer")}
         server = serve("127.0.0.1", 0)
@@ -216,11 +282,17 @@ class MediaTests(unittest.TestCase):
             urllib.request.urlopen(urllib.request.Request(f"{base}/media/file?root=clips&path=../x", headers=headers))
         self.assertEqual(ctx.exception.code, 400)
         ctx.exception.close()
-        body = json.dumps({"root": "clips", "path": "cut/take_seed7.ogv", "verdict": "keep", "note": "ok", "watched_all": True}).encode()
+        body = json.dumps({"root": "clips", "path": "cut/take_seed7.ogv", "verdict": "keep", "note": "ok",
+                           "watched_all": True, "wrong_for_character": True, "score": 4,
+                           "sha256": hashlib.sha256(bytes(range(200))).hexdigest()}).encode()
         req = urllib.request.Request(f"{base}/media/verdict", data=body, method="POST",
                                      headers={**headers, "content-type": "application/json"})
         with urllib.request.urlopen(req) as r:
-            self.assertEqual(json.load(r)["verdict"], "keep")
+            saved = json.load(r)
+            self.assertEqual(saved["verdict"], "keep")
+            self.assertTrue(saved["wrong_for_character"])
+            self.assertEqual(saved["score"], 4)
+            self.assertEqual(saved["sha256"], hashlib.sha256(bytes(range(200))).hexdigest())
         with urllib.request.urlopen(urllib.request.Request(f"{base}/media/verdicts?root=clips", headers=headers)) as r:
             self.assertIn("cut/take_seed7.ogv", [row["path"] for row in json.load(r)["verdicts"]])
 

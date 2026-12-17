@@ -38,6 +38,10 @@ struct MediaFileEntry {
     bool reviewed{false};
     bool seen{false};
     std::string worktree;
+    std::string revision{};
+    std::string sha256{};
+    std::optional<int> score{};
+    bool wrong_for_character{false};
 
     std::string scoped_key() const;
 };
@@ -70,6 +74,9 @@ struct MediaVerdict {
     std::string note;
     bool watched{false};
     std::string created;
+    std::string revision{};
+    std::string sha256{};
+    bool wrong_for_character{false};
 
     std::string scoped_key() const;
 };
@@ -124,7 +131,10 @@ JsonValue build_media_verdict_payload(const std::string& root,
                                       const std::string& note = "",
                                       std::optional<int> score = std::nullopt,
                                       bool watched = false,
-                                      const std::string& worktree = "");
+                                      const std::string& worktree = "",
+                                      std::optional<bool> wrong_for_character = std::nullopt,
+                                      const std::string& sha256 = "",
+                                      const std::string& revision = "");
 
 // Response parsers
 std::vector<MediaRootStatus> parse_media_roots(const JsonValue& v);

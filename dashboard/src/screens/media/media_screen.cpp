@@ -214,6 +214,9 @@ void MediaWidget::build_ui() {
     verdict_row->addWidget(reject_btn);
     verdict_row->addWidget(inspect_btn);
     right_lay->addLayout(verdict_row);
+    wrong_check_ = new QCheckBox(QStringLiteral("Wrong for this character"), right_box);
+    wrong_check_->setToolTip(QStringLiteral("Flag a character mismatch independently of image quality."));
+    right_lay->addWidget(wrong_check_);
     splitter->addWidget(right_box);
 
     splitter->setStretchFactor(0, 2);

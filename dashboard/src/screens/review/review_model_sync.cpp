@@ -11,7 +11,9 @@ namespace rp::dashboard::review {
 
 std::string verdict_request_json(Library root, const std::string& rel, const std::string& verdict,
                                  const std::string& note, bool watched_all,
-                                 const std::optional<std::string>& worktree, const std::optional<int>& score) {
+                                 const std::optional<std::string>& worktree, const std::optional<int>& score,
+                                 std::optional<bool> wrong_for_character, const std::string& sha256,
+                                 const std::string& revision) {
   JsonValue body = JsonValue::make_object();
   body.object["root"] = JsonValue::make_string(library_id(root));
   body.object["path"] = JsonValue::make_string(rel);
@@ -20,6 +22,10 @@ std::string verdict_request_json(Library root, const std::string& rel, const std
   body.object["watched_all"] = JsonValue::make_bool(watched_all);
   body.object["worktree"] = json_opt_string(worktree);
   if (score.has_value()) body.object["score"] = JsonValue::make_number(*score);
+  if (wrong_for_character.has_value())
+    body.object["wrong_for_character"] = JsonValue::make_bool(*wrong_for_character);
+  if (!sha256.empty()) body.object["sha256"] = JsonValue::make_string(sha256);
+  if (!revision.empty()) body.object["revision"] = JsonValue::make_string(revision);
   return json_stringify(body);
 }
 
@@ -309,6 +315,7 @@ bool parse_media_listing(const JsonValue& v, MediaListing& out) {
       file.kind = kind_from_server(f.at("kind").as_string());
       file.size = f.at("size").as_int();
       file.mtime = f.at("mtime").as_int();
+      file.revision = f.at("revision").as_string();
       file.has_record = f.at("has_record").as_bool();
       file.worktree = optional_string(f.at("worktree"));
       file.reviewed = f.at("reviewed").as_bool();

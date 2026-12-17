@@ -217,11 +217,14 @@ const Verdict* find_verdict(const VerdictIndex& verdicts, const std::string& rel
 bool is_reviewed(const GridItem& item, const VerdictIndex& verdicts) {
   if (is_pack_root(item.library)) return true;
   if (item.reviewed) return true;
-  return find_verdict(verdicts, item_rel(item, ""), item.worktree) != nullptr;
+  return verdict_of(item, verdicts) != nullptr;
 }
 
 const Verdict* verdict_of(const GridItem& item, const VerdictIndex& verdicts) {
-  return find_verdict(verdicts, item_rel(item, ""), item.worktree);
+  const auto* prior = find_verdict(verdicts, item_rel(item, ""), item.worktree);
+  if (prior && !prior->revision.empty() && !item.revision.empty() && prior->revision != item.revision)
+    return nullptr;
+  return prior;
 }
 
 std::string seen_key_of(const GridItem& item) {

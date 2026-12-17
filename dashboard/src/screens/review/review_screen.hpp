@@ -230,6 +230,9 @@ class ReviewWidget : public QWidget {
   QStackedWidget* viewer_stack_ = nullptr;  // page 0 image/model, page 1 clips
   QPlainTextEdit* note_edit_ = nullptr;
   QCheckBox* watched_check_ = nullptr;
+  QCheckBox* wrong_check_ = nullptr;
+  std::string displayed_sha256_;
+  quint64 viewer_generation_ = 0;
   QLabel* last_verdict_label_ = nullptr;
   QPlainTextEdit* record_view_ = nullptr;
   std::vector<QPushButton*> score_buttons_;

@@ -107,6 +107,9 @@ class MediaWidget : public QWidget {
     QLabel* preview_label_{nullptr};
     QLabel* info_label_{nullptr};
     QSpinBox* score_spin_{nullptr};
+    QCheckBox* wrong_check_{nullptr};
+    std::string displayed_sha256_;
+    quint64 preview_generation_{0};
     QLineEdit* note_edit_{nullptr};
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;

@@ -2,6 +2,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QEvent>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -91,9 +92,10 @@ void MediaWidget::rebuild_file_list() {
         empty_label_->setVisible(!empty.isEmpty());
     }
     if (!visible_files_.empty()) {
-        files_list_->setCurrentRow(0);
-        on_file_selected();
+        files_list_->setCurrentRow(0);  // currentRowChanged loads the preview
     } else {
+        ++preview_generation_;
+        displayed_sha256_.clear();
         preview_label_->setPixmap(QPixmap());
         preview_label_->setText(empty.isEmpty() ? QStringLiteral("Select a media file") : empty);
         info_label_->clear();
@@ -107,18 +109,34 @@ std::optional<MediaFileEntry> MediaWidget::selected_file() const {
 }
 
 void MediaWidget::fetch_file_preview_and_info(const MediaFileEntry& entry) {
+    const auto generation = ++preview_generation_;
+    const QPointer<MediaWidget> guard(this);
+    displayed_sha256_.clear();
+    note_edit_->clear();
+    score_spin_->setValue(entry.score.value_or(3));
+    wrong_check_->setChecked(entry.wrong_for_character);
     info_label_->setText(
         QString("%1 · %2 bytes · seen=%3 · reviewed=%4")
             .arg(QString::fromStdString(entry.rel_path), QString::number(entry.size_bytes),
                  QString(entry.seen ? "yes" : "no"), QString(entry.reviewed ? "yes" : "no")));
 
     if (entry.kind == MediaKind::Image) {
+        preview_label_->setText(QStringLiteral("Loading image…"));
         get_raw(media_file_url(entry.root, entry.rel_path, entry.worktree),
-                [this](bool ok, const QByteArray& bytes, const QString&) {
-                    if (!ok) return;
+                [this, guard, generation, expected = entry.sha256](bool ok, const QByteArray& bytes, const QString&) {
+                    if (!guard || generation != preview_generation_) return;
                     QPixmap px;
-                    if (px.loadFromData(bytes)) {
+                    if (ok && px.loadFromData(bytes)) {
+                        const auto digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256)
+                                                .toHex().toStdString();
+                        if (!expected.empty() && expected != digest) {
+                            preview_label_->setText(QStringLiteral("Image changed. Refresh the listing to review it."));
+                            return;
+                        }
+                        displayed_sha256_ = digest;
                         preview_label_->setPixmap(px.scaled(480, 480, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    } else {
+                        preview_label_->setText(QStringLiteral("Could not load image."));
                     }
                 });
     } else {
@@ -129,8 +147,8 @@ void MediaWidget::fetch_file_preview_and_info(const MediaFileEntry& entry) {
     }
 
     get_raw(media_info_url(entry.root, entry.rel_path, entry.worktree),
-            [this](bool ok, const QByteArray& bytes, const QString&) {
-                if (!ok) return;
+            [this, guard, generation](bool ok, const QByteArray& bytes, const QString&) {
+                if (!guard || generation != preview_generation_ || !ok) return;
                 JsonValue v;
                 if (rp::dashboard::json_util::json_parse(bytes.toStdString(), v)) {
                     const auto info = parse_media_info(v);
@@ -250,10 +268,15 @@ void MediaWidget::on_mark_dir_seen() {
 void MediaWidget::on_submit_verdict(const QString& verdict) {
     const auto f = selected_file();
     if (!f.has_value()) return;
+    if (f->kind == MediaKind::Image && displayed_sha256_.empty()) {
+        set_status(QStringLiteral("Load the image before saving a verdict."));
+        return;
+    }
     post_json_val(media_verdict_path(),
                   build_media_verdict_payload(f->root, f->rel_path, verdict.toStdString(),
                                               note_edit_->text().toStdString(),
-                                              score_spin_->value(), true, f->worktree),
+                                              score_spin_->value(), true, f->worktree,
+                                              wrong_check_->isChecked(), displayed_sha256_, f->revision),
                   [this, verdict](bool ok, const std::string&, const QString& err) {
                       if (!ok) set_status("Verdict failed: " + err);
                       else {
