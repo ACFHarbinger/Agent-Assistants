@@ -39,6 +39,7 @@ void StitchWorkspaceWidget::apply_workspace_json(const std::string& json_text) {
     edits_.clear();
     disabled_edges_.clear();
     saved_.reset();
+    unapplied_edges_label_->hide();
     rerun_.reset();
     path_edit_->setText(QString::fromStdString(data_.output_path));
     ab_x_edit_->setText(QString::fromStdString(data_.output_path));
@@ -89,6 +90,9 @@ void StitchWorkspaceWidget::apply_saved_adjustments_json(const std::string& json
     JsonValue parsed;
     if (!rp::dashboard::json_util::json_parse(json_text, parsed)) return;
     saved_ = SavedAdjustmentsResult::from_json(parsed);
+    const auto* edges = parsed.find("disabled_edges");
+    const bool disabled = edges && edges->is_array() ? !edges->as_array()->empty() : !disabled_edges_.empty();
+    unapplied_edges_label_->setVisible(disabled && !saved_->edge_disables_applied);
     if (!saved_->adjustments_path.empty()) {
         const std::string vname = QFileInfo(QString::fromStdString(saved_->adjustments_path)).fileName().toStdString();
         if (std::find(data_.adjustment_versions.begin(), data_.adjustment_versions.end(), vname) ==

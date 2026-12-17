@@ -3,6 +3,12 @@
 
 #include <QApplication>
 #include <QTabWidget>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QImage>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QTemporaryDir>
 #include <cassert>
 #include <clocale>
 #include "support/isolated_settings.hpp"
@@ -42,11 +48,72 @@ int main(int argc, char** argv) {
     })");
     assert(ws.data().frames.size() == 2);
     assert(ws.current_validation().ok());
-    ws.start_blind_ab("/tmp/pan_stitch1.png", "/tmp/pan_stitch2.png", false);
+    ws.apply_saved_adjustments_json(R"({"disabled_edges":[[0,1]],"edge_disables_applied":false})");
+    const auto* warning = ws.findChild<QLabel*>("stitchUnappliedEdges");
+    assert(warning && !warning->isHidden());
+    ws.apply_saved_adjustments_json(R"({"disabled_edges":[],"edge_disables_applied":false})");
+    assert(warning->isHidden());
+
+    QTemporaryDir tmp;
+    assert(tmp.isValid());
+    rp::dashboard::common::LayoutStore::set_backing_file(tmp.filePath("layout.ini"));
+    const QString a = tmp.filePath("pan_stitch1.png");
+    const QString b = tmp.filePath("pan_stitch2.png");
+    QImage im(16, 16, QImage::Format_RGB32);
+    im.fill(Qt::black);
+    assert(im.save(a));
+    im.fill(Qt::white);
+    assert(im.save(b));
+    ws.start_blind_ab(a, b, false);
     assert(ws.blind_ab().active && !ws.blind_ab().revealed);
     ws.record_blind_ab_rating("A", 4, 2, false, false, false, false, "crisp");
     ws.reveal_blind_ab();
     assert(ws.blind_ab().revealed && ws.blind_ab().winner_identity() == "pan_stitch1.png");
+
+    ws.start_blind_ab(a, b, true);
+    ws.record_blind_ab_rating("tie", 0, 0, true, false, false, true, "mixed");
+    QFile ledger(ws.blind_ratings_path());
+    assert(ledger.open(QIODevice::ReadOnly));
+    const auto log = ledger.readAll().trimmed().split('\n');
+    assert(log.size() == 4);
+    const auto first = QJsonDocument::fromJson(log[2]).object();
+    const auto second = QJsonDocument::fromJson(log[3]).object();
+    assert(first["pair_id"] == second["pair_id"] && first["score"].toInt(-1) == 0);
+    assert(first["display_side"] == "A" && first["side"] == "baseline");
+    assert(first["structural_flags"].toObject()["torn_face"].toBool());
+    assert(second["structural_flags"].toObject()["duplicated_body"].toBool());
+    assert(first["output_sha256"].toString().size() == 64);
+    assert(!log[2].contains(tmp.path().toUtf8()));
+    ws.start_blind_ab(a, b, false);
+    assert(im.save(a));  // On-disk image no longer matches the displayed bytes.
+    ws.record_blind_ab_rating("B", 2, 4, false, false, false, false, "stale");
+    assert(!ws.blind_ab().rating);
+    assert(ledger.readAll().isEmpty());
+
+    assert(QDir().mkpath(tmp.filePath("pairs")));
+    const QString pa = tmp.filePath("pairs/cut_0001_A.png");
+    const QString pb = tmp.filePath("pairs/cut_0001_B.png");
+    assert(im.save(pa));
+    im.fill(Qt::green);
+    assert(im.save(pb));
+    auto digest = [](const QString& name) {
+        QFile f(name);
+        assert(f.open(QIODevice::ReadOnly));
+        return QString::fromLatin1(QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256).toHex());
+    };
+    QFile key(tmp.filePath("ab_key.json"));
+    assert(key.open(QIODevice::WriteOnly));
+    key.write(QString(R"({"session_id":"pilot","revision":"rev1","candidate_method":"current",
+        "mapping":{"cut_0001":{"A":"scans","B":"current","A_sha256":"%1","B_sha256":"%2"}}})")
+        .arg(digest(pa), digest(pb)).toUtf8());
+    key.close();
+    ws.start_blind_ab(pb, pa);
+    assert(ws.blind_ab().active && ws.blind_ab().option_a_path() == pa.toStdString());
+    ws.record_blind_ab_rating("A", 4, 1, false, false, false, false, "pack");
+    const auto pack = QJsonDocument::fromJson(ledger.readLine()).object();
+    assert(pack["case_id"] == "cut_0001" && pack["revision"] == "rev1");
+    assert(pack["method"] == "scans" && pack["side"] == "baseline");
+    assert(pack["output_sha256"].toString() == digest(pa));
 
     return 0;
 }

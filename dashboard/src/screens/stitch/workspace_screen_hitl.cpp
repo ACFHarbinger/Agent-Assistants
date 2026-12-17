@@ -1,4 +1,12 @@
 #include "workspace_screen.hpp"
+#include "ui/frame/layout_store.hpp"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QFile>
+#include <QJsonArray>
+#include <QLockFile>
+#include <QUuid>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -375,20 +383,77 @@ void StitchWorkspaceWidget::on_ab_find_sibling() {
     set_status("No sibling .png found in " + fi.dir().absolutePath());
 }
 
+QString StitchWorkspaceWidget::blind_ratings_path() {
+    return common::LayoutStore::make_settings()->fileName() + ".stitch-ratings.jsonl";
+}
+
+static QString image_digest(const QString& path) {
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
+    return QString::fromLatin1(hash.result().toHex());
+}
+
 void StitchWorkspaceWidget::start_blind_ab(const QString& path_x, const QString& path_y,
                                            std::optional<bool> force_swap) {
     ab_x_edit_->setText(path_x);
     ab_y_edit_->setText(path_y);
-    const QString lx = QFileInfo(path_x).fileName();
-    const QString ly = QFileInfo(path_y).fileName();
-    const bool swap = force_swap.has_value() ? *force_swap : (QRandomGenerator::global()->bounded(2) == 1);
-    blind_ab_.start(path_x.toStdString(), lx.toStdString(),
-                    path_y.toStdString(), ly.toStdString(), swap);
+    QString lx = QFileInfo(path_x).fileName();
+    QString ly = QFileInfo(path_y).fileName();
+    bool swap = force_swap.value_or(QRandomGenerator::global()->bounded(2) == 1);
+    ab_identity_ = {{"session_id", "manual"}, {"case_id", "manual"}};
+    const bool was_pack = ab_revision_edit_->isReadOnly();
+    ab_revision_edit_->setReadOnly(false);
+    QString error;
+    // The exported pack is already randomized. Preserve its displayed sides and
+    // verify both files before attributing any judgment to its private method key.
+    const auto dir = QFileInfo(path_x).dir();
+    QFile key(dir.filePath("../ab_key.json"));
+    if (dir.dirName() == "pairs" && key.exists()) {
+        const QString id = lx.left(lx.size() - 6);
+        if (!key.open(QIODevice::ReadOnly) || QFileInfo(path_y).dir() != dir ||
+            !((lx == id + "_A.png" && ly == id + "_B.png") ||
+              (lx == id + "_B.png" && ly == id + "_A.png"))) {
+            error = "Choose both images from one exported A/B case.";
+        } else {
+            const auto doc = QJsonDocument::fromJson(key.readAll()).object();
+            const auto row = doc["mapping"].toObject()[id].toObject();
+            swap = lx.endsWith("_B.png");
+            ab_identity_ = {{"session_id", doc["session_id"]}, {"case_id", id},
+                            {"candidate_method", doc["candidate_method"]},
+                            {"A_sha256", row["A_sha256"]}, {"B_sha256", row["B_sha256"]}};
+            lx = row[swap ? "B" : "A"].toString();
+            ly = row[swap ? "A" : "B"].toString();
+            ab_revision_edit_->setText(doc["revision"].toString());
+            ab_revision_edit_->setReadOnly(true);
+            if (lx.isEmpty() || ly.isEmpty() || doc["revision"].toString().isEmpty() ||
+                row["A_sha256"].toString().isEmpty() || row["B_sha256"].toString().isEmpty())
+                error = "Regenerate this pack with output digests and revision information.";
+        }
+    } else if (was_pack) {
+        ab_revision_edit_->setText("unversioned");
+    }
+    blind_ab_.start(path_x.toStdString(), lx.toStdString(), path_y.toStdString(), ly.toStdString(), swap);
+    for (const QString& side : {QString("A"), QString("B")}) {
+        const auto path = QString::fromStdString(side == "A" ? blind_ab_.option_a_path() : blind_ab_.option_b_path());
+        const auto digest = image_digest(path);
+        if (error.isEmpty() && (digest.isEmpty() || QImage(path).isNull() ||
+            digest != ab_identity_.value(side + "_sha256").toString(digest)))
+            error = "A comparison image is unavailable or changed. Check both images and restart.";
+        ab_identity_[side + "_sha256"] = digest;
+    }
+    blind_ab_.active = error.isEmpty();
+    ab_img_a_label_->clear();
+    ab_img_b_label_->clear();
+    ab_pref_combo_->setCurrentIndex(0);
+    ab_score_a_spin_->setValue(-1);
+    ab_score_b_spin_->setValue(-1);
+    for (auto* check : {ab_a_torn_chk_, ab_a_dup_chk_, ab_b_torn_chk_, ab_b_dup_chk_, ab_a_seam_chk_, ab_b_seam_chk_})
+        check->setChecked(false);
+    ab_note_edit_->clear();
     ab_record_btn_->setEnabled(blind_ab_.active);
-    ab_reveal_btn_->setEnabled(blind_ab_.active);
-    ab_result_label_->setText(blind_ab_.active
-                                  ? "Blind A/B active — identities hidden. Rate Option A & Option B, then click Reveal."
-                                  : "Provide two valid image paths to start Blind A/B.");
+    ab_reveal_btn_->setEnabled(false);
+    ab_result_label_->setText(blind_ab_.active ? "Blind A/B active. Score both images and choose a preference." : error);
     refresh_blind_ab_ui();
 }
 
@@ -405,6 +470,55 @@ void StitchWorkspaceWidget::record_blind_ab_rating(const QString& preference, in
                                                    bool b_torn_face, bool b_dup_body,
                                                    const QString& note) {
     if (!blind_ab_.active) return;
+    if (blind_ab_.revealed) return;
+    if (score_a < 0 || score_a > 4 || score_b < 0 || score_b > 4 ||
+        (preference != "A" && preference != "B" && preference != "tie") ||
+        ab_reviewer_edit_->text().trimmed().isEmpty() || ab_revision_edit_->text().trimmed().isEmpty()) {
+        ab_result_label_->setText("Enter reviewer, revision, preference and both scores.");
+        return;
+    }
+    const auto pair_id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const auto timestamp = QDateTime::currentMSecsSinceEpoch();
+    QByteArray payload;
+    for (const QString& side : {QString("A"), QString("B")}) {
+        const bool a = side == "A";
+        const bool x = a != blind_ab_.swapped;
+        const auto path = QString::fromStdString(a ? blind_ab_.option_a_path() : blind_ab_.option_b_path());
+        const auto digest = image_digest(path);
+        if (digest.isEmpty() || digest != ab_identity_[side + "_sha256"].toString()) {
+            ab_result_label_->setText("Image changed. Restart the comparison before recording.");
+            return;
+        }
+        const bool pack = ab_identity_.contains("candidate_method");
+        const auto method = pack ? QString::fromStdString(a ? blind_ab_.option_a_label() : blind_ab_.option_b_label())
+                                 : QString(x ? "manual_x" : "manual_y");
+        const bool candidate = pack ? method == ab_identity_["candidate_method"].toString() : x;
+        const bool torn = a ? a_torn_face : b_torn_face;
+        const bool dup = a ? a_dup_body : b_dup_body;
+        const bool seam = (a ? ab_a_seam_chk_ : ab_b_seam_chk_)->isChecked();
+        QJsonArray vetoes;
+        if (torn) vetoes.append("torn_face");
+        if (dup) vetoes.append("duplicated_body");
+        const QJsonObject flags{{"torn_face", torn}, {"duplicated_body", dup}, {"broken_seam", seam}};
+        const QJsonObject observation{
+            {"schema", "rp-stitch-ratings@2"}, {"pair_id", pair_id}, {"ts", timestamp},
+            {"session_id", ab_identity_["session_id"]}, {"case_id", ab_identity_["case_id"]},
+            {"revision", ab_revision_edit_->text().trimmed()}, {"rater", ab_reviewer_edit_->text().trimmed()},
+            {"output_sha256", digest}, {"method", method}, {"side", candidate ? "candidate" : "baseline"},
+            {"display_side", side}, {"preference", preference}, {"score", a ? score_a : score_b},
+            {"vetoes", vetoes}, {"structural_flags", flags}, {"note", note}
+        };
+        payload += QJsonDocument(observation).toJson(QJsonDocument::Compact) + '\n';
+    }
+    QFile ledger(blind_ratings_path());
+    QLockFile lock(ledger.fileName() + ".lock");
+    if (!QDir().mkpath(QFileInfo(ledger).absolutePath()) || !lock.tryLock(0) ||
+        !ledger.open(QIODevice::Append) || ledger.write(payload) != payload.size() || !ledger.flush()) {
+        ab_result_label_->setText("Could not save this rating. Check the review log and retry.");
+        return;
+    }
+    ledger.close();
+    ab_reveal_btn_->setEnabled(true);
     BlindAbRating r;
     r.preference = preference.toStdString();
     r.score_a = std::clamp(score_a, 0, 4);
@@ -420,7 +534,7 @@ void StitchWorkspaceWidget::record_blind_ab_rating(const QString& preference, in
             .arg(preference, QString::number(r.score_a),
                  QString((r.a_torn_face || r.a_duplicated_body) ? "YES" : "none"), QString::number(r.score_b),
                  QString((r.b_torn_face || r.b_duplicated_body) ? "YES" : "none")));
-    set_status("Blind A/B rating recorded (still blinded).");
+    set_status("Blind rating saved to " + blind_ratings_path());
 }
 
 void StitchWorkspaceWidget::on_ab_record_clicked() {
@@ -433,7 +547,10 @@ void StitchWorkspaceWidget::on_ab_record_clicked() {
 
 void StitchWorkspaceWidget::reveal_blind_ab() {
     if (!blind_ab_.active) return;
+    if (!blind_ab_.rating || blind_ab_.revealed) return;
     blind_ab_.revealed = true;
+    ab_record_btn_->setEnabled(false);
+    ab_reveal_btn_->setEnabled(false);
     const QString summary = QString("REVEALED — Option A = %1 | Option B = %2 | Winner = %3")
                                 .arg(QString::fromStdString(blind_ab_.option_a_label()),
                                      QString::fromStdString(blind_ab_.option_b_label()),

@@ -2,6 +2,7 @@
 
 #include "workspace_model.hpp"
 #include "ui/frame/screen_status_strip.hpp"
+#include <QJsonObject>
 
 #include <QImage>
 #include <QWidget>
@@ -149,6 +150,7 @@ class StitchWorkspaceWidget : public QWidget {
                                 bool b_torn_face, bool b_dup_body,
                                 const QString& note);
     void reveal_blind_ab();
+    static QString blind_ratings_path();
 
   signals:
     void load_workspace_requested(const QString& output_path);
@@ -221,6 +223,12 @@ class StitchWorkspaceWidget : public QWidget {
     std::optional<RerunResult> rerun_;
     std::vector<FramePairMotionSummary> motion_summaries_;
     BlindAbSession blind_ab_;
+    QJsonObject ab_identity_;
+    QLineEdit* ab_reviewer_edit_{nullptr};
+    QLineEdit* ab_revision_edit_{nullptr};
+    QCheckBox* ab_a_seam_chk_{nullptr};
+    QCheckBox* ab_b_seam_chk_{nullptr};
+    QLabel* unapplied_edges_label_{nullptr};
     std::vector<std::string> blind_history_;
 
     bool syncing_table_{false};

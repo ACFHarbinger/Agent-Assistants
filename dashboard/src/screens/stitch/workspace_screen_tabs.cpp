@@ -51,6 +51,11 @@ void StitchWorkspaceWidget::build_adjustments_tab() {
     versions_label_ = new QLabel("Adjustment versions: none", top_box);
     versions_label_->setWordWrap(true);
     top_layout->addWidget(versions_label_);
+    unapplied_edges_label_ = new QLabel("Edge disables were saved but did not affect this panorama.", top_box);
+    unapplied_edges_label_->setObjectName("stitchUnappliedEdges");
+    unapplied_edges_label_->setWordWrap(true);
+    unapplied_edges_label_->hide();
+    top_layout->addWidget(unapplied_edges_label_);
 
     validation_label_ = new QLabel(top_box);
     validation_label_->setStyleSheet("color: #f87171;");
@@ -324,17 +329,26 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     // Overseer 0-4 rating & separate veto controls (matches pipeline/src/anim/blind_ab.py)
     auto* rate_box = new QGroupBox("Blind Rating (0–4 quality + separate vetoes before Reveal)", page);
     auto* rate_v = new QVBoxLayout(rate_box);
+    auto* identity = new QHBoxLayout();
+    ab_reviewer_edit_ = new QLineEdit("overseer", rate_box);
+    ab_revision_edit_ = new QLineEdit("unversioned", rate_box);
+    identity->addWidget(new QLabel("Reviewer", rate_box));
+    identity->addWidget(ab_reviewer_edit_);
+    identity->addWidget(new QLabel("Code revision", rate_box));
+    identity->addWidget(ab_revision_edit_);
+    rate_v->addLayout(identity);
     auto* r1 = new QHBoxLayout();
     ab_pref_combo_ = new QComboBox(rate_box);
+    ab_pref_combo_->addItem("Choose…", "");
     ab_pref_combo_->addItem("Prefer A", "A");
     ab_pref_combo_->addItem("Tie", "tie");
     ab_pref_combo_->addItem("Prefer B", "B");
     ab_score_a_spin_ = new QSpinBox(rate_box);
-    ab_score_a_spin_->setRange(0, 4);
-    ab_score_a_spin_->setValue(3);
+    ab_score_a_spin_->setRange(-1, 4);
+    ab_score_a_spin_->setSpecialValueText("—");
     ab_score_b_spin_ = new QSpinBox(rate_box);
-    ab_score_b_spin_->setRange(0, 4);
-    ab_score_b_spin_->setValue(3);
+    ab_score_b_spin_->setRange(-1, 4);
+    ab_score_b_spin_->setSpecialValueText("—");
     ab_a_torn_chk_ = new QCheckBox("A: Torn face veto", rate_box);
     ab_a_dup_chk_ = new QCheckBox("A: Duplicated body veto", rate_box);
     ab_b_torn_chk_ = new QCheckBox("B: Torn face veto", rate_box);
@@ -353,6 +367,10 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     r1b->addWidget(ab_a_dup_chk_);
     r1b->addWidget(ab_b_torn_chk_);
     r1b->addWidget(ab_b_dup_chk_);
+    ab_a_seam_chk_ = new QCheckBox("A: Broken seam", rate_box);
+    ab_b_seam_chk_ = new QCheckBox("B: Broken seam", rate_box);
+    r1b->addWidget(ab_a_seam_chk_);
+    r1b->addWidget(ab_b_seam_chk_);
     r1b->addStretch(1);
     rate_v->addLayout(r1b);
 
