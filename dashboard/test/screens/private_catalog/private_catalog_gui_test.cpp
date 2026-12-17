@@ -1204,7 +1204,7 @@ class PrivateCatalogTest : public QObject {
         {"game_characters",
          QJsonArray{game("g-unset", QJsonObject{{"Traits", QJsonArray{"calm"}}}),
                     game("g-staff", QJsonObject{{"Role", QJsonArray{"Staff"}}}),
-                    game("g-odd", QJsonObject{{"Role", QJsonArray{"Boss"}}})}},
+                    game("g-odd", QJsonObject{{"Role", QJsonArray{"Enemies"}}})}},
         {"game_assets", QJsonArray{}},
         {"inspiration_roles", QJsonArray{"other"}},
         {"refs", QJsonArray{}},
@@ -1227,7 +1227,14 @@ class PrivateCatalogTest : public QObject {
     auto* role = library->findChild<QComboBox*>("gameRole");
     auto* save = library->findChild<QPushButton*>("gameSave");
     QVERIFY(role && save);
-    QCOMPARE(role->itemText(0), "Not set");
+    // The same options as the Role field on the Characters subtab, plus Not set.
+    auto items = [](const QComboBox* box) {
+      QStringList texts;
+      for (int i = 0; i < box->count(); ++i) texts << box->itemText(i);
+      return texts;
+    };
+    const QStringList offered{"Not set", "Staff", "Boss", "Elite", "Playable", "Mob", "Event", "Other"};
+    QCOMPARE(items(role), offered);
     QCOMPARE(card("g-unset")->findChildren<QLabel*>("libraryBadge")[0]->text(), "Not set");
 
     // A row with no Role shows Not set and saves without a Role tag; its other tags stay.
@@ -1246,15 +1253,18 @@ class PrivateCatalogTest : public QObject {
     save->click();
     QVERIFY(!writes.last()["listing"].toObject()["tags"].toObject().contains("Role"));
     card("g-odd")->click();
-    QCOMPARE(role->currentText(), "Boss");
+    QCOMPARE(role->currentText(), "Enemies");
     save->click();
-    QCOMPARE(writes.last()["listing"].toObject()["tags"].toObject()["Role"].toArray(), QJsonArray{"Boss"});
+    QCOMPARE(writes.last()["listing"].toObject()["tags"].toObject()["Role"].toArray(), QJsonArray{"Enemies"});
+    card("g-staff")->click();
+    QCOMPARE(items(role), offered);
 
     // The coverage filter can list just the rows with no role.
     // The coverage page is its own tab, so it hangs off the tab widget, not the library.
     auto* filter = tabs.findChild<QComboBox*>("coverageRole");
     auto* matrix = tabs.findChild<QTableWidget*>("coverageTable");
     QVERIFY(filter && matrix);
+    QCOMPARE(items(filter), QStringList{"All roles"} + offered);
     filter->setCurrentText("Not set");
     QCOMPARE(matrix->rowCount(), 1);
     QCOMPARE(matrix->item(0, 0)->text(), "Name g-unset");

@@ -17,6 +17,15 @@
 
 namespace rp::dashboard::private_catalog {
 namespace {
+// The Characters subtab's roles. A game character stores the capitalised name in its Role tag.
+QStringList gameRoles() {
+  QStringList names;
+  for (auto role : characterRoles()) {
+    role[0] = role.at(0).toUpper();
+    names << role;
+  }
+  return names;
+}
 QString roleOf(const QJsonObject& row) { return row["tags"].toObject()["Role"].toArray().at(0).toString(); }
 QString roleLabel(const QJsonObject& row) {
   const auto role = roleOf(row);
@@ -122,7 +131,7 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   role_->setObjectName("gameRole");
   // "Not set" saves no Role tag, so a row whose role is unknown is never stored as a guess.
   role_->addItem(tr("Not set"), QString());
-  for (const char* role : {"Staff", "Enemies", "Playable"}) role_->addItem(role, QString(role));
+  for (const auto& role : gameRoles()) role_->addItem(role, role);
   status_ = new QComboBox;
   status_->setObjectName("gameStatus");
   status_->addItems({"Active", "Concept", "Archived"});
@@ -258,7 +267,7 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   filter_->setObjectName("coverageRole");
   filter_->addItem(tr("All roles"));
   filter_->addItem(tr("Not set"), QString());
-  for (const char* role : {"Staff", "Enemies", "Playable"}) filter_->addItem(role, QString(role));
+  for (const auto& role : gameRoles()) filter_->addItem(role, role);
   coverageLayout->addWidget(filter_, 0, Qt::AlignLeft);
   matrix_ = table({tr("Game character"), tr("Role"), tr("References"), tr("Canonical concept"),
                    tr("3D model"), tr("Rig"), tr("Animations")},
@@ -330,8 +339,10 @@ void GameLibrary::select(QString id) {
   const auto tags = row["tags"].toObject();
   name_->setText(row["name"].toString());
   const auto role = roleOf(row);
+  // A role outside the list (an older "Enemies") is kept on its own row and not offered to the next.
+  while (role_->count() > 1 + gameRoles().size()) role_->removeItem(role_->count() - 1);
   int roleIndex = role_->findData(role);
-  if (roleIndex < 0) {  // A role this editor does not list is kept, not replaced.
+  if (roleIndex < 0) {
     role_->addItem(role, role);
     roleIndex = role_->count() - 1;
   }
