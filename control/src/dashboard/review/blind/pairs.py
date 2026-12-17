@@ -189,7 +189,9 @@ def _clean_picks(pack_dir: Path, picks: object, previous: dict) -> dict:
         digest = _digest(pack_dir, number)
         # Legacy clients omit the digest. Pin their first save and require every
         # subsequent save to match the draft, even if a client omits the field.
-        if entry.get("sha256", digest) != digest or (previous_pick and previous_pick.get("sha256") != digest):
+        # An explicit fresh review can replace a stale draft. An old client cannot rebind it.
+        expected = previous_pick.get("sha256") if previous_pick else digest
+        if entry.get("sha256", expected) != digest:
             raise JobError(f"pair {number} changed, reload it before reviewing", 409)
         wrong = entry.get("wrong_for_character", previous_pick.get("wrong_for_character", False))
         if not isinstance(wrong, bool):

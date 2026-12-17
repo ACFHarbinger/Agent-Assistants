@@ -3,7 +3,9 @@
 // Qt 6 Widgets Blind A/B screen (#230), ported from dashboard/src/screens/Blind.tsx:
 // pack list, pair picker, per-pair choice + note, review save/submit, reveal CSV.
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QGraphicsView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -54,6 +56,11 @@ class BlindWidget : public QWidget {
 
  private:
   void build_ui();
+  void clear_review();
+  void load_review();
+  void load_pair();
+  void load_results();
+  void update_enabled();
   void load_info(const std::string& pack);
   void save(bool submit);
   std::string pair_id_for_item(const QListWidgetItem* item) const;
@@ -85,7 +92,17 @@ class BlindWidget : public QWidget {
   QLabel* status_label_ = nullptr;
   QLabel* error_label_ = nullptr;
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
-  int in_flight_ = 0;
+  // Session, pack or reviewer changes invalidate all requests. Navigation
+  // invalidates only the image, so a save can complete while moving on.
+  quint64 generation_ = 0;
+  quint64 image_generation_ = 0;
+  bool ready_ = false;
+  bool saving_ = false;
+  std::string digest_;
+  std::vector<std::string> criteria_;
+  QGraphicsView* canvas_ = nullptr;
+  QCheckBox* wrong_ = nullptr;
+  QPushButton* retry_pair_ = nullptr;
   QTextEdit* reveal_view_ = nullptr;
   BestOfFourWidget* best_of_four_ = nullptr;
 };

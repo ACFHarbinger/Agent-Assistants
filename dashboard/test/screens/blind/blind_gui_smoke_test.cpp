@@ -179,6 +179,26 @@ bool blind_session() {
     }
   }
   if (widget->picks().size() != 20) return false;
+  const QByteArray stats = "/research/bench/blind/";
+  const QByteArray board = stats + "leaderboard?pack=day";
+  const QByteArray next = stats + "next-pair?pack=day";
+  const QByteArray verdicts = stats + "verdicts";
+  if (control.count("GET", board) || control.count("GET", next) ||
+      control.count("GET", verdicts)) return false;
+  control.reply("GET " + board, 200,
+                R"({"pack":"day","revealed":true,"connected":true,"n_outcomes":12,"leaderboard":[]})");
+  control.reply("GET " + next, 200,
+                R"({"pack":"day","next_pair":{"left":"red","right":"blue"}})");
+  control.reply("GET " + verdicts, 200, R"({"files":7,"verdicts":{"keep":4}})");
+  widget->set_reveal({});
+  if (!until([&] {
+        for (auto* view : widget->findChildren<QTextEdit*>()) {
+          const auto text = view->toPlainText();
+          if (text.contains("12 comparisons") && text.contains("red vs blue") &&
+              text.contains("7 files")) return true;
+        }
+        return false;
+      }) || choice->isEnabled()) return false;
   // Both packs have pair 01. The old reply cannot replace the new pack's canvas.
   if (!delay("/blind/day/pair?n=01", 0)) return false;
   packs->setCurrentText("night");

@@ -1,6 +1,10 @@
 #include "blind_screen.hpp"
 
+#include <QCryptographicHash>
+#include <QGraphicsPixmapItem>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QSignalBlocker>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -17,6 +21,43 @@
 #endif
 
 namespace rp::dashboard::blind {
+
+namespace {
+class PairCanvas final : public QGraphicsView {
+ public:
+  explicit PairCanvas(QWidget* parent) : QGraphicsView(parent) {
+    setScene(new QGraphicsScene(this));
+    setObjectName("blindPair");
+    setAccessibleName(tr("Blind comparison, left and right"));
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setRenderHint(QPainter::SmoothPixmapTransform);
+    setMinimumHeight(140);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+  }
+  void resizeEvent(QResizeEvent* event) override {
+    QGraphicsView::resizeEvent(event);
+    if (!scene()->items().empty()) fitInView(sceneRect(), Qt::KeepAspectRatio);
+  }
+};
+
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+// Use a QObject context for every callback, including post-reveal requests.
+void request(ApiClient* api, QWidget* context, const QString& path, ApiCallback callback,
+             const QJsonObject& body = {}, bool binary = false) {
+  ApiRequest req;
+  req.path = path;
+  req.timeout_ms = 30000;
+  req.parse_json = !binary;
+  if (!body.isEmpty()) {
+    req.verb = "POST";
+    req.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    req.content_type = "application/json";
+  }
+  api->send(req, context, std::move(callback));
+}
+#endif
+}  // namespace
 
 BlindWidget::BlindWidget(QWidget* parent) : QWidget(parent) { build_ui(); }
 
@@ -68,10 +109,16 @@ void BlindWidget::build_ui() {
   layout->addLayout(nav_row);
 
   pairs_list_ = new QListWidget(this);
-  pairs_list_->setMaximumHeight(160);
   pairs_list_->setTextElideMode(Qt::ElideMiddle);
   pairs_list_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  pairs_list_->setMaximumHeight(96);
   layout->addWidget(pairs_list_);
+  canvas_ = new PairCanvas(this);
+  layout->addWidget(canvas_, 3);
+  retry_pair_ = new QPushButton(tr("Retry image"), this);
+  retry_pair_->hide();
+  connect(retry_pair_, &QPushButton::clicked, this, &BlindWidget::load_pair);
+  layout->addWidget(retry_pair_, 0, Qt::AlignHCenter);
 
   auto* pick_row = new QHBoxLayout();
   choice_box_ = new QComboBox(this);
@@ -83,7 +130,11 @@ void BlindWidget::build_ui() {
   note_edit_->setPlaceholderText("note (optional)");
   pick_row->addWidget(new QLabel("Choice", this));
   pick_row->addWidget(choice_box_);
+  note_edit_->setMaxLength(2000);
   pick_row->addWidget(note_edit_, 1);
+  wrong_ = new QCheckBox(tr("Wrong for this character"), this);
+  wrong_->setToolTip(tr("Record fit separately from the left/right comparison."));
+  pick_row->addWidget(wrong_);
   layout->addLayout(pick_row);
 
   auto* btn_row = new QHBoxLayout();
@@ -105,7 +156,12 @@ void BlindWidget::build_ui() {
   reveal_view_ = new QTextEdit(this);
   reveal_view_->setReadOnly(true);
   reveal_view_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-  layout->addWidget(reveal_view_);
+  reveal_view_->hide();
+  layout->addWidget(reveal_view_, 1);
+  connect(reviewer_edit_, &QLineEdit::textEdited, this, [this] { clear_review(); });
+  connect(reviewer_edit_, &QLineEdit::editingFinished, this, [this] {
+    if (!ready_ && !pack_.empty()) load_info(pack_);
+  });
 
   auto* prev_sc = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Up), this);
   prev_sc->setContext(Qt::WidgetWithChildrenShortcut);
@@ -125,51 +181,53 @@ void BlindWidget::build_ui() {
           [this](QListWidgetItem*, QListWidgetItem*) {
             sync_current_pair_controls();
             update_nav_buttons();
+            load_pair();
           });
   auto store_pick = [this] {
-    if (syncing_pair_ui_) return;
+    if (syncing_pair_ui_ || choice_box_->currentIndex() < 0 ||
+        (api_ && (digest_.empty() || sealed_ || !ready_ || saving_))) return;
     QListWidgetItem* item = pairs_list_->currentItem();
     const std::string pair = pair_id_for_item(item);
     if (pair.empty()) return;
-    Pick p;
+    Pick& p = picks_[pair];
+    p.sha256 = digest_;
+    p.wrong_for_character = wrong_->isChecked();
     p.choice = static_cast<Choice>(choice_box_->currentIndex());
     p.note = note_edit_->text().toStdString();
-    picks_[pair] = p;
     refresh_pair_item(item);
     update_progress();
+    update_enabled();
   };
   connect(choice_box_, &QComboBox::currentIndexChanged, this, [store_pick] { store_pick(); });
-  connect(note_edit_, &QLineEdit::editingFinished, this, [store_pick] { store_pick(); });
+  connect(note_edit_, &QLineEdit::textEdited, this, [store_pick] { store_pick(); });
+  connect(wrong_, &QCheckBox::toggled, this, [store_pick] { store_pick(); });
   connect(save_btn_, &QPushButton::clicked, this, [this] { save(false); });
   connect(submit_btn_, &QPushButton::clicked, this, [this] { save(true); });
   connect(reveal_btn_, &QPushButton::clicked, this, [this] {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
     if (!api_ || pack_.empty()) return;
-    // The route requires {"confirm": true}; an empty body is rejected with
-    // "reveal needs confirm=true", which left the Reveal button permanently
-    // broken (#245).
-    api_->post_json(QString::fromStdString("/blind/" + pack_ + "/reveal"),
-                    QJsonObject{{QStringLiteral("confirm"), true}},
-                    [this](const ApiResponse& resp) {
-                      if (!resp.ok) {
-                        in_flight_ = 0;
-                        status_strip_->set_error(resp.error.isEmpty() ?
-                            QStringLiteral("Cannot reach the control server") : resp.error);
-                        set_error_text("reveal failed: " + resp.error);
-                        return;
-                      }
-                      rp::dashboard::json_lite::Value root;
-                      if (!rp::dashboard::json_lite::parse(
-                              resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
-                        return;
-                      }
-                      Reveal r;
-                      if (parse_reveal(root, r)) set_reveal(r);
-                    });
+    saving_ = true;
+    update_enabled();
+    request(api_, this, QString::fromStdString("/blind/" + pack_ + "/reveal"),
+            [this, gen = generation_](const ApiResponse& resp) {
+      if (gen != generation_) return;
+      saving_ = false;
+      json_lite::Value root;
+      Reveal reveal;
+      if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+          !parse_reveal(root, reveal)) {
+        set_error_text(tr("Reveal failed. ") + resp.error);
+      } else {
+        set_error_text({});
+        set_reveal(reveal);
+      }
+      update_enabled();
+    }, QJsonObject{{"confirm", true}});
 #endif
   });
 
   update_nav_buttons();
+  update_enabled();
 }
 
 void BlindWidget::set_error_text(const QString& text) {
@@ -216,11 +274,13 @@ void BlindWidget::sync_current_pair_controls() {
   if (pair.empty()) return;
   syncing_pair_ui_ = true;
   const auto it = picks_.find(pair);
+  wrong_->setChecked(it != picks_.end() && it->second.wrong_for_character);
   if (it != picks_.end()) {
     choice_box_->setCurrentIndex(static_cast<int>(it->second.choice));
     note_edit_->setText(QString::fromStdString(it->second.note));
   } else {
-    choice_box_->setCurrentIndex(static_cast<int>(Choice::CannotTell));
+    choice_box_->setCurrentIndex(-1);
+    choice_box_->setPlaceholderText(tr("Choose…"));
     note_edit_->clear();
   }
   syncing_pair_ui_ = false;
@@ -274,83 +334,208 @@ QString BlindWidget::progress_text() const {
 }
 
 void BlindWidget::set_api(ApiClient* api) {
+  if (api_ == api) return;
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (api_) disconnect(api_, nullptr, this, nullptr);
+  if (api) {
+    connect(api, &ApiClient::target_changed, this, [this] {
+      reviewer_edit_->clear();
+      reload_packs();
+    });
+    connect(api, &QObject::destroyed, this, [this] {
+      api_ = nullptr;
+      clear_review();
+    });
+  }
+#endif
   api_ = api;
+  clear_review();
   if (best_of_four_) best_of_four_->set_api(api);
 }
 
+void BlindWidget::clear_review() {
+  ++generation_;
+  ++image_generation_;
+  picks_.clear();
+  criteria_.clear();
+  info_ = {};
+  sealed_ = ready_ = saving_ = false;
+  digest_.clear();
+  pairs_list_->clear();
+  canvas_->scene()->clear();
+  retry_pair_->hide();
+  reveal_view_->clear();
+  reveal_view_->hide();
+  status_label_->clear();
+  set_error_text({});
+  update_progress();
+  update_nav_buttons();
+  update_enabled();
+  syncing_pair_ui_ = true;
+  choice_box_->setCurrentIndex(-1);
+  wrong_->setChecked(false);
+  note_edit_->clear();
+  syncing_pair_ui_ = false;
+}
+
+void BlindWidget::update_enabled() {
+  const bool active = ready_ && !saving_ && !sealed_ && !info_.revealed &&
+                      (!api_ || !reviewer_edit_->text().trimmed().isEmpty());
+  const bool visible = active && (!api_ || !digest_.empty());
+  choice_box_->setEnabled(visible);
+  wrong_->setEnabled(visible);
+  note_edit_->setEnabled(visible);
+  save_btn_->setEnabled(active && !picks_.empty());
+  submit_btn_->setEnabled(active && !picks_.empty() && picks_.size() == info_.pairs.size());
+  reveal_btn_->setEnabled(ready_ && !saving_ && !info_.revealed);
+  reviewer_edit_->setEnabled(!saving_);
+  packs_box_->setEnabled(!saving_);
+}
+
 void BlindWidget::reload_packs() {
-  status_strip_->set_loading(QStringLiteral("Loading blind packs…"));
-  ++in_flight_;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json("/blind", [this](const ApiResponse& resp) {
-    if (!resp.ok) {
-      in_flight_ = 0;
-      status_strip_->set_error(resp.error.isEmpty() ?
-          QStringLiteral("Cannot reach the control server") : resp.error);
-      set_error_text("packs failed: " + resp.error);
-      return;
-    }
-    rp::dashboard::json_lite::Value root;
-    if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
-      return;
-    }
-    if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
-    set_error_text(QString());
+  const auto previous = pack_;
+  pack_.clear();
+  clear_review();
+  packs_box_->clear();
+  reviewer_edit_->setEnabled(false);
+  status_strip_->set_loading(tr("Loading blind packs…"));
+  request(api_, this, "/blind", [this, previous, gen = generation_](const ApiResponse& resp) {
+    if (gen != generation_) return;
+    reviewer_edit_->setEnabled(true);
+    json_lite::Value root;
     std::vector<std::string> packs;
-    if (parse_pack_list(root, packs)) {
-      if (packs.empty()) {
-        set_error_text("No blind packs yet: build one from Stitch (blind A/B) first.");
-        status_strip_->set_empty(QStringLiteral("No blind packs yet"),
-                                 QStringLiteral("Build one from the Stitch screen (Blind A/B) first."));
-      }
-      const std::string selected =
-          std::find(packs.begin(), packs.end(), "overseer-pack-v2") != packs.end()
-              ? "overseer-pack-v2"
-              : (packs.empty() ? "" : packs.front());
-      set_packs(packs, selected);
+    if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+        !parse_pack_list(root, packs)) {
+      status_strip_->set_error(tr("Cannot load blind packs. ") + resp.error);
+      return;
     }
+    status_strip_->settle();
+    if (packs.empty()) {
+      status_strip_->set_empty(tr("No blind packs yet"), tr("Build one from Stitch first."));
+      return;
+    }
+    const auto selected = std::find(packs.begin(), packs.end(), previous);
+    set_packs(packs, selected == packs.end() ? packs.front() : *selected);
   });
 #endif
 }
 
 void BlindWidget::set_packs(const std::vector<std::string>& packs, const std::string& selected) {
+  const QSignalBlocker block(packs_box_);
   packs_box_->clear();
   for (const auto& p : packs) packs_box_->addItem(QString::fromStdString(p));
-  if (!selected.empty()) {
-    packs_box_->setCurrentText(QString::fromStdString(selected));
-    load_info(selected);
-  }
+  packs_box_->setCurrentText(QString::fromStdString(selected));
+  load_info(selected);
 }
 
 void BlindWidget::load_info(const std::string& pack) {
-  if (pack != pack_) {
-    picks_.clear();
-  }
+  clear_review();
   pack_ = pack;
-  reveal_view_->clear();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
-  if (!api_) return;
-  api_->get_json(QString::fromStdString("/blind/" + pack), [this](const ApiResponse& resp) {
-    if (!resp.ok) {
-      in_flight_ = 0;
-      status_strip_->set_error(resp.error.isEmpty() ?
-          QStringLiteral("Cannot reach the control server") : resp.error);
-      set_error_text("pack failed: " + resp.error);
-      return;
-    }
-    rp::dashboard::json_lite::Value root;
-    if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
-      return;
-    }
+  if (!api_ || pack.empty()) return;
+  request(api_, this, QString::fromStdString("/blind/" + pack),
+          [this, gen = generation_](const ApiResponse& resp) {
+    if (gen != generation_) return;
+    json_lite::Value root;
     PackInfo info;
-    if (parse_pack_info(root, info)) set_info(info);
+    if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+        !parse_pack_info(root, info) || info.pack != pack_) {
+      status_strip_->set_error(tr("Cannot load the pack. ") + resp.error);
+      return;
+    }
+    set_info(info);
+    load_review();
   });
+#endif
+}
+
+void BlindWidget::load_review() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  auto reviewer = reviewer_edit_->text().trimmed().toStdString();
+  if (info_.revealed) {
+    load_results();
+    return;
+  }
+  if (reviewer.empty()) {
+    ready_ = false;
+    status_label_->setText(tr("Enter a reviewer name to load or start a draft."));
+    return;
+  }
+  request(api_, this, QString::fromStdString("/blind/" + pack_ + "/review?reviewer=" +
+                                            url_encode(reviewer)),
+          [this, gen = generation_](const ApiResponse& resp) {
+    if (gen != generation_) return;
+    json_lite::Value root;
+    ReviewDraft draft;
+    if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+        !parse_review(root, draft)) {
+      status_strip_->set_error(tr("Draft unavailable. ") + resp.error);
+      return;
+    }
+    criteria_ = draft.criteria;
+    for (const auto& pair : info_.pairs) {
+      auto it = draft.picks.find(pair);
+      if (it != draft.picks.end() && !it->second.sha256.empty()) picks_[pair] = it->second;
+    }
+    sealed_ = draft.submitted;
+    ready_ = true;
+    refresh_all_pair_items();
+    update_progress();
+    sync_current_pair_controls();
+    update_enabled();
+    if (sealed_) status_label_->setText(tr("Review submitted and locked."));
+    if (!sealed_ && draft.exists) status_label_->setText(tr("Draft restored."));
+    load_pair();
+  });
+#endif
+}
+
+void BlindWidget::load_pair() {
+  ++image_generation_;
+  digest_.clear();
+  canvas_->scene()->clear();
+  retry_pair_->hide();
+  update_enabled();
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  const auto pair = current_pair_id();
+  if (!api_ || pair.empty() || !ready_) return;
+  canvas_->scene()->addText(tr("Loading comparison…"));
+  request(api_, this, QString::fromStdString("/blind/" + pack_ + "/pair?n=" + url_encode(pair)),
+          [this, gen = image_generation_, pack = pack_, pair](const ApiResponse& resp) {
+    if (gen != image_generation_ || pack != pack_ || pair != current_pair_id()) return;
+    auto* scene = canvas_->scene();
+    scene->clear();
+    QPixmap pix;
+    if (!resp.ok || !pix.loadFromData(resp.raw_body, "PNG")) {
+      set_error_text(tr("Could not display this pair. ") + resp.error);
+      retry_pair_->show();
+      return;
+    }
+    scene->addPixmap(pix);
+    scene->setSceneRect(scene->itemsBoundingRect());
+    canvas_->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
+    digest_ = QCryptographicHash::hash(resp.raw_body, QCryptographicHash::Sha256).toHex().toStdString();
+    const auto it = picks_.find(pair);
+    if (it != picks_.end() && it->second.sha256 != digest_) {
+      picks_.erase(it);
+      refresh_pair_item(pairs_list_->currentItem());
+      update_progress();
+      sync_current_pair_controls();
+      set_error_text(tr("This image changed. Review it again before submitting."));
+    } else {
+      set_error_text({});
+    }
+    update_enabled();
+  }, {}, true);
 #endif
 }
 
 void BlindWidget::set_info(const PackInfo& info) {
   info_ = info;
+  ready_ = !api_ || info.revealed;
+  update_enabled();
   pairs_list_->clear();
   for (const auto& p : info.pairs) {
     auto* item = new QListWidgetItem(QString::fromStdString(p), pairs_list_);
@@ -382,6 +567,7 @@ void BlindWidget::set_pick(const std::string& pair, const Pick& pick) {
     }
   }
   update_progress();
+  update_enabled();
 }
 
 void BlindWidget::trigger_save_draft() {
@@ -404,37 +590,93 @@ void BlindWidget::set_reveal(const Reveal& reveal) {
             "\n";
   }
   text += QString::fromStdString(reveal.csv);
+  info_.revealed = true;
+  reveal_view_->show();
   reveal_view_->setPlainText(text);
+  update_enabled();
+  load_results();
+}
+
+void BlindWidget::load_results() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_ || !info_.revealed) return;
+  reveal_view_->show();
+  // These are overseer-only. Pack visibility alone must never trigger this.
+  const QString suffix = "?pack=" + QString::fromStdString(url_encode(pack_));
+  const QString base = "/research/bench/blind/";
+  for (const QString& name : {QString("leaderboard"), QString("next-pair"), QString("verdicts")}) {
+    const QString path = base + name + (name == "verdicts" ? QString() : suffix);
+    request(api_, this, path, [this, gen = generation_, name](const ApiResponse& resp) {
+      if (gen != generation_ || !info_.revealed) return;
+      const auto obj = resp.json.object();
+      QStringList lines;
+      if (!resp.ok) {
+        lines << tr("%1 unavailable. %2").arg(name, resp.error);
+      } else if (name == "verdicts") {
+        lines << tr("Library verdicts · %1 files").arg(obj["files"].toInt());
+        const auto counts = obj["verdicts"].toObject();
+        for (auto it = counts.begin(); it != counts.end(); ++it)
+          lines << tr("%1 · %2").arg(it.key()).arg(it.value().toInt());
+      } else if (obj["pack"].toString().toStdString() != pack_) {
+        return;
+      } else if (name == "next-pair") {
+        const auto next = obj["next_pair"].toObject();
+        lines << (next["left"].isString() && next["right"].isString()
+                     ? tr("Suggested comparison · %1 vs %2")
+                           .arg(next["left"].toString(), next["right"].toString())
+                     : tr("No further comparison suggested."));
+      } else if (obj["revealed"].toBool()) {
+        const auto rows = obj["leaderboard"].toArray();
+        lines << tr("Pooled results · %1 comparisons").arg(obj["n_outcomes"].toInt());
+        if (!obj["connected"].toBool()) lines << tr("Separate groups cannot be ranked together.");
+        for (const auto& value : rows) {
+          const auto row = value.toObject();
+          const auto rating = row["estimable"].toBool() && obj["connected"].toBool()
+                                  ? QString::number(row["rating"].toDouble(), 'f', 2)
+                                  : tr("Not enough comparisons");
+          lines << tr("%1 · %2 wins, %3 losses · %4")
+                       .arg(row["item"].toString()).arg(row["wins"].toInt())
+                       .arg(row["losses"].toInt()).arg(rating);
+        }
+      }
+      if (!lines.isEmpty()) {
+        auto cursor = reveal_view_->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertText("\n" + lines.join("\n") + "\n");
+      }
+    });
+  }
+#endif
 }
 
 void BlindWidget::save(bool submit) {
   (void)submit;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
-  if (!api_ || pack_.empty()) return;
+  if (!api_ || pack_.empty() || saving_ || !ready_ || sealed_ || info_.revealed) return;
   const std::string reviewer = reviewer_edit_->text().trimmed().toStdString();
   if (reviewer.empty()) {
     set_error_text("reviewer name required");
     return;
   }
-  const auto payload = build_review_payload(reviewer, info_.choices, picks_, submit);
+  const auto payload = build_review_payload(reviewer, criteria_, picks_, submit);
   const QJsonObject obj = QJsonDocument::fromJson(
                               QString::fromStdString(json_lite::dump(payload)).toUtf8())
                               .object();
-  api_->post_json(QString::fromStdString("/blind/" + pack_ + "/review"), obj,
-                  [this, submit](const ApiResponse& resp) {
-                    if (!resp.ok) {
-                      in_flight_ = 0;
-                      status_strip_->set_error(resp.error.isEmpty() ?
-                          QStringLiteral("Cannot reach the control server") : resp.error);
-                      set_error_text("save failed: " + resp.error);
-                      return;
-                    }
-                    if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
-                    set_error_text(QString());
-                    sealed_ = resp.json.object().value("submitted").toBool();
-                    status_label_->setText(submit ? "Review submitted and locked."
-                                                  : "Draft saved.");
-                  });
+  saving_ = true;
+  update_enabled();
+  request(api_, this, QString::fromStdString("/blind/" + pack_ + "/review"),
+          [this, submit, gen = generation_](const ApiResponse& resp) {
+    if (gen != generation_) return;
+    saving_ = false;
+    if (!resp.ok) {
+      set_error_text(tr("Save failed. ") + resp.error);
+    } else {
+      set_error_text({});
+      sealed_ = resp.json.object().value("submitted").toBool();
+      status_label_->setText(submit ? tr("Review submitted and locked.") : tr("Draft saved."));
+    }
+    update_enabled();
+  }, obj);
 #endif
 }
 
@@ -450,7 +692,9 @@ void BlindScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api(ctx.api);
 }
 
-void BlindScreen::on_activated(const rp::dashboard::NavigationRequest&) { widget_->reload_packs(); }
+void BlindScreen::on_activated(const rp::dashboard::NavigationRequest&) {
+  if (widget_->current_pair_id().empty()) widget_->reload_packs();
+}
 
 std::vector<rp::dashboard::ScreenCommand> BlindScreen::commands() {
   if (!widget_) return {};

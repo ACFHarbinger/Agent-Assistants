@@ -107,6 +107,8 @@ class BlindTests(unittest.TestCase):
         with self.assertRaises(JobError):
             blind.save_review("p1", "Bo", [], stored["picks"], True)
         self.assertEqual(blind.get_review("p1", "Ana"), stored)
+        picks["01"]["sha256"] = hashlib.sha256(b"new").hexdigest()
+        blind.save_review("p1", "Ana", [], picks, True)
 
     def test_reveal_rejects_replaced_or_unbound_images_before_mapping(self):
         blind.save_review("p1", "Ana", [], self._picks(), True)

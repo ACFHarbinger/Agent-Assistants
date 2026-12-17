@@ -434,6 +434,9 @@ add_screen(blind ANY_QT API_CLIENT
 add_screen_test(NAME blind_core_tests DIR blind SOURCES blind_core_test.cpp LINK blind_core)
 add_screen_test(NAME blind_gui_smoke_test DIR blind SOURCES blind_gui_smoke_test.cpp
   LINK blind_qt GUI ANY_QT)
+if(TARGET dashboard_api AND TARGET blind_gui_smoke_test)
+  target_compile_definitions(blind_gui_smoke_test PRIVATE RP_DASHBOARD_HAS_API_CLIENT=1)
+endif()
 
 add_screen(editor ANY_QT API_CLIENT
   CORE editor_model.cpp editor_model.hpp
