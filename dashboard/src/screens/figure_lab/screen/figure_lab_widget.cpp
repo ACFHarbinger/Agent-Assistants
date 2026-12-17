@@ -712,6 +712,7 @@ void FigureLabScreen::on_activated(const rp::dashboard::NavigationRequest& reque
   if (const auto it = request.params.find("id"); it != request.params.end()) {
     id = QString::fromStdString(it->second);
   }
+  if (!id.isEmpty()) widget_->show_studio();
   // reload() answers later: the id waits in the widget until the list is filled.
   if (!widget_->subjects_loaded()) {
     if (!id.isEmpty()) widget_->request_subject(id);

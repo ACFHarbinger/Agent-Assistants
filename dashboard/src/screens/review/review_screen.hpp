@@ -100,6 +100,7 @@ class ReviewWidget : public QWidget {
   QSize minimumSizeHint() const override;
 
  signals:
+  void figure_requested(const QString& id);
   void status_message(const QString& msg);
 
  protected:
@@ -228,6 +229,7 @@ class ReviewWidget : public QWidget {
   QPushButton* mark_shown_btn_ = nullptr;
   QSlider* thumb_slider_ = nullptr;
   QWidget* viewer_ = nullptr;
+  QPushButton* figure_button_ = nullptr;
   QLabel* viewer_title_ = nullptr;
   ModelPreview* model_preview_ = nullptr;
   QLabel* viewer_image_ = nullptr;

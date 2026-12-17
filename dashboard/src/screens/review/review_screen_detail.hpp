@@ -19,6 +19,10 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -62,6 +66,33 @@ namespace rp::dashboard::review {
 const GridItem* find_by_key(const std::vector<GridItem>& items, const std::string& key);
 
 namespace detail_review_screen {
+
+// Join against the bytes shown, even when the reviewed file is a copy.
+// A shared lock can be disambiguated by its path. Never guess from a filename.
+inline QString figure_subject(const QString& body, const QString& digest,
+                              const QString& relative) {
+  if (digest.size() != 64) return {};
+  QSet<QString> matches, exact;
+  const auto rows = QJsonDocument::fromJson(body.toUtf8()).object()["subjects"].toArray();
+  for (const auto& value : rows) {
+    const auto card = value.toObject();
+    const auto id = card["id"].toString();
+    if (id.isEmpty()) continue;
+    for (const auto& item : card["concepts"].toArray()) {
+      const auto lock = item.toObject();
+      const auto path = lock["path"].toString();
+      const auto hash = lock["sha256"].toString().toLower();
+      const bool same_path = !relative.isEmpty() &&
+          (path == "game/art/concepts/" + relative || path == "art/concepts/" + relative);
+      if (hash == digest || (hash.isEmpty() && same_path)) {
+        matches.insert(id);
+        if (same_path) exact.insert(id);
+      }
+    }
+  }
+  if (exact.size() == 1) return *exact.begin();
+  return matches.size() == 1 ? *matches.begin() : QString{};
+}
 
 inline QString qstr(const std::string& s) { return QString::fromStdString(s); }
 

@@ -129,6 +129,10 @@ rp::dashboard::ScreenDescriptor ReviewScreen::descriptor() const {
 
 void ReviewScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_.set_api_client(ctx.api);
+  QObject::connect(&widget_, &ReviewWidget::figure_requested, &widget_,
+                   [navigate = ctx.navigate](const QString& id) {
+                     if (navigate) navigate({"figure_lab", {{"id", id.toStdString()}}});
+                   });
   widget_.set_data_root(QString::fromStdString(ctx.data_root));
   widget_.set_repo_root(QString::fromStdString(ctx.repo_root));
   // Surface ReviewWidget status lines through the shell status bar when wired.
