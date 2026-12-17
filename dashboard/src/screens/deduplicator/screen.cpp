@@ -1,0 +1,330 @@
+#include "screen.hpp"
+
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <filesystem>
+
+#include "comparison.hpp"
+#include "core/server_config.hpp"
+
+namespace rp::dashboard::deduplicator {
+namespace {
+namespace fs = std::filesystem;
+
+QPushButton* button(const QString& caption, const char* name, QWidget* parent) {
+  auto* out = new QPushButton(caption, parent);
+  out->setObjectName(name);
+  out->setAutoDefault(false);
+  return out;
+}
+
+QLabel* textLabel(const QString& text, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  label->setTextFormat(Qt::PlainText);
+  label->setWordWrap(true);
+  return label;
+}
+}  // namespace
+
+DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
+    : QWidget(parent), modal_(modal) {
+  setObjectName("deduplicator");
+  auto* layout = new QVBoxLayout(this);
+  auto* folders = new QGroupBox(tr("Folders"), this);
+  auto* row = new QHBoxLayout(folders);
+  auto* inputs = new QVBoxLayout(form_);
+  inputs->setContentsMargins(0, 0, 0, 0);
+  folder_ = folderRow(inputs, "dedupFolder", tr("Source folder"), false);
+  against_ = folderRow(inputs, "dedupAgainst", tr("Comparison folder (optional)"), true);
+  extra_ = new QListWidget(form_);
+  extra_->setObjectName("dedupLibraries");
+  extra_->setAccessibleName(tr("Additional comparison folders"));
+  extra_->setMaximumHeight(76);
+  auto* extras = new QWidget(form_);
+  auto* list = new QHBoxLayout(extras);
+  list->setContentsMargins(0, 0, 0, 0);
+  list->addWidget(extra_);
+  auto* remove = button(tr("Remove folder"), "dedupRemove", extras);
+  list->addWidget(remove);
+  inputs->addWidget(extras);
+  extras->hide();
+  connect(remove, &QPushButton::clicked, this, [this, extras] {
+    if (extra_->currentRow() < 0) return;
+    delete extra_->takeItem(extra_->currentRow());
+    extras->setVisible(extra_->count() > 0);
+    clearReview();
+  });
+  row->addWidget(form_, 1);
+  scan_ = button(tr("Scan folders"), "dedupScan", folders);
+  scan_->setProperty("role", "primary");
+  row->addWidget(scan_);
+  layout->addWidget(folders);
+  status_ = textLabel(tr("Scan includes subfolders. JPEG, PNG and WebP stills only."), this);
+  status_->setObjectName("dedupStatus");
+  status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  layout->addWidget(status_);
+
+  auto* split = new QSplitter(Qt::Horizontal, this);
+  split->setChildrenCollapsible(false);
+  auto* groups = new QGroupBox(tr("Duplicate groups"), split);
+  auto* actions = new QVBoxLayout(groups);
+  groups_ = new QComboBox(groups);
+  groups_->setObjectName("dedupGroups");
+  groups_->setAccessibleName(tr("Filter by recommended keeper"));
+  groups_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  groups_->setPlaceholderText(tr("All groups"));
+  groups_->setEnabled(false);
+  actions->addWidget(groups_);
+  pairs_ = new QListWidget(groups);
+  pairs_->setAccessibleName(tr("Proposed copies grouped by keeper"));
+  pairs_->setObjectName("dedupPairs");
+  pairs_->setSpacing(2);
+  connect(groups_, &QComboBox::currentIndexChanged, this, [this](int group) {
+    if (group < 0) return;
+    int first = -1;
+    for (int i = 0; i < pairs_->count(); ++i) {
+      const bool visible = group == 0 || review_.pairs()[i].group == std::size_t(group);
+      pairs_->item(i)->setHidden(!visible);
+      if (visible && first < 0) first = i;
+    }
+    pairs_->setCurrentRow(first);
+  });
+  actions->addWidget(pairs_, 1);
+  all_ = button(tr("Select all proposed copies"), "dedupSelectAll", groups);
+  clear_ = button(tr("Clear selection"), "dedupClear", groups);
+  all_->setToolTip(tr("Select copies in every group, except locked masters."));
+  actions->addWidget(all_);
+  actions->addWidget(clear_);
+  comparison_ = new Comparison(split);
+  split->setStretchFactor(1, 1);
+  split->setSizes({285, 805});
+  layout->addWidget(split, 1);
+
+  auto* footer = new QHBoxLayout;
+  footer->addWidget(textLabel(tr("Near matches need review. To restore a copy, move it from "
+                                  "_dupes to its parent folder when the original path is free."), this), 1);
+  move_ = button({}, "dedupMove", this);
+  footer->addWidget(move_);
+  layout->addLayout(footer);
+  updateButtons();
+
+  connect(scan_, &QPushButton::clicked, this, [this] {
+    if (!busy()) return run(false);
+    if (moving_) return;
+    cancelled_ = true;
+    scan_->setEnabled(false);
+    worker_.kill();  // Only the read-only scan started by this widget.
+  });
+  connect(move_, &QPushButton::clicked, this, [this] { run(true); });
+  connect(all_, &QPushButton::clicked, this, [this] { chooseAll(true); });
+  connect(clear_, &QPushButton::clicked, this, [this] { chooseAll(false); });
+  connect(pairs_, &QListWidget::currentRowChanged, this, [this](int index) {
+    comparison_->display(index >= 0 && std::size_t(index) < review_.pairs().size()
+                             ? &review_.pairs()[index] : nullptr);
+  });
+  connect(pairs_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
+    review_.choose(pairs_->row(item), item->checkState() == Qt::Checked);
+    updateButtons();
+  });
+  connect(&worker_, &QProcess::started, this, [this] {
+    if (cancelled_ && !moving_) worker_.kill();
+  });
+  connect(&worker_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) finish(worker_.errorString());
+  });
+  connect(&worker_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
+    const auto detail = worker_.readAllStandardError();
+    const auto output = worker_.readAllStandardOutput();
+    if (cancelled_) return finish(tr("Scan cancelled. Files stayed in place."));
+    if (code || exit != QProcess::NormalExit)
+      return finish(QString::fromStdString(process_error(detail.right(1800).toStdString(), moving_)));
+    auto report = Review::parse(output.toStdString());
+    if (!report || (report->moved() > 0) != moving_)
+      return finish(tr("Invalid deduplication report. Review the folders and scan again."));
+    finish(QString::fromStdString(report->summary()));
+    if (moving_) return;
+    review_ = std::move(*report);
+    populate();
+  });
+}
+
+QLineEdit* DeduplicatorWidget::folderRow(QVBoxLayout* layout, const char* name,
+                                         const QString& hint, bool extra) {
+  auto* row = new QHBoxLayout;
+  auto* field = new QLineEdit(form_);
+  field->setObjectName(name);
+  field->setPlaceholderText(hint);
+  field->setAccessibleName(hint);
+  field->setClearButtonEnabled(true);
+  auto* label = new QLabel(extra ? tr("Compare") : tr("Source"), form_);
+  label->setMinimumWidth(label->fontMetrics().horizontalAdvance(tr("Compare")) + 8);
+  label->setBuddy(field);
+  row->addWidget(label);
+  row->addWidget(field, 1);
+  auto* browse = button(tr("Browse…"), extra ? "dedupBrowseAgainst" : "dedupBrowse", form_);
+  row->addWidget(browse);
+  connect(browse, &QPushButton::clicked, this, [this, field, hint] {
+    const auto path = QFileDialog::getExistingDirectory(this, hint, field->text());
+    if (!path.isEmpty()) field->setText(path);
+  });
+  if (extra) {
+    auto* add = button(tr("Add folder…"), "dedupAdd", form_);
+    row->addWidget(add);
+    connect(add, &QPushButton::clicked, this, [this] {
+      const auto path = QFileDialog::getExistingDirectory(this, tr("Add comparison folder"));
+      if (path.isEmpty() || !extra_->findItems(path, Qt::MatchExactly).empty()) return;
+      extra_->addItem(path);
+      extra_->setCurrentRow(extra_->count() - 1);
+      extra_->parentWidget()->show();
+      clearReview();
+    });
+  }
+  layout->addLayout(row);
+  connect(field, &QLineEdit::textChanged, this, [this] { clearReview(); });
+  connect(field, &QLineEdit::returnPressed, this, [this] { if (!busy()) run(false); });
+  return field;
+}
+
+void DeduplicatorWidget::clearReview() {
+  groups_->clear();
+  groups_->setEnabled(false);
+  pairs_->clear();
+  review_ = {};
+  comparison_->display(nullptr);
+  updateButtons();
+  status_->setText(tr("Scan to review copies. Files stay in place until confirmation."));
+}
+
+void DeduplicatorWidget::populate() {
+  const QSignalBlocker block(groups_);
+  groups_->addItem(tr("All groups"));
+  for (const auto& pair : review_.pairs()) {
+    if (pair.group == std::size_t(groups_->count())) {
+      const auto keeper = QFileInfo(QString::fromStdString(pair.keep.path)).fileName();
+      groups_->addItem(tr("Group %1 · %2").arg(pair.group).arg(keeper));
+    }
+    const auto path = QString::fromStdString(pair.copy.path);
+    auto label = tr("Group %1 · %2").arg(pair.group).arg(
+        pair.copy.hash == pair.keep.hash ? tr("Exact") : tr("Near · review"));
+    if (pair.locked) label += tr(" · Locked");
+    auto* item = new QListWidgetItem(label + "\n" + QFileInfo(path).fileName());
+    item->setToolTip((QString::fromStdString(pair.copy.reason) + "\n" + path).toHtmlEscaped());
+    if (pair.locked) item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+    else item->setCheckState(Qt::Unchecked);
+    pairs_->addItem(item);
+  }
+  groups_->setCurrentIndex(0);
+  groups_->setEnabled(groups_->count() > 2);
+  if (pairs_->count()) pairs_->setCurrentRow(0);
+  updateButtons();
+}
+
+void DeduplicatorWidget::chooseAll(bool enabled) {
+  const QSignalBlocker block(pairs_);
+  for (int i = 0; i < pairs_->count(); ++i)
+    if (review_.choose(i, enabled))
+      pairs_->item(i)->setCheckState(enabled ? Qt::Checked : Qt::Unchecked);
+  updateButtons();
+}
+
+void DeduplicatorWidget::updateButtons() {
+  const auto count = review_.count();
+  all_->setEnabled(std::any_of(review_.pairs().begin(), review_.pairs().end(),
+                               [](const Pair& pair) { return !pair.locked; }));
+  clear_->setEnabled(count > 0);
+  move_->setEnabled(count > 0);
+  move_->setText(tr("Set aside selected copies (%1)…").arg(count));
+}
+
+void DeduplicatorWidget::finish(const QString& message) {
+  form_->setEnabled(true);
+  scan_->setEnabled(true);
+  scan_->setText(tr("Scan folders"));
+  status_->setText(message);
+}
+
+bool DeduplicatorWidget::confirm() {
+  QJsonArray paths;
+  for (const auto& path : review_.paths()) paths.append(QString::fromStdString(path));
+  if (paths.isEmpty()) return false;
+  QMessageBox confirm(QMessageBox::Question, tr("Confirm set aside"),
+                      paths.size() == 1
+                          ? tr("Move this copy to _dupes beside the file?")
+                          : tr("Move %1 selected copies to _dupes beside each file?").arg(paths.size()),
+                      QMessageBox::Yes | QMessageBox::No, this);
+  confirm.setInformativeText(tr("Check every path below. The selection can include comparison "
+                                "folders. Catalog links stay unchanged."));
+  confirm.setDefaultButton(QMessageBox::No);
+  confirm.setEscapeButton(QMessageBox::No);
+  confirm.setDetailedText(QString::fromUtf8(QJsonDocument(paths).toJson()));
+  for (auto* action : confirm.buttons())
+    if (confirm.buttonRole(action) == QMessageBox::ActionRole) action->click();
+  return confirm.exec() == QMessageBox::Yes;
+}
+
+void DeduplicatorWidget::run(bool apply) {
+  if (busy()) return;
+  const auto folder = folder_->text();
+  QStringList others;
+  if (!against_->text().isEmpty()) others << against_->text();
+  for (int i = 0; i < extra_->count(); ++i) others << extra_->item(i)->text();
+  for (const auto& path : QStringList{folder} + others) {
+    if (!QDir::isAbsolutePath(path) || !QFileInfo(path).isDir())
+      return finish(tr("Choose existing absolute folder paths."));
+  }
+  std::error_code ec;
+  const auto app = resolve_repo_root(QCoreApplication::applicationDirPath().toStdString(),
+                                     fs::current_path(ec));
+  const auto host = resolve_host_root(app);
+  if (host.empty() || !fs::is_regular_file(host / "pipeline/src/web/crawl_dedup.py", ec))
+    return finish(tr("Could not locate the Rogue Play deduplicator."));
+  auto python = qEnvironmentVariable("ROGUE_PLAY_PIPELINE_PYTHON").trimmed();
+  if (python.isEmpty()) {
+    const auto local = host / ".venv/bin/python";
+    python = fs::is_regular_file(local, ec) ? QString::fromStdString(local.string()) : "python3";
+  }
+  QStringList args{"-m", "pipeline.src.web.crawl_dedup", folder};
+  for (const auto& path : others) args << "--against" << path;
+  QByteArray payload;
+  if (apply) {
+    if (!confirm()) return;
+    payload = QByteArray::fromStdString(review_.payload());
+    if (payload.isEmpty()) return;
+    args << "--move-selected" << "-";
+  }
+  clearReview();
+  moving_ = apply;
+  cancelled_ = false;
+  form_->setEnabled(false);
+  scan_->setEnabled(!apply && !modal_);
+  if (!apply && !modal_) scan_->setText(tr("Cancel scan"));
+  status_->setText(apply ? tr("Rechecking files and setting copies aside…") : tr("Scanning folders…"));
+  auto env = QProcessEnvironment::systemEnvironment();
+  env.remove("CA_DASHBOARD_TOKEN");
+  env.remove("PYTHONPATH");
+  env.insert("PYTHONDONTWRITEBYTECODE", "1");
+  worker_.setProcessEnvironment(env);
+  worker_.setWorkingDirectory(QString::fromStdString(host.string()));
+  worker_.start(python, args);
+  if (apply) worker_.write(payload);
+  worker_.closeWriteChannel();
+}
+}  // namespace rp::dashboard::deduplicator

@@ -1,0 +1,206 @@
+#include "screens/deduplicator/screen.hpp"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtTest>
+
+#include "core/nav_registry.hpp"
+#include "core/server_config.hpp"
+#include "core/theme.hpp"
+#include "support/isolated_settings.hpp"
+
+using namespace rp::dashboard;
+
+namespace {
+QImage sample(QColor sky, QColor ridge) {
+  QImage image(480, 320, QImage::Format_RGB32);
+  QPainter p(&image);
+  p.setRenderHint(QPainter::Antialiasing);
+  QLinearGradient colors(0, 0, 0, image.height());
+  colors.setColorAt(0, sky);
+  colors.setColorAt(1, QColor("#f6ac8a"));
+  p.fillRect(image.rect(), colors);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor("#ffe3a2"));
+  p.drawEllipse(QPoint(302, 130), 60, 60);
+  p.setBrush(ridge.lighter(155));
+  p.drawPolygon(QPolygon{{0, 230}, {80, 147}, {142, 175}, {224, 92}, {334, 242},
+                          {436, 156}, {480, 186}, {480, 320}, {0, 320}});
+  p.setBrush(ridge);
+  p.drawPolygon(QPolygon{{0, 135}, {104, 214}, {205, 188}, {267, 234}, {399, 158},
+                          {480, 234}, {480, 320}, {0, 320}});
+  return image;
+}
+}  // namespace
+
+class DeduplicatorTest final : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void scanAndQuarantine() {
+    namespace fs = std::filesystem;
+    const auto host = resolve_host_root(resolve_repo_root(
+        QCoreApplication::applicationDirPath().toStdString(), fs::current_path()));
+    if (!fs::is_regular_file(host / "pipeline/src/web/crawl_dedup.py"))
+      QSKIP("Requires the Rogue Play host CLI");
+
+    QTemporaryDir temp(QDir::tempPath() + "/dedup-XXXXXX");
+    const auto base = QFileInfo(temp.path()).canonicalFilePath();
+    QVERIFY(temp.isValid() && !base.isEmpty());
+    const QString folder = base + "/incoming frames";
+    const QString archive = base + "/library";
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(QDir().mkpath(archive));
+    auto image = sample(QColor("#304c85"), QColor("#2c2d52"));
+    const auto keep = archive + "/sunset.png";
+    const auto copy = folder + "/01 sunset.png";
+    const auto untouched = folder + "/02 sunset.png";
+    const auto locked = folder + "/sunset-locked.png";
+    const auto moved = folder + "/_dupes/01 sunset.png";
+    QVERIFY(image.save(keep));
+    for (const auto& dest : {copy, untouched, locked}) QVERIFY(QFile::copy(keep, dest));
+    image = sample(QColor("#902214"), QColor("#74100f"));
+    QVERIFY(image.save(archive + "/ridge.png"));
+    QVERIFY(image.scaled(240, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                .save(folder + "/ridge-small.png"));
+
+    QProcess cli;
+    cli.setWorkingDirectory(QString::fromStdString(host.string()));
+    QString python = qEnvironmentVariable("ROGUE_PLAY_PIPELINE_PYTHON");
+    if (python.isEmpty()) {
+      const auto local = host / ".venv/bin/python";
+      python = fs::is_regular_file(local) ? QString::fromStdString(local.string()) : "python3";
+    }
+    cli.start(python, {"-m", "pipeline.src.web.crawl_dedup", folder, "--against", archive});
+    QVERIFY(cli.waitForFinished(15000));
+    QCOMPARE(cli.exitCode(), 0);
+    const auto report = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
+
+    QWidget hostWidget;
+    deduplicator::DeduplicatorScreen screen(&hostWidget);
+    const auto description = screen.descriptor();
+    const auto entries = default_screen_descriptors();
+    QVERIFY(std::any_of(entries.begin(), entries.end(), [&](const auto& item) {
+      return item.id == description.id && item.label == "Deduplicator" && item.group == "Dataset & Models";
+    }));
+    QWidget* view = screen.widget();
+    view->setWindowFlag(Qt::Window);
+    view->setProperty("theme_id", "velvet");
+    view->setStyleSheet(QString::fromStdString(stylesheet_for_theme("velvet")));
+    view->resize(1230, 790);
+    view->show();
+    auto* source = view->findChild<QLineEdit*>("dedupFolder");
+    auto* library = view->findChild<QLineEdit*>("dedupAgainst");
+    auto* scan = view->findChild<QPushButton*>("dedupScan");
+    auto* move = view->findChild<QPushButton*>("dedupMove");
+    auto* all = view->findChild<QPushButton*>("dedupSelectAll");
+    auto* clear = view->findChild<QPushButton*>("dedupClear");
+    auto* pairs = view->findChild<QListWidget*>("dedupPairs");
+    auto* status = view->findChild<QLabel*>("dedupStatus");
+    auto* groups = view->findChild<QComboBox*>("dedupGroups");
+    auto* mode = view->findChild<QComboBox*>("dedupMode");
+    QVERIFY(source && library && scan && move && all && clear && pairs && status && mode);
+    source->setText(folder);
+    library->setText(archive);
+    scan->click();
+    QCOMPARE(scan->text(), "Cancel scan");
+    scan->click();
+    QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
+    QVERIFY(status->text().contains("cancelled"));
+    QCOMPARE(pairs->count(), 0);
+    scan->click();
+    QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
+    QVERIFY2(pairs->count() == 4, qPrintable(status->text()));
+    QCOMPARE(status->text(), report.value("summary").toString());
+    int index = 0;
+    for (const auto& group : report.value("groups").toArray()) {
+      for (const auto& item : group.toObject().value("duplicates").toArray()) {
+        auto* entry = pairs->item(index++);
+        QVERIFY(entry);
+        QVERIFY(entry->toolTip().contains(item.toObject().value("path").toString().toHtmlEscaped()));
+      }
+    }
+    QCOMPARE(index, pairs->count());
+    QVERIFY(!move->isEnabled());
+    QVERIFY(groups && groups->count() == 3 && groups->currentIndex() == 0);
+    groups->setCurrentIndex(1);
+    QVERIFY(pairs->item(1)->isHidden());
+    groups->setCurrentIndex(0);
+    QVERIFY(!pairs->item(1)->isHidden());
+    QVERIFY(!QDir(folder + "/_dupes").exists());
+    const auto selected = pairs->findItems("01 sunset.png", Qt::MatchContains);
+    QCOMPARE(selected.size(), 1);
+    pairs->setCurrentItem(selected.front());
+    all->click();
+    QVERIFY(move->text().contains("(3)"));
+    clear->click();
+    QVERIFY(!move->isEnabled());
+    selected.front()->setCheckState(Qt::Checked);
+    const auto pictures = qEnvironmentVariable("DEDUP_TEST_PICTURES");
+    for (int i = 0; i < mode->count(); ++i) {
+      mode->setCurrentIndex(i);
+      QCoreApplication::processEvents();
+      if (!pictures.isEmpty() && (i == 0 || i == 1)) {
+        const auto suffix = i == 0 ? "/deduplicator-pair.png" : "/deduplicator-swipe.png";
+        QVERIFY(view->grab().save(pictures + suffix));
+      }
+    }
+
+    bool checked = false;
+    auto answer = [&](QMessageBox::StandardButton choice) {
+      checked = false;
+      QTimer::singleShot(0, view, [&, choice] {
+        auto* confirm = view->findChild<QMessageBox*>();
+        if (!confirm) return;
+        checked = confirm->defaultButton() == confirm->button(QMessageBox::No) &&
+                  confirm->detailedText().contains(copy) && !confirm->detailedText().contains(untouched);
+        if (!pictures.isEmpty() && choice == QMessageBox::No)
+          checked &= confirm->grab().save(pictures + "/deduplicator-confirm.png");
+        confirm->button(choice)->click();
+      });
+      move->click();
+    };
+    answer(QMessageBox::No);
+    QVERIFY(checked && QFile::exists(copy) && !QFile::exists(moved));
+    QVERIFY(QFile::copy(keep, folder + "/new copy.png"));
+    answer(QMessageBox::Yes);
+    QVERIFY(checked);
+    QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
+    QVERIFY2(status->text().contains("changed since review"), qPrintable(status->text()));
+    QVERIFY(QFile::exists(copy) && !QFile::exists(moved));
+    QVERIFY(!move->isEnabled());
+    scan->click();
+    QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
+    const auto rescanned = pairs->findItems("01 sunset.png", Qt::MatchContains);
+    QCOMPARE(rescanned.size(), 1);
+    rescanned.front()->setCheckState(Qt::Checked);
+    answer(QMessageBox::Yes);
+    QVERIFY(checked && !screen.can_close());
+    QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
+    QVERIFY2(QFile::exists(moved) && !QFile::exists(copy), qPrintable(status->text()));
+    QVERIFY(QFile::exists(keep) && QFile::exists(untouched) && QFile::exists(locked));
+    QCOMPARE(QDir(folder + "/_dupes").entryList(QDir::Files), QStringList{"01 sunset.png"});
+    QCOMPARE(pairs->count(), 0);
+    QVERIFY(!move->isEnabled() && screen.can_close());
+  }
+};
+
+int main(int argc, char** argv) {
+  rp::dashboard::test::IsolatedSettings isolated;
+  QApplication app(argc, argv);
+  DeduplicatorTest test;
+  return QTest::qExec(&test, argc, argv);
+}
+
+#include "gui_smoke_test.moc"

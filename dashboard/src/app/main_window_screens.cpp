@@ -36,6 +36,7 @@
 #include "screens/cast/register.hpp"
 #include "screens/figure_lab/screen/register.hpp"
 #include "screens/crawl/crawl_screen.hpp"
+#include "screens/deduplicator/screen.hpp"
 #include "screens/curate/register.hpp"
 #include "screens/dataset/register.hpp"
 #include "screens/drafts/drafts_screen.hpp"
@@ -266,6 +267,8 @@ void MainWindow::register_default_screens() {
         wire_catalog_screen(screen.get());
         return screen;
       });
+  reg(desc_or("deduplicator", "Deduplicator", "Dataset & Models", "Review duplicate images"),
+      [this]() { return std::make_unique<deduplicator::DeduplicatorScreen>(stack_); });
   reg(desc_or("dataset", "Dataset", "Dataset & Models", "Catalog statistics and pass-rate health"),
       [this]() { return dataset::create_dataset_screen(stack_); });
 
