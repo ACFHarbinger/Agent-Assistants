@@ -373,21 +373,29 @@ void ExtractScreenWidget::set_run_status(const QString& text) {
   }
 }
 
+std::optional<extract::ServerJobEntry> ExtractScreenWidget::followed_extract_job() const {
+  std::optional<extract::ServerJobEntry> waiting;
+  for (const std::string& id : active_run_ids_) {
+    auto found = queue_panel_->model().find_job(id);
+    if (!found || found->is_terminal()) continue;
+    if (found->state == "running") return found;
+    if (!waiting) waiting = std::move(found);
+  }
+  return waiting;
+}
+
 void ExtractScreenWidget::update_run_progress() {
   if (!run_progress_) return;
-  bool pending = false;
-  std::optional<extract::ServerJobEntry> job;
-  for (const std::string* id : {&active_run_id_, &active_export_id_}) {
-    if (id->empty()) continue;
-    pending = true;
-    if (auto found = queue_panel_->model().find_job(*id); found && !found->is_terminal()) {
-      job = found;
-      break;
-    }
-  }
-  if (!pending) {
+  if (active_run_ids_.empty() && active_export_id_.empty()) {
     run_progress_->hide();
     return;
+  }
+  std::optional<extract::ServerJobEntry> job = followed_extract_job();
+  if (!job && !active_export_id_.empty()) {
+    if (auto found = queue_panel_->model().find_job(active_export_id_);
+        found && !found->is_terminal()) {
+      job = std::move(found);
+    }
   }
   if (job && job->progress >= 0.0) {
     run_progress_->setRange(0, 100);

@@ -405,7 +405,7 @@ extract::ExtractScreenSession ExtractScreenWidget::capture_session() const {
   s.queue_state_json = queue_panel_->model().save_state_json();
   s.recents_json = recents_panel_->model().save_json();
   s.image_cutter_json = image_cutter_panel_->config().to_json();
-  s.active_run_id = active_run_id_;
+  s.active_run_id = active_run_ids_.empty() ? std::string{} : active_run_ids_.back();
   s.top_tab_index = mode_tabs_->currentIndex();
   s.right_tab_index = side_tabs_->currentIndex();
   const auto sizes = splitter_->sizes();

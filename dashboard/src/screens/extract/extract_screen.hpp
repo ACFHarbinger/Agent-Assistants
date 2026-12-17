@@ -1,5 +1,9 @@
 #pragma once
 
+#include <vector>
+
+#include <functional>
+
 #include <QPointer>
 #include <QString>
 #include <QStringList>
@@ -109,6 +113,14 @@ class ExtractScreenWidget : public QWidget {
   void set_last_browse_dir(const QString& dir) { last_browse_dir_ = dir; }
   QString last_browse_dir() const { return last_browse_dir_; }
   void poll_server_jobs();
+  // One GET /jobs/pipeline body: reports on the jobs this screen follows.
+  void apply_jobs_response(const std::string& raw_body);
+  // Follows an extract job until it ends. Any number can be followed at once.
+  void track_extract_job(const QString& job_id);
+  // The control server cancels its running jobs when it stops, so closing the app asks first.
+  int running_extract_count() const;
+  bool confirm_close();
+  void set_close_prompt(std::function<bool(int)> prompt) { close_prompt_ = std::move(prompt); }
 
   // Triggers the same code paths as clicking the corresponding UI actions.
   void submit_snapshot_now();
@@ -185,6 +197,8 @@ class ExtractScreenWidget : public QWidget {
   void refresh_recents_combo();
   void set_run_status(const QString& text);
   void update_run_progress();
+  // The followed extraction the bar and status text describe: a running one first.
+  std::optional<extract::ServerJobEntry> followed_extract_job() const;
   void append_run_frames(const QString& job_id);
   void load_startup_gallery();
   void sync_open_video_tiles();
@@ -229,7 +243,9 @@ class ExtractScreenWidget : public QWidget {
   extract::ExtractGalleryPanel* gallery_panel_ = nullptr;
 
   QTimer* job_poll_timer_ = nullptr;
-  std::string active_run_id_;
+  std::vector<std::string> active_run_ids_;
+  QString running_text_;  // last progress text written, so other messages are not overwritten
+  std::function<bool(int)> close_prompt_;
   std::string active_export_id_;
   std::string last_extract_job_id_;
   std::string last_export_job_id_;

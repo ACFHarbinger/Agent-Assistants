@@ -67,7 +67,8 @@ void ExtractScreenWidget::restore_session(const extract::ExtractScreenSession& s
   sync_output_row();
   refresh_recents_combo();
 
-  active_run_id_ = clean.active_run_id;
+  active_run_ids_.clear();
+  if (!clean.active_run_id.empty()) active_run_ids_.push_back(clean.active_run_id);
   mode_tabs_->setCurrentIndex(clean.top_tab_index);
   // Sessions saved with the old five side tabs may hold an index past the three tabs now.
   side_tabs_->setCurrentIndex(std::clamp(clean.right_tab_index, 0, side_tabs_->count() - 1));
@@ -465,9 +466,8 @@ void ExtractScreenWidget::on_extract_requested(const QString& json_body) {
                     }
                     const QString id = extract_job_id(resp.json.object());
                     if (from_queue) self->queue_panel_->note_dispatched_job(id.toStdString());
-                    self->active_run_id_ = id.toStdString();
-                    self->last_extract_job_id_ = self->active_run_id_;
-                    self->set_run_status("Queued extract job: " + id);
+                    self->track_extract_job(id);
+                    self->set_run_status(QStringLiteral("Extract queued"));
                     self->set_status("Queued extract job " + id);
                     self->job_poll_timer_->start();
                     self->poll_server_jobs();

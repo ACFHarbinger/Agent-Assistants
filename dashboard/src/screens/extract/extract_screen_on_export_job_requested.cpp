@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
 #include <QScrollArea>
@@ -198,6 +199,18 @@ void ExtractScreenWidget::on_hover_thumbnail_requested(qint64 ts_ms, int width) 
   });
 }
 
+namespace {
+
+// A job's error is the tail of a Python traceback; its last line is the part worth showing.
+QString describe_ended_job(const QString& what, const extract::ServerJobEntry& job) {
+  if (job.state == "cancelled") return what + " cancelled";
+  if (job.state == "interrupted") return what + " interrupted: the server restarted while it was running";
+  const QStringList lines = QString::fromStdString(job.error).split('\n', Qt::SkipEmptyParts);
+  return what + " failed: " + (lines.isEmpty() ? QString::fromStdString(job.state) : lines.last().trimmed());
+}
+
+}  // namespace
+
 void ExtractScreenWidget::poll_server_jobs() {
   if (!api_) return;
   if (status_strip_ && status_strip_->state() == rp::dashboard::common::ScreenStatusStrip::State::Error)
@@ -218,53 +231,121 @@ void ExtractScreenWidget::poll_server_jobs() {
                                    rp::dashboard::common::ScreenStatusStrip::State::Error) {
       self->status_strip_->clear();
     }
-    const double now_s = static_cast<double>(std::time(nullptr));
-    self->queue_panel_->sync_server_jobs_json(resp.raw_body.toStdString(), now_s);
-
-    if (!self->active_run_id_.empty()) {
-      if (auto job = self->queue_panel_->model().find_job(self->active_run_id_);
-          job.has_value() && job->is_terminal()) {
-        const std::string run = self->active_run_id_;
-        self->active_run_id_.clear();
-        if (job->state == "succeeded") {
-          self->set_run_status(
-              job->reused ? QStringLiteral("Already extracted with these settings: showing the existing frames")
-                          : "Extract finished: " + QString::fromStdString(run).left(8));
-          // Add the run's frames to the gallery; earlier output stays.
-          self->append_run_frames(QString::fromStdString(run));
-        } else {
-          const QString err = QString::fromStdString(job->error.empty() ? job->state : job->error);
-          self->set_run_status("Extract " + err);
-          self->set_status("Extract job ended: " + err);
-        }
-      }
-    }
-
-    if (!self->active_export_id_.empty()) {
-      if (auto job = self->queue_panel_->model().find_job(self->active_export_id_);
-          job.has_value() && job->is_terminal()) {
-        const std::string eid = self->active_export_id_;
-        self->active_export_id_.clear();
-        if (job->state == "succeeded") {
-          self->last_export_output_path_ = job->result_output_path;
-          const QString out = QString::fromStdString(job->result_output_path);
-          self->set_run_status(
-              out.isEmpty() ? "Export finished." : "Export saved: " + out);
-          self->set_status(out.isEmpty() ? "Export finished." : "Export saved: " + out);
-        } else {
-          const QString err = QString::fromStdString(job->error.empty() ? job->state : job->error);
-          self->set_run_status("Export " + err);
-          self->set_status("Export job " + QString::fromStdString(eid).left(8) + " ended: " + err);
-        }
-      }
-    }
-
-    self->update_run_progress();
-    if (self->queue_panel_->model().active_jobs().empty() && self->active_run_id_.empty() &&
-        self->active_export_id_.empty()) {
-      self->job_poll_timer_->stop();
-    }
+    self->apply_jobs_response(resp.raw_body.toStdString());
   });
+}
+
+void ExtractScreenWidget::track_extract_job(const QString& job_id) {
+  if (job_id.isEmpty()) return;
+  const std::string id = job_id.toStdString();
+  if (std::find(active_run_ids_.begin(), active_run_ids_.end(), id) == active_run_ids_.end()) {
+    active_run_ids_.push_back(id);
+  }
+  last_extract_job_id_ = id;
+  running_text_.clear();
+  update_run_progress();
+}
+
+void ExtractScreenWidget::apply_jobs_response(const std::string& raw_body) {
+  queue_panel_->sync_server_jobs_json(raw_body, static_cast<double>(std::time(nullptr)));
+  const auto& model = queue_panel_->model();
+
+  QString ended;
+  std::vector<std::string> finished_runs;
+  std::vector<std::string> still_active;
+  for (const std::string& id : active_run_ids_) {
+    const auto job = model.find_job(id);
+    if (!job || !job->is_terminal()) {
+      still_active.push_back(id);
+      continue;
+    }
+    if (job->state == "succeeded") {
+      ended = job->reused
+                  ? QStringLiteral("Already extracted with these settings: showing the existing frames")
+                  : "Extract finished: " + QString::fromStdString(id).left(8);
+      finished_runs.push_back(id);
+    } else {
+      ended = describe_ended_job(QStringLiteral("Extract"), *job);
+    }
+    set_status(ended);
+  }
+  active_run_ids_.swap(still_active);
+  // Add each run's frames to the gallery; earlier output stays.
+  for (const std::string& id : finished_runs) append_run_frames(QString::fromStdString(id));
+
+  if (active_run_ids_.empty()) {
+    running_text_.clear();
+    if (!ended.isEmpty()) set_run_status(ended);
+  } else {
+    const auto job = followed_extract_job();
+    QString text;
+    if (!job) {
+      text = QStringLiteral("Extract queued");
+    } else if (job->state == "queued") {
+      text = QStringLiteral("Extract: waiting for a free slot");
+    } else if (job->state == "cancelling") {
+      text = QStringLiteral("Extract: cancelling...");
+    } else {
+      text = "Extracting: " + (job->status_text.empty() ? QStringLiteral("starting...")
+                                                         : QString::fromStdString(job->status_text));
+    }
+    if (active_run_ids_.size() > 1) text += QString(" (+%1 more)").arg(active_run_ids_.size() - 1);
+    if (text != running_text_) {
+      running_text_ = text;
+      set_run_status(text);
+    }
+  }
+
+  if (!active_export_id_.empty()) {
+    if (auto job = model.find_job(active_export_id_); job.has_value() && job->is_terminal()) {
+      active_export_id_.clear();
+      QString text;
+      if (job->state == "succeeded") {
+        last_export_output_path_ = job->result_output_path;
+        const QString out = QString::fromStdString(job->result_output_path);
+        text = out.isEmpty() ? QStringLiteral("Export finished.") : "Export saved: " + out;
+      } else {
+        text = describe_ended_job(QStringLiteral("Export"), *job);
+      }
+      set_run_status(text);
+      set_status(text);
+    }
+  }
+
+  update_run_progress();
+  const bool idle = model.active_jobs().empty() && active_run_ids_.empty() && active_export_id_.empty();
+  if (idle) {
+    job_poll_timer_->stop();
+  } else if (api_ && !job_poll_timer_->isActive()) {
+    job_poll_timer_->start();
+  }
+}
+
+int ExtractScreenWidget::running_extract_count() const {
+  int running = 0;
+  for (const auto& job : queue_panel_->model().active_jobs()) {
+    if (job.state == "running") ++running;
+  }
+  return running;
+}
+
+bool ExtractScreenWidget::confirm_close() {
+  const int running = running_extract_count();
+  if (running == 0) return true;
+  if (close_prompt_) return close_prompt_(running);
+  QMessageBox box(QMessageBox::Warning, QStringLiteral("Extraction running"),
+                  running == 1 ? QStringLiteral("An extraction is still running.")
+                               : QString("%1 extractions are still running.").arg(running),
+                  QMessageBox::NoButton, window());
+  box.setInformativeText(QStringLiteral(
+      "Closing the app stops its server, which cancels them. Frames already written stay on "
+      "disk, but they won't be added to the catalog."));
+  auto* keep = box.addButton(QStringLiteral("Keep open"), QMessageBox::RejectRole);
+  auto* quit = box.addButton(QStringLiteral("Close and cancel"), QMessageBox::DestructiveRole);
+  box.setDefaultButton(keep);
+  box.setEscapeButton(keep);
+  box.exec();
+  return box.clickedButton() == quit;
 }
 
 std::string ExtractScreenWidget::current_iso_utc() {
@@ -366,7 +447,7 @@ void ExtractScreen::on_deactivated() {
 
 bool ExtractScreen::can_close() {
   persist_session();
-  return true;
+  return !widget_ || widget_->confirm_close();
 }
 
 std::vector<ScreenCommand> ExtractScreen::commands() {

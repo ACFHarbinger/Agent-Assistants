@@ -474,6 +474,66 @@ int main(int argc, char** argv) {
            "opening a video takes the source back");
   }
 
+  // --- Every started extraction is followed until it ends, with the server's status text ---
+  {
+    ExtractScreenWidget r;
+    r.show();
+    app.processEvents();
+    QStringList announced;
+    QObject::connect(&r, &ExtractScreenWidget::status_message,
+                     [&](const QString& m) { announced << m; });
+    const std::string first(32, 'a'), second(32, 'b');
+    auto row = [](const std::string& id, const std::string& state, const std::string& progress,
+                  const std::string& text, const std::string& error = "") {
+      return std::string(R"({"kind":"extract","id":")") + id + R"(","state":")" + state +
+             R"(","progress":)" + progress + R"(,"status_text":")" + text + R"(","error":")" +
+             error + R"("})";
+    };
+    auto feed = [&](const std::string& a, const std::string& b) {
+      r.apply_jobs_response(R"({"jobs":[)" + b + "," + a + "]}");
+      app.processEvents();
+    };
+    auto label = [&] { return r.run_status_label()->text(); };
+    r.track_extract_job(QString::fromStdString(first));
+    r.track_extract_job(QString::fromStdString(second));
+
+    feed(row(first, "running", "0.42", "analysing frame 2,300 of 5,719"),
+         row(second, "queued", "null", ""));
+    expect(r.run_progress_bar()->isVisible() && r.run_progress_bar()->value() == 42,
+           "the bar follows the running job even when a newer one is queued");
+    expect(label() == "Extracting: analysing frame 2,300 of 5,719 (+1 more)",
+           "a running job shows the server's status text (" + label().toStdString() + ")");
+
+    feed(row(first, "succeeded", "1.0", "done"), row(second, "running", "0.20", "writing frames"));
+    expect(announced.contains("Extract finished: aaaaaaaa"),
+           "the first job's completion is announced after a second one was started");
+    expect(r.run_progress_bar()->value() == 20, "the bar moves on to the second job");
+    expect(label() == "Extracting: writing frames", "and so does the text");
+
+    int asked = 0;
+    r.set_close_prompt([&](int running) {
+      asked = running;
+      return false;
+    });
+    expect(!r.confirm_close() && asked == 1, "closing while a job runs asks, and can be refused");
+
+    feed(row(first, "succeeded", "1.0", "done"),
+         row(second, "cancelled", "0.20", "writing frames",
+             R"(Traceback (most recent call last):\n  File x\npipeline.src.operations.job._Cancelled)"));
+    expect(label() == "Extract cancelled",
+           "a cancelled job says so instead of printing its traceback (" + label().toStdString() + ")");
+    expect(!r.run_progress_bar()->isVisible(), "no bar once every job has ended");
+    asked = 0;
+    expect(r.confirm_close() && asked == 0, "closing with nothing running does not ask");
+
+    const std::string third(32, 'c');
+    r.track_extract_job(QString::fromStdString(third));
+    r.apply_jobs_response(R"({"jobs":[)" +
+                          row(third, "failed", "0.05", "", R"(Traceback\n  File x\nOSError: disk full)") + "]}");
+    expect(label() == "Extract failed: OSError: disk full",
+           "a failed job shows the last line of its error (" + label().toStdString() + ")");
+  }
+
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";
   return failures == 0 ? 0 : 1;
 }
