@@ -4,6 +4,8 @@
 // points at a closed port; network failures must surface as the error label,
 // not a crash). Awaits qt6-base-dev on hosts without Qt 6 Widgets headers.
 #include "screens/review/review_screen.hpp"
+#include "screens/review/model_preview.hpp"
+#include "../figure_lab/view3d/synthetic_figure.hpp"
 
 #include <QApplication>
 #include <QComboBox>
@@ -29,6 +31,30 @@ int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
   qputenv("QT_QPA_PLATFORM", "offscreen");
   QApplication app(argc, argv);
+
+  // Same floor and scale across revisions, including the nominally taller revision.
+  auto glb = [](double h) {
+    auto bytes = figlab_test::make_glb(figlab_test::mannequin(h));
+    return QByteArray(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  };
+  auto heights = [](const QImage& image) {
+    int first = image.height(), last = -1;
+    for (int y = 0; y < image.height(); ++y)
+      for (int x = 0; x < image.width(); ++x)
+        if (image.pixel(x, y) != image.pixel(0, 0)) {
+          first = std::min(first, y);
+          last = std::max(last, y);
+        }
+    return std::pair{first, last};
+  };
+  auto pair = preview_models(glb(1.6), glb(1.9), 320, 0);
+  assert(!pair.first.isNull() && !pair.second.isNull());
+  assert(heights(pair.first).first > heights(pair.second).first + 30);
+  assert(heights(pair.first).second == heights(pair.second).second);
+  assert(preview_models({}, {}, 128, 0).status.contains("Missing"));
+  assert(preview_models("bad", {}, 128, 0).status.contains("Unsupported"));
+  assert(!model_thumbnail(glb(1.9), 96).isNull());
+  assert(!model_thumbnail({}, 96).isNull());
 
   // closed port: error path only
   rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{

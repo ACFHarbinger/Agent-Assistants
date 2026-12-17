@@ -1,4 +1,5 @@
 // Qt 6 Widgets layer for the native dashboard Review screen (#219). See review_screen.hpp.
+#include "model_preview.hpp"
 #include "review_screen.hpp"
 
 #include <QApplication>
@@ -233,6 +234,8 @@ void ReviewWidget::build_ui() {
   compare_bar->addStretch(1);
   clip_page_layout->addLayout(compare_bar);
   viewer_stack_->addWidget(clip_players_host_);
+  model_preview_ = new ModelPreview(viewer_);
+  viewer_stack_->addWidget(model_preview_);
   auto* verdict_row = new QHBoxLayout();
   verdict_row->addWidget(new QLabel(QStringLiteral("Verdict note:"), viewer_));
   watched_check_ = new QCheckBox(QStringLiteral("I watched every frame"), viewer_);
