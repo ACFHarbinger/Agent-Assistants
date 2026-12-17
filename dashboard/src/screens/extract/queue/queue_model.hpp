@@ -46,6 +46,7 @@ struct ServerJobEntry {
     std::string error;
     std::string result_output_path;
     int frames_extracted{0};
+    bool reused{false};      // every video of the run was already extracted; nothing new was written
     double rate_fps{0.0};    // computed from frames_extracted / elapsed_s
     ExtractOptionsState payload_options;
 

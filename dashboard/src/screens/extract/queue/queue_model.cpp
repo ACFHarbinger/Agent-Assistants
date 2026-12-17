@@ -124,6 +124,13 @@ ServerJobEntry ServerJobEntry::from_server_json(const json_util::JsonValue& v, d
 
     if (const auto* res = v.find("result"); res && res->is_object()) {
         if (const auto* op = res->find("output_path")) entry.result_output_path = op->as_string();
+        if (const auto* vids = res->find("videos"); vids && vids->is_array() && !vids->as_array()->empty()) {
+            entry.reused = true;
+            for (const auto& video : *vids->as_array()) {
+                const auto* state = video.find("state");
+                if (!state || state->as_string() != "resumed") entry.reused = false;
+            }
+        }
         if (const auto* fr = res->find("frames"); fr && fr->is_array()) {
             entry.frames_extracted = static_cast<int>(fr->as_array()->size());
         } else if (const auto* kept = res->find("kept_frames"); kept && kept->is_number()) {

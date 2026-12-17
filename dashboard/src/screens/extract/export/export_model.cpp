@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
 
 namespace rp::dashboard::extract {
 
@@ -12,6 +15,31 @@ constexpr int64_t kLongConfirmThresholdMs = 120000;  // 2 minutes
 std::string effective_out_dir(const ExtractOptionsState& options, const ExtractSettings& settings) {
     if (!options.out_dir.empty()) return options.out_dir;
     return settings.default_out_dir;
+}
+
+// The Output folder is shared by many runs, but the pipeline treats out_dir as one run's own folder
+// and resumes a finished run it finds there. So each distinct request gets its own folder: the same
+// request lands in the same place (an interrupted run still resumes), and anything else lands in a
+// new one. The key is the payload itself, so a new job field cannot be forgotten here.
+std::string run_folder_name(const ExtractOptionsState& options, json_util::JsonObject payload) {
+    payload.erase("threads");  // How fast it runs, not what it produces.
+    const std::string key = json_util::json_stringify(json_util::JsonValue(std::move(payload)), false);
+    std::uint64_t hash = 1469598103934665603ULL;  // FNV-1a
+    for (const char c : key) {
+        hash ^= static_cast<unsigned char>(c);
+        hash *= 1099511628211ULL;
+    }
+    char hex[9];
+    std::snprintf(hex, sizeof hex, "%08x", static_cast<unsigned>(hash ^ (hash >> 32)));
+
+    const std::filesystem::path source(options.source);
+    const std::filesystem::path leaf = source.has_filename() ? source.filename() : source.parent_path().filename();
+    const std::string name = options.source_is_folder ? leaf.string() : leaf.stem().string();
+    std::string range = "full";
+    if (options.range.has_value() && options.range->valid()) {
+        range = std::to_string(options.range->start_ms) + "-" + std::to_string(options.range->end_ms) + "ms";
+    }
+    return name + "__" + to_string(options.mode) + "_" + range + "_" + to_string(options.size) + "_" + hex;
 }
 
 }  // namespace
@@ -117,12 +145,6 @@ json_util::JsonValue build_extract_job_body(const ExtractOptionsState& options,
 
     json_util::JsonObject payload;
     payload["source"] = options.source;
-    const std::string out = effective_out_dir(options, clean_settings);
-    if (out.empty()) {
-        payload["out_dir"] = nullptr;
-    } else {
-        payload["out_dir"] = out;
-    }
 
     if (options.range.has_value() && options.range->valid()) {
         json_util::JsonObject r;
@@ -165,6 +187,15 @@ json_util::JsonValue build_extract_job_body(const ExtractOptionsState& options,
             }
             payload["cuts_ms"] = json_util::JsonValue(std::move(cuts));
         }
+    }
+
+    const std::string out = effective_out_dir(options, clean_settings);
+    if (out.empty()) {
+        payload["out_dir"] = nullptr;
+    } else {
+        const std::string run = run_folder_name(options, payload);
+        payload["out_dir"] = (std::filesystem::path(out) / run).string();
+        payload["output_root"] = out;
     }
 
     json_util::JsonObject body;

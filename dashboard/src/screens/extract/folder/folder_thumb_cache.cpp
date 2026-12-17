@@ -93,6 +93,15 @@ std::vector<FolderVideoEntry> scan_folder_videos(const std::string& folder_path,
                 auto it = fs::directory_iterator(sub, sub_ec);
                 if (!sub_ec && it != fs::directory_iterator()) item.extracted = true;
             }
+            // Runs into an Output folder are named `<stem>__<settings>_<hash>`.
+            const std::string prefix = item.stem + "__";
+            std::error_code list_ec;
+            for (fs::directory_iterator run(out_root, list_ec), end; !item.extracted && !list_ec && run != end;
+                 run.increment(list_ec)) {
+                if (run->path().filename().string().rfind(prefix, 0) != 0) continue;
+                std::error_code file_ec;
+                if (fs::is_regular_file(run->path() / "frames.jsonl", file_ec)) item.extracted = true;
+            }
         }
         if (!thumb_cache_dir.empty()) {
             item.thumb_cache_path = resolve_video_thumb_path(thumb_cache_dir, item.path);

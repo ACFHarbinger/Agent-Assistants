@@ -160,6 +160,105 @@ void test_export_payloads_and_confirmations() {
     assert(mp4.find("speed")->as_double() == 2.0);
 }
 
+// The Output folder is shared by many runs, and the pipeline resumes whatever run it finds in
+// out_dir. Each distinct extraction needs its own folder or the second one is silently skipped.
+void test_each_extraction_gets_its_own_run_folder() {
+    const ExtractSettings settings;
+    ExtractOptionsState opts;
+    opts.source = "/tmp/media/ep01.mp4";
+    opts.out_dir = "/tmp/frames-out";
+    const auto run_dir = [&settings](const ExtractOptionsState& o) {
+        const JsonValue body = build_extract_job_body(o, settings);
+        return body.find("payload")->find("out_dir")->as_string();
+    };
+
+    const std::string first = run_dir(opts);
+    assert(first.rfind("/tmp/frames-out/ep01__", 0) == 0);
+    assert(first.find('/', std::string("/tmp/frames-out/").size()) == std::string::npos);
+    assert(run_dir(opts) == first);  // The same request again resumes in place.
+
+    auto range = opts;
+    range.range = TimeRangeMs{5000, 7000};
+    assert(run_dir(range) != first);
+    auto size = opts;
+    size.size = ExtractSize::P480;
+    assert(run_dir(size) != first);
+    auto mode = opts;
+    mode.mode = ExtractMode::Interval;
+    assert(run_dir(mode) != first);
+    auto interval = opts;
+    interval.interval = 6;
+    assert(run_dir(interval) != first);
+    auto cut = opts;
+    cut.cuts_ms = {{1000, 2000}};
+    assert(run_dir(cut) != first);
+    auto deep = opts;
+    deep.bit_depth = 16;
+    assert(run_dir(deep) != first);
+    auto same_name = opts;
+    same_name.source = "/tmp/elsewhere/ep01.mp4";
+    assert(run_dir(same_name) != first);
+
+    // The folder follows everything the job is asked to do, and nothing about how fast it runs.
+    auto ingest = opts;
+    ingest.catalog = !opts.catalog;
+    assert(run_dir(ingest) != first);
+    ExtractSettings threaded;
+    threaded.threads = 7;
+    assert(build_extract_job_body(opts, threaded).find("payload")->find("out_dir")->as_string() == first);
+
+    // The chosen folder travels with the job, so the server keeps allowing the gallery to read it.
+    const JsonValue body = build_extract_job_body(opts, settings);
+    assert(body.find("payload")->find("output_root")->as_string() == "/tmp/frames-out");
+    // A job loaded back as a config restores the chosen folder, not the run folder.
+    const auto loaded = ExtractOptionsState::from_json(*body.find("payload"));
+    assert(loaded.out_dir == "/tmp/frames-out");
+
+    // The default folder from Settings is shared the same way.
+    ExtractSettings with_default;
+    with_default.default_out_dir = "/tmp/frames-default";
+    ExtractOptionsState blank;
+    blank.source = opts.source;
+    const JsonValue dflt = build_extract_job_body(blank, with_default);
+    assert(dflt.find("payload")->find("out_dir")->as_string().rfind("/tmp/frames-default/ep01__", 0) == 0);
+
+    // A folder source is named after the folder, and never resolves to the source folder itself.
+    auto folder = opts;
+    folder.source = "/tmp/frames-out/season1";
+    folder.source_is_folder = true;
+    assert(run_dir(folder).rfind("/tmp/frames-out/season1__", 0) == 0);
+}
+
+// Frame numbering restarts in every run folder, so only the path tells two frames apart.
+// Sharing an id would select (and delete) the same-numbered frame of another run.
+void test_frames_of_two_runs_keep_their_own_identity() {
+    const auto frames_of = [](const std::string& run) {
+        JsonValue v;
+        assert(json_parse(R"({"frames":[{"index":0,"path":"/tmp/out/)" + run +
+                              R"(/frames/frame_000001.png","t_ms":5}]})", v));
+        return parse_run_frames_response(v);
+    };
+    const auto a = frames_of("ep01__v0_full_native_aaaaaaaa");
+    const auto b = frames_of("ep01__v0_full_480p_bbbbbbbb");
+    assert(a.size() == 1 && b.size() == 1);
+    assert(a[0].name == b[0].name);
+    assert(a[0].id != b[0].id);
+}
+
+void test_finished_job_reports_a_reused_run() {
+    const auto reused = [](const std::string& result) {
+        JsonValue v;
+        assert(json_parse(R"({"id":"j","kind":"extract","state":"succeeded","result":)" + result + "}", v));
+        return ServerJobEntry::from_server_json(v).reused;
+    };
+    assert(reused(R"({"videos":[{"state":"resumed"}]})"));
+    assert(reused(R"({"videos":[{"state":"resumed"},{"state":"resumed"}]})"));
+    assert(!reused(R"({"videos":[{"state":"resumed"},{"state":"done"}]})"));
+    assert(!reused(R"({"videos":[{"state":"done"}]})"));
+    assert(!reused(R"({"videos":[]})"));
+    assert(!reused(R"({"kept_frames":4})"));
+}
+
 void test_queue_hold_retarget_and_server_jobs() {
     ExtractQueueModel q;
     ExtractOptionsState o1;
@@ -469,6 +568,14 @@ void test_folder_thumb_cache_queue_exec_mode_and_image_cutter() {
     assert(entries[2].filename == "ep10.mkv" && !entries[2].extracted);
     assert(!entries[0].thumb_cache_path.empty());
     assert(entries[0].thumb_cache_path != entries[1].thumb_cache_path);
+    // A run folder inside the Output folder marks its video, and only its video.
+    fs::create_directories(tmp / "out" / "ep1__v0_full_native_0a1b2c3d");
+    std::ofstream(tmp / "out" / "ep1__v0_full_native_0a1b2c3d" / "frames.jsonl") << "{}";
+    fs::create_directories(tmp / "out" / "ep10__v0_full_native_0a1b2c3d");  // started, nothing written
+    const auto after_run = scan_folder_videos(
+        (tmp / "videos").string(), (tmp / "out").string(), (tmp / "thumbs").string());
+    assert(after_run.size() == 3);
+    assert(after_run[0].extracted && after_run[1].extracted && !after_run[2].extracted);
     assert(compute_video_thumb_cache_key("/a.mkv", 100, 200) ==
            compute_video_thumb_cache_key("/a.mkv", 100, 200));
     assert(compute_video_thumb_cache_key("/a.mkv", 100, 200) !=
@@ -547,6 +654,9 @@ int main() {
     test_json_roundtrip();
     test_options_and_settings_applied();
     test_export_payloads_and_confirmations();
+    test_each_extraction_gets_its_own_run_folder();
+    test_frames_of_two_runs_keep_their_own_identity();
+    test_finished_job_reports_a_reused_run();
     test_queue_hold_retarget_and_server_jobs();
     test_recents_all_kinds_and_skip_missing();
     test_gallery_sort_search_selection_and_local_ops();

@@ -267,6 +267,8 @@ ExtractOptionsState ExtractOptionsState::from_json(const json_util::JsonValue& v
     if (const auto* f = v.find("export_speed")) s.export_speed = std::clamp(f->as_double(1.0), 0.25, 4.0);
     if (const auto* f = v.find("keep_audio")) s.keep_audio = f->as_bool(true);
     if (const auto* f = v.find("out_dir")) s.out_dir = f->as_string();
+    // An extract job's out_dir is that run's folder; output_root is the folder the user chose.
+    if (const auto* f = v.find("output_root"); f && !f->as_string().empty()) s.out_dir = f->as_string();
     return s;
 }
 

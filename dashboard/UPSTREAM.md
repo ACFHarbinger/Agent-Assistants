@@ -603,7 +603,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/register.hpp` | verbatim | |
 | `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. |
 | `src/screens/extract/README.md` | adapted | Control port is 8878 (RP: 8877). |
-| `src/screens/extract/export/export_model.cpp` | verbatim | |
+| `src/screens/extract/export/export_model.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): each extract job gets its own folder keyed by its payload. |
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
 | `src/screens/extract/export/export_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): handlers are public slots, enable getters and `actions_refreshed` feed the action strip under the player; the instant button reads "Quick Snapshot". |
 | `src/screens/extract/export/export_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `export_panel.cpp`. |
@@ -619,7 +619,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/extract_screen_session.hpp` | verbatim | |
 | `src/screens/extract/folder/folder_media_grid.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): tiles of videos open in a tab get a border; the context menu shows Open Video or Close Video Tab. |
 | `src/screens/extract/folder/folder_media_grid.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `folder_media_grid.cpp`. |
-| `src/screens/extract/folder/folder_thumb_cache.cpp` | verbatim | |
+| `src/screens/extract/folder/folder_thumb_cache.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): `<stem>__*` run folders mark a video as extracted. |
 | `src/screens/extract/folder/folder_thumb_cache.hpp` | verbatim | |
 | `src/screens/extract/gallery/gallery_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/extract/gallery/gallery_model_detail.hpp` | ca-only | Helpers and private types split out of `gallery_model.cpp`. |
@@ -668,8 +668,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/time_input_widget.hpp` | verbatim | |
 | `src/screens/extract/player/video_tabs_widget.cpp` | verbatim | |
 | `src/screens/extract/player/video_tabs_widget.hpp` | verbatim | |
-| `src/screens/extract/queue/queue_model.cpp` | verbatim | |
-| `src/screens/extract/queue/queue_model.hpp` | verbatim | |
+| `src/screens/extract/queue/queue_model.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): a finished job records whether it only reused an existing run. |
+| `src/screens/extract/queue/queue_model.hpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): a finished job records whether it only reused an existing run. |
 | `src/screens/extract/queue/queue_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): Process Queue / Cancel Queue toggle with done/total, boxes side by side when wide. |
 | `src/screens/extract/queue/queue_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `queue_panel.cpp`. |
 | `src/screens/extract/recents/recents_model.cpp` | verbatim | |

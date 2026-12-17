@@ -181,6 +181,58 @@ class ParityTests(unittest.TestCase):
         body = self.req("GET", "/extract/outputs?dir=" + urllib.parse.quote(str(self.out)))[1]
         self.assertNotIn("evil.png", [i["name"] for i in body["items"]])
 
+    def test_outputs_lists_frames_of_the_run_folders_inside(self):
+        run = self.out / "clip__v0_full_480p_0a1b2c3d"
+        (run / "frames").mkdir(parents=True)
+        (run / "frames" / "frame_000007.png").write_bytes(PNG)
+        (run / "frames.jsonl").write_text(json.dumps(
+            {"index": 6, "blob_path": str((run / "frames" / "frame_000007.png").resolve()), "t_ms": 250.0}) + "\n")
+        episode = self.out / "season1__v0_full_native_0a1b2c3d" / "ep01"
+        (episode / "frames").mkdir(parents=True)
+        (episode / "frames" / "frame_000009.png").write_bytes(PNG)
+        (episode / "frames.jsonl").write_text("")
+        # A folder that merely has a frames/ subfolder is not a run.
+        other = self.out / "holiday" / "frames"
+        other.mkdir(parents=True)
+        (other / "unrelated.png").write_bytes(PNG)
+        status, body, _ = self.req("GET", "/extract/outputs?dir=" + urllib.parse.quote(str(self.out)))
+        self.assertEqual(status, 200)
+        items = {i["name"]: i for i in body["items"]}
+        self.assertIn("frame_000007.png", items)
+        self.assertIn("frame_000009.png", items)
+        self.assertNotIn("unrelated.png", items)
+        self.assertEqual(items["frame_000007.png"]["t_ms"], 250.0)
+
+    def test_outputs_keeps_same_named_frames_from_two_runs(self):
+        for tag in ("native_aaaaaaaa", "480p_bbbbbbbb"):
+            run = self.out / f"clip__v0_full_{tag}"
+            (run / "frames").mkdir(parents=True)
+            (run / "frames" / "frame_000042.png").write_bytes(PNG)
+            (run / "frames.jsonl").write_text("")
+        body = self.req("GET", "/extract/outputs?dir=" + urllib.parse.quote(str(self.out)))[1]
+        paths = {i["path"] for i in body["items"] if i["name"] == "frame_000042.png"}
+        self.assertEqual(len(paths), 2)
+
+    def test_output_root_of_a_run_is_readable(self):
+        chosen = self.root / "datasets" / "my-frames"
+        run = chosen / "clip__v0_full_native_0a1b2c3d"
+        run.mkdir(parents=True)
+        (chosen / "clip_snap_100ms.png").write_bytes(PNG)
+        query = "/extract/outputs?dir=" + urllib.parse.quote(str(chosen))
+        self.assertEqual(self.req("GET", query)[0], 403)
+        self.supervisor.enqueue("extract", {"source": "/tmp/clip.mp4", "out_dir": str(run),
+                                            "output_root": str(chosen)})
+        self.assertEqual(self.req("GET", query)[0], 200)
+
+    def test_output_root_must_contain_the_run_folder(self):
+        chosen = self.root / "datasets" / "my-frames"
+        unrelated = self.root / "unrelated"
+        chosen.mkdir(parents=True)
+        unrelated.mkdir()
+        self.supervisor.enqueue("extract", {"source": "/tmp/clip.mp4", "out_dir": str(chosen),
+                                            "output_root": str(unrelated)})
+        self.assertEqual(self.req("GET", "/extract/outputs?dir=" + urllib.parse.quote(str(unrelated)))[0], 403)
+
     # -- delete -------------------------------------------------------------
 
     def test_delete_moves_to_trash_never_unlinks(self):

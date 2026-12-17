@@ -82,12 +82,24 @@ def _allowed_roots() -> list[Path]:
         for job in _job_store().list(limit=500, newest_first=True):
             if job.get("kind") not in {"extract", "frames"}:
                 continue
-            out = (job.get("payload") or {}).get("out_dir")
+            payload = job.get("payload") or {}
+            out = payload.get("out_dir")
             if isinstance(out, str) and out.strip():
                 try:
-                    roots.append(_check_out_arg(out))
+                    run_dir = _check_out_arg(out)
                 except JobError:
                     continue
+                roots.append(run_dir)
+                # The dashboard runs each extraction in its own folder directly inside the chosen
+                # Output folder; that folder stays readable so the gallery can list it.
+                chosen = payload.get("output_root")
+                if isinstance(chosen, str) and chosen.strip():
+                    try:
+                        parent = _check_out_arg(chosen)
+                    except JobError:
+                        continue
+                    if run_dir.parent == parent:
+                        roots.append(parent)
     except Exception:  # noqa: BLE001 - a store hiccup must never widen access
         pass
     return roots
@@ -359,6 +371,19 @@ def _jsonl_times(directory: Path) -> dict[str, float]:
     return times
 
 
+def _run_folders(directory: Path) -> list[Path]:
+    """Extraction run folders inside ``directory`` (one per run, one per video of a folder run), newest first."""
+    runs: list[tuple[float, Path]] = []
+    for pattern in ("*__*/frames.jsonl", "*__*/*/frames.jsonl"):
+        for jsonl in directory.glob(pattern):
+            try:
+                if (jsonl.parent / "frames").is_dir():
+                    runs.append((jsonl.stat().st_mtime, jsonl.parent))
+            except OSError:
+                continue
+    return [run for _mtime, run in sorted(runs, reverse=True)]
+
+
 def outputs(query: dict) -> dict:
     """``GET /extract/outputs?dir=``: media in an extract output folder (plus its ``frames/``) for the gallery."""
     directory = confine((query.get("dir") or [""])[0])
@@ -368,8 +393,13 @@ def outputs(query: dict) -> dict:
     if (directory / "frames").is_dir():
         scan.append(directory / "frames")
     times = _jsonl_times(directory)
+    for run in _run_folders(directory):
+        scan.append(run / "frames")
+        times.update(_jsonl_times(run))
     items: list[dict] = []
     for folder in scan:
+        if len(items) >= _MAX_OUTPUTS:
+            break
         try:
             entries = sorted(os.scandir(folder), key=lambda e: _natural(e.name))
         except OSError:

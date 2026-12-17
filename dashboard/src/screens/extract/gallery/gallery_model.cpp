@@ -77,7 +77,8 @@ std::vector<GalleryItem> parse_run_frames_response(const json_util::JsonValue& v
         } else {
             item.name = basename_of(item.path);
         }
-        item.id = std::to_string(item.index);
+        // Frame numbers restart in every run, so the path is the identity.
+        item.id = item.path;
         if (const auto* f = row.find("url")) item.url = f->as_string();
         if (const auto* f = row.find("thumb_url")) item.thumb_url = f->as_string();
         if (const auto* f = row.find("t_ms"); f && f->is_number()) item.t_ms = f->as_int(0);

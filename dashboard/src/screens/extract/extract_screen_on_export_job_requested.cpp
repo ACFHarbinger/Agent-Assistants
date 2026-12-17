@@ -227,7 +227,9 @@ void ExtractScreenWidget::poll_server_jobs() {
         const std::string run = self->active_run_id_;
         self->active_run_id_.clear();
         if (job->state == "succeeded") {
-          self->set_run_status("Extract finished: " + QString::fromStdString(run).left(8));
+          self->set_run_status(
+              job->reused ? QStringLiteral("Already extracted with these settings: showing the existing frames")
+                          : "Extract finished: " + QString::fromStdString(run).left(8));
           // Add the run's frames to the gallery; earlier output stays.
           self->append_run_frames(QString::fromStdString(run));
         } else {
