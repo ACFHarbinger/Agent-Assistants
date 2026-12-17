@@ -50,6 +50,22 @@ class QueueTests(unittest.TestCase):
         if checked is not None:
             (run / "t1_checked.json").write_text(json.dumps(t1))
 
+    def test_scores_keep_output_identity_and_skip_stale_hashes(self) -> None:
+        self.make_run("demo")
+        run = self.runs / "demo"
+        file = "shotA_s101.png"
+        (run / "variant").mkdir()
+        (run / "variant" / file).write_bytes(b"other")
+        (run / "score_other.json").write_text(json.dumps({"per_image": [
+            {"file": f"variant/{file}", "dino_cos": 0.9},
+            {"file": str(run / "images" / file), "stale": 1.0, "sha256": "0"*64},
+            {"file": f"images/{file}", "extra": 0.8},
+        ]}))
+        scores = best_of_four_queue._scores(run)
+        self.assertEqual(scores[run / "variant" / file], {"dino_cos": 0.9})
+        self.assertEqual(scores[run / "images" / file],
+                         {"dino_cos": 0.5, "siglip_cos": 0.6, "extra": 0.8})
+
     def runs_four(self, **kw) -> None:
         for index in range(4):
             self.make_run(f"run{index}", **kw)

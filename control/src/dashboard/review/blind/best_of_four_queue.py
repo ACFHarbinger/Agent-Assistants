@@ -39,9 +39,14 @@ def _recipe(run: Path) -> str | None:
     return " ".join(text.split())[:200] or None
 
 
-def _scores(run: Path) -> dict[str, dict[str, float]]:
-    """File name -> numeric per-image metrics from the run's score files."""
-    found: dict[str, dict[str, float]] = {}
+def _scores(run: Path) -> dict[Path, dict[str, float]]:
+    """Keep distinct output paths distinct. Legacy bare names mean the T1 folder."""
+    found: dict[Path, dict[str, float]] = {}
+    folder = research_runs._images_dir(run)
+    if folder is None:
+        return found
+    root = run.resolve()
+    ambiguous: set[Path] = set()
     for path in sorted(run.glob("score*.json")):
         if "full16" in path.name:
             continue
@@ -55,9 +60,24 @@ def _scores(run: Path) -> dict[str, dict[str, float]]:
             numbers = {k: v for k, v in row.items()
                        if isinstance(k, str) and 0 < len(k) <= 80
                        and type(v) in (int, float) and math.isfinite(v)}
-            if numbers:
-                found.setdefault(Path(row["file"]).name, {}).update(numbers)
-    return found
+            if not numbers:
+                continue
+            path_in_row = Path(row["file"])
+            base = folder if len(path_in_row.parts) == 1 else run
+            try:
+                image = (base / path_in_row).resolve()
+                if not image.is_relative_to(root) or not image.is_file():
+                    continue
+                expected = row.get("image_sha256", row.get("output_sha256", row.get("sha256")))
+                if expected is not None and hashlib.sha256(image.read_bytes()).hexdigest() != expected:
+                    continue
+            except (OSError, ValueError, RuntimeError):
+                continue
+            current = found.setdefault(image, {})
+            if any(k in current and current[k] != v for k, v in numbers.items()):
+                ambiguous.add(image)
+            current.update(numbers)
+    return {image: values for image, values in found.items() if image not in ambiguous}
 
 
 def _used_images() -> tuple[set[tuple[str, str]], set[str]]:
@@ -86,18 +106,23 @@ def eligible_groups(used: set[tuple[str, str]] | None = None) -> dict[tuple[str,
         if not checked:
             continue
         folder = research_runs._images_dir(run)
+        if folder is None:
+            continue
         present = set(research_runs._pngs(folder))
         scores = _scores(run)
         recipe = _recipe(run)
         for file in sorted(checked):
             match = _SEED.search(file)
-            if not match or file not in present or file not in scores or (run.name, file) in used:
+            if not match or file not in present or (run.name, file) in used:
+                continue
+            image_scores = scores.get((folder / file).resolve())
+            if not image_scores:
                 continue
             digest = hashlib.sha256((folder / file).read_bytes()).hexdigest()
             groups.setdefault((research_runs._shot_of(file), int(match.group(1))), []).append({
                 "run": run.name, "file": file, "recipe": recipe or _UNLABELLED,
                 "labelled": recipe is not None, "seed": int(match.group(1)),
-                "scores": scores[file], "sha": digest,
+                "scores": image_scores, "sha": digest,
             })
     for key, items in groups.items():
         seen, distinct = set(), []
