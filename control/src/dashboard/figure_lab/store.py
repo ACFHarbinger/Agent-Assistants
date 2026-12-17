@@ -408,9 +408,9 @@ def list_proposals(cid) -> dict:
             if path.suffix != ".json" or not match or not path.is_file():
                 continue
             try:
-                found.append(((match["stamp"], int(match["n"])), _read(path)))
+                found.append(((match["stamp"], int(match["n"])), _read(_inside(path))))
             except Refused:
-                continue  # unreadable by hand edit: left out, not a failure of the listing
+                continue  # unreadable by hand edit or symlink outside store: left out, not a failure of the listing
     return {"proposals": [record for _, record in sorted(found, key=lambda pair: pair[0])]}
 
 
@@ -422,7 +422,7 @@ def submit_proposal(body: dict) -> dict:
     if not isinstance(name, str) or not PROPOSAL.fullmatch(name):
         raise _bad("proposal must name a stored proposal, such as 20261216T183000Z-1")
     wanted = _choice(body["state"], "state", STATES)
-    path = _proposal_dir(cid) / f"{name}.json"
+    path = _inside(_proposal_dir(cid) / f"{name}.json")
     if not path.is_file():
         raise Refused(404, f"{cid} has no proposal {name}")
     record = _read(path)

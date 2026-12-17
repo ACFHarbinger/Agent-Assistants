@@ -1,0 +1,114 @@
+{
+    "after": {
+        "bust": {
+            "confidence": "low",
+            "reasons": [
+                "the bust line is the default, not placed",
+                "no scale: crown and floor lines not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "none",
+            "station_source": "proxy",
+            "width_cm": null,
+            "width_units": 66
+        },
+        "hips": {
+            "confidence": "low",
+            "reasons": [
+                "the hips line is the default, not placed",
+                "no scale: crown and floor lines not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "none",
+            "station_source": "proxy",
+            "width_cm": null,
+            "width_units": 36.746
+        },
+        "ratios": {
+            "bust_to_waist": 1.2865497076023393,
+            "waist_to_hips": 1.3960703205791105
+        },
+        "scale_basis": "none",
+        "waist": {
+            "confidence": "low",
+            "reasons": [
+                "the waist line is the default, not placed",
+                "no scale: crown and floor lines not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "none",
+            "station_source": "proxy",
+            "width_cm": null,
+            "width_units": 51.3
+        }
+    },
+    "asset": "concept:base:0:front",
+    "before": {
+        "bust": {
+            "confidence": "low",
+            "reasons": [
+                "the bust line is the default, not placed",
+                "no scale: crown and floor lines not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "none",
+            "station_source": "proxy",
+            "width_cm": null,
+            "width_units": 66
+        },
+        "hips": {
+            "confidence": "low",
+            "reasons": [
+                "the hips line is the default, not placed",
+                "no scale: crown and floor lines not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "none",
+            "station_source": "proxy",
+            "width_cm": null,
+            "width_units": 38
+        },
+        "ratios": {
+            "bust_to_waist": 1.2222222222222223,
+            "waist_to_hips": 1.4210526315789473
+        },
+        "scale_basis": "none",
+        "waist": {
+            "confidence": "low",
+            "reasons": [
+                "the waist line is the default, not placed",
+                "no scale: crown and floor lines not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "none",
+            "station_source": "proxy",
+            "width_cm": null,
+            "width_units": 54
+        }
+    },
+    "id": "testa",
+    "note": "",
+    "profile": {
+        "band_at": {
+            "bust": 0.72,
+            "hips": 0.52,
+            "waist": 0.62
+        },
+        "bands": {
+            "bust": {
+                "depth": 1.1,
+                "width": 1
+            },
+            "hips": {
+                "depth": 1,
+                "width": 0.967
+            },
+            "waist": {
+                "depth": 1,
+                "width": 0.95
+            }
+        },
+        "falloff": 0.07,
+        "height_scale": 1.05
+    }
+}

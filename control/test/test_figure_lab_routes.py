@@ -13,7 +13,9 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -22,6 +24,8 @@ from src.dashboard.cast.parser import Record
 from src.dashboard.cast.schema import load_schema
 from src.dashboard.figure_lab import routes, service, store
 from src.server import routes as table
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures/figure_lab"
 
 needs_jsonschema = unittest.skipUnless(importlib.util.find_spec("jsonschema"),
                                        "jsonschema is not installed for this interpreter")
@@ -330,6 +334,37 @@ class LandmarkTests(StoreCase):
         self.refused(404, "POST", "/figure-lab/landmarks", body={**LANDMARKS, "id": "nobody"})
         self.assertFalse((self.data / "studio").exists())
 
+    def test_store_subfolder_and_file_symlinks_cannot_escape(self):
+        outside = _temp(self)
+        (self.data / "studio/landmarks").mkdir(parents=True, exist_ok=True)
+        os.symlink(outside, self.data / "studio/landmarks/testa")
+        msg = self.refused(400, "POST", "/figure-lab/landmarks", body=LANDMARKS)
+        self.assertIn("leaves the studio store", msg)
+        self.refused(400, "GET", "/figure-lab/landmarks",
+                     query={"id": "testa", "asset": "concept:base:0:front"})
+        self.assertEqual(list(outside.iterdir()), [])
+
+        # A file symlink inside a real subfolder cannot read or overwrite outside the store either.
+        (self.data / "studio/landmarks/testa").unlink()
+        (self.data / "studio/landmarks/testa").mkdir()
+        secret = outside / "secret.json"
+        secret.write_text(json.dumps(LANDMARKS), encoding="utf-8")
+        os.symlink(secret, self.data / "studio/landmarks/testa/concept__base__0__front.json")
+        self.refused(400, "GET", "/figure-lab/landmarks",
+                     query={"id": "testa", "asset": "concept:base:0:front"})
+        self.refused(400, "POST", "/figure-lab/landmarks", body=LANDMARKS)
+        self.assertEqual(json.loads(secret.read_text(encoding="utf-8")), LANDMARKS)
+
+    def test_landmark_fixture_round_trips(self):
+        body = json.loads((FIXTURES / "landmarks.json").read_text(encoding="utf-8"))
+        checked = store.check_landmarks(body)
+        self.assertEqual({k: checked[k] for k in body}, body)
+        saved, _ = self.ok(200, "POST", "/figure-lab/landmarks", body=body)
+        self.assertEqual({k: saved[k] for k in body}, body)
+        got, _ = self.ok(200, "GET", "/figure-lab/landmarks",
+                         query={"id": body["id"], "asset": body["asset"]})
+        self.assertEqual(got, saved)
+
 
 class ProposalTests(StoreCase):
     MOMENT = datetime(2026, 12, 16, 18, 30, 5, tzinfo=UTC)
@@ -449,6 +484,80 @@ class ProposalTests(StoreCase):
                 self.refused(400, "POST", "/figure-lab/proposals", body=body)
         self.refused(404, "POST", "/figure-lab/proposals", body={**base, "id": "nobody"})
         self.assertFalse((self.data / "studio").exists())
+
+    def test_store_subfolder_and_file_symlinks_cannot_escape(self):
+        outside = _temp(self)
+        (self.data / "studio/proposals").mkdir(parents=True, exist_ok=True)
+        os.symlink(outside, self.data / "studio/proposals/testa")
+        base = {"id": "testa", "asset": "concept:base:0:front", "profile": PROFILE}
+        msg = self.refused(400, "POST", "/figure-lab/proposals", body=base)
+        self.assertIn("leaves the studio store", msg)
+        self.refused(400, "GET", "/figure-lab/proposals", query={"id": "testa"})
+        self.refused(400, "POST", "/figure-lab/proposals",
+                     body={"id": "testa", "proposal": "20261216T183005Z-1", "state": "submitted"})
+        self.assertEqual(list(outside.iterdir()), [])
+
+        # A file symlink inside a real subfolder must not leak through list or submit.
+        (self.data / "studio/proposals/testa").unlink()
+        (self.data / "studio/proposals/testa").mkdir()
+        secret = outside / "secret.json"
+        secret_payload = {"state": "draft", "secret": "outside"}
+        secret.write_text(json.dumps(secret_payload), encoding="utf-8")
+        os.symlink(secret, self.data / "studio/proposals/testa/20261216T183005Z-1.json")
+        listed, _ = self.ok(200, "GET", "/figure-lab/proposals", query={"id": "testa"})
+        self.assertEqual(listed, {"proposals": []})
+        msg = self.refused(400, "POST", "/figure-lab/proposals",
+                           body={"id": "testa", "proposal": "20261216T183005Z-1", "state": "submitted"})
+        self.assertIn("leaves the studio store", msg)
+        self.assertEqual(json.loads(secret.read_text(encoding="utf-8")), secret_payload)
+
+    def test_twenty_concurrent_creates_in_one_second_have_no_race_or_loss(self):
+        count = 20
+        barrier = threading.Barrier(count)
+
+        def worker(idx: int) -> dict:
+            body = {"id": "testa", "asset": "concept:base:0:front",
+                    "note": f"worker-{idx}", "profile": PROFILE}
+            barrier.wait(timeout=5)
+            return store.create_proposal(body, lambda: {"testa"}, by="stress-agent")
+
+        with patch.object(store, "now", return_value=self.MOMENT), ThreadPoolExecutor(max_workers=count) as pool:
+            futures = [pool.submit(worker, i) for i in range(count)]
+            results = [future.result(timeout=15) for future in futures]
+
+        self.assertEqual(len(results), count)
+        expected_names = [f"20261216T183005Z-{i}" for i in range(1, count + 1)]
+        self.assertEqual(sorted(r["proposal"] for r in results), sorted(expected_names))
+        self.assertEqual({r["note"] for r in results}, {f"worker-{i}" for i in range(count)})
+
+        folder = self.data / "studio/proposals/testa"
+        entries = sorted(p.name for p in folder.iterdir())
+        self.assertEqual(entries, sorted(f"{name}.json" for name in expected_names))
+        self.assertFalse(any(name.startswith(".") for name in entries))
+        for name in expected_names:
+            stored = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+            self.assertEqual(stored["proposal"], name)
+            self.assertEqual(stored["state"], "draft")
+
+        listed, _ = self.ok(200, "GET", "/figure-lab/proposals", query={"id": "testa"})
+        self.assertEqual([p["proposal"] for p in listed["proposals"]], expected_names)
+
+    def test_2d_and_3d_proposal_fixtures_round_trip(self):
+        fixture_names = ("proposal_2d.json", "proposal_2d_none.json",
+                         "proposal_3d.json", "proposal_3d_marked.json")
+        for name in fixture_names:
+            with self.subTest(fixture=name):
+                body = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+                checked = store.check_proposal(body)
+                self.assertEqual(checked["id"], body["id"])
+                self.assertEqual(checked["asset"], body["asset"])
+                created, _ = self.ok(201, "POST", "/figure-lab/proposals", body=body)
+                self.assertEqual(created["state"], "draft")
+                self.assertEqual(created["before"], checked["before"])
+                self.assertEqual(created["after"], checked["after"])
+                self.assertEqual(created["profile"], checked["profile"])
+                listed, _ = self.ok(200, "GET", "/figure-lab/proposals", query={"id": body["id"]})
+                self.assertTrue(any(p["proposal"] == created["proposal"] for p in listed["proposals"]))
 
 
 class CardIdTests(StoreCase):

@@ -1,0 +1,104 @@
+{
+    "after": {
+        "bust": {
+            "confidence": "low",
+            "reasons": [
+                "the bust line is the default, not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "card_height",
+            "station_source": "proxy",
+            "width_cm": 31.0803,
+            "width_units": 66
+        },
+        "hips": {
+            "confidence": "low",
+            "reasons": [
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "card_height",
+            "station_source": "marked",
+            "width_cm": 21.858,
+            "width_units": 46.416
+        },
+        "ratios": {
+            "bust_to_waist": 1.5102974828375288,
+            "waist_to_hips": 0.9414856945880731
+        },
+        "scale_basis": "card_height",
+        "waist": {
+            "confidence": "low",
+            "reasons": [
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "card_height",
+            "station_source": "marked",
+            "width_cm": 20.5789,
+            "width_units": 43.7
+        }
+    },
+    "asset": "concept:base:0:front",
+    "before": {
+        "bust": {
+            "confidence": "low",
+            "reasons": [
+                "the bust line is the default, not placed",
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "card_height",
+            "station_source": "proxy",
+            "width_cm": 31.0803,
+            "width_units": 66
+        },
+        "hips": {
+            "confidence": "low",
+            "reasons": [
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "card_height",
+            "station_source": "marked",
+            "width_cm": 22.6039,
+            "width_units": 48
+        },
+        "ratios": {
+            "bust_to_waist": 1.434782608695652,
+            "waist_to_hips": 0.9583333333333334
+        },
+        "scale_basis": "card_height",
+        "waist": {
+            "confidence": "low",
+            "reasons": [
+                "edges fit from the alpha outline: an envelope (hair, arms, props count)"
+            ],
+            "scale_basis": "card_height",
+            "station_source": "marked",
+            "width_cm": 21.662,
+            "width_units": 46
+        }
+    },
+    "id": "testa",
+    "note": "softer hips, synthetic test",
+    "profile": {
+        "band_at": {
+            "bust": 0.72,
+            "hips": 0.48,
+            "waist": 0.58
+        },
+        "bands": {
+            "bust": {
+                "depth": 1.1,
+                "width": 1
+            },
+            "hips": {
+                "depth": 1,
+                "width": 0.967
+            },
+            "waist": {
+                "depth": 1,
+                "width": 0.95
+            }
+        },
+        "falloff": 0.07,
+        "height_scale": 1.05
+    }
+}

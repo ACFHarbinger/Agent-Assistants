@@ -1,0 +1,28 @@
+{
+    "asset": "concept:base:0:front",
+    "bands": {
+        "bust": 0.72,
+        "hips": 0.48,
+        "waist": 0.58
+    },
+    "frame": {
+        "centre_x": 100,
+        "crown_y": 17,
+        "floor_y": 378
+    },
+    "id": "testa",
+    "image_size": {
+        "height": 400,
+        "width": 200
+    },
+    "placed": [
+        "crown",
+        "floor",
+        "centre",
+        "waist",
+        "hips"
+    ],
+    "sha256": "eb942059ff49385630ebb09e8fe16e8cb7d7271329c3d827b1a7a6e3e16eb6b8",
+    "tool_version": "figure-lab-screen 1",
+    "view": "front"
+}

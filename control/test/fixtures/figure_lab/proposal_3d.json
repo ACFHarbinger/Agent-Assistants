@@ -1,0 +1,120 @@
+{
+    "after": {
+        "bust": {
+            "confidence": "low",
+            "depth_cm": 26.3983,
+            "depth_units": 0.264,
+            "reasons": [
+                "arms inside the slice (3 spans); the width is the body alone",
+                "default band height, not a placed landmark"
+            ],
+            "scale_basis": "model_metres",
+            "station_source": "proxy",
+            "width_cm": 32,
+            "width_units": 0.32
+        },
+        "hips": {
+            "confidence": "low",
+            "depth_cm": 23,
+            "depth_units": 0.23,
+            "reasons": [
+                "arms inside the slice (3 spans); the width is the body alone",
+                "default band height, not a placed landmark"
+            ],
+            "scale_basis": "model_metres",
+            "station_source": "proxy",
+            "width_cm": 32.8802,
+            "width_units": 0.3288
+        },
+        "ratios": {
+            "bust_to_waist": 1.29543066279033,
+            "waist_to_hips": 0.751278601843339
+        },
+        "scale_basis": "model_metres",
+        "waist": {
+            "confidence": "low",
+            "depth_cm": 19,
+            "depth_units": 0.19,
+            "reasons": [
+                "arms inside the slice (3 spans); the width is the body alone",
+                "default band height, not a placed landmark"
+            ],
+            "scale_basis": "model_metres",
+            "station_source": "proxy",
+            "width_cm": 24.7022,
+            "width_units": 0.247
+        }
+    },
+    "asset": "model:kimi:testa_kimi.glb",
+    "before": {
+        "bust": {
+            "confidence": "low",
+            "depth_cm": 24,
+            "depth_units": 0.24,
+            "reasons": [
+                "arms inside the slice (3 spans); the width is the body alone",
+                "default band height, not a placed landmark"
+            ],
+            "scale_basis": "model_metres",
+            "station_source": "proxy",
+            "width_cm": 32,
+            "width_units": 0.32
+        },
+        "hips": {
+            "confidence": "low",
+            "depth_cm": 23,
+            "depth_units": 0.23,
+            "reasons": [
+                "arms inside the slice (3 spans); the width is the body alone",
+                "default band height, not a placed landmark"
+            ],
+            "scale_basis": "model_metres",
+            "station_source": "proxy",
+            "width_cm": 34,
+            "width_units": 0.34
+        },
+        "ratios": {
+            "bust_to_waist": 1.2307692484037418,
+            "waist_to_hips": 0.7647058462601636
+        },
+        "scale_basis": "model_metres",
+        "waist": {
+            "confidence": "low",
+            "depth_cm": 19,
+            "depth_units": 0.19,
+            "reasons": [
+                "arms inside the slice (3 spans); the width is the body alone",
+                "default band height, not a placed landmark"
+            ],
+            "scale_basis": "model_metres",
+            "station_source": "proxy",
+            "width_cm": 26,
+            "width_units": 0.26
+        }
+    },
+    "id": "testa",
+    "note": "softer hips, synthetic test",
+    "profile": {
+        "band_at": {
+            "bust": 0.72,
+            "hips": 0.48,
+            "waist": 0.58
+        },
+        "bands": {
+            "bust": {
+                "depth": 1.1,
+                "width": 1
+            },
+            "hips": {
+                "depth": 1,
+                "width": 0.967
+            },
+            "waist": {
+                "depth": 1,
+                "width": 0.95
+            }
+        },
+        "falloff": 0.07,
+        "height_scale": 1.05
+    }
+}
