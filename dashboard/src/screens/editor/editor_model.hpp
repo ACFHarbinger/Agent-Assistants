@@ -31,6 +31,7 @@ struct SetImage {
   std::string bucket;
   int64_t width = 0;
   int64_t height = 0;
+  std::string sha256 = {};
 };
 
 struct ArtSetDetail {

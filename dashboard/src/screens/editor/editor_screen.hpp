@@ -9,6 +9,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include "ui/data/art_selection.hpp"
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
@@ -57,6 +58,11 @@ class EditorWidget : public QWidget {
   std::string preview_html() const;
 
  private:
+  friend class EditorScreen;
+  std::optional<ArtSelection> origin_;
+  QPushButton* back_ = nullptr;
+  unsigned lists_epoch_ = 0, detail_epoch_ = 0;
+  bool edited_ = false;
   void build_ui();
   void apply_edit();
   void undo();

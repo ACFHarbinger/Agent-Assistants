@@ -1,6 +1,7 @@
 // Offscreen GUI smoke for the native Editor screen (#230).
 
 #include <QApplication>
+#include <QTableWidget>
 #include <QComboBox>
 #include <QListWidget>
 #include <QTabWidget>
@@ -48,6 +49,19 @@ int main(int argc, char* argv[]) {
   } else {
     check(false, "set combo found");
   }
+
+  rp::dashboard::NavigationRequest back;
+  rp::dashboard::ScreenContext ctx;
+  ctx.navigate = [&](const auto& to) { back = to; };
+  screen->attach(ctx);
+  screen->on_activated(rp::dashboard::ArtSelection{"set", "b.png", "kept", "aa"}.route("editor"));
+  auto* routed = static_cast<rp::dashboard::editor::EditorWidget*>(screen->widget());
+  routed->set_sets({{"set", "Test"}});
+  routed->set_set_detail({"set", "Test", {{"b.png", "inbox"}, {"b.png", "kept", 8, 8, "aa"}}});
+  routed->set_set_detail({"late", "Older", {}});
+  check(routed->findChild<QTableWidget*>()->currentRow() == 1, "matched bucket, ignored older set");
+  routed->findChild<QPushButton*>("backToCurate")->click();
+  check(back.screen_id == "curate" && back.params["image"] == "b.png", "return to Curate");
 
   const auto tabs = widget.findChildren<QTabWidget*>();
   check(!tabs.isEmpty() && tabs.front()->count() == 2, "Images and Notes tabs");

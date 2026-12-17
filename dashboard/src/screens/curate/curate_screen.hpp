@@ -4,6 +4,8 @@
 #include "ui/frame/screen_status_strip.hpp"
 
 #include <QWidget>
+#include <QCache>
+#include <QPixmap>
 
 #include <memory>
 #include <string>
@@ -49,6 +51,12 @@ class CurateWidget : public QWidget {
 
   signals:
     void status_message(const QString& msg);
+
+  private:
+    friend class CurateScreen;
+    QCache<QString, QPixmap> previews_{48};
+    std::function<void(const NavigationRequest&)> navigate_;
+    unsigned detail_epoch_ = 0, preview_epoch_ = 0, sets_epoch_ = 0;
 
   private slots:
     void on_create_set();
