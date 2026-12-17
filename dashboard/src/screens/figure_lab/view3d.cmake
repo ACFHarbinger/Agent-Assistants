@@ -31,8 +31,18 @@ foreach(figlab_view3d_c IN LISTS figlab_view3d_candidates)
 endforeach()
 set(figlab_view3d_define FIGLAB_REPO_ROOT="${figlab_view3d_repo_dir}")
 
+add_screen_program(figure_lab_slice_probe DIR view3d
+  SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/view3d"
+  SOURCES figure_slice_probe_cli.cpp
+  LINK figure_lab_view3d_core)
+
 add_screen_test(NAME figure_lab_view3d_core_tests DIR view3d SOURCES figure_view3d_core_test.cpp
   LINK figure_lab_view3d_core)
+add_screen_test(NAME figure_lab_slice_probe_test DIR view3d SOURCES figure_slice_probe_cli_test.cpp
+  DEFINES FIGLAB_SLICE_PROBE_BIN="$<TARGET_FILE:figure_lab_slice_probe>")
+if(TARGET figure_lab_slice_probe_test)
+  add_dependencies(figure_lab_slice_probe_test figure_lab_slice_probe)
+endif()
 add_screen_test(NAME figure_lab_view3d_real_glb_tests DIR view3d SOURCES figure_view3d_real_glb_test.cpp
   LINK figure_lab_view3d_core DEFINES ${figlab_view3d_define} SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_screen_test(NAME figure_lab_view3d_gui_smoke DIR view3d SOURCES figure_view3d_gui_smoke_test.cpp
