@@ -31,6 +31,19 @@ std::map<std::string, long long> count_map(const JsonValue& raw) {
   return out;
 }
 
+void write_tag_counts(std::ostringstream& ss, const std::map<std::string, long long>& tags) {
+  if (tags.empty()) {
+    ss << "none";
+    return;
+  }
+  bool first = true;
+  for (const auto& [tag, count] : tags) {
+    if (!first) ss << ", ";
+    first = false;
+    ss << tag << ' ' << count;
+  }
+}
+
 Bucket bucket_or_inbox(const std::string& id) {
   if (auto parsed = parse_bucket(id)) return *parsed;
   return Bucket::Inbox;
@@ -214,11 +227,48 @@ DiversitySpread diversity_from_json(const std::string& body) {
   spread.tags = count_map(root.at("tags"));
   spread.unique_sha = root.at("unique_sha").as_int();
   spread.images = root.at("images").as_int();
+  spread.known_comparisons = root.at("known_comparisons").as_int();
+  const JsonValue& areas = root.at("areas");
+  if (areas.is_object()) {
+    for (const auto& [name, raw] : areas.object) {
+      if (!raw.is_object()) continue;
+      AreaSpread area;
+      area.files = raw.at("files").as_int();
+      area.unique_sha = raw.at("unique_sha").as_int();
+      area.tags = count_map(raw.at("tags"));
+      area.draft_tags = count_map(raw.at("draft_tags"));
+      area.families_documented = raw.at("families").at("documented").as_int();
+      area.families_unresolved = raw.at("families").at("unresolved").as_int();
+      spread.areas[name] = std::move(area);
+    }
+  }
   return spread;
 }
 
 std::string diversity_summary(const DiversitySpread& spread) {
   std::ostringstream ss;
+  if (!spread.areas.empty()) {
+    ss << spread.images << " images, " << spread.unique_sha << " unique. Shown together in "
+       << spread.known_comparisons << (spread.known_comparisons == 1 ? " logged review." : " logged reviews.");
+    const std::pair<const char*, const char*> rows[] = {
+        {"kept", "Kept"}, {"rejected", "Rejected"}, {"inbox", "Unreviewed"}};
+    for (const auto& [key, label] : rows) {
+      const auto it = spread.areas.find(key);
+      if (it == spread.areas.end()) continue;
+      const AreaSpread& area = it->second;
+      ss << '\n' << label << ": " << area.files << (area.files == 1 ? " file, " : " files, ")
+         << area.unique_sha << " distinct, " << area.families_documented
+         << (area.families_documented == 1 ? " recorded family, " : " recorded families, ")
+         << area.families_unresolved << " unresolved. Tags: ";
+      write_tag_counts(ss, area.tags);
+      if (!area.draft_tags.empty()) {
+        ss << ". Draft tags: ";
+        write_tag_counts(ss, area.draft_tags);
+      }
+    }
+    ss << "\nOnly tags on kept images count as coverage. Draft tags never do.";
+    return ss.str();
+  }
   ss << spread.images << " images, " << spread.unique_sha << " unique, buckets {";
   bool first = true;
   for (const auto& [key, count] : spread.buckets) {

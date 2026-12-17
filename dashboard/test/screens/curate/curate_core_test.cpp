@@ -90,6 +90,33 @@ int main() {
     expect(summary.find("\"wood\":2") != std::string::npos, "diversity summary tags");
   }
 
+  // Per-area coverage: a tag on a rejected attempt is shown in its own row, never as coverage.
+  {
+    DiversitySpread spread = diversity_from_json(R"({
+      "images": 4, "unique_sha": 3, "buckets": {"inbox": 1, "kept": 2, "rejected": 1},
+      "tags": {"front view": 1}, "known_comparisons": 1,
+      "areas": {
+        "kept": {"files": 2, "unique_sha": 2, "tags": {"front view": 1}, "draft_tags": {"running": 1},
+                 "families": {"documented": 1, "unresolved": 0}},
+        "rejected": {"files": 1, "unique_sha": 1, "tags": {"sitting": 1}, "draft_tags": {},
+                     "families": {"documented": 0, "unresolved": 1}},
+        "inbox": {"files": 1, "unique_sha": 1, "tags": {}, "draft_tags": {},
+                  "families": {"documented": 1, "unresolved": 0}}
+      }})");
+    expect(spread.tags.size() == 1 && spread.tags.count("sitting") == 0, "coverage holds kept tags only");
+    expect(spread.areas.at("rejected").tags.at("sitting") == 1, "rejected tags have their own area");
+    expect(spread.areas.at("kept").draft_tags.at("running") == 1, "draft tags have their own column");
+    expect(spread.known_comparisons == 1, "logged comparisons parse");
+    expect(diversity_summary(spread) ==
+               "4 images, 3 unique. Shown together in 1 logged review.\n"
+               "Kept: 2 files, 2 distinct, 1 recorded family, 0 unresolved. Tags: front view 1."
+               " Draft tags: running 1\n"
+               "Rejected: 1 file, 1 distinct, 0 recorded families, 1 unresolved. Tags: sitting 1\n"
+               "Unreviewed: 1 file, 1 distinct, 1 recorded family, 0 unresolved. Tags: none\n"
+               "Only tags on kept images count as coverage. Draft tags never do.",
+           "diversity summary by area");
+  }
+
   // Upload name safety + rating validity.
   expect(sanitize_upload_name("my pic (1).png") == "mypic1.png", "sanitize upload name");
   expect(sanitize_upload_name("日本.png") == ".png", "sanitize strips non-ascii");
