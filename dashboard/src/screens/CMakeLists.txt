@@ -270,6 +270,12 @@ add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES privat
   LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
 add_screen_test(NAME catalog_access_gui_test DIR private_catalog SOURCES catalog_access_gui_test.cpp
   LINK private_catalog_qt screen_common_qt Qt6::Test GUI AUTOMOC)
+# QTest::wheelEvent, the only public way to send a window-system wheel, is Qt 6.8+.
+if(TARGET Qt6::Test AND Qt6Test_VERSION VERSION_GREATER_EQUAL 6.8)
+  add_screen_test(NAME library_relations_wheel_gui_test DIR private_catalog
+    SOURCES library_relations_wheel_gui_test.cpp
+    LINK private_catalog_qt screen_common_qt Qt6::Test GUI AUTOMOC)
+endif()
 if(TARGET private_catalog_qt AND BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_screen_program(private_catalog_live_test DIR private_catalog SOURCES private_catalog_live_test.cpp
     LINK private_catalog_qt Qt6::Test AUTOMOC)
