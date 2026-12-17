@@ -126,6 +126,8 @@ class GpuLockBusBridgeTests(unittest.TestCase):
             }
             with (
                 mock.patch.dict(os.environ, env_explicit_real, clear=True),
+                # Exercise the write guard independently of live GPU holds.
+                mock.patch.object(bus_log, "analyze_log_file", return_value={"open_claims": []}),
                 self.assertRaises(bus_log.RealBusWriteRefusedError),
                 gpu_lock.acquire(0, purpose="explicit real bus check", holder="tester"),
             ):

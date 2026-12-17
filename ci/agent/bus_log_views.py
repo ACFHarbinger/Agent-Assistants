@@ -12,6 +12,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from ci.agent import bus_log
+from common import gpu_lock
 
 
 def project_state(
@@ -20,6 +21,7 @@ def project_state(
     now: datetime | None = None,
     stale_after: timedelta = bus_log.STALE_AFTER,
     bus_path_name: str = "events.jsonl",
+    inventory: bool = True,
 ) -> dict[str, Any]:
     """Project open claims, GPU slots, task board, unanswered questions, and feed from events."""
     ref_now = (now or bus_log.utc_now()).astimezone(UTC)
@@ -146,7 +148,9 @@ def project_state(
             }
         )
 
-    all_slots: set[int] = set(bus_log.DEFAULT_GPU_SLOTS)
+    # The board covers the whole host, even for a worker pinned to one GPU.
+    # Claim conflict checks run under flock and only need posted slots.
+    all_slots = {int(slot) for slot in gpu_lock.visible_devices({})} if inventory else set()
     claim_rows: list[dict[str, Any]] = []
     stale_rows: list[dict[str, Any]] = []
     slot_holders: dict[int, dict[str, Any]] = {}

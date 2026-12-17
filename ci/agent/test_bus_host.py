@@ -46,7 +46,7 @@ class BusHostTest(unittest.TestCase):
             ):
                 shutil.copy(APP / "ci" / "agent" / f"{name}.py", scripts)
             (app / "common").mkdir()
-            for name in ("__init__", "paths"):
+            for name in ("__init__", "paths", "fsio", "gpu_lock", "gpu_lock_os", "gpu_lock_bus"):
                 shutil.copy(APP / "common" / f"{name}.py", app / "common")
             host_gitdir = Path(run("git", "-C", host, "rev-parse", "--absolute-git-dir").strip())
             module_gitdir = host_gitdir / "modules" / "app"

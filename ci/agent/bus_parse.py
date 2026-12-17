@@ -35,12 +35,12 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from common import gpu_lock
 from common.paths import main_checkout
 
 BUS_RELATIVE = Path(".agent") / "cache" / "AGENT_BUS.md"
 ENV_BUS = "ROGUE_PLAY_BUS"
 STALE_AFTER = timedelta(hours=2)
-DEFAULT_GPU_SLOTS = (0, 1)  # the bus runs two ComfyUI slots; more are added when a post names them
 
 KINDS = ("CLAIM", "RELEASE", "REQUEST", "RESULT", "NOTE")
 CLOSERS = {"RELEASE", "RESULT", "DONE"}
@@ -226,7 +226,7 @@ def analyze(posts: list[Post], now: datetime, stale_after: timedelta = STALE_AFT
     """
     open_claims: list[tuple[Post, set[int]]] = []
     held: dict[int, Post] = {}
-    seen_slots: set[int] = set(DEFAULT_GPU_SLOTS)
+    seen_slots = {int(slot) for slot in gpu_lock.visible_devices({})}
     counts: dict[str, int] = {}
 
     for post in posts:

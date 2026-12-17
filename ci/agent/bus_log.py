@@ -36,7 +36,6 @@ ENV_BUS_LOG = "ROGUE_PLAY_BUS_LOG"
 ENV_BUS = "ROGUE_PLAY_BUS"
 ENV_TEST_NO_REAL_BUS = TEST_NO_REAL_BUS_ENV
 
-DEFAULT_GPU_SLOTS = (0, 1)
 DEFAULT_QUESTION_TO: tuple[str, ...] = ("overseer",)
 _OVERSEER_HANDLES = frozenset({"overseer", "cross", "overseercross"})
 STALE_AFTER = timedelta(hours=2)
@@ -459,7 +458,7 @@ def append_event(log_path: Path, event: Mapping[str, Any]) -> dict[str, Any]:
     with _bus_lock(path):
         if clean["type"] == "claim" and path.is_file():
             existing = read_events(path)
-            state = bus_log_views.project_state(existing, bus_path_name=path.name)
+            state = bus_log_views.project_state(existing, bus_path_name=path.name, inventory=False)
             conflicts = bus_log_views.find_claim_conflicts(state["open_claims"], clean)
             if conflicts:
                 summary = ", ".join(

@@ -8,6 +8,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -190,6 +191,21 @@ class AnalyzeTest(unittest.TestCase):
         self.assertFalse(dated.time_known)
         self.assertEqual(dated.ts, datetime(2026, 12, 1, 23, 59))
 
+    def test_full_host_with_unclaimed_cards(self):
+        from ci.agent import bus_log_views
+
+        devices = tuple(map(str, range(7)))
+        with mock.patch.object(bp.gpu_lock, "visible_devices", return_value=devices) as inventory:
+            legacy = bp.analyze(self.posts, NOW)
+            state = bus_log_views.project_state([])
+            inventory.assert_called_with({})
+        for board in (legacy, state):
+            slots = {s["slot"]: s["state"] for s in board["gpu_slots"]}
+            self.assertEqual(slots[6], "free")
+            self.assertEqual(set(slots), set(range(7)))
+        with mock.patch.object(bp.gpu_lock, "visible_devices", side_effect=AssertionError):
+            bus_log_views.project_state([], inventory=False)
+
     def test_gpu_slots(self) -> None:
         slots = {s["slot"]: s for s in self.result["gpu_slots"]}
         self.assertEqual(slots[0]["state"], "held")  # claimed 09:00, released 09:30, claimed again 11:40 by slots 0 and 1
@@ -209,14 +225,16 @@ class AnalyzeTest(unittest.TestCase):
         self.assertIn("Playtests tab (answers rogueplay REQUEST 00:17)", stale)
         self.assertEqual({c["gpu_slots"][0] for c in later["stale"] if c["gpu_slots"]}, {0})
 
-    def test_release_by_other_agent_frees_slot(self) -> None:
+    @mock.patch.object(bp.gpu_lock, "visible_devices", return_value=("0", "1"))
+    def test_release_by_other_agent_frees_slot(self, _inventory) -> None:
         text = ("### 2026-12-02 08:00 · rogueplay · CLAIM GPU slot 0\nx\n\n"
                 "### 2026-12-02 09:00 · claude · RELEASE GPU slot 0\nx\n")
         result = bp.analyze(bp.parse_posts(text), NOW)
         self.assertEqual(result["open_claims"], [])
         self.assertEqual({s["slot"]: s["state"] for s in result["gpu_slots"]}, {0: "free", 1: "free"})
 
-    def test_partial_slot_release_keeps_claim(self) -> None:
+    @mock.patch.object(bp.gpu_lock, "visible_devices", return_value=("0", "1"))
+    def test_partial_slot_release_keeps_claim(self, _inventory) -> None:
         text = ("## main · Rogue Play Cross — 2026-12-02 08:00 — GPU CLAIM: slots 0 and 1, run\n\n"
                 "## main · Rogue Play Cross — 2026-12-02 08:30 — RELEASE: GPU slot 0, run\n")
         result = bp.analyze(bp.parse_posts(text), NOW)
