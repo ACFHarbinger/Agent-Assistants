@@ -1,4 +1,5 @@
 // Qt 6 Widgets layer for the native dashboard Review screen (#219). See review_screen.hpp.
+#include "model_preview.hpp"
 #include "review_screen.hpp"
 
 #include <QApplication>
@@ -135,6 +136,7 @@ void ReviewWidget::toggle_unreviewed_only() {
 }
 
 void ReviewWidget::rebuild_viewer() {
+  model_preview_->clear();
   const auto generation = ++viewer_generation_;
   displayed_sha256_.clear();
   const GridItem* item = find_by_key(filtered_, open_key_);
@@ -202,9 +204,9 @@ void ReviewWidget::rebuild_viewer() {
       compare_combo_->blockSignals(false);
       rebuild_clip_area();
     } else {
-      viewer_stack_->setCurrentIndex(0);
+      viewer_stack_->setCurrentWidget(model_preview_);
       meta_panel_->clear();
-      viewer_image_->setText(QStringLiteral("3D model preview is a follow-up (web GlbViewer); the file stays listed here."));
+      model_preview_->open(api_, *item, filtered_);
     }
     // Verdict form pre-fill, like the web useEffect on openRel.
     note_edit_->blockSignals(true);

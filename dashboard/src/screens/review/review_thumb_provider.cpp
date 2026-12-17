@@ -1,4 +1,5 @@
 // Off-UI-thread thumbnail generation with memory + disk caching (#240).
+#include "model_preview.hpp"
 #include "review_thumb_provider.hpp"
 
 #include <QDir>
@@ -36,6 +37,7 @@ class ThumbTask : public QRunnable {
 
   void run() override {
     QImage image;
+    const bool model = rel_.endsWith(".glb", Qt::CaseInsensitive);
     // 1. Disk cache (skipped for unknown-version requests).
     if (!cache_file_.isEmpty()) {
       QFileInfo info(cache_file_);
@@ -50,7 +52,11 @@ class ThumbTask : public QRunnable {
       if (!dir.isEmpty()) {
         const QString path = dir + QLatin1Char('/') + rel_;
         QFileInfo info(path);
-        if (info.isFile()) {
+        if (info.isFile() && model) {
+          QFile file(path);
+          if (info.size() <= 128 * 1024 * 1024 && file.open(QIODevice::ReadOnly))
+            image = model_thumbnail(file.readAll(), px_);
+        } else if (info.isFile()) {
           QImageReader reader(path);
           reader.setAutoTransform(true);
           const QSize full = reader.size();
@@ -78,16 +84,18 @@ class ThumbTask : public QRunnable {
       rp::dashboard::ApiRequest request;
       request.path = QStringLiteral("/media/file?root=") + root_ + QStringLiteral("&path=") +
                      QString::fromStdString(url_encode(stdstr(rel_)));
+      request.timeout_ms = 8000;
       request.parse_json = false;
       QByteArray bytes;
       QEventLoop loop;
       client.send(request, &loop, [&bytes, &loop](const rp::dashboard::ApiResponse& reply) {
-        bytes = reply.raw_body;
+        if (reply.ok) bytes = reply.raw_body;
         loop.quit();
       });
       loop.exec();
       QImage decoded;
-      if (decoded.loadFromData(bytes)) {
+      if (model && !bytes.isEmpty()) image = model_thumbnail(bytes, px_);
+      else if (decoded.loadFromData(bytes)) {
         const int w = decoded.width();
         const int h = decoded.height();
         const int longest = w > h ? w : h;
@@ -105,6 +113,7 @@ class ThumbTask : public QRunnable {
       QImageWriter writer(cache_file_);
       writer.write(image);
     }
+    if (model && image.isNull()) image = model_thumbnail({}, px_);
     QMetaObject::invokeMethod(provider_, "deliver", Qt::QueuedConnection,
                               Q_ARG(QString, key_), Q_ARG(QImage, image));
   }

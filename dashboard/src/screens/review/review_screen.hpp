@@ -37,6 +37,7 @@ class QTreeWidgetItem;
 
 namespace rp::dashboard::review {
 
+class ModelPreview;
 class MetaPanelWidget;
 class ClipPlayerWidget;
 
@@ -226,6 +227,7 @@ class ReviewWidget : public QWidget {
   QSlider* thumb_slider_ = nullptr;
   QWidget* viewer_ = nullptr;
   QLabel* viewer_title_ = nullptr;
+  ModelPreview* model_preview_ = nullptr;
   QLabel* viewer_image_ = nullptr;
   QStackedWidget* viewer_stack_ = nullptr;  // page 0 image/model, page 1 clips
   QPlainTextEdit* note_edit_ = nullptr;
