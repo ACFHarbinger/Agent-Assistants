@@ -105,7 +105,7 @@ void MainWindow::register_default_screens() {
   reg(desc_or("ca-topology", "Orion Topology", "Agents",
               "3D graph of agents, messages, goals and Hub wakes"),
       [this]() { return ca_topology::create_ca_topology_screen(stack_); });
-  reg(desc_or("ca-overview", "Overview", "Agents",
+  reg(desc_or("ca-overview", "Agent Overview", "Agents",
               "Work dashboard: usage KPIs, waiting questions, live Hub charts, task timeline and activity"),
       [this]() {
         auto scr = ca_overview_ops::create_ca_overview_screen(stack_);
@@ -128,7 +128,7 @@ void MainWindow::register_default_screens() {
   reg(desc_or("ca-ops", "Operations", "Agents",
               "System, usage, tools, wakes and the team scorecard"),
       [this]() { return ca_overview_ops::create_ca_ops_screen(stack_); });
-  reg(desc_or("ca-tasks", "Tasks", "Agents",
+  reg(desc_or("ca-tasks", "Workflow Tasks", "Agents",
               "Workflow tasks: stages, timeline, advance, retry and cancel"),
       [this]() { return ca_tasks::create_ca_tasks_screen(stack_); });
   reg(desc_or("ca-board", "Board", "Agents",

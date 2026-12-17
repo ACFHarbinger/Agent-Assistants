@@ -5,7 +5,12 @@
 #include <QClipboard>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
+#include <QSignalBlocker>
+#include <QUrl>
 #include <QListWidgetItem>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -147,6 +152,47 @@ void TrainingWidget::build_ui() {
   wb_tabs->addTab(wb_logs_view_, QStringLiteral("Logs"));
   wb_tabs->addTab(wb_metrics_list_, QStringLiteral("Metrics"));
   wb_tabs->addTab(wb_ckpts_list_, QStringLiteral("Checkpoints"));
+  // The Bench run name is a server-side directory key, independent of the
+  // Workbench launch ID. List eligible runs only when this tab is opened.
+  auto* norm_page = new QWidget(wb_tabs);
+  auto* norm_layout = new QVBoxLayout(norm_page);
+  auto* norm_row = new QHBoxLayout();
+  norm_runs_ = new QComboBox(norm_page);
+  norm_runs_->setObjectName("normRuns");
+  norm_runs_->setAccessibleName(tr("Training run"));
+  auto* norm_refresh = new QPushButton(tr("Refresh runs"), norm_page);
+  norm_load_ = new QPushButton(tr("Compute norms"), norm_page);
+  norm_load_->setObjectName("computeNorms");
+  norm_load_->setEnabled(false);
+  norm_row->addWidget(norm_runs_, 1);
+  norm_row->addWidget(norm_refresh);
+  norm_row->addWidget(norm_load_);
+  norm_layout->addLayout(norm_row);
+  norm_status_ = new QLabel(norm_page);
+  norm_status_->setTextFormat(Qt::PlainText);
+  norm_status_->setWordWrap(true);
+  norm_layout->addWidget(norm_status_);
+  norm_tree_ = new QTreeWidget(norm_page);
+  norm_tree_->setObjectName("epochNorms");
+  norm_tree_->setHeaderLabels({tr("Checkpoint / layer"), tr("Norm"), tr("Stable rank")});
+  norm_tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+  norm_tree_->header()->setStretchLastSection(false);
+  norm_tree_->setMinimumHeight(120);
+  norm_layout->addWidget(norm_tree_, 1);
+  wb_tabs->addTab(norm_page, tr("Layer norms"));
+  connect(wb_tabs, &QTabWidget::currentChanged, this, [this, wb_tabs, norm_page] {
+    const bool show_norms = wb_tabs->currentWidget() == norm_page;
+    wb_tabs->setMaximumHeight(show_norms ? 340 : 160);
+    if (show_norms) load_norm_runs();
+  });
+  connect(norm_refresh, &QPushButton::clicked, this, &TrainingWidget::load_norm_runs);
+  connect(norm_load_, &QPushButton::clicked, this, &TrainingWidget::load_norms);
+  connect(norm_runs_, &QComboBox::currentIndexChanged, this, [this] {
+    ++norm_generation_;
+    norm_tree_->clear();
+    norm_status_->clear();
+    norm_load_->setEnabled(!norm_runs_->currentText().isEmpty());
+  });
   wb_body->addWidget(wb_tabs, 2);
   wb_layout->addLayout(wb_body);
   root->addWidget(wb_group);
@@ -353,6 +399,72 @@ void TrainingWidget::rebuild_wb_runs_list() {
     wb_runs_list_->setCurrentRow(0);
   }
   wb_runs_list_->blockSignals(false);
+}
+
+void TrainingWidget::load_norm_runs() {
+  const auto previous = norm_runs_->currentText();
+  norm_runs_->clear();
+  norm_tree_->clear();
+  norm_load_->setEnabled(false);
+  norm_status_->setText(tr("Loading training runs…"));
+  api_.get("/research/bench/training", [this, previous, generation = ++norm_generation_](const ApiResponse& res) {
+    if (generation != norm_generation_) return;
+    if (!res.ok || !res.json.object()["runs"].isArray()) {
+      norm_status_->setText(res.status == 403 || res.status == 401
+          ? tr("Training diagnostics require overseer access.") : tr("Training runs unavailable."));
+      return;
+    }
+    const QSignalBlocker blocker(norm_runs_);
+    for (const auto& value : res.json.object()["runs"].toArray()) {
+      const auto name = value.toObject()["name"].toString();
+      if (!name.isEmpty()) norm_runs_->addItem(name);
+    }
+    const int selected = norm_runs_->findText(previous);
+    if (selected >= 0) norm_runs_->setCurrentIndex(selected);
+    norm_load_->setEnabled(norm_runs_->count() > 0);
+    norm_status_->setText(norm_runs_->count() ? tr("Compute layer norms for the selected run.")
+                                              : tr("No training runs available."));
+  });
+}
+
+void TrainingWidget::load_norms() {
+  const auto name = norm_runs_->currentText();
+  if (name.isEmpty()) return;
+  norm_tree_->clear();
+  norm_load_->setEnabled(false);
+  norm_status_->setText(tr("Computing layer norms…"));
+  const auto path = QStringLiteral("/research/bench/training/") +
+                    QString::fromLatin1(QUrl::toPercentEncoding(name)) + "/norms";
+  api_.get(path, [this, name, generation = ++norm_generation_](const ApiResponse& res) {
+    if (generation != norm_generation_ || name != norm_runs_->currentText()) return;
+    norm_load_->setEnabled(true);
+    const auto report = res.json.object();
+    if (!res.ok || report["name"].toString() != name || !report["epochs"].isArray()) {
+      norm_status_->setText(tr("Layer norms unavailable for %1 (HTTP %2).").arg(name).arg(res.status));
+      return;
+    }
+    render_norms(report);
+  });
+}
+
+void TrainingWidget::render_norms(const QJsonObject& report) {
+  const auto epochs = report["epochs"].toArray();
+  norm_status_->setText(epochs.isEmpty() ? tr("No saved checkpoints for this run.") : report["warning"].toString());
+  auto number = [](const QJsonValue& value) {
+    return value.isDouble() ? QString::number(value.toDouble(), 'g', 8) : QStringLiteral("—");
+  };
+  for (const auto& value : epochs) {
+    const auto epoch = value.toObject();
+    const auto label = epoch["final"].toBool() ? tr("Final") : tr("Epoch %1").arg(epoch["epoch"].toInt());
+    auto* entry = new QTreeWidgetItem(norm_tree_, {label + " · " + epoch["file"].toString()});
+    const auto layers = epoch["layers"].toArray();
+    if (layers.isEmpty()) new QTreeWidgetItem(entry, {epoch["error"].toString(tr("No measured layers"))});
+    for (const auto& data : layers) {
+      const auto layer = data.toObject();
+      new QTreeWidgetItem(entry, {layer["name"].toString(), number(layer["norm"]), number(layer["stable_rank"])});
+    }
+    if (norm_tree_->topLevelItemCount() == 1) entry->setExpanded(true);
+  }
 }
 
 void TrainingWidget::load_workbench_runs() {

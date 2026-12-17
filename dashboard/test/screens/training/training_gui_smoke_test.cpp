@@ -50,9 +50,14 @@ int main(int argc, char** argv) {
     while (QTcpSocket* socket = server.nextPendingConnection()) {
       QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
         const QByteArray path = socket->readAll().split(' ').value(1);
-        const QByteArray body = path == "/training"
+        QByteArray body = path == "/training"
                                     ? QByteArray(R"({"dataset_dir":"/srv/lora/set one"})")
                                     : QByteArray(R"({"variants":[]})");
+        if (path == "/research/bench/training") body = R"({"runs":[{"name":"demo"},{"name":"empty"}]})";
+        if (path == "/research/bench/training/demo/norms")
+          body = R"({"name":"demo","warning":"Diagnostic only","epochs":[{"file":"sample","epoch":2,
+                    "layers":[{"name":"block","norm":2.5,"stable_rank":1.25}]}]})";
+        if (path == "/research/bench/training/empty/norms") body = R"({"name":"empty","epochs":[]})";
         const QByteArray status = path.startsWith("/browse") ? "404 Not Found" : "200 OK";
         socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nContent-Length: " +
                       QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
@@ -80,6 +85,25 @@ int main(int argc, char** argv) {
               << errors.join(QStringLiteral(" | ")).toStdString() << "\"\n";
     return 1;
   }
+
+  auto* tree = browsing.findChild<QTreeWidget*>("epochNorms");
+  auto* runs = browsing.findChild<QComboBox*>("normRuns");
+  auto* compute = browsing.findChild<QPushButton*>("computeNorms");
+  auto* tabs = browsing.findChild<QTabWidget*>();
+  if (!tree || !runs || !compute || !tabs || compute->isEnabled()) return 1;
+  tabs->setCurrentIndex(tabs->count() - 1);
+  for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
+  if (runs->count() != 2 || runs->currentText() != "demo") return 1;
+  compute->click();
+  for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
+  auto* epoch = tree->topLevelItem(0);
+  if (!epoch || !epoch->child(0) || epoch->child(0)->text(1) != "2.5" ||
+      epoch->child(0)->text(2) != "1.25") return 1;
+  compute->click();
+  runs->setCurrentIndex(1);
+  compute->click();
+  for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
+  if (!compute->isEnabled() || tree->topLevelItemCount() != 0) return 1;
 
   std::cout << "training_gui_smoke_test OK (offscreen)\n";
   return 0;

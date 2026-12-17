@@ -2,6 +2,7 @@
 
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -253,6 +254,9 @@ class MainWindow : public QMainWindow {
   bool handle_escape_for_widget(QWidget* target);
   void update_tasks_nav_badge();
   void update_questions_nav_badge();
+  void update_checkout_title();
+  void refresh_worktrees();
+  void refresh_run_history();
   void update_offline_banner(BannerMode mode, const QString& detail);
   void restore_window_geometry();
   void refresh_local_access();
@@ -366,6 +370,12 @@ class MainWindow : public QMainWindow {
   QPushButton* status_server_pill_ = nullptr;
   QPushButton* status_gpu_pill_ = nullptr;
   QPushButton* status_jobs_pill_ = nullptr;
+  QPushButton* run_history_btn_ = nullptr;
+  QString write_target_;
+  QElapsedTimer worktree_refresh_;
+  std::string worktree_origin_;
+  int worktree_generation_ = 0;
+  int history_generation_ = 0;
   QPushButton* status_bus_pill_ = nullptr;
   QPushButton* status_reminders_pill_ = nullptr;
   ReminderStatus reminder_status_;

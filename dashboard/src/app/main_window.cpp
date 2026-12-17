@@ -88,8 +88,8 @@ void MainWindow::set_local_operator(LocalAccountStore* store, const LocalAccount
   has_local_operator_ = store != nullptr && !who.id.empty();
   delete account_watcher_;
   account_watcher_ = nullptr;
+  update_checkout_title();
   if (!has_local_operator_) return;
-  setWindowTitle(QString("Dashboard — %1").arg(QString::fromStdString(who.name)));
   // A second instance may add a collaborator or revoke a live grant. The
   // account file is replaced atomically, so watch the containing directory.
   account_watcher_ = new QFileSystemWatcher(this);
@@ -148,7 +148,7 @@ MainWindow::MainWindow(ApiClient* api,
       data_root_(std::move(data_root)),
       screen_data_root_(std::move(screen_data_root)),
       repo_root_(std::move(repo_root)) {
-  setWindowTitle("Dashboard (Native)");
+  update_checkout_title();
   setWindowIcon(make_app_icon());
   if (!account_layout_ini.empty()) {
     common::LayoutStore::set_backing_file(QString::fromStdString(account_layout_ini));

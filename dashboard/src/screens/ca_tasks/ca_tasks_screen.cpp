@@ -341,7 +341,7 @@ void CaTasksWidget::reload_after_refusal() {
 CaTasksScreen::CaTasksScreen(QWidget* parent) { widget_ = new CaTasksWidget(parent); }
 
 rp::dashboard::ScreenDescriptor CaTasksScreen::descriptor() const {
-  return {kScreenId, "Tasks", "Agents",
+  return {kScreenId, "Workflow Tasks", "Agents",
           "Workflow tasks: stages, timeline, advance, retry and cancel"};
 }
 

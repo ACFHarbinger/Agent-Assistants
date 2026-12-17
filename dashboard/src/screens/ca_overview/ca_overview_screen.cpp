@@ -425,7 +425,7 @@ CaOverviewScreen::CaOverviewScreen(QWidget* parent, CaTransport* transport) {
 }
 
 rp::dashboard::ScreenDescriptor CaOverviewScreen::descriptor() const {
-  return {kOverviewScreenId, "Overview", "Agents",
+  return {kOverviewScreenId, "Agent Overview", "Agents",
           "Work dashboard: usage KPIs, collaboration counts, task timeline and activity"};
 }
 

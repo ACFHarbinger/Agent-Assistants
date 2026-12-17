@@ -13,6 +13,8 @@
 #include <QFontMetrics>
 #include <QHostAddress>
 #include <QLabel>
+#include <QMenu>
+#include <QSet>
 #include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -70,7 +72,7 @@ int closed_port() {
   return port;
 }
 
-// Answers every request with HTTP 200 and a fixed JSON body, inside the Qt event loop.
+// Answers health and selected read-only requests inside the Qt event loop.
 class FakeHealthServer : public QObject {
  public:
   explicit FakeHealthServer(QByteArray body) : body_(std::move(body)) {
@@ -78,15 +80,23 @@ class FakeHealthServer : public QObject {
     QObject::connect(&server_, &QTcpServer::newConnection, this, [this] {
       while (QTcpSocket* sock = server_.nextPendingConnection()) {
         QObject::connect(sock, &QTcpSocket::readyRead, sock, [this, sock] {
-          sock->readAll();
+          const auto route = sock->readAll().split(' ').value(1);
+          auto reply = body_;
+          if (route == "/worktrees")
+            reply = R"({"worktrees":[{"id":"dev"},{"id":"art-lab"}],"read":["dev"],"write":"art-lab"})";
+          if (route == "/workbench/runs/transitions?limit=25")
+            reply = history;
           sock->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
-                      QByteArray::number(body_.size()) + "\r\nConnection: close\r\n\r\n" + body_);
+                      QByteArray::number(reply.size()) + "\r\nConnection: close\r\n\r\n" + reply);
           sock->disconnectFromHost();
         });
         QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
       }
     });
   }
+  QByteArray history = R"({"ok":true,"records":[
+    {"at":1700000000,"kind":"transition","entity":"run1","from":"running","to":"done"},
+    {"at":1700000001,"kind":"refused","entity":"run2","from":"failed","to":"queued"}]})";
   int port() const { return server_.serverPort(); }
   std::string url() const { return "http://127.0.0.1:" + std::to_string(port()); }
 
@@ -224,7 +234,17 @@ int main(int argc, char* argv[]) {
             window.nav_item_text("tasks") == "Tasks",
         "Rogue Play screens are listed beside the Agents screens");
   check(window.nav_item_text("ca-topology") == "Orion Topology", "nav lists Orion Topology");
-  check(window.nav_item_text("ca-overview") == "Overview", "nav lists Overview");
+  check(window.nav_item_text("ca-overview") == "Agent Overview", "scoped Agent Overview");
+  check(window.nav_item_text("ca-tasks") == "Workflow Tasks", "scoped Workflow Tasks");
+  QSet<QString> labels;
+  for (int i = 0; i < window.nav_tree()->topLevelItemCount(); ++i) {
+    auto* group = window.nav_tree()->topLevelItem(i);
+    for (int j = 0; j < group->childCount(); ++j) {
+      const auto label = group->child(j)->text(0);
+      check(!labels.contains(label), "unique navigation label");
+      labels.insert(label);
+    }
+  }
   check(window.nav_item_text("ca-ops") == "Operations", "nav lists Operations");
   check(window.navigate_to("home") && window.active_screen_id() == "overview",
         "home alias opens Overview");
@@ -368,6 +388,25 @@ int main(int argc, char* argv[]) {
     window.check_control_health();
     check(wait_for(app, [&] { return window.is_control_online(); }), "ca-control /health is online");
     check(!window.is_offline_banner_visible(), "banner hidden once CA control answers");
+    check(wait_for(app, [&] { return window.windowTitle().contains("Write art-lab"); }),
+          "title shows server write target");
+    check(window.windowTitle().contains(QString::fromStdString(tmp_root.filename().string())),
+          "title keeps the launch checkout when the server writes elsewhere");
+    auto* history = window.findChild<QMenu*>("workbenchTransitions");
+    check(history, "run history menu");
+    if (history) {
+      QMetaObject::invokeMethod(history, "aboutToShow");
+      check(wait_for(app, [&] { return history->actions().size() == 2; }), "two transitions loaded");
+      if (history->actions().size() == 2) {
+        check(history->actions().first()->text().contains("Refused") &&
+              history->actions().last()->text().contains("running → done"), "run history newest first");
+      }
+      ca.history = R"({"ok":true,"records":[]})";
+      QMetaObject::invokeMethod(history, "aboutToShow");
+      check(wait_for(app, [&] {
+          return !history->actions().isEmpty() && history->actions().first()->text().contains("No Workbench");
+      }), "empty history replaces previous events");
+    }
     check(window.health_pill_text() == "Control: online (ca-control)", "health pill names ca-control");
     if (home && home->home_widget()) {
       auto* hw = home->home_widget();
@@ -388,6 +427,7 @@ int main(int argc, char* argv[]) {
           }),
           "Rogue Play's /health is reported as port busy");
     check(!window.is_control_online(), "Rogue Play's control server is never treated as online");
+    check(!window.windowTitle().contains("art-lab"), "stale write target removed on disconnect");
     check(window.health_pill_text() == "Control: port busy", "health pill says port busy");
     check(window.offline_banner_text().contains("not CA control"), "banner says not CA control");
   }

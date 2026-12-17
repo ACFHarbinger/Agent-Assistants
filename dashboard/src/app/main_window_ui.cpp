@@ -2,6 +2,7 @@
 
 #include <QFont>
 #include <QJsonObject>
+#include <QMenu>
 #include <QOpenGLWidget>
 #include <QShortcut>
 #include <QSizePolicy>
@@ -386,6 +387,11 @@ void MainWindow::build_ui() {
   status_jobs_pill_ = make_pill(QStringLiteral("Jobs: Idle"),
                                 QStringLiteral("Open Job Queue screen"),
                                 QStringLiteral("Running and queued jobs"));
+  run_history_btn_ = make_pill(tr("History"), tr("Recent Workbench run transitions"), tr("Run history"));
+  auto* history = new QMenu(run_history_btn_);
+  history->setObjectName("workbenchTransitions");
+  run_history_btn_->setMenu(history);
+  connect(history, &QMenu::aboutToShow, this, &MainWindow::refresh_run_history);
   status_bus_pill_ = make_pill(QStringLiteral("Bus: 0 open"),
                                QStringLiteral("Open Agent Bus screen"),
                                QStringLiteral("Agent bus open claims"));
@@ -425,6 +431,7 @@ void MainWindow::build_ui() {
   sb_layout->addWidget(status_server_pill_);
   sb_layout->addWidget(status_gpu_pill_);
   sb_layout->addWidget(status_jobs_pill_);
+  sb_layout->addWidget(run_history_btn_);
   sb_layout->addWidget(status_bus_pill_);
   sb_layout->addWidget(status_reminders_pill_);
   sb_layout->addWidget(font_dec_btn_);

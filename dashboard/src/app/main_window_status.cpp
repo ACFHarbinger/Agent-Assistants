@@ -1,7 +1,13 @@
 #include "app/main_window.hpp"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
+#include <QMenu>
 #include <QStyle>
 
 #include <cmath>
@@ -32,6 +38,14 @@ QString MainWindow::health_pill_text() const {
 
 void MainWindow::update_offline_banner(BannerMode mode, const QString& detail) {
   banner_mode_ = mode;
+  if (mode != BannerMode::Hidden) {
+    ++worktree_generation_;
+    ++history_generation_;
+    worktree_refresh_.invalidate();
+    write_target_.clear();
+    update_checkout_title();
+    if (status_server_pill_) status_server_pill_->setToolTip(tr("Check control server health"));
+  }
   if (!offline_banner_ || !offline_banner_label_) return;
   if (mode == BannerMode::Hidden) {
     offline_banner_->hide();
@@ -214,8 +228,91 @@ void MainWindow::ingest_status_payloads(const std::string& gpu_json,
   update_status_bar_pills();
 }
 
+void MainWindow::update_checkout_title() {
+  const auto checkout = repo_root_.empty() ? QStringLiteral("Agent-Assistants")
+                                          : QDir(QString::fromStdString(repo_root_)).dirName();
+  QString title = tr("Dashboard");
+  if (has_local_operator_) title += " — " + QString::fromStdString(local_operator_.name);
+  setWindowTitle(title + tr(" · Checkout %1 · Write %2")
+                            .arg(checkout, write_target_.isEmpty() ? tr("unknown") : write_target_));
+}
+
+void MainWindow::refresh_worktrees() {
+  const auto origin = api_->base_url().origin;
+  if (worktree_origin_ == origin && worktree_refresh_.isValid() && worktree_refresh_.elapsed() < 30000)
+    return;
+  if (worktree_origin_ != origin) {
+    write_target_.clear();
+    update_checkout_title();
+  }
+  worktree_origin_ = origin;
+  worktree_refresh_.start();
+  const int generation = ++worktree_generation_;
+  ApiRequest request;
+  request.path = "/worktrees";
+  request.timeout_ms = 10000;
+  api_->send(request, this, [this, generation, origin](const ApiResponse& res) {
+    if (generation != worktree_generation_ || !control_online_ || api_->base_url().origin != origin) return;
+    const auto doc = res.ok ? res.json.object() : QJsonObject{};
+    const auto write = doc.value("write").toString();
+    QStringList reads;
+    for (const auto& id : doc.value("read").toArray()) reads << id.toString();
+    write_target_.clear();
+    for (const auto& value : doc.value("worktrees").toArray()) {
+      if (value.toObject().value("id").toString() == write) write_target_ = write;
+    }
+    update_checkout_title();
+    status_server_pill_->setToolTip(write_target_.isEmpty()
+        ? tr("Server worktrees unavailable")
+        : tr("Reading %1\nWriting %2").arg(reads.join(", "), write_target_));
+  });
+}
+
+void MainWindow::refresh_run_history() {
+  auto* menu = run_history_btn_->menu();
+  const int generation = ++history_generation_;
+  menu->clear();
+  menu->addAction(control_online_ ? tr("Loading run history…") : tr("Control server offline"))->setEnabled(false);
+  if (!api_ || !control_online_) return;
+  // The server verifies its transition log for each request. Read it only on demand.
+  ApiRequest request;
+  request.path = "/workbench/runs/transitions?limit=25";
+  request.timeout_ms = 10000;
+  api_->send(request, this, [this, generation, origin = api_->base_url().origin](const ApiResponse& res) {
+    if (generation != history_generation_ || !control_online_ || api_->base_url().origin != origin) return;
+    auto* history = run_history_btn_->menu();
+    history->clear();
+    const auto doc = res.json.object();
+    if (!res.ok || !doc.value("records").isArray()) {
+      history->addAction(tr("Run history unavailable"))->setEnabled(false);
+      return;
+    }
+    if (!doc.value("ok").toBool()) {
+      history->addAction(tr("The server could not verify this history"))->setEnabled(false);
+    }
+    const auto rows = doc.value("records").toArray();
+    if (rows.isEmpty()) history->addAction(tr("No Workbench transitions yet"))->setEnabled(false);
+    for (auto index = rows.size(); index > 0; --index) {
+      const auto record = rows.at(index - 1).toObject();
+      const auto at = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(record["at"].toDouble()));
+      const auto name = record["meta"].toObject()["name"].toString(record["entity"].toString());
+      const auto refused = record["kind"].toString() == "refused" ? tr("Refused · ") : QString();
+      QString line = tr("%1 · %2%3 · %4 → %5").arg(at.toString("MMM d HH:mm:ss"), refused, name,
+                                                   record["from"].toString(tr("new")), record["to"].toString());
+      auto* action = history->addAction(line.replace("&", "&&"));
+      action->setData(record["entity"].toString());
+      history->setToolTipsVisible(true);
+      action->setToolTip(tr("Copy run ID"));
+      connect(action, &QAction::triggered, this, [action] {
+        QApplication::clipboard()->setText(action->data().toString());
+      });
+    }
+  });
+}
+
 void MainWindow::refresh_status_bar() {
   if (!api_ || !control_online_) return;
+  refresh_worktrees();
   api_->get_json("/research/gpu-lock", [this](const ApiResponse& res) {
     if (res.ok) {
       parse_gpu_lock_summary(res.raw_body.toStdString(), status_bar_state_);

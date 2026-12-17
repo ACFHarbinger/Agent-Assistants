@@ -14,6 +14,7 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QWidget>
 
 #include <string>
@@ -57,6 +58,9 @@ class TrainingWidget : public QWidget {
   void rebuild_wb_runs_list();
   void load_browse(const QString& path);
   void load_workbench_runs();
+  void load_norm_runs();
+  void load_norms();
+  void render_norms(const QJsonObject& report);
   void poll_selected_workbench_run(bool reset_cursors);
   void launch_workbench_run();
   void stop_selected_workbench_run();
@@ -97,6 +101,11 @@ class TrainingWidget : public QWidget {
   QPlainTextEdit* wb_logs_view_ = nullptr;
   QListWidget* wb_metrics_list_ = nullptr;
   QListWidget* wb_ckpts_list_ = nullptr;
+  QComboBox* norm_runs_ = nullptr;
+  QPushButton* norm_load_ = nullptr;
+  QLabel* norm_status_ = nullptr;
+  QTreeWidget* norm_tree_ = nullptr;
+  int norm_generation_ = 0;
   QTimer* wb_poll_timer_ = nullptr;
 };
 
