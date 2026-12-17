@@ -64,7 +64,7 @@ bool parse_gpu_lock_summary(std::string_view json, StatusBarState& state) {
       if (!s.is_object()) continue;
       ++total;
       const bool locked = s.bool_or("busy", false) || s.bool_or("locked", false) ||
-                          !s.string_or("holder").empty();
+                          s.string_or("lock") == "held" || !s.string_or("holder").empty();
       if (locked) {
         ++busy;
         const std::string h = s.string_or("holder");
@@ -75,9 +75,9 @@ bool parse_gpu_lock_summary(std::string_view json, StatusBarState& state) {
     state.gpu_busy = busy;
     return true;
   }
-  if (root.find("locked") != nullptr || root.find("holder") != nullptr) {
+  if (root.find("lock") || root.find("locked") != nullptr || root.find("holder") != nullptr) {
     state.gpu_total = 1;
-    const bool locked = root.bool_or("locked", false) || !root.string_or("holder").empty();
+    const bool locked = root.string_or("lock") == "held" || root.bool_or("locked", false) || !root.string_or("holder").empty();
     state.gpu_busy = locked ? 1 : 0;
     if (locked && !root.string_or("holder").empty()) {
       state.gpu_holders.push_back(root.string_or("holder"));
@@ -183,10 +183,16 @@ std::vector<JobNotification> JobNotificationTracker::ingest_json(
     if (name.empty()) name = id.substr(0, std::min<size_t>(8, id.size()));
 
     auto it = last_status_.find(id);
-    if (seeded_ && it != last_status_.end() && it->second != status && is_active_status(it->second)) {
+    if (it != last_status_.end() && (is_success_status(it->second) || is_failure_status(it->second))) {
+      continue;  // A stale poll cannot reopen a finished job ID.
+    }
+    if (seeded_ && (it == last_status_.end() || is_active_status(it->second))) {
       if (is_success_status(status)) {
         out.push_back({NotificationSeverity::Success, id, "Job finished: " + name,
                        "Completed cleanly (" + status + ")", target_screen});
+      } else if (status == "cancelled") {
+        out.push_back({NotificationSeverity::Info, id, "Job cancelled: " + name,
+                       "Cancelled", target_screen});
       } else if (is_failure_status(status)) {
         const std::string err = item.string_or("error");
         out.push_back({NotificationSeverity::Error, id, "Job failed: " + name,

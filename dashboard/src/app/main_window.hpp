@@ -365,6 +365,18 @@ class MainWindow : public QMainWindow {
   // Lane 28: Persistent status bar, font scale controls & job toast overlay.
   StatusBarState status_bar_state_;
   JobNotificationTracker job_notifier_;
+  QHBoxLayout* pin_strip_ = nullptr;
+  QWidget* pinned_runs_ = nullptr;
+  std::vector<JobNotification> recent_jobs_;
+  QStringList pinned_ids_;
+  QHash<QString, QString> job_names_;
+  QTimer* outside_batch_ = nullptr;
+  int outside_count_ = 0;
+  void refresh_pins();
+  void record_notifications(const std::vector<JobNotification>& notes);
+  void open_record(const QString& id);
+  void populate_jobs_menu();
+  QString toast_job_;
   QTimer* status_bar_timer_ = nullptr;
   QFrame* persistent_status_bar_ = nullptr;
   QPushButton* status_server_pill_ = nullptr;

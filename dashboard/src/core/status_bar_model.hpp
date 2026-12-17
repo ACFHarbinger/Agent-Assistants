@@ -63,9 +63,9 @@ class JobNotificationTracker {
   std::map<std::string, std::string> last_status_;
 };
 
-// Accessible UI font scaling helpers ([0.85 .. 1.50], step 0.10).
+// Accessible UI font scaling helpers ([0.85 .. 2.00], step 0.10).
 constexpr double kMinFontScale = 0.85;
-constexpr double kMaxFontScale = 1.50;
+constexpr double kMaxFontScale = 2.00;
 constexpr double kFontScaleStep = 0.10;
 
 double clamp_font_scale(double scale);

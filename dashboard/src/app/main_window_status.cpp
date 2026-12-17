@@ -222,7 +222,21 @@ void MainWindow::ingest_status_payloads(const std::string& gpu_json,
       status_bar_state_.jobs_queued = queued;
     }
     const auto notes = job_notifier_.ingest_json(jobs_json, "jobs");
-    if (!notes.empty()) push_notification(notes.back());
+    const auto doc = QJsonDocument::fromJson(QByteArray::fromStdString(jobs_json)).object();
+    const auto values = doc.contains("runs") ? doc["runs"] : doc["jobs"];
+    if (values.isArray()) {
+      QHash<QString, QString> current;
+      for (const auto& value : values.toArray()) {
+        const auto row = value.toObject();
+        const auto id = row["id"].toString();
+        if (!id.isEmpty()) current[id] = row["name"].toString(id);
+      }
+      if (current != job_names_) {
+        job_names_ = current;
+        refresh_pins();
+      }
+    }
+    if (!notes.empty()) record_notifications(notes);
   }
   if (!bus_json.empty()) parse_bus_claims_summary(bus_json, status_bar_state_);
   update_status_bar_pills();
@@ -243,6 +257,11 @@ void MainWindow::refresh_worktrees() {
     return;
   if (worktree_origin_ != origin) {
     write_target_.clear();
+    recent_jobs_.clear();
+    job_names_.clear();
+    pinned_ids_.clear();
+    refresh_pins();
+    job_notifier_.reset();
     update_checkout_title();
   }
   worktree_origin_ = origin;
@@ -358,6 +377,7 @@ void MainWindow::refresh_status_bar() {
 void MainWindow::push_notification(const JobNotification& note) {
   if (!toast_overlay_ || !toast_title_label_ || !toast_detail_label_) return;
   toast_target_screen_ = note.target_screen;
+  toast_job_ = QString::fromStdString(note.job_id);
   toast_title_label_->setText(QString::fromStdString(note.title));
   toast_detail_label_->setText(QString::fromStdString(note.detail));
   const char* sev = note.severity == NotificationSeverity::Error

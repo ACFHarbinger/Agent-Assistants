@@ -403,8 +403,17 @@ void MainWindow::build_ui() {
                    [this]() { check_control_health(); });
   QObject::connect(status_gpu_pill_, &QPushButton::clicked, this,
                    [this]() { navigate_to("telemetry"); });
-  QObject::connect(status_jobs_pill_, &QPushButton::clicked, this,
-                   [this]() { navigate_to("jobs"); });
+  auto* job_menu = new QMenu(status_jobs_pill_);
+  job_menu->setObjectName("recentJobs");
+  status_jobs_pill_->setMenu(job_menu);
+  status_jobs_pill_->setToolTip(tr("Job queue, recent notices and pinned runs"));
+  connect(job_menu, &QMenu::aboutToShow, this, &MainWindow::populate_jobs_menu);
+  pinned_runs_ = new QWidget(central);
+  pinned_runs_->setObjectName("pinnedRuns");
+  pin_strip_ = new QHBoxLayout(pinned_runs_);
+  pin_strip_->setContentsMargins(8, 2, 8, 2);
+  pinned_runs_->hide();
+  root_layout->addWidget(pinned_runs_);
   QObject::connect(status_bus_pill_, &QPushButton::clicked, this,
                    [this]() { navigate_to("bus"); });
   QObject::connect(status_reminders_pill_, &QPushButton::clicked, this, [this]() {
@@ -463,7 +472,8 @@ void MainWindow::build_ui() {
   QObject::connect(toast_open_btn_, &QPushButton::clicked, this, [this]() {
     const std::string target = toast_target_screen_.empty() ? "jobs" : toast_target_screen_;
     dismiss_notification();
-    navigate_to(target);
+    if (toast_job_.isEmpty()) navigate_to(target);
+    else open_record(toast_job_);
   });
   QObject::connect(toast_close_btn, &QPushButton::clicked, this,
                    [this]() { dismiss_notification(); });

@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QMenu>
+#include <QDialog>
 #include <QKeyEvent>
 #include <unistd.h>
 
@@ -783,6 +785,21 @@ int main(int argc, char* argv[]) {
           "");
       check(w3.notification_visible() && w3.notification_text().contains("lora_r2"),
             "Lane 28 job completion triggers toast notification");
+      auto* history = w3.findChild<QMenu*>("recentJobs");
+      check(history && QMetaObject::invokeMethod(history, "aboutToShow"), "history is keyboard accessible");
+      if (history) {
+        auto* row = history->actions().last();
+        check(row->data().toString() == "run1", "history preserves job id");
+        row->trigger();
+        auto* pin = w3.findChild<QPushButton*>("pinRun");
+        check(pin != nullptr, "history opens the run");
+        if (pin) {
+          pin->click();
+          for (const char* id : {"jobs", "tasks", "training", "overview"}) w3.navigate_to(id);
+          auto* pins = w3.findChild<QWidget*>("pinnedRuns");
+          check(pins && !pins->isHidden(), "pins survive four screens");
+        }
+      }
 
       if (const char* cap_dir = std::getenv("RP_CAPTURE_SCREENSHOTS_DIR");
           cap_dir != nullptr && cap_dir[0] != '\0') {
