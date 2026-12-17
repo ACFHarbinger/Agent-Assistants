@@ -64,6 +64,32 @@ class TaskStoreTests(unittest.TestCase):
         read = tasks.update(created["id"], read=True)
         self.assertTrue(read["read_at"])
 
+    def test_an_unreadable_store_is_refused_and_left_as_it_was(self):
+        kept = tasks.create("Keep me", "must survive", created_by="codex")
+        path = tasks.store_path()
+        good = path.read_bytes()
+        calls = {
+            "create": lambda: tasks.create("New", "written over a broken file", created_by="codex"),
+            "list": tasks.list_tasks,
+            "update": lambda: tasks.update(kept["id"], read=True),
+            "mark_all_read": tasks.mark_all_read,
+        }
+        for broken in (good[:-20], b"\xff\xfe not text", b'{"tasks": 3}', b"null"):
+            path.write_bytes(broken)
+            for name, call in calls.items():
+                with self.subTest(store=broken[:24], call=name):
+                    with self.assertRaises(JobError) as caught:
+                        call()
+                    self.assertIn("tasks.json", str(caught.exception))
+                    self.assertEqual(path.read_bytes(), broken)
+        path.write_bytes(good)
+        self.assertEqual(tasks.list_tasks()["tasks"][0]["id"], kept["id"])
+
+    def test_a_missing_or_empty_store_has_no_tasks(self):
+        self.assertEqual(tasks.list_tasks()["tasks"], [])
+        tasks.store_path().write_text("\n", encoding="utf-8")
+        self.assertEqual(tasks.list_tasks()["tasks"], [])
+
     def test_bad_links_and_items_rejected(self):
         with self.assertRaises(JobError):
             tasks.validate_link("https://example.com")

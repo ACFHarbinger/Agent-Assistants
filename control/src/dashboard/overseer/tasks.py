@@ -133,19 +133,32 @@ def _locked() -> Iterator[Path]:
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
+def _unreadable(path: Path) -> JobError:
+    return JobError(
+        f"dashboard/{path.name} could not be read as a task list. It has not been changed: "
+        "repair it or move it aside, then try again.",
+        409,
+    )
+
+
 def _load(path: Path) -> list[dict]:
+    """The stored rows. A store that exists but cannot be understood is refused, because
+    an empty answer here would be written back over it by the next ``_save``."""
     if not path.is_file():
         return []
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            return []
+        raw = json.loads(text)
+    except (OSError, ValueError) as exc:
+        raise _unreadable(path) from exc
     if isinstance(raw, dict) and isinstance(raw.get("tasks"), list):
         rows = raw["tasks"]
     elif isinstance(raw, list):
         rows = raw
     else:
-        return []
+        raise _unreadable(path)
     return [row for row in rows if isinstance(row, dict) and row.get("id")]
 
 
