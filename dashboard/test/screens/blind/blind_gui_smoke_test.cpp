@@ -11,6 +11,192 @@
 #include "screens/blind/register.hpp"
 #include "screens/blind/blind_screen.hpp"
 
+#if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QGraphicsPixmapItem>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QThread>
+#include <memory>
+
+#include "screens/ca_tasks/fake_control.hpp"
+
+namespace {
+using rp::dashboard::blind::BlindWidget;
+using rp::dashboard::blind::Choice;
+
+template <class Predicate>
+bool until(Predicate done, int limit = 4000) {
+  QElapsedTimer timer;
+  timer.start();
+  while (!done() && timer.elapsed() < limit) {
+    QApplication::processEvents(QEventLoop::AllEvents, 10);
+    QThread::msleep(1);
+  }
+  return done();
+}
+
+QString number(int n) { return QString::number(n).rightJustified(2, '0'); }
+
+QByteArray composite(int id) {
+  QImage png(32, 12, QImage::Format_RGB32);
+  png.fill(QColor(id, 0, 0));
+  for (int x = 16; x < png.width(); ++x)
+    for (int y = 0; y < png.height(); ++y) png.setPixelColor(x, y, QColor(0, id, 0));
+  QByteArray data;
+  QBuffer buffer(&data);
+  buffer.open(QIODevice::WriteOnly);
+  png.save(&buffer, "PNG");
+  return data;
+}
+
+bool showing(QGraphicsView* view, int id) {
+  const auto items = view->scene()->items();
+  if (items.size() != 1) return false;
+  auto* pix = qgraphicsitem_cast<QGraphicsPixmapItem*>(items.first());
+  if (!pix) return false;
+  const auto image = pix->pixmap().toImage();
+  return image.size() == QSize(32, 12) && image.pixelColor(4, 4) == QColor(id, 0, 0) &&
+         image.pixelColor(20, 4) == QColor(0, id, 0);
+}
+
+bool blind_session() {
+  rp::dashboard::test::FakeControl control;
+  if (!control.port()) return false;
+  auto* api = control.make_client(&control);
+  control.reply("GET /blind", 200, R"({"packs":["day","night"]})");
+  QJsonArray pairs;
+  for (int i = 1; i <= 20; ++i) {
+    pairs.append(number(i));
+    control.reply("GET /blind/day/pair?n=" + number(i).toUtf8(), 200, composite(i));
+  }
+  for (const auto& pack : {QByteArray("day"), QByteArray("night")}) {
+    const QJsonObject info{{"pack", QString::fromUtf8(pack)}, {"pairs", pairs}};
+    control.reply("GET /blind/" + pack, 200, QJsonDocument(info).toJson());
+    control.reply("GET /blind/" + pack + "/review?reviewer=Test", 200,
+                  R"({"exists":false,"submitted":false,"criteria":[],"picks":{}})");
+  }
+  control.reply("GET /blind/night/pair?n=01", 200, composite(101));
+  control.reply("GET /blind/night/pair?n=02", 200, composite(102));
+  control.reply("POST /blind/day/review", 200, R"({"submitted":false})");
+
+  std::unique_ptr<BlindWidget> widget;
+  QLineEdit* reviewer = nullptr;
+  QComboBox* choice = nullptr;
+  QComboBox* packs = nullptr;
+  QCheckBox* wrong = nullptr;
+  QGraphicsView* canvas = nullptr;
+  QListWidget* list = nullptr;
+  auto start = [&] {
+    widget = std::make_unique<BlindWidget>();
+    widget->set_api(api);
+    reviewer = nullptr;
+    choice = nullptr;
+    wrong = nullptr;
+    for (auto* editor : widget->findChildren<QLineEdit*>())
+      if (editor->placeholderText() == "reviewer name") reviewer = editor;
+    for (auto* box : widget->findChildren<QComboBox*>())
+      if (box->itemText(0) == "Left") choice = box;
+    for (auto* flag : widget->findChildren<QCheckBox*>())
+      if (flag->text() == "Wrong for this character") wrong = flag;
+    canvas = widget->findChild<QGraphicsView*>("blindPair");
+    if (!reviewer || !choice || !wrong || !canvas) return false;
+    reviewer->setText("Test");
+    widget->resize(950, 700);
+    widget->show();
+    widget->reload_packs();
+    if (!until([&] { return showing(canvas, 1) && choice->isEnabled(); })) return false;
+    packs = nullptr;
+    list = nullptr;
+    for (auto* box : widget->findChildren<QComboBox*>())
+      if (box->itemText(0) == "day") packs = box;
+    for (auto* rows : widget->findChildren<QListWidget*>())
+      if (rows->count() == 20) list = rows;
+    return list && packs;
+  };
+  if (!start()) return false;
+
+  // Make each even reply arrive after the next requested odd one, then revisit it.
+  constexpr int hold = 120;
+  auto settle = [] {
+    QElapsedTimer timer;
+    timer.start();
+    until([&] { return timer.elapsed() > hold + 60; });
+  };
+  auto delay = [&](const QByteArray& path, int row) {
+    const int seen = control.count("GET", path);
+    control.delay("GET " + path, hold);
+    list->setCurrentRow(row);
+    const bool waiting = until([&] { return control.count("GET", path) > seen; });
+    control.delay("GET " + path, 0);
+    return waiting && !choice->isEnabled();
+  };
+  auto pick = [&](int id) {
+    const auto key = number(id).toStdString();
+    if (!until([&] { return showing(canvas, id) && choice->isEnabled(); })) return false;
+    if (widget->current_pair_id() != key) return false;
+    choice->setCurrentIndex(static_cast<int>(Choice::Right));
+    wrong->setChecked(id == 2);
+    const auto& picks = widget->picks();
+    const auto digest = QCryptographicHash::hash(composite(id), QCryptographicHash::Sha256);
+    return picks.count(key) && picks.at(key).sha256 == digest.toHex().toStdString() &&
+           picks.at(key).choice == Choice::Right && picks.at(key).wrong_for_character == (id == 2);
+  };
+  if (!pick(1)) return false;
+  for (int i = 2; i <= 20; i += 2) {
+    if (i != 10 && i != 20) {
+      if (!delay("/blind/day/pair?n=" + number(i).toUtf8(), i - 1)) return false;
+      widget->select_next_pair();
+      if (!pick(i + 1)) return false;
+      settle();
+      if (!showing(canvas, i + 1)) return false;
+    }
+    list->setCurrentRow(i - 1);
+    if (!pick(i)) return false;
+    if (i == 10) {
+      widget->trigger_save_draft();
+      if (!until([&] { return control.count("POST", "/blind/day/review") == 1 &&
+                              choice->isEnabled(); })) return false;
+      QJsonObject saved;
+      for (const auto& req : control.seen())
+        if (req.method == "POST" && req.target == "/blind/day/review")
+          saved = QJsonDocument::fromJson(req.body).object();
+      if (saved.value("picks").toObject().size() != 10 || saved.value("submit").toBool()) return false;
+      saved.insert("exists", true);
+      saved.insert("submitted", false);
+      control.reply("GET /blind/day/review?reviewer=Test", 200, QJsonDocument(saved).toJson());
+      widget.reset();
+      if (!start() || widget->picks().size() != 10) return false;
+      list->setCurrentRow(1);
+      if (!until([&] { return showing(canvas, 2); }) || !wrong->isChecked() ||
+          choice->currentIndex() != static_cast<int>(Choice::Right)) return false;
+      list->setCurrentRow(10);
+      if (!pick(11)) return false;
+    }
+  }
+  if (widget->picks().size() != 20) return false;
+  // Both packs have pair 01. The old reply cannot replace the new pack's canvas.
+  if (!delay("/blind/day/pair?n=01", 0)) return false;
+  packs->setCurrentText("night");
+  if (!until([&] { return showing(canvas, 101); })) return false;
+  settle();
+  if (!showing(canvas, 101) || !widget->picks().empty()) return false;
+  // A new session clears the reviewer and discards a pending image.
+  if (!delay("/blind/night/pair?n=02", 1)) return false;
+  auto session = api->auth();
+  session.authorization_header = "Bearer synthetic-test-session";
+  api->set_session(session);
+  settle();
+  return reviewer->text().isEmpty() && !choice->isEnabled() &&
+         widget->picks().empty() && canvas->scene()->items().empty();
+}
+}  // namespace
+#endif
+
 int main(int argc, char* argv[]) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
   qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -151,6 +337,9 @@ int main(int argc, char* argv[]) {
     }
   }
 
+#if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  check(blind_session(), "20 real composite replies, draft restart and stale pair, pack and session");
+#endif
   if (failures == 0) std::cout << "blind_gui_smoke_test OK\n";
   return failures == 0 ? 0 : 1;
 }
