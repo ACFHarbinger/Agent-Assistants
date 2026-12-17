@@ -133,6 +133,18 @@ int main() {
          "best-of-four reject payload");
   expect(picked.string_or("reject_reason") == "anatomy", "best-of-four reject reason");
 
+  Value reply;
+  expect(rp::dashboard::json_lite::parse(R"({"pick_count":4,"win_reasons":["palette","hair",7,""]})", reply) &&
+             parse_four_win_reasons(reply) == std::vector<std::string>({"palette", "hair"}),
+         "a winning pick offers its reasons");
+  expect(rp::dashboard::json_lite::parse(R"({"pick_count":4})", reply) && parse_four_win_reasons(reply).empty(),
+         "reject-all and an older server offer no reasons");
+  const Value reasons = build_four_reasons_payload("sheet", "Cross", {"palette"}, "left clip is gold");
+  expect(reasons.string_or("sheet_id") == "sheet" && reasons.string_or("reviewer") == "Cross" &&
+             reasons.string_or("note") == "left clip is gold", "win reasons payload");
+  expect(reasons.find("reasons") && reasons.find("reasons")->arr_val.size() == 1 &&
+             reasons.find("reasons")->arr_val[0].str_val == "palette", "win reasons payload values");
+
   std::cout << "blind_core_test OK\n";
   return 0;
 }

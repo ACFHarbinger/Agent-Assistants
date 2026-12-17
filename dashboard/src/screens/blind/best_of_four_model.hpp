@@ -49,5 +49,11 @@ json_lite::Value build_four_pick_payload(const std::string& sheet_id,
                                          const std::string& reviewer,
                                          int selected_slot,
                                          const std::string& reject_reason);
+// The optional reasons a POST /blind4/pick reply offers: empty for reject-all and from an older server.
+std::vector<std::string> parse_four_win_reasons(const json_lite::Value& root);
+json_lite::Value build_four_reasons_payload(const std::string& sheet_id,
+                                            const std::string& reviewer,
+                                            const std::vector<std::string>& reasons,
+                                            const std::string& note);
 
 }  // namespace rp::dashboard::blind

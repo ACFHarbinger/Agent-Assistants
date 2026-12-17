@@ -1,5 +1,7 @@
 #include "best_of_four_widget.hpp"
 
+#include <QAbstractSpinBox>
+#include <QApplication>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -7,6 +9,7 @@
 #include <QIntValidator>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QShortcut>
 #include <QSizePolicy>
 #include <QVBoxLayout>
 
@@ -84,9 +87,11 @@ void BestOfFourWidget::build_ui() {
   reset_button_->hide();
   layout->addWidget(reset_button_);
 
-  auto* grid = new QGridLayout();
+  auto* grid_page = new QWidget(this);
+  auto* grid = new QGridLayout(grid_page);
+  grid->setContentsMargins(0, 0, 0, 0);
   for (int index = 0; index < 4; ++index) {
-    auto* box = new QGroupBox(QString("Candidate %1").arg(index + 1), this);
+    auto* box = new QGroupBox(QString("Candidate %1").arg(index + 1), grid_page);
     auto* column = new QVBoxLayout(box);
     image_labels_[index] = new QLabel("No sheet loaded", box);
     image_labels_[index]->setAlignment(Qt::AlignCenter);
@@ -98,7 +103,7 @@ void BestOfFourWidget::build_ui() {
     column->addWidget(pick_buttons_[index]);
     grid->addWidget(box, index / 2, index % 2);
   }
-  layout->addLayout(grid, 1);
+  build_compare(grid_page);
 
   auto* reject_row = new QHBoxLayout();
   reject_reason_box_ = new QComboBox(this);
@@ -113,6 +118,38 @@ void BestOfFourWidget::build_ui() {
   status_label_ = new QLabel("Load four candidates to begin.", this);
   status_label_->setWordWrap(true);
   layout->addWidget(status_label_);
+
+  // Offered only after a winning pick is logged, for that sheet. The next sheet does not wait for it.
+  reasons_box_ = new QGroupBox(this);
+  reasons_box_->setObjectName("fourReasons");
+  auto* reasons_layout = new QVBoxLayout(reasons_box_);
+  chips_row_ = new QHBoxLayout();
+  reasons_layout->addLayout(chips_row_);
+  auto* note_row = new QHBoxLayout();
+  reasons_note_ = new QLineEdit(reasons_box_);
+  reasons_note_->setPlaceholderText("or a short note");
+  reasons_note_->setMaxLength(200);
+  reasons_save_ = new QPushButton("Save reasons", reasons_box_);
+  auto* skip = new QPushButton("Skip", reasons_box_);
+  note_row->addWidget(reasons_note_, 1);
+  note_row->addWidget(reasons_save_);
+  note_row->addWidget(skip);
+  reasons_layout->addLayout(note_row);
+  reasons_box_->hide();
+  layout->addWidget(reasons_box_);
+  connect(reasons_note_, &QLineEdit::textChanged, this, [this] { update_save_reasons(); });
+  connect(reasons_save_, &QPushButton::clicked, this, &BestOfFourWidget::save_reasons);
+  connect(skip, &QPushButton::clicked, this, &BestOfFourWidget::hide_reason_chips);
+
+  // Only a choice made in the list counts; the combo's own first entry is not a reason anyone gave.
+  connect(reject_reason_box_, &QComboBox::activated, this, [this] { reason_chosen_ = true; });
+  for (int digit = 0; digit <= 4; ++digit) {
+    auto* shortcut = new QShortcut(QKeySequence(Qt::Key_0 + digit), this);
+    shortcut->setObjectName(QString("fourKey%1").arg(digit));
+    shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    shortcut->setAutoRepeat(false);
+    connect(shortcut, &QShortcut::activated, this, [this, digit] { press_digit(digit); });
+  }
 
   connect(create_button_, &QPushButton::clicked, this, &BestOfFourWidget::create_sheet);
   connect(next_button_, &QPushButton::clicked, this, &BestOfFourWidget::trigger_next);
@@ -131,6 +168,7 @@ void BestOfFourWidget::build_ui() {
       pick_buttons_[index]->setEnabled(false);
     }
     reject_button_->setEnabled(false);
+    reset_compare();
     status_label_->setText("Load four candidates to begin.");
   });
   for (int index = 0; index < 4; ++index) {
@@ -138,6 +176,153 @@ void BestOfFourWidget::build_ui() {
             [this, index] { submit_pick(index + 1); });
   }
   connect(reject_button_, &QPushButton::clicked, this, [this] { submit_pick(0); });
+}
+
+void BestOfFourWidget::build_compare(QWidget* grid_page) {
+  auto* bar = new QHBoxLayout();
+  view_box_ = new QComboBox(this);
+  view_box_->setObjectName("fourViewBox");
+  view_box_->addItem("All four", -1);
+  view_box_->addItem("Side by side", static_cast<int>(inspect::Mode::Side));
+  view_box_->addItem("Blink", static_cast<int>(inspect::Mode::Blink));
+  view_box_->addItem("Swipe", static_cast<int>(inspect::Mode::Swipe));
+  view_box_->addItem("Difference", static_cast<int>(inspect::Mode::Diff));
+  slot_a_box_ = new QComboBox(this);
+  slot_a_box_->setObjectName("fourSlotA");
+  slot_b_box_ = new QComboBox(this);
+  slot_b_box_->setObjectName("fourSlotB");
+  for (int slot = 1; slot <= 4; ++slot) {
+    slot_a_box_->addItem(QString("Candidate %1").arg(slot), slot);
+    slot_b_box_->addItem(QString("Candidate %1").arg(slot), slot);
+  }
+  bar->addWidget(new QLabel("View", this));
+  bar->addWidget(view_box_);
+  bar->addWidget(slot_a_box_);
+  bar->addWidget(new QLabel("against", this));
+  bar->addWidget(slot_b_box_);
+  bar->addStretch(1);
+  bar->addWidget(new QLabel("Keys: 1 to 4 pick, 0 rejects all", this));
+
+  stack_ = new QStackedWidget(this);
+  compare_ = new FourCompare(stack_);
+  stack_->addWidget(grid_page);
+  stack_->addWidget(compare_);
+  auto* outer = static_cast<QVBoxLayout*>(layout());
+  outer->addLayout(bar);
+  outer->addWidget(stack_, 1);
+
+  connect(view_box_, &QComboBox::currentIndexChanged, this, [this] {
+    const int mode = view_box_->currentData().toInt();
+    slot_a_box_->setEnabled(mode >= 0);
+    slot_b_box_->setEnabled(mode >= 0);
+    if (mode >= 0) compare_->set_mode(static_cast<inspect::Mode>(mode));
+    stack_->setCurrentIndex(mode >= 0 ? 1 : 0);
+  });
+  const auto pair = [this] {
+    compare_->set_pair(slot_a_box_->currentData().toInt(), slot_b_box_->currentData().toInt());
+  };
+  connect(slot_a_box_, &QComboBox::currentIndexChanged, this, pair);
+  connect(slot_b_box_, &QComboBox::currentIndexChanged, this, pair);
+  reset_compare();
+}
+
+// Every sheet starts on all four, with no image carried over from the previous one.
+void BestOfFourWidget::reset_compare() {
+  loaded_slots_ = 0;
+  reason_chosen_ = false;
+  compare_->clear();
+  view_box_->setCurrentIndex(0);
+  slot_a_box_->setEnabled(false);
+  slot_b_box_->setEnabled(false);
+  slot_a_box_->setCurrentIndex(0);
+  slot_b_box_->setCurrentIndex(1);
+  compare_->set_pair(1, 2);
+}
+
+bool BestOfFourWidget::comparing() const { return stack_->currentIndex() == 1; }
+
+void BestOfFourWidget::press_digit(int digit) {
+  if (digit < 0 || digit > 4 || !active_) return;
+  const QWidget* focused = QApplication::focusWidget();
+  if (qobject_cast<const QLineEdit*>(focused) || qobject_cast<const QAbstractSpinBox*>(focused)) return;
+  if (loaded_slots_ != 0xFu) {
+    status_label_->setText("Keys work once all four images are on screen.");
+    return;
+  }
+  if (digit > 0) {
+    if (pick_buttons_[digit - 1]->isEnabled()) submit_pick(digit);
+    return;
+  }
+  if (!reject_button_->isEnabled()) return;
+  if (!reason_chosen_) {
+    status_label_->setText("Choose a reject-all reason from the list, then press 0.");
+    reject_reason_box_->setFocus(Qt::ShortcutFocusReason);
+    return;
+  }
+  submit_pick(0);
+}
+
+void BestOfFourWidget::show_reason_chips(const std::string& sheet_id, const std::string& reviewer, int slot,
+                                         const std::vector<std::string>& reasons) {
+  hide_reason_chips();
+  if (reasons.empty()) return;
+  reasons_sheet_ = sheet_id;
+  reasons_reviewer_ = reviewer;
+  for (const auto& reason : reasons) {
+    auto* chip = new QPushButton(QString::fromStdString(reason), reasons_box_);
+    chip->setCheckable(true);
+    chip->setProperty("reason", QString::fromStdString(reason));
+    connect(chip, &QPushButton::toggled, this, [this] { update_save_reasons(); });
+    chips_row_->addWidget(chip);
+    chips_.push_back(chip);
+  }
+  reasons_box_->setTitle(QString("Why candidate %1 on the last sheet? Optional.").arg(slot));
+  update_save_reasons();
+  reasons_box_->show();
+}
+
+void BestOfFourWidget::hide_reason_chips() {
+  reasons_box_->hide();
+  for (auto* chip : chips_) {
+    chips_row_->removeWidget(chip);
+    chip->deleteLater();
+  }
+  chips_.clear();
+  reasons_note_->clear();
+  reasons_sheet_.clear();
+  reasons_reviewer_.clear();
+  update_save_reasons();
+}
+
+void BestOfFourWidget::update_save_reasons() {
+  bool any = !reasons_note_->text().trimmed().isEmpty();
+  for (const auto* chip : chips_) any = any || chip->isChecked();
+  reasons_save_->setEnabled(any && !reasons_sheet_.empty());
+}
+
+void BestOfFourWidget::save_reasons() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_ || reasons_sheet_.empty()) return;
+  std::vector<std::string> chosen;
+  for (const auto* chip : chips_) {
+    if (chip->isChecked()) chosen.push_back(chip->property("reason").toString().toStdString());
+  }
+  const auto payload = build_four_reasons_payload(reasons_sheet_, reasons_reviewer_, chosen,
+                                                  reasons_note_->text().trimmed().toStdString());
+  const auto object = QJsonDocument::fromJson(QString::fromStdString(json_lite::dump(payload)).toUtf8()).object();
+  reasons_save_->setEnabled(false);
+  const std::string sheet = reasons_sheet_;
+  api_->post_json("/blind4/reasons", object, [this, sheet](const ApiResponse& response) {
+    if (sheet != reasons_sheet_) return;  // another pick has replaced or closed these chips
+    if (!response.ok) {
+      update_save_reasons();
+      set_error("Reasons were not saved: " + response.error);
+      return;
+    }
+    hide_reason_chips();
+    set_error("Reasons saved.");
+  });
+#endif
 }
 
 void BestOfFourWidget::set_api(ApiClient* api) {
@@ -167,6 +352,7 @@ void BestOfFourWidget::set_next(const FourNext& next, const QString& note) {
       pick_buttons_[index]->setEnabled(false);
     }
     reject_button_->setEnabled(false);
+    reset_compare();
     setup_box_->setVisible(manual_button_->isChecked());
     const QString state = next.progress.total == 0
         ? QString("The queue is empty. T1-check images in Research > Runs, then add sheets.")
@@ -253,6 +439,7 @@ void BestOfFourWidget::set_sheet(const FourSheet& sheet) {
   last_selected_slot_ = -1;
   setup_box_->hide();
   reset_button_->show();
+  reset_compare();
   reject_reason_box_->clear();
   for (const auto& reason : sheet.reject_reasons) {
     const QString value = QString::fromStdString(reason);
@@ -272,6 +459,8 @@ void BestOfFourWidget::set_sheet(const FourSheet& sheet) {
 void BestOfFourWidget::set_slot_image(int slot, const QPixmap& image) {
   if (slot < 1 || slot > 4 || image.isNull()) return;
   image_labels_[slot - 1]->setPixmap(image.scaled(520, 360, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+  compare_->set_image(slot, image.toImage());
+  loaded_slots_ |= 1u << (slot - 1);
 }
 
 void BestOfFourWidget::create_sheet() {
@@ -336,6 +525,7 @@ void BestOfFourWidget::load_images() {
 void BestOfFourWidget::submit_pick(int selected_slot) {
   if (!active_) return;
   last_selected_slot_ = selected_slot;
+  hide_reason_chips();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) {
     set_error("Control server is offline.");
@@ -344,13 +534,15 @@ void BestOfFourWidget::submit_pick(int selected_slot) {
   const std::string reason = selected_slot == 0
       ? reject_reason_box_->currentData().toString().toStdString()
       : std::string();
-  const auto payload = build_four_pick_payload(
-      sheet_.sheet_id, reviewer_edit_->text().trimmed().toStdString(), selected_slot, reason);
+  const std::string picked_sheet = sheet_.sheet_id;
+  const std::string reviewer = reviewer_edit_->text().trimmed().toStdString();
+  const auto payload = build_four_pick_payload(picked_sheet, reviewer, selected_slot, reason);
   const auto object = QJsonDocument::fromJson(QString::fromStdString(json_lite::dump(payload)).toUtf8()).object();
   for (auto* button : pick_buttons_) button->setEnabled(false);
   reject_button_->setEnabled(false);
   set_error("Appending pick…");
-  api_->post_json("/blind4/pick", object, [this, selected_slot](const ApiResponse& response) {
+  api_->post_json("/blind4/pick", object,
+                  [this, selected_slot, picked_sheet, reviewer](const ApiResponse& response) {
     if (!response.ok) {
       for (auto* button : pick_buttons_) button->setEnabled(true);
       reject_button_->setEnabled(reject_reason_box_->count() > 0);
@@ -362,6 +554,11 @@ void BestOfFourWidget::submit_pick(int selected_slot) {
         ? QString("Reject-all logged. Total picks: %1.").arg(count)
         : QString("Candidate %1 logged. Total picks: %2.").arg(selected_slot).arg(count);
     status_label_->setText(logged);
+    json_lite::Value root;
+    if (selected_slot != 0 &&
+        json_lite::parse(response.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      show_reason_chips(picked_sheet, reviewer, selected_slot, parse_four_win_reasons(root));
+    }
     fetch_next(logged);
   });
 #endif

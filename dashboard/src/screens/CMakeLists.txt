@@ -436,7 +436,12 @@ add_screen_test(NAME crawl_gui_smoke_test DIR crawl SOURCES crawl_gui_smoke_test
 add_screen(blind ANY_QT API_CLIENT
   CORE blind_model.cpp blind_model.hpp best_of_four_model.cpp best_of_four_model.hpp
   QT register.cpp register.hpp blind_screen.cpp blind_screen.hpp
-    best_of_four_widget.cpp best_of_four_widget.hpp)
+    best_of_four_widget.cpp best_of_four_widget.hpp
+    best_of_four_compare.cpp best_of_four_compare.hpp)
+if(TARGET blind_qt)
+  # Best-of-four compares candidates with the Inspect screen's own compositors.
+  target_link_libraries(blind_qt PUBLIC inspect_core)
+endif()
 add_screen_test(NAME blind_core_tests DIR blind SOURCES blind_core_test.cpp LINK blind_core)
 add_screen_test(NAME blind_gui_smoke_test DIR blind SOURCES blind_gui_smoke_test.cpp
   LINK blind_qt GUI ANY_QT)
