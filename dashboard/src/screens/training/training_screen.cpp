@@ -1,5 +1,6 @@
 // Qt 6 Widgets Training screen (#229).
 #include "training_screen.hpp"
+#include "ui/charts/run_curves.hpp"
 
 #include <QApplication>
 #include <QClipboard>
@@ -95,7 +96,7 @@ void TrainingWidget::build_ui() {
   dataset_row->addWidget(browse_button);
   dataset_layout->addLayout(dataset_row);
   browse_path_label_ = new QLabel(dataset_group);
-  browse_path_label_->setStyleSheet(QStringLiteral("color: #8a8078;"));
+  browse_path_label_->setStyleSheet(QStringLiteral("color: palette(text);"));
   dataset_layout->addWidget(browse_path_label_);
   directories_list_ = new QListWidget(dataset_group);
   dataset_layout->addWidget(directories_list_, /*stretch*/ 1);
@@ -167,6 +168,25 @@ void TrainingWidget::build_ui() {
   norm_row->addWidget(norm_runs_, 1);
   norm_row->addWidget(norm_refresh);
   norm_row->addWidget(norm_load_);
+  auto* curves = new QPushButton(tr("Curves and settings"), norm_page);
+  curves->setObjectName("trainingCurves");
+  norm_row->addWidget(curves);
+  connect(curves, &QPushButton::clicked, this, [this] {
+    const auto name = norm_runs_->currentText();
+    if (name.isEmpty()) { norm_status_->setText(tr("Select a run first.")); return; }
+    const auto path = QStringLiteral("/research/bench/training/") + QString::fromLatin1(QUrl::toPercentEncoding(name));
+    api_.get(path, [this, name, generation = norm_generation_](const ApiResponse& reply) {
+      if (name != norm_runs_->currentText() || generation != norm_generation_) return;
+      auto row = reply.json.object();
+      if (!reply.ok || row["name"].toString() != name) {
+        norm_status_->setText(tr("Cannot read the recorded metrics for %1.").arg(name));
+        return;
+      }
+      if (norm_tree_->property("normRun").toString() == name)
+        row["epochs"] = norm_tree_->property("normEpochs").toJsonArray();
+      records::show_record(this, row, "Training");
+    });
+  });
   norm_layout->addLayout(norm_row);
   norm_status_ = new QLabel(norm_page);
   norm_status_->setTextFormat(Qt::PlainText);
@@ -443,6 +463,8 @@ void TrainingWidget::load_norms() {
       norm_status_->setText(tr("Layer norms unavailable for %1 (HTTP %2).").arg(name).arg(res.status));
       return;
     }
+    norm_tree_->setProperty("normRun", name);
+    norm_tree_->setProperty("normEpochs", report["epochs"].toArray());
     render_norms(report);
   });
 }

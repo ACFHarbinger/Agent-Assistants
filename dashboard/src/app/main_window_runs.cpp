@@ -1,4 +1,5 @@
 #include "app/main_window.hpp"
+#include "ui/charts/run_curves.hpp"
 
 #include <QApplication>
 #include <QStyle>
@@ -47,6 +48,7 @@ void MainWindow::populate_jobs_menu() {
   auto* menu = status_jobs_pill_->menu();
   menu->clear();
   menu->addAction(tr("Open Job Queue"), this, [this] { navigate_to("jobs"); });
+  menu->addAction(tr("Browse recorded runs…"), this, [this] { records::browse(this); });
   auto* runs = menu->addMenu(tr("Open or pin a run"));
   auto ids = job_names_.keys();
   ids.sort();
@@ -105,6 +107,9 @@ void MainWindow::open_record(const QString& id) {
   auto* details = new QPlainTextEdit(tr("Loading…"), dialog);
   details->setReadOnly(true);
   column->addWidget(details);
+  auto* config = new QPushButton(tr("Curves and effective settings"), dialog);
+  config->setEnabled(false);
+  column->addWidget(config);
   auto* pin = new QPushButton(tr("Pin to dashboard"), dialog);
   pin->setObjectName("pinRun");
   pin->setEnabled(!pinned_ids_.contains(id) && pinned_ids_.size() < 4);
@@ -121,11 +126,13 @@ void MainWindow::open_record(const QString& id) {
   ApiRequest request;
   request.path = "/workbench/runs/" + QString::fromLatin1(QUrl::toPercentEncoding(id));
   request.timeout_ms = 10000;
-  api_->send(request, dialog, [details, id](const ApiResponse& reply) {
+  api_->send(request, dialog, [details, id, config, dialog](const ApiResponse& reply) {
     auto row = reply.json.object();
     if (row.contains("run")) row = row["run"].toObject();
     if (reply.ok && row["id"].toString() == id) {
-      details->setPlainText(QString::fromUtf8(QJsonDocument(row).toJson()));
+      config->setEnabled(true);
+      connect(config, &QPushButton::clicked, dialog, [dialog, row] { records::show_record(dialog, row, "Workbench"); });
+      details->setPlainText(records::project(row, "Workbench").summary() + "\n\n" + QString::fromUtf8(QJsonDocument(row).toJson()));
     } else {
       details->setPlainText(tr("Run unavailable · %1").arg(id));
     }

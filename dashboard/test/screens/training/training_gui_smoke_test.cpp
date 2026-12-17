@@ -5,6 +5,8 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
+#include <QTemporaryDir>
+#include "ui/charts/run_curves.hpp"
 #include <clocale>
 #include <iostream>
 #include "support/isolated_settings.hpp"
@@ -17,6 +19,52 @@ int main(int argc, char** argv) {
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
 
+  {
+    using namespace rp::dashboard::records;
+    QJsonObject data{{"name", "fixture"}, {"status", "running"},
+                     {"config", QJsonObject{{"seed", 7}}},
+                     {"resolved_config", QJsonObject{{"seed", 0}, {"steps", 10001}, {"base_model", "sdxl"}}}};
+    for (auto source : {"Style lab", "Workbench", "Training", "Tuning", "Paper bench"}) {
+      auto r = project(data, source);
+      if (!r.partial || r.seed != "0" || r.steps != "10001" || r.guidance != "unknown" ||
+          r.summary() != project(data, source).summary()) return 1;
+    }
+    const QJsonArray rows{QJsonObject{{"step", 5010}}, QJsonObject{{"step", 5000}}, QJsonObject{{"step", 1}}};
+    if (checkpoint(rows, 5003)["step"].toInt() != 5000 || !checkpoint(rows, 0).isEmpty()) return 1;
+    QTableView table;
+    Plot plot(&table);
+    plot.resize(520, 200);
+    QJsonArray points;
+    for (int i = 0; i <= 10000; ++i)
+      points.append(QJsonArray{i, i == 42 ? QJsonValue(QJsonValue::Null) : QJsonValue(i == 5003 ? 100 : 1)});
+    plot.samples->reset(points);
+    if (plot.samples->index(42,1).data().toString() != "Gap") return 1;
+    table.selectRow(5002);
+    QTest::keyClick(&plot, Qt::Key_Right);
+    bool opened = false;
+    plot.activate = [&] { opened = plot.index() == 5003; };
+    QTest::keyClick(&plot, Qt::Key_Return);
+    if (!opened || plot.samples->index(5003,1).data().toInt() != 100) return 1;
+    for (int zoom : {1, 2, 4, 8}) {
+      plot.zoom = zoom;
+      auto image = plot.grab().toImage();
+      int marks = 0;
+      for (int y = 12; y <= 17; ++y)
+        for (int x = 245; x < 275; ++x)
+          if (image.pixelColor(x,y) != plot.palette().base().color()) ++marks;
+      if (!marks) return 1;
+    }
+    QTemporaryDir directory;
+    QFile file(directory.filePath("adapter.safetensors"));
+    const QByteArray header = R"({"__metadata__":{"ss_network_dim":"16","ss_base_model_version":"flux"}})";
+    quint64 size = qToLittleEndian<quint64>(header.size());
+    if (!file.open(QIODevice::WriteOnly)) return 1;
+    file.write(reinterpret_cast<const char*>(&size), 8);
+    file.write(header);
+    if (!file.resize(1LL << 30)) return 1; // Sparse, synthetic, no weights.
+    file.close();
+    if (!adapter_card(file, "sdxl").contains("mismatch") || file.pos() != header.size()+8) return 1;
+  }
   rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
       rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
   TrainingWidget widget;
