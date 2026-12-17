@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
@@ -29,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 
+#include "../ca_tasks/fake_control.hpp"
 #include "screens/extract/extract_screen.hpp"
 #include "support/isolated_settings.hpp"
 
@@ -532,6 +534,25 @@ int main(int argc, char** argv) {
                           row(third, "failed", "0.05", "", R"(Traceback\n  File x\nOSError: disk full)") + "]}");
     expect(label() == "Extract failed: OSError: disk full",
            "a failed job shows the last line of its error (" + label().toStdString() + ")");
+  }
+
+  // --- The job list is polled without per-frame results, and a row still counts its frames ---
+  {
+    const std::string id(32, 'd');
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("GET /jobs/pipeline?summary=1", 200,
+               QByteArray::fromStdString(R"({"jobs":[{"kind":"extract","id":")" + id +
+                                         R"(","state":"succeeded","result":{"count":3}}]})"));
+    ExtractScreenWidget p;
+    p.set_api_client(fake.make_client(&p));
+    QElapsedTimer clock;
+    clock.start();
+    while (!p.queue_panel()->model().find_job(id) && clock.elapsed() < 5000)
+      app.processEvents(QEventLoop::AllEvents, 50);
+    expect(fake.count("GET", "/jobs/pipeline?summary=1") >= 1, "the job list is polled with ?summary=1");
+    expect(fake.count("GET", "/jobs/pipeline") == 0, "and never in its full form");
+    const auto job = p.queue_panel()->model().find_job(id);
+    expect(job && job->frames_extracted == 3, "a summary row gives the frame count from count");
   }
 
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";

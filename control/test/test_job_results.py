@@ -1,4 +1,4 @@
-"""Job result/error capture: store migration, list summaries and supervisor stdout/stderr draining."""
+"""Job result/error capture: store migration, list summaries and supervisor output draining."""
 
 import json
 import os
@@ -83,7 +83,10 @@ class ListSummaryTests(unittest.TestCase):
     def test_everything_but_the_result_matches_the_full_list(self):
         full = self.store.list(newest_first=True)
         short = self.store.list_summaries()
-        without = lambda rows: [{k: v for k, v in row.items() if k != "result"} for row in rows]
+
+        def without(rows):
+            return [{k: v for k, v in row.items() if k != "result"} for row in rows]
+
         self.assertEqual(without(short), without(full))
         self.assertEqual([row.keys() for row in short], [row.keys() for row in full])
 
