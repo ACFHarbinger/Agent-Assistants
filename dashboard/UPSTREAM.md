@@ -975,17 +975,19 @@ did not are verbatim at the new pin.
 | `src/screens/studio/studio_model.hpp` | verbatim | |
 | `src/screens/studio/studio_screen.cpp` | verbatim | |
 | `src/screens/studio/studio_screen.hpp` | verbatim | |
-| `src/screens/tasks/README.md` | verbatim | |
+| `src/screens/tasks/README.md` | adapted | Documents task attachments and off-thread image decoding. |
+| `src/screens/tasks/task_image_loader.cpp` | ca-only | Decodes task images on worker threads and drops results for tasks no longer shown. |
+| `src/screens/tasks/task_image_loader.hpp` | ca-only |  |
 | `src/screens/tasks/register.cpp` | verbatim | |
 | `src/screens/tasks/register.hpp` | verbatim | |
 | `src/screens/tasks/tasks_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/tasks/tasks_model_detail.hpp` | ca-only | Helpers and private types split out of `tasks_model.cpp`. |
-| `src/screens/tasks/tasks_model.hpp` | verbatim | |
-| `src/screens/tasks/tasks_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/tasks/tasks_model.hpp` | adapted | A task carries its stored attachments. |
+| `src/screens/tasks/tasks_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Note images load through `TaskImageLoader`. |
 | `src/screens/tasks/tasks_screen_build.cpp` | ca-only | Definitions split out of `tasks_screen.cpp`. |
 | `src/screens/tasks/tasks_screen_cards.cpp` | ca-only | Definitions split out of `tasks_screen.cpp`. |
 | `src/screens/tasks/tasks_screen_detail.hpp` | ca-only | Helpers and private types split out of `tasks_screen.cpp`. |
-| `src/screens/tasks/tasks_screen.hpp` | verbatim | |
+| `src/screens/tasks/tasks_screen.hpp` | adapted | The widget owns a `TaskImageLoader`; cards show attachment thumbnails. |
 | `src/screens/telemetry/register.cpp` | verbatim | |
 | `src/screens/telemetry/register.hpp` | verbatim | |
 | `src/screens/telemetry/telemetry_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -1353,6 +1355,7 @@ did not are verbatim at the new pin.
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |
+| `test/screens/tasks/tasks_attachments_gui_test.cpp` | ca-only | Attachment thumbnails, stale-decode drops and the 4K UI-thread stall limit. |
 | `test/screens/tasks/tasks_core_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |
