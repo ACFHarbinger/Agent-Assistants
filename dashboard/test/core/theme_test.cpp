@@ -148,14 +148,14 @@ void test_stylesheet_semantics_and_compat() {
           std::string(tid) + ": role focus rings and inspector close button styled");
   }
 
-  // Verify default QPushButton is neutral Secondary (@surface_alt), not filled accent.
+  // Verify default QPushButton is neutral Secondary (@button_bg), not filled accent.
   const std::string obs_qss = stylesheet_for_theme("obsidian");
   const size_t btn_pos = obs_qss.find("QPushButton {");
   check(btn_pos != std::string::npos, "default QPushButton rule exists");
   if (btn_pos != std::string::npos) {
     const std::string btn_block = obs_qss.substr(btn_pos, 180);
-    check(btn_block.find("#162033") != std::string::npos,
-          "default QPushButton uses neutral @surface_alt");
+    check(btn_block.find("#2a3a5c") != std::string::npos,
+          "default QPushButton uses the neutral button fill");
     check(btn_block.find("#6366f1") == std::string::npos,
           "default QPushButton does not use filled @accent");
   }
@@ -212,8 +212,8 @@ std::string block(const std::string& qss, const std::string& from, const std::st
   return qss.substr(begin, end - begin);
 }
 
-// FNV-1a of stylesheet_for_theme() before the Application Settings parity work. With every new
-// option at its default the output must stay byte-identical.
+// FNV-1a of stylesheet_for_theme() for the stock themes (last regenerated with the button and
+// selection contrast change). With every option at its default the output must stay byte-identical.
 void test_stock_output_unchanged() {
   struct Golden {
     const char* theme;
@@ -223,60 +223,60 @@ void test_stock_output_unchanged() {
     uint64_t hash;
   };
   static const Golden kGolden[] = {
-      {"obsidian", 0, "", 1.0, 0xe5b8f0520ae1b667ULL},
-      {"obsidian", 0, "", 1.2, 0x9af2f7e09f26ab53ULL},
-      {"obsidian", 0, "#10b981", 1.0, 0x6cea53692330bfd6ULL},
-      {"obsidian", 0, "#10b981", 1.2, 0x526ecb3df76f94eeULL},
-      {"obsidian", 0, "#123456", 1.0, 0x6658a70f66f7ae9bULL},
-      {"obsidian", 0, "#123456", 1.2, 0x1c8ecded44d737dbULL},
-      {"obsidian", 1, "", 1.0, 0x42a4b031b288da2bULL},
-      {"obsidian", 1, "", 1.2, 0x640b359375a27efbULL},
-      {"obsidian", 1, "#10b981", 1.0, 0x9ee0df060342bcbaULL},
-      {"obsidian", 1, "#10b981", 1.2, 0x5fd4e65128fb3826ULL},
-      {"obsidian", 1, "#123456", 1.0, 0xdd0a37996ab7f36fULL},
-      {"obsidian", 1, "#123456", 1.2, 0x73c46360b869fd3bULL},
-      {"obsidian", 2, "", 1.0, 0xb1297a32a55497c5ULL},
-      {"obsidian", 2, "", 1.2, 0x9a2d5bbbec976ab9ULL},
-      {"obsidian", 2, "#10b981", 1.0, 0x67438c361b774874ULL},
-      {"obsidian", 2, "#10b981", 1.2, 0xec5c9e9e625b56ecULL},
-      {"obsidian", 2, "#123456", 1.0, 0x5eb67b1a60296d85ULL},
-      {"obsidian", 2, "#123456", 1.2, 0x924ed6b9c7eb3ed9ULL},
-      {"velvet", 0, "", 1.0, 0x9548c1baf7af997fULL},
-      {"velvet", 0, "", 1.2, 0x40e6a42bbe52045bULL},
-      {"velvet", 0, "#10b981", 1.0, 0xd9b870c740634e9bULL},
-      {"velvet", 0, "#10b981", 1.2, 0xe17d67f24d5ff39fULL},
-      {"velvet", 0, "#123456", 1.0, 0x6e7a827de1574f52ULL},
-      {"velvet", 0, "#123456", 1.2, 0x9b77e8129c48083aULL},
-      {"velvet", 1, "", 1.0, 0x6386e9c7c33eb6c3ULL},
-      {"velvet", 1, "", 1.2, 0x23d3f6a5ff34ee13ULL},
-      {"velvet", 1, "#10b981", 1.0, 0xe29f0c692e41f729ULL},
-      {"velvet", 1, "#10b981", 1.2, 0x33fe432dc290de39ULL},
-      {"velvet", 1, "#123456", 1.0, 0x9ec7ea6b31682098ULL},
-      {"velvet", 1, "#123456", 1.2, 0xc6212d9aa871399cULL},
-      {"velvet", 2, "", 1.0, 0xb85d0f629995b19fULL},
-      {"velvet", 2, "", 1.2, 0x22995a922ffe80efULL},
-      {"velvet", 2, "#10b981", 1.0, 0x3c75d84f4d9217edULL},
-      {"velvet", 2, "#10b981", 1.2, 0xec20047602dc50d5ULL},
-      {"velvet", 2, "#123456", 1.0, 0x5bd87652588cb280ULL},
-      {"velvet", 2, "#123456", 1.2, 0x51da6078564e4ae8ULL},
-      {"parchment", 0, "", 1.0, 0x86e0ec402b7a38a4ULL},
-      {"parchment", 0, "", 1.2, 0x6ff29c71135daf0cULL},
-      {"parchment", 0, "#10b981", 1.0, 0x3bc7678cb93f38abULL},
-      {"parchment", 0, "#10b981", 1.2, 0xd33438ba38f5b8afULL},
-      {"parchment", 0, "#123456", 1.0, 0x1467e5f473fa490cULL},
-      {"parchment", 0, "#123456", 1.2, 0x3022f3a35bd9e9d8ULL},
-      {"parchment", 1, "", 1.0, 0x848d81964891d9daULL},
-      {"parchment", 1, "", 1.2, 0x8c97ccc19fa83bf6ULL},
-      {"parchment", 1, "#10b981", 1.0, 0xeed086a0a0253109ULL},
-      {"parchment", 1, "#10b981", 1.2, 0x7ad519e788e1b471ULL},
-      {"parchment", 1, "#123456", 1.0, 0x61f2e4dde97ead58ULL},
-      {"parchment", 1, "#123456", 1.2, 0xd5ada8bcae44eca8ULL},
-      {"parchment", 2, "", 1.0, 0x5cf650cb4c4b8f84ULL},
-      {"parchment", 2, "", 1.2, 0x2c9c633740437710ULL},
-      {"parchment", 2, "#10b981", 1.0, 0xd51eb18d7fa8c443ULL},
-      {"parchment", 2, "#10b981", 1.2, 0xf085eb5e8ede8317ULL},
-      {"parchment", 2, "#123456", 1.0, 0xbcfae7a713f43656ULL},
-      {"parchment", 2, "#123456", 1.2, 0x7ee435d42c847646ULL},
+      {"obsidian", 0, "", 1.0, 0xe231e7a8aa164c1eULL},
+      {"obsidian", 0, "", 1.2, 0x036fb6120ea6a752ULL},
+      {"obsidian", 0, "#10b981", 1.0, 0xb188449f62e53bd2ULL},
+      {"obsidian", 0, "#10b981", 1.2, 0xe794d23470ba694eULL},
+      {"obsidian", 0, "#123456", 1.0, 0x076f6cdc3c814c1dULL},
+      {"obsidian", 0, "#123456", 1.2, 0xe2b4108232c1518dULL},
+      {"obsidian", 1, "", 1.0, 0x7ec5224a985378dbULL},
+      {"obsidian", 1, "", 1.2, 0x65698cb905f39869ULL},
+      {"obsidian", 1, "#10b981", 1.0, 0x1d4e6a299d905b27ULL},
+      {"obsidian", 1, "#10b981", 1.2, 0xcc1c75ccb36e3b95ULL},
+      {"obsidian", 1, "#123456", 1.0, 0x3e151fdf2aac1418ULL},
+      {"obsidian", 1, "#123456", 1.2, 0xe9221fdd96fe0d3eULL},
+      {"obsidian", 2, "", 1.0, 0x3cefabfe92158ad5ULL},
+      {"obsidian", 2, "", 1.2, 0xaf40d92b760f1427ULL},
+      {"obsidian", 2, "#10b981", 1.0, 0x7cb55137de0c503bULL},
+      {"obsidian", 2, "#10b981", 1.2, 0xc2638ac7250f05b5ULL},
+      {"obsidian", 2, "#123456", 1.0, 0x776bd49d9a4c57ecULL},
+      {"obsidian", 2, "#123456", 1.2, 0x28dd2441b39474caULL},
+      {"velvet", 0, "", 1.0, 0x72475def4db9bf8eULL},
+      {"velvet", 0, "", 1.2, 0x107e6897e2797cd6ULL},
+      {"velvet", 0, "#10b981", 1.0, 0x11143fe68278eb70ULL},
+      {"velvet", 0, "#10b981", 1.2, 0x3e8b0fd3f55b2944ULL},
+      {"velvet", 0, "#123456", 1.0, 0xf69c0c15fe510c7eULL},
+      {"velvet", 0, "#123456", 1.2, 0x53c1085732ffed36ULL},
+      {"velvet", 1, "", 1.0, 0x2de773b6ffaf5f5dULL},
+      {"velvet", 1, "", 1.2, 0x706d2ccc85c81c5fULL},
+      {"velvet", 1, "#10b981", 1.0, 0x29a1d74874e33487ULL},
+      {"velvet", 1, "#10b981", 1.2, 0x577bd506e62e66ddULL},
+      {"velvet", 1, "#123456", 1.0, 0x8a3455653a4e8833ULL},
+      {"velvet", 1, "#123456", 1.2, 0x808146f9120a2701ULL},
+      {"velvet", 2, "", 1.0, 0x8e4c88f0530c8d37ULL},
+      {"velvet", 2, "", 1.2, 0xfff6fb28345643cdULL},
+      {"velvet", 2, "#10b981", 1.0, 0xc9782e5546fab44bULL},
+      {"velvet", 2, "#10b981", 1.2, 0x2375b3ac403761e5ULL},
+      {"velvet", 2, "#123456", 1.0, 0x528c72ed45f41bb7ULL},
+      {"velvet", 2, "#123456", 1.2, 0x87045bf54cf1ed85ULL},
+      {"parchment", 0, "", 1.0, 0x86570902a9dfcab5ULL},
+      {"parchment", 0, "", 1.2, 0xbee5f5c57f372d01ULL},
+      {"parchment", 0, "#10b981", 1.0, 0xa8ca98d41f14a062ULL},
+      {"parchment", 0, "#10b981", 1.2, 0x627fa439fe372fe6ULL},
+      {"parchment", 0, "#123456", 1.0, 0xc9c8838bcc0c3a3cULL},
+      {"parchment", 0, "#123456", 1.2, 0x0f746581548435e0ULL},
+      {"parchment", 1, "", 1.0, 0x352b43f938867394ULL},
+      {"parchment", 1, "", 1.2, 0x2dd9aad1550d0786ULL},
+      {"parchment", 1, "#10b981", 1.0, 0x3d009d94f7717b75ULL},
+      {"parchment", 1, "#10b981", 1.2, 0xc36e34ab6d01df5bULL},
+      {"parchment", 1, "#123456", 1.0, 0x08e39bde5107184dULL},
+      {"parchment", 1, "#123456", 1.2, 0xbbd995680f2e11efULL},
+      {"parchment", 2, "", 1.0, 0xacf4962920d21702ULL},
+      {"parchment", 2, "", 1.2, 0x79402881540c8f1cULL},
+      {"parchment", 2, "#10b981", 1.0, 0x8712d9c14139e539ULL},
+      {"parchment", 2, "#10b981", 1.2, 0xd9eaef3a11d08517ULL},
+      {"parchment", 2, "#123456", 1.0, 0x00c58a7a11ecc7c7ULL},
+      {"parchment", 2, "#123456", 1.2, 0xa958ba300a28c3f1ULL},
   };
   int matched = 0;
   for (const auto& g : kGolden) {
@@ -330,7 +330,7 @@ void test_colour_overrides() {
         "focus ring reaches :focus borders");
   check(qss.find("QMenu::item:selected { background: #335577;") != std::string::npos,
         "selection reaches menus");
-  check(qss.find("QMainWindow, QWidget { background: #0a0a0a;") != std::string::npos,
+  check(qss.find("QMainWindow, QWidget {\n        background: #0a0a0a;") != std::string::npos,
         "window colour reaches the window rule");
   check(qss.find("QPushButton[role=\"secondary\"]:pressed") != std::string::npos,
         "a chosen button colour adds the pressed rules for secondary and ghost");
@@ -423,7 +423,7 @@ void test_background_stylesheet() {
   o.background.enabled = true;
   o.background.global.path = "/var/tmp/missing-is-fine-here.png";
   std::string qss = stylesheet_for_theme(o);
-  check(qss.find("QMainWindow, QWidget { background: transparent;") != std::string::npos &&
+  check(qss.find("QMainWindow, QWidget {\n        background: transparent;") != std::string::npos &&
             qss.find("QStackedWidget, QScrollArea, QAbstractScrollArea { background: transparent;") !=
                 std::string::npos,
         "containers turn transparent over a background image");
@@ -463,9 +463,43 @@ void test_contrast() {
   check(text_on_surface, "text the colour of the surface is blocked");
 }
 
+// Buttons have to stand out from the window, and selected text has to be visibly highlighted
+// while staying readable.
+void test_button_and_selection_contrast() {
+  for (std::string_view theme : known_theme_ids()) {
+    ThemeOptions o;
+    o.theme_id = std::string(theme);
+    const auto t = resolved_palette(o);
+    const std::string id(theme);
+    const auto ratio = [&t](const char* a, const char* b) {
+      return t.count(a) != 0 && t.count(b) != 0 ? contrast_ratio(t.at(a), t.at(b)) : 0.0;
+    };
+    check(ratio("button_border", "bg") >= 3.0, id + ": button border stands out from the window");
+    check(ratio("button_bg", "bg") >= 1.25, id + ": button fill is distinct from the window");
+    check(ratio("button_hover", "button_bg") >= 1.12, id + ": hover is distinct from a resting button");
+    check(ratio("button_text", "button_bg") >= 4.5, id + ": button text is readable");
+    check(ratio("button_text", "button_hover") >= 4.5, id + ": hovered button text is readable");
+    check(ratio("selection_bg", "surface_alt") >= 1.5, id + ": selected text is visible in a field");
+    check(ratio("selection_text", "selection_bg") >= 4.5, id + ": selected text is readable");
+    check(ratio("disabled_text", "disabled_bg") >= 2.8, id + ": disabled labels can be made out");
+    for (const auto& preset : accent_presets()) {
+      ThemeOptions chosen = o;
+      chosen.accent_override = preset.hex;
+      const auto p = resolved_palette(chosen);
+      check(contrast_ratio(p.at("selection_text"), p.at("selection_bg")) >= 4.5,
+            id + " with " + preset.id + ": selected text is readable");
+    }
+    const std::string qss = stylesheet_for_theme(o);
+    check(qss.find("selection-background-color: " + t.at("selection_bg")) <
+              qss.find("QStackedWidget, QScrollArea"),
+          id + ": the selection colour applies to every widget, labels included");
+  }
+}
+
 }  // namespace
 
 int main() {
+  test_button_and_selection_contrast();
   test_default_and_palettes();
   test_density_and_accents();
   test_stylesheet_semantics_and_compat();

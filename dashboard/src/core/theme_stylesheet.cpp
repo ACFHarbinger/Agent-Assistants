@@ -1,3 +1,4 @@
+#include "core/agent_colors.hpp"
 #include "core/theme.hpp"
 #include "core/theme_detail.hpp"
 
@@ -5,6 +6,37 @@ namespace rp::dashboard {
 using namespace detail_theme;
 
 namespace {
+
+// Buttons have their own shades, a step away from the input colour, so they read as controls
+// on the window. The border is at least 3:1 against it.
+struct ControlShades {
+  const char* button_bg;
+  const char* button_border;
+  const char* button_hover;
+  const char* button_pressed;
+  const char* disabled_text;
+};
+
+ControlShades control_shades_for(std::string_view theme_id) {
+  if (theme_id == "velvet") return {"#3b3447", "#7d7090", "#4a4159", "#2c2735", "#7d716c"};
+  if (theme_id == "parchment") return {"#ddd3c0", "#8c7f6d", "#cdc0a8", "#c0b196", "#7f7265"};
+  return {"#2a3a5c", "#5b6f99", "#364a75", "#1f2c47", "#64748b"};
+}
+
+// The accent mixed into `base`: strong enough to see on an input field, backed off until the
+// text on it still reads.
+std::string selection_fill(const std::string& accent, const std::string& base,
+                           const std::string& text, bool is_light) {
+  Rgb accent_rgb{};
+  Rgb base_rgb{};
+  if (!parse_hex_rgb(accent, accent_rgb) || !parse_hex_rgb(base, base_rgb)) return accent;
+  std::string out;
+  for (double mix = is_light ? 0.35 : 0.62; mix > 0.05; mix -= 0.05) {
+    out = format_hex_rgb(blend_rgb(base_rgb, accent_rgb, mix));
+    if (contrast_ratio(out, text) >= kContrastWarn) break;
+  }
+  return out;
+}
 
 std::string override_for(const ThemeOptions& opts, const char* token) {
   const auto set = opts.colors.find(opts.theme_id);
@@ -139,18 +171,25 @@ std::map<std::string, std::string> resolved_palette(const ThemeOptions& raw_opti
 
   // Buttons, selection and focus follow the tokens above unless chosen themselves; a chosen
   // button colour also re-derives its hover and pressed shades.
+  const ControlShades shades = control_shades_for(opts.theme_id);
   const std::string button_bg = override_for(opts, "button_bg");
-  t["button_bg"] = button_bg.empty() ? t["surface_alt"] : button_bg;
+  const bool own_inputs = !override_for(opts, "surface_alt").empty();
+  const bool own_hover = own_inputs || !override_for(opts, "surface_hover").empty();
+  t["button_bg"] = !button_bg.empty() ? button_bg : own_inputs ? t["surface_alt"] : shades.button_bg;
+  t["button_border"] =
+      override_for(opts, "border_strong").empty() ? shades.button_border : t["border_strong"];
   t["button_text"] = t["text"];
-  t["button_hover"] = t["surface_hover"];
-  t["button_pressed"] = t["bg"];
+  t["button_hover"] = own_hover ? t["surface_hover"] : shades.button_hover;
+  t["button_pressed"] = own_inputs ? t["bg"] : shades.button_pressed;
+  t["disabled_text"] = shades.disabled_text;
   Rgb button_rgb{};
   if (!button_bg.empty() && parse_hex_rgb(button_bg, button_rgb)) {
     t["button_hover"] = is_light ? format_hex_rgb(blend_rgb(button_rgb, {0, 0, 0}, 0.06))
                                  : format_hex_rgb(blend_rgb(button_rgb, {255, 255, 255}, 0.10));
     t["button_pressed"] = format_hex_rgb(blend_rgb(button_rgb, {0, 0, 0}, is_light ? 0.14 : 0.25));
   }
-  t["selection_bg"] = t["accent_soft"];
+  t["selection_bg"] =
+      selection_fill(accent, is_light ? std::string("#ffffff") : t["bg"], t["text"], is_light);
   t["selection_text"] = t["text"];
   t["focus_ring"] = t["accent"];
   for (const char* token : {"button_text", "button_hover", "button_pressed", "selection_bg",
@@ -196,7 +235,10 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
 
   // Placeholders are @token so they never collide with QSS braces.
   const char* tmpl = R"(
-      QMainWindow, QWidget { background: @canvas; color: @text; font-size: @fs_base; }
+      QMainWindow, QWidget {
+        background: @canvas; color: @text; font-size: @fs_base;
+        selection-background-color: @selection_bg; selection-color: @selection_text;
+      }
       QStackedWidget, QScrollArea, QAbstractScrollArea { background: @canvas; border: none; }
       QTreeWidget, QLineEdit, QComboBox, QPlainTextEdit, QListWidget, QTableWidget, QSpinBox,
       QTextEdit {
@@ -247,7 +289,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
 
       /* Semantic buttons: default QPushButton is neutral Secondary */
       QPushButton {
-        background: @button_bg; color: @button_text; border: 1px solid @border_strong;
+        background: @button_bg; color: @button_text; border: 1px solid @button_border;
         padding: @btn_pad; border-radius: @radius_sm; font-weight: 600;
       }
       QPushButton:hover {
@@ -259,8 +301,20 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       }
       QPushButton:focus { border: 2px solid @focus_ring; }
 
+      QToolButton#extractStripHold {
+        background: @button_bg; color: @button_text; border: 1px solid @button_border;
+        padding: @btn_pad; padding-right: 26px; border-radius: @radius_sm; font-weight: 600;
+      }
+      QToolButton#extractStripHold:hover { background: @button_hover; border: 1px solid @accent; }
+      QToolButton#extractStripHold:disabled {
+        background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
+      }
+      QToolButton#extractStripHold::menu-button {
+        width: 20px; border-left: 1px solid @button_border;
+      }
+
       QPushButton[role="secondary"] {
-        background: @button_bg; color: @button_text; border: 1px solid @border_strong;
+        background: @button_bg; color: @button_text; border: 1px solid @button_border;
       }
       QPushButton[role="secondary"]:hover {
         background: @button_hover; border: 1px solid @accent; color: @button_text;
