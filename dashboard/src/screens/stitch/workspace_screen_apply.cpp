@@ -1,4 +1,5 @@
 #include "workspace_screen.hpp"
+#include "repair_compare.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -38,6 +39,19 @@ void StitchWorkspaceWidget::apply_workspace_json(const std::string& json_text) {
     data_ = WorkspaceData::from_json(parsed);
     edits_.clear();
     disabled_edges_.clear();
+    if (const auto* adj = parsed.find("adjustments")) {
+        if (const auto* pairs = adj->find("disabled_edges"); pairs && pairs->is_array()) {
+            for (const auto& pair : *pairs->as_array()) {
+                const auto* indices = pair.as_array();
+                if (indices && indices->size() == 2) {
+                    const int a = static_cast<int>(indices->at(0).as_int(-1));
+                    const int b = static_cast<int>(indices->at(1).as_int(-1));
+                    if (a >= 0 && b >= 0) disabled_edges_.insert(edge_key(a, b));
+                }
+            }
+        }
+    }
+    compare_pixels_btn_->setEnabled(false);
     saved_.reset();
     unapplied_edges_label_->hide();
     rerun_.reset();
@@ -129,6 +143,16 @@ void StitchWorkspaceWidget::apply_rerun_json(const std::string& json_text) {
                  QString::number(rerun_->total_frames)));
     const std::string ab = inspect_local_ab_target(data_.output_path, rerun_->output_path);
     ab_btn_->setEnabled(!ab.empty());
+    const auto metadata = repair::poses(rerun_->poses_path);
+    compare_pixels_btn_->setEnabled(!ab.empty() && metadata.contains("panorama_origin")
+                                    && !data_.poses_path.empty());
+    if (metadata["method"].toString() == "stitcher_v0_resolved") {
+        unapplied_edges_label_->hide();
+        const auto edges = repair::poses(rerun_->adjustments_path)["disabled_edges"];
+        auto msg = result_label_->text() + " · graph re-solved";
+        if (edges.isArray()) msg += QString(" · %1 disabled edges").arg(edges.toArray().size());
+        result_label_->setText(msg);
+    }
     load_rerun_btn_->setEnabled(!rerun_->output_path.empty());
     ab_y_edit_->setText(QString::fromStdString(rerun_->output_path));
     update_adjustment_previews();

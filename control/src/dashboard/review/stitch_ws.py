@@ -206,7 +206,7 @@ def write_adjustments(body: dict) -> dict:
         "version": n,
         "output_path": str(output),
         "disabled_edges": doc.get("disabled_edges", []),
-        # apply-adjustments re-composites from poses; it does not re-solve the graph.
+        # Save only records the edits. The subsequent rerun solves the cached graph.
         "edge_disables_applied": False,
     }
 

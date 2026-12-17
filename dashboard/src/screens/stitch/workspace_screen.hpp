@@ -255,6 +255,7 @@ class StitchWorkspaceWidget : public QWidget {
     QLabel* rerun_preview_label_{nullptr};
     QLabel* result_label_{nullptr};
     QPushButton* rerun_btn_{nullptr};
+    QPushButton* compare_pixels_btn_{nullptr};
     QPushButton* load_rerun_btn_{nullptr};
     QPushButton* ab_btn_{nullptr};
 
