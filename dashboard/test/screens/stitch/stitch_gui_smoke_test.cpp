@@ -1,5 +1,6 @@
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
+#include "screens/stitch/repair_compare.hpp"
 
 #include <QApplication>
 #include <QTabWidget>
@@ -8,6 +9,7 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <cassert>
 #include <clocale>
@@ -64,6 +66,28 @@ int main(int argc, char** argv) {
     assert(im.save(a));
     im.fill(Qt::white);
     assert(im.save(b));
+    QImage fault(im);
+    for (int y = 0; y < 16; ++y) fault.setPixel(8, y, qRgb(0, 0, 0));
+    assert(repair::edge_change(im, fault).pixel(7, 7) == qRgb(0, 255, 255));
+    assert(repair::edge_change(fault, im).pixel(9, 7) == qRgb(255, 0, 255));
+    assert(repair::edge_change(im, im).pixel(8, 7) == qRgb(0, 0, 0));
+    QFile meta(tmp.filePath("poses.json"));
+    assert(meta.open(QIODevice::WriteOnly));
+    meta.write(R"({"method":"stitcher_v0_resolved","panorama_origin":[-8,0]})");
+    meta.close();
+    auto response = [&](const QString& path) {
+        return QJsonDocument(QJsonObject{{"output_path", path}, {"poses_path", meta.fileName()}})
+            .toJson().toStdString();
+    };
+    ws.apply_workspace_json(response(a));
+    ws.apply_saved_adjustments_json(R"({"disabled_edges":[[0,1]],"edge_disables_applied":false})");
+    assert(!warning->isHidden());
+    ws.apply_rerun_json(response(b));
+    assert(warning->isHidden());
+    auto* compare = ws.findChild<QPushButton*>("stitchComparePixels");
+    assert(compare && compare->isEnabled());
+    compare->click();
+    assert(ws.findChildren<QSlider*>().size() >= 2);
     ws.start_blind_ab(a, b, false);
     assert(ws.blind_ab().active && !ws.blind_ab().revealed);
     ws.record_blind_ab_rating("A", 4, 2, false, false, false, false, "crisp");

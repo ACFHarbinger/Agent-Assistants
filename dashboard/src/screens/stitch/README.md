@@ -11,6 +11,13 @@ Qt 6 Widgets + Qt-free C++17 core porting both `Stitch` and `StitchWorkspace` na
   - Interactive `QPainter` Match Graph with dynamic unclipped `maxSpan` geometry (even for span >= 4 skip edges), haloed edge labels, color-coded inlier/weak/disabled dashed arcs, and fallback nodes when `adjustments.frames` is empty.
   - Per-frame `dtx` / `dty` / `dscale` / `enabled` table with live `validate_frame_edits` (`±100000 px`, effective scale `0.05..20`, `>= 1` enabled frame), non-overwriting `POST /stitch/adjustments` (`_vN.json`) + `POST /stitch/rerun` (`_stitchN.png`), and Inspect A/B target helper.
 
+A save records disabled edges. The rerun reads the cached matches and confirms
+a fresh solve in the local pose sidecar. Disconnected edits need a bridge
+restored. Compare pixels follows one world position across original and repair,
+even when the canvas shifts. Move the horizontal or vertical slider with arrow
+keys for one-pixel steps. Cyan shows new edge strength, magenta shows lost
+strength. Inspect A/B remains available for full-canvas inspection.
+
 ## Build & Test
 
 ```bash

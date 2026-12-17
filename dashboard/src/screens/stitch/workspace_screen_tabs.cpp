@@ -1,4 +1,5 @@
 #include "workspace_screen.hpp"
+#include "repair_compare.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -75,6 +76,14 @@ void StitchWorkspaceWidget::build_adjustments_tab() {
     act_row->addWidget(rerun_btn_);
     act_row->addWidget(load_rerun_btn_);
     act_row->addWidget(ab_btn_);
+    compare_pixels_btn_ = new QPushButton("Compare pixels", top_box);
+    compare_pixels_btn_->setObjectName("stitchComparePixels");
+    compare_pixels_btn_->setEnabled(false);
+    act_row->addWidget(compare_pixels_btn_);
+    connect(compare_pixels_btn_, &QPushButton::clicked, this, [this] {
+        if (rerun_) repair::compare(this, data_.output_path, rerun_->output_path,
+                                    data_.poses_path, rerun_->poses_path);
+    });
     top_layout->addLayout(act_row);
 
     result_label_ = new QLabel(top_box);
