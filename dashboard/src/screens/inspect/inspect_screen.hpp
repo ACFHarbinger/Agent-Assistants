@@ -4,6 +4,7 @@
 #include "ui/frame/screen_status_strip.hpp"
 
 #include <QImage>
+#include <QThreadPool>
 #include <QWidget>
 
 #include <memory>
@@ -73,14 +74,11 @@ class InspectCanvasWidget : public QWidget {
     static Img to_core_img(const QImage& qimg);
     static QImage from_core_img(const Img& img);
     void recompute_derived();
-    void recompute_diff_image();
-    void recompute_edges_image();
 
     QImage img_a_;
     QImage img_b_;
     QImage img_b_aligned_;
     Img core_a_;
-    Img core_b_;
     Img core_b_fit_;
     QImage diff_img_;
     QImage edges_img_;
@@ -101,6 +99,8 @@ class InspectCanvasWidget : public QWidget {
     bool moved_during_drag_{false};
     QPointF press_mouse_;
     QPointF last_mouse_;
+    unsigned epoch_ = 0;
+    QThreadPool pool_;  // Last member. Join before releasing canvas state.
 };
 
 class InspectWidget : public QWidget {

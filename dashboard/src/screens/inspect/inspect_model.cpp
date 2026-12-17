@@ -72,7 +72,7 @@ InspectHash parse_inspect_hash(const std::string& hash) {
 const std::vector<std::pair<Mode, std::string>>& all_modes() {
   static const std::vector<std::pair<Mode, std::string>> modes = {
       {Mode::Side, "Side by side"}, {Mode::Swipe, "Swipe"},     {Mode::Blink, "Blink"},
-      {Mode::Diff, "Difference"},   {Mode::Edges, "Edges"},     {Mode::AOnly, "A only"},
+      {Mode::Diff, "Difference"},   {Mode::Edges, "Edges"},     {Mode::Blend, "Blend"}, {Mode::AOnly, "A only"},
       {Mode::BOnly, "B only"},
   };
   return modes;
@@ -85,6 +85,7 @@ std::string mode_id(Mode mode) {
     case Mode::Blink: return "blink";
     case Mode::Diff: return "diff";
     case Mode::Edges: return "edges";
+    case Mode::Blend: return "blend";
     case Mode::AOnly: return "a";
     case Mode::BOnly: return "b";
   }

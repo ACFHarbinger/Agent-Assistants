@@ -57,7 +57,7 @@ int main() {
   }
 
   // Modes.
-  expect(all_modes().size() == 7, "seven modes");
+  expect(all_modes().size() == 8, "eight modes");
   expect(mode_id(Mode::AOnly) == "a" && parse_mode("blink") == Mode::Blink, "mode ids");
   expect(!parse_mode("nope").has_value(), "parse mode unknown");
   expect(next_mode(Mode::Side, 1) == Mode::Swipe && next_mode(Mode::Side, -1) == Mode::BOnly,
