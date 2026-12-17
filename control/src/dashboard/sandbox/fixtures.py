@@ -176,15 +176,14 @@ def make_pan_frame_png(width: int, height: int, world_x_offset: int, scene_width
                 # Deterministic aperiodic 32-bit mix per 12x12 world cell.
                 h = ((bx * 374761393) ^ (by * 668265263)) & 0xFFFFFFFF
                 h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
-                tag = (h >> 24) & 0xFF
-                if tag < 46:
-                    r = min(255, r + 68)
-                    g = max(0, g - 28)
-                    b = max(0, b - 24)
-                elif tag > 212:
-                    r = max(0, r - 36)
-                    g = min(255, g + 58)
-                    b = min(255, b + 48)
+                # Vary luminance, not just hue. Fine world-anchored texture
+                # distinguishes nearby offsets within each large cell.
+                fine = ((wx * 374761393) ^ (y * 668265263)) & 0xFFFFFFFF
+                fine = ((fine ^ (fine >> 13)) * 1274126177) & 0xFFFFFFFF
+                delta = ((h >> 24) - 128) // 2 + ((fine >> 24) - 128) // 3
+                r += delta
+                g += delta
+                b += delta
             idx = x * 3
             row[idx] = max(0, min(255, r))
             row[idx + 1] = max(0, min(255, g))

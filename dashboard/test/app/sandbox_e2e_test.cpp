@@ -165,12 +165,25 @@ int main(int argc, char* argv[]) {
       }
     }
     check(reviewer_edit != nullptr, "Blind reviewer input found");
-    if (reviewer_edit) reviewer_edit->setText("e2e-bot");
-
-    blind_w->set_pick("01", {rp::dashboard::blind::Choice::Left, "e2e-left", {}});
-    blind_w->set_pick("02", {rp::dashboard::blind::Choice::Right, "e2e-right", {}});
-    blind_w->set_pick("03", {rp::dashboard::blind::Choice::Left, "e2e-sharp", {}});
-    blind_w->set_pick("04", {rp::dashboard::blind::Choice::CannotTell, "e2e-tie", {}});
+    if (reviewer_edit) {
+      reviewer_edit->setText("e2e-bot");
+      reviewer_edit->editingFinished();
+    }
+    // A real vote carries the digest of the displayed image. Wait for each
+    // pair to arrive before choosing through the enabled control.
+    QComboBox* choice = nullptr;
+    for (auto* box : blind_w->findChildren<QComboBox*>()) {
+      if (box->findText("Left") >= 0 && box->findText("Right") >= 0) choice = box;
+    }
+    using rp::dashboard::blind::Choice;
+    int index = 0;
+    for (auto value : {Choice::Left, Choice::Right, Choice::Left, Choice::CannotTell}) {
+      if (!pairs_list || !choice) break;
+      pairs_list->setCurrentRow(index++);
+      check(wait_until(app, [&]() { return choice->isEnabled(); }), "Blind pair ready");
+      choice->setCurrentIndex(static_cast<int>(value));
+    }
+    check(blind_w->picks().size() == 4, "Blind recorded all four visible pairs");
     blind_w->trigger_submit();
 
     check(wait_until(app, [&]() { return any_label_contains(blind_w, "Review submitted"); }),

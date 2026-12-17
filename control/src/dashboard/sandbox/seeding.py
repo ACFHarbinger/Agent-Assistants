@@ -228,7 +228,8 @@ def seed_sandbox_via_api(base_url: str, sandbox_root: Path) -> dict[str, Any]:
     input_paths: list[str] = []
     for idx, off_x in enumerate((0, 44, 88), start=1):
         p = stitch_inputs_dir / f"sandbox_pan_{idx:02d}.png"
-        p.write_bytes(make_pan_frame_png(240, 160, off_x, scene_width=360))
+        # A 44 px step must fit the normal adjacent search radius (15% of width).
+        p.write_bytes(make_pan_frame_png(320, 160, off_x, scene_width=420))
         input_paths.append(str(p))
 
     _, pjob = _http(
