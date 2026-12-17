@@ -5,6 +5,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDialog>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
@@ -32,6 +33,7 @@
 
 #include "core/json/json_lite.hpp"
 
+#include "task_image_loader.hpp"
 #include "tasks_screen.hpp"
 
 #pragma GCC diagnostic push
@@ -104,15 +106,33 @@ inline std::vector<NotePart> split_note_images(const QString& markdown) {
   return parts;
 }
 
+// The loader of every full-screen view. It is apart from the cards' loader, so a reload of the
+// task list behind a view does not drop its image, and it outlives the views: destroying a loader
+// waits for its running decode, which would hold the UI thread when a view is closed early.
+inline TaskImageLoader* fullscreen_images() {
+  static QPointer<TaskImageLoader> images;
+  if (!images) images = new TaskImageLoader(QCoreApplication::instance());
+  return images;
+}
+
 class FullscreenImage : public QLabel {
  public:
-  explicit FullscreenImage(const QPixmap& pm) {
+  explicit FullscreenImage(const QString& path) {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowFlag(Qt::Window);
     setAlignment(Qt::AlignCenter);
-    setStyleSheet("background: black;");
-    const QSize screen = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->size() : pm.size();
-    setPixmap(pm.scaled(screen, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    setStyleSheet("background: black; color: white;");
+    setText(QStringLiteral("Loading image…"));
+    const QSize screen =
+        QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->size() : QSize(1920, 1080);
+    fullscreen_images()->request(path, screen, this, [this, screen](const QImage& image) {
+      if (image.isNull()) {
+        setText(QStringLiteral("This image could not be read."));
+      } else {
+        // The loader never enlarges; a picture smaller than the screen is scaled up to fit it here.
+        setPixmap(QPixmap::fromImage(image).scaled(screen, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+      }
+    });
   }
 
  protected:
@@ -123,30 +143,52 @@ class FullscreenImage : public QLabel {
   }
 };
 
-class NoteImage : public QLabel {
+// A scaled copy of one image file, filled in when the loader has decoded it. Only the scaled
+// copy is kept; full screen decodes the file again.
+class TaskImage : public QLabel {
  public:
-  NoteImage(const QString& path, const QString& label, QWidget* parent) : QLabel(parent), full_(path) {
-    if (full_.isNull()) {
-      setText(QStringLiteral("Missing image: %1").arg(label.isEmpty() ? path : label));
-      setObjectName("mutedLabel");
-      return;
-    }
-    const int w = std::min(full_.width(), 760);
-    setPixmap(full_.scaledToWidth(w, Qt::SmoothTransformation));
-    setToolTip(QStringLiteral("%1 (double-click for full screen)").arg(label));
-    setCursor(Qt::PointingHandCursor);
+  TaskImage(const QString& path, const QString& label, const QSize& bound, TaskImageLoader* images,
+            QWidget* parent)
+      : QLabel(parent), path_(path) {
+    setText(QStringLiteral("Loading image…"));
+    setProperty("image_path", path);
+    images->request(path, bound, this, [this, label](const QImage& image) {
+      if (image.isNull()) {
+        setWordWrap(true);
+        setText(QStringLiteral("Missing image: %1").arg(label.isEmpty() ? path_ : label));
+        setObjectName("mutedLabel");
+        return;
+      }
+      setPixmap(QPixmap::fromImage(image));
+      setToolTip(QStringLiteral("%1 (double-click for full screen)").arg(label));
+      setCursor(Qt::PointingHandCursor);
+      loaded_ = true;
+    });
   }
 
  protected:
   void mouseDoubleClickEvent(QMouseEvent*) override {
-    if (full_.isNull()) return;
-    auto* view = new FullscreenImage(full_);
+    if (!loaded_) return;
+    auto* view = new FullscreenImage(path_);
     view->showFullScreen();
   }
 
  private:
-  QPixmap full_;
+  QString path_;
+  bool loaded_ = false;
 };
+
+// Note images are capped by width only.
+inline constexpr int kNoteImageWidth = 760;
+inline const QSize kNoteImageBound(kNoteImageWidth, 1 << 16);
+// Attachment thumbnails on a task card sit in a fixed box, so cards do not move as they load.
+inline const QSize kThumbBound(240, 160);
+inline constexpr int kThumbsPerCard = 8;
+
+inline bool is_image_file(const QString& name) {
+  static const QSet<QString> kSuffixes = {"png", "jpg", "jpeg", "webp", "gif", "bmp"};
+  return kSuffixes.contains(QFileInfo(name).suffix().toLower());
+}
 
 }  // namespace detail_tasks_screen
 using namespace detail_tasks_screen;

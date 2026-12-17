@@ -19,6 +19,7 @@
 #include <optional>
 #include <string>
 
+#include "task_image_loader.hpp"
 #include "tasks_model.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "ui/frame/screen_status_strip.hpp"
@@ -35,7 +36,8 @@ class NoteReaderWidget : public QWidget {
  public:
   NoteReaderWidget(const Task& task,
                    rp::dashboard::ApiClient* api,  // null: answers are not saved
-                   QWidget* parent = nullptr);
+                   QWidget* parent = nullptr,
+                   TaskImageLoader* images = nullptr);  // null: the reader makes its own
 
   const std::map<std::string, AnswerValue>& current_values() const { return values_; }
   bool is_submitted_locked() const;
@@ -56,6 +58,7 @@ class NoteReaderWidget : public QWidget {
 
   Task task_;
   QPointer<rp::dashboard::ApiClient> api_;
+  TaskImageLoader* images_ = nullptr;
   std::map<std::string, AnswerValue> values_;
   bool editing_ = false;
   QString status_text_;
@@ -93,6 +96,8 @@ class TasksWidget : public QWidget {
 
   const TaskList& task_list() const { return list_; }
   NoteReaderWidget* open_note_reader(const std::string& task_id) const;
+  // Decodes the images of the cards and notes on screen. Every rebuild drops what it was asked before.
+  TaskImageLoader* image_loader() const { return images_; }
   void reset_layout_state();
   void reset_filters();
   QString current_status_filter() const;
@@ -112,6 +117,7 @@ class TasksWidget : public QWidget {
  private:
   void build_ui();
   void rebuild_cards();
+  QWidget* build_attachments(const Task& task, QWidget* card);
   void patch_task(const Task& task,
                   std::optional<TaskStatus> status,
                   const std::string& note,
@@ -121,6 +127,7 @@ class TasksWidget : public QWidget {
   bool is_note_open(const Task& task) const;
 
   rp::dashboard::ApiLink api_{this};
+  TaskImageLoader* images_ = nullptr;
   TaskList list_;
   std::string open_id_;
   std::map<std::string, bool> open_notes_;

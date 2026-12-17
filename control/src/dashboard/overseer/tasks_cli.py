@@ -36,6 +36,14 @@ def add_cli_parsers(sub: argparse._SubParsersAction) -> None:
         default="",
         help="Attach a markdown note; ```ask blocks become the overseer's answer board",
     )
+    add.add_argument(
+        "--attach",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="Copy FILE into the task's storage under the data root (repeatable). The task is created "
+             "only if every file copies and verifies. An image in --markdown-file that names FILE shows the copy",
+    )
     ans = task_sub.add_parser("answers", help="Print the overseer's answers to a note task")
     ans.add_argument("id")
     ans.add_argument("--json", action="store_true", dest="as_json")
@@ -63,7 +71,8 @@ def run_cli(args: argparse.Namespace) -> int:
         print(notes.summary(row))
         return 0
     if command == "add":
-        markdown = Path(args.markdown_file).read_text(encoding="utf-8") if args.markdown_file else None
+        note = Path(args.markdown_file) if args.markdown_file else None
+        markdown = note.read_text(encoding="utf-8") if note else None
         return _print(
             tasks.create(
                 args.title,
@@ -73,6 +82,8 @@ def run_cli(args: argparse.Namespace) -> int:
                 created_by=args.created_by,
                 items=args.item,
                 markdown=markdown,
+                attachments=args.attach,
+                markdown_base=note.resolve().parent if note else None,
             )
         )
     if command == "list":

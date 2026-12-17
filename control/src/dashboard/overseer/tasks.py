@@ -3,6 +3,9 @@
 The store lives under ``$ROGUE_PLAY_DATA/dashboard/tasks.json``. Agents add tasks
 with the CLI even when the dashboard server is not running; the API uses the same
 module. Writes take an exclusive file lock and replace the file atomically.
+
+Files attached to a task are copied next to it first (see ``attachments``); the task
+row is written only after every copy has verified.
 """
 
 from __future__ import annotations
@@ -12,13 +15,14 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs
 
 from src.core.fsm import IllegalTransition, Machine
+from src.dashboard.overseer import attachments as attachment_store
 from src.dashboard.overseer import notes
 from src.shared.errors import JobError
 from src.shared.paths import data_root
@@ -299,7 +303,12 @@ def create(
     created_by: str = "",
     items: object = None,
     markdown: object = None,
+    attachments: Sequence[str | os.PathLike[str]] = (),
+    markdown_base: Path | None = None,
 ) -> dict:
+    """Create a pending task. ``attachments`` are local files to copy into the task's own folder;
+    if any of them cannot be copied and verified, no task is created. Image references in
+    ``markdown`` that name one of them (relative ones from ``markdown_base``) follow the copy."""
     title = _clip(title, _TITLE, "title", required=True)
     description = _clip(description, _DESCRIPTION, "description", required=True)
     where = _clip(where, _WHERE, "where")
@@ -330,14 +339,31 @@ def create(
         "items": item_rows,
         "read_at": None,
     }
-    if doc is not None:
-        task["doc"] = doc
-        task["answers"] = {"values": {}, "saved_at": None, "submitted_at": None}
-    with _locked() as path:
-        tasks = _load(path)
-        tasks.append(task)
-        _save(path, tasks)
-    return task
+    staged = attachment_store.stage(attachments) if attachments else None
+    published = False
+    try:
+        if staged is not None:
+            task["attachments"] = staged.records(ident)
+            if doc is not None:
+                doc = {**doc, "markdown": staged.link_markdown(doc["markdown"], markdown_base)}
+        if doc is not None:
+            task["doc"] = doc
+            task["answers"] = {"values": {}, "saved_at": None, "submitted_at": None}
+        with _locked() as path:
+            tasks = _load(path)
+            if staged is not None:
+                staged.publish(ident)
+            tasks.append(task)
+            _save(path, tasks)
+            published = True
+    except OSError as exc:
+        if staged is None:
+            raise
+        raise JobError(f"the task and its attachments could not be stored: {exc}", 500) from exc
+    finally:
+        if staged is not None and not published:
+            staged.discard()
+    return attachment_store.present(task)
 
 
 def list_tasks(status: str | None = None, *, open_only: bool = False) -> dict:
@@ -356,6 +382,7 @@ def list_tasks(status: str | None = None, *, open_only: bool = False) -> dict:
         tasks = [row for row in tasks if row.get("status") in wanted]
     # Newest first.
     tasks = sorted(tasks, key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    tasks = [attachment_store.present(row) for row in tasks]
     unread = sum(1 for row in tasks if row.get("status") in OPEN_STATUSES and not row.get("read_at"))
     pending = sum(1 for row in tasks if row.get("status") == "pending")
     return {"tasks": tasks, "unread": unread, "pending": pending, "open": sum(1 for row in tasks if row.get("status") in OPEN_STATUSES)}
@@ -366,7 +393,7 @@ def get_task(task_id: str) -> dict:
     with _locked() as path:
         for row in _load(path):
             if row.get("id") == ident:
-                return row
+                return attachment_store.present(row)
     raise JobError("unknown task", 404)
 
 
@@ -406,7 +433,7 @@ def update(task_id: str, *, status: str | None = None, note: str = "", read: boo
             row["read_at"] = None
         tasks[found] = row
         _save(path, tasks)
-        return row
+        return attachment_store.present(row)
 
 
 def save_answers(task_id: str, answers: object, *, submit: bool = False) -> dict:
@@ -440,7 +467,7 @@ def save_answers(task_id: str, answers: object, *, submit: bool = False) -> dict
                 row["read_at"] = row.get("read_at") or stamp
             tasks[index] = row
             _save(path, tasks)
-            return row
+            return attachment_store.present(row)
     raise JobError("unknown task", 404)
 
 
