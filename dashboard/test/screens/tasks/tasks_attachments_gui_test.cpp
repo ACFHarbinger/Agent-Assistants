@@ -10,9 +10,11 @@
 #include <QEventLoop>
 #include <QImage>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QScreen>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThread>
@@ -23,11 +25,13 @@
 #include <filesystem>
 #include <functional>
 #include <iostream>
+#include <thread>
 
 #include "support/isolated_settings.hpp"
 
 #include "screens/tasks/task_image_loader.hpp"
 #include "screens/tasks/tasks_screen.hpp"
+#include "screens/tasks/tasks_screen_detail.hpp"
 
 using namespace rp::dashboard::tasks;
 
@@ -296,6 +300,60 @@ void test_unreadable(const QDir& dir) {
          "an unreadable attachment says which file is missing");
 }
 
+void test_full_screen_fits_the_screen(const QDir& dir) {
+  const QString path = solid_png(dir, "full.png", Qt::red);
+  const QSize screen = QGuiApplication::primaryScreen()->size();
+  expect(screen.width() > 640 && screen.height() > 320, "the fixture is smaller than the screen");
+  TasksWidget widget;
+  widget.reset_filters();
+  widget.set_task_list(list_of({task_with("a", "full screen", {path})}));
+  expect(wait_until([&] { return widget.image_loader()->delivered() == 1; }),
+         "the thumbnail is delivered");
+  const auto thumbs = shown_images(widget);
+  expect(thumbs.size() == 1, "the card shows the thumbnail");
+  QMouseEvent click(QEvent::MouseButtonDblClick, QPointF(5, 5), QPointF(5, 5), Qt::LeftButton,
+                    Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(thumbs.front(), &click);
+  QLabel* view = nullptr;
+  for (auto* top : QApplication::topLevelWidgets()) {
+    auto* label = qobject_cast<QLabel*>(top);
+    if (label && label->isVisible()) view = label;
+  }
+  expect(view != nullptr, "a double-click opens a full-screen view");
+  expect(wait_until([&] { return !view->pixmap().isNull(); }), "the full-screen image is delivered");
+  expect(view->pixmap().size() == QSize(640, 320).scaled(screen, Qt::KeepAspectRatio),
+         "an image smaller than the screen is enlarged to fit it");
+  view->close();
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+void test_closing_full_screen_early(const QDir& dir) {
+  const QString path = solid_png(dir, "early.png", Qt::darkRed);
+  TaskImageLoader* loader = detail_tasks_screen::fullscreen_images();
+  const int delivered = loader->delivered();
+  const int dropped = loader->dropped();
+  Gate gate;
+  gate.install(*loader);
+  auto* view = new detail_tasks_screen::FullscreenImage(path);
+  expect(gate.entered.tryAcquire(1, 10000), "the full-screen view asked for its image");
+  // The decode is stuck until this fires. Closing must not wait for it.
+  constexpr qint64 kDecodeMs = 1500;
+  std::thread releaser([&gate] {
+    QThread::msleep(kDecodeMs);
+    gate.release.release();
+  });
+  QElapsedTimer clock;
+  clock.start();
+  delete view;
+  const qint64 closing_ms = clock.elapsed();
+  releaser.join();
+  expect(closing_ms < kDecodeMs / 2, "closing a full-screen view does not wait for its decode");
+  expect(wait_until([&] { return loader->pending() == 0; }), "the decode finishes");
+  expect(loader->delivered() == delivered && loader->dropped() == dropped + 1,
+         "a decode for a closed full-screen view is dropped");
+  loader->set_decoder(&TaskImageLoader::decode_scaled);
+}
+
 // The longest time the UI thread went without running a 5 ms timer, from just before the list is
 // set until every image is on screen and the window has settled.
 qint64 worst_stall_ms(TasksWidget& widget, const TaskList& list, int images, qint64& total_ms) {
@@ -399,6 +457,8 @@ int main(int argc, char** argv) {
   test_note_closed(dir);
   test_same_name_two_sets(dir);
   test_unreadable(dir);
+  test_full_screen_fits_the_screen(dir);
+  test_closing_full_screen_early(dir);
   test_no_stall_with_4k_images(dir, /*as_notes=*/false);
   test_no_stall_with_4k_images(dir, /*as_notes=*/true);
 

@@ -106,7 +106,15 @@ inline std::vector<NotePart> split_note_images(const QString& markdown) {
   return parts;
 }
 
-// Decodes on a worker of its own, so a reload of the task list behind it does not drop the image.
+// The loader of every full-screen view. It is apart from the cards' loader, so a reload of the
+// task list behind a view does not drop its image, and it outlives the views: destroying a loader
+// waits for its running decode, which would hold the UI thread when a view is closed early.
+inline TaskImageLoader* fullscreen_images() {
+  static QPointer<TaskImageLoader> images;
+  if (!images) images = new TaskImageLoader(QCoreApplication::instance());
+  return images;
+}
+
 class FullscreenImage : public QLabel {
  public:
   explicit FullscreenImage(const QString& path) {
@@ -117,12 +125,12 @@ class FullscreenImage : public QLabel {
     setText(QStringLiteral("Loading image…"));
     const QSize screen =
         QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->size() : QSize(1920, 1080);
-    auto* images = new TaskImageLoader(this);
-    images->request(path, screen, this, [this](const QImage& image) {
+    fullscreen_images()->request(path, screen, this, [this, screen](const QImage& image) {
       if (image.isNull()) {
         setText(QStringLiteral("This image could not be read."));
       } else {
-        setPixmap(QPixmap::fromImage(image));
+        // The loader never enlarges; a picture smaller than the screen is scaled up to fit it here.
+        setPixmap(QPixmap::fromImage(image).scaled(screen, Qt::KeepAspectRatio, Qt::SmoothTransformation));
       }
     });
   }
