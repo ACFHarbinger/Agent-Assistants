@@ -49,6 +49,13 @@ WHERE (?1 IS NULL OR state = ?1)
 ORDER BY created DESC, rowid DESC
 LIMIT COALESCE(?2, -1)
 
+-- name: list_jobs_newest_without_result
+SELECT id, kind, payload, state, priority, created, started, finished, error,
+       gpu_request, gpu_lease, suspect, progress, status_text
+FROM jobs
+ORDER BY created DESC, rowid DESC
+LIMIT COALESCE(?1, -1)
+
 -- name: list_jobs_priority
 SELECT * FROM jobs
 WHERE (?1 IS NULL OR state = ?1)

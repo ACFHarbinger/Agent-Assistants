@@ -30,6 +30,19 @@ OVERSEER_KINDS = CONFIRM_KINDS | frozenset({"extract", "stitch"})
 # Kinds whose payload gets dry_run=True unless the caller sends a boolean.
 DRY_RUN_KINDS = frozenset({"crawl", "retain"})
 TERMINAL = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
+# Result fields with one entry per extracted frame: megabytes each for a full video.
+PER_FRAME_RESULT_KEYS = ("frames", "catalog_rows")
+
+
+def summarise_result(result):
+    """``result`` without its per-frame lists. ``count`` keeps the number of frames."""
+    if not isinstance(result, dict):
+        return result
+    summary = {key: value for key, value in result.items() if key not in PER_FRAME_RESULT_KEYS}
+    frames = result.get("frames")
+    if isinstance(frames, list):
+        summary["count"] = len(frames)
+    return summary
 
 
 def timestamp() -> str:
@@ -60,6 +73,7 @@ class JobStore:
     def __init__(self, path: Path | None = None):
         self.path = (path or database_path()).resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._summaries: dict[str, tuple[str, object]] = {}  # job id -> (finished, summary)
         with self.connect() as db:
             db.execute(_SQL["pragma_journal_mode"])
             db.executescript(_SQL["schema"])
@@ -109,6 +123,28 @@ class JobStore:
         query = _SQL["list_jobs_newest"] if newest_first else _SQL["list_jobs_priority"]
         with self.connect() as db:
             return [self.decode(row) for row in db.execute(query, (state, limit))]
+
+    def list_summaries(self, *, limit: int | None = 200) -> list[dict]:
+        """The newest jobs with summarised results, for screens that poll the list.
+
+        A result is written in the same update that sets ``finished``, so each one is read
+        and summarised once and then reused until that timestamp changes.
+        """
+        jobs, summaries = [], {}
+        with self.connect() as db:
+            for row in db.execute(_SQL["list_jobs_newest_without_result"], (limit,)).fetchall():
+                job = self.decode(row)
+                if job["finished"]:
+                    cached = self._summaries.get(job["id"])
+                    if cached is None or cached[0] != job["finished"]:
+                        stored = db.execute(_SQL["get_job"], (job["id"],)).fetchone()
+                        result = self.decode(stored)["result"] if stored is not None else None
+                        cached = (job["finished"], summarise_result(result))
+                    summaries[job["id"]] = cached
+                    job["result"] = cached[1]
+                jobs.append(job)
+        self._summaries = summaries
+        return jobs
 
     def update(self, job_id: str, **fields) -> None:
         allowed = {"state", "started", "finished", "error", "gpu_lease", "suspect",

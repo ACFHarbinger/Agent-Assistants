@@ -139,7 +139,7 @@ class RPHandlerMixin:
             return
         if training_handle(self, method, path):
             return
-        if self._pipeline(method, path):
+        if self._pipeline(method, path, query_map(parsed.query)):
             return
         if frame_req:
             from src.dashboard.review import extract as extract_dashboard
@@ -354,7 +354,7 @@ class RPHandlerMixin:
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
 
-    def _pipeline(self, method: str, path: str) -> bool:
+    def _pipeline(self, method: str, path: str, query: dict[str, list[str]] | None = None) -> bool:
         from .security import _PIPELINE_PATH
 
         match = _PIPELINE_PATH.fullmatch(path)
@@ -367,6 +367,8 @@ class RPHandlerMixin:
         if method == "GET" and action is None:
             if job_id:
                 body = supervisor.store.get(job_id)
+            elif (query or {}).get("summary") == ["1"]:
+                body = {"jobs": supervisor.store.list_summaries()}
             else:
                 body = {"jobs": supervisor.store.list(newest_first=True)}
             self._send(200, body)

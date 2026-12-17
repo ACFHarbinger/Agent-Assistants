@@ -432,7 +432,7 @@ void StitchWidget::apply_recent_jobs_json(const std::string& json_text) {
 void StitchWidget::refresh_recent_jobs() {
     status_strip_->set_loading(QStringLiteral("Checking recent stitch jobs…"));
     ++in_flight_;
-    get_raw("/jobs/pipeline?limit=50", [this](bool ok, const QByteArray& bytes, const QString& poll_err) {
+    get_raw("/jobs/pipeline?limit=50&summary=1", [this](bool ok, const QByteArray& bytes, const QString& poll_err) {
         if (!ok) {
             in_flight_ = 0;
             status_strip_->set_error(QStringLiteral("Job poll failed: %1").arg(poll_err));

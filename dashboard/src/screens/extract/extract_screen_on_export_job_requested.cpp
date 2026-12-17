@@ -216,7 +216,8 @@ void ExtractScreenWidget::poll_server_jobs() {
   if (status_strip_ && status_strip_->state() == rp::dashboard::common::ScreenStatusStrip::State::Error)
     status_strip_->clear();
   QPointer<ExtractScreenWidget> self(this);
-  api_->get_json("/jobs/pipeline", [self](const ApiResponse& resp) {
+  // Polled every second, so ask for results without their per-frame lists.
+  api_->get_json("/jobs/pipeline?summary=1", [self](const ApiResponse& resp) {
     if (!self) return;
     if (!resp.ok) {
       if (self->status_strip_ && self->status_strip_->state() !=

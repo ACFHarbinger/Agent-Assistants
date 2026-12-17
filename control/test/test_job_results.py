@@ -1,5 +1,6 @@
-"""Job result/error capture: store migration and supervisor stdout/stderr draining."""
+"""Job result/error capture: store migration, list summaries and supervisor stdout/stderr draining."""
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -7,9 +8,12 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from src.server import serve
+from src.server.accounts import bootstrap_overseer
 from src.supervise.store import JobStore
 from src.supervise.supervisor import Supervisor
 
@@ -46,6 +50,95 @@ class StoreMigrationTests(unittest.TestCase):
             row = store.get("old")
             self.assertEqual(row["result"], {"output_path": "/x.png"})
             self.assertEqual((row["progress"], row["status_text"]), (0.5, "half"))
+
+
+class ListSummaryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = patch.dict(os.environ, {"ROGUE_PLAY_DATA": self.tmp.name,
+                                     "ROGUE_PLAY_HOT": str(Path(self.tmp.name) / "hot")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.store = JobStore()
+        self.result = {
+            "output_path": "/synthetic/out",
+            "videos": [{"state": "resumed"}],
+            "frames": ["/synthetic/out/1.png", "/synthetic/out/2.png", "/synthetic/out/3.png"],
+            "catalog_rows": [{"id": 1}, {"id": 2}, {"id": 3}],
+        }
+        self.done = self.store.create("extract", {"out": "/synthetic/out"}, 0, None)["id"]
+        self.store.update(self.done, state="succeeded", finished="t1", result=self.result)
+        self.waiting = self.store.create("stitch", {}, 0, None)["id"]
+
+    def summaries(self):
+        return {row["id"]: row for row in self.store.list_summaries()}
+
+    def test_per_frame_lists_are_left_out_and_counted(self):
+        self.assertEqual(
+            self.summaries()[self.done]["result"],
+            {"output_path": "/synthetic/out", "videos": [{"state": "resumed"}], "count": 3},
+        )
+
+    def test_everything_but_the_result_matches_the_full_list(self):
+        full = self.store.list(newest_first=True)
+        short = self.store.list_summaries()
+        without = lambda rows: [{k: v for k, v in row.items() if k != "result"} for row in rows]
+        self.assertEqual(without(short), without(full))
+        self.assertEqual([row.keys() for row in short], [row.keys() for row in full])
+
+    def test_the_full_list_and_the_single_job_keep_their_frames(self):
+        self.store.list_summaries()
+        self.assertEqual(self.store.get(self.done)["result"], self.result)
+        full = {row["id"]: row for row in self.store.list(newest_first=True)}
+        self.assertEqual(full[self.done]["result"], self.result)
+
+    def test_an_unfinished_job_has_no_result(self):
+        self.assertIsNone(self.summaries()[self.waiting]["result"])
+
+    def test_a_result_is_parsed_once(self):
+        self.store.list_summaries()
+        with patch("src.supervise.store.summarise_result") as summarise:
+            self.store.list_summaries()
+        summarise.assert_not_called()
+
+    def test_a_job_that_finishes_between_polls_shows_up(self):
+        self.store.list_summaries()
+        self.store.update(self.waiting, state="succeeded", finished="t2",
+                          result={"output_path": "/synthetic/pan.png"})
+        self.assertEqual(self.summaries()[self.waiting]["result"], {"output_path": "/synthetic/pan.png"})
+
+    def test_a_new_finish_time_replaces_the_cached_summary(self):
+        self.store.list_summaries()
+        self.store.update(self.done, finished="t3", result={"output_path": "/synthetic/again"})
+        self.assertEqual(self.summaries()[self.done]["result"], {"output_path": "/synthetic/again"})
+
+    def test_a_result_that_is_not_json_reads_as_none(self):
+        with self.store.connect() as db:
+            db.execute("UPDATE jobs SET result='{broken' WHERE id=?", (self.done,))
+        self.assertIsNone(self.summaries()[self.done]["result"])
+
+    def test_the_route_summarises_only_when_asked(self):
+        token = bootstrap_overseer("overseer")
+        supervisor = Supervisor(self.store, cpu_job_cap=1, broker=_NullBroker())
+        self.addCleanup(supervisor.close)
+        server = serve(port=0, supervisor=supervisor)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def result_of(path):
+            request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}",
+                                             headers={"Authorization": "Bearer " + token})
+            with urllib.request.urlopen(request) as response:
+                body = json.load(response)
+            (row,) = [row for row in body.get("jobs", [body]) if row["id"] == self.done]
+            return row["result"]
+
+        self.assertEqual(result_of("/jobs/pipeline"), self.result)
+        self.assertEqual(result_of("/jobs/pipeline?summary=0"), self.result)
+        self.assertEqual(result_of("/jobs/pipeline/" + self.done), self.result)
+        self.assertNotIn("frames", result_of("/jobs/pipeline?summary=1"))
+        self.assertNotIn("catalog_rows", result_of("/jobs/pipeline?limit=50&summary=1"))
 
 
 class SupervisorCaptureTests(unittest.TestCase):
