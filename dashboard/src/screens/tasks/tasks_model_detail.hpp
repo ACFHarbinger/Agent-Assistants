@@ -130,6 +130,17 @@ bool parse_task_value(const Value& j, Task& out) {
     }
   }
 
+  if (const auto* files = j.find("attachments"); files && files->is_array()) {
+    for (const auto& it : files->arr_val) {
+      if (!it.is_object()) continue;
+      TaskAttachment attachment;
+      attachment.name = it.string_or("name");
+      attachment.file = it.string_or("file");
+      attachment.size = it.int_or("size", 0);
+      out.attachments.push_back(std::move(attachment));
+    }
+  }
+
   if (const auto* hist = j.find("history"); hist && hist->is_array()) {
     for (const auto& ev : hist->arr_val) {
       if (!ev.is_object()) continue;

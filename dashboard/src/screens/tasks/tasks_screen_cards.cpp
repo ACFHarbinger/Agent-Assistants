@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 #include <QClipboard>
 #include <QFrame>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -34,7 +35,49 @@
 
 namespace rp::dashboard::tasks {
 
+QWidget* TasksWidget::build_attachments(const Task& task, QWidget* card) {
+  auto* box = new QWidget(card);
+  auto* grid = new QGridLayout(box);
+  grid->setContentsMargins(0, 0, 0, 0);
+  constexpr int kColumns = 4;
+  int thumbs = 0;
+  QStringList others;
+  for (const auto& attachment : task.attachments) {
+    const QString name = QString::fromStdString(attachment.name);
+    const QString file = QString::fromStdString(attachment.file);
+    if (file.isEmpty() || !is_image_file(name) || thumbs == kThumbsPerCard) {
+      others << name;
+      continue;
+    }
+    auto* cell = new QVBoxLayout();
+    auto* thumb = new TaskImage(file, name, kThumbBound, images_, box);
+    thumb->setFixedSize(kThumbBound);
+    thumb->setAlignment(Qt::AlignCenter);
+    cell->addWidget(thumb);
+    auto* caption = new QLabel(box);
+    caption->setObjectName("mutedLabel");
+    caption->setTextFormat(Qt::PlainText);
+    caption->setText(caption->fontMetrics().elidedText(name, Qt::ElideMiddle, kThumbBound.width()));
+    caption->setToolTip(name);
+    cell->addWidget(caption);
+    grid->addLayout(cell, thumbs / kColumns, thumbs % kColumns, Qt::AlignLeft | Qt::AlignTop);
+    ++thumbs;
+  }
+  grid->setColumnStretch(kColumns, 1);
+  if (!others.isEmpty()) {
+    auto* list = new QLabel(box);
+    list->setObjectName("mutedLabel");
+    list->setTextFormat(Qt::PlainText);
+    list->setWordWrap(true);
+    list->setText(QStringLiteral("Attached: %1").arg(others.join(QStringLiteral(" · "))));
+    grid->addWidget(list, (thumbs + kColumns - 1) / kColumns, 0, 1, kColumns + 1);
+  }
+  return box;
+}
+
 void TasksWidget::rebuild_cards() {
+  // What was asked for belongs to the cards about to be deleted.
+  images_->drop_waiting();
   note_readers_.clear();
   while (QLayoutItem* item = cards_layout_->takeAt(0)) {
     if (QWidget* w = item->widget()) w->deleteLater();
@@ -130,6 +173,8 @@ void TasksWidget::rebuild_cards() {
         cl->addWidget(desc_lbl);
       }
 
+      if (!task.attachments.empty()) cl->addWidget(build_attachments(task, card));
+
       // Inline markdown + ```ask note board.
       if (task.doc.has_value()) {
         const bool shown = is_note_open(task);
@@ -158,7 +203,7 @@ void TasksWidget::rebuild_cards() {
         });
 
         if (shown) {
-          auto* reader = new NoteReaderWidget(task, api_.client(), card);
+          auto* reader = new NoteReaderWidget(task, api_.client(), card, images_);
           note_readers_[task.id] = reader;
           connect(reader, &NoteReaderWidget::answers_submitted, this, [this](const QString&) {
             if (status_cb_) status_cb_("Task answers submitted.");

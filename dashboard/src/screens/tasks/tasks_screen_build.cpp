@@ -66,7 +66,7 @@ void NoteReaderWidget::update_footer() {
 // TasksWidget
 // ===========================================================================
 
-TasksWidget::TasksWidget(QWidget* parent) : QWidget(parent) {
+TasksWidget::TasksWidget(QWidget* parent) : QWidget(parent), images_(new TaskImageLoader(this)) {
   build_ui();
   rebuild_cards();
 }

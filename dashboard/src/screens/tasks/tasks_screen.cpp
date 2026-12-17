@@ -40,10 +40,12 @@ namespace rp::dashboard::tasks {
 
 NoteReaderWidget::NoteReaderWidget(const Task& task,
                                    rp::dashboard::ApiClient* api,
-                                   QWidget* parent)
+                                   QWidget* parent,
+                                   TaskImageLoader* images)
     : QWidget(parent),
       task_(task),
-      api_(api) {
+      api_(api),
+      images_(images ? images : new TaskImageLoader(this)) {
   if (task_.answers.has_value()) {
     values_ = task_.answers->values;
     if (task_.answers->submitted_at.has_value()) {
@@ -420,7 +422,7 @@ void NoteReaderWidget::rebuild() {
     if (seg.kind == NoteSegment::Kind::Markdown) {
       for (const auto& part : split_note_images(QString::fromStdString(seg.markdown))) {
         if (part.image) {
-          content_layout_->addWidget(new NoteImage(part.text, part.label, this));
+          content_layout_->addWidget(new TaskImage(part.text, part.label, kNoteImageBound, images_, this));
           if (!part.label.isEmpty()) {
             auto* cap = new QLabel(part.label, this);
             cap->setObjectName("mutedLabel");

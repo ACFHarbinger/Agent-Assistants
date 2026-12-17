@@ -39,6 +39,14 @@ struct TaskItem {
   std::string display_label() const;
 };
 
+// A file stored with the task under the data root. `file` is where it is on this machine, as the
+// server resolved it; empty when the server could not.
+struct TaskAttachment {
+  std::string name;
+  std::string file;
+  std::int64_t size = 0;
+};
+
 struct HistoryEvent {
   std::string status;
   std::string at;
@@ -102,6 +110,7 @@ struct Task {
   TaskStatus status = TaskStatus::Pending;
   std::optional<std::string> read_at;
   std::vector<TaskItem> items;
+  std::vector<TaskAttachment> attachments;
   std::vector<HistoryEvent> history;
   std::optional<NoteDoc> doc;
   std::optional<TaskAnswers> answers;
