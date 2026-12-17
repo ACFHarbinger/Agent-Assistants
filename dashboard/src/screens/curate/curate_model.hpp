@@ -67,14 +67,27 @@ struct SetWarning {
 };
 std::vector<SetWarning> warnings_from_json(const std::string& body);
 
+// One review state of a set: kept, rejected or inbox (unreviewed).
+struct AreaSpread {
+  long long files = 0;
+  long long unique_sha = 0;
+  std::map<std::string, long long> tags;
+  std::map<std::string, long long> draft_tags;  // tagger or model output, never coverage
+  long long families_documented = 0;
+  long long families_unresolved = 0;
+};
+
 struct DiversitySpread {
   std::map<std::string, long long> buckets;
-  std::map<std::string, long long> tags;
+  std::map<std::string, long long> tags;  // accepted tags on kept images
   long long unique_sha = 0;
   long long images = 0;
+  std::map<std::string, AreaSpread> areas;  // empty from a server without per-area coverage
+  long long known_comparisons = 0;
 };
 DiversitySpread diversity_from_json(const std::string& body);
-// Web summary line: "3 images, 2 unique, buckets {...}, tags {...}".
+// With areas: one line per review state, kept first. Without them, the older single line
+// "3 images, 2 unique, buckets {...}, tags {...}".
 std::string diversity_summary(const DiversitySpread& spread);
 
 // Badge tone for a bucket / warning code (bucketBadgeClass in the web).

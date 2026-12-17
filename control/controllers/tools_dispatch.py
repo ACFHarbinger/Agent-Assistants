@@ -37,7 +37,7 @@ HELP: dict[str, str] = {
     "sandbox": "seed/launch or clean the throwaway dashboard sandbox",
     "blind4-queue": "fill the Best of 4 queue from T1-checked, scored runs (--limit N, --dry-run)",
     "datasets": "headless curation sets: list/create/stage/frames/move/caption/tags/warn/"
-    "diversity/revision/promote (--json)",
+    "diversity/coverage/crop-of/revision/promote (--json)",
 }
 
 

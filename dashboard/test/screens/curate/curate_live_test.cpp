@@ -166,14 +166,16 @@ int main(int argc, char** argv) {
     assert(saw_short_side);
   }
 
-  // 6. Diversity counts the image and its tag.
+  // 6. Diversity counts the image and its tags as unreviewed: nothing is kept, so no coverage yet.
   {
     const auto r = http_request(host, port, "GET", set_diversity_url(set_id));
     assert(r.status == 200);
     DiversitySpread spread = diversity_from_json(r.body);
     assert(spread.images == 1 && spread.unique_sha == 1);
     assert(spread.buckets.at("inbox") == 1);
-    assert(spread.tags.at("wood") == 1 && spread.tags.at("dummy") == 1);
+    assert(spread.tags.empty());
+    const AreaSpread& inbox = spread.areas.at("inbox");
+    assert(inbox.tags.at("wood") == 1 && inbox.tags.at("dummy") == 1);
   }
 
   // 7. Move to kept, then promote with the confirmation: training manifest.

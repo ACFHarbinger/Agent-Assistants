@@ -3,7 +3,15 @@
 #include <QApplication>
 #include <QColor>
 #include <QComboBox>
+#include <QGroupBox>
+#include <QImage>
+#include <QLineEdit>
 #include <QListWidget>
+#include <QPixmap>
+#include <QPushButton>
+#include <QShortcut>
+#include <QTabWidget>
+#include <QVBoxLayout>
 #include <iostream>
 #include <string>
 
@@ -214,8 +222,275 @@ bool blind_session() {
   return reviewer->text().isEmpty() && !choice->isEnabled() &&
          widget->picks().empty() && canvas->scene()->items().empty();
 }
+
+// Win reasons, end to end against a fake server: chips appear only after a winning pick is logged,
+// belong to that sheet although the next one is already loaded, and reject-all offers none.
+bool win_reasons_session() {
+  using rp::dashboard::blind::BestOfFourWidget;
+  rp::dashboard::test::FakeControl control;
+  if (!control.port()) return false;
+  auto* api = control.make_client(&control);
+  const QByteArray first = "123e4567-e89b-12d3-a456-426614174000";
+  const QByteArray second = "223e4567-e89b-12d3-a456-426614174000";
+  const QByteArray third = "323e4567-e89b-12d3-a456-426614174000";
+  auto serve_next = [&](const QByteArray& id, int picked) {
+    control.reply("GET /blind4/next", 200,
+                  R"({"progress":{"picked":)" + QByteArray::number(picked) +
+                      R"(,"total":3},"sheet":{"sheet_id":")" + id +
+                      R"(","set_id":"set-a","order":[1,2,3,4],"reject_reasons":["anatomy","detail"]}})");
+    for (int slot = 1; slot <= 4; ++slot)
+      control.reply("GET /blind4/image?sheet=" + id + "&slot=" + QByteArray::number(slot), 200, composite(slot));
+  };
+  serve_next(first, 0);
+  BestOfFourWidget widget;
+  widget.resize(1100, 800);
+  widget.show();
+  QLineEdit* reviewer = nullptr;
+  for (auto* editor : widget.findChildren<QLineEdit*>())
+    if (editor->placeholderText() == "name for pick log") reviewer = editor;
+  if (!reviewer) return false;
+  reviewer->setText("Test");
+  widget.set_api(api);
+  auto loaded = [&](const QByteArray& id) {
+    if (widget.sheet_id() != QString::fromUtf8(id)) return false;
+    for (int slot = 1; slot <= 4; ++slot)
+      if (!control.count("GET", "/blind4/image?sheet=" + id + "&slot=" + QByteArray::number(slot))) return false;
+    widget.compare()->set_loupe(QPoint(4, 4));
+    for (int a = 0; a < 4; ++a) {
+      widget.compare()->set_pair(a + 1, a + 1);
+      if (widget.compare()->loupe(0).isNull()) return false;
+    }
+    widget.compare()->set_pair(1, 2);
+    return true;
+  };
+  if (!until([&] { return loaded(first); })) return false;
+  auto* box = widget.findChild<QGroupBox*>("fourReasons");
+  if (!box || !box->isHidden()) return false;  // nothing is offered before the choice
+
+  serve_next(second, 1);
+  control.reply("POST /blind4/pick", 200, R"({"pick_count":1,"win_reasons":["signature","palette"]})");
+  if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+  widget.press_digit(2);
+  if (!until([&] { return !box->isHidden() && loaded(second); })) return false;
+  if (!box->title().contains("candidate 2")) return false;
+  QPushButton* palette = nullptr;
+  QPushButton* save = nullptr;
+  int chips = 0;
+  for (auto* button : box->findChildren<QPushButton*>()) {
+    if (button->isCheckable()) ++chips;
+    if (button->text() == "palette") palette = button;
+    if (button->text() == "Save reasons") save = button;
+  }
+  if (chips != 2 || !palette || !save || save->isEnabled()) return false;
+  palette->setChecked(true);
+  if (!save->isEnabled()) return false;
+  control.reply("POST /blind4/reasons", 201, R"({"logged":true})");
+  save->click();
+  if (!until([&] { return box->isHidden(); })) return false;
+  QJsonObject sent;
+  for (const auto& req : control.seen())
+    if (req.method == "POST" && req.target == "/blind4/reasons") sent = QJsonDocument::fromJson(req.body).object();
+  if (sent.value("sheet_id").toString() != QString::fromUtf8(first) ||
+      sent.value("reviewer").toString() != "Test" ||
+      sent.value("reasons").toArray() != QJsonArray{"palette"}) return false;
+
+  // Reject-all with a reason chosen from the list: logged with that reason, no chips.
+  serve_next(third, 2);
+  control.reply("POST /blind4/pick", 200, R"({"pick_count":2})");
+  QComboBox* reasons = nullptr;
+  for (auto* combo : widget.findChildren<QComboBox*>())
+    if (combo->findData("anatomy") >= 0) reasons = combo;
+  if (!reasons) return false;
+  if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+  const int picks_before = control.count("POST", "/blind4/pick");
+  widget.press_digit(0);  // the combo shows its first entry, but nobody has chosen it
+  if (!widget.status_text().contains("Choose a reject-all reason")) return false;
+  reasons->setCurrentIndex(1);
+  emit reasons->activated(1);
+  if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+  widget.press_digit(0);
+  if (!until([&] { return loaded(third); })) return false;
+  if (control.count("POST", "/blind4/pick") != picks_before + 1 || !box->isHidden()) return false;
+  QJsonObject rejected;
+  for (const auto& req : control.seen())
+    if (req.method == "POST" && req.target == "/blind4/pick") rejected = QJsonDocument::fromJson(req.body).object();
+  return rejected.value("selected_slot").toInt(-1) == 0 &&
+         rejected.value("reject_reason").toString() == "detail" &&
+         rejected.value("sheet_id").toString() == QString::fromUtf8(second);
+}
 }  // namespace
 #endif
+
+namespace {
+
+// Compare modes, loupe and key guards, with no server. Slot 3 differs from slot 1 only in a
+// 6 px "accessory", which is about 2 px once the grid has scaled a 1792 px image down.
+template <class Check>
+void best_of_four_compare_checks(Check check) {
+  using rp::dashboard::blind::BestOfFourWidget;
+  using rp::dashboard::blind::FourCompare;
+  using rp::dashboard::inspect::Mode;
+  const QColor skin(200, 160, 140);
+  const QColor clip(240, 190, 30);
+  QImage plain(1792, 1024, QImage::Format_RGB32);
+  plain.fill(skin);
+  QImage with_clip = plain;
+  const QRect accessory(1301, 417, 6, 6);
+  for (int y = accessory.top(); y <= accessory.bottom(); ++y)
+    for (int x = accessory.left(); x <= accessory.right(); ++x) with_clip.setPixelColor(x, y, clip);
+
+  BestOfFourWidget four;
+  four.resize(1200, 900);
+  four.show();
+  QApplication::processEvents();
+  rp::dashboard::blind::FourSheet sheet;
+  sheet.sheet_id = "423e4567-e89b-12d3-a456-426614174000";
+  sheet.set_id = "set-b";
+  sheet.reject_reasons = {"anatomy", "detail"};
+  four.set_sheet(sheet);
+  check(!four.comparing(), "a sheet opens on all four candidates");
+
+  // Keys wait until every image is on screen.
+  if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+  four.set_slot_image(1, QPixmap::fromImage(plain));
+  four.set_slot_image(2, QPixmap::fromImage(plain));
+  four.set_slot_image(3, QPixmap::fromImage(with_clip));
+  four.press_digit(2);
+  check(four.last_selected_slot() == -1, "a pick key does nothing before all four images are shown");
+  four.set_slot_image(4, QPixmap::fromImage(plain));
+
+  auto* view_box = four.findChild<QComboBox*>("fourViewBox");
+  auto* slot_b = four.findChild<QComboBox*>("fourSlotB");
+  check(view_box && slot_b, "view and slot controls exist");
+  if (!view_box || !slot_b) return;
+  slot_b->setCurrentIndex(2);
+  view_box->setCurrentIndex(view_box->findText("Difference"));
+  QApplication::processEvents();
+  auto* compare = four.compare();
+  check(four.comparing() && compare->mode() == Mode::Diff, "choosing Difference opens the compare view");
+
+  // Difference: the accessory lights up at native resolution and nothing else does.
+  const QImage diff = compare->picture();
+  check(diff.size() == plain.size(), "the comparison is made at the candidates' native size");
+  if (diff.size() == plain.size()) {
+    const QColor background = diff.pixelColor(10, 10);
+    check(diff.pixelColor(1303, 419) != background, "difference marks the planted accessory");
+    check(diff.pixelColor(1295, 419) == background && diff.pixelColor(1303, 430) == background,
+          "difference marks nothing beside the planted accessory");
+  }
+
+  // Blink alternates between the two candidates; only B has the accessory.
+  view_box->setCurrentIndex(view_box->findText("Blink"));
+  check(compare->blink_running(), "blink runs while its view is open");
+  compare->set_blink_shows_b(false);
+  check(compare->picture().pixelColor(1303, 419) == skin, "blink shows A without the accessory");
+  compare->set_blink_shows_b(true);
+  check(compare->picture().pixelColor(1303, 419) == clip, "blink shows B with the accessory");
+
+  // Swipe: A left of the divider, B right of it.
+  view_box->setCurrentIndex(view_box->findText("Swipe"));
+  check(!compare->blink_running(), "blink stops in another mode");
+  compare->set_swipe_ratio(0.95);
+  check(compare->picture().pixelColor(1303, 419) == skin, "swipe shows A left of the divider");
+  compare->set_swipe_ratio(0.10);
+  check(compare->picture().pixelColor(1303, 419) == clip, "swipe shows B right of the divider");
+
+  // Loupe: native pixels of both candidates around one point, unscaled.
+  view_box->setCurrentIndex(view_box->findText("Side by side"));
+  compare->set_loupe(QPoint(1303, 419));
+  const int mid = FourCompare::kLoupeSpan / 2;
+  check(compare->loupe(0).size() == QSize(FourCompare::kLoupeSpan, FourCompare::kLoupeSpan),
+        "the loupe is a square of native pixels");
+  check(compare->loupe(0).pixelColor(mid, mid) == skin, "the loupe shows A's pixel");
+  check(compare->loupe(1).pixelColor(mid, mid) == clip, "the loupe shows B's accessory pixel");
+  int clip_pixels = 0;
+  const QImage magnified = compare->loupe(1);
+  for (int y = 0; y < magnified.height(); ++y)
+    for (int x = 0; x < magnified.width(); ++x)
+      if (magnified.pixelColor(x, y) == clip) ++clip_pixels;
+  check(clip_pixels == 36, "all 36 accessory pixels are in the loupe, none lost to scaling");
+
+  // Zoom and pan are one view for both panes.
+  compare->fit();
+  const auto fitted = compare->view();
+  compare->zoom_view(3.0, QPointF(40, 30));
+  compare->pan_view(QPointF(-25, 10));
+  const auto moved = compare->view();
+  check(moved.zoom > fitted.zoom * 2.9, "zoom changes the shared view");
+  slot_b->setCurrentIndex(3);
+  check(compare->view().zoom == moved.zoom && compare->view().x == moved.x && compare->view().y == moved.y,
+        "changing the other candidate keeps the zoom and pan");
+  view_box->setCurrentIndex(view_box->findText("Difference"));
+  check(compare->view().zoom == moved.zoom && compare->view().x == moved.x,
+        "changing the mode keeps the zoom and pan");
+  compare->actual_size();
+  check(compare->view().zoom == 1.0, "native size is one screen pixel per image pixel");
+
+  // Keys. With no server a pick goes no further than last_selected_slot.
+  if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+  auto* key3 = four.findChild<QShortcut*>("fourKey3");
+  check(key3 && key3->key() == QKeySequence(Qt::Key_3) && !key3->autoRepeat(), "key 3 is bound, without auto-repeat");
+  if (key3) emit key3->activated();
+  check(four.last_selected_slot() == 3, "key 3 picks candidate 3");
+  four.press_digit(1);
+  check(four.last_selected_slot() == 1, "key 1 picks candidate 1");
+
+  four.press_digit(0);
+  check(four.last_selected_slot() == 1, "key 0 does not commit the reason the list merely starts on");
+  check(four.status_text().contains("Choose a reject-all reason"), "key 0 asks for a reason");
+  QComboBox* reasons = nullptr;
+  for (auto* combo : four.findChildren<QComboBox*>())
+    if (combo->findData("anatomy") >= 0) reasons = combo;
+  check(reasons != nullptr, "reject reasons combo exists");
+  if (reasons) {
+    emit reasons->activated(0);
+    if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+    four.press_digit(0);
+    check(four.last_selected_slot() == 0, "key 0 rejects all once a reason was chosen");
+  }
+
+  QLineEdit* reviewer = nullptr;
+  for (auto* editor : four.findChildren<QLineEdit*>())
+    if (editor->placeholderText() == "name for pick log") reviewer = editor;
+  check(reviewer != nullptr, "reviewer field exists");
+  if (reviewer) {
+    four.activateWindow();
+    reviewer->setFocus();
+    QApplication::processEvents();
+    check(QApplication::focusWidget() == reviewer, "the reviewer field takes focus");
+    four.press_digit(4);
+    check(four.last_selected_slot() == 0, "a digit typed into a text field is not a pick");
+    reviewer->clearFocus();
+  }
+
+  // The next sheet starts clean: all four, no old pixels, keys waiting for its images again.
+  sheet.sheet_id = "523e4567-e89b-12d3-a456-426614174000";
+  four.set_sheet(sheet);
+  check(!four.comparing() && compare->picture().isNull(), "the next sheet carries no comparison over");
+  four.press_digit(2);
+  check(four.last_selected_slot() == -1, "keys wait again for the next sheet's images");
+
+  // The pick keys are scoped to the widget, so opening its tab has to bring focus with it.
+  QWidget window;
+  auto* column = new QVBoxLayout(&window);
+  auto* outside = new QLineEdit(&window);
+  auto* tabs = new QTabWidget(&window);
+  tabs->addTab(new QWidget(), "Other");
+  auto* opened = new BestOfFourWidget();
+  tabs->addTab(opened, "Best of 4");
+  column->addWidget(outside);
+  column->addWidget(tabs);
+  window.show();
+  window.activateWindow();
+  outside->setFocus();
+  QApplication::processEvents();
+  check(QApplication::focusWidget() == outside, "a field outside best-of-four starts with the focus");
+  tabs->setCurrentIndex(1);
+  QApplication::processEvents();
+  check(QApplication::focusWidget() == opened, "opening the Best of 4 tab takes the focus for the pick keys");
+}
+
+}  // namespace
 
 int main(int argc, char* argv[]) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
@@ -357,8 +632,10 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  best_of_four_compare_checks(check);
 #if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   check(blind_session(), "20 real composite replies, draft restart and stale pair, pack and session");
+  check(win_reasons_session(), "win reasons after a logged pick, none after reject-all, over the fake server");
 #endif
   if (failures == 0) std::cout << "blind_gui_smoke_test OK\n";
   return failures == 0 ? 0 : 1;

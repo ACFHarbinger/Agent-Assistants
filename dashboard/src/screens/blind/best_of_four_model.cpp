@@ -103,4 +103,29 @@ json_lite::Value build_four_pick_payload(const std::string& sheet_id,
   });
 }
 
+std::vector<std::string> parse_four_win_reasons(const json_lite::Value& root) {
+  std::vector<std::string> out;
+  if (!root.is_object()) return out;
+  const auto* offered = root.find("win_reasons");
+  if (!offered || !offered->is_array()) return out;
+  for (const auto& value : offered->arr_val) {
+    if (value.is_string() && !value.str_val.empty()) out.push_back(value.str_val);
+  }
+  return out;
+}
+
+json_lite::Value build_four_reasons_payload(const std::string& sheet_id,
+                                            const std::string& reviewer,
+                                            const std::vector<std::string>& reasons,
+                                            const std::string& note) {
+  std::vector<json_lite::Value> values;
+  for (const auto& reason : reasons) values.push_back(json_lite::Value::string(reason));
+  return json_lite::Value::object({
+      {"sheet_id", json_lite::Value::string(sheet_id)},
+      {"reviewer", json_lite::Value::string(reviewer)},
+      {"reasons", json_lite::Value::array(std::move(values))},
+      {"note", json_lite::Value::string(note)},
+  });
+}
+
 }  // namespace rp::dashboard::blind

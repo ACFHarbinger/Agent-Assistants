@@ -29,6 +29,9 @@ REJECT_REASONS = (
     "composition",
     "other",
 )
+# Optional reasons for a winning pick. They are offered only in the reply to a logged pick.
+WIN_REASONS = ("signature", "palette", "silhouette", "expression", "hair", "drift")
+_NOTE_LIMIT = 200
 
 
 def _folder() -> Path:
@@ -39,6 +42,26 @@ def _folder() -> Path:
 
 def log_path() -> Path:
     return _folder() / "picks.jsonl"
+
+
+def reasons_path() -> Path:
+    """Reasons for winning picks. Kept out of the pick log, whose rows are final."""
+    return _folder() / "win_reasons.jsonl"
+
+
+def _rows(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _append(path: Path, row: dict) -> None:
+    encoded = (json.dumps(row, separators=(",", ":")) + "\n").encode("utf-8")
+    fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "ab") as stream:
+        stream.write(encoded)
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def _sheet_path(sheet_id: str) -> Path:
@@ -175,13 +198,7 @@ def next_sheet() -> dict:
 
 
 def _picked_ids() -> set[str]:
-    path = log_path()
-    picked = set()
-    if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                picked.add(json.loads(line)["sheet_id"])
-    return picked
+    return {row["sheet_id"] for row in _rows(log_path())}
 
 
 def record_pick(payload: dict) -> dict:
@@ -215,11 +232,48 @@ def record_pick(payload: dict) -> dict:
             "reject_reason": reason or None,
             "candidates": candidates,
         }
-        encoded = (json.dumps(row, separators=(",", ":")) + "\n").encode("utf-8")
-        fd = os.open(log_path(), os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
-        with os.fdopen(fd, "ab") as stream:
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
+        _append(log_path(), row)
         count = len(_picked_ids())
-    return {"logged": True, "sheet_id": sheet_id, "selected_slot": selected_slot, "pick_count": count}
+    reply = {"logged": True, "sheet_id": sheet_id, "selected_slot": selected_slot, "pick_count": count}
+    if selected_slot != 0:
+        reply["win_reasons"] = list(WIN_REASONS)
+    return reply
+
+
+def record_win_reasons(payload: dict) -> dict:
+    """Attach optional reasons to a winning pick that is already logged, once per sheet."""
+    sheet_id = payload.get("sheet_id")
+    reviewer = payload.get("reviewer")
+    reasons = payload.get("reasons", [])
+    note = payload.get("note", "")
+    _sheet_path(sheet_id)
+    if not isinstance(reviewer, str) or not _REVIEWER.fullmatch(reviewer):
+        raise JobError("reviewer name must be 1-40 letters, digits, spaces, dot, dash or underscore")
+    if (not isinstance(reasons, list)
+            or not all(isinstance(value, str) and value in WIN_REASONS for value in reasons)
+            or len(set(reasons)) != len(reasons)):
+        raise JobError("reasons must be distinct values from: " + ", ".join(WIN_REASONS))
+    if not isinstance(note, str) or len(note) > _NOTE_LIMIT or "\n" in note or "\r" in note:
+        raise JobError(f"note must be one line of at most {_NOTE_LIMIT} characters")
+    note = note.strip()
+    if not reasons and not note:
+        raise JobError("give at least one reason or a note")
+    with _LOCK:
+        pick = next((row for row in _rows(log_path()) if row["sheet_id"] == sheet_id), None)
+        if pick is None:
+            raise JobError("reasons can be given only after the pick is logged", 409)
+        if pick.get("selected_slot") == 0:
+            raise JobError("reasons are for a winning pick; reject-all already has its reject_reason", 409)
+        if pick.get("reviewer") != reviewer:
+            raise JobError("only the reviewer who logged the pick can give its reasons", 409)
+        if any(row.get("sheet_id") == sheet_id for row in _rows(reasons_path())):
+            raise JobError("reasons for this pick are already logged", 409)
+        _append(reasons_path(), {
+            "type": "blind4-win-reasons@1",
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "sheet_id": sheet_id,
+            "reviewer": reviewer,
+            "reasons": [value for value in WIN_REASONS if value in reasons],
+            "note": note or None,
+        })
+    return {"logged": True, "sheet_id": sheet_id}

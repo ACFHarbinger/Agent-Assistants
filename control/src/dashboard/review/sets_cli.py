@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from src.dashboard.review import set_quality, sets, sets_ingest, sets_promote
+from src.dashboard.review import set_coverage, set_quality, sets, sets_ingest, sets_promote
 from src.shared.errors import JobError
 
 _BUCKETS = ("inbox", "kept", "rejected")
@@ -66,10 +66,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     for name, text in (
         ("warn", "Missing caption, duplicate, short side and soft images; moves nothing"),
-        ("diversity", "Bucket, tag and aspect counts; moves nothing"),
+        ("diversity", "Coverage per area (kept, rejected, inbox); moves nothing"),
         ("revision", "Stamp of the set folder listing; changes after any move or write"),
     ):
         commands.add_parser(name, help=text).add_argument("set_id")
+
+    crop = commands.add_parser(
+        "crop-of", help="Record that one image of the set is a crop of another, or clear that"
+    )
+    crop.add_argument("set_id")
+    crop.add_argument("image")
+    crop.add_argument("parent", nargs="?", help="The image it was cropped from")
+    crop.add_argument("--clear", action="store_true", help="Remove the recorded link")
+
+    coverage = commands.add_parser(
+        "coverage", help="Coverage per area for a JSON list of records from outside the sets"
+    )
+    coverage.add_argument("records", type=Path, help="JSON list of {bucket, sha256, tags, ...}")
+    coverage.add_argument(
+        "--picks", type=Path, help="A best-of-four picks.jsonl to count comparisons from"
+    )
 
     promote = commands.add_parser(
         "promote", help="Copy kept images and captions into <data>/dashboard/ready/<set>"
@@ -107,6 +123,12 @@ def _run(args: argparse.Namespace) -> object:
         return sets.warnings(args.set_id)
     if command == "diversity":
         return sets.diversity(args.set_id)
+    if command == "crop-of":
+        if bool(args.parent) == args.clear:
+            raise JobError("give the parent image, or --clear")
+        return sets.set_crop_of(args.set_id, args.image, args.parent)
+    if command == "coverage":
+        return _coverage(args.records, args.picks)
     if command == "revision":
         return sets.revision(args.set_id)
     if command == "promote":
@@ -114,6 +136,20 @@ def _run(args: argparse.Namespace) -> object:
             return sets_promote.promote(args.set_id, adult_confirmed=True)
         return sets_promote.promote(args.set_id)
     raise JobError(f"unknown command {command!r}")
+
+
+def _coverage(path: Path, picks: Path | None) -> dict:
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise JobError(f"cannot read the records file: {exc}") from exc
+    if not isinstance(records, list) or not all(isinstance(row, dict) for row in records):
+        raise JobError("the records file must hold a JSON list of objects")
+    exposures = set_coverage.pick_exposures(picks) if picks else []
+    try:
+        return set_coverage.report(records, exposures)
+    except ValueError as exc:
+        raise JobError(str(exc)) from exc
 
 
 def _text(command: str, result: dict) -> str:

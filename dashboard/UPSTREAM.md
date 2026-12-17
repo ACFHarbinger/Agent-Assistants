@@ -323,10 +323,12 @@ did not are verbatim at the new pin.
 | `src/screens/bench_review/register.cpp` | verbatim | |
 | `src/screens/bench_review/register.hpp` | verbatim | |
 | `src/screens/blind/README.md` | verbatim | |
-| `src/screens/blind/best_of_four_model.cpp` | verbatim | |
-| `src/screens/blind/best_of_four_model.hpp` | verbatim | |
-| `src/screens/blind/best_of_four_widget.cpp` | verbatim | |
-| `src/screens/blind/best_of_four_widget.hpp` | verbatim | |
+| `src/screens/blind/best_of_four_compare.cpp` | ca-only | Best-of-four compare view: blink, swipe, difference, linked zoom and pan, native-pixel loupe. |
+| `src/screens/blind/best_of_four_compare.hpp` | ca-only |  |
+| `src/screens/blind/best_of_four_model.cpp` | adapted | Parses the win reasons a logged pick offers and builds the `POST /blind4/reasons` body. |
+| `src/screens/blind/best_of_four_model.hpp` | adapted | Declares the win-reason parser and request body. |
+| `src/screens/blind/best_of_four_widget.cpp` | adapted | View box for the compare modes, pick keys 1 to 4 and 0, and optional win-reason chips after a logged pick. |
+| `src/screens/blind/best_of_four_widget.hpp` | adapted | Members for the compare view, pick keys and win-reason chips. |
 | `src/screens/blind/blind_model.cpp` | verbatim | |
 | `src/screens/blind/blind_model.hpp` | verbatim | |
 | `src/screens/blind/blind_screen.cpp` | verbatim | |
@@ -567,8 +569,8 @@ did not are verbatim at the new pin.
 | `src/screens/credit/credit_panel.cpp` | ca-only | Absent at the pin. Imported verbatim from RP `393ef3e9c` for API-1; CA supplies the RP connection. |
 | `src/screens/credit/credit_panel.hpp` | ca-only | Absent at the pin. Imported verbatim from RP `393ef3e9c` alongside its implementation. |
 | `src/screens/curate/README.md` | verbatim | |
-| `src/screens/curate/curate_model.cpp` | verbatim | |
-| `src/screens/curate/curate_model.hpp` | verbatim | |
+| `src/screens/curate/curate_model.cpp` | adapted | Reads per-area coverage (kept, rejected, unreviewed) and prints one summary line per area. |
+| `src/screens/curate/curate_model.hpp` | adapted | Per-area coverage fields of the diversity reply. |
 | `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/curate/curate_screen_actions.cpp` | ca-only | Definitions split out of `curate_screen.cpp`. |
 | `src/screens/curate/curate_screen.hpp` | verbatim | |
@@ -1141,8 +1143,8 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/tiles/atlas_tiles_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/bench_review/bench_review_core_test.cpp` | verbatim | |
 | `test/screens/bench_review/bench_review_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/blind/blind_core_test.cpp` | verbatim | |
-| `test/screens/blind/blind_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/blind/blind_core_test.cpp` | adapted | Also tests the win-reason reply and request body. |
+| `test/screens/blind/blind_gui_smoke_test.cpp` | adapted | Also tests the compare modes, loupe, pick keys and win-reason chips. |
 | `test/screens/bus/agent_colors_test.cpp` | verbatim | |
 | `test/screens/bus/bus_core_test.cpp` | adapted | Cover peer, overseer and legacy question recipients and newest unanswered selection. |
 | `test/screens/bus/bus_gui_smoke_test.cpp` | adapted | Exercise waiting indicators, focus and inline answers in the Questions tab. |
@@ -1221,9 +1223,9 @@ did not are verbatim at the new pin.
 | `test/screens/cast/fixtures/whatif.json` | verbatim | |
 | `test/screens/crawl/crawl_core_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `test/screens/crawl/crawl_gui_smoke_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
-| `test/screens/curate/curate_core_test.cpp` | verbatim | |
+| `test/screens/curate/curate_core_test.cpp` | adapted | Also tests the per-area coverage summary. |
 | `test/screens/curate/curate_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/curate/curate_live_test.cpp` | verbatim | |
+| `test/screens/curate/curate_live_test.cpp` | adapted | Inbox tags are asserted in their own area and add no coverage. |
 | `test/screens/dataset/dataset_core_test.cpp` | verbatim | |
 | `test/screens/dataset/dataset_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/drafts/drafts_core_test.cpp` | verbatim | |
