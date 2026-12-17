@@ -153,7 +153,7 @@ void MainWindow::set_header_account_badge(QWidget* badge) {
 
 void MainWindow::place_task_tray() {
   if (!task_tray_ || !stack_) return;
-  int top = stack_->y() + 8;
+  int top = stack_->mapTo(task_tray_->parentWidget(), QPoint()).y() + 8;
   if (header_bar_) {
     top = std::max(top, header_bar_->geometry().bottom() + 9);
   }

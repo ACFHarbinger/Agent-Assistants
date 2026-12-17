@@ -15,7 +15,7 @@ namespace rp::dashboard {
 // The same default as the ui.theme preference row, so a reset from any editor agrees.
 inline constexpr const char* kDefaultThemeId = "velvet";
 inline constexpr double kThemeMinFontScale = 0.85;
-inline constexpr double kThemeMaxFontScale = 1.50;
+inline constexpr double kThemeMaxFontScale = 2.00;
 
 enum class UiDensity {
   Compact,
@@ -70,7 +70,7 @@ struct ThemeOptions {
   std::string theme_id = kDefaultThemeId;
   std::string accent_override;  // empty = base theme default, else "#rrggbb"
   UiDensity density = UiDensity::Comfortable;
-  double font_scale = 1.0;      // clamped to [0.85, 1.50]
+  double font_scale = 1.0;      // clamped to [0.85, 2.00]
   // Per theme: token id (see color_tokens()) -> "#rrggbb". Missing = the theme palette.
   std::map<std::string, std::map<std::string, std::string>> colors;
   int corner_radius = -1;   // -1 = follow density, else one of kCornerRadiusChoices
@@ -186,7 +186,7 @@ ThemeOptions normalize_theme_options(const ThemeOptions& options);
 // Supports semantic button roles (default -> Secondary; role="primary",
 // role="ghost", role="danger"), cards (card="true"), provenance badges
 // (provenance="measured|estimated|unknown"), status pills (pillTone="..."),
-// accent overrides, UI density, and font scaling clamped to [0.85, 1.50].
+// accent overrides, UI density, and font scaling clamped to [0.85, 2.00].
 // Existing widget object names (statCard, pipelineRow, mutedLabel, taskTray*,
 // headerBar, headerNavBtn, offlineBanner, persistentStatusBar, statusPill,
 // toastOverlay, screen_status_strip, serverHostWarning) are preserved.

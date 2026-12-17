@@ -585,7 +585,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
       QTabBar::tab:selected {
         background: @surface_hover; color: @text; border-bottom: 2px solid @accent;
       }
-      QTabBar::tab:focus { border: 1px solid @focus_ring; }
+      QTabBar::tab:focus { border: 2px solid @focus_ring; }
       QTabWidget::pane { border: 1px solid @border; background: @canvas; border-radius: @radius_sm; }
       QStatusBar, QStatusBar QLabel { background: @canvas; color: @muted; }
       QSplitter::handle { background: @border; width: 3px; height: 3px; }
@@ -610,7 +610,7 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         width: 14px; height: 14px; border: 1px solid @muted;
         border-radius: 3px; background: @surface_alt;
       }
-      QCheckBox::indicator:hover, QCheckBox::indicator:focus { border: 1px solid @accent; }
+      QCheckBox::indicator:hover, QCheckBox::indicator:focus { border: 2px solid @accent; }
       QCheckBox::indicator:checked { background: @accent; border: 1px solid @accent; }
       QCheckBox::indicator:disabled { background: @disabled_bg; border: 1px solid @disabled_text; }
       QCheckBox::indicator:checked:disabled { background: @disabled_text; }

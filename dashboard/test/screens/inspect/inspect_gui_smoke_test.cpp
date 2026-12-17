@@ -9,6 +9,7 @@
 #include <cassert>
 #include <clocale>
 #include <cmath>
+#include <QElapsedTimer>
 #include "support/isolated_settings.hpp"
 
 using namespace rp::dashboard::inspect;
@@ -51,8 +52,20 @@ int main(int argc, char** argv) {
         for (int x = 75; x < 105; ++x) b.setPixelColor(x, y, QColor(245, 245, 245));
     }
 
+    bool ready = false;
+    QObject::connect(w.canvas(), &InspectCanvasWidget::metrics_updated, &w, [&](const QString& text) {
+        ready = text.contains("MAE");
+    });
+    auto wait_for_metrics = [&] {
+        QElapsedTimer clock;
+        clock.start();
+        while (!ready && clock.elapsed() < 5000) QApplication::processEvents();
+        assert(ready);
+    };
     w.load_images_direct(a, b, InspectRef{"concepts", "a.png"}, InspectRef{"concepts", "b.png"});
+    wait_for_metrics();
     assert(w.metrics().has_value());
+    const auto initial_mae = w.metrics()->mae;
     assert(w.metrics()->mae > 50.0);
 
     auto* canvas = w.canvas();
@@ -127,6 +140,7 @@ int main(int argc, char** argv) {
     assert(!w.blink_timer_active());
     w.set_diff_style(DiffStyle::Heatmap);
     w.set_diff_gain(4);
+    wait_for_metrics();
     {
         const QImage snap = grab_canvas(canvas);
         const QColor center = snap.pixelColor(cw / 2, sample_y);
@@ -135,6 +149,8 @@ int main(int argc, char** argv) {
     }
     w.set_diff_style(DiffStyle::AbsDiff);
     w.set_diff_gain(1);
+    wait_for_metrics();
+    assert(initial_mae == w.metrics()->mae);
     {
         const QImage snap = grab_canvas(canvas);
         const QColor center = snap.pixelColor(cw / 2, sample_y);
@@ -145,6 +161,7 @@ int main(int argc, char** argv) {
     // 5. Edges: Overlay shows cyan on A's square edge and coral on B's square edge.
     w.set_mode(Mode::Edges);
     w.set_edge_style(EdgeStyle::Overlay);
+    wait_for_metrics();
     {
         const QImage snap = grab_canvas(canvas);
         int cyan_hits = 0;
@@ -159,6 +176,12 @@ int main(int argc, char** argv) {
         assert(cyan_hits > 10 && coral_hits > 10);
     }
 
+    w.set_mode(Mode::Blend);
+    for (double ratio : {0., .25, .5, .75, 1.}) {
+        canvas->set_swipe_ratio(ratio);
+        const auto color = grab_canvas(canvas).pixelColor(cw / 2, sample_y);
+        assert(color.alpha() == 255 && std::abs(color.red() - (210 - ratio * 170)) < 3);
+    }
     w.set_mode(Mode::Side);
     return 0;
 }

@@ -28,6 +28,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QScopedValueRollback>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -385,12 +387,51 @@ void ReviewWidget::rebuild_grid() {
   all_thumbs_ready_at_ = 0;
   thumbs_ready_count_ = 0;
   thumbs_total_count_ = 0;  // bumped per image request below
-  while (QLayoutItem* item = grid_layout_->takeAt(0)) {
-    delete item->widget();
-    delete item;
+  for (auto* cell : grid_cells_) {
+    cell->hide();
+    cell->deleteLater();
   }
-  const int columns = std::max(1, grid_scroll_->viewport()->width() / std::max(1, thumb_px_ + 24));
-  for (size_t i = 0; i < filtered_.size(); ++i) {
+  grid_cells_.clear();
+  render_band();
+}
+
+// filtered_ is the full model. Materialize just the viewport and one extra
+// row above and below. Retain overlapping cells (including focus) on scroll.
+void ReviewWidget::render_band() {
+  if (laying_out_) return;
+  QScopedValueRollback<bool> guard(laying_out_, true);
+  auto* view = grid_scroll_->viewport();
+  const int width = thumb_px_ + 30;
+  const int height = thumb_px_ + fontMetrics().height() + 26;
+  const int columns = std::max(1, view->width() / width);
+  const int count = static_cast<int>(filtered_.size());
+  const int rows = (count + columns - 1) / columns;
+  grid_scroll_->widget()->setMinimumHeight(rows * height);
+  const int y = grid_scroll_->verticalScrollBar()->value();
+  const int first = std::max(0, y / height - 1) * columns;
+  const int last = std::min(count, ((y + view->height()) / height + 2) * columns);
+  for (auto it = grid_cells_.begin(); it != grid_cells_.end();) {
+    if (it.key() >= first && it.key() < last) {
+      ++it;
+      continue;
+    }
+    auto* cell = it.value();
+    const QString key = cell->property("thumb_key").toString();
+    if (!key.isEmpty()) {
+      auto& cells = thumb_cells_[key];
+      cells.removeAll(cell);
+      if (cells.isEmpty()) thumb_cells_.remove(key);
+    }
+    cell->hide();
+    cell->deleteLater();
+    it = grid_cells_.erase(it);
+  }
+  for (int i = first; i < last; ++i) {
+    const QRect box(i % columns * width + 3, i / columns * height + 3, width - 6, height - 6);
+    if (auto* existing = grid_cells_.value(i)) {
+      existing->setGeometry(box);
+      continue;
+    }
     const GridItem& item = filtered_[i];
     auto* cell = new QToolButton(grid_scroll_->widget());
     cell->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -399,10 +440,10 @@ void ReviewWidget::rebuild_grid() {
     cell->setProperty("review_key", qstr(item_key(item)));
     const bool unreviewed = is_new_item(item, verdicts_);
     const bool open = item_key(item) == open_key_;
-    QString cell_style = QStringLiteral("QToolButton { border: 2px solid %1; border-radius: 4px; padding: 2px; }")
-                             .arg(open ? QStringLiteral("#d8a657") : unreviewed ? QStringLiteral("#7aa2f7")
-                                                                                : QStringLiteral("#3a322c"));
-    cell->setStyleSheet(cell_style);
+    cell->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 2px solid %1; border-radius: 4px; padding: 2px; } "
+        "QToolButton:checked, QToolButton:focus { border: 2px solid palette(highlight); }")
+        .arg(unreviewed ? "palette(link)" : "palette(mid)"));
     cell->setCheckable(true);
     cell->setChecked(open);
     QString caption = qstr(thumbnail_caption(item, verdicts_));
@@ -420,8 +461,6 @@ void ReviewWidget::rebuild_grid() {
     cell->setIconSize(QSize(thumb_px_, thumb_px_));
     if (item.kind == Kind::Video) {
       cell->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
-    } else if (item.kind == Kind::Model) {
-      cell->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
     } else {
       cell->setIcon(style()->standardIcon(QStyle::SP_FileDialogContentsView));
     }
@@ -429,7 +468,7 @@ void ReviewWidget::rebuild_grid() {
     // (memory + disk cache); cells stay placeholders until their key resolves.
     const std::string key = item_key(item);
     QString thumb_key;
-    if (item.kind == Kind::Image) {
+    if (item.kind == Kind::Image || item.kind == Kind::Model) {
       const QString root_id = QString::fromStdString(library_id(item.library));
       const QString rel = QString::fromStdString(item_rel(item, ""));
       thumb_key = thumbs_->request(root_id, rel, item.mtime, thumb_px_);
@@ -445,7 +484,10 @@ void ReviewWidget::rebuild_grid() {
       menu.exec(static_cast<QWidget*>(sender())->mapToGlobal(pos));
     });
     connect(cell, &QToolButton::clicked, this, [this, key] { open_item(key); });
-    grid_layout_->addWidget(cell, static_cast<int>(i / columns), static_cast<int>(i % columns));
+    grid_cells_.insert(i, cell);
+    cell->setGeometry(box);
+    cell->show();
+    watch_keys(cell);
   }
 }
 
@@ -463,7 +505,9 @@ void ReviewWidget::open_item(const std::string& key) {
   open_key_ = key;
   compare_key_.clear();
   if (compare_combo_) compare_combo_->setCurrentIndex(0);
-  apply_filter_and_rebuild();  // updates highlight + viewer
+  for (auto* cell : grid_cells_) cell->setChecked(cell->property("review_key") == qstr(key));
+  rebuild_breadcrumbs();
+  rebuild_viewer();
   const GridItem* item = find_by_key(filtered_, key);
   if (!item) item = find_by_key(items_, key);
   if (item && !is_pack_root(item->library)) mark_seen_local(*item);

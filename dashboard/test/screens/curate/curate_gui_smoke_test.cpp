@@ -1,6 +1,9 @@
 #include "screens/curate/curate_screen.hpp"
 
 #include <QApplication>
+#include <QPushButton>
+#include <QComboBox>
+#include <QTextEdit>
 #include <cassert>
 #include <clocale>
 #include "support/isolated_settings.hpp"
@@ -17,7 +20,13 @@ int main(int argc, char** argv) {
 
     rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
         rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
-    CurateWidget w;
+    CurateScreen screen;
+    rp::dashboard::NavigationRequest route;
+    rp::dashboard::ScreenContext ctx;
+    ctx.api = &api;
+    ctx.navigate = [&](const auto& to) { route = to; };
+    screen.attach(ctx);
+    auto& w = *static_cast<CurateWidget*>(screen.widget());
     w.set_api_client(&api);
     w.apply_sets_json(R"({"sets":[{"id":"s1","name":"Charlotte Set","created":"2026-11-25","counts":{"inbox":1,"kept":1}}]})");
     assert(w.sets().size() == 1);
@@ -32,6 +41,15 @@ int main(int argc, char** argv) {
     })");
     assert(w.current_set().has_value() && w.current_set()->images.size() == 2);
 
+    for (auto* box : w.findChildren<QComboBox*>())
+        if (box->findData("kept") >= 0) box->setCurrentIndex(box->findData("kept"));
+    auto* caption = w.findChild<QTextEdit*>();
+    caption->setPlainText("unsaved");
+    w.findChild<QPushButton*>("editSetImage")->click();
+    assert(route.screen_id == "editor" && route.params["image"] == "b.png");
+    route.screen_id = "curate";
+    screen.on_activated(route);
+    assert(caption->toPlainText() == "unsaved");
     w.apply_catalog_images_json(R"({"images":[{"id":"img1","sha256":"abc","review_state":"pending","content_tier":"T1"}]})");
     assert(w.catalog_images().size() == 1);
     return 0;

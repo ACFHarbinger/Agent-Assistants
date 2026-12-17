@@ -6,7 +6,7 @@
 // control server's loopback HTTP. All results arrive via thumbReady(); the
 // widget keeps QPointer guards on its cells.
 
-#include <QHash>
+#include <QCache>
 #include <QImage>
 #include <QMap>
 #include <QMutex>
@@ -56,7 +56,7 @@ class ThumbnailProvider : public QObject {
   QMap<QString, QString> roots_;
   QString cache_dir_;
   std::optional<rp::dashboard::ApiTarget> target_;
-  QHash<QString, QImage> memory_;
+  QCache<QString, QImage> memory_{64 * 1024 * 1024};  // LRU, cost in decoded bytes
   QSet<QString> pending_;
   QMutex mutex_;
 };

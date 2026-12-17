@@ -25,6 +25,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <QApplication>
 #include <cstring>
 
 namespace rp::dashboard::inspect {
@@ -47,10 +49,10 @@ void draw_pill_badge(QPainter& p, const QString& text, const QPoint& anchor, boo
     const int x = align_right ? (anchor.x() - w) : anchor.x();
     const QRect box(x, anchor.y(), w, h);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.setBrush(QColor(17, 17, 24, 215));
-    p.setPen(QPen(QColor(255, 255, 255, 70), 1));
+    p.setBrush(QApplication::palette().color(QPalette::Window));
+    p.setPen(QPen(QApplication::palette().color(QPalette::Mid), 1));
     p.drawRoundedRect(box, 5, 5);
-    p.setPen(QColor(245, 245, 250));
+    p.setPen(QApplication::palette().color(QPalette::WindowText));
     p.drawText(box, Qt::AlignCenter, text);
     p.restore();
 }
@@ -67,10 +69,10 @@ void draw_centered_notice(QPainter& p, const QRect& box, const QString& text) {
     const int h = text_sz.height() + 14;
     const QRect pill(box.center().x() - w / 2, box.center().y() - h / 2, w, h);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.setBrush(QColor(17, 17, 24, 225));
-    p.setPen(QPen(QColor(245, 205, 65, 180), 1));
+    p.setBrush(QApplication::palette().color(QPalette::Window));
+    p.setPen(QPen(QApplication::palette().color(QPalette::Highlight), 1));
     p.drawRoundedRect(pill, 6, 6);
-    p.setPen(QColor(250, 250, 255));
+    p.setPen(QApplication::palette().color(QPalette::WindowText));
     p.drawText(pill, Qt::AlignCenter, text);
     p.restore();
 }
@@ -78,6 +80,9 @@ void draw_centered_notice(QPainter& p, const QRect& box, const QString& text) {
 }  // namespace
 
 InspectCanvasWidget::InspectCanvasWidget(QWidget* parent) : QWidget(parent) {
+    pool_.setMaxThreadCount(1);
+    setFocusPolicy(Qt::StrongFocus);
+    setAccessibleName(tr("Image comparison"));
     setMouseTracking(true);
     setMinimumSize(320, 240);
 }
@@ -111,8 +116,12 @@ QImage InspectCanvasWidget::from_core_img(const Img& img) {
 void InspectCanvasWidget::set_images(const QImage& a, const QImage& b) {
     img_a_ = a;
     img_b_ = b;
-    core_a_ = to_core_img(a);
-    core_b_ = to_core_img(b);
+    metrics_.reset();
+    core_a_ = {};
+    core_b_fit_ = {};
+    img_b_aligned_ = a.isNull() || a.size() == b.size() ? b : QImage{};
+    diff_img_ = {};
+    edges_img_ = {};
     recompute_derived();
     fit_to_viewport();
     update();
@@ -141,25 +150,25 @@ void InspectCanvasWidget::set_swipe_ratio(double ratio) {
 
 void InspectCanvasWidget::set_diff_gain(double gain) {
     diff_gain_ = std::clamp(gain, 1.0, 16.0);
-    recompute_diff_image();
+    recompute_derived();
     update();
 }
 
 void InspectCanvasWidget::set_diff_style(DiffStyle style) {
     diff_style_ = style;
-    recompute_diff_image();
+    recompute_derived();
     update();
 }
 
 void InspectCanvasWidget::set_diff_underlay(bool enabled) {
     diff_underlay_ = enabled;
-    recompute_diff_image();
+    recompute_derived();
     update();
 }
 
 void InspectCanvasWidget::set_edge_style(EdgeStyle style) {
     edge_style_ = style;
-    recompute_edges_image();
+    recompute_derived();
     update();
 }
 
@@ -201,60 +210,64 @@ void InspectCanvasWidget::toggle_blink() {
     if (mode_ == Mode::Blink) update();
 }
 
-void InspectCanvasWidget::recompute_diff_image() {
-    diff_img_ = QImage();
-    if (core_a_.data.empty() || core_b_fit_.data.empty()) return;
-    diff_img_ = from_core_img(compose_diff(core_a_, core_b_fit_, diff_gain_, diff_style_, diff_underlay_));
+namespace {
+int median_luma(const Img& image) {
+    std::array<size_t, 256> histogram{};
+    for (size_t i = 0; i + 3 < image.data.size(); i += 4)
+        ++histogram[qGray(image.data[i], image.data[i + 1], image.data[i + 2])];
+    size_t count = 0;
+    for (int i = 0; i < 256; ++i)
+        if ((count += histogram[i]) > image.data.size() / 8) return i;
+    return 0;
 }
-
-void InspectCanvasWidget::recompute_edges_image() {
-    edges_img_ = QImage();
-    if (core_a_.data.empty() && core_b_fit_.data.empty()) return;
-    edges_img_ = from_core_img(compose_edges(core_a_, core_b_fit_, edge_style_));
-}
+}  // namespace
 
 void InspectCanvasWidget::recompute_derived() {
-    metrics_.reset();
-    diff_img_ = QImage();
-    edges_img_ = QImage();
-    core_b_fit_ = Img{};
-    img_b_aligned_ = QImage();
-
-    if (!core_b_.data.empty()) {
-        if (!core_a_.data.empty() && !same_size(core_a_, core_b_)) {
-            core_b_fit_ = fit_to_size(core_b_, core_a_.width, core_a_.height);
-            img_b_aligned_ = from_core_img(core_b_fit_);
-        } else {
-            core_b_fit_ = core_b_;
-            img_b_aligned_ = img_b_;
-        }
-    }
-
-    recompute_edges_image();
-
-    if (core_a_.data.empty() || core_b_fit_.data.empty()) {
-        emit metrics_updated("Load both Image A and Image B to compute metrics.");
+    pool_.clear();
+    const auto epoch = ++epoch_;
+    if (img_a_.isNull() && img_b_.isNull()) {
+        emit metrics_updated(tr("Load A and B to compare."));
         return;
     }
-
-    DiffMetrics m;
-    if (diff_metrics(core_a_, core_b_fit_, m)) {
-        metrics_ = m;
-        emit metrics_updated(
-            QString("MAE %1 · PSNR %2 dB · SSIM %3 · GMSD %4 · ΔE %5 · Changed %6%")
-                .arg(m.mae, 0, 'f', 2)
-                .arg(m.psnr, 0, 'f', 2)
-                .arg(m.ssim, 0, 'f', 4)
-                .arg(m.gmsd, 0, 'f', 4)
-                .arg(m.delta_e, 0, 'f', 2)
-                .arg(m.changed_pct, 0, 'f', 2));
-    }
-    recompute_diff_image();
+    const bool fitted = !img_a_.isNull() && !img_b_.isNull() && img_a_.size() != img_b_.size();
+    const auto alignment = fitted ? tr("B fitted to A (nearest neighbour)") : tr("Native pixels");
+    emit metrics_updated(alignment + tr(" · computing…"));
+    pool_.start([this, epoch, fitted, alignment, a = img_a_, b = img_b_, gain = diff_gain_,
+                 style = diff_style_, underlay = diff_underlay_, edges = edge_style_] {
+        auto left = to_core_img(a);
+        auto right = to_core_img(b);
+        if (fitted) right = fit_to_size(right, left.width, left.height);
+        auto aligned = fitted ? from_core_img(right) : b;
+        auto edge = from_core_img(compose_edges(left, right, edges));
+        DiffMetrics m{};
+        QImage diff;
+        const bool pair = !a.isNull() && !b.isNull() && diff_metrics(left, right, m);
+        auto summary = alignment;
+        if (pair) {
+            summary += tr(" · MAE %1 · PSNR %2 dB · SSIM %3 · GMSD %4 · ΔE %5 · Changed %6% · Median luma %7 / %8")
+                .arg(m.mae, 0, 'f', 2).arg(m.psnr, 0, 'f', 2).arg(m.ssim, 0, 'f', 4)
+                .arg(m.gmsd, 0, 'f', 4).arg(m.delta_e, 0, 'f', 2).arg(m.changed_pct, 0, 'f', 2)
+                .arg(median_luma(left)).arg(median_luma(right));
+            diff = from_core_img(compose_diff(left, right, gain, style, underlay));
+        } else summary += tr(" · load both images for metrics");
+        QMetaObject::invokeMethod(this, [this, epoch, aligned, diff, edge, pair, m, summary,
+                                        left = std::move(left), right = std::move(right)] () mutable {
+            if (epoch != epoch_) return;
+            core_a_ = std::move(left);
+            core_b_fit_ = std::move(right);
+            img_b_aligned_ = aligned;
+            diff_img_ = diff;
+            edges_img_ = edge;
+            if (pair) metrics_ = m;
+            emit metrics_updated(summary);
+            update();
+        }, Qt::QueuedConnection);
+    });
 }
 
 void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
-    p.fillRect(rect(), QColor(18, 18, 22));
+    p.fillRect(rect(), QApplication::palette().color(QPalette::Base));
 
     auto draw_in_rect = [&](const QImage& img, const QRect& box, const QRect& clip_box, double opacity = 1.0) {
         if (clip_box.isEmpty()) return;
@@ -277,7 +290,7 @@ void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
         if (img_a_.isNull()) draw_centered_notice(p, left_box, "No image (A)");
         draw_in_rect(img_b_aligned_, right_box, right_box);
         if (img_b_aligned_.isNull()) draw_centered_notice(p, right_box, "No image (B)");
-        p.setPen(QPen(QColor(90, 90, 100), 1));
+        p.setPen(QPen(QApplication::palette().color(QPalette::Mid), 1));
         p.drawLine(half, 0, half, height());
         draw_pill_badge(p, "A", QPoint(10, 10));
         draw_pill_badge(p, "B", QPoint(half + 10, 10));
@@ -293,18 +306,18 @@ void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
         // Crisp divider line and draggable circular grab handle at vertical midpoint.
         p.save();
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(QColor(245, 205, 65), 2));
+        p.setPen(QPen(QApplication::palette().color(QPalette::Highlight), 2));
         p.drawLine(split_x, 0, split_x, height());
         const int hy = height() / 2;
         constexpr int kHandleRadius = 14;
-        p.setBrush(QColor(17, 17, 24, 230));
-        p.setPen(QPen(QColor(245, 205, 65), 2));
+        p.setBrush(QApplication::palette().color(QPalette::Window));
+        p.setPen(QPen(QApplication::palette().color(QPalette::Highlight), 2));
         p.drawEllipse(QPoint(split_x, hy), kHandleRadius, kHandleRadius);
         QFont hf = p.font();
         hf.setBold(true);
         hf.setPointSize(9);
         p.setFont(hf);
-        p.setPen(QColor(250, 250, 255));
+        p.setPen(QApplication::palette().color(QPalette::WindowText));
         p.drawText(QRect(split_x - kHandleRadius, hy - kHandleRadius, kHandleRadius * 2, kHandleRadius * 2),
                    Qt::AlignCenter, "<>");
         p.restore();
@@ -348,6 +361,11 @@ void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
             else if (edge_style_ == EdgeStyle::B) badge = "Edges: B";
             draw_pill_badge(p, badge, QPoint(10, 10));
         }
+    } else if (mode_ == Mode::Blend) {
+        // Source-over an opaque base once. Fading both layers would lose alpha.
+        draw_in_rect(img_a_, rect(), rect());
+        draw_in_rect(img_b_aligned_, rect(), rect(), swipe_ratio_);
+        draw_pill_badge(p, tr("Blend · B %1%").arg(qRound(100 * swipe_ratio_)), QPoint(10, 10));
     } else if (mode_ == Mode::AOnly) {
         draw_in_rect(img_a_, rect(), rect());
         if (img_a_.isNull()) draw_centered_notice(p, rect(), "No image (A)");
@@ -356,6 +374,11 @@ void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
         draw_in_rect(img_b_aligned_, rect(), rect());
         if (img_b_aligned_.isNull()) draw_centered_notice(p, rect(), "No image (B)");
         draw_pill_badge(p, "B", QPoint(10, 10));
+    }
+    if (hasFocus()) {
+        p.setPen(QPen(palette().highlight(), 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(rect().adjusted(1, 1, -1, -1));
     }
 }
 

@@ -128,6 +128,7 @@ void InspectWidget::build_ui() {
 
     metrics_label_ = new QLabel("Load Image A and Image B to compare.", this);
     probe_label_ = new QLabel(this);
+    metrics_label_->setWordWrap(true);
     root->addWidget(metrics_label_);
     root->addWidget(probe_label_);
 
@@ -230,7 +231,9 @@ void InspectWidget::sync_blink_timer() {
 
 void InspectWidget::update_mode_controls() {
     const Mode m = canvas_->mode();
-    const bool is_swipe = (m == Mode::Swipe);
+    const bool is_swipe = (m == Mode::Swipe || m == Mode::Blend);
+    swipe_label_->setText(m == Mode::Blend ? tr("B opacity") : tr("Swipe"));
+    swipe_slider_->setAccessibleName(swipe_label_->text());
     const bool is_blink = (m == Mode::Blink);
     const bool is_diff = (m == Mode::Diff);
     const bool is_edges = (m == Mode::Edges);

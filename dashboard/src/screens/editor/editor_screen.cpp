@@ -34,6 +34,13 @@ void EditorWidget::build_ui() {
   auto* images = new QWidget(tabs_);
   auto* image_layout = new QVBoxLayout(images);
 
+  back_ = new QPushButton(tr("Back to Curate"), images);
+  back_->setObjectName("backToCurate");
+  back_->hide();
+  connect(back_, &QPushButton::clicked, this, [this] {
+    if (origin_ && navigate_) navigate_(origin_->route("curate", edited_));
+  });
+  image_layout->addWidget(back_);
   auto* pick_row = new QHBoxLayout();
   job_box_ = new QComboBox(this);
   set_box_ = new QComboBox(this);
@@ -128,7 +135,7 @@ void EditorWidget::build_ui() {
   note_title_edit_ = new QLineEdit(notes);
   note_title_edit_->setPlaceholderText("Title");
   note_path_label_ = new QLabel(notes);
-  note_path_label_->setStyleSheet("color: #8f9bb3;");
+  note_path_label_->setStyleSheet("color: palette(text);");
   note_body_edit_ = new QPlainTextEdit(notes);
   note_body_edit_->setPlaceholderText("Markdown with [[WikiLinks]] and $math$");
   note_body_edit_->installEventFilter(this);
@@ -167,10 +174,16 @@ void EditorWidget::build_ui() {
   // with spaces or capitals does not even match the route pattern (#256).
   connect(set_box_, &QComboBox::currentIndexChanged, this, [this](int index) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+    const auto epoch = ++detail_epoch_;
+    image_name_edit_->clear();
+    images_table_->setRowCount(0);
+    detail_ = {};
     const QString id = set_box_->itemData(index).toString();
     if (api_ && !id.isEmpty()) {
-      api_->get_json(QString::fromStdString("/sets/" + id.toStdString()), [this](const ApiResponse& resp) {
-        if (!resp.ok) return;
+      ApiRequest req;
+      req.path = "/sets/" + id;
+      api_->send(req, this, [this, epoch](const ApiResponse& resp) {
+        if (epoch != detail_epoch_ || !resp.ok) return;
         rp::dashboard::json_lite::Value root;
         if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
         ArtSetDetail d;
@@ -192,10 +205,15 @@ void EditorWidget::set_navigate(std::function<void(const rp::dashboard::Navigati
 void EditorWidget::reload_lists() {
   load_vault_notes();
   status_strip_->set_loading(QStringLiteral("Loading jobs and curation sets…"));
-  in_flight_ += 2;
+  ++detail_epoch_;
+  in_flight_ = 2;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json("/jobs", [this](const ApiResponse& resp) {
+  const auto epoch = ++lists_epoch_;
+  ApiRequest req;
+  req.path = "/jobs";
+  api_->send(req, this, [this, epoch](const ApiResponse& resp) {
+    if (epoch != lists_epoch_) return;
     if (!resp.ok) {
       in_flight_ = 0;
       status_strip_->set_error(resp.error.isEmpty() ? QStringLiteral("Cannot reach the control server")
@@ -209,7 +227,9 @@ void EditorWidget::reload_lists() {
     }
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
   });
-  api_->get_json("/sets", [this](const ApiResponse& resp) {
+  req.path = "/sets";
+  api_->send(req, this, [this, epoch](const ApiResponse& resp) {
+    if (epoch != lists_epoch_) return;
     if (!resp.ok) {
       in_flight_ = 0;
       status_strip_->set_error(resp.error.isEmpty() ? QStringLiteral("Cannot reach the control server")
@@ -244,6 +264,11 @@ void EditorWidget::set_sets(const std::vector<ArtSet>& sets) {
     // Display the name, key every request by the slug (#256).
     set_box_->addItem(QString::fromStdString(s.name), QString::fromStdString(s.id));
   }
+  if (origin_) {
+    const auto index = set_box_->findData(QString::fromStdString(origin_->set));
+    if (index > 0) set_box_->setCurrentIndex(index);
+    else status_label_->setText(tr("Set no longer available"));
+  }
 }
 
 std::string EditorWidget::current_set_id() const {
@@ -252,6 +277,7 @@ std::string EditorWidget::current_set_id() const {
 }
 
 void EditorWidget::set_set_detail(const ArtSetDetail& detail) {
+  if (!detail.id.empty() && detail.id != current_set_id()) return;
   detail_ = detail;
   images_table_->setRowCount(static_cast<int>(detail.images.size()));
   for (int i = 0; i < static_cast<int>(detail.images.size()); ++i) {
@@ -260,6 +286,11 @@ void EditorWidget::set_set_detail(const ArtSetDetail& detail) {
     images_table_->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(im.bucket)));
     images_table_->setItem(i, 2, new QTableWidgetItem(QString::number(im.width)));
     images_table_->setItem(i, 3, new QTableWidgetItem(QString::number(im.height)));
+    if (origin_ && current_set_id() == origin_->set && im.name == origin_->image && im.bucket == origin_->bucket) {
+      if (!im.sha256.empty() && !origin_->digest.empty() && im.sha256 != origin_->digest)
+        status_label_->setText(tr("This image changed. Select it again to edit the new version."));
+      else images_table_->setCurrentCell(i, 0);
+    }
   }
 }
 
@@ -316,6 +347,7 @@ void EditorWidget::apply_edit() {
     }
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+    edited_ = true;
     status_label_->setText("Edit applied.");
   });
 #endif
@@ -341,6 +373,7 @@ void EditorWidget::undo() {
     }
   }
   api_->post_json(path, body, [this](const ApiResponse& resp) {
+    edited_ |= resp.ok;
     status_label_->setText(resp.ok ? "Undone." : "undo failed: " + resp.error);
   });
 #endif
@@ -360,6 +393,14 @@ void EditorScreen::attach(const rp::dashboard::ScreenContext& ctx) {
 }
 
 void EditorScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
+  widget_->origin_ = ArtSelection::read(request);
+  widget_->back_->setVisible(widget_->origin_.has_value());
+  widget_->edited_ = false;
+  if (widget_->origin_) {
+    widget_->tabs_->setCurrentIndex(0);
+    widget_->job_box_->setCurrentIndex(0);
+    widget_->set_sets({});
+  }
   widget_->reload_lists();
   const auto note = request.params.find("note");
   if (note != request.params.end() && !note->second.empty()) {

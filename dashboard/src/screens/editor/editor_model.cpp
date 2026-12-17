@@ -36,7 +36,7 @@ bool parse_set_detail(const json_lite::Value& root, ArtSetDetail& out) {
     if (images->is_array()) {
       for (const auto& im : images->arr_val) {
         out.images.push_back({im.string_or("name"), im.string_or("bucket"), im.int_or("width"),
-                              im.int_or("height")});
+                              im.int_or("height"), im.string_or("sha256")});
       }
     }
   }

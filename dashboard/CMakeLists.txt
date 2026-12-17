@@ -212,6 +212,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/main_window_navigation.cpp
     src/app/main_window_screens.cpp
     src/app/main_window_status.cpp
+    src/app/main_window_runs.cpp
     src/app/main_window_settings.cpp
     src/app/main_window_ui.cpp
     src/app/application_settings.cpp

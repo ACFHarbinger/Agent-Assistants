@@ -1,4 +1,5 @@
 #include "curate_screen.hpp"
+#include "ui/data/art_selection.hpp"
 
 #include <QBuffer>
 #include <QCheckBox>
@@ -80,6 +81,20 @@ void CurateWidget::build_ui() {
 
     images_list_ = new QListWidget(mid_box);
     mid_layout->addWidget(images_list_, 1);
+    auto* edit = new QPushButton(tr("Edit image…"), mid_box);
+    edit->setObjectName("editSetImage");
+    mid_layout->addWidget(edit);
+    connect(edit, &QPushButton::clicked, this, [this] {
+        auto image = selected_image();
+        if (!navigate_ || !image || !current_set_) {
+            set_status(tr("Select an image first."));
+            return;
+        }
+        ++sets_epoch_;
+        ++detail_epoch_;
+        navigate_(ArtSelection{current_set_->id, image->name, bucket_id(image->bucket),
+                               image->sha256}.route("editor"));
+    });
 
     auto* diag_row = new QHBoxLayout();
     auto* warn_btn = new QPushButton("Warnings", mid_box);
@@ -275,7 +290,8 @@ void CurateWidget::post_json_str(const std::string& path, const std::string& jso
 void CurateWidget::refresh_all() {
     status_strip_->set_loading(QStringLiteral("Loading art sets…"));
     ++in_flight_;
-    get_raw(sets_url(), [this](bool ok, const QByteArray& bytes, const QString& err) {
+    get_raw(sets_url(), [this, epoch = ++sets_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
+        if (epoch != sets_epoch_) return;
         if (!ok) {
             in_flight_ = 0;
             status_strip_->set_error(QStringLiteral("Failed to load sets: %1").arg(err));
@@ -359,6 +375,7 @@ void CurateWidget::rebuild_sets_list() {
 }
 
 void CurateWidget::rebuild_images_list() {
+    ++preview_epoch_;
     images_list_->blockSignals(true);
     images_list_->clear();
     visible_images_.clear();
@@ -402,7 +419,9 @@ void CurateWidget::rebuild_catalog_table() {
 }
 
 void CurateWidget::load_set_detail(const std::string& set_id) {
-    get_raw(set_url(set_id), [this](bool ok, const QByteArray& bytes, const QString& err) {
+    ++preview_epoch_;
+    get_raw(set_url(set_id), [this, epoch = ++detail_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
+        if (epoch != detail_epoch_) return;
         if (!ok) {
             set_status("Failed to load set detail: " + err);
             return;
@@ -413,15 +432,25 @@ void CurateWidget::load_set_detail(const std::string& set_id) {
 
 void CurateWidget::load_image_preview(const SetImage& img) {
     if (!current_set_.has_value()) return;
+    const auto epoch = ++preview_epoch_;
+    const auto digest = QString::fromStdString(img.sha256);
+    if (!digest.isEmpty() && previews_.contains(digest)) {
+        preview_label_->setPixmap(*previews_.object(digest));
+        return;
+    }
+    preview_label_->setText(tr("Loading…"));
     get_raw(set_image_png_url(current_set_->id, img.name, img.bucket),
-            [this](bool ok, const QByteArray& bytes, const QString&) {
+            [this, epoch, digest](bool ok, const QByteArray& bytes, const QString&) {
+                if (epoch != preview_epoch_) return;
                 if (!ok) {
                     preview_label_->setText("Preview unavailable");
                     return;
                 }
                 QPixmap px;
                 if (px.loadFromData(bytes)) {
-                    preview_label_->setPixmap(px.scaled(300, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    px = px.scaled(300, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    preview_label_->setPixmap(px);
+                    if (!digest.isEmpty()) previews_.insert(digest, new QPixmap(px));
                 }
             });
 }
@@ -452,13 +481,28 @@ void CurateScreen::attach(const rp::dashboard::ScreenContext& ctx) {
     ctx_ = ctx;
     if (!widget_) widget_ = new CurateWidget(parent_);
     widget_->set_api_client(ctx_.api);
+    widget_->navigate_ = ctx.navigate;
     QObject::connect(widget_, &CurateWidget::status_message, widget_, [this](const QString& msg) {
         if (ctx_.set_status) ctx_.set_status(msg.toStdString());
     });
 }
 
-void CurateScreen::on_activated(const rp::dashboard::NavigationRequest& /*request*/) {
+void CurateScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
     if (!widget_) return;
+    const auto back = ArtSelection::read(request);
+    const auto img = widget_->selected_image();
+    // Returning to the mounted list keeps the exact scroll, filter and unsaved draft.
+    if (back && img && widget_->current_set_ && widget_->current_set_->id == back->set &&
+        img->name == back->image && bucket_id(img->bucket) == back->bucket) {
+        if (request.params.count("edited") && request.params.at("edited") == "1") {
+            widget_->previews_.remove(QString::fromStdString(img->sha256));
+            widget_->visible_images_[widget_->images_list_->currentRow()].sha256.clear();
+            for (auto& row : widget_->current_set_->images)
+                if (row.name == img->name && row.bucket == img->bucket) row.sha256.clear();
+            widget_->load_image_preview(*widget_->selected_image());
+        }
+        return;
+    }
     widget_->refresh_all();
 }
 

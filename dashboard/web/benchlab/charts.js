@@ -1,3 +1,4 @@
+// Shared native and web interaction contract: ../../CHARTS.md
 // Bench Lab 2D charts: hand-written SVG/canvas (no chart library), linked through the store.
 
 import { colourFor, disposeContainer, el, ema, extent, fmt, hideTip, registerDisposer, scale, seq, showTip, store } from "./benchlab.js";

@@ -50,7 +50,7 @@ InspectHash parse_inspect_hash(const std::string& hash);
 // ---------------------------------------------------------------------------
 // Modes (helpers.ts MODES)
 
-enum class Mode { Side, Swipe, Blink, Diff, Edges, AOnly, BOnly };
+enum class Mode { Side, Swipe, Blink, Diff, Edges, Blend, AOnly, BOnly };
 const std::vector<std::pair<Mode, std::string>>& all_modes();  // ordered, labels
 std::string mode_id(Mode mode);                                // "side", ...
 std::optional<Mode> parse_mode(const std::string& id);

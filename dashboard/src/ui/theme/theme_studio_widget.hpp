@@ -3,7 +3,7 @@
 // Standalone Theme Studio widget (UI-UPGRADE Phase 2/3).
 // Provides base theme selection (Obsidian / Velvet / Parchment), 6 accent
 // colour presets + custom hex input + Reset, UI density segmented buttons
-// (Compact / Comfortable / Spacious), a live font-scale slider [0.85, 1.50],
+// (Compact / Comfortable / Spacious), a live font-scale slider [0.85, 2.00],
 // and an embedded Live Preview Sandbox card.
 //
 // Emits `theme_changed(ThemeOptions)` on every live change; MainWindow applies it and stores

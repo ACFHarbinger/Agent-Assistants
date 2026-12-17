@@ -77,6 +77,18 @@ int main() {
       "jobs");
   check(third.empty(), "repeat poll does not double-notify");
 
+  check(parse_gpu_lock_summary(R"({"lock":"free","slots":[{"lock":"free"},{"lock":"held"}]})", st)
+        && st.gpu_busy == 1 && st.gpu_total == 2, "server GPU lock shape");
+  std::string burst = R"({"runs":[)";
+  for (int i = 0; i < 10; ++i) {
+    if (i) burst += ",";
+    burst += R"({"id":"batch-)" + std::to_string(i) + R"(","status":"cancelled"})";
+  }
+  burst += "]}";
+  const auto ended = tracker.ingest_json(burst);
+  check(ended.size() == 10 && ended.front().severity == NotificationSeverity::Info &&
+        tracker.ingest_json(burst).empty(), "ten short jobs complete once between polls");
+
   // Font scaling & theme stylesheet overload.
   check(std::fabs(clamp_font_scale(0.5) - kMinFontScale) < 1e-6, "clamp min font scale");
   check(std::fabs(clamp_font_scale(2.5) - kMaxFontScale) < 1e-6, "clamp max font scale");
