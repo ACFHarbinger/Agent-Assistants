@@ -11,6 +11,7 @@
 #include <QToolButton>
 
 #include "extract_screen_detail.hpp"
+#include "screens/extract/player/flow_layout.hpp"
 
 namespace rp::dashboard {
 using namespace detail_extract_screen;
@@ -51,19 +52,18 @@ void ExtractScreenWidget::build_output_row(QWidget* page, QVBoxLayout* root) {
 }
 
 QWidget* ExtractScreenWidget::build_player_column(QWidget* parent) {
-  auto* column = new QWidget(parent);
-  auto* col = new QVBoxLayout(column);
-  col->setContentsMargins(0, 0, 0, 0);
-  col->setSpacing(2);
-  player_ = new extract::ExtractPlayerWidget(column);
-  col->addWidget(player_, 1);
+  player_ = new extract::ExtractPlayerWidget(parent);
+  return player_;
+}
 
-  auto* strip = new QFrame(column);
+QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
+  auto* strip = new QFrame(page);
   strip->setObjectName("extractActionStrip");
   auto* strip_layout = new QVBoxLayout(strip);
-  strip_layout->setContentsMargins(6, 0, 6, 4);
-  auto* buttons = new QHBoxLayout();
-  buttons->setSpacing(6);
+  strip_layout->setContentsMargins(6, 2, 6, 2);
+  strip_layout->setSpacing(2);
+  // Wraps in a narrow window instead of forcing the window wider.
+  auto* buttons = new extract::FlowLayout(nullptr, 6, 4);
   const auto make = [strip](const char* name, const QString& text, const QString& tip) {
     auto* btn = new QPushButton(text, strip);
     btn->setObjectName(QString::fromLatin1(name));
@@ -76,13 +76,16 @@ QWidget* ExtractScreenWidget::build_player_column(QWidget* parent) {
                              "playhead without the picker.");
   strip_extract_btn_ = make("extractStripExtract", "Extract Full Video",
                             "Extract frames from the range (minus cuts), or the whole video");
+  strip_folder_btn_ = make("extractStripFolder", "Extract Folder",
+                           "Extract frames from every video in the loaded folder, each in full");
+  strip_folder_btn_->hide();
   strip_mp4_btn_ = make("extractStripMp4", "MP4", "Export the range (minus cuts) as MP4");
   strip_gif_btn_ = make("extractStripGif", "GIF", "Export the range (minus cuts) as GIF");
 
   strip_hold_btn_ = new QToolButton(strip);
   strip_hold_btn_->setObjectName("extractStripHold");
   strip_hold_btn_->setText("Hold to Queue");
-  strip_hold_btn_->setToolTip("Put the current settings On Hold in the Queue (arrow: GIF or MP4)");
+  strip_hold_btn_->setToolTip("Put the current settings On Hold in the Queue (arrow: GIF, MP4 or folder)");
   strip_hold_btn_->setPopupMode(QToolButton::MenuButtonPopup);
   strip_hold_btn_->setFocusPolicy(Qt::NoFocus);
   auto* hold_menu = new QMenu(strip_hold_btn_);
@@ -91,15 +94,37 @@ QWidget* ExtractScreenWidget::build_player_column(QWidget* parent) {
   hold_gif->setObjectName("extractHoldGif");
   auto* hold_mp4 = hold_menu->addAction("Hold MP4");
   hold_mp4->setObjectName("extractHoldMp4");
+  hold_folder_act_ = hold_menu->addAction("Hold Extract Folder");
+  hold_folder_act_->setObjectName("extractHoldFolder");
+  hold_folder_act_->setVisible(false);
   strip_hold_btn_->setMenu(hold_menu);
 
-  for (QWidget* w : {static_cast<QWidget*>(strip_snapshot_btn_),
-                     static_cast<QWidget*>(strip_extract_btn_), static_cast<QWidget*>(strip_mp4_btn_),
-                     static_cast<QWidget*>(strip_gif_btn_), static_cast<QWidget*>(strip_hold_btn_)}) {
+  auto* size_box = new QWidget(strip);
+  auto* size_row = new QHBoxLayout(size_box);
+  size_row->setContentsMargins(6, 0, 0, 0);
+  size_row->addWidget(new QLabel("Extract at", size_box));
+  strip_size_combo_ = new QComboBox(size_box);
+  strip_size_combo_->setObjectName("extractStripSize");
+  strip_size_combo_->addItem("Native (original)", QStringLiteral("native"));
+  strip_size_combo_->addItem("480p", QStringLiteral("480p"));
+  strip_size_combo_->addItem("720p", QStringLiteral("720p"));
+  strip_size_combo_->addItem("1080p", QStringLiteral("1080p"));
+  strip_size_combo_->addItem("1440p", QStringLiteral("1440p"));
+  strip_size_combo_->addItem("4K", QStringLiteral("4k"));
+  strip_size_combo_->setToolTip(
+      "Resolution of extracted frames, snapshots, MP4 and GIF. Native keeps the video's own "
+      "resolution. Same setting as Output size under Extraction Settings.");
+  strip_size_combo_->setFocusPolicy(Qt::NoFocus);
+  size_row->addWidget(strip_size_combo_);
+
+  for (QWidget* w : {static_cast<QWidget*>(strip_snapshot_btn_), static_cast<QWidget*>(strip_extract_btn_),
+                     static_cast<QWidget*>(strip_folder_btn_), static_cast<QWidget*>(strip_mp4_btn_),
+                     static_cast<QWidget*>(strip_gif_btn_), static_cast<QWidget*>(strip_hold_btn_), size_box}) {
     buttons->addWidget(w);
   }
-  // Progress and status share the row, so the strip stays one line high.
-  buttons->addSpacing(6);
+  strip_layout->addLayout(buttons);
+
+  auto* status_row = new QHBoxLayout();
   run_progress_ = new QProgressBar(strip);
   run_progress_->setObjectName("extractRunProgress");
   run_progress_->setRange(0, 100);
@@ -110,10 +135,9 @@ QWidget* ExtractScreenWidget::build_player_column(QWidget* parent) {
   run_status_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   run_status_label_->setMinimumWidth(40);
   run_status_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  buttons->addWidget(run_progress_);
-  buttons->addWidget(run_status_label_, 1);
-  strip_layout->addLayout(buttons);
-  col->addWidget(strip);
+  status_row->addWidget(run_progress_);
+  status_row->addWidget(run_status_label_, 1);
+  strip_layout->addLayout(status_row);
 
   // The export panel's own handlers run the output-folder check and the long-run
   // confirmation, so the strip shares its rules instead of copying them.
@@ -124,6 +148,8 @@ QWidget* ExtractScreenWidget::build_player_column(QWidget* parent) {
   });
   connect(strip_extract_btn_, &QPushButton::clicked, this,
           [this]() { export_panel_->on_extract(); });
+  connect(strip_folder_btn_, &QPushButton::clicked, this,
+          &ExtractScreenWidget::extract_loaded_folder);
   connect(strip_mp4_btn_, &QPushButton::clicked, this, [this]() { export_panel_->on_export_mp4(); });
   connect(strip_gif_btn_, &QPushButton::clicked, this, [this]() { export_panel_->on_export_gif(); });
   connect(strip_hold_btn_, &QToolButton::clicked, this,
@@ -134,7 +160,17 @@ QWidget* ExtractScreenWidget::build_player_column(QWidget* parent) {
           [this]() { on_hold_current_requested(extract::HoldKind::ExportGif); });
   connect(hold_mp4, &QAction::triggered, this,
           [this]() { on_hold_current_requested(extract::HoldKind::ExportMp4); });
-  return column;
+  connect(hold_folder_act_, &QAction::triggered, this, &ExtractScreenWidget::hold_loaded_folder);
+  connect(strip_size_combo_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+    const auto size = extract::parse_extract_size(strip_size_combo_->itemData(index).toString().toStdString());
+    if (!size) return;
+    auto opts = options_panel_->options();
+    opts.size = *size;
+    options_panel_->set_options(opts);
+    export_panel_->set_options(options_panel_->options());
+    if (!restoring_session_) emit session_dirty();
+  });
+  return strip;
 }
 
 QWidget* ExtractScreenWidget::build_settings_page(QWidget* parent) {
@@ -291,6 +327,18 @@ void ExtractScreenWidget::refresh_action_strip() {
   const bool timed = known && !opts.source_is_folder;
   strip_mp4_btn_->setText(timed ? QString("MP4 (%1)").arg(dur) : QString("MP4"));
   strip_gif_btn_->setText(timed ? QString("GIF (%1)").arg(dur) : QString("GIF"));
+  const bool folder_extra = !active_folder_path_.empty() && !opts.source_is_folder;
+  const bool folder_ready = folder_extra && folder_media_grid_->video_count() > 0 &&
+                            extract::validate_extract_output_dir(opts.out_dir, active_folder_path_).empty();
+  strip_folder_btn_->setVisible(folder_extra);
+  strip_folder_btn_->setEnabled(folder_ready);
+  hold_folder_act_->setVisible(folder_extra);
+  hold_folder_act_->setEnabled(folder_ready);
+  {
+    const QSignalBlocker block(strip_size_combo_);
+    const int size_idx = strip_size_combo_->findData(QString::fromStdString(extract::to_string(opts.size)));
+    strip_size_combo_->setCurrentIndex(std::max(0, size_idx));  // "player" is Native
+  }
   strip_snapshot_btn_->setEnabled(export_panel_->can_snapshot());
   strip_extract_btn_->setEnabled(export_panel_->can_extract());
   strip_mp4_btn_->setEnabled(export_panel_->can_export());
@@ -390,17 +438,14 @@ void ExtractScreenWidget::sync_open_video_tiles() {
   folder_media_grid_->set_open_video_paths(paths);
 }
 
-// Available Media (min 200 px) and the workspace (min 200 px) share gallery_splitter_.
-// On a short window, take the missing height from the output gallery pane below,
-// down to its 140 px floor, before Available Media is sized.
-void ExtractScreenWidget::make_room_for_media() {
-  if (!output_splitter_ || !gallery_splitter_) return;
-  const int need = 200 + 200 + gallery_splitter_->handleWidth();
-  const int have = gallery_splitter_->height();
-  const auto sizes = output_splitter_->sizes();
-  if (have <= 0 || have >= need || sizes.size() != 2) return;
-  const int give = std::min(need - have, std::max(0, sizes[1] - 140));
-  if (give > 0) output_splitter_->setSizes({sizes[0] + give, sizes[1] - give});
+// Heights the page is laid out at. It scrolls when the window is shorter, so the output
+// gallery shows rows of frames instead of being squeezed under Available Media.
+void ExtractScreenWidget::fit_page_height() {
+  if (!page_content_ || !folder_media_grid_) return;
+  constexpr int kMedia = 280;
+  constexpr int kWorkspace = 600;
+  constexpr int kGallery = 620;
+  page_content_->setMinimumHeight((folder_media_grid_->isHidden() ? 0 : kMedia) + kWorkspace + kGallery);
 }
 
 }  // namespace rp::dashboard

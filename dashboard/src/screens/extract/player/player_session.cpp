@@ -389,7 +389,8 @@ std::string PlayerSession::to_json() const {
      << "\"skip_unit\":" << json_escape(to_string(prefs_.skip_unit)) << ","
      << "\"time_format\":" << json_escape(to_string(prefs_.time_format)) << ","
      << "\"player_size\":" << json_escape(prefs_.player_size) << ","
-     << "\"vertical_player\":" << (prefs_.vertical_player ? "true" : "false")
+     << "\"vertical_player\":" << (prefs_.vertical_player ? "true" : "false") << ","
+     << "\"video_height\":" << prefs_.video_height
      << "},\"tabs\":[";
   for (size_t i = 0; i < tabs_.size(); ++i) {
     if (i > 0) os << ",";
@@ -425,6 +426,9 @@ bool PlayerSession::from_json(std::string_view json) {
     }
     if (auto* v = p->find("vertical_player"); v && v->type == JsonValue::Type::Bool) {
       new_prefs.vertical_player = v->bool_val;
+    }
+    if (auto v = read_opt_i64(p->find("video_height")); v && *v >= 144 && *v <= 4320) {
+      new_prefs.video_height = static_cast<int>(*v);
     }
   }
 

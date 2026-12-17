@@ -35,6 +35,8 @@ class ExtractExportPanel : public QWidget {
     // Same paths as this panel's buttons: output-folder check and long-run confirmation.
     void on_snapshot();
     void on_extract();
+    // Extracts with `options` instead of the panel's own, through the same checks.
+    void extract_with(const rp::dashboard::extract::ExtractOptionsState& options, int64_t duration_ms);
     void on_export_gif();
     void on_export_mp4();
 

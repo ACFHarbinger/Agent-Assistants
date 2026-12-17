@@ -30,6 +30,7 @@ DroppedMediaClassification classify_dropped_paths(const std::vector<std::string>
 struct ExtractScreenSession {
     std::string active_video_path;
     bool active_video_is_folder{false};
+    std::string scanned_folder_path;  // the folder listed in Available Media, source or not
     int64_t active_position_ms{0};
     int64_t active_duration_ms{0};
 

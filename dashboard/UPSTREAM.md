@@ -614,9 +614,10 @@ did not are verbatim at the new pin.
 | `src/screens/extract/extract_screen_layout.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, action strip, Extraction Settings page and their wiring. |
 | `src/screens/extract/extract_screen_on_export_job_requested.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): no forced tab switches, queue-run job tracking, run frames appended to the gallery. |
 | `src/screens/extract/extract_screen_restore_session.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): clamps old `right_tab_index`, syncs the output row, loads the output folder at start. |
+| `src/screens/extract/extract_screen_sources.cpp` | ca-only | Extract tab fixes (2026-12-17): which source is extracted, the open video or the loaded folder. |
 | `src/screens/extract/extract_screen.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): accessors and members for the output row, action strip, run status and recents combo. |
-| `src/screens/extract/extract_screen_session.cpp` | verbatim | |
-| `src/screens/extract/extract_screen_session.hpp` | verbatim | |
+| `src/screens/extract/extract_screen_session.cpp` | adapted | Extract tab fixes (2026-12-17): the loaded folder is saved separately from the source. |
+| `src/screens/extract/extract_screen_session.hpp` | adapted | Extract tab fixes (2026-12-17): the loaded folder is saved separately from the source. |
 | `src/screens/extract/folder/folder_media_grid.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): tiles of videos open in a tab get a border; the context menu shows Open Video or Close Video Tab. |
 | `src/screens/extract/folder/folder_media_grid.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `folder_media_grid.cpp`. |
 | `src/screens/extract/folder/folder_thumb_cache.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): `<stem>__*` run folders mark a video as extracted. |
@@ -636,7 +637,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/image_cutter/image_cutter_panel.hpp` | verbatim | |
 | `src/screens/extract/options/options_model.cpp` | adapted | Output folders under Rogue-Play-Datasets are allowed except Outfits and Provenance. |
 | `src/screens/extract/options/options_model.hpp` | adapted | Comment on the narrowed dataset-folder refusal. |
-| `src/screens/extract/options/options_panel.cpp` | verbatim | |
+| `src/screens/extract/options/options_panel.cpp` | adapted | Extract tab fixes (2026-12-17): the Player output size says it is the same as Native. |
 | `src/screens/extract/options/options_panel.hpp` | verbatim | |
 | `src/screens/extract/player/README.md` | verbatim | |
 | `src/screens/extract/player/extract_player_widget.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Set Cut Start/End and Add Cut separate from the range, A/B loop in a Loop menu, wrapping transport and range rows. |
@@ -650,14 +651,14 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/mpv_engine.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/extract/player/mpv_engine_detail.hpp` | ca-only | Helpers and private types split out of `mpv_engine.cpp`. |
 | `src/screens/extract/player/mpv_engine_subtitle_tracks.cpp` | ca-only | Definitions split out of `mpv_engine.cpp`. |
-| `src/screens/extract/player/mpv_engine.hpp` | verbatim | |
+| `src/screens/extract/player/mpv_engine.hpp` | adapted | Extract tab fixes (2026-12-17): playback resolution filter. |
 | `src/screens/extract/player/mpv_loader.cpp` | verbatim | |
 | `src/screens/extract/player/mpv_loader.hpp` | verbatim | |
 | `src/screens/extract/player/mpv_widget.cpp` | adapted | MpvWidget is a QWidget; nested QOpenGLWidget only on desktop QPA (xcb/wayland/windows/cocoa). Offscreen GUI smoke no longer constructs QOpenGLWidget. |
 | `src/screens/extract/player/mpv_widget.hpp` | adapted | Inherits QWidget instead of QOpenGLWidget; OpenGL surface is nested and optional. |
 | `src/screens/extract/player/player_session.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/extract/player/player_session_detail.hpp` | ca-only | Helpers and private types split out of `player_session.cpp`. |
-| `src/screens/extract/player/player_session.hpp` | verbatim | |
+| `src/screens/extract/player/player_session.hpp` | adapted | Extract tab fixes (2026-12-17): playback resolution preference. |
 | `src/screens/extract/player/scrub_bar_widget.cpp` | verbatim | |
 | `src/screens/extract/player/scrub_bar_widget.hpp` | verbatim | |
 | `src/screens/extract/player/shortcuts.cpp` | verbatim | |

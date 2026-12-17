@@ -120,7 +120,7 @@ void ExtractScreenWidget::on_load_job_config(const extract::ExtractOptionsState&
   export_panel_->set_options(opts);
   sync_output_row();
   if (!opts.source.empty()) {
-    if (opts.source_is_folder) open_episode_folder(QString::fromStdString(opts.source));
+    if (opts.source_is_folder) open_episode_folder(QString::fromStdString(opts.source), true);
     else open_video_file(QString::fromStdString(opts.source), true);
   }
   if (opts.range.has_value() && opts.range->valid()) {

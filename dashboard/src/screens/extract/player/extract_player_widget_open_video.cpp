@@ -76,15 +76,25 @@ void ExtractPlayerWidget::set_player_size(const QString& preset, bool vertical) 
   const QString clean = preset.isEmpty() ? QString("Fit") : preset;
   session_.preferences().player_size = clean.toStdString();
   session_.preferences().vertical_player = vertical;
-  if (player_size_combo_ && vertical_player_check_) {
+  if (vertical_player_check_) {
     const bool prev = updating_controls_;
     updating_controls_ = true;
-    const int idx = player_size_combo_->findData(clean);
-    if (idx >= 0) player_size_combo_->setCurrentIndex(idx);
     vertical_player_check_->setChecked(vertical);
     updating_controls_ = prev;
   }
   apply_player_viewport_size();
+}
+
+void ExtractPlayerWidget::set_video_height(int height) {
+  session_.preferences().video_height = height;
+  if (resolution_combo_) {
+    const bool prev = updating_controls_;
+    updating_controls_ = true;
+    resolution_combo_->setCurrentIndex(std::max(0, resolution_combo_->findData(height)));
+    updating_controls_ = prev;
+  }
+  if (height == applied_video_height_) return;  // Re-setting it would rebuild mpv's filter chain.
+  if (mpv_->engine().set_video_height(height)) applied_video_height_ = height;
 }
 
 void ExtractPlayerWidget::resizeEvent(QResizeEvent* event) {
@@ -95,34 +105,15 @@ void ExtractPlayerWidget::resizeEvent(QResizeEvent* event) {
 void ExtractPlayerWidget::apply_player_viewport_size() {
   if (!mpv_ || !video_host_) return;
   auto* host_layout = qobject_cast<QVBoxLayout*>(video_host_->layout());
-  const std::string& preset = session_.preferences().player_size;
-  const bool vertical = session_.preferences().vertical_player;
-
-  int target_w = 0;
-  int target_h = 0;
-  if (preset == "720p") {
-    target_w = 1280;
-    target_h = 720;
-  } else if (preset == "1080p") {
-    target_w = 1920;
-    target_h = 1080;
-  } else if (preset == "1440p") {
-    target_w = 2560;
-    target_h = 1440;
-  } else if (preset == "4K") {
-    target_w = 3840;
-    target_h = 2160;
-  }
-
-  if (target_w == 0 || target_h == 0) {
+  if (!session_.preferences().vertical_player) {
     mpv_->setMinimumSize(320, 200);
     mpv_->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     if (host_layout) host_layout->setAlignment(mpv_, Qt::Alignment());
-    mpv_->setToolTip("Player viewport: Fit");
     return;
   }
-
-  if (vertical) std::swap(target_w, target_h);
+  // Portrait: the largest 9:16 box that fits the video area.
+  constexpr int target_w = 1080;
+  constexpr int target_h = 1920;
   const QSize avail = video_host_->size();
   const int aw = std::max(320, avail.width());
   const int ah = std::max(200, avail.height());
@@ -132,9 +123,6 @@ void ExtractPlayerWidget::apply_player_viewport_size() {
   const int fh = std::max(160, static_cast<int>(target_h * scale));
   mpv_->setFixedSize(fw, fh);
   if (host_layout) host_layout->setAlignment(mpv_, Qt::AlignCenter);
-  mpv_->setToolTip(QString("Player viewport: %1 (%2×%3%4)")
-                       .arg(QString::fromStdString(preset), QString::number(target_w),
-                            QString::number(target_h), QString(vertical ? " portrait" : "")));
 }
 
 void ExtractPlayerWidget::seek_to_ms(qint64 ms, bool pause_after) {
@@ -416,15 +404,12 @@ void ExtractPlayerWidget::refresh_ui_from_session() {
     range_info_label_->setText("No video loaded");
   }
   updating_controls_ = false;
-  if (player_size_combo_ && vertical_player_check_) {
+  if (resolution_combo_ && vertical_player_check_) {
     const bool prev = updating_controls_;
     updating_controls_ = true;
-    const QString psize = QString::fromStdString(session_.preferences().player_size);
-    int idx = player_size_combo_->findData(psize);
-    if (idx < 0) idx = 0;  // Fit
-    player_size_combo_->setCurrentIndex(idx);
     vertical_player_check_->setChecked(session_.preferences().vertical_player);
     updating_controls_ = prev;
+    set_video_height(session_.preferences().video_height);
     apply_player_viewport_size();
   }
   refresh_cut_marks_ui();

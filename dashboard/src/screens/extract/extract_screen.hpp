@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <optional>
 #include <string>
 
 #include "core/screen.h"
@@ -19,6 +20,7 @@
 #include "screens/extract/queue/queue_panel.hpp"
 #include "screens/extract/recents/recents_panel.hpp"
 
+class QAction;
 class QComboBox;
 class QDragEnterEvent;
 class QDropEvent;
@@ -80,13 +82,17 @@ class ExtractScreenWidget : public QWidget {
   QPushButton* strip_mp4_button() const { return strip_mp4_btn_; }
   QPushButton* strip_gif_button() const { return strip_gif_btn_; }
   QToolButton* strip_hold_button() const { return strip_hold_btn_; }
+  QPushButton* strip_folder_button() const { return strip_folder_btn_; }
+  QComboBox* strip_size_combo() const { return strip_size_combo_; }
   QSplitter* main_splitter() const { return splitter_; }
   QLabel* probe_label() const { return probe_label_; }
   void reset_layout_state();
 
   // Opens local video(s) or an episode folder directly. Never resets other tabs.
   void open_video_file(const QString& path, bool start_paused = true);
-  void open_episode_folder(const QString& folder_path);
+  // Lists the folder in Available Media. It becomes the extraction source when no video is
+  // open, or when `take_source` is set (loading a saved folder configuration).
+  void open_episode_folder(const QString& folder_path, bool take_source = false);
   void open_dropped_paths(const QStringList& local_paths);
   void probe_active_source();
 
@@ -162,6 +168,13 @@ class ExtractScreenWidget : public QWidget {
   // Layout pieces and their wiring (extract_screen_layout.cpp).
   void build_output_row(QWidget* page, QVBoxLayout* root);
   QWidget* build_player_column(QWidget* parent);
+  QWidget* build_action_strip(QWidget* page);
+  // Source selection between the open video and the loaded folder (extract_screen_sources.cpp).
+  QString open_video_source() const;
+  void apply_restored_source(const extract::ExtractScreenSession& session);
+  extract::ExtractOptionsState folder_run_options() const;
+  void extract_loaded_folder();
+  void hold_loaded_folder();
   QWidget* build_settings_page(QWidget* parent);
   void wire_layout_signals();
   void apply_out_dir(const QString& dir);
@@ -175,7 +188,7 @@ class ExtractScreenWidget : public QWidget {
   void append_run_frames(const QString& job_id);
   void load_startup_gallery();
   void sync_open_video_tiles();
-  void make_room_for_media();
+  void fit_page_height();
   void scan_folder_media(const QString& folder_path);
   std::string resolve_effective_extract_root() const;
   static std::string current_iso_utc();
@@ -192,6 +205,12 @@ class ExtractScreenWidget : public QWidget {
   QPushButton* strip_mp4_btn_ = nullptr;
   QPushButton* strip_gif_btn_ = nullptr;
   QToolButton* strip_hold_btn_ = nullptr;
+  QPushButton* strip_folder_btn_ = nullptr;
+  QAction* hold_folder_act_ = nullptr;
+  QComboBox* strip_size_combo_ = nullptr;
+  QWidget* page_content_ = nullptr;
+  // Set while Extract Folder runs, so Recents records the folder rather than the open video.
+  std::optional<extract::ExtractOptionsState> recents_override_;
   QLabel* run_status_label_ = nullptr;
   QProgressBar* run_progress_ = nullptr;
   QComboBox* recents_combo_ = nullptr;

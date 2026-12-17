@@ -79,30 +79,12 @@ void ExtractScreenWidget::restore_session(const extract::ExtractScreenSession& s
     player_->restore_session_json(QString::fromStdString(clean.player_session_json));
   }
 
-  if (clean.active_video_is_folder && !clean.active_video_path.empty()) {
-    active_is_folder_ = true;
-    active_folder_path_ = clean.active_video_path;
-    source_edit_->setText(QString::fromStdString(clean.active_video_path));
-    options_panel_->set_source_path(clean.active_video_path, true);
-    export_panel_->set_options(options_panel_->options());
-    scan_folder_media(QString::fromStdString(clean.active_video_path));
-  } else if (!clean.active_video_path.empty()) {
-    active_is_folder_ = false;
-    active_folder_path_.clear();
-    if (player_->active_video_path().toStdString() != clean.active_video_path) {
-      player_->open_video(QString::fromStdString(clean.active_video_path), true);
-    }
-    source_edit_->setText(QString::fromStdString(clean.active_video_path));
-    options_panel_->set_source_path(clean.active_video_path, false);
-    export_panel_->set_options(options_panel_->options());
-    export_panel_->set_video_duration_ms(clean.active_duration_ms);
-    export_panel_->set_current_time_ms(clean.active_position_ms);
-  }
+  apply_restored_source(clean);
   if (gallery_splitter_ && folder_media_grid_ && folder_media_grid_->isVisible()) {
     const int total_h =
         gallery_splitter_->height() > 0 ? gallery_splitter_->height() : 840;
-    const int top_h = std::max(140, static_cast<int>(total_h * clean.gallery_splitter_ratio));
-    gallery_splitter_->setSizes({top_h, std::max(220, total_h - top_h)});
+    const int top_h = std::max(160, static_cast<int>(total_h * clean.gallery_splitter_ratio));
+    gallery_splitter_->setSizes({top_h, std::max(360, total_h - top_h)});
   }
   restoring_session_ = false;
   load_startup_gallery();
@@ -223,10 +205,10 @@ void ExtractScreenWidget::scan_folder_media(const QString& folder_path) {
                  : extract_root);
   const std::string thumb_cache = (std::filesystem::path(extract_root) / "_thumbs").string();
   folder_media_grid_->set_folder(folder_path.toStdString(), out_root, thumb_cache);
+  fit_page_height();
   if (folder_media_grid_->isVisible() && gallery_splitter_) {
-    make_room_for_media();
     const bool restored =
-        common::LayoutStore::restore_splitter("extract", "gallery", gallery_splitter_);
+        common::LayoutStore::restore_splitter("extract", "media", gallery_splitter_);
     const auto sz = gallery_splitter_->sizes();
     if (!restored || sz.size() < 2 || sz[0] < 200) {
       // The real height: the output gallery pane below now takes part of the page.
@@ -461,9 +443,11 @@ void ExtractScreenWidget::on_snapshot_requested(const QString& json_payload) {
 }
 
 void ExtractScreenWidget::on_extract_requested(const QString& json_body) {
-  recents_panel_->record_run(extract::RecentRunKind::Extract, options_panel_->options(),
+  const bool folder_run = recents_override_.has_value();
+  recents_panel_->record_run(extract::RecentRunKind::Extract,
+                             folder_run ? *recents_override_ : options_panel_->options(),
                              options_panel_->settings(), current_iso_utc(), 0,
-                             player_->duration_ms());
+                             folder_run ? 0 : player_->duration_ms());
   const bool from_queue = std::exchange(dispatching_from_queue_, false);
   if (!api_) {
     set_run_status("Extract: control API not connected");

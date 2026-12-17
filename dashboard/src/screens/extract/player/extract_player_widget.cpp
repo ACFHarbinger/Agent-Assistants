@@ -158,14 +158,16 @@ void ExtractPlayerWidget::build_ui() {
   wheel_step_spin_->setFixedWidth(86);
   wheel_step_spin_->setToolTip("Mouse wheel & Left/Right arrow seek step (10-5000 ms)");
 
-  player_size_combo_ = new QComboBox(this);
-  player_size_combo_->addItem("Fit", "Fit");
-  player_size_combo_->addItem("720p", "720p");
-  player_size_combo_->addItem("1080p", "1080p");
-  player_size_combo_->addItem("1440p", "1440p");
-  player_size_combo_->addItem("4K", "4K");
-  player_size_combo_->setToolTip("Player viewport size preset (parity row 30)");
-  player_size_combo_->setFocusPolicy(Qt::NoFocus);
+  resolution_combo_ = new QComboBox(this);
+  resolution_combo_->setObjectName("extractPlayerResolution");
+  resolution_combo_->addItem("Video: Native", 0);
+  for (const int lines : {2160, 1440, 1080, 720, 480, 360}) {
+    resolution_combo_->addItem(lines == 2160 ? QString("Video: 4K") : QString("Video: %1p").arg(lines), lines);
+  }
+  resolution_combo_->setToolTip(
+      "Resolution the video plays at in this player (never scaled up). Extracted files use "
+      "\"Extract at\" below.");
+  resolution_combo_->setFocusPolicy(Qt::NoFocus);
 
   vertical_player_check_ = new QCheckBox("Vert", this);
   vertical_player_check_->setToolTip("Portrait 9:16 player viewport (parity row 30)");
@@ -198,20 +200,19 @@ void ExtractPlayerWidget::build_ui() {
   transport->addWidget(mute_btn_);
   transport->addWidget(volume_slider_);
   transport->addWidget(wheel_step_spin_);
-  transport->addWidget(player_size_combo_);
+  transport->addWidget(resolution_combo_);
   transport->addWidget(vertical_player_check_);
   transport->addWidget(fullscreen_btn_);
   root->addLayout(transport);
 
-  connect(player_size_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+  connect(resolution_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
           [this](int) {
             if (updating_controls_) return;
-            set_player_size(player_size_combo_->currentData().toString(),
-                            vertical_player_check_->isChecked());
+            set_video_height(resolution_combo_->currentData().toInt());
           });
   connect(vertical_player_check_, &QCheckBox::toggled, this, [this](bool checked) {
     if (updating_controls_) return;
-    set_player_size(player_size_combo_->currentData().toString(), checked);
+    set_player_size(QString("Fit"), checked);
   });
 
   // 5. Range / Cuts / Tags quick strip (parity rows 33, 37-42).

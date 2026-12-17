@@ -4,8 +4,13 @@
 // the recents combo, Hold GIF/MP4 without a tab switch, the Process/Cancel Queue toggle,
 // open-tab tiles and the right_tab_index clamp. No control server: there is no API client.
 
+#include <QAbstractItemView>
+#include <QAction>
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QComboBox>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -13,6 +18,7 @@
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -277,6 +283,195 @@ int main(int argc, char** argv) {
     expect(queue.run_progress_text() == "1/1", "finished run shows 1/1");
     expect(!queue.queue_running() && process->text() == "Process Queue",
            "finished run returns to Process Queue");
+  }
+
+  // --- A folder loaded over an open video keeps that video as the extraction source ---
+  // It used to take the source over, which greyed Snapshot, GIF and MP4, again after each restart.
+  {
+    const QString episodes = QString::fromStdString((root / "episodes").string());
+    ExtractScreenWidget f;
+    f.set_data_root((root / "data").string());
+    f.resize(1600, 1000);
+    f.show();
+    app.processEvents();
+
+    f.open_episode_folder(episodes);
+    app.processEvents();
+    expect(f.active_source_is_folder(), "no video open: the folder is the source");
+    expect(f.strip_folder_button() && !f.strip_folder_button()->isVisible(),
+           "no second Extract Folder button while the folder is the source");
+
+    f.open_video_file(vid_a, true);
+    app.processEvents();
+    f.open_episode_folder(episodes);
+    app.processEvents();
+    expect(!f.active_source_is_folder(), "a folder loaded over an open video leaves the video as the source");
+    expect(f.active_source_path() == vid_a, "the open video is still the source path");
+    expect(f.strip_snapshot_button()->isEnabled(), "Snapshot Frame stays enabled with a folder loaded");
+    expect(f.strip_mp4_button()->isEnabled() && f.strip_gif_button()->isEnabled(),
+           "MP4 and GIF stay enabled with a folder loaded");
+    expect(f.strip_extract_button()->text() == "Extract Full Video", "Extract still targets the open video");
+    expect(f.strip_folder_button() && f.strip_folder_button()->isVisible() &&
+               f.strip_folder_button()->isEnabled(),
+           "Extract Folder stays reachable with a video open");
+
+    const auto saved = f.capture_session();
+    {
+      ExtractScreenWidget g;
+      g.set_data_root((root / "data").string());
+      g.show();
+      g.restore_session(saved);
+      app.processEvents();
+      expect(!g.active_source_is_folder() && g.strip_snapshot_button()->isEnabled(),
+             "after a restart the open video is still the source");
+      expect(g.folder_media_grid()->video_count() == 3, "after a restart the loaded folder is still listed");
+    }
+    {
+      // A session written by the previous build: folder as the source, the video in the player tabs.
+      auto old = saved;
+      old.scanned_folder_path.clear();
+      old.active_video_is_folder = true;
+      old.active_video_path = episodes.toStdString();
+      old.options.source = episodes.toStdString();
+      old.options.source_is_folder = true;
+      ExtractScreenWidget h;
+      h.set_data_root((root / "data").string());
+      h.show();
+      h.restore_session(old);
+      app.processEvents();
+      expect(!h.active_source_is_folder() && h.strip_snapshot_button()->isEnabled(),
+             "a session saved with a folder source comes back with its video as the source");
+      expect(h.folder_media_grid()->video_count() == 3, "and still lists that folder");
+    }
+
+    // --- The action strip never scrolls away, and the output gallery keeps a usable height ---
+    f.resize(1110, 770);
+    app.processEvents();
+    app.processEvents();
+    expect(f.folder_media_grid()->isVisible(), "Available Media is showing");
+    for (QPushButton* b : {f.strip_snapshot_button(), f.strip_extract_button()}) {
+      expect(!b->visibleRegion().isEmpty(),
+             "action strip is on screen in a short window (" + b->text().toStdString() + ")");
+    }
+    auto* page = f.findChild<QScrollArea*>("extractPageScroll");
+    expect(page != nullptr, "the Extract page scrolls as one page");
+    if (page) {
+      expect(!page->isAncestorOf(f.strip_snapshot_button()), "the action strip is outside the scrolling page");
+      expect(page->isAncestorOf(f.gallery_panel()), "the gallery is on the scrolling page");
+    }
+    expect(f.gallery_panel()->height() >= 440,
+           "output gallery fits a row of frames (" + std::to_string(f.gallery_panel()->height()) + " px)");
+
+    // --- Extraction resolution on the strip, bound to Extraction Settings > Output size ---
+    QComboBox* size = f.strip_size_combo();
+    expect(size != nullptr && !size->visibleRegion().isEmpty(), "Extract at is on the action strip");
+    if (size) {
+      expect(size->currentData().toString() == "native", "Extract at defaults to Native");
+      size->setCurrentIndex(size->findData(QStringLiteral("720p")));
+      emit size->activated(size->currentIndex());
+      app.processEvents();
+      expect(f.options_panel()->options().size == ExtractSize::P720, "Extract at sets the output size");
+      auto o = f.options_panel()->options();
+      o.size = ExtractSize::P480;
+      f.options_panel()->set_options(o);
+      f.export_panel()->set_options(f.options_panel()->options());
+      app.processEvents();
+      expect(size->currentData().toString() == "480p", "Extract at follows the output size");
+    }
+
+    // --- Player resolution: Native by default, remembered with the player session ---
+    auto* res = f.player()->findChild<QComboBox*>("extractPlayerResolution");
+    expect(res != nullptr, "player has a resolution selector");
+    if (res) {
+      expect(res->currentData().toInt() == 0, "player resolution defaults to Native");
+      res->setCurrentIndex(res->findData(480));
+      app.processEvents();
+      expect(f.player()->session().preferences().video_height == 480, "player resolution is stored");
+      const QString json = f.player()->save_session_json();
+      res->setCurrentIndex(res->findData(0));
+      f.player()->restore_session_json(json);
+      expect(res->currentData().toInt() == 480, "player resolution is restored");
+    }
+
+    // --- Extract Folder runs the whole folder, without the open video's range or cuts ---
+    {
+      auto o = f.options_panel()->options();
+      o.range = TimeRangeMs{2000, 9000};
+      o.cuts_ms = {{4000, 5000}};
+      f.options_panel()->set_options(o);
+      f.export_panel()->set_options(f.options_panel()->options());
+      QString body;
+      const auto conn = QObject::connect(f.export_panel(), &ExtractExportPanel::extract_requested,
+                                         [&body](const QString& json) { body = json; });
+      f.strip_folder_button()->click();
+      app.processEvents();
+      QObject::disconnect(conn);
+      const QJsonObject payload =
+          QJsonDocument::fromJson(body.toUtf8()).object().value("payload").toObject();
+      expect(payload.value("source").toString() == episodes, "Extract Folder sends the folder as the source");
+      expect(payload.value("range").isNull(), "Extract Folder leaves out the open video's range");
+      expect(!payload.contains("cuts_ms"), "Extract Folder leaves out the open video's cuts");
+      expect(f.active_source_path() == vid_a, "the open video is still the source afterwards");
+
+      auto* hold_folder = f.findChild<QAction*>("extractHoldFolder");
+      expect(hold_folder != nullptr && hold_folder->isVisible(), "the folder can be put on hold");
+      if (hold_folder) {
+        hold_folder->trigger();
+        const auto& held = f.queue_panel()->model().hold_items();
+        expect(!held.empty() && held.back().options.source == episodes.toStdString() &&
+                   held.back().options.source_is_folder && !held.back().options.range.has_value() &&
+                   held.back().options.cuts_ms.empty(),
+               "the held item is the whole folder");
+      }
+    }
+    // Return is the player's "extract" shortcut, through an application-wide key filter. A Return
+    // that belongs to a dropdown must not reach it. Qt picks the item on the Return's
+    // ShortcutOverride and closes the popup first, so the KeyPress arrives with no popup open;
+    // on X11 the popup does not reliably hold the application focus either.
+    {
+      int range_requests = 0;
+      const auto conn = QObject::connect(f.player(), &ExtractPlayerWidget::extract_range_requested,
+                                         [&range_requests]() { ++range_requests; });
+      const auto send = [&app](QObject* to, QEvent::Type type, int key) {
+        if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
+        QKeyEvent ev(type, key, Qt::NoModifier);
+        QApplication::sendEvent(to, &ev);
+        app.processEvents();
+      };
+      QComboBox* combo = f.strip_size_combo();
+      combo->showPopup();
+      app.processEvents();
+      expect(QApplication::activePopupWidget() != nullptr, "the dropdown opens");
+      combo->view()->setCurrentIndex(combo->view()->model()->index(1, 0));
+      send(combo->view(), QEvent::ShortcutOverride, Qt::Key_Return);
+      expect(QApplication::activePopupWidget() == nullptr, "Return closes the dropdown");
+      expect(combo->currentData().toString() == "480p", "Return picks the highlighted item");
+      send(f.player(), QEvent::KeyPress, Qt::Key_Return);
+      expect(range_requests == 0, "the Return that picked a dropdown item does not extract");
+      send(f.player(), QEvent::KeyRelease, Qt::Key_Return);
+
+      combo->showPopup();
+      app.processEvents();
+      send(combo->view(), QEvent::KeyPress, Qt::Key_Return);
+      expect(range_requests == 0, "keys typed into an open dropdown do not reach the player");
+      send(f.player(), QEvent::KeyRelease, Qt::Key_Return);
+      combo->hidePopup();
+      app.processEvents();
+
+      send(f.player(), QEvent::ShortcutOverride, Qt::Key_Return);
+      send(f.player(), QEvent::KeyPress, Qt::Key_Return);
+      send(f.player(), QEvent::KeyRelease, Qt::Key_Return);
+      expect(range_requests == 1, "Return with no dropdown involved still extracts");
+      QObject::disconnect(conn);
+    }
+    // A saved folder configuration is an explicit choice of source; opening a video takes it back.
+    f.open_episode_folder(episodes, true);
+    app.processEvents();
+    expect(f.active_source_is_folder(), "loading a folder configuration makes the folder the source");
+    f.open_video_file(vid_b, true);
+    app.processEvents();
+    expect(!f.active_source_is_folder() && f.active_source_path() == vid_b,
+           "opening a video takes the source back");
   }
 
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";

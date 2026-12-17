@@ -100,6 +100,8 @@ class ExtractPlayerWidget : public QWidget {
   void toggle_mute();
   void set_seek_step_ms(qint64 ms);
   void set_player_size(const QString& preset, bool vertical);
+  // Playback resolution in lines (0 = the video's own). Does not affect extracted files.
+  void set_video_height(int height);
   void toggle_fullscreen();
   void exit_fullscreen();
   void set_hover_thumbnail(qint64 ts_ms, const QImage& image);
@@ -189,7 +191,9 @@ class ExtractPlayerWidget : public QWidget {
   QPushButton* mute_btn_ = nullptr;
   QSlider* volume_slider_ = nullptr;
   QSpinBox* wheel_step_spin_ = nullptr;
-  QComboBox* player_size_combo_ = nullptr;
+  QComboBox* resolution_combo_ = nullptr;
+  int applied_video_height_ = 0;
+  int popup_key_ = 0;  // Key an open dropdown or menu claimed; not a player shortcut until released.
   QCheckBox* vertical_player_check_ = nullptr;
   QPushButton* fullscreen_btn_ = nullptr;
 

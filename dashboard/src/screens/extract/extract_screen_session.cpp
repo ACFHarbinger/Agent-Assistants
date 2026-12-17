@@ -80,6 +80,7 @@ json_util::JsonValue ExtractScreenSession::to_json() const {
     obj["schema"] = "rp-extract-screen-session@1";
     obj["active_video_path"] = clean.active_video_path;
     obj["active_video_is_folder"] = clean.active_video_is_folder;
+    obj["scanned_folder_path"] = clean.scanned_folder_path;
     obj["active_position_ms"] = clean.active_position_ms;
     obj["active_duration_ms"] = clean.active_duration_ms;
     obj["player_session_json"] = clean.player_session_json;
@@ -100,6 +101,7 @@ ExtractScreenSession ExtractScreenSession::from_json(const json_util::JsonValue&
     ExtractScreenSession s;
     if (const auto* f = v.find("active_video_path")) s.active_video_path = f->as_string();
     if (const auto* f = v.find("active_video_is_folder")) s.active_video_is_folder = f->as_bool(false);
+    if (const auto* f = v.find("scanned_folder_path")) s.scanned_folder_path = f->as_string();
     if (const auto* f = v.find("active_position_ms")) s.active_position_ms = f->as_int(0);
     if (const auto* f = v.find("active_duration_ms")) s.active_duration_ms = f->as_int(0);
     if (const auto* f = v.find("player_session_json")) s.player_session_json = f->as_string();

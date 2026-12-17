@@ -290,4 +290,11 @@ MpvSnapshot MpvEngine::snapshot() const {
   return state_;
 }
 
+bool MpvEngine::set_video_height(int height) {
+  if (!mpv_) return false;
+  const std::string vf =
+      height > 0 ? "lavfi=[scale=w=-2:h='min(ih," + std::to_string(height) + ")']" : std::string();
+  return api_->set_property_string(mpv_, "vf", vf.c_str()) >= 0;
+}
+
 }  // namespace rp::dashboard::extract

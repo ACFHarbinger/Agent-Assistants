@@ -124,6 +124,10 @@ class MpvEngine {
   bool frame_step();
   bool frame_back_step();
 
+  // Plays the video scaled down to `height` lines (0 = its own resolution; never scales up).
+  // A runtime filter change: the file is not reloaded.
+  bool set_video_height(int height);
+
   // Playback rate (0.25x - 4.0x), volume (0 - 100), mute.
   bool set_speed(double speed);
   bool set_volume(int volume);

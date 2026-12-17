@@ -136,10 +136,12 @@ void ExtractExportPanel::on_snapshot() {
     emit snapshot_requested(QString::fromStdString(json_util::json_stringify(payload)));
 }
 
-void ExtractExportPanel::on_extract() {
-    if (options_.source.empty() || !validate_extract_output_dir(options_.out_dir, options_.source).empty()) return;
-    if (!confirm_if_needed(check_extract_confirmation(options_, duration_ms_), "Confirm Long Extraction")) return;
-    const json_util::JsonValue body = build_extract_job_body(options_, settings_);
+void ExtractExportPanel::on_extract() { extract_with(options_, duration_ms_); }
+
+void ExtractExportPanel::extract_with(const ExtractOptionsState& options, int64_t duration_ms) {
+    if (options.source.empty() || !validate_extract_output_dir(options.out_dir, options.source).empty()) return;
+    if (!confirm_if_needed(check_extract_confirmation(options, duration_ms), "Confirm Long Extraction")) return;
+    const json_util::JsonValue body = build_extract_job_body(options, settings_);
     emit extract_requested(QString::fromStdString(json_util::json_stringify(body)));
 }
 

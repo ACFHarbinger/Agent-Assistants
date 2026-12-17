@@ -358,8 +358,22 @@ bool ExtractPlayerWidget::dispatch_action(PlayerAction action) {
 }
 
 bool ExtractPlayerWidget::eventFilter(QObject* watched, QEvent* event) {
-  if (event->type() == QEvent::KeyPress && isVisible()) {
+  // Keys for an open dropdown or menu are its own. Qt picks a dropdown item on the Return's
+  // ShortcutOverride and closes the popup first, so the KeyPress that follows is claimed too.
+  const QEvent::Type type = event->type();
+  if (type == QEvent::ShortcutOverride) {
     auto* ke = static_cast<QKeyEvent*>(event);
+    // Only set here: the same event propagates to parents after the popup has closed.
+    if (QApplication::activePopupWidget()) popup_key_ = ke->key();
+  } else if (type == QEvent::KeyRelease) {
+    auto* ke = static_cast<QKeyEvent*>(event);
+    if (!ke->isAutoRepeat() && ke->key() == popup_key_) popup_key_ = 0;
+  }
+  if (type == QEvent::KeyPress && isVisible()) {
+    auto* ke = static_cast<QKeyEvent*>(event);
+    if (QApplication::activePopupWidget() || (popup_key_ != 0 && ke->key() == popup_key_)) {
+      return QWidget::eventFilter(watched, event);
+    }
     const QWidget* focus_w = QApplication::focusWidget();
     // Only handle keys belonging to our window.
     if (focus_w && focus_w->window() != window()) {

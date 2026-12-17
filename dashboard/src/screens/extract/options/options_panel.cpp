@@ -48,7 +48,7 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
 
     size_combo_ = new QComboBox(opts_page);
     size_combo_->addItem("Native", QStringLiteral("native"));
-    size_combo_->addItem("Player", QStringLiteral("player"));
+    size_combo_->addItem("Player (same as Native)", QStringLiteral("player"));
     size_combo_->addItem("480p", QStringLiteral("480p"));
     size_combo_->addItem("720p", QStringLiteral("720p"));
     size_combo_->addItem("1080p", QStringLiteral("1080p"));

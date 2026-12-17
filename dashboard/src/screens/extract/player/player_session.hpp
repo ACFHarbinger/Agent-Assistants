@@ -57,6 +57,7 @@ struct PlayerPreferences {
   TimeDisplayFormat time_format = TimeDisplayFormat::MsMs;
   std::string player_size = "Fit";  // Fit/720p/1080p/1440p/4K (row 30)
   bool vertical_player = false;
+  int video_height = 0;  // Playback resolution in lines; 0 = the video's own
 };
 
 struct OperationResult {
