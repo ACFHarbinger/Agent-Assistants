@@ -83,6 +83,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Pinned LoRA network plans and dataset preflight gate"},
       {"provenance", "Provenance", "Creation & Pipeline",
        "Immutable asset generation log and model hashes"},
+      {"deduplicator", "Deduplicator", "Dataset & Models",
+       "Compare image copies and quarantine selected duplicates beside their originals"},
       {"dataset", "Dataset", "Dataset & Models",
        "Catalog stats histograms and dataset gate pass rate"},
       {"server", "Server", "Command & Telemetry",

@@ -821,7 +821,15 @@ did not are verbatim at the new pin.
 | `src/screens/private_catalog/game_library.hpp` | ca-only | Game library and duplicate review. |
 | `src/screens/private_catalog/game_assets.cpp` | ca-only | Game library and duplicate review. |
 | `src/screens/private_catalog/game_compare.cpp` | ca-only | Game library and duplicate review. |
-| `src/screens/private_catalog/library_dedup.cpp` | ca-only | Game library and duplicate review. |
+| `src/screens/deduplicator/comparison.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/deduplicator/comparison.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/deduplicator/model.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/deduplicator/model.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/deduplicator/screen.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/deduplicator/screen.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `test/screens/deduplicator/core_test.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `test/screens/deduplicator/gui_smoke_test.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/private_catalog/library_dedup.cpp` | ca-only | Open the shared Deduplicator widget from References. |
 | `src/screens/private_catalog/library_dedup.hpp` | ca-only | Game library and duplicate review. |
 | `src/screens/private_catalog/library_page.cpp` | ca-only | Listings, gallery and preview navigation. |
 | `src/screens/private_catalog/library_page.hpp` | ca-only | Session-local library page. |

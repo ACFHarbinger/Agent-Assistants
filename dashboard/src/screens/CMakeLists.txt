@@ -253,6 +253,19 @@ add_screen_test(NAME presets_live_test DIR presets SOURCES presets_live_test.cpp
 add_screen_test(NAME presets_gui_smoke_test DIR presets SOURCES presets_gui_smoke_test.cpp
   LINK presets_qt Qt6::Test GUI)
 
+# Shared by the standalone tab and the References modal.
+add_screen(deduplicator ANY_QT API_CLIENT
+  CORE model.cpp model.hpp
+  QT screen.cpp screen.hpp comparison.cpp comparison.hpp)
+if(TARGET deduplicator_qt AND TARGET inspect_qt)
+  target_link_libraries(deduplicator_qt PUBLIC inspect_qt)
+  target_compile_definitions(deduplicator_qt PRIVATE DEDUP_WITH_INSPECT=1)
+endif()
+add_screen_test(NAME deduplicator_core_tests DIR deduplicator SOURCES core_test.cpp
+  LINK deduplicator_core)
+add_screen_test(NAME deduplicator_gui_smoke_test DIR deduplicator SOURCES gui_smoke_test.cpp
+  LINK deduplicator_qt screen_common_qt Qt6::Test GUI AUTOMOC)
+
 add_screen(private_catalog
   QT private_catalog_screen.cpp private_catalog_screen.hpp
      library_mal.cpp library_mal.hpp library_tags.cpp library_tags.hpp
@@ -264,7 +277,7 @@ add_screen(private_catalog
      private_catalog_controls.hpp
      private_catalog_discovery.cpp private_catalog_discovery.hpp
      private_catalog_workspace.cpp private_catalog_workspace.hpp
-  QT_LINK dashboard_api Qt6::Widgets)
+  QT_LINK dashboard_api Qt6::Widgets deduplicator_qt)
 add_screen_test(NAME library_dedup_test DIR private_catalog SOURCES library_dedup_test.cpp
   LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
 add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp
