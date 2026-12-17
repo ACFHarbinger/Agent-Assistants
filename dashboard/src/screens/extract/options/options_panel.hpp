@@ -44,6 +44,8 @@ class ExtractOptionsPanel : public QWidget {
 
   private:
     void update_validation_ui();
+    void update_frame_name_preview();
+    void on_frame_affix_changed();
 
     ExtractOptionsState state_;
     ExtractSettings settings_;
@@ -72,6 +74,9 @@ class ExtractOptionsPanel : public QWidget {
     QSpinBox* recents_limit_spin_{nullptr};
     QLineEdit* default_out_dir_edit_{nullptr};
     QPushButton* default_out_browse_{nullptr};
+    QLineEdit* frame_prefix_edit_{nullptr};
+    QLineEdit* frame_suffix_edit_{nullptr};
+    QLabel* frame_name_preview_label_{nullptr};
     QPushButton* apply_settings_btn_{nullptr};
 
     bool syncing_{false};

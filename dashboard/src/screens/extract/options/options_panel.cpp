@@ -155,6 +155,21 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
     def_row->addWidget(default_out_browse_);
     sform->addRow("Default output folder", def_row);
 
+    frame_prefix_edit_ = new QLineEdit(settings_page);
+    frame_prefix_edit_->setObjectName("extractFramePrefixEdit");
+    frame_prefix_edit_->setPlaceholderText("Optional, e.g. s01 -> s01_frame_000001.png");
+    sform->addRow("Frame filename prefix", frame_prefix_edit_);
+
+    frame_suffix_edit_ = new QLineEdit(settings_page);
+    frame_suffix_edit_->setObjectName("extractFrameSuffixEdit");
+    frame_suffix_edit_->setPlaceholderText("Optional, e.g. clean -> frame_000001_clean.png");
+    sform->addRow("Frame filename suffix", frame_suffix_edit_);
+
+    frame_name_preview_label_ = new QLabel(settings_page);
+    frame_name_preview_label_->setObjectName("extractFrameNamePreviewLabel");
+    frame_name_preview_label_->setStyleSheet("color: #888; font-family: monospace; font-size: 11px;");
+    sform->addRow("Filename preview", frame_name_preview_label_);
+
     apply_settings_btn_ = new QPushButton("Apply Settings", settings_page);
     sform->addRow("", apply_settings_btn_);
 
@@ -185,8 +200,11 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
     });
     connect(out_dir_browse_, &QPushButton::clicked, this, &ExtractOptionsPanel::on_browse_out_dir);
     connect(default_out_browse_, &QPushButton::clicked, this, &ExtractOptionsPanel::on_browse_default_out_dir);
+    connect(frame_prefix_edit_, &QLineEdit::textChanged, this, &ExtractOptionsPanel::on_frame_affix_changed);
+    connect(frame_suffix_edit_, &QLineEdit::textChanged, this, &ExtractOptionsPanel::on_frame_affix_changed);
     connect(apply_settings_btn_, &QPushButton::clicked, this, &ExtractOptionsPanel::on_apply_settings);
 
+    update_frame_name_preview();
     update_validation_ui();
 }
 
@@ -226,6 +244,7 @@ ExtractSettings ExtractOptionsPanel::settings() const {
 }
 
 void ExtractOptionsPanel::set_settings(const ExtractSettings& settings) {
+    syncing_ = true;
     settings_ = settings;
     settings_.sanitize();
     seek_step_spin_->setValue(settings_.seek_step_ms);
@@ -235,6 +254,10 @@ void ExtractOptionsPanel::set_settings(const ExtractSettings& settings) {
     thumb_size_spin_->setValue(settings_.thumb_size);
     recents_limit_spin_->setValue(settings_.recents_limit);
     default_out_dir_edit_->setText(QString::fromStdString(settings_.default_out_dir));
+    frame_prefix_edit_->setText(QString::fromStdString(settings_.frame_prefix));
+    frame_suffix_edit_->setText(QString::fromStdString(settings_.frame_suffix));
+    syncing_ = false;
+    update_frame_name_preview();
 }
 
 void ExtractOptionsPanel::set_source_path(const std::string& path, bool is_folder) {
@@ -288,12 +311,33 @@ void ExtractOptionsPanel::on_apply_settings() {
     settings_.thumb_size = thumb_size_spin_->value();
     settings_.recents_limit = recents_limit_spin_->value();
     settings_.default_out_dir = default_out_dir_edit_->text().trimmed().toStdString();
+    settings_.frame_prefix = frame_prefix_edit_->text().toStdString();
+    settings_.frame_suffix = frame_suffix_edit_->text().toStdString();
     settings_.sanitize();
+
+    syncing_ = true;
+    frame_prefix_edit_->setText(QString::fromStdString(settings_.frame_prefix));
+    frame_suffix_edit_->setText(QString::fromStdString(settings_.frame_suffix));
+    syncing_ = false;
+    update_frame_name_preview();
 
     apply_settings_to_options(state_, settings_);
     set_options(state_);
     emit settings_applied(settings_);
     emit options_changed(state_);
+}
+
+void ExtractOptionsPanel::on_frame_affix_changed() {
+    if (syncing_) return;
+    settings_.frame_prefix = sanitize_frame_affix(frame_prefix_edit_->text().toStdString());
+    settings_.frame_suffix = sanitize_frame_affix(frame_suffix_edit_->text().toStdString());
+    update_frame_name_preview();
+    emit settings_applied(settings_);
+}
+
+void ExtractOptionsPanel::update_frame_name_preview() {
+    if (!frame_name_preview_label_) return;
+    frame_name_preview_label_->setText(QString::fromStdString(format_frame_filename(settings_, 1)));
 }
 
 void ExtractOptionsPanel::update_validation_ui() {

@@ -12,6 +12,8 @@
 #include <QCoreApplication>
 #include <QImage>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -40,6 +42,33 @@ int main(int argc, char** argv) {
     export_panel.set_settings(settings);
     gallery_panel.set_thumbnail_size(settings.thumb_size);
     assert(gallery_panel.thumbnail_size() == 192);
+
+    // Frame filename prefix/suffix live update and preview smoke
+    {
+        auto* prefix_edit = options_panel.findChild<QLineEdit*>("extractFramePrefixEdit");
+        auto* suffix_edit = options_panel.findChild<QLineEdit*>("extractFrameSuffixEdit");
+        auto* preview_label = options_panel.findChild<QLabel*>("extractFrameNamePreviewLabel");
+        assert(prefix_edit && suffix_edit && preview_label);
+        assert(preview_label->text() == "frame_000001.png");
+
+        ExtractSettings applied;
+        int applied_count = 0;
+        QObject::connect(&options_panel, &ExtractOptionsPanel::settings_applied,
+                         [&](const ExtractSettings& s) {
+                             applied = s;
+                             ++applied_count;
+                         });
+        prefix_edit->setText("s01");
+        assert(applied_count == 1);
+        assert(applied.frame_prefix == "s01");
+        assert(options_panel.settings().frame_prefix == "s01");
+        assert(preview_label->text() == "s01_frame_000001.png");
+
+        suffix_edit->setText("clean");
+        assert(applied_count == 2);
+        assert(applied.frame_suffix == "clean");
+        assert(preview_label->text() == "s01_frame_000001_clean.png");
+    }
 
     // Queue execution mode smoke (row 85)
     queue_panel.set_execution_mode(QueueExecutionMode::Parallel, 3);

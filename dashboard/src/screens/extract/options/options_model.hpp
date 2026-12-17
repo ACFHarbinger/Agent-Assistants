@@ -83,11 +83,16 @@ struct ExtractSettings {
     int thumb_size{160};            // 64..512
     int recents_limit{20};          // 1..100
     std::string default_out_dir;    // empty => backend default
+    std::string frame_prefix;       // optional filename prefix (e.g. "s01" -> "s01_frame_000001.png")
+    std::string frame_suffix;       // optional filename suffix (e.g. "clean" -> "frame_000001_clean.png")
 
     void sanitize();
     json_util::JsonValue to_json() const;
     static ExtractSettings from_json(const json_util::JsonValue& v);
 };
+
+std::string sanitize_frame_affix(const std::string& raw);
+std::string format_frame_filename(const ExtractSettings& settings, int index = 1);
 
 std::string to_string(ExtractMode mode);
 std::optional<ExtractMode> parse_extract_mode(const std::string& raw);

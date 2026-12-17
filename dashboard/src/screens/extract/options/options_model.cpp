@@ -143,6 +143,55 @@ int clamp_export_fps(int requested_fps, const ExtractSettings& settings) {
     return std::clamp(requested_fps, 1, cap);
 }
 
+std::string sanitize_frame_affix(const std::string& raw) {
+    const std::string trimmed = trim(raw);
+    std::string out;
+    out.reserve(trimmed.size());
+    for (unsigned char c : trimmed) {
+        if (std::isalnum(c) || c == '_' || c == '-' || c == '.') {
+            if (c == '.' && !out.empty() && out.back() == '.') {
+                continue;  // collapse ".." sequences
+            }
+            out.push_back(static_cast<char>(c));
+        }
+    }
+    while (!out.empty() && (out.front() == '_' || out.front() == '.')) {
+        out.erase(out.begin());
+    }
+    while (!out.empty() && (out.back() == '_' || out.back() == '.')) {
+        out.pop_back();
+    }
+    constexpr std::size_t kMaxAffixLen = 64;
+    if (out.size() > kMaxAffixLen) {
+        out.resize(kMaxAffixLen);
+        while (!out.empty() && (out.back() == '_' || out.back() == '.')) {
+            out.pop_back();
+        }
+    }
+    return out;
+}
+
+std::string format_frame_filename(const ExtractSettings& settings, int index) {
+    const std::string prefix = sanitize_frame_affix(settings.frame_prefix);
+    const std::string suffix = sanitize_frame_affix(settings.frame_suffix);
+    const int safe_index = std::max(1, index);
+    char num[16];
+    std::snprintf(num, sizeof(num), "%06d", safe_index);
+    std::string name;
+    if (!prefix.empty()) {
+        name += prefix;
+        name += '_';
+    }
+    name += "frame_";
+    name += num;
+    if (!suffix.empty()) {
+        name += '_';
+        name += suffix;
+    }
+    name += ".png";
+    return name;
+}
+
 void ExtractSettings::sanitize() {
     seek_step_ms = std::clamp(seek_step_ms, 100, 600000);
     gif_colors = std::clamp(gif_colors, 16, 256);
@@ -151,6 +200,8 @@ void ExtractSettings::sanitize() {
     thumb_size = std::clamp(thumb_size, 64, 512);
     recents_limit = std::clamp(recents_limit, 1, 100);
     default_out_dir = trim(default_out_dir);
+    frame_prefix = sanitize_frame_affix(frame_prefix);
+    frame_suffix = sanitize_frame_affix(frame_suffix);
 }
 
 json_util::JsonValue ExtractSettings::to_json() const {
@@ -164,6 +215,8 @@ json_util::JsonValue ExtractSettings::to_json() const {
     obj["thumb_size"] = copy.thumb_size;
     obj["recents_limit"] = copy.recents_limit;
     obj["default_out_dir"] = copy.default_out_dir;
+    obj["frame_prefix"] = copy.frame_prefix;
+    obj["frame_suffix"] = copy.frame_suffix;
     return json_util::JsonValue(std::move(obj));
 }
 
@@ -176,6 +229,8 @@ ExtractSettings ExtractSettings::from_json(const json_util::JsonValue& v) {
     if (const auto* f = v.find("thumb_size")) s.thumb_size = static_cast<int>(f->as_int(s.thumb_size));
     if (const auto* f = v.find("recents_limit")) s.recents_limit = static_cast<int>(f->as_int(s.recents_limit));
     if (const auto* f = v.find("default_out_dir")) s.default_out_dir = f->as_string();
+    if (const auto* f = v.find("frame_prefix")) s.frame_prefix = f->as_string();
+    if (const auto* f = v.find("frame_suffix")) s.frame_suffix = f->as_string();
     s.sanitize();
     return s;
 }

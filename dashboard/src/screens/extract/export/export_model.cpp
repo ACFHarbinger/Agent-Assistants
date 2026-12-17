@@ -172,6 +172,12 @@ json_util::JsonValue build_extract_job_body(const ExtractOptionsState& options,
     if (clean_settings.threads > 0) {
         payload["threads"] = clean_settings.threads;
     }
+    if (!clean_settings.frame_prefix.empty()) {
+        payload["frame_prefix"] = clean_settings.frame_prefix;
+    }
+    if (!clean_settings.frame_suffix.empty()) {
+        payload["frame_suffix"] = clean_settings.frame_suffix;
+    }
 
     if (!options.cuts_ms.empty()) {
         const int64_t r_start = (options.range && options.range->valid()) ? options.range->start_ms : 0;

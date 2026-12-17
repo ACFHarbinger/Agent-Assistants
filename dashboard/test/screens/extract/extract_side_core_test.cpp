@@ -52,7 +52,24 @@ void test_options_and_settings_applied() {
     settings.thumb_size = 224;
     settings.recents_limit = 5;
     settings.default_out_dir = "/tmp/rp-custom-out";
+    settings.frame_prefix = " s01_ ";
+    settings.frame_suffix = "_clean ";
     settings.sanitize();
+    assert(settings.frame_prefix == "s01");
+    assert(settings.frame_suffix == "clean");
+    assert(format_frame_filename(settings, 1) == "s01_frame_000001_clean.png");
+    assert(sanitize_frame_affix("../ep/01%20") == "ep0120");
+    assert(sanitize_frame_affix("s01") == "s01");
+    {
+        ExtractSettings prefix_only;
+        prefix_only.frame_prefix = "s01";
+        assert(format_frame_filename(prefix_only, 42) == "s01_frame_000042.png");
+        ExtractSettings suffix_only;
+        suffix_only.frame_suffix = "hd";
+        assert(format_frame_filename(suffix_only, 7) == "frame_000007_hd.png");
+        ExtractSettings plain;
+        assert(format_frame_filename(plain, 1) == "frame_000001.png");
+    }
 
     // Out-of-bounds clamping
     ExtractSettings extreme;
@@ -78,6 +95,8 @@ void test_options_and_settings_applied() {
     assert(settings_rt.thumb_size == 224);
     assert(settings_rt.recents_limit == 5);
     assert(settings_rt.default_out_dir == "/tmp/rp-custom-out");
+    assert(settings_rt.frame_prefix == "s01");
+    assert(settings_rt.frame_suffix == "clean");
 
     // Apply settings to options (clamps FPS and fills blank out_dir)
     ExtractOptionsState opts;
@@ -137,13 +156,24 @@ void test_export_payloads_and_confirmations() {
     assert(snap.find("t_ms")->as_int() == 4200);
     assert(snap.find("vertical")->as_bool() == true);
 
-    // Extract job body carries threads, cuts_ms, out_dir=null
+    // Extract job body carries threads, cuts_ms, out_dir=null, and omits empty affixes
     const JsonValue job = build_extract_job_body(opts, settings);
     assert(job.find("kind")->as_string() == "extract");
     const auto* payload = job.find("payload");
     assert(payload->find("out_dir")->is_null());
     assert(payload->find("threads")->as_int() == 4);
     assert(payload->find("cuts_ms")->as_array()->size() == 1);  // merged
+    assert(payload->find("frame_prefix") == nullptr);
+    assert(payload->find("frame_suffix") == nullptr);
+
+    // Non-empty prefix/suffix flow into extract payload
+    ExtractSettings affix_settings = settings;
+    affix_settings.frame_prefix = "s01";
+    affix_settings.frame_suffix = "clean";
+    const JsonValue affix_job = build_extract_job_body(opts, affix_settings);
+    const auto* affix_payload = affix_job.find("payload");
+    assert(affix_payload->find("frame_prefix")->as_string() == "s01");
+    assert(affix_payload->find("frame_suffix")->as_string() == "clean");
 
     // Export GIF payload applies settings.gif_colors and clamps fps to settings.fps_clamp
     const JsonValue gif = build_export_job_payload(opts, ExportFormat::Gif, 200000, settings);
@@ -206,6 +236,18 @@ void test_each_extraction_gets_its_own_run_folder() {
     ExtractSettings threaded;
     threaded.threads = 7;
     assert(build_extract_job_body(opts, threaded).find("payload")->find("out_dir")->as_string() == first);
+
+    // Changing frame prefix or suffix changes output filenames, so it gets its own run folder.
+    ExtractSettings prefixed;
+    prefixed.frame_prefix = "s01";
+    const std::string with_prefix =
+        build_extract_job_body(opts, prefixed).find("payload")->find("out_dir")->as_string();
+    assert(with_prefix != first);
+    ExtractSettings suffixed;
+    suffixed.frame_suffix = "clean";
+    const std::string with_suffix =
+        build_extract_job_body(opts, suffixed).find("payload")->find("out_dir")->as_string();
+    assert(with_suffix != first && with_suffix != with_prefix);
 
     // The chosen folder travels with the job, so the server keeps allowing the gallery to read it.
     const JsonValue body = build_extract_job_body(opts, settings);
