@@ -297,12 +297,19 @@ def pack_outcomes(pack: str) -> dict:
     """(winner, loser) outcomes from a REVEALED pack. Pre-reveal: 409, mapping untouched."""
     pack_dir = blind._pack_dir(pack)
     reviews = blind._reviews_dir(pack_dir)
-    if not (reviews / "reveal.json").is_file():
+    reveal = blind._reveal_record(reviews)
+    if reveal is None:
         raise JobError("pack is not revealed; the leaderboard is post-reveal only", 409)
-    mapping = blind._mapping(pack_dir)  # allowed only after reveal.json exists
     files = [p for p in sorted(reviews.glob("*.json")) if p.name != "reveal.json"]
     loaded = [blind._load(p) or {} for p in files]
-    loaded = [d for d in loaded if d.get("submitted")]
+    loaded = [d for d in loaded if d.get("submitted") is True]
+    if "reviewers" in reveal:
+        loaded = [d for d in loaded if d.get("reviewer") in reveal["reviewers"]]
+    # Historical reveals predate image fingerprints. New reveals must match
+    # their sealed images before the leaderboard can consume their votes.
+    if "pair_sha256" in reveal and blind._verify_picks(pack_dir, loaded) != reveal["pair_sha256"]:
+        raise JobError("the pack changed after reveal", 409)
+    mapping = blind._mapping(pack_dir)
     outcomes: list[tuple[str, str]] = []
     ties = 0
     variants: set[str] = set()

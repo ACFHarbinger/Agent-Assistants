@@ -37,6 +37,8 @@ struct Pick {
   Choice choice = Choice::CannotTell;
   std::string note;
   std::map<std::string, Choice> criteria;  // empty-string criteria dropped on save
+  std::string sha256;  // public pair PNG, as shown
+  bool wrong_for_character = false;
 };
 
 struct ReviewDraft {

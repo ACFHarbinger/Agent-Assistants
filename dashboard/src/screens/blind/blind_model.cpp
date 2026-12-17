@@ -86,6 +86,8 @@ bool parse_review(const json_lite::Value& root, ReviewDraft& out) {
         Pick p;
         p.choice = parse_choice(kv.second.string_or("choice"));
         p.note = kv.second.string_or("note");
+        p.sha256 = kv.second.string_or("sha256");
+        p.wrong_for_character = kv.second.bool_or("wrong_for_character");
         if (const auto* crit = kv.second.find("criteria")) {
           if (crit->is_object()) {
             for (const auto& ck : crit->obj_val) {
@@ -150,6 +152,8 @@ json_lite::Value build_review_payload(const std::string& reviewer,
         pair, json_lite::Value::object({
                   {"choice", json_lite::Value::string(choice_value(pick.choice))},
                   {"note", json_lite::Value::string(pick.note)},
+                  {"sha256", json_lite::Value::string(pick.sha256)},
+                  {"wrong_for_character", json_lite::Value::boolean(pick.wrong_for_character)},
                   {"criteria", json_lite::Value::object(std::move(crit_fields))},
               }));
   }

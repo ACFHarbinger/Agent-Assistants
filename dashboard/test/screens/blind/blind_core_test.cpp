@@ -62,7 +62,11 @@ int main() {
 
   Pick p;
   p.choice = Choice::Right;
+  expect(review.picks.at("p1").sha256.empty() && !review.picks.at("p1").wrong_for_character,
+         "legacy picks have no digest or character flag");
   p.note = "cleaner seams";
+  p.sha256 = std::string(64, 'b');
+  p.wrong_for_character = true;
   p.criteria["seam"] = Choice::Right;
   const Value payload = build_review_payload("afonso", {"seam"}, {{"p1", p}}, true);
   expect(payload.string_or("reviewer") == "afonso", "payload reviewer");
@@ -70,6 +74,13 @@ int main() {
   const auto* picks = payload.find("picks");
   expect(picks && picks->find("p1")->string_or("choice") == "right", "payload pick");
   expect(picks->find("p1")->find("criteria")->string_or("seam") == "right", "payload criteria");
+
+  ReviewDraft roundtrip;
+  expect(parse_review(payload, roundtrip), "review round trip");
+  expect(roundtrip.picks.at("p1").sha256 == p.sha256 &&
+             roundtrip.picks.at("p1").wrong_for_character &&
+             roundtrip.picks.at("p1").choice == Choice::Right,
+         "pair digest and character flag survive independently of the choice");
 
   expect(url_encode("a b&c") == "a%20b%26c", "url encode");
   expect(url_encode("ok-tag_1.0~") == "ok-tag_1.0~", "url encode safe");

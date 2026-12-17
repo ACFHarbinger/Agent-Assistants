@@ -10,6 +10,7 @@ submitted picks, and never scores, ranks or approves anything.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import os
@@ -49,7 +50,10 @@ def _pack_dir(pack: str) -> Path:
 def _slug(reviewer: str) -> str:
     if not _REVIEWER.fullmatch(reviewer or ""):
         raise JobError("reviewer name must be 1-40 letters, digits, spaces, dot, dash or underscore")
-    return re.sub(r"[^a-z0-9]+", "-", reviewer.lower()).strip("-") or "reviewer"
+    slug = re.sub(r"[^a-z0-9]+", "-", reviewer.lower()).strip("-") or "reviewer"
+    if slug == "reveal":
+        raise JobError("reviewer name conflicts with the pack reveal record")
+    return slug
 
 
 def _reviews_dir(pack_dir: Path) -> Path:
@@ -92,6 +96,17 @@ def list_packs() -> dict:
     return {"packs": names}
 
 
+def _reveal_record(reviews: Path) -> dict | None:
+    """A review named reveal or an incomplete marker must never unlock the mapping."""
+    try:
+        record = _load(reviews / "reveal.json")
+    except (ValueError, OSError):
+        return None
+    if isinstance(record, dict) and record.get("revealed") is True:
+        return record
+    return None
+
+
 def pack_info(pack: str) -> dict:
     pack_dir = _pack_dir(pack)
     reviews = _reviews_dir(pack_dir)
@@ -105,7 +120,7 @@ def pack_info(pack: str) -> dict:
         "pack": pack,
         "pairs": _pairs(pack_dir),
         "reviewers": reviewers,
-        "revealed": (reviews / "reveal.json").is_file(),
+        "revealed": _reveal_record(reviews) is not None,
         "choices": list(CHOICES),
     }
 
@@ -130,7 +145,28 @@ def get_review(pack: str, reviewer: str) -> dict:
     return {**data, "exists": True}
 
 
-def _clean_picks(pack_dir: Path, picks: object) -> dict:
+def _digest(pack_dir: Path, number: str) -> str:
+    """Fingerprint exactly the public composite served to the reviewer."""
+    try:
+        with (pack_dir / "public" / f"pair_{number}.png").open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError as exc:
+        raise JobError(f"pair {number} is no longer available", 409) from exc
+
+
+def _verify_picks(pack_dir: Path, reviews: list[dict]) -> dict[str, str]:
+    current = {number: _digest(pack_dir, number) for number in _pairs(pack_dir)}
+    for review in reviews:
+        picks = review.get("picks", {})
+        if not current or set(picks) != set(current):
+            raise JobError("the pack changed after review", 409)
+        for number, digest in current.items():
+            if picks[number].get("sha256") != digest:
+                raise JobError(f"pair {number} changed or has no verified image", 409)
+    return current
+
+
+def _clean_picks(pack_dir: Path, picks: object, previous: dict) -> dict:
     if not isinstance(picks, dict):
         raise JobError("picks must be an object")
     valid = set(_pairs(pack_dir))
@@ -149,7 +185,19 @@ def _clean_picks(pack_dir: Path, picks: object) -> dict:
             if value not in CHOICES:
                 raise JobError(f"pair {number}: criterion choice must be one of {', '.join(CHOICES)}")
             per_clean[str(key)[:80]] = value
-        cleaned[number] = {"choice": choice, "note": str(entry.get("note") or "")[:2000], "criteria": per_clean}
+        previous_pick = previous.get(number, {})
+        digest = _digest(pack_dir, number)
+        # Legacy clients omit the digest. Pin their first save and require every
+        # subsequent save to match the draft, even if a client omits the field.
+        if entry.get("sha256", digest) != digest or (previous_pick and previous_pick.get("sha256") != digest):
+            raise JobError(f"pair {number} changed, reload it before reviewing", 409)
+        wrong = entry.get("wrong_for_character", previous_pick.get("wrong_for_character", False))
+        if not isinstance(wrong, bool):
+            raise JobError(f"pair {number}: wrong_for_character must be a boolean")
+        cleaned[number] = {
+            "choice": choice, "note": str(entry.get("note") or "")[:2000], "criteria": per_clean,
+            "sha256": digest, "wrong_for_character": wrong,
+        }
     return cleaned
 
 
@@ -169,7 +217,7 @@ def save_review(pack: str, reviewer: str, criteria: object, picks: object, submi
         data = {
             "reviewer": reviewer,
             "criteria": [c.strip()[:200] for c in criteria if c.strip()][:20],
-            "picks": _clean_picks(pack_dir, picks),
+            "picks": _clean_picks(pack_dir, picks, (existing or {}).get("picks", {})),
             "submitted": bool(submit),
         }
         if submit:
@@ -213,7 +261,10 @@ def reveal(pack: str, confirm: bool) -> dict:
         waiting = [d.get("reviewer", "?") for d in loaded if not d.get("submitted")]
         if waiting:
             raise JobError("submit these reviews first: " + ", ".join(waiting), 409)
+        digests = _verify_picks(pack_dir, loaded)
         mapping = _mapping(pack_dir)
+        if set(mapping) != set(digests):
+            raise JobError("the mapping and reviewed pairs do not match", 409)
         pair_rows = []
         counts: dict[str, dict[str, int]] = {}
         per_reviewer: dict[str, dict[str, dict[str, int]]] = {}
@@ -241,15 +292,20 @@ def reveal(pack: str, confirm: bool) -> dict:
         out = io.StringIO()
         writer = csv.writer(out)
         writer.writerow(["pair", "variant", "seed", "left_is"] + [f"{d['reviewer']}_choice" for d in loaded]
-                        + [f"{d['reviewer']}_note" for d in loaded])
+                        + [f"{d['reviewer']}_note" for d in loaded]
+                        + [f"{d['reviewer']}_wrong_for_character" for d in loaded] + ["sha256"])
         for row in pair_rows:
             n = row["pair"]
             writer.writerow([n, row["variant"], row["seed"], row["left_is"]]
                             + [(d["picks"].get(n) or {}).get("choice", "") for d in loaded]
-                            + [(d["picks"].get(n) or {}).get("note", "") for d in loaded])
+                            + [(d["picks"].get(n) or {}).get("note", "") for d in loaded]
+                            + [d["picks"][n].get("wrong_for_character", False) for d in loaded]
+                            + [digests[n]])
         result = {"pack": pack, "pairs": pair_rows, "counts": counts, "per_reviewer": per_reviewer,
                   "reviewers": [d["reviewer"] for d in loaded], "csv": out.getvalue(),
                   "note": "counts only: how often each side was picked; no ranking or verdict"}
         (reviews / "reveal.csv").write_text(out.getvalue(), encoding="utf-8")
-        _atomic_write(reviews / "reveal.json", {"revealed": True, "reviewers": result["reviewers"]})
+        _atomic_write(reviews / "reveal.json", {
+            "revealed": True, "reviewers": result["reviewers"], "pair_sha256": digests,
+        })
     return result

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import tempfile
@@ -13,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.artlab.png_edit import encode_png
-from src.dashboard.review.blind import pairs as blind
+from src.dashboard.review.blind import bt, pairs as blind
 from src.server import serve
 from src.server.accounts import bootstrap_overseer
 from src.shared.errors import JobError
@@ -69,6 +70,71 @@ class BlindTests(unittest.TestCase):
         with self.assertRaises(JobError):
             blind.save_review("p1", "../evil", [], {}, False)
         self.assertEqual(blind.pair_image("p1", "01")[:4], b"\x89PNG")
+
+    def test_digest_and_character_flag_through_restart_and_reveal(self):
+        picks = self._picks("neither")
+        digest = hashlib.sha256(_png()).hexdigest()
+        picks["01"].update(sha256=digest, wrong_for_character=True)
+        blind.save_review("p1", "Ana", [], picks, False)
+        review = blind.get_review("p1", "Ana")
+        self.assertEqual(review["picks"]["01"], picks["01"])
+        self.assertEqual(review["picks"]["02"]["sha256"], digest)
+        self.assertFalse(review["picks"]["02"]["wrong_for_character"])
+        blind.save_review("p1", "Ana", [], review["picks"], True)
+        self.assertNotIn("picks", blind.get_review("p1", "Ana"))
+        with self.assertRaises(JobError):
+            bt.pack_outcomes("p1")
+        result = blind.reveal("p1", True)
+        self.assertEqual(result["counts"]["void"], {"neither": 2})
+        row = next(csv.DictReader(result["csv"].splitlines()))
+        self.assertEqual(row["sha256"], digest)
+        self.assertEqual(row["Ana_wrong_for_character"], "True")
+        self.assertEqual(bt.pack_outcomes("p1")["ties"], 3)
+        (Path(self._tmp.name) / "p1/public/pair_01.png").write_bytes(b"replaced")
+        with self.assertRaises(JobError):
+            bt.pack_outcomes("p1")
+
+    def test_changed_composite_cannot_take_a_vote(self):
+        picks = self._picks()
+        for bad in ({"sha256": ""}, {"sha256": "0"*64}, {"wrong_for_character": "false"}):
+            with self.assertRaises(JobError):
+                blind.save_review("p1", "Ana", [], {"01": {"choice":"left", **bad}}, False)
+        blind.save_review("p1", "Ana", [], picks, False)
+        stored = blind.get_review("p1", "Ana")
+        (Path(self._tmp.name) / "p1/public/pair_01.png").write_bytes(b"new")
+        with self.assertRaises(JobError):
+            blind.save_review("p1", "Ana", [], picks, True)
+        with self.assertRaises(JobError):
+            blind.save_review("p1", "Bo", [], stored["picks"], True)
+        self.assertEqual(blind.get_review("p1", "Ana"), stored)
+
+    def test_reveal_rejects_replaced_or_unbound_images_before_mapping(self):
+        blind.save_review("p1", "Ana", [], self._picks(), True)
+        root = Path(self._tmp.name) / "p1"
+        with patch.object(blind, "_mapping", side_effect=AssertionError("opened mapping")):
+            image = root / "public/pair_01.png"
+            image.write_bytes(b"new")
+            with self.assertRaises(JobError):
+                blind.reveal("p1", True)
+            image.write_bytes(_png())
+            path = root / "reviews/ana.json"
+            legacy = json.loads(path.read_text())
+            legacy["picks"]["02"].pop("sha256")
+            path.write_text(json.dumps(legacy))
+            with self.assertRaises(JobError):
+                blind.reveal("p1", True)
+        self.assertFalse((root / "reviews/reveal.json").exists())
+
+    def test_reserved_reviewer_and_false_marker_cannot_unlock_stats(self):
+        with self.assertRaises(JobError):
+            blind.save_review("p1","Reveal.", [], self._picks(), True)
+        root = Path(self._tmp.name) / "p1"
+        blind.save_review("p1", "Ana", [], self._picks(), True)
+        (root / "reviews/reveal.json").write_text('{"revealed":false}')
+        with patch.object(blind, "_mapping", side_effect=AssertionError("opened mapping")):
+            self.assertFalse(blind.pack_info("p1")["revealed"])
+            with self.assertRaises(JobError):
+                bt.pack_leaderboard("p1")
 
     def test_submit_requires_all_pairs_and_seals(self):
         blind.save_review("p1", "Overseer", ["gloss"], {"01": {"choice": "left"}}, False)
