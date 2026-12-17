@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 
 from src.artlab.png_edit import decode_png, edit_png
-from src.dashboard.review import set_quality
+from src.dashboard.review import set_coverage, set_quality
 from src.shared.errors import JobError
 from src.shared.paths import data_root
 
@@ -343,34 +343,45 @@ def warnings(set_id: str) -> dict:
     return {"warnings": found}
 
 
-# Aspect buckets ported from Project-Dark-Star control/src/datasets/diversity.py at 7d720ab.
-def diversity(set_id: str) -> dict:
+def set_crop_of(set_id: str, image: str, parent: str | None) -> dict:
+    """Record that ``image`` is a crop of ``parent`` (another file in the set), or clear the record."""
+    image = _check_name(image)
+    if parent is not None:
+        parent = _check_name(parent)
+        if parent == image:
+            raise JobError("an image cannot be a crop of itself")
     with _LOCK:
         folder = _folder(set_id)
-        aspects = {"square": 0, "portrait": 0, "landscape": 0}
-        buckets = {bucket: 0 for bucket in _BUCKETS}
-        tags: dict[str, int] = {}
-        digests = set()
-        images = 0
+        bucket, path = _find(folder, image)
+        meta = _load_meta(folder, image)
+        if parent is None:
+            meta.pop("crop_of", None)
+        else:
+            _parent_bucket, parent_path = _find(folder, parent)
+            digest = hashlib.sha256(parent_path.read_bytes()).hexdigest()
+            if digest == hashlib.sha256(path.read_bytes()).hexdigest():
+                raise JobError("those two files are the same bytes; a copy is not a crop")
+            meta["crop_of"] = digest
+        _save_meta(folder, image, meta)
+        return _public_image(folder, image, bucket)
+
+
+# Aspect buckets ported from Project-Dark-Star control/src/datasets/diversity.py at 7d720ab.
+def diversity(set_id: str) -> dict:
+    """Coverage per area. ``tags`` counts accepted tags on kept images only. Read only."""
+    with _LOCK:
+        folder = _folder(set_id)
+        records = []
         for bucket in _BUCKETS:
-            for path in (folder / bucket).glob("*.png"):
-                buckets[bucket] += 1
-                images += 1
+            for path in sorted((folder / bucket).glob("*.png")):
                 meta = _load_meta(folder, path.name)
-                if meta.get("sha256"):
-                    digests.add(meta["sha256"])
-                shape = set_quality.aspect_bucket(meta.get("width"), meta.get("height"))
-                if shape is not None:
-                    aspects[shape] += 1
-                for tag in meta.get("tags") or []:
-                    tags[str(tag)] = tags.get(str(tag), 0) + 1
-        return {
-            "buckets": buckets,
-            "tags": tags,
-            "unique_sha": len(digests),
-            "images": images,
-            "aspects": aspects,
-        }
+                records.append({
+                    "bucket": bucket,
+                    **{key: meta.get(key) for key in
+                       ("sha256", "crop_of", "tags", "draft_tags", "width", "height")},
+                })
+    picks = data_root() / "dashboard" / "best_of_four" / "picks.jsonl"
+    return set_coverage.report(records, set_coverage.pick_exposures(picks))
 
 
 # Ported from Project-Dark-Star control/src/datasets/agent_api.py (stamp_directory) at 7d720ab.
