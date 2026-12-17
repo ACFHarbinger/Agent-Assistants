@@ -962,7 +962,8 @@ did not are verbatim at the new pin.
 | `src/screens/stats/stats_model.hpp` | verbatim | |
 | `src/screens/stats/stats_screen.cpp` | verbatim | |
 | `src/screens/stats/stats_screen.hpp` | verbatim | |
-| `src/screens/stitch/README.md` | verbatim | |
+| `src/screens/stitch/README.md` | adapted | Document digest-bound graph edits and repair comparisons. |
+| `src/screens/stitch/repair_compare.hpp` | ca-only | Inspect aligned original, repaired and residual pixels. |
 | `src/screens/stitch/stitch_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/stitch/stitch_model_detail.hpp` | ca-only | Helpers and private types split out of `stitch_model.cpp`. |
 | `src/screens/stitch/stitch_model_json.cpp` | ca-only | Definitions split out of `stitch_model.cpp`. |
