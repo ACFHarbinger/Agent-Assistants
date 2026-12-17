@@ -106,8 +106,8 @@ did not are verbatim at the new pin.
 | `src/core/settings_store.hpp` | adapted | See `settings_store.cpp`. |
 | `src/core/reminder_status.cpp` | ca-only | Second-Mind ReminderStatus: parse GET /ca/reminders/status and format the status-bar pill. |
 | `src/core/reminder_status.hpp` | ca-only |  |
-| `src/core/status_bar_model.cpp` | verbatim | |
-| `src/core/status_bar_model.hpp` | verbatim | |
+| `src/core/status_bar_model.cpp` | adapted | Include held accelerator indices when deriving device status. |
+| `src/core/status_bar_model.hpp` | adapted | Include held accelerator indices when deriving device status. |
 | `src/core/taskbar_overflow.cpp` | ca-only | Second-Mind taskbar overflow math for strips. |
 | `src/core/taskbar_overflow.hpp` | ca-only |  |
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -329,10 +329,10 @@ did not are verbatim at the new pin.
 | `src/screens/blind/best_of_four_model.hpp` | adapted | Declares the win-reason parser and request body. |
 | `src/screens/blind/best_of_four_widget.cpp` | adapted | View box for the compare modes, pick keys 1 to 4 and 0, and optional win-reason chips after a logged pick. |
 | `src/screens/blind/best_of_four_widget.hpp` | adapted | Members for the compare view, pick keys and win-reason chips. |
-| `src/screens/blind/blind_model.cpp` | verbatim | |
-| `src/screens/blind/blind_model.hpp` | verbatim | |
-| `src/screens/blind/blind_screen.cpp` | verbatim | |
-| `src/screens/blind/blind_screen.hpp` | verbatim | |
+| `src/screens/blind/blind_model.cpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
+| `src/screens/blind/blind_model.hpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
+| `src/screens/blind/blind_screen.cpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
+| `src/screens/blind/blind_screen.hpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
 | `src/screens/blind/register.cpp` | verbatim | |
 | `src/screens/blind/register.hpp` | verbatim | |
 | `src/screens/bus/bus_model.cpp` | adapted | Resolve question recipients, count unanswered requests for Cross and pick the newest. |
@@ -573,7 +573,7 @@ did not are verbatim at the new pin.
 | `src/screens/curate/curate_model.hpp` | adapted | Per-area coverage fields of the diversity reply. |
 | `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/curate/curate_screen_actions.cpp` | ca-only | Definitions split out of `curate_screen.cpp`. |
-| `src/screens/curate/curate_screen.hpp` | verbatim | |
+| `src/screens/curate/curate_screen.hpp` | adapted | Expose linked art selection in the Curate editor. |
 | `src/screens/curate/register.cpp` | verbatim | |
 | `src/screens/curate/register.hpp` | verbatim | |
 | `src/screens/dataset/README.md` | verbatim | |
@@ -735,11 +735,11 @@ did not are verbatim at the new pin.
 | `src/screens/inspect/README.md` | verbatim | |
 | `src/screens/inspect/inspect_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/inspect/inspect_model_metrics.cpp` | ca-only | Definitions split out of `inspect_model.cpp`. |
-| `src/screens/inspect/inspect_model.hpp` | verbatim | |
+| `src/screens/inspect/inspect_model.hpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
 | `src/screens/inspect/inspect_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/inspect/inspect_screen_canvas.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
 | `src/screens/inspect/inspect_screen_refs.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
-| `src/screens/inspect/inspect_screen.hpp` | verbatim | |
+| `src/screens/inspect/inspect_screen.hpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
 | `src/screens/inspect/register.cpp` | verbatim | |
 | `src/screens/inspect/register.hpp` | verbatim | |
 | `src/screens/jobs/README.md` | verbatim | |
@@ -760,11 +760,11 @@ did not are verbatim at the new pin.
 | `src/screens/library/register.cpp` | verbatim | |
 | `src/screens/library/register.hpp` | verbatim | |
 | `src/screens/media/README.md` | verbatim | |
-| `src/screens/media/media_core_model.cpp` | verbatim | |
-| `src/screens/media/media_core_model.hpp` | verbatim | |
+| `src/screens/media/media_core_model.cpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
+| `src/screens/media/media_core_model.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
 | `src/screens/media/media_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/media/media_screen_files.cpp` | ca-only | Definitions split out of `media_screen.cpp`. |
-| `src/screens/media/media_screen.hpp` | verbatim | |
+| `src/screens/media/media_screen.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
 | `src/screens/media/register.cpp` | verbatim | |
 | `src/screens/media/register.hpp` | verbatim | |
 | `src/screens/overview/README.md` | verbatim | |
@@ -914,7 +914,7 @@ did not are verbatim at the new pin.
 | `src/screens/review/clip_player_widget.hpp` | verbatim | |
 | `src/screens/review/meta/meta_model.cpp` | verbatim | |
 | `src/screens/review/meta/meta_model.hpp` | verbatim | |
-| `src/screens/review/meta_panel_widget.cpp` | verbatim | |
+| `src/screens/review/meta_panel_widget.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/review/meta_panel_widget.hpp` | verbatim | |
 | `src/screens/review/review_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/review/review_model_detail.hpp` | ca-only | Helpers and private types split out of `review_model.cpp`. |
@@ -931,8 +931,8 @@ did not are verbatim at the new pin.
 | `src/screens/review/review_screen_library.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_viewer.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. |
-| `src/screens/review/review_thumb_provider.cpp` | verbatim | |
-| `src/screens/review/review_thumb_provider.hpp` | verbatim | |
+| `src/screens/review/review_thumb_provider.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
+| `src/screens/review/review_thumb_provider.hpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/search/search_model.cpp` | verbatim | |
 | `src/screens/search/search_model.hpp` | verbatim | |
@@ -969,7 +969,7 @@ did not are verbatim at the new pin.
 | `src/screens/stitch/workspace_screen_blind_ab.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
 | `src/screens/stitch/workspace_screen_hitl.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
 | `src/screens/stitch/workspace_screen_tabs.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
-| `src/screens/stitch/workspace_screen.hpp` | verbatim | |
+| `src/screens/stitch/workspace_screen.hpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. |
 | `src/screens/studio/README.md` | verbatim | |
 | `src/screens/studio/register.cpp` | verbatim | |
 | `src/screens/studio/register.hpp` | verbatim | |
@@ -1006,8 +1006,8 @@ did not are verbatim at the new pin.
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | verbatim | |
 | `src/screens/training/training_model.hpp` | verbatim | |
-| `src/screens/training/training_screen.cpp` | verbatim | |
-| `src/screens/training/training_screen.hpp` | verbatim | |
+| `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
+| `src/screens/training/training_screen.hpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `src/screens/workbench/register.cpp` | verbatim | |
 | `src/screens/workbench/register.hpp` | verbatim | |
 | `src/screens/workbench/workbench_canvas.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -1224,7 +1224,7 @@ did not are verbatim at the new pin.
 | `test/screens/crawl/crawl_core_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `test/screens/crawl/crawl_gui_smoke_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `test/screens/curate/curate_core_test.cpp` | adapted | Also tests the per-area coverage summary. |
-| `test/screens/curate/curate_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/curate/curate_gui_smoke_test.cpp` | adapted | Expose linked art selection in the Curate editor. |
 | `test/screens/curate/curate_live_test.cpp` | adapted | Inbox tags are asserted in their own area and add no coverage. |
 | `test/screens/dataset/dataset_core_test.cpp` | verbatim | |
 | `test/screens/dataset/dataset_gui_smoke_test.cpp` | verbatim | |
@@ -1257,15 +1257,15 @@ did not are verbatim at the new pin.
 | `test/screens/gallery/gallery_live_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_core_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/inspect/inspect_core_test.cpp` | verbatim | |
-| `test/screens/inspect/inspect_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/inspect/inspect_core_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
+| `test/screens/inspect/inspect_gui_smoke_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
 | `test/screens/jobs/jobs_core_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_gui_smoke_test.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
 | `test/screens/jobs/jobs_live_test.cpp` | verbatim | |
 | `test/screens/library/library_core_test.cpp` | adapted | Cover parsing and filtering notes, folder names and the vault endpoint. |
 | `test/screens/library/library_gui_smoke_test.cpp` | adapted | Verify the vault list reflects the notes supplied to the widget. |
 | `test/screens/library/library_live_test.cpp` | verbatim | |
-| `test/screens/media/media_core_test.cpp` | verbatim | |
+| `test/screens/media/media_core_test.cpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
 | `test/screens/media/media_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/media/media_live_test.cpp` | verbatim | |
 | `test/screens/overview/overview_core_test.cpp` | verbatim | |
@@ -1338,8 +1338,8 @@ did not are verbatim at the new pin.
 | `test/screens/research/research_offscreen_shots.cpp` | verbatim | |
 | `test/screens/review/compare_core_test.cpp` | verbatim | |
 | `test/screens/review/meta_core_test.cpp` | verbatim | |
-| `test/screens/review/review_core_test.cpp` | verbatim | |
-| `test/screens/review/review_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/review/review_core_test.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
+| `test/screens/review/review_gui_smoke_test.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `test/screens/review/spaced_review_test.cpp` | ca-only | |
 | `test/screens/review/review_live_test.cpp` | verbatim | |
 | `test/screens/search/search_core_test.cpp` | verbatim | |
@@ -1352,7 +1352,7 @@ did not are verbatim at the new pin.
 | `test/screens/stats/stats_core_test.cpp` | verbatim | |
 | `test/screens/stats/stats_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. |
-| `test/screens/stitch/stitch_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. |
 | `test/screens/stitch/stitch_live_test.cpp` | verbatim | |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
@@ -1364,7 +1364,7 @@ did not are verbatim at the new pin.
 | `test/screens/telemetry/telemetry_core_test.cpp` | verbatim | |
 | `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/training/training_core_test.cpp` | verbatim | |
-| `test/screens/training/training_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |
 | `test/screens/workbench/workbench_core_test.cpp` | verbatim | |
 | `test/screens/workbench/workbench_gui_smoke_test.cpp` | verbatim | |
@@ -1383,3 +1383,13 @@ did not are verbatim at the new pin.
 | `tools/static-analysis/lsan.supp` | verbatim | |
 | `tools/static-analysis/run_static_analysis.py` | verbatim | |
 | `tools/test_check_upstream_drift.py` | ca-only | Tests for the drift check on scratch trees (ctest `upstream_drift_selftest`). |
+| `CHARTS.md` | ca-only | Document the local plot and accessible table contract. |
+| `src/app/main_window_runs.cpp` | ca-only | Open comparable records from the shared run selection. |
+| `src/screens/figure_lab/view3d/figure_slice_probe_cli.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
+| `src/screens/review/model_preview.cpp` | ca-only | Use palette roles, a bounded preview cache and model previews in Review. |
+| `src/screens/review/model_preview.hpp` | ca-only | Use palette roles, a bounded preview cache and model previews in Review. |
+| `src/ui/charts/run_curves.hpp` | ca-only | Draw accessible training curves from local measurements. |
+| `src/ui/data/art_selection.hpp` | ca-only | Share the selected asset across Curate and Editor. |
+| `src/ui/data/run_record.hpp` | ca-only | Read comparable local run records. |
+| `test/screens/figure_lab/view3d/figure_slice_probe_cli_test.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
+| `test/screens/private_catalog/library_relations_wheel_gui_test.cpp` | ca-only | Cover link navigation on the relations wheel. |
