@@ -216,7 +216,9 @@ class ReviewWidget : public QWidget {
   QWidget* type_tabs_ = nullptr;
   QTreeWidget* folder_tree_ = nullptr;
   QScrollArea* grid_scroll_ = nullptr;
-  QGridLayout* grid_layout_ = nullptr;
+  QMap<int, QToolButton*> grid_cells_;
+  void render_band();
+  bool laying_out_ = false;
   QCheckBox* unreviewed_check_ = nullptr;
   QCheckBox* include_sub_check_ = nullptr;
   QLineEdit* search_edit_ = nullptr;

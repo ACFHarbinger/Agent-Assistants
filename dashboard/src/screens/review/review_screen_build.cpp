@@ -26,6 +26,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -176,11 +177,11 @@ void ReviewWidget::build_ui() {
   auto* right = new QWidget(splitter);
   auto* right_layout = new QVBoxLayout(right);
   right_layout->setContentsMargins(0, 0, 0, 0);
-  grid_layout_ = new QGridLayout();
-  grid_layout_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   grid_scroll_ = new QScrollArea(right);
   auto* grid_host = new QWidget(grid_scroll_);
-  grid_host->setLayout(grid_layout_);
+  grid_scroll_->setObjectName("reviewViewport");
+  connect(grid_scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this, &ReviewWidget::render_band);
+  grid_scroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
   grid_scroll_->setWidget(grid_host);
   grid_scroll_->setWidgetResizable(true);
   right_layout->addWidget(grid_scroll_, /*stretch*/ 1);

@@ -6,6 +6,9 @@
 #include "screens/review/review_screen.hpp"
 
 #include <QApplication>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QToolButton>
 #include <QComboBox>
 #include <QKeyEvent>
 #include <QLabel>
@@ -244,6 +247,36 @@ int main(int argc, char** argv) {
   player.set_take_fps(0);  // invalid -> web default 16
   assert(player.take_fps() == 16.0);
 #endif
+
+  std::vector<GridItem> large(10001);
+  for (int i = 0; i < 10001; ++i) {
+    large[i].library = Library::Clips;
+    large[i].kind = Kind::Video;
+    large[i].name = large[i].rel = std::to_string(i) + ".mp4";
+  }
+  ReviewWidget viewport;
+  viewport.set_api_client(&api);
+  viewport.resize(1280, 800);
+  viewport.show();
+  QApplication::processEvents();
+  viewport.show_grid_items(large);
+  assert(viewport.filtered_items().size() == large.size());
+  auto* scroll = viewport.findChild<QScrollArea*>("reviewViewport");
+  QApplication::processEvents();
+  QApplication::processEvents();
+  assert(scroll->verticalScrollBar()->maximum() > 0);
+  scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+  bool found_last = false;
+  int shown = 0;
+  for (auto* tile : scroll->findChildren<QToolButton*>()) {
+    if (tile->isHidden()) continue;
+    found_last |= tile->text() == "10000.mp4";
+    ++shown;
+  }
+  if (!found_last || shown >= 300)
+    std::cerr << "visible " << shown << ", scroll " << scroll->verticalScrollBar()->value()
+              << " of " << scroll->verticalScrollBar()->maximum() << "\n";
+  assert(found_last && shown < 300);
 
   std::cout << "review_gui_smoke_test OK (offscreen)\n";
   return 0;

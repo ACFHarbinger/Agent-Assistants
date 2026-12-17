@@ -428,6 +428,8 @@ bool ReviewWidget::defer_escape(QWidget* target) {
 }
 
 bool ReviewWidget::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::Resize && grid_scroll_ && watched == grid_scroll_->viewport())
+    QTimer::singleShot(0, this, &ReviewWidget::render_band);
   if (event->type() == QEvent::ChildAdded) {
     auto* child_event = static_cast<QChildEvent*>(event);
     if (auto* child = qobject_cast<QWidget*>(child_event->child())) watch_keys(child);

@@ -156,9 +156,8 @@ QString ThumbnailProvider::request(const QString& root, const QString& rel, long
       thumb_cache_key(root.toStdString(), rel.toStdString(), mtime, px));
   {
     QMutexLocker lock(&mutex_);
-    const auto hit = memory_.constFind(key);
-    if (hit != memory_.constEnd()) {
-      const QImage image = hit.value();
+    if (const auto* hit = memory_.object(key)) {
+      const QImage image = *hit;
       QMetaObject::invokeMethod(this, "deliver", Qt::QueuedConnection, Q_ARG(QString, key),
                                 Q_ARG(QImage, image));
       return key;
@@ -175,8 +174,7 @@ QString ThumbnailProvider::request(const QString& root, const QString& rel, long
 void ThumbnailProvider::deliver(const QString& key, const QImage& image) {
   if (!image.isNull()) {
     QMutexLocker lock(&mutex_);
-    if (memory_.size() > 600) memory_.clear();
-    memory_.insert(key, image);
+    if (!memory_.contains(key)) memory_.insert(key, new QImage(image), image.sizeInBytes());
     pending_.remove(key);
   } else {
     QMutexLocker lock(&mutex_);
