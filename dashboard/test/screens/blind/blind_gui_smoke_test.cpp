@@ -10,6 +10,8 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QShortcut>
+#include <QTabWidget>
+#include <QVBoxLayout>
 #include <iostream>
 #include <string>
 
@@ -467,6 +469,25 @@ void best_of_four_compare_checks(Check check) {
   check(!four.comparing() && compare->picture().isNull(), "the next sheet carries no comparison over");
   four.press_digit(2);
   check(four.last_selected_slot() == -1, "keys wait again for the next sheet's images");
+
+  // The pick keys are scoped to the widget, so opening its tab has to bring focus with it.
+  QWidget window;
+  auto* column = new QVBoxLayout(&window);
+  auto* outside = new QLineEdit(&window);
+  auto* tabs = new QTabWidget(&window);
+  tabs->addTab(new QWidget(), "Other");
+  auto* opened = new BestOfFourWidget();
+  tabs->addTab(opened, "Best of 4");
+  column->addWidget(outside);
+  column->addWidget(tabs);
+  window.show();
+  window.activateWindow();
+  outside->setFocus();
+  QApplication::processEvents();
+  check(QApplication::focusWidget() == outside, "a field outside best-of-four starts with the focus");
+  tabs->setCurrentIndex(1);
+  QApplication::processEvents();
+  check(QApplication::focusWidget() == opened, "opening the Best of 4 tab takes the focus for the pick keys");
 }
 
 }  // namespace

@@ -50,6 +50,9 @@ class BestOfFourWidget : public QWidget {
   void press_digit(int digit);
   bool comparing() const;
 
+ protected:
+  void showEvent(QShowEvent* event) override;
+
  private:
   struct CandidateEditors {
     QLineEdit* run = nullptr;

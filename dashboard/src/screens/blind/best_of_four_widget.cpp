@@ -19,7 +19,17 @@
 
 namespace rp::dashboard::blind {
 
-BestOfFourWidget::BestOfFourWidget(QWidget* parent) : QWidget(parent) { build_ui(); }
+BestOfFourWidget::BestOfFourWidget(QWidget* parent) : QWidget(parent) {
+  setFocusPolicy(Qt::ClickFocus);
+  build_ui();
+}
+
+// The pick keys fire only while focus is inside this widget. Without this, focus stays where it
+// was when the tab was opened and a digit is typed into that field instead.
+void BestOfFourWidget::showEvent(QShowEvent* event) {
+  QWidget::showEvent(event);
+  setFocus(Qt::OtherFocusReason);
+}
 
 void BestOfFourWidget::build_ui() {
   auto* layout = new QVBoxLayout(this);
