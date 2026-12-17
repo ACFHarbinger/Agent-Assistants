@@ -32,6 +32,9 @@
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTabWidget>
+#include <QRegularExpression>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QWheelEvent>
 #include <QtTest>
@@ -705,6 +708,50 @@ class PrivateCatalogTest : public QObject {
     panel.end_session();
     QTRY_VERIFY(!panel.pilot);
     QVERIFY(!panel.findChild<QWidget*>("catalogSession"));
+  }
+
+  void aPilotStillUpAtTeardownIsAskedToStop() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString script = dir.filePath("pilot.sh");
+    const QString started = dir.filePath("started");
+    const QString finished = dir.filePath("finished");
+    QFile file(script);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    // Like the real pilot: runs until stdin closes, then takes a moment to shut down.
+    file.write(QStringLiteral("#!/bin/sh\ntouch '%1'\ncat >/dev/null\nsleep 0.3\ntouch '%2'\n")
+                   .arg(started, finished)
+                   .toUtf8());
+    file.close();
+    QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    qunsetenv("RP_CATALOG_SESSION_ORIGIN");
+    qunsetenv("RP_CATALOG_SESSION_TOKEN");
+    const auto configured = qgetenv("RP_PROVENANCE_PYTHON");
+    qputenv("RP_PROVENANCE_PYTHON", script.toUtf8());
+    const auto restore = qScopeGuard([configured] {
+      if (configured.isNull()) qunsetenv("RP_PROVENANCE_PYTHON");
+      else qputenv("RP_PROVENANCE_PYTHON", configured);
+    });
+    QTemporaryFile key;
+    QVERIFY(key.open() && key.resize(32));
+    key.close();
+
+    // The production factory, not PilotPanel: the guarantee belongs to the process it makes.
+    auto panel = std::make_unique<PrivateCatalogWidget>();
+    panel->apply_local_access(true, key.fileName().toStdString());
+    panel->show();
+    QPointer<QProcess> pilot;
+    for (auto* process : qApp->findChildren<QProcess*>(Qt::FindDirectChildrenOnly))
+      if (process->program() == script) pilot = process;
+    QVERIFY(pilot);
+    QTRY_VERIFY(QFile::exists(started));
+
+    // No event loop runs from here on, as after QCoreApplication::exec() has returned, so
+    // neither aboutToQuit nor the kill timer can stop it. qApp deletes it last.
+    panel.reset();
+    QTest::failOnWarning(QRegularExpression("QProcess: Destroyed while process"));
+    delete pilot.data();
+    QVERIFY2(QFile::exists(finished), "the pilot was killed before it could shut down");
   }
 
   void explicitLaunchRespectsAccountAccessAndKeepsSessionOpen() {

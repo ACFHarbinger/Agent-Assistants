@@ -69,6 +69,22 @@ void retire(ApiClient* client, const QByteArray& lease) {
                [client](const ApiResponse&) { client->deleteLater(); });
 }
 
+// The pilot runs until its stdin closes. aboutToQuit and the kill timer cannot be the only
+// things that stop it: aboutToQuit is emitted inside exit(), so a pilot started after that
+// never hears it, and the timer needs an event loop. Destruction happens on every path.
+class PilotProcess final : public QProcess {
+ public:
+  using QProcess::QProcess;
+  ~PilotProcess() override {
+    if (state() == NotRunning) return;
+    blockSignals(true);
+    closeWriteChannel();
+    if (waitForFinished(1000)) return;
+    kill();
+    waitForFinished(500);
+  }
+};
+
 QLabel* text_label(QWidget* parent) {
   auto* label = new QLabel(parent);
   label->setTextFormat(Qt::PlainText);
@@ -135,7 +151,7 @@ QProcess* PrivateCatalogWidget::make_catalog_server() const {
   } else if (!fs::is_regular_file(python, ec)) {
     python = "python3";
   }
-  auto* process = new QProcess(qApp);
+  auto* process = new PilotProcess(qApp);
   QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
   env.insert(QStringLiteral("RP_PROVENANCE_HOME"), QString::fromStdString(home.string()));
   env.remove(QStringLiteral("CA_DASHBOARD_TOKEN"));
