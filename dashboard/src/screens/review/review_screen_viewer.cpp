@@ -137,6 +137,7 @@ void ReviewWidget::toggle_unreviewed_only() {
 void ReviewWidget::rebuild_viewer() {
   const auto generation = ++viewer_generation_;
   displayed_sha256_.clear();
+  figure_button_->hide();
   const GridItem* item = find_by_key(filtered_, open_key_);
   if (!item) item = find_by_key(items_, open_key_);
   if (!open_key_.empty() && item) {
@@ -172,6 +173,7 @@ void ReviewWidget::rebuild_viewer() {
             return;
           }
           displayed_sha256_ = digest;
+          figure_button_->show();
           const double factor = zoom_.value_or(0.0);  // 0 = fit width
           const int target_w = factor > 0 ? static_cast<int>(pixmap.width() * factor)
                                           : std::min(920, viewer_image_->width() - 12);

@@ -4,6 +4,7 @@
 // points at a closed port; network failures must surface as the error label,
 // not a crash). Awaits qt6-base-dev on hosts without Qt 6 Widgets headers.
 #include "screens/review/review_screen.hpp"
+#include "screens/review/review_screen_detail.hpp"
 
 #include <QApplication>
 #include <QComboBox>
@@ -217,6 +218,18 @@ int main(int argc, char** argv) {
   ReviewScreen screen;
   auto* shell_review = qobject_cast<ReviewWidget*>(screen.widget());
   assert(shell_review != nullptr);
+  const QString digest(64, 'c');
+  const auto cards = QStringLiteral(R"({"subjects":[{"id":"a","concepts":[{"sha256":"%1","path":"game/art/concepts/a.png"}]},{"id":"b","concepts":[{"sha256":"%1","path":"game/art/concepts/b.png"}]}]})").arg(digest);
+  assert(figure_subject(cards, digest, "a.png") == "a");
+  assert(figure_subject(cards, digest, "").isEmpty());
+  assert(figure_subject(cards, QString(64, 'd'), "a.png").isEmpty());
+  rp::dashboard::NavigationRequest sent;
+  rp::dashboard::ScreenContext ctx;
+  ctx.api = &api;
+  ctx.navigate = [&sent](const auto& request) { sent = request; };
+  screen.attach(ctx);
+  shell_review->figure_requested("a");
+  assert(sent.screen_id == "figure_lab" && sent.params.at("id") == "a");
   shell_review->set_api_client(&api);  // closed port, or it would ask the default URL
   shell_review->show_grid_items(items);
   shell_review->open_filtered_index(2);
