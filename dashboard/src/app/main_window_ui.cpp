@@ -5,6 +5,7 @@
 #include <QMenu>
 #include <QOpenGLWidget>
 #include <QShortcut>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QVBoxLayout>
 
@@ -271,8 +272,28 @@ void MainWindow::build_ui() {
   offline_banner_->hide();
   right_layout->addWidget(offline_banner_);
 
-  stack_ = new QStackedWidget(right);
-  right_layout->addWidget(stack_, 1);
+  // A wide screen can overflow at 200% text. Keep its controls reachable
+  // without letting the minimum width of a hidden page stretch every other page.
+  class ScreenStack final : public QStackedWidget {
+   public:
+    QSize minimumSizeHint() const override {
+      if (!currentWidget()) return {};
+      return currentWidget()->minimumSizeHint().expandedTo(currentWidget()->minimumSize());
+    }
+  };
+  auto* viewport = new QScrollArea(right);
+  viewport->setWidgetResizable(true);
+  viewport->setFrameShape(QFrame::NoFrame);
+  viewport->viewport()->setAutoFillBackground(false);
+  stack_ = new ScreenStack();
+  stack_->layout()->setSizeConstraint(QLayout::SetNoConstraint);
+  viewport->setWidget(stack_);
+  stack_->setAutoFillBackground(false);
+  connect(stack_, &QStackedWidget::currentChanged, viewport, [this, viewport] {
+    stack_->updateGeometry();
+    viewport->ensureVisible(0, 0);
+  });
+  right_layout->addWidget(viewport, 1);
 
   // Floating open-tasks tray: overlays the top-right of the screen area below the
   // header on every screen; defaults collapsed so it never blocks controls on startup.

@@ -90,10 +90,10 @@ int main(int argc, char** argv) {
       found_muted = true;
       assert(label->wordWrap());
     }
-    if (sheet.contains("#c0392b")) {
+    if (label->objectName() == "reviewError") {
       error_wraps = label->wordWrap();
     }
-    if (sheet.contains("#1e8449")) {
+    if (label->objectName() == "reviewNotice") {
       notice_wraps = label->wordWrap();
     }
     if (label->text() == widget.keyboard_hint_text()) hint_wraps = label->wordWrap();

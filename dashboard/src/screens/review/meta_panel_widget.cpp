@@ -336,7 +336,7 @@ void MetaPanelWidget::rebuild_chips(meta::MetaField field) {
   }
   for (const std::string& value : meta::list_value(form_.values, field)) {
     auto* chip = new QLabel(qstr(value), row.chips_host);
-    chip->setStyleSheet(QStringLiteral("border: 1px solid #5a4f43; border-radius: 3px; padding: 1px 4px;"));
+    chip->setStyleSheet(QStringLiteral("border: 1px solid palette(mid); border-radius: 3px; padding: 1px 4px;"));
     auto* remove = new QToolButton(row.chips_host);
     remove->setText(QStringLiteral("×"));
     remove->setAutoRaise(true);
@@ -367,7 +367,7 @@ void MetaPanelWidget::refresh_field_badges() {
       row.badge->setWordWrap(true);
       if (mine) {
         row.badge->setObjectName(QString());
-        row.badge->setStyleSheet(QStringLiteral("color: #d8a657;"));
+        row.badge->setStyleSheet(QStringLiteral("color: palette(link);"));
       } else {
         row.badge->setObjectName(QStringLiteral("mutedLabel"));
         row.badge->setStyleSheet(QString());

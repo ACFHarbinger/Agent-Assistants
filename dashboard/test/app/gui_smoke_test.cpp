@@ -892,6 +892,17 @@ int main(int argc, char* argv[]) {
             "Lane 28 Ctrl+K finds global.font_reset");
       check(pal_f->execute_selected(), "Lane 28 Ctrl+K executes global.font_reset");
       check(w3.font_scale() > 0.99 && w3.font_scale() < 1.01, "Lane 28 font scale resets to 100%");
+      w3.set_font_scale(2.0, false);
+      check(w3.font_scale() > 1.99, "large text reaches 200%");
+      for (auto id : {"review", "curate", "editor", "gallery", "media", "inspect",
+                      "research", "training", "private_catalog", "ca-settings"}) {
+        // Private or feature-gated screens keep their ordinary access checks.
+        if (!w3.navigate_to(id)) continue;
+        app.processEvents();
+        auto* screen = w3.screen_by_id(id);
+        check(screen && screen->widget()->width() > 0, "screen mounts with large text");
+      }
+      w3.set_font_scale(1., false);
     }
   }
 

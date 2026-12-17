@@ -62,12 +62,14 @@ void ReviewWidget::build_ui() {
   header->setContentsMargins(0, 0, 0, 0);
 
   error_label_ = new QLabel(this);
-  error_label_->setStyleSheet(QStringLiteral("color: #c0392b;"));
+  error_label_->setObjectName("reviewError");
+  error_label_->setStyleSheet(QStringLiteral("color: palette(text); font-weight: bold;"));
   error_label_->setWordWrap(true);
   error_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   error_label_->setVisible(false);
   notice_label_ = new QLabel(this);
-  notice_label_->setStyleSheet(QStringLiteral("color: #1e8449;"));
+  notice_label_->setObjectName("reviewNotice");
+  notice_label_->setStyleSheet(QStringLiteral("color: palette(link);"));
   notice_label_->setWordWrap(true);
   notice_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   notice_label_->setVisible(false);
@@ -209,7 +211,7 @@ void ReviewWidget::build_ui() {
   viewer_image_->setAutoFillBackground(true);
   {
     QPalette pal = viewer_image_->palette();
-    pal.setColor(QPalette::Window, QColor(9, 6, 5));
+    pal.setColor(QPalette::Window, pal.color(QPalette::Base));
     pal.setColor(QPalette::WindowText, pal.color(QPalette::PlaceholderText));
     viewer_image_->setPalette(pal);
   }
