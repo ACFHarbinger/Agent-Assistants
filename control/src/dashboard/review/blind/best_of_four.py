@@ -120,13 +120,25 @@ def create_sheet(payload: dict) -> dict:
         raise JobError("set_id must be a short identifier using letters, digits, dot, dash or underscore")
     if not isinstance(candidates_raw, list) or len(candidates_raw) != 4:
         raise JobError("exactly four candidates are required")
+    axes = payload.get("axes", ["recipe"])
+    if (not isinstance(axes, list) or not 1 <= len(axes) <= 2
+            or any(not isinstance(a, str) or not a.strip() or len(a) > 80 for a in axes)
+            or len({a.strip() for a in axes}) != len(axes)):
+        raise JobError("name one or two distinct exploration axes")
+    context = {"axes": [a.strip() for a in axes]}
+    for field in ("card", "form", "game_asset"):
+        if field in payload:
+            value = payload[field]
+            if not isinstance(value, str) or not value.strip() or len(value) > 256:
+                raise JobError("invalid review subject")
+            context[field] = value.strip()
     candidates = [_candidate(raw) for raw in candidates_raw]
     if len({(c["run"], c["file"]) for c in candidates}) != 4:
         raise JobError("the four candidates must be distinct images")
     order = list(range(4))
     secrets.SystemRandom().shuffle(order)
     sheet_id = str(uuid.uuid4())
-    sheet = {"sheet_id": sheet_id, "set_id": set_id, "candidates": candidates, "order": order,
+    sheet = {"context": context, "sheet_id": sheet_id, "set_id": set_id, "candidates": candidates, "order": order,
              "created_at": datetime.now(timezone.utc).isoformat()}
     path = _sheet_path(sheet_id)
     path.parent.mkdir(parents=True, exist_ok=True)

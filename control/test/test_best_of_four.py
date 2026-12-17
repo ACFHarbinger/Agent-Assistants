@@ -43,6 +43,20 @@ class BestOfFourTests(unittest.TestCase):
             ],
         }
 
+    def test_review_context_stays_private_and_follows_the_pick(self) -> None:
+        for axes in ([], [" "], ["a", "a"], ["a", "b", "c"]):
+            with self.assertRaises(JobError):
+                best_of_four.create_sheet(dict(self.payload(), axes=axes))
+        sheet = best_of_four.create_sheet(dict(self.payload(), axes=["palette", "shape"], card="test"))
+        self.assertNotIn("axes", sheet)
+        self.assertNotIn("card", sheet)
+        best_of_four.record_pick(dict(sheet_id=sheet["sheet_id"], reviewer="test", selected_slot=2))
+        row = json.loads(best_of_four.log_path().read_text())
+        private = best_of_four._load_sheet(sheet["sheet_id"])
+        self.assertEqual(private["context"]["axes"], ["palette", "shape"])
+        self.assertEqual(private["context"]["card"], "test")
+        self.assertEqual(private["order"], [c["seed"] - 100 for c in row["candidates"]])
+
     def test_sheet_hides_metadata_and_serves_permuted_images(self) -> None:
         with patch.object(best_of_four.secrets.SystemRandom, "shuffle",
                           side_effect=lambda order: order.__setitem__(slice(None), [2, 0, 3, 1])):
