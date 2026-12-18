@@ -640,7 +640,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/options/options_model.cpp` | adapted | Output folders under Rogue-Play-Datasets are allowed except Outfits and Provenance. |
 | `src/screens/extract/options/options_model.hpp` | adapted | Comment on the narrowed dataset-folder refusal. |
 | `src/screens/extract/options/options_panel.cpp` | adapted | Extract tab fixes (2026-12-17): the Player output size says it is the same as Native. |
-| `src/screens/extract/options/options_panel.hpp` | verbatim | |
+| `src/screens/extract/options/options_panel.hpp` | adapted | Frame filename prefix and suffix fields (2026-12-17). |
 | `src/screens/extract/player/README.md` | verbatim | |
 | `src/screens/extract/player/extract_player_widget.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Set Cut Start/End and Add Cut separate from the range, A/B loop in a Loop menu, wrapping transport and range rows. |
 | `src/screens/extract/player/extract_player_widget_open_video.cpp` | ca-only | Definitions split out of `extract_player_widget.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): loop button text and cut-mark refresh. |

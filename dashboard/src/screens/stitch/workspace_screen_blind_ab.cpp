@@ -65,7 +65,7 @@ void StitchWorkspaceWidget::refresh_blind_ab_ui() {
         }
         repair::EdgeStats stats;
         const auto residual = repair::edge_change(ia, ib, &stats);
-        ab_title_b_label_->setText(stats.summary());
+        ab_title_b_label_->setText(ab_title_b_label_->text() + " · " + stats.summary());
         ab_img_b_label_->setPixmap(QPixmap::fromImage(residual).scaled(sz, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     } else if (mode == 3 && !ia.isNull() && !ib.isNull()) {
         ab_img_a_label_->setVisible(true);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <vector>
 #include <QDialog>
 #include <QFile>
 #include <QGridLayout>
@@ -38,36 +39,54 @@ struct EdgeStats {
     }
 };
 
-// Normalize the Sobel response of a full vertical step to 255.
-// A transparent neighbour invalidates the entire 3×3 stencil.
-inline double strength(const QImage& image, int x, int y) {
-    int gx = 0, gy = 0;
-    for (int j = -1; j <= 1; ++j) {
-        for (int i = -1; i <= 1; ++i) {
-            const auto pixel = image.pixel(x + i, y + j);
-            if (!qAlpha(pixel)) return -1;
-            gx += i * (j == 0 ? 2 : 1) * qGray(pixel);
-            gy += j * (i == 0 ? 2 : 1) * qGray(pixel);
+// Grey level per pixel, -1 where transparent. Read once through the scanlines:
+// QImage::pixel() per stencil tap froze the window for seconds on a panorama.
+struct GreyPlane {
+    int width = 0;
+    std::vector<int> values;
+
+    explicit GreyPlane(const QImage& source) : width(source.width()) {
+        const QImage image = source.convertToFormat(QImage::Format_ARGB32);
+        values.resize(static_cast<size_t>(width) * image.height());
+        for (int y = 0; y < image.height(); ++y) {
+            const auto* row = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+            int* out = values.data() + static_cast<size_t>(y) * width;
+            for (int x = 0; x < width; ++x) out[x] = qAlpha(row[x]) ? qGray(row[x]) : -1;
         }
     }
-    return std::hypot(gx, gy) / 4.0;
-}
+
+    // Normalize the Sobel response of a full vertical step to 255.
+    // A transparent neighbour invalidates the entire 3×3 stencil.
+    double strength(int x, int y) const {
+        const int* up = values.data() + static_cast<size_t>(y - 1) * width + x;
+        const int* mid = up + width;
+        const int* down = mid + width;
+        const int a = up[-1], b = up[0], c = up[1], d = mid[-1], e = mid[0], f = mid[1],
+                  g = down[-1], h = down[0], i = down[1];
+        if ((a | b | c | d | e | f | g | h | i) < 0) return -1;
+        const int gx = (c - a) + 2 * (f - d) + (i - g);
+        const int gy = (g - a) + 2 * (h - b) + (i - c);
+        return std::sqrt(static_cast<double>(gx) * gx + static_cast<double>(gy) * gy) / 4.0;
+    }
+};
 
 inline QImage edge_change(const QImage& before, const QImage& after,
                           EdgeStats* stats = nullptr, int display_gain = 2) {
     QImage result(before.size().boundedTo(after.size()), QImage::Format_ARGB32);
     result.fill(Qt::transparent);
+    const GreyPlane first(before), second(after);
     EdgeStats totals;
     for (int y = 1; y + 1 < result.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(result.scanLine(y));
         for (int x = 1; x + 1 < result.width(); ++x) {
-            const double a = strength(before, x, y), b = strength(after, x, y);
+            const double a = first.strength(x, y), b = second.strength(x, y);
             if (a < 0 || b < 0) continue;
             ++totals.valid;
             totals.added += b > a;
             totals.lost += b < a;
             totals.absolute += std::abs(b - a);
             const int v = qBound(0, qRound(display_gain * std::abs(b - a)), 255);
-            result.setPixel(x, y, b > a ? qRgb(0, v, v) : qRgb(v, 0, v));
+            row[x] = b > a ? qRgb(0, v, v) : qRgb(v, 0, v);
         }
     }
     if (stats) *stats = totals;
