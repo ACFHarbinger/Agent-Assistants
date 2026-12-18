@@ -21,6 +21,10 @@ TOKEN = "fixture-launch-capability"
 CANARY = "fixture-visible-only-with-active-lease"
 
 
+class BusyCatalog(ValueError):
+    catalog_busy = True
+
+
 class Fixture:
     def __init__(self, hybrid=False):
         self.label = "Synthetic"
@@ -32,6 +36,8 @@ class Fixture:
         if set(body) == {"label"}:
             self.label = body["label"]
             return {"ok": True}
+        if body == {"op": "busy"}:
+            raise BusyCatalog(CANARY)
         raise ValueError(CANARY)
 
     def preview(self, ref_id):
@@ -181,6 +187,12 @@ class PilotTransport(ServerCase):
             self.assertEqual(held.result(timeout=2)[0], 423)
         self.assertEqual(self.post("query", {"op": "overview"}, operator, new)[0], 200)
         self.assertEqual(self.post("query", {"op": "overview"}, operator, lease)[0], 423)
+
+    def test_a_busy_catalog_is_a_conflict_and_keeps_the_session(self):
+        lease = self.unlock(TOKEN)
+        status, result = self.post("query", {"op": "busy"}, TOKEN, lease)
+        self.assertEqual((status, result), (409, {"error": "Conflict"}))
+        self.assertEqual(self.post("query", {"op": "overview"}, TOKEN, lease)[0], 200)
 
     def test_malformed_input_and_private_errors_are_generic(self):
         operator = TOKEN

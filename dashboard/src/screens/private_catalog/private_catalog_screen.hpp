@@ -39,6 +39,7 @@ class PrivateCatalogWidget : public QWidget {
   void start_catalog_server();
   void stop_catalog_server();
   QString closed_label() const;
+  void show_read_only();
   void close_session(const QString& message);
   void fetch(const QString& route, const QJsonObject& body, ApiCallback callback);
 

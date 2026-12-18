@@ -297,14 +297,27 @@ void PrivateCatalogWidget::open_session(ApiTarget target) {
 
 void PrivateCatalogWidget::fetch(const QString& route, const QJsonObject& body, ApiCallback done) {
   if (!pinned_ || !workspace_) return;
-  pinned_->send(post(route, body, lease_), workspace_, [this, done = std::move(done)](const ApiResponse& r) {
+  pinned_->send(post(route, body, lease_), workspace_,
+                [this, route, done = std::move(done)](const ApiResponse& r) {
     // Only a lost or replaced session ends it. A server error on one request (for example a save
     // the catalog rejects) reaches the caller, which reports it and leaves the session open.
     if (r.status == 0 || r.status == 401 || r.status == 403 || r.status == 423) {
       close_session(tr("Session unavailable · reopen References to reconnect"));
       return;
     }
+    if (route == "query" && r.status == 409) show_read_only();
     done(r);
+  });
+}
+
+// Another process holds the catalog's write lock: what is shown stays usable.
+void PrivateCatalogWidget::show_read_only() {
+  const auto busy = tr("Open · read-only while another process is writing");
+  const auto open = status_->text();
+  if (open == busy) return;
+  status_->setText(busy);
+  QTimer::singleShot(15000, this, [this, open, busy] {
+    if (status_->text() == busy) status_->setText(open);
   });
 }
 

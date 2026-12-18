@@ -633,6 +633,16 @@ class PrivateCatalogTest : public QObject {
     QCOMPARE(referencesButton(grid, "hero")->text(), "References (1)");
   }
 
+  void aBusyCatalogSaysReadOnlyAndStaysOpen() {
+    Fixture f;
+    f.origin.reply("POST " + base + "query", 409, R"({"error":"Conflict"})");
+    f.unlock();
+    auto* status = f.panel.findChild<QLabel*>("catalogStatus");
+    QVERIFY(status);
+    QTRY_VERIFY2(status->text().contains("read-only"), qPrintable(status->text()));
+    QVERIFY(f.session());
+  }
+
   void cancelledOrFailedPilotCanRetry() {
     if (QStandardPaths::findExecutable("cat").isEmpty()) QSKIP("Needs the cat utility");
     qunsetenv("RP_CATALOG_SESSION_ORIGIN");

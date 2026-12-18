@@ -134,6 +134,8 @@ def handle(handler, method: str, path: str, query: str) -> None:
     except KeyError as exc:
         raise JobError("not found", 404) from exc
     except (TypeError, ValueError, RecursionError) as exc:
+        if getattr(exc, "catalog_busy", False):  # another process holds the write lock
+            raise JobError("catalog is read-only while another process is writing", 409) from exc
         raise JobError("invalid request", 400) from exc
     if isinstance(result, bytes):
         content_type = "image/jpeg" if result.startswith(b"\xff\xd8") else "image/png"

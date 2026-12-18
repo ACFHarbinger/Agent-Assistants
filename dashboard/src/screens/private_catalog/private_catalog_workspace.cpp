@@ -193,7 +193,10 @@ void CatalogWorkspace::mutate(const QJsonObject& request, std::function<void()> 
     writing_ = false;
     setEnabled(true);
     if (!r.ok || !r.json.object().value("ok").toBool()) {
-      message_->setText(tr("Changes could not be saved. Check the selection and required fields."));
+      message_->setText(
+          r.status == 409
+              ? tr("Not saved: another process is writing to the catalog. Try again shortly.")
+              : tr("Changes could not be saved. Check the selection and required fields."));
       return;
     }
     ++overview_request_;
