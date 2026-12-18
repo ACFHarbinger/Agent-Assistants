@@ -32,6 +32,16 @@ int main(int argc, char** argv) {
     assert(stitch.form_state().inputs.size() == 2);
     assert(stitch.form_state().mode == StitchMode::Panorama);
 
+    // A finished job that could not use every frame says which, under the output line.
+    stitch.apply_job_json(R"({"id":"job-1","kind":"stitch","state":"succeeded",
+      "status_text":"Wrote pan.png \u00b7 left out 1 of 27 frames with no features: fade.png",
+      "result":{"output_path":"/tmp/pan.png","width":10,"height":10,"engine_used":"opencv"}})");
+    bool said = false;
+    for (auto* label : stitch.findChildren<QLabel*>())
+        said |= label->text().contains("Output: /tmp/pan.png") &&
+                label->text().contains("left out 1 of 27 frames");
+    assert(said);
+
     StitchWorkspaceWidget ws;
     ws.set_api_client(&api);
     assert(ws.feature_tabs()->count() == 5);

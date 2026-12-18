@@ -303,6 +303,10 @@ void StitchWidget::refresh_ui() {
                          QString::fromStdString(active_job_->result->engine_used.empty()
                                                     ? active_job_->result->mode
                                                     : active_job_->result->engine_used)));
+            // The job appends a note after " · " when it could not use every input.
+            const auto note =
+                QString::fromStdString(active_job_->status_text).section(QStringLiteral(" · "), 1);
+            if (!note.isEmpty()) result_label_->setText(result_label_->text() + "\n" + note);
         } else {
             result_label_->setText(
                 QString("Job %1: %2 %3")
