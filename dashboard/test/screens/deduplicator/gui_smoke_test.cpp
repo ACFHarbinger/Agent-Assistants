@@ -10,6 +10,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -48,6 +49,72 @@ class DeduplicatorTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void largeReview() {
+    namespace fs = std::filesystem;
+    const auto host = resolve_host_root(resolve_repo_root(
+        QCoreApplication::applicationDirPath().toStdString(), fs::current_path()));
+    if (!fs::is_regular_file(host / "pipeline/src/web/crawl_dedup.py"))
+      QSKIP("Requires the Rogue Play host CLI");
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto folder = temp.path() + "/frames Ω";
+    QVERIFY(QDir().mkpath(folder));
+    const auto keep = folder + "/000.png";
+    QVERIFY(sample(Qt::blue, Qt::darkBlue).save(keep));
+    constexpr int copies = 400;
+    for (int i = 1; i <= copies; ++i)
+      QVERIFY(QFile::copy(keep, folder + QString("/frame %1.png").arg(i)));
+
+    deduplicator::DeduplicatorWidget view;
+    view.show();
+    auto* source = view.findChild<QLineEdit*>("dedupFolder");
+    auto* scan = view.findChild<QPushButton*>("dedupScan");
+    auto* status = view.findChild<QLabel*>("dedupStatus");
+    auto* bar = view.findChild<QProgressBar*>("dedupProgress");
+    QVERIFY(bar && source && scan && status);
+    source->setText(temp.path());
+    int ticks = 0;
+    QTimer heartbeat;
+    connect(&heartbeat, &QTimer::timeout, &view, [&] { ++ticks; });
+    heartbeat.start(10);
+    bool hashing = false, rechecking = false, stop = true;
+    connect(bar, &QProgressBar::valueChanged, &view, [&](int value) {
+      if (value > 0 && value < bar->maximum()) {
+        hashing |= bar->format().startsWith("Hashing") && bar->maximum() == copies + 1;
+        rechecking |= bar->format().startsWith("Rechecking");
+      }
+      if (stop && bar->format().startsWith("Quarantining") && bar->maximum() == copies) {
+        stop = false;
+        scan->click();
+      }
+    });
+    for (int pass = 0; pass < 2; ++pass) {
+      ticks = 0;
+      scan->click();
+      QTRY_VERIFY_WITH_TIMEOUT(!view.busy(), 20000);
+      QVERIFY2(hashing && ticks > 2, qPrintable(status->text()));
+      view.findChild<QPushButton*>("dedupSelectAll")->click();
+      QTimer::singleShot(0, &view, [&] {
+        if (auto* box = view.findChild<QMessageBox*>()) box->button(QMessageBox::Yes)->click();
+      });
+      view.findChild<QPushButton*>("dedupMove")->click();
+      QVERIFY(view.moving());
+      ticks = 0;
+      QTRY_VERIFY_WITH_TIMEOUT(!view.busy(), 20000);
+      QVERIFY2(rechecking && !stop && ticks > 2, qPrintable(status->text()));
+      const auto moved = QDir(folder + "/_dupes").entryList(QDir::Files).size();
+      QCOMPARE(QDir(folder).entryList(QDir::Files).size() + moved, copies + 1);
+      QVERIFY(QFile::exists(keep));
+      if (!pass) {
+        QVERIFY2(status->text().contains("Cancelled"), qPrintable(status->text()));
+        QVERIFY(status->text().contains(QString("%1 moved, %2 remaining").arg(moved).arg(copies - moved)));
+      } else {
+        QCOMPARE(moved, copies);
+        QVERIFY(status->text().contains("0 remaining"));
+      }
+    }
+  }
+
   void scanAndQuarantine() {
     namespace fs = std::filesystem;
     const auto host = resolve_host_root(resolve_repo_root(

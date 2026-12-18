@@ -11,6 +11,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QProgressBar;
 class QVBoxLayout;
 
 namespace rp::dashboard::deduplicator {
@@ -19,7 +20,7 @@ class Comparison;
 class DeduplicatorWidget final : public QWidget {
  public:
   explicit DeduplicatorWidget(QWidget* parent = nullptr, bool modal = false);
-  bool busy() const { return worker_.state() != QProcess::NotRunning; }
+  bool busy() const { return running_; }
   bool moving() const { return busy() && moving_; }
 
  private:
@@ -29,6 +30,7 @@ class DeduplicatorWidget final : public QWidget {
   void chooseAll(bool enabled);
   void updateButtons();
   void run(bool apply);
+  void readProgress();
   void finish(const QString& message);
   bool confirm();
 
@@ -46,6 +48,11 @@ class DeduplicatorWidget final : public QWidget {
   Comparison* comparison_;
   Review review_;
   bool modal_, moving_ = false, cancelled_ = false;
+  bool running_ = false;
+  int selected_ = 0;
+  QPushButton* cancel_;
+  QProgressBar* progress_;
+  QByteArray pending_, errors_;
   QProcess worker_;
 };
 

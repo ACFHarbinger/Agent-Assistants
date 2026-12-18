@@ -16,11 +16,13 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
-#include <QTimer>
+#include <QThread>
+#include <QProgressBar>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <filesystem>
+#include <memory>
 
 #include "comparison.hpp"
 #include "core/server_config.hpp"
@@ -81,6 +83,15 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   status_->setObjectName("dedupStatus");
   status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(status_);
+  auto* activity = new QHBoxLayout;
+  progress_ = new QProgressBar(this);
+  progress_->setObjectName("dedupProgress");
+  progress_->hide();
+  activity->addWidget(progress_, 1);
+  cancel_ = button(tr("Cancel"), "dedupCancel", this);
+  cancel_->hide();
+  activity->addWidget(cancel_);
+  layout->addLayout(activity);
 
   auto* split = new QSplitter(Qt::Horizontal, this);
   split->setChildrenCollapsible(false);
@@ -126,13 +137,19 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   layout->addLayout(footer);
   updateButtons();
 
-  connect(scan_, &QPushButton::clicked, this, [this] {
-    if (!busy()) return run(false);
-    if (moving_) return;
+  const auto cancel = [this] {
+    if (!busy() || cancelled_) return;
     cancelled_ = true;
     scan_->setEnabled(false);
-    worker_.kill();  // Only the read-only scan started by this widget.
+    cancel_->setEnabled(false);
+    status_->setText(tr("Cancelling…"));
+    if (worker_.state() == QProcess::Running) worker_.terminate();
+  };
+  connect(scan_, &QPushButton::clicked, this, [this, cancel] {
+    if (busy()) cancel();
+    else run(false);
   });
+  connect(cancel_, &QPushButton::clicked, this, cancel);
   connect(move_, &QPushButton::clicked, this, [this] { run(true); });
   connect(all_, &QPushButton::clicked, this, [this] { chooseAll(true); });
   connect(clear_, &QPushButton::clicked, this, [this] { chooseAll(false); });
@@ -145,25 +162,58 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
     updateButtons();
   });
   connect(&worker_, &QProcess::started, this, [this] {
-    if (cancelled_ && !moving_) worker_.kill();
+    if (cancelled_) worker_.terminate();
   });
   connect(&worker_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
     if (error == QProcess::FailedToStart) finish(worker_.errorString());
   });
+  connect(&worker_, &QProcess::readyReadStandardError, this, &DeduplicatorWidget::readProgress);
   connect(&worker_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
-    const auto detail = worker_.readAllStandardError();
+    readProgress();
     const auto output = worker_.readAllStandardOutput();
-    if (cancelled_) return finish(tr("Scan cancelled. Files stayed in place."));
+    if (cancelled_ && !moving_) return finish(tr("Scan cancelled. Files stayed in place."));
+    if (cancelled_ && moving_ && exit == QProcess::CrashExit && pending_.isEmpty() &&
+        progress_->maximum() == 0)
+      return finish(tr("Cancelled — 0 moved, %1 remaining").arg(selected_));
+    if (code == 2 && cancelled_) return finish(QString::fromUtf8(errors_).trimmed());
     if (code || exit != QProcess::NormalExit)
-      return finish(QString::fromStdString(process_error(detail.right(1800).toStdString(), moving_)));
-    auto report = Review::parse(output.toStdString());
-    if (!report || (report->moved() > 0) != moving_)
-      return finish(tr("Invalid deduplication report. Review the folders and scan again."));
-    finish(QString::fromStdString(report->summary()));
-    if (moving_) return;
-    review_ = std::move(*report);
-    populate();
+      return finish(QString::fromStdString(process_error((errors_ + pending_).right(1800).toStdString(), moving_)));
+    auto result = std::make_shared<std::optional<Review>>();
+    auto* parse = QThread::create([output, result] { *result = Review::parse(output.toStdString()); });
+    connect(parse, &QThread::finished, parse, &QObject::deleteLater);
+    connect(parse, &QThread::finished, this, [this, result] {
+      if (cancelled_ && !moving_) return finish(tr("Scan cancelled. Files stayed in place."));
+      if (!*result || (*result)->moved() != std::size_t(selected_))
+        return finish(tr("Invalid deduplication report. Review the folders and scan again."));
+      finish(QString::fromStdString((*result)->summary()));
+      if (moving_) return;
+      review_ = std::move(**result);
+      populate();
+    });
+    parse->start();
   });
+}
+
+void DeduplicatorWidget::readProgress() {
+  pending_ += worker_.readAllStandardError();
+  while (pending_.contains('\n')) {
+    const auto size = pending_.indexOf('\n') + 1;
+    auto line = pending_.first(size);
+    pending_.remove(0, size);
+    if (!line.startsWith("@dedup ")) {
+      errors_ = (errors_ + line).right(1800);
+      continue;
+    }
+    const auto fields = QString::fromUtf8(line).trimmed().split(' ');
+    if (fields.size() < 4) continue;
+    auto phase = fields.mid(3).join(' ');
+    if (moving_ && phase == "Hashing") phase = tr("Rechecking");
+    const int done = fields[1].toInt(), total = fields[2].toInt();
+    progress_->setRange(0, total);
+    progress_->setFormat(phase + "  %v / %m");
+    progress_->setValue(done);
+    if (!cancelled_) status_->setText(tr("%1 · %2 / %3").arg(phase).arg(done).arg(total));
+  }
 }
 
 QLineEdit* DeduplicatorWidget::folderRow(QVBoxLayout* layout, const char* name,
@@ -255,6 +305,9 @@ void DeduplicatorWidget::updateButtons() {
 }
 
 void DeduplicatorWidget::finish(const QString& message) {
+  running_ = false;
+  progress_->hide();
+  cancel_->hide();
   form_->setEnabled(true);
   scan_->setEnabled(true);
   scan_->setText(tr("Scan folders"));
@@ -270,13 +323,16 @@ bool DeduplicatorWidget::confirm() {
                           ? tr("Move this copy to _dupes beside the file?")
                           : tr("Move %1 selected copies to _dupes beside each file?").arg(paths.size()),
                       QMessageBox::Yes | QMessageBox::No, this);
-  confirm.setInformativeText(tr("Check every path below. The selection can include comparison "
+  confirm.setInformativeText(tr("Review paths in Details. The selection can include comparison "
                                 "folders. Catalog links stay unchanged."));
   confirm.setDefaultButton(QMessageBox::No);
   confirm.setEscapeButton(QMessageBox::No);
   confirm.setDetailedText(QString::fromUtf8(QJsonDocument(paths).toJson()));
-  for (auto* action : confirm.buttons())
-    if (confirm.buttonRole(action) == QMessageBox::ActionRole) action->click();
+  // Avoid laying out thousands of paths until the user expands details.
+  if (paths.size() <= 100) {
+    for (auto* action : confirm.buttons())
+      if (confirm.buttonRole(action) == QMessageBox::ActionRole) action->click();
+  }
   return confirm.exec() == QMessageBox::Yes;
 }
 
@@ -287,8 +343,8 @@ void DeduplicatorWidget::run(bool apply) {
   if (!against_->text().isEmpty()) others << against_->text();
   for (int i = 0; i < extra_->count(); ++i) others << extra_->item(i)->text();
   for (const auto& path : QStringList{folder} + others) {
-    if (!QDir::isAbsolutePath(path) || !QFileInfo(path).isDir())
-      return finish(tr("Choose existing absolute folder paths."));
+    if (!QDir::isAbsolutePath(path))
+      return finish(tr("Choose absolute folder paths."));
   }
   std::error_code ec;
   const auto app = resolve_repo_root(QCoreApplication::applicationDirPath().toStdString(),
@@ -303,28 +359,47 @@ void DeduplicatorWidget::run(bool apply) {
   }
   QStringList args{"-m", "pipeline.src.web.crawl_dedup", folder};
   for (const auto& path : others) args << "--against" << path;
-  QByteArray payload;
-  if (apply) {
-    if (!confirm()) return;
-    payload = QByteArray::fromStdString(review_.payload());
-    if (payload.isEmpty()) return;
-    args << "--move-selected" << "-";
-  }
+  args << "--progress";
+  if (apply && !confirm()) return;
+  selected_ = apply ? int(review_.count()) : 0;
+  auto selection = std::move(review_);
   clearReview();
+  running_ = true;
   moving_ = apply;
   cancelled_ = false;
+  pending_.clear();
+  errors_.clear();
   form_->setEnabled(false);
-  scan_->setEnabled(!apply && !modal_);
-  if (!apply && !modal_) scan_->setText(tr("Cancel scan"));
-  status_->setText(apply ? tr("Rechecking files and setting copies aside…") : tr("Scanning folders…"));
+  scan_->setEnabled(!modal_);
+  if (!modal_) scan_->setText(apply ? tr("Cancel move") : tr("Cancel scan"));
+  cancel_->setVisible(modal_);
+  cancel_->setEnabled(true);
+  progress_->setRange(0, 0);
+  progress_->show();
+  status_->setText(apply ? tr("Preparing selected copies…") : tr("Scanning folders…"));
   auto env = QProcessEnvironment::systemEnvironment();
   env.remove("CA_DASHBOARD_TOKEN");
   env.remove("PYTHONPATH");
   env.insert("PYTHONDONTWRITEBYTECODE", "1");
   worker_.setProcessEnvironment(env);
   worker_.setWorkingDirectory(QString::fromStdString(host.string()));
-  worker_.start(python, args);
-  if (apply) worker_.write(payload);
-  worker_.closeWriteChannel();
+  if (!apply) {
+    worker_.start(python, args);
+    worker_.closeWriteChannel();
+    return;
+  }
+  args << "--move-selected" << "-";
+  auto payload = std::make_shared<QByteArray>();
+  auto* prepare = QThread::create([selection = std::move(selection), payload] {
+    *payload = QByteArray::fromStdString(selection.payload());
+  });
+  connect(prepare, &QThread::finished, prepare, &QObject::deleteLater);
+  connect(prepare, &QThread::finished, this, [this, python, args, payload] {
+    if (cancelled_) return finish(tr("Cancelled — 0 moved, %1 remaining").arg(selected_));
+    worker_.start(python, args);
+    worker_.write(*payload);
+    worker_.closeWriteChannel();
+  });
+  prepare->start();
 }
 }  // namespace rp::dashboard::deduplicator
