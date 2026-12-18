@@ -34,7 +34,8 @@ MODULE = "src.dashboard.cast.service"
 TIMEOUT = 60
 
 _JSON = "application/json; charset=utf-8"
-_STATUS = {"bad_request": 400, "not_found": 404, "invalid_cards": 422, "missing_dependency": 503}
+_STATUS = {"bad_request": 400, "not_found": 404, "conflict": 409, "invalid_cards": 422,
+           "missing_dependency": 503}
 _INDEX = re.compile(r"[0-9]{1,4}")
 _IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                 ".webp": "image/webp"}
@@ -143,6 +144,12 @@ def profile(query: dict[str, list[str]]) -> tuple[int, dict, str]:
     if _first(query, "id") is None:
         return (*_failed("bad_request", "id is required"), _JSON)
     return get("profile", query, "id")
+
+
+def card(query: dict[str, list[str]]) -> tuple[int, dict, str]:
+    if _first(query, "path") is None:
+        return (*_failed("bad_request", "path is required"), _JSON)
+    return get("card", query, "path")
 
 
 def post(op: str, body: dict, *keys: str) -> tuple[int, dict, str]:

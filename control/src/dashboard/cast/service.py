@@ -209,8 +209,44 @@ def _html(ctx: _Context, request: dict) -> dict:
     return {"path": str(target)}
 
 
+def _cards(repo: Path, request: dict) -> dict:
+    from . import card_editor
+
+    return card_editor.list_cards(repo)
+
+
+def _card(repo: Path, request: dict) -> dict:
+    from . import card_editor
+
+    return card_editor.read_card(repo, request.get("path"))
+
+
+def _card_diff(repo: Path, request: dict) -> dict:
+    from . import card_editor
+
+    return card_editor.diff_card(repo, request.get("path"), request.get("front_matter"))
+
+
+def _card_save(repo: Path, request: dict) -> dict:
+    from . import card_editor
+
+    return card_editor.save_card(
+        repo,
+        request.get("path"),
+        request.get("front_matter"),
+        request.get("expected_sha256"),
+    )
+
+
+CARD_OPS = {
+    "cards": _cards,
+    "card": _card,
+    "card_diff": _card_diff,
+    "card_save": _card_save,
+}
+
 OPS = {"meta": _meta, "view": _view, "profile": _profile, "health": _health, "composition": _composition,
-       "whatif": _what_if, "suggest": _suggest, "stub": _stub, "html": _html, "art": _art}
+       "whatif": _what_if, "suggest": _suggest, "stub": _stub, "html": _html, "art": _art, **CARD_OPS}
 
 
 def respond(request, repo: Path = REPO) -> tuple[dict, int]:
@@ -218,16 +254,32 @@ def respond(request, repo: Path = REPO) -> tuple[dict, int]:
     if not isinstance(request, dict) or request.get("op") not in OPS:
         return failure("bad_request", f"op must be one of: {', '.join(OPS)}"), 0
     try:
+        from .card_editor import CardBadRequest, CardConflict, CardInvalid, CardNotFound
         from .design import BadTraits
         from .parser import InvalidCards
 
+        op = request["op"]
         try:
-            data = OPS[request["op"]](_Context(Path(repo)), request)
+            if op in CARD_OPS:
+                data = CARD_OPS[op](Path(repo), request)
+            else:
+                data = OPS[op](_Context(Path(repo)), request)
+        except CardNotFound as err:
+            return failure("not_found", str(err)), 0
+        except CardConflict as err:
+            return failure("conflict", str(err), current_sha256=err.current_sha256), 0
+        except CardInvalid as err:
+            return failure(
+                "invalid_cards",
+                f"{len(err.problems)} problem(s) in the cards",
+                problems=err.problems,
+                data={"valid": False, "errors": err.problems, "written": False},
+            ), 0
         except InvalidCards as err:
             return failure("invalid_cards", f"{len(err.problems)} problem(s) in the cards", problems=err.problems), 0
         except UnknownCharacter as err:
             return failure("bad_request", str(err)), UNKNOWN_CHARACTER_EXIT
-        except (BadRequest, BadTraits) as err:
+        except (BadRequest, BadTraits, CardBadRequest) as err:
             return failure("bad_request", str(err)), 0
     except ModuleNotFoundError as err:
         return failure("missing_dependency", f"{err.name} is not installed for {sys.executable}"), 0

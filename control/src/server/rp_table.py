@@ -121,8 +121,8 @@ _PARAMS = {
     "set_action": r"image|move|caption|tags|rating|edit|undo|warnings|diversity|promote",
     "video": r"mp4|ogv",
     # Under /cast/, whatever has no row of its own for that method.
-    "cast_get_other": r"(?!(?:meta|view|profile|health|composition|art)\Z).*",
-    "cast_post_other": r"(?!(?:whatif|suggest|stub|html)\Z).*",
+    "cast_get_other": r"(?!(?:meta|view|profile|health|composition|art|cards|card)\Z).*",
+    "cast_post_other": r"(?!(?:whatif|suggest|stub|html|card/diff|card/save)\Z).*",
 }
 
 # Served by handler.py ahead of the dashboard routes.
@@ -439,6 +439,11 @@ _CAST_OWN = (
     ("GET", "/cast/health", lambda r: cast.get("health", r.query)),
     ("GET", "/cast/composition", lambda r: cast.get("composition", r.query)),
     ("GET", "/cast/art", lambda r: cast.art(r.query)),
+    ("GET", "/cast/cards", lambda r: cast.get("cards", r.query)),
+    ("GET", "/cast/card", lambda r: cast.card(r.query)),
+    ("POST", "/cast/card/diff", lambda r: cast.post("card_diff", r.body, "path", "front_matter")),
+    ("POST", "/cast/card/save",
+     lambda r: cast.post("card_save", r.body, "path", "front_matter", "expected_sha256")),
     ("POST", "/cast/whatif",
      lambda r: cast.post("whatif", r.body, "traits", "category", "forms")),
     ("POST", "/cast/suggest",
