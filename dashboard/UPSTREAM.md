@@ -51,6 +51,7 @@ did not are verbatim at the new pin.
 | `src/app/background_canvas.hpp` | ca-only | |
 | `src/app/dashboard_logging.cpp` | ca-only | Log filters, the stderr handler (moved from `main.cpp`), log level and the optional rotating log file. |
 | `src/app/dashboard_logging.hpp` | ca-only | |
+| `src/app/image_limits.hpp` | ca-only | Raises Qt's image decode limit from 256 MB so large source art loads. |
 | `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/app/main_window_activity.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_commands.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
@@ -1075,6 +1076,7 @@ did not are verbatim at the new pin.
 | `test/app/local_login_gui_test.cpp` | ca-only | Create, sign-in and bad-password checks for the machine chooser. |
 | `test/app/run_account_session_test.py` | ca-only | Serves a throwaway control server for it and checks bus senders and headers. |
 | `test/app/token_store_test.cpp` | ca-only | No keyring: the token stays in memory and in no file. |
+| `test/app/image_limits_test.cpp` | ca-only | An image past 256 MB decoded fails at Qt's default and loads after the raise. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. |

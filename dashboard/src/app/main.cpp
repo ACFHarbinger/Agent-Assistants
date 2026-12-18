@@ -20,6 +20,7 @@
 
 #include "app/account_session.hpp"
 #include "app/dashboard_logging.hpp"
+#include "app/image_limits.hpp"
 #include "app/local_login_window.hpp"
 #include "app/main_window.hpp"
 #include "core/local_account.hpp"
@@ -60,6 +61,7 @@ int main(int argc, char* argv[]) {
   install_qt_runtime_filters();
 
   QApplication app(argc, argv);
+  rp::dashboard::allow_large_art_images();
   // libmpv and JSON formatting require C numeric locale after QApplication init.
   std::setlocale(LC_NUMERIC, "C");
   // CA names, so QSettings never shares Rogue Play's ("RoguePlay"/"rogue-play-dashboard").

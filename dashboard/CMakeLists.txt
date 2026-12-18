@@ -304,6 +304,12 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME dashboard_extract_navigation COMMAND dashboard_extract_navigation_test)
     set_tests_properties(dashboard_extract_navigation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(image_limits_test test/app/image_limits_test.cpp)
+    set_target_properties(image_limits_test PROPERTIES AUTOMOC ON)
+    target_link_libraries(image_limits_test PRIVATE dashboard_shell Qt6::Test)
+    add_test(NAME image_limits_test COMMAND image_limits_test)
+    set_tests_properties(image_limits_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(dashboard_gui_smoke test/app/gui_smoke_test.cpp)
     target_link_libraries(dashboard_gui_smoke PRIVATE dashboard_shell)
     target_include_directories(dashboard_gui_smoke PRIVATE ${DASHBOARD_TEST_ROOT})
