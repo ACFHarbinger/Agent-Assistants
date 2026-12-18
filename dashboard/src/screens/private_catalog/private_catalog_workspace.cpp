@@ -41,6 +41,13 @@ void mark_draft(QListWidgetItem* item, bool dirty) {
   font.setItalic(dirty);
   item->setFont(font);
 }
+
+// A 409 means another process holds the catalog: nothing was wrong with what was entered.
+QString refusal(const ApiResponse& response, const QString& otherwise) {
+  return response.status == 409
+             ? QWidget::tr("Not saved: another process is writing to the catalog. Try again shortly.")
+             : otherwise;
+}
 }  // namespace
 
 CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
@@ -83,13 +90,13 @@ CatalogWorkspace::CatalogWorkspace(Fetch fetch, QWidget* parent, bool personal)
         writing_ = false;
         setEnabled(true);
         if (!resetKind.isEmpty()) {
-          message_->setText(tr("Reset could not be confirmed. Reopen the catalog to check its state before retrying."));
+          message_->setText(refusal(response, tr("Reset could not be confirmed. Reopen the catalog to check its state before retrying.")));
           return;
         }
-        message_->setText(tagging ? tr("Could not save this category or tag.") : importing ? tr("Import failed. Check the selected series and metadata.")
+        message_->setText(refusal(response, tagging ? tr("Could not save this category or tag.") : importing ? tr("Import failed. Check the selected series and metadata.")
                                     : adding ? tr("Could not add these episode files. Check for episode numbers already used by this series.")
                                     : linking ? tr("Could not add these images.")
-                                    : tr("Could not save this listing. Check the fields and linked items."));
+                                    : tr("Could not save this listing. Check the fields and linked items.")));
         return;
       }
       auto notice = tagging ? tr("Tag library updated.") : importing
@@ -194,9 +201,7 @@ void CatalogWorkspace::mutate(const QJsonObject& request, std::function<void()> 
     setEnabled(true);
     if (!r.ok || !r.json.object().value("ok").toBool()) {
       message_->setText(
-          r.status == 409
-              ? tr("Not saved: another process is writing to the catalog. Try again shortly.")
-              : tr("Changes could not be saved. Check the selection and required fields."));
+          refusal(r, tr("Changes could not be saved. Check the selection and required fields.")));
       return;
     }
     ++overview_request_;
@@ -269,7 +274,7 @@ void CatalogWorkspace::add_reference() {
       setEnabled(true);
       const auto id = r.json.object().value("ref_id").toString();
       if (!r.ok || id.isEmpty()) {
-        message_->setText(tr("The reference could not be added."));
+        message_->setText(refusal(r, tr("The reference could not be added.")));
         return;
       }
       load_overview(id);

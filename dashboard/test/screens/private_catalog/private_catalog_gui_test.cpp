@@ -657,6 +657,32 @@ class PrivateCatalogTest : public QObject {
     QVERIFY(f.session());
   }
 
+  void listingAndNewReferenceSavesAlsoSayTheCatalogIsBusy() {
+    Fixture f;
+    f.reply("unlock", R"({"mode":"personal","lease":"fixture-lease"})");  // has Add reference
+    f.unlock();
+    QTRY_VERIFY(f.session());
+    auto* notice = f.panel.findChild<QLabel*>("catalogNotice");
+    auto* add = f.panel.findChild<QPushButton*>("catalogAddReference");
+    private_catalog::LibraryPage* page = nullptr;
+    for (auto* widget : f.panel.findChildren<QWidget*>())
+      if (!page) page = dynamic_cast<private_catalog::LibraryPage*>(widget);
+    QVERIFY(notice && add && page);
+    QTRY_VERIFY(f.panel.findChild<QPushButton*>("catalogSaveReference")->isEnabled());
+    f.origin.reply("POST " + base + "query", 409, R"({"error":"Conflict"})");
+
+    page->write({{"op", "save-listing"}, {"listing", QJsonObject{}}});
+    QTRY_VERIFY2(notice->text().contains("another process is writing"), qPrintable(notice->text()));
+
+    notice->clear();
+    add->click();
+    auto* prompt = f.panel.findChild<QInputDialog*>();
+    QVERIFY(prompt);
+    prompt->setTextValue("Fixture study");
+    prompt->accept();
+    QTRY_VERIFY2(notice->text().contains("another process is writing"), qPrintable(notice->text()));
+  }
+
   void cancelledOrFailedPilotCanRetry() {
     if (QStandardPaths::findExecutable("cat").isEmpty()) QSKIP("Needs the cat utility");
     qunsetenv("RP_CATALOG_SESSION_ORIGIN");
