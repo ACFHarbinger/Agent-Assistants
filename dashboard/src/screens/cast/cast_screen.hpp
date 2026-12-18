@@ -30,6 +30,7 @@ class ScreenStatusStrip;
 
 namespace rp::dashboard::cast {
 
+class CardEditorView;
 class CharactersView;
 class DesignerView;
 class HealthView;
@@ -39,8 +40,8 @@ class RelationsView;
 class SquadsView;
 class ViewBase;
 
-enum class Tab { Overview, Characters, Lookalikes, Relations, Squads, Health, Designer };
-inline constexpr int kTabCount = 7;
+enum class Tab { Overview, Characters, Lookalikes, Relations, Squads, Health, Designer, CardEditor };
+inline constexpr int kTabCount = 8;
 const char* tab_key(Tab tab);  // stable name for deep links and settings
 
 class CastWidget : public QWidget {
@@ -89,6 +90,7 @@ class CastWidget : public QWidget {
   SquadsView* squads() const { return squads_; }
   HealthView* health() const { return health_; }
   DesignerView* designer() const { return designer_; }
+  CardEditorView* card_editor() const { return card_editor_; }
 
  protected:
   void changeEvent(QEvent* event) override;
@@ -99,6 +101,7 @@ class CastWidget : public QWidget {
   QWidget* build_notice();
   void connect_view(ViewBase* view);
   void connect_designer();
+  void connect_card_editor();
   void show_notice(const Reply& reply);
   void apply_meta(Meta meta);
   void apply_view(View view);
@@ -117,6 +120,11 @@ class CastWidget : public QWidget {
   void request_whatif(const QJsonObject& traits);
   void request_suggestions(const QJsonObject& fixed, int count, int seed);
   void request_stub(const QJsonObject& traits, const QString& category, const QString& source);
+  void fetch_card_list();
+  void fetch_card_document(const QString& path);
+  void request_card_diff(const QString& path, const QJsonObject& front_matter);
+  void request_card_save(const QString& path, const QJsonObject& front_matter,
+                         const QString& expected_sha256);
 
   ApiClient* api_ = nullptr;
   Transport transport_;
@@ -142,6 +150,11 @@ class CastWidget : public QWidget {
   quint64 whatif_generation_ = 0;
   quint64 suggest_generation_ = 0;
   quint64 stub_generation_ = 0;
+  bool cards_loaded_ = false;
+  quint64 cards_generation_ = 0;
+  quint64 card_doc_generation_ = 0;
+  quint64 card_diff_generation_ = 0;
+  quint64 card_save_generation_ = 0;
 
   QComboBox* category_box_ = nullptr;
   QCheckBox* forms_box_ = nullptr;
@@ -160,6 +173,7 @@ class CastWidget : public QWidget {
   SquadsView* squads_ = nullptr;
   HealthView* health_ = nullptr;
   DesignerView* designer_ = nullptr;
+  CardEditorView* card_editor_ = nullptr;
 };
 
 class CastScreen : public rp::dashboard::Screen {

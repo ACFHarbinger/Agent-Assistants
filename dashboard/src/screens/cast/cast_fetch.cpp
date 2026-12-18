@@ -5,9 +5,13 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QSet>
 #include <QStackedWidget>
+#include <QUrl>
 
+#include "screens/cast/cast_card_editor_view.hpp"
 #include "screens/cast/cast_characters_view.hpp"
 #include "screens/cast/cast_designer_view.hpp"
 #include "screens/cast/cast_health_view.hpp"
@@ -24,6 +28,50 @@ constexpr int kTimeoutMs = 60000;  // the server starts a Python process per req
 QString one_line(const Reply& reply) {
   QString out = reply.title;
   if (!reply.message.isEmpty()) out += QStringLiteral(": ") + reply.message;
+  return out;
+}
+
+struct CardApiReply {
+  int status = 0;
+  bool ok = false;
+  QString error;
+  QString message;
+  QStringList errors;
+  QJsonObject data;
+};
+
+CardApiReply read_card_reply(const ApiResponse& response) {
+  CardApiReply out;
+  out.status = response.status;
+  if (response.status <= 0) {
+    out.error = QStringLiteral("unreachable");
+    out.message = response.transport_error.isEmpty()
+                      ? QStringLiteral("The control server did not answer.")
+                      : response.transport_error;
+    return out;
+  }
+  const QJsonObject envelope = QJsonDocument::fromJson(response.raw_body).object();
+  out.data = envelope.value(QStringLiteral("data")).toObject();
+  out.error = envelope.value(QStringLiteral("error")).toString();
+  out.message = envelope.value(QStringLiteral("message")).toString();
+  out.ok = envelope.value(QStringLiteral("ok")).toBool() && response.status >= 200 &&
+           response.status < 300;
+
+  QSet<QString> seen;
+  auto collect = [&out, &seen](const QJsonArray& arr) {
+    for (const QJsonValue& v : arr) {
+      const QString s = v.toString();
+      if (!s.isEmpty() && !seen.contains(s)) {
+        out.errors << s;
+        seen.insert(s);
+      }
+    }
+  };
+  collect(envelope.value(QStringLiteral("problems")).toArray());
+  collect(out.data.value(QStringLiteral("errors")).toArray());
+  if (!out.ok && out.message.isEmpty()) {
+    out.message = QStringLiteral("HTTP %1").arg(response.status);
+  }
   return out;
 }
 
@@ -54,6 +102,7 @@ void CastWidget::request(const QByteArray& verb, const QString& path, const QJso
 
 void CastWidget::reload() {
   const quint64 generation = ++load_generation_;
+  cards_loaded_ = false;
   art_cache_.clear();
   profile_requested_.clear();
   // Drop the shown art at once: Safe Share may have changed since it was fetched.
@@ -75,6 +124,9 @@ void CastWidget::reload() {
     fetch_composition();
     resolve_pending_character();
     fetch_profile();
+    if (current_tab() == Tab::CardEditor) {
+      fetch_card_list();
+    }
   });
 }
 
@@ -235,6 +287,119 @@ void CastWidget::request_stub(const QJsonObject& traits, const QString& category
     }
     designer_->show_status(done);
     if (status_callback_) status_callback_(footer.toStdString());
+  });
+}
+
+void CastWidget::fetch_card_list() {
+  const quint64 generation = ++cards_generation_;
+  ApiRequest req;
+  req.verb = "GET";
+  req.path = QStringLiteral("/cast/cards");
+  req.timeout_ms = kTimeoutMs;
+  send(req, [this, generation](const ApiResponse& response) {
+    if (generation != cards_generation_) return;
+    const CardApiReply reply = read_card_reply(response);
+    if (!reply.ok) {
+      card_editor_->show_list_error(reply.message);
+      return;
+    }
+    cards_loaded_ = true;
+    std::vector<CardSummary> cards;
+    for (const QJsonValue& item_val : reply.data.value(QStringLiteral("cards")).toArray()) {
+      const QJsonObject obj = item_val.toObject();
+      CardSummary summary;
+      summary.id = obj.value(QStringLiteral("id")).toString();
+      summary.name = obj.value(QStringLiteral("name")).toString();
+      summary.category = obj.value(QStringLiteral("category")).toString();
+      summary.path = obj.value(QStringLiteral("path")).toString();
+      summary.folder = obj.value(QStringLiteral("folder")).toString();
+      cards.push_back(std::move(summary));
+    }
+    card_editor_->set_card_list(cards, reply.data.value(QStringLiteral("schema")).toObject());
+  });
+}
+
+void CastWidget::fetch_card_document(const QString& path) {
+  const quint64 generation = ++card_doc_generation_;
+  ApiRequest req;
+  req.verb = "GET";
+  req.path = QStringLiteral("/cast/card?path=") +
+             QString::fromLatin1(QUrl::toPercentEncoding(path));
+  req.timeout_ms = kTimeoutMs;
+  send(req, [this, generation](const ApiResponse& response) {
+    if (generation != card_doc_generation_) return;
+    const CardApiReply reply = read_card_reply(response);
+    if (!reply.ok) {
+      card_editor_->show_card_error(reply.message);
+      return;
+    }
+    card_editor_->set_card_document(
+        reply.data.value(QStringLiteral("path")).toString(),
+        reply.data.value(QStringLiteral("id")).toString(),
+        reply.data.value(QStringLiteral("sha256")).toString(),
+        reply.data.value(QStringLiteral("front_matter")).toObject(),
+        reply.data.value(QStringLiteral("schema")).toObject());
+  });
+}
+
+void CastWidget::request_card_diff(const QString& path, const QJsonObject& front_matter) {
+  const quint64 generation = ++card_diff_generation_;
+  const QJsonObject body{{QStringLiteral("path"), path},
+                         {QStringLiteral("front_matter"), front_matter}};
+  ApiRequest req;
+  req.verb = "POST";
+  req.path = QStringLiteral("/cast/card/diff");
+  req.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+  req.content_type = "application/json";
+  req.timeout_ms = kTimeoutMs;
+  send(req, [this, generation](const ApiResponse& response) {
+    if (generation != card_diff_generation_) return;
+    const CardApiReply reply = read_card_reply(response);
+    if (!reply.ok) {
+      card_editor_->show_action_error(reply.message);
+      return;
+    }
+    const bool valid = reply.data.value(QStringLiteral("valid")).toBool(true);
+    const bool unchanged = reply.data.value(QStringLiteral("unchanged")).toBool(false);
+    const QString diff = reply.data.value(QStringLiteral("diff")).toString();
+    card_editor_->show_diff_result(valid, reply.errors, unchanged, diff);
+  });
+}
+
+void CastWidget::request_card_save(const QString& path, const QJsonObject& front_matter,
+                                   const QString& expected_sha256) {
+  const quint64 generation = ++card_save_generation_;
+  const QJsonObject body{{QStringLiteral("path"), path},
+                         {QStringLiteral("front_matter"), front_matter},
+                         {QStringLiteral("expected_sha256"), expected_sha256}};
+  ApiRequest req;
+  req.verb = "POST";
+  req.path = QStringLiteral("/cast/card/save");
+  req.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+  req.content_type = "application/json";
+  req.timeout_ms = kTimeoutMs;
+  send(req, [this, generation](const ApiResponse& response) {
+    if (generation != card_save_generation_) return;
+    const CardApiReply reply = read_card_reply(response);
+    if (reply.ok) {
+      const QString sha = reply.data.value(QStringLiteral("sha256")).toString();
+      const bool unchanged = reply.data.value(QStringLiteral("unchanged")).toBool(false);
+      const QString diff = reply.data.value(QStringLiteral("diff")).toString();
+      card_editor_->show_save_success(sha, unchanged, diff);
+      if (status_callback_) status_callback_("Cast: card saved");
+      return;
+    }
+    if (reply.status == 422 || reply.error == QStringLiteral("invalid_cards")) {
+      card_editor_->show_save_invalid(reply.message, reply.errors);
+      if (status_callback_) status_callback_("Cast: card save blocked (invalid)");
+      return;
+    }
+    if (reply.status == 409 || reply.error == QStringLiteral("conflict")) {
+      card_editor_->show_save_conflict(reply.message);
+      if (status_callback_) status_callback_("Cast: card save conflict");
+      return;
+    }
+    card_editor_->show_action_error(reply.message);
   });
 }
 

@@ -344,7 +344,8 @@ if(TARGET dashboard_api)
     CORE cast_detail_parse.cpp cast_model.cpp cast_model.hpp cast_parse_common.hpp
       cast_reply.cpp cast_reply.hpp cast_types.hpp
     CORE_LINK Qt6::Core
-    QT cast_bar_chart.cpp cast_chart.cpp cast_chart.hpp cast_characters_view.cpp
+    QT cast_bar_chart.cpp cast_card_editor_view.cpp cast_card_editor_view.hpp cast_chart.cpp
+      cast_chart.hpp cast_characters_view.cpp
       cast_characters_view.hpp cast_charts.hpp cast_designer_view.cpp cast_designer_view.hpp
       cast_fetch.cpp cast_health_view.cpp cast_health_view.hpp cast_lookalikes_view.cpp
       cast_lookalikes_view.hpp cast_matrix_chart.cpp cast_overview_view.cpp
@@ -358,6 +359,8 @@ if(TARGET dashboard_api)
   add_screen_test(NAME cast_gui_smoke_test DIR cast SOURCES cast_gui_smoke_test.cpp
     LINK cast_qt DEFINES ${cast_fixtures_define} GUI)
   add_screen_test(NAME cast_gui_states_test DIR cast SOURCES cast_gui_states_test.cpp
+    LINK cast_qt DEFINES ${cast_fixtures_define} GUI)
+  add_screen_test(NAME cast_card_editor_gui_test DIR cast SOURCES cast_card_editor_gui_test.cpp
     LINK cast_qt DEFINES ${cast_fixtures_define} GUI)
   # QTest::wheelEvent, the only public way to send a window-system wheel, is Qt 6.8+.
   if(TARGET Qt6::Test AND Qt6Test_VERSION VERSION_GREATER_EQUAL 6.8)

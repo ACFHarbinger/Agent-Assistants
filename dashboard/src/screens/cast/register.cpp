@@ -28,8 +28,8 @@ void CastScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
 
 std::vector<rp::dashboard::ScreenCommand> CastScreen::commands() {
   std::vector<rp::dashboard::ScreenCommand> out;
-  const char* const views[kTabCount] = {"Overview", "Characters",     "Look-alikes", "Relations",
-                                        "Squads & Wings", "Health", "Designer"};
+  const char* const views[kTabCount] = {"Overview", "Characters", "Look-alikes", "Relations",
+                                        "Squads & Wings", "Health", "Designer", "Card Editor"};
   for (int i = 0; i < kTabCount; ++i) {
     const Tab tab = static_cast<Tab>(i);
     out.push_back({std::string("cast.view.") + tab_key(tab),
@@ -59,7 +59,7 @@ std::vector<rp::dashboard::ScreenCommand> CastScreen::commands() {
 
 std::vector<rp::dashboard::ShortcutHint> CastScreen::shortcuts() const {
   return {
-      {"Ctrl+1 ... Ctrl+7", "Switch view, Overview to Designer", "Cast"},
+      {"Ctrl+1 ... Ctrl+8", "Switch view, Overview to Card Editor", "Cast"},
       {"Ctrl+F", "Filter the character list", "Cast"},
       {"Arrows", "Move between the marks of the focused chart", "Charts"},
       {"Space", "Highlight that character everywhere", "Charts"},

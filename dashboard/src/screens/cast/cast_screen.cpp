@@ -18,6 +18,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include "screens/cast/cast_card_editor_view.hpp"
 #include "screens/cast/cast_characters_view.hpp"
 #include "screens/cast/cast_designer_view.hpp"
 #include "screens/cast/cast_health_view.hpp"
@@ -36,9 +37,9 @@ namespace rp::dashboard::cast {
 using common::LayoutStore;
 
 const char* tab_key(Tab tab) {
-  static const char* const keys[kTabCount] = {"overview", "characters", "lookalikes",
-                                              "relations", "squads",    "health",
-                                              "designer"};
+  static const char* const keys[kTabCount] = {"overview",   "characters", "lookalikes",
+                                              "relations",  "squads",     "health",
+                                              "designer",   "card-editor"};
   return keys[static_cast<int>(tab)];
 }
 
@@ -90,6 +91,7 @@ void CastWidget::build_ui() {
   squads_ = new SquadsView(tabs_);
   health_ = new HealthView(tabs_);
   designer_ = new DesignerView(tabs_);
+  card_editor_ = new CardEditorView(tabs_);
   tabs_->addTab(overview_, QStringLiteral("Overview"));
   tabs_->addTab(characters_, QStringLiteral("Characters"));
   tabs_->addTab(lookalikes_, QStringLiteral("Look-alikes"));
@@ -97,6 +99,7 @@ void CastWidget::build_ui() {
   tabs_->addTab(squads_, QStringLiteral("Squads && Wings"));
   tabs_->addTab(health_, QStringLiteral("Health"));
   tabs_->addTab(designer_, QStringLiteral("Designer"));
+  tabs_->addTab(card_editor_, QStringLiteral("Card Editor"));
   for (int i = 0; i < kTabCount; ++i) {
     tabs_->setTabToolTip(i, QStringLiteral("Ctrl+%1").arg(i + 1));
     auto* shortcut = new QShortcut(QKeySequence(Qt::CTRL | (Qt::Key_1 + i)), this);
@@ -114,7 +117,8 @@ void CastWidget::build_ui() {
   layout->addWidget(pages_, 1);
 
   for (ViewBase* view : std::initializer_list<ViewBase*>{
-           overview_, characters_, lookalikes_, relations_, squads_, health_, designer_}) {
+           overview_, characters_, lookalikes_, relations_, squads_, health_, designer_,
+           card_editor_}) {
     connect_view(view);
   }
   connect(characters_->profile(), &ProfilePanel::art_needed, this,
@@ -125,10 +129,14 @@ void CastWidget::build_ui() {
             designer_->set_trait(path, value);
           });
   connect_designer();
+  connect_card_editor();
   connect(tabs_, &QTabWidget::currentChanged, this, [this]() {
     LayoutStore::save_filter_string("cast", "tab",
                                     QString::fromLatin1(tab_key(current_tab())));
     fetch_profile();
+    if (current_tab() == Tab::CardEditor && !cards_loaded_) {
+      fetch_card_list();
+    }
   });
 }
 
@@ -195,6 +203,20 @@ void CastWidget::connect_designer() {
             request_stub(traits, category, source);
           });
   connect(designer_, &DesignerView::html_requested, this, [this]() { open_html_explorer(); });
+}
+
+void CastWidget::connect_card_editor() {
+  connect(card_editor_, &CardEditorView::card_selected, this,
+          [this](const QString& path) { fetch_card_document(path); });
+  connect(card_editor_, &CardEditorView::diff_requested, this,
+          [this](const QString& path, const QJsonObject& front_matter) {
+            request_card_diff(path, front_matter);
+          });
+  connect(card_editor_, &CardEditorView::save_requested, this,
+          [this](const QString& path, const QJsonObject& front_matter,
+                 const QString& expected_sha256) {
+            request_card_save(path, front_matter, expected_sha256);
+          });
 }
 
 Tab CastWidget::current_tab() const { return static_cast<Tab>(tabs_->currentIndex()); }
@@ -338,6 +360,7 @@ void CastWidget::apply_selection() {
   squads_->set_selected(selected_);
   health_->set_selected(selected_);
   designer_->set_selected(selected_);
+  card_editor_->set_selected(selected_);
 }
 
 void CastWidget::apply_navigation(const NavigationRequest& request) {
@@ -415,6 +438,7 @@ void CastWidget::reset_layout() {
   relations_->reset_layout();
   squads_->reset_layout();
   designer_->reset_layout();
+  card_editor_->reset_layout();
 }
 
 }  // namespace rp::dashboard::cast

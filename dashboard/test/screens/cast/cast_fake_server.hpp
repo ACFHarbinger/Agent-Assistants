@@ -126,6 +126,9 @@ struct FakeServer {
       send(request, done, reply(200, meta_without(unlisted)));
     } else if (name) {
       send(request, done, reply(200, fixture(name)));
+    } else if (path == "/cast/cards") {
+      send(request, done,
+           reply(200, R"({"ok":true,"contract":1,"data":{"cards":[],"schema":{}}})"));
     } else if (path.startsWith("/cast/art?")) {
       done(reply(200, png()));
     } else {
