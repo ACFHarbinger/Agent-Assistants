@@ -1,3 +1,4 @@
+#include <QComboBox>
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/stitch/repair_compare.hpp"
@@ -71,6 +72,17 @@ int main(int argc, char** argv) {
     assert(repair::edge_change(im, fault).pixel(7, 7) == qRgb(0, 255, 255));
     assert(repair::edge_change(fault, im).pixel(9, 7) == qRgb(255, 0, 255));
     assert(repair::edge_change(im, im).pixel(8, 7) == qRgb(0, 0, 0));
+    repair::EdgeStats normal, bright;
+    QImage diagonal(3, 3, QImage::Format_ARGB32);
+    diagonal.fill(Qt::white);
+    diagonal.setPixel(0, 0, qRgb(215, 215, 215));
+    const auto low = repair::edge_change(im, diagonal, &normal, 1);
+    const auto high = repair::edge_change(im, diagonal, &bright, 4);
+    assert(normal.valid == 1 && normal.added == 1 && normal.lost == 0);
+    assert(std::abs(normal.absolute - std::sqrt(200.0)) < 1e-6);
+    assert(normal.summary() == bright.summary() && low != high);
+    diagonal.setPixel(0, 0, 0);
+    assert(!qAlpha(repair::edge_change(im, diagonal).pixel(1, 1)));
     QFile meta(tmp.filePath("poses.json"));
     assert(meta.open(QIODevice::WriteOnly));
     meta.write(R"({"method":"stitcher_v0_resolved","panorama_origin":[-8,0]})");
@@ -95,13 +107,25 @@ int main(int argc, char** argv) {
     assert(ws.blind_ab().revealed && ws.blind_ab().winner_identity() == "pan_stitch1.png");
 
     ws.start_blind_ab(a, b, true);
+    ws.findChild<QComboBox*>("stitchBlindView")->setCurrentIndex(4);
+    ws.findChild<QComboBox*>("stitchSeverityB")->setCurrentIndex(2);
+    bool foundStats = false;
+    for (auto* label : ws.findChildren<QLabel*>())
+        foundStats |= label->text().contains("Gain 1 · 196 px");
+    assert(foundStats);
     ws.record_blind_ab_rating("tie", 0, 0, true, false, false, true, "mixed");
     QFile ledger(ws.blind_ratings_path());
     assert(ledger.open(QIODevice::ReadOnly));
     const auto log = ledger.readAll().trimmed().split('\n');
     assert(log.size() == 4);
+    QFile backup(ledger.fileName() + ".bak");
+    assert(backup.open(QIODevice::ReadOnly));
+    assert(backup.readAll() == log[0] + "\n" + log[1] + "\n");
     const auto first = QJsonDocument::fromJson(log[2]).object();
     const auto second = QJsonDocument::fromJson(log[3]).object();
+    const auto defect = second["defects"].toArray().first().toObject();
+    assert(defect["severity"] == "major" && defect["display_side"] == "B");
+    assert(defect["output_sha256"] == second["output_sha256"]);
     assert(first["pair_id"] == second["pair_id"] && first["score"].toInt(-1) == 0);
     assert(first["display_side"] == "A" && first["side"] == "baseline");
     assert(first["structural_flags"].toObject()["torn_face"].toBool());
@@ -134,6 +158,10 @@ int main(int argc, char** argv) {
     ws.start_blind_ab(pb, pa);
     assert(ws.blind_ab().active && ws.blind_ab().option_a_path() == pa.toStdString());
     ws.record_blind_ab_rating("A", 4, 1, false, false, false, false, "pack");
+    // Atomic saves replace the file. Reopen at the first unread row.
+    const auto offset = ledger.pos();
+    ledger.close();
+    assert(ledger.open(QIODevice::ReadOnly) && ledger.seek(offset));
     const auto pack = QJsonDocument::fromJson(ledger.readLine()).object();
     assert(pack["case_id"] == "cut_0001" && pack["revision"] == "rev1");
     assert(pack["method"] == "scans" && pack["side"] == "baseline");

@@ -1,3 +1,4 @@
+#include <QSaveFile>
 #include "workspace_screen.hpp"
 #include "ui/frame/layout_store.hpp"
 
@@ -445,6 +446,8 @@ void StitchWorkspaceWidget::start_blind_ab(const QString& path_x, const QString&
     blind_ab_.active = error.isEmpty();
     ab_img_a_label_->clear();
     ab_img_b_label_->clear();
+    ab_severity_a_->setCurrentIndex(0);
+    ab_severity_b_->setCurrentIndex(0);
     ab_pref_combo_->setCurrentIndex(0);
     ab_score_a_spin_->setValue(-1);
     ab_score_b_spin_->setValue(-1);
@@ -500,7 +503,15 @@ void StitchWorkspaceWidget::record_blind_ab_rating(const QString& preference, in
         if (torn) vetoes.append("torn_face");
         if (dup) vetoes.append("duplicated_body");
         const QJsonObject flags{{"torn_face", torn}, {"duplicated_body", dup}, {"broken_seam", seam}};
+        QJsonArray defects;
+        const auto severity = (a ? ab_severity_a_ : ab_severity_b_)->currentText();
+        for (auto it = flags.begin(); it != flags.end(); ++it) {
+            if (it.value().toBool())
+                defects.append(QJsonObject{{"flag", it.key()}, {"severity", severity},
+                                           {"output_sha256", digest}, {"display_side", side}});
+        }
         const QJsonObject observation{
+            {"defects", defects}, {"view_mode", ab_view_combo_->currentText()},
             {"schema", "rp-stitch-ratings@2"}, {"pair_id", pair_id}, {"ts", timestamp},
             {"session_id", ab_identity_["session_id"]}, {"case_id", ab_identity_["case_id"]},
             {"revision", ab_revision_edit_->text().trimmed()}, {"rater", ab_reviewer_edit_->text().trimmed()},
@@ -512,12 +523,27 @@ void StitchWorkspaceWidget::record_blind_ab_rating(const QString& preference, in
     }
     QFile ledger(blind_ratings_path());
     QLockFile lock(ledger.fileName() + ".lock");
+    auto save = [&]() {
+        QByteArray previous;
+        if (ledger.exists()) {
+            if (!ledger.open(QIODevice::ReadOnly)) return false;
+            previous = ledger.readAll();
+            if (ledger.error() != QFileDevice::NoError) return false;
+            ledger.close();
+            QSaveFile backup(ledger.fileName() + ".bak");
+            if (!backup.open(QIODevice::WriteOnly) || backup.write(previous) != previous.size() ||
+                !backup.commit()) return false;
+            if (!previous.isEmpty() && !previous.endsWith('\n')) previous += '\n';
+        }
+        QSaveFile next(ledger.fileName());
+        return next.open(QIODevice::WriteOnly) && next.write(previous) == previous.size() &&
+               next.write(payload) == payload.size() && next.commit();
+    };
     if (!QDir().mkpath(QFileInfo(ledger).absolutePath()) || !lock.tryLock(0) ||
-        !ledger.open(QIODevice::Append) || ledger.write(payload) != payload.size() || !ledger.flush()) {
+        !save()) {
         ab_result_label_->setText("Could not save this rating. Check the review log and retry.");
         return;
     }
-    ledger.close();
     ab_reveal_btn_->setEnabled(true);
     BlindAbRating r;
     r.preference = preference.toStdString();

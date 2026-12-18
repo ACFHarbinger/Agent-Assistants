@@ -1,3 +1,4 @@
+#include "repair_compare.hpp"
 #include "workspace_screen.hpp"
 
 #include <QCheckBox>
@@ -54,6 +55,18 @@ void StitchWorkspaceWidget::refresh_blind_ab_ui() {
         ab_img_a_label_->setVisible(false);
         ab_img_b_label_->setVisible(true);
         if (!ib.isNull()) ab_img_b_label_->setPixmap(QPixmap::fromImage(ib).scaled(sz * 1.4, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    } else if (mode == 4) {
+        ab_img_a_label_->setVisible(true);
+        ab_img_b_label_->setVisible(true);
+        ab_img_a_label_->setPixmap(QPixmap::fromImage(ia).scaled(sz, Qt::KeepAspectRatio));
+        if (ia.isNull() || ib.isNull() || ia.size() != ib.size()) {
+            ab_img_b_label_->setText("Signed Sobel needs two aligned images of equal size.");
+            return;
+        }
+        repair::EdgeStats stats;
+        const auto residual = repair::edge_change(ia, ib, &stats);
+        ab_title_b_label_->setText(stats.summary());
+        ab_img_b_label_->setPixmap(QPixmap::fromImage(residual).scaled(sz, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     } else if (mode == 3 && !ia.isNull() && !ib.isNull()) {
         ab_img_a_label_->setVisible(true);
         ab_img_b_label_->setVisible(true);

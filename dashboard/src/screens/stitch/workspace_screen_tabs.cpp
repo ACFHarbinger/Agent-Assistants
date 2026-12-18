@@ -301,6 +301,8 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     ab_view_combo_->addItem("Option A Only", 1);
     ab_view_combo_->addItem("Option B Only", 2);
     ab_view_combo_->addItem("Pixel Difference", 3);
+    ab_view_combo_->setObjectName("stitchBlindView");
+    ab_view_combo_->addItem("Signed Sobel (B − A, display ×2)", 4);
     ab_inspect_btn_ = new QPushButton("Open in Inspect (A/B)", cand_box);
     auto* packs_btn = new QPushButton("Open Blind Packs", cand_box);
     start_row->addWidget(start_btn);
@@ -345,6 +347,14 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     identity->addWidget(ab_reviewer_edit_);
     identity->addWidget(new QLabel("Code revision", rate_box));
     identity->addWidget(ab_revision_edit_);
+    ab_severity_a_ = new QComboBox(rate_box);
+    ab_severity_b_ = new QComboBox(rate_box);
+    for (auto* severity : {ab_severity_a_, ab_severity_b_}) {
+        severity->addItems({"unspecified", "minor", "major", "critical"});
+        identity->addWidget(new QLabel(severity == ab_severity_a_ ? "A defects" : "B defects", rate_box));
+        identity->addWidget(severity);
+    }
+    ab_severity_b_->setObjectName("stitchSeverityB");
     rate_v->addLayout(identity);
     auto* r1 = new QHBoxLayout();
     ab_pref_combo_ = new QComboBox(rate_box);

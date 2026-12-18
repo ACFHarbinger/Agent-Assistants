@@ -276,6 +276,8 @@ class StitchWorkspaceWidget : public QWidget {
     // Tab 5: Blind A/B
     QLineEdit* ab_x_edit_{nullptr};
     QLineEdit* ab_y_edit_{nullptr};
+    QComboBox* ab_severity_a_{nullptr};
+    QComboBox* ab_severity_b_{nullptr};
     QComboBox* ab_view_combo_{nullptr};
     QLabel* ab_img_a_label_{nullptr};
     QLabel* ab_img_b_label_{nullptr};

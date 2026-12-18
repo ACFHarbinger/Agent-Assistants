@@ -24,25 +24,53 @@ inline QJsonObject poses(const std::string& path) {
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 
-// Difference of edge strengths. Missing neighbours are transparent so a change
-// of crop cannot look like a tear. Work on the visible patches only.
-inline QImage edge_change(const QImage& before, const QImage& after) {
-    QImage result(before.size(), QImage::Format_ARGB32);
+struct EdgeStats {
+    int valid = 0;
+    int added = 0;
+    int lost = 0;
+    double absolute = 0;
+
+    QString summary() const {
+        if (!valid) return "No common Sobel support";
+        return QString("Gain 1 · %1 px · mean |Δ| %2 · cyan added %3% · magenta lost %4%")
+            .arg(valid).arg(absolute / valid, 0, 'f', 2)
+            .arg(100.0 * added / valid, 0, 'f', 1).arg(100.0 * lost / valid, 0, 'f', 1);
+    }
+};
+
+// Normalize the Sobel response of a full vertical step to 255.
+// A transparent neighbour invalidates the entire 3×3 stencil.
+inline double strength(const QImage& image, int x, int y) {
+    int gx = 0, gy = 0;
+    for (int j = -1; j <= 1; ++j) {
+        for (int i = -1; i <= 1; ++i) {
+            const auto pixel = image.pixel(x + i, y + j);
+            if (!qAlpha(pixel)) return -1;
+            gx += i * (j == 0 ? 2 : 1) * qGray(pixel);
+            gy += j * (i == 0 ? 2 : 1) * qGray(pixel);
+        }
+    }
+    return std::hypot(gx, gy) / 4.0;
+}
+
+inline QImage edge_change(const QImage& before, const QImage& after,
+                          EdgeStats* stats = nullptr, int display_gain = 2) {
+    QImage result(before.size().boundedTo(after.size()), QImage::Format_ARGB32);
     result.fill(Qt::transparent);
-    auto strength = [](const QImage& image, int x, int y) {
-        const auto left = image.pixel(x - 1, y), right = image.pixel(x + 1, y);
-        const auto up = image.pixel(x, y - 1), down = image.pixel(x, y + 1);
-        if (!qAlpha(left) || !qAlpha(right) || !qAlpha(up) || !qAlpha(down)) return -1;
-        return std::abs(qGray(right) - qGray(left)) + std::abs(qGray(up) - qGray(down));
-    };
-    for (int y = 1; y + 1 < before.height(); ++y) {
-        for (int x = 1; x + 1 < before.width(); ++x) {
-            const int a = strength(before, x, y), b = strength(after, x, y);
+    EdgeStats totals;
+    for (int y = 1; y + 1 < result.height(); ++y) {
+        for (int x = 1; x + 1 < result.width(); ++x) {
+            const double a = strength(before, x, y), b = strength(after, x, y);
             if (a < 0 || b < 0) continue;
-            const int v = qMin(255, 2 * std::abs(b - a));
+            ++totals.valid;
+            totals.added += b > a;
+            totals.lost += b < a;
+            totals.absolute += std::abs(b - a);
+            const int v = qBound(0, qRound(display_gain * std::abs(b - a)), 255);
             result.setPixel(x, y, b > a ? qRgb(0, v, v) : qRgb(v, 0, v));
         }
     }
+    if (stats) *stats = totals;
     return result;
 }
 
@@ -73,7 +101,7 @@ inline void compare(QWidget* parent, const std::string& original, const std::str
     x->setValue(bounds.center().x());
     y->setValue(bounds.center().y());
     QList<QLabel*> views;
-    for (const auto& title : {"Original", "Repair", "Edge change"}) {
+    for (const auto& title : {"Original", "Repair", "Signed Sobel (display ×2)"}) {
         const int col = static_cast<int>(views.size());
         layout->addWidget(new QLabel(title, dialog), 0, col);
         auto* view = new QLabel(dialog);
@@ -105,13 +133,14 @@ inline void compare(QWidget* parent, const std::string& original, const std::str
         };
         const auto left = patch(a, u), right = patch(b, v);
         int i = 0;
-        for (const auto& image : {left, right, edge_change(left, right)}) {
+        EdgeStats stats;
+        for (const auto& image : {left, right, edge_change(left, right, &stats)}) {
             auto pixmap = QPixmap::fromImage(image);
             pixmap.setDevicePixelRatio(ratio);
             views[i++]->setPixmap(pixmap);
         }
-        status->setText(QString("Centre (%1, %2)    •    Cyan adds edges    •    Magenta loses edges")
-                            .arg(x->value()).arg(y->value()));
+        status->setText(QString("Centre (%1, %2)    •    %3")
+                            .arg(x->value()).arg(y->value()).arg(stats.summary()));
     };
     QObject::connect(x, &QSlider::valueChanged, dialog, refresh);
     QObject::connect(y, &QSlider::valueChanged, dialog, refresh);
