@@ -643,6 +643,20 @@ class PrivateCatalogTest : public QObject {
     QVERIFY(f.session());
   }
 
+  void aSaveRefusedAsBusySaysSoInsteadOfBlamingTheFields() {
+    Fixture f;
+    f.unlock();
+    QTRY_VERIFY(f.session());
+    auto* save = f.panel.findChild<QPushButton*>("catalogSaveReference");
+    auto* notice = f.panel.findChild<QLabel*>("catalogNotice");
+    QVERIFY(save && notice);
+    QTRY_VERIFY(save->isEnabled());
+    f.origin.reply("POST " + base + "query", 409, R"({"error":"Conflict"})");
+    save->click();
+    QTRY_VERIFY2(notice->text().contains("another process is writing"), qPrintable(notice->text()));
+    QVERIFY(f.session());
+  }
+
   void cancelledOrFailedPilotCanRetry() {
     if (QStandardPaths::findExecutable("cat").isEmpty()) QSKIP("Needs the cat utility");
     qunsetenv("RP_CATALOG_SESSION_ORIGIN");
