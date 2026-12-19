@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -20,6 +21,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
@@ -204,10 +206,38 @@ QStringList top_level_section_order() {
   };
 }
 
+// The edits of `mine` against `base`, carried onto `theirs`. Mappings merge key by key; any
+// other value that was edited is taken whole.
+QJsonObject carry_edits(const QJsonObject& base, const QJsonObject& mine,
+                        const QJsonObject& theirs) {
+  QJsonObject out = theirs;
+  QStringList keys = base.keys() + mine.keys();
+  keys.removeDuplicates();
+  for (const QString& key : keys) {
+    const QJsonValue before = base.value(key);
+    const QJsonValue after = mine.value(key);
+    if (before == after) continue;
+    if (before.isObject() && after.isObject() && theirs.value(key).isObject()) {
+      const QJsonObject there = theirs.value(key).toObject();
+      out.insert(key, carry_edits(before.toObject(), after.toObject(), there));
+    } else if (after.isUndefined()) {
+      out.remove(key);
+    } else {
+      out.insert(key, after);
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 CardEditorView::CardEditorView(QWidget* parent) : ViewBase(parent) {
   setObjectName(QStringLiteral("cast_card_editor_view"));
+  confirm_ = [this](const QString& question) {
+    return QMessageBox::question(this, QStringLiteral("Unsaved changes"), question,
+                                 QMessageBox::Discard | QMessageBox::Cancel,
+                                 QMessageBox::Cancel) == QMessageBox::Discard;
+  };
   build_ui();
   update_actions();
 }
@@ -246,11 +276,7 @@ void CardEditorView::build_ui() {
             if (!current) return;
             const QString path = current->data(0, kPathRole).toString();
             if (path.isEmpty()) return;
-            const QString id = current->data(0, kIdRole).toString();
-            if (!id.isEmpty()) emit character_picked(id);
-            if (path != current_path_) {
-              emit card_selected(path);
-            }
+            open_card(path, current->data(0, kIdRole).toString());
           });
 
   // Right pane: top action bar + vertical splitter (schema form / errors + diff).
@@ -454,42 +480,115 @@ void CardEditorView::select_card_by_path(const QString& path) {
       }
     }
   }
-  if (!path.isEmpty() && path != current_path_) {
-    emit card_selected(path);
+  if (!path.isEmpty()) open_card(path, QString());
+}
+
+void CardEditorView::open_card(const QString& path, const QString& id) {
+  const bool unsaved = dirty_ || !json_parse_errors_.isEmpty();
+  if (path != current_path_ && unsaved &&
+      !confirm_(QStringLiteral("Discard the unsaved changes to %1?").arg(current_path_))) {
+    // Deferred: the tree is still in the middle of changing its selection.
+    QTimer::singleShot(0, this, [this]() { select_tree_item(current_path_); });
+    return;
+  }
+  if (!id.isEmpty()) emit character_picked(id);
+  if (path == requested_path_) return;
+  requested_path_ = path;
+  // No typing into the old card while another one is on its way.
+  form_scroll_->setEnabled(path == current_path_);
+  emit card_selected(path);
+}
+
+void CardEditorView::select_tree_item(const QString& path) {
+  const QSignalBlocker block(card_tree_);
+  for (int i = 0; i < card_tree_->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* folder_item = card_tree_->topLevelItem(i);
+    for (int j = 0; j < folder_item->childCount(); ++j) {
+      if (folder_item->child(j)->data(0, kPathRole).toString() == path) {
+        card_tree_->setCurrentItem(folder_item->child(j));
+        return;
+      }
+    }
+  }
+}
+
+// Read the shown card again; set_card_document keeps the unsaved edits.
+void CardEditorView::reload_card() {
+  if (!current_path_.isEmpty() && requested_path_ == current_path_) {
+    emit card_selected(current_path_);
   }
 }
 
 void CardEditorView::set_card_document(const QString& path, const QString& id,
                                        const QString& sha256, const QJsonObject& front_matter,
                                        const QJsonObject& schema) {
+  // The same card read again keeps what was not saved yet, invalid JSON text included.
+  QJsonObject working = front_matter;
+  QHash<QString, QString> half_typed;
+  if (path == current_path_) {
+    if (dirty_) {
+      working = carry_edits(original_front_matter_, working_front_matter_, front_matter);
+    }
+    for (auto it = json_parse_errors_.cbegin(); it != json_parse_errors_.cend(); ++it) {
+      if (auto* edit = qobject_cast<QPlainTextEdit*>(field_widgets_.value(it.key()))) {
+        half_typed.insert(it.key(), edit->toPlainText());
+      }
+    }
+  } else {
+    notice_.clear();
+  }
   current_path_ = path;
+  requested_path_ = path;
   current_id_ = id;
   current_sha256_ = sha256;
   original_front_matter_ = front_matter;
-  working_front_matter_ = front_matter;
+  working_front_matter_ = working;
   if (!schema.isEmpty()) {
     schema_ = schema;
     defs_ = schema_.value(QStringLiteral("$defs")).toObject();
   }
-  dirty_ = false;
+  dirty_ = working != front_matter;
   json_parse_errors_.clear();
+  disarm_save();
+  ++document_load_;
+  form_scroll_->setEnabled(true);
 
   path_label_->setText(path.isEmpty() ? QStringLiteral("No card selected") : path);
   path_label_->setToolTip(path);
   diff_viewer_->clear();
   clear_errors();
   rebuild_form();
-  set_status(QStringLiteral("Loaded (%1)").arg(sha256.left(8)));
+  set_status(dirty_ ? QStringLiteral("Loaded (%1), unsaved edits kept").arg(sha256.left(8))
+                    : QStringLiteral("Loaded (%1)").arg(sha256.left(8)));
+  for (auto it = half_typed.cbegin(); it != half_typed.cend(); ++it) {
+    if (auto* edit = qobject_cast<QPlainTextEdit*>(field_widgets_.value(it.key()))) {
+      edit->setPlainText(it.value());
+    }
+  }
+  if (!notice_.isEmpty()) {
+    set_errors({notice_});
+    set_status(QStringLiteral("Conflict: reloaded with your edits, review and save again"));
+    notice_.clear();
+  }
   update_actions();
 }
 
 void CardEditorView::show_card_error(const QString& message) {
+  requested_path_ = current_path_;
+  form_scroll_->setEnabled(true);
   set_status(QStringLiteral("Could not load card"));
   set_errors({message});
 }
 
 void CardEditorView::show_diff_result(bool valid, const QStringList& errors, bool unchanged,
-                                      const QString& diff) {
+                                      const QString& diff, const QString& current_sha256) {
+  const bool review = review_requested_;
+  disarm_save();
+  if (!current_sha256.isEmpty() && current_sha256 != current_sha256_) {
+    reload_after_conflict(
+        QStringLiteral("Conflict: the card changed on disk since it was loaded."));
+    return;
+  }
   if (!valid || !errors.isEmpty()) {
     set_errors(errors.isEmpty() ? QStringList{QStringLiteral("Card failed schema validation.")}
                                 : errors);
@@ -500,17 +599,43 @@ void CardEditorView::show_diff_result(bool valid, const QStringList& errors, boo
                          : QStringLiteral("Valid (unsaved changes)"));
   }
   diff_viewer_->setPlainText(unchanged && diff.isEmpty() ? QStringLiteral("No changes.") : diff);
+  const bool as_shown =
+      json_parse_errors_.isEmpty() && diff_front_matter_ == working_front_matter_;
+  // Nothing on disk would change, so nothing is left to save.
+  if (unchanged && valid && errors.isEmpty() && as_shown) {
+    original_front_matter_ = working_front_matter_;
+    dirty_ = false;
+  }
+  // Offer the write only for a valid change to exactly what the form holds now.
+  if (review && valid && errors.isEmpty() && !unchanged && as_shown) {
+    reviewed_sha256_ = current_sha256_;
+    set_status(QStringLiteral("Review the diff, then press Confirm Save"));
+  }
+  update_actions();
+}
+
+bool CardEditorView::finish_save(const QString& path, const QString& new_sha256) {
+  saving_path_.clear();
+  update_actions();
+  if (path != current_path_) return false;
+  if (saving_load_ == document_load_) return true;
+  // The card was left and opened again meanwhile: read it once more unless it is current.
+  if (!new_sha256.isEmpty() && new_sha256 != current_sha256_) reload_card();
+  return false;
 }
 
 void CardEditorView::show_save_success(const QString& new_sha256, bool unchanged,
                                        const QString& diff) {
   if (!new_sha256.isEmpty()) current_sha256_ = new_sha256;
-  original_front_matter_ = working_front_matter_;
-  dirty_ = false;
+  // Only what was sent is on disk; anything typed since is still unsaved.
+  original_front_matter_ = sent_front_matter_;
+  dirty_ = working_front_matter_ != original_front_matter_ || !json_parse_errors_.isEmpty();
   clear_errors();
   diff_viewer_->setPlainText(
       unchanged && diff.isEmpty() ? QStringLiteral("Saved (no changes).") : diff);
-  set_status(QStringLiteral("Saved (%1)").arg(current_sha256_.left(8)));
+  set_status(dirty_ ? QStringLiteral("Saved (%1), later edits are unsaved")
+                          .arg(current_sha256_.left(8))
+                    : QStringLiteral("Saved (%1)").arg(current_sha256_.left(8)));
   update_actions();
 }
 
@@ -526,15 +651,20 @@ void CardEditorView::show_save_invalid(const QString& message, const QStringList
 
 void CardEditorView::show_save_conflict(const QString& message) {
   const QString detail =
-      message.isEmpty()
-          ? QStringLiteral("Card changed on disk since it was loaded. Reload before saving.")
-          : message;
-  set_errors({QStringLiteral("Conflict (409): ") + detail});
-  set_status(QStringLiteral("Conflict — reload required"));
-  update_actions();
+      message.isEmpty() ? QStringLiteral("Card changed on disk since it was loaded.") : message;
+  reload_after_conflict(QStringLiteral("Conflict (409): ") + detail);
+}
+
+void CardEditorView::reload_after_conflict(const QString& notice) {
+  notice_ = notice;
+  set_errors({notice_});
+  set_status(QStringLiteral("Conflict: reload required"));
+  disarm_save();
+  reload_card();
 }
 
 void CardEditorView::show_action_error(const QString& message) {
+  disarm_save();
   set_errors({message});
   set_status(QStringLiteral("Request failed"));
   update_actions();
@@ -552,11 +682,12 @@ void CardEditorView::request_diff() {
     return;
   }
   set_status(QStringLiteral("Computing diff..."));
+  diff_front_matter_ = working_front_matter_;
   emit diff_requested(current_path_, working_front_matter_);
 }
 
 void CardEditorView::request_save() {
-  if (current_path_.isEmpty()) return;
+  if (current_path_.isEmpty() || !saving_path_.isEmpty()) return;
   if (!json_parse_errors_.isEmpty()) {
     QStringList errs;
     for (auto it = json_parse_errors_.cbegin(); it != json_parse_errors_.cend(); ++it) {
@@ -566,8 +697,25 @@ void CardEditorView::request_save() {
     set_status(QStringLiteral("Save blocked — fix JSON syntax errors"));
     return;
   }
+  if (reviewed_sha256_.isEmpty()) {
+    review_requested_ = true;
+    request_diff();
+    return;
+  }
+  const QString expected = reviewed_sha256_;
+  disarm_save();
+  saving_path_ = current_path_;
+  saving_load_ = document_load_;
+  sent_front_matter_ = working_front_matter_;
   set_status(QStringLiteral("Saving card..."));
-  emit save_requested(current_path_, working_front_matter_, current_sha256_);
+  update_actions();
+  emit save_requested(current_path_, sent_front_matter_, expected);
+}
+
+void CardEditorView::disarm_save() {
+  review_requested_ = false;
+  reviewed_sha256_.clear();
+  update_actions();
 }
 
 void CardEditorView::revert_edits() {
@@ -578,8 +726,9 @@ void CardEditorView::revert_edits() {
   diff_viewer_->clear();
   clear_errors();
   rebuild_form();
+  disarm_save();
   set_status(QStringLiteral("Reverted"));
-  update_actions();
+  reload_card();  // the file may have moved on since it was loaded
 }
 
 QWidget* CardEditorView::field_widget(const QString& dotted_path) const {
@@ -596,14 +745,16 @@ void CardEditorView::mark_dirty() {
   if (loading_form_) return;
   dirty_ = true;
   set_status(QStringLiteral("Modified (unsaved)"));
-  update_actions();
+  disarm_save();  // the reviewed diff no longer matches the form
 }
 
 void CardEditorView::update_actions() {
-  const bool has_card = !current_path_.isEmpty();
-  diff_btn_->setEnabled(has_card);
-  save_btn_->setEnabled(has_card);
-  revert_btn_->setEnabled(has_card && (dirty_ || !json_parse_errors_.isEmpty()));
+  const bool idle = !current_path_.isEmpty() && saving_path_.isEmpty();
+  diff_btn_->setEnabled(idle);
+  save_btn_->setEnabled(idle);
+  save_btn_->setText(reviewed_sha256_.isEmpty() ? QStringLiteral("Save Card")
+                                                : QStringLiteral("Confirm Save"));
+  revert_btn_->setEnabled(idle && (dirty_ || !json_parse_errors_.isEmpty()));
 }
 
 void CardEditorView::set_status(const QString& text) { status_label_->setText(text); }

@@ -12,6 +12,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+#include <utility>
 #include <vector>
 
 #include "screens/cast/cast_view_base.hpp"
@@ -57,11 +59,16 @@ class CardEditorView : public ViewBase {
 
   // Results from POST /cast/card/diff and POST /cast/card/save.
   void show_diff_result(bool valid, const QStringList& errors, bool unchanged,
-                        const QString& diff);
+                        const QString& diff, const QString& current_sha256);
+  // Ends the save in flight; false when its card is no longer the one shown.
+  bool finish_save(const QString& path, const QString& new_sha256);
   void show_save_success(const QString& new_sha256, bool unchanged, const QString& diff);
   void show_save_invalid(const QString& message, const QStringList& errors);
   void show_save_conflict(const QString& message);
   void show_action_error(const QString& message);
+
+  // Asks a yes/no question; tests replace the dialog.
+  void set_confirm(std::function<bool(const QString&)> confirm) { confirm_ = std::move(confirm); }
 
   // Programmatic actions & accessors (also used by GUI tests).
   void select_card_by_path(const QString& path);
@@ -70,6 +77,7 @@ class CardEditorView : public ViewBase {
   void revert_edits();
 
   QString current_path() const { return current_path_; }
+  QString requested_path() const { return requested_path_; }  // the card being loaded, or shown
   QString current_id() const { return current_id_; }
   QString current_sha256() const { return current_sha256_; }
   bool is_dirty() const { return dirty_; }
@@ -108,6 +116,11 @@ class CardEditorView : public ViewBase {
   void set_field_value(const QStringList& path, const QJsonValue& value, bool remove_key = false);
   void mark_dirty();
   void update_actions();
+  void open_card(const QString& path, const QString& id);
+  void select_tree_item(const QString& path);
+  void reload_card();
+  void reload_after_conflict(const QString& notice);
+  void disarm_save();
   void set_status(const QString& text);
   void set_errors(const QStringList& errors);
   void clear_errors();
@@ -130,6 +143,19 @@ class CardEditorView : public ViewBase {
   QString selected_id_;
   bool dirty_ = false;
   bool loading_form_ = false;
+
+  std::function<bool(const QString&)> confirm_;
+  QString requested_path_;
+  QString notice_;  // shown again once the reload that follows a conflict lands
+  // Save is two steps: the first asks for the diff, the second writes what was reviewed.
+  bool review_requested_ = false;
+  QString reviewed_sha256_;  // set while a reviewed save waits to be confirmed
+  QJsonObject diff_front_matter_;
+  // The save in flight.
+  QString saving_path_;
+  QJsonObject sent_front_matter_;
+  int document_load_ = 0;
+  int saving_load_ = 0;
 
   QSplitter* h_splitter_ = nullptr;
   QSplitter* v_splitter_ = nullptr;

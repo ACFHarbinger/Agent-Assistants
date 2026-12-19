@@ -316,6 +316,9 @@ void CastWidget::fetch_card_list() {
       cards.push_back(std::move(summary));
     }
     card_editor_->set_card_list(cards, reply.data.value(QStringLiteral("schema")).toObject());
+    // A screen reload reads the open card again too.
+    const QString open = card_editor_->requested_path();
+    if (!open.isEmpty()) fetch_card_document(open);
   });
 }
 
@@ -352,8 +355,8 @@ void CastWidget::request_card_diff(const QString& path, const QJsonObject& front
   req.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
   req.content_type = "application/json";
   req.timeout_ms = kTimeoutMs;
-  send(req, [this, generation](const ApiResponse& response) {
-    if (generation != card_diff_generation_) return;
+  send(req, [this, generation, path](const ApiResponse& response) {
+    if (generation != card_diff_generation_ || path != card_editor_->current_path()) return;
     const CardApiReply reply = read_card_reply(response);
     if (!reply.ok) {
       card_editor_->show_action_error(reply.message);
@@ -362,13 +365,14 @@ void CastWidget::request_card_diff(const QString& path, const QJsonObject& front
     const bool valid = reply.data.value(QStringLiteral("valid")).toBool(true);
     const bool unchanged = reply.data.value(QStringLiteral("unchanged")).toBool(false);
     const QString diff = reply.data.value(QStringLiteral("diff")).toString();
-    card_editor_->show_diff_result(valid, reply.errors, unchanged, diff);
+    card_editor_->show_diff_result(
+        valid, reply.errors, unchanged, diff,
+        reply.data.value(QStringLiteral("current_sha256")).toString());
   });
 }
 
 void CastWidget::request_card_save(const QString& path, const QJsonObject& front_matter,
                                    const QString& expected_sha256) {
-  const quint64 generation = ++card_save_generation_;
   const QJsonObject body{{QStringLiteral("path"), path},
                          {QStringLiteral("front_matter"), front_matter},
                          {QStringLiteral("expected_sha256"), expected_sha256}};
@@ -378,9 +382,15 @@ void CastWidget::request_card_save(const QString& path, const QJsonObject& front
   req.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
   req.content_type = "application/json";
   req.timeout_ms = kTimeoutMs;
-  send(req, [this, generation](const ApiResponse& response) {
-    if (generation != card_save_generation_) return;
+  send(req, [this, path](const ApiResponse& response) {
     const CardApiReply reply = read_card_reply(response);
+    const QString new_sha = reply.data.value(QStringLiteral("sha256")).toString();
+    if (!card_editor_->finish_save(path, reply.ok ? new_sha : QString())) {
+      if (status_callback_) {
+        status_callback_(reply.ok ? "Cast: card saved" : "Cast: card save failed");
+      }
+      return;
+    }
     if (reply.ok) {
       const QString sha = reply.data.value(QStringLiteral("sha256")).toString();
       const bool unchanged = reply.data.value(QStringLiteral("unchanged")).toBool(false);

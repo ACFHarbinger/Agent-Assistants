@@ -154,7 +154,6 @@ class CastWidget : public QWidget {
   quint64 cards_generation_ = 0;
   quint64 card_doc_generation_ = 0;
   quint64 card_diff_generation_ = 0;
-  quint64 card_save_generation_ = 0;
 
   QComboBox* category_box_ = nullptr;
   QCheckBox* forms_box_ = nullptr;

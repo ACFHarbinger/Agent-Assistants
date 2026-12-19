@@ -20,6 +20,7 @@
 
 #include <clocale>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 #include "cast_fake_server.hpp"
@@ -149,14 +150,48 @@ struct CardEditorFakeServer {
   QJsonObject schema = synthetic_schema();
   QJsonObject stored_alpha = alpha_front_matter();
   QString alpha_sha = QStringLiteral("aaa1111111111111111111111111111111111111111111111111111111111111");
+  QString beta_sha = QString(64, QLatin1Char('b'));
   bool force_conflict = false;
+  bool force_invalid = false;
+  QString hold;  // the answer to this path waits for release()
+  std::vector<std::pair<ApiCallback, ApiResponse>> held;
   std::vector<ApiRequest> card_requests;
+
+  int count(const QString& prefix) const {
+    int n = 0;
+    for (const ApiRequest& req : card_requests) n += req.path.startsWith(prefix) ? 1 : 0;
+    return n;
+  }
+  QJsonObject last_body(const QString& path) const {
+    for (auto it = card_requests.rbegin(); it != card_requests.rend(); ++it) {
+      if (it->path == path) return QJsonDocument::fromJson(it->body).object();
+    }
+    return {};
+  }
+  void release() {
+    auto waiting = std::move(held);
+    held.clear();
+    hold.clear();
+    for (auto& [done, response] : waiting) done(response);
+  }
 
   static QByteArray json_bytes(const QJsonObject& obj) {
     return QJsonDocument(obj).toJson(QJsonDocument::Compact);
   }
 
   void answer(const ApiRequest& req, const ApiCallback& done) {
+    if (!hold.isEmpty() && req.path == hold) {
+      const QString waiting = std::exchange(hold, QString());
+      reply_to(req, [this, done](const ApiResponse& response) {
+        held.push_back({done, response});
+      });
+      hold = waiting;
+      return;
+    }
+    reply_to(req, done);
+  }
+
+  void reply_to(const ApiRequest& req, const ApiCallback& done) {
     if (req.path == "/cast/cards") {
       card_requests.push_back(req);
       const QJsonArray cards{
@@ -186,6 +221,16 @@ struct CardEditorFakeServer {
                                                          {"id", "char_alpha"},
                                                          {"sha256", alpha_sha},
                                                          {"front_matter", stored_alpha},
+                                                         {"schema", schema}}}})));
+      } else if (wanted == "docs/design/characters/elites/char_beta.md") {
+        QJsonObject fm = alpha_front_matter();
+        fm.insert("id", "char_beta");
+        fm.insert("name", "Agent Beta");
+        done(reply(200, json_bytes({{"ok", true},
+                                    {"data", QJsonObject{{"path", wanted},
+                                                         {"id", "char_beta"},
+                                                         {"sha256", beta_sha},
+                                                         {"front_matter", fm},
                                                          {"schema", schema}}}})));
       } else {
         done(reply(404, json_bytes({{"ok", false}, {"error", "not_found"}, {"message", "Unknown card"}})));
@@ -232,7 +277,7 @@ struct CardEditorFakeServer {
       }
 
       QJsonArray problems;
-      if (fm.value("name").toString().trimmed().isEmpty()) {
+      if (force_invalid || fm.value("name").toString().trimmed().isEmpty()) {
         problems.append("name: '' is too short");
       }
       if (!problems.isEmpty()) {
@@ -294,6 +339,12 @@ int main(int argc, char** argv) {
 
   CardEditorView* editor = cast.card_editor();
   CHECK(editor != nullptr);
+  int questions = 0;
+  bool discard = false;
+  editor->set_confirm([&questions, &discard](const QString&) {
+    ++questions;
+    return discard;
+  });
   CHECK(editor->card_tree()->topLevelItemCount() == 2);
   CHECK(editor->card_tree()->topLevelItem(0)->text(0) == "playable/");
   CHECK(editor->card_tree()->topLevelItem(1)->text(0) == "elites/");
@@ -342,45 +393,174 @@ int main(int argc, char** argv) {
   CHECK(editor->diff_viewer()->toPlainText().contains("+name: Agent Alpha Prime"));
   CHECK(!editor->error_list()->isVisible());
 
-  // 5. Blocked invalid save on 422 -> shows validation errors and keeps edits unsaved.
-  name_edit->setText("");
-  const QString sha_before_invalid = editor->current_sha256();
-  editor->save_button()->click();
-  QApplication::processEvents();
+  const auto field = [&editor](const char* path) {
+    return qobject_cast<QLineEdit*>(editor->field_widget(path));
+  };
+  const auto name = [&field]() { return field("name")->text(); };
+  const auto role = [&editor]() {
+    return qobject_cast<QPlainTextEdit*>(editor->field_widget("role"))->toPlainText();
+  };
+  const auto type_name = [&field](const char* text) { field("name")->setText(text); };
+  const auto press = [](QPushButton* button) {
+    button->click();
+    QApplication::processEvents();
+  };
+  const auto save = [&]() { press(editor->save_button()); };
+  const auto saves = [&server]() { return server.count("/cast/card/save"); };
+  const auto loads = [&server]() { return server.count("/cast/card?"); };
+  const auto stored = [&server](const char* key) {
+    return server.stored_alpha.value(key).toString();
+  };
+
+  // 5. Save shows the diff first and writes only once it is confirmed.
+  save();
+  CHECK(saves() == 0);
+  CHECK(editor->save_button()->text() == "Confirm Save");
+  CHECK(editor->diff_viewer()->toPlainText().contains("+name: Agent Alpha Prime"));
+  CHECK(stored("name") == "Agent Alpha");
+
+  // An edit after the review takes the confirmation back.
+  type_name("Agent Alpha Second");
+  CHECK(editor->save_button()->text() == "Save Card");
+  save();
+  CHECK(saves() == 0);
+  CHECK(editor->diff_viewer()->toPlainText().contains("+name: Agent Alpha Second"));
+
+  // An invalid card is not offered for confirmation.
+  type_name("");
+  save();
+  CHECK(editor->save_button()->text() == "Save Card");
   CHECK(editor->error_list()->isVisible());
+  CHECK(saves() == 0 && editor->is_dirty());
+
+  // 6. A save the server refuses (422) keeps the edits.
+  type_name("Agent Alpha Prime");
+  const QString sha_before_invalid = editor->current_sha256();
+  save();
+  server.force_invalid = true;
+  save();
+  server.force_invalid = false;
+  CHECK(saves() == 1);
   CHECK(editor->error_list()->count() == 1);
   CHECK(editor->error_list()->item(0)->text().contains("too short"));
   CHECK(editor->is_dirty());
   CHECK(editor->current_sha256() == sha_before_invalid);
 
-  // 6. Conflict on 409 -> shows conflict banner and keeps edits unsaved.
-  name_edit->setText("Agent Alpha Prime");
-  server.force_conflict = true;
-  editor->save_button()->click();
-  QApplication::processEvents();
+  // 7. A 409 reloads the card and keeps the unsaved edits on top of it.
+  save();
+  server.stored_alpha.insert("role", "Outside role");
+  server.alpha_sha = QString(64, QLatin1Char('d'));
+  const int loads_before_conflict = loads();
+  save();
+  CHECK(loads() == loads_before_conflict + 1);
   CHECK(editor->error_list()->isVisible());
-  CHECK(editor->error_list()->item(0)->text().contains("Conflict (409)"));
+  CHECK(editor->error_list()->count() == 1 &&
+        editor->error_list()->item(0)->text().contains("Conflict (409)"));
   CHECK(editor->is_dirty());
-  server.force_conflict = false;
+  CHECK(name() == "Agent Alpha Prime");
+  CHECK(role() == "Outside role");
+  CHECK(editor->current_sha256() == server.alpha_sha);
 
-  // 7. Valid save on 200 -> updates sha256, clears dirty, hides errors, preserves x-custom-note.
-  editor->save_button()->click();
-  QApplication::processEvents();
+  // The same when the diff shows that the file moved on: nothing to confirm yet.
+  server.stored_alpha.insert("role", "Outside role again");
+  server.alpha_sha = QString(64, QLatin1Char('e'));
+  save();
+  CHECK(editor->save_button()->text() == "Save Card");
+  CHECK(role() == "Outside role again" && name() == "Agent Alpha Prime");
+
+  // 8. Confirmed save: sent with the reviewed sha, clears dirty, keeps unknown keys.
+  save();
+  const QString reviewed_sha = server.alpha_sha;
+  save();
+  CHECK(server.last_body("/cast/card/save").value("expected_sha256").toString() == reviewed_sha);
   CHECK(!editor->is_dirty());
   CHECK(!editor->error_list()->isVisible());
   CHECK(editor->current_sha256() == server.alpha_sha);
-  CHECK(server.stored_alpha.value("name").toString() == "Agent Alpha Prime");
+  CHECK(stored("name") == "Agent Alpha Prime" && stored("role") == "Outside role again");
   CHECK(server.stored_alpha.value("abilities").toObject().value("weapon").toString() == "bow");
-  CHECK(server.stored_alpha.value("x-custom-note").toString() == "preserve-me-on-roundtrip");
+  CHECK(stored("x-custom-note") == "preserve-me-on-roundtrip");
 
-  // 8. Revert restores last saved state.
-  name_edit->setText("Temporary Unsaved Name");
+  // A save that would change nothing is not offered, and leaves nothing unsaved.
+  type_name("Something else");
+  type_name("Agent Alpha Prime");
   CHECK(editor->is_dirty());
-  editor->revert_button()->click();
-  QApplication::processEvents();
+  save();
+  CHECK(editor->save_button()->text() == "Save Card");
   CHECK(!editor->is_dirty());
-  auto* reverted_name = qobject_cast<QLineEdit*>(editor->field_widget("name"));
-  CHECK(reverted_name != nullptr && reverted_name->text() == "Agent Alpha Prime");
+
+  // 9. Text typed while a save is in flight stays unsaved, and no second save starts.
+  type_name("Sent value");
+  save();
+  server.hold = "/cast/card/save";
+  save();
+  CHECK(!editor->save_button()->isEnabled());
+  type_name("Typed during save");
+  server.release();
+  QApplication::processEvents();
+  CHECK(editor->save_button()->isEnabled());
+  CHECK(editor->is_dirty());
+  CHECK(name() == "Typed during save");
+  CHECK(stored("name") == "Sent value");
+
+  // 10. Leaving a card with unsaved edits asks first.
+  const QString beta_path = QStringLiteral("docs/design/characters/elites/char_beta.md");
+  editor->select_card_by_path(beta_path);
+  QApplication::processEvents();
+  CHECK(questions == 1);
+  CHECK(editor->current_path() == alpha_path);
+  CHECK(name() == "Typed during save");
+  CHECK(editor->card_tree()->currentItem()->text(0).startsWith("Agent Alpha"));
+  discard = true;
+  editor->select_card_by_path(beta_path);
+  QApplication::processEvents();
+  CHECK(questions == 2);
+  CHECK(editor->current_path() == beta_path);
+  CHECK(!editor->is_dirty());
+
+  // 11. A reply that arrives after the card was switched is not applied to the new one.
+  editor->select_card_by_path(alpha_path);
+  QApplication::processEvents();
+  type_name("Saved then left");
+  save();
+  server.hold = "/cast/card/save";
+  save();
+  editor->select_card_by_path(beta_path);
+  QApplication::processEvents();
+  server.release();
+  QApplication::processEvents();
+  CHECK(editor->current_path() == beta_path);
+  CHECK(editor->current_sha256() == server.beta_sha);
+  CHECK(name() == "Agent Beta");
+  CHECK(editor->save_button()->isEnabled());
+
+  // 12. Revert and a screen reload read the card again.
+  editor->select_card_by_path(alpha_path);
+  QApplication::processEvents();
+  type_name("Temporary Unsaved Name");
+  CHECK(editor->is_dirty());
+  server.stored_alpha.insert("name", "Changed outside");
+  server.alpha_sha = QString(64, QLatin1Char('f'));
+  press(editor->revert_button());
+  CHECK(!editor->is_dirty());
+  CHECK(name() == "Changed outside");
+  CHECK(editor->current_sha256() == server.alpha_sha);
+
+  field("faction")->setText("kept_edit");
+  server.stored_alpha.insert("name", "Changed outside again");
+  server.alpha_sha = QString(64, QLatin1Char('9'));
+  cast.reload();
+  QApplication::processEvents();
+  CHECK(name() == "Changed outside again");
+  CHECK(editor->current_sha256() == server.alpha_sha);
+  CHECK(field("faction")->text() == "kept_edit" && editor->is_dirty());
+  qobject_cast<QPlainTextEdit*>(editor->field_widget("forms"))->setPlainText("[{ half typed");
+  cast.reload();
+  QApplication::processEvents();
+  CHECK(qobject_cast<QPlainTextEdit*>(editor->field_widget("forms"))->toPlainText() ==
+        "[{ half typed");
+  save();
+  CHECK(editor->save_button()->text() == "Save Card");
+  CHECK(editor->error_list()->item(0)->text().contains("invalid JSON"));
 
   // Minimum size hint stays within 1040x620.
   CHECK(cast.minimumSizeHint().width() <= 1040 && cast.minimumSizeHint().height() <= 620);
