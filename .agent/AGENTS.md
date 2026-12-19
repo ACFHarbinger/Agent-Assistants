@@ -11,9 +11,8 @@
 
 ## Tech Stack
 
-The Tauri app, the React UI and the Rust hub, `ca` and MCP crates were replaced in the
-dashboard migration (plan: [dashboard-migration.md](../docs/planning/dashboard-migration.md)).
-The Rust sources are at commit `fd1d01ee`.
+The Rust sources that the current control server and Qt dashboard replaced are at commit
+`fd1d01ee` ([dashboard-migration.md](../docs/planning/dashboard-migration.md)).
 
 | Layer             | Technology                              | Location        |
 | ----------------- | --------------------------------------- | --------------- |
