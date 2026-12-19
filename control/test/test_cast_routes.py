@@ -265,6 +265,21 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(_call(self.base, path)[0], status, path)
         self.assertEqual(_call(self.base, "/lore/decisions", partner)[0], 200)
 
+    @needs_host()
+    def test_saving_a_card_is_for_the_overseer(self):
+        """A save rewrites a tracked design card, status included; reading and previewing do not."""
+        self.assertTrue(table.overseer_route("POST", "/cast/card/save"))
+        self.assertFalse(table.overseer_route("POST", "/cast/card/diff"))
+        overseer = bootstrap_overseer("owner")
+        partner = save_account("helper", "partner")["token"]
+        body = json.dumps({"path": "p", "front_matter": {}}).encode()
+        self.assertEqual(_call(self.base, "/cast/card/save", body=body)[0], 401)
+        self.assertEqual(_call(self.base, "/cast/card/save", partner, body)[0], 403)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(_call(self.base, "/cast/card/diff", partner, body)[0], 200)
+        self.assertEqual(_call(self.base, "/cast/card/save", overseer, body)[0], 200)
+        self.assertEqual([r["op"] for r in self.asked], ["card_diff", "card_save"])
+
 
 @fixture.needs_jsonschema
 class LiveRouteTests(fixture.FixtureRepo):

@@ -298,7 +298,7 @@
   "/cast/artx": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],
   "/cast/card": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],
   "/cast/card/diff": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],
-  "/cast/card/save": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],
+  "/cast/card/save": ["GET POST PUT PATCH DELETE", "POST", "- - ra - - -"],
   "/cast/cards": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],
   "/cast/composition": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],
   "/cast/composition/": ["GET POST PUT PATCH DELETE", "", "- - - - - -"],

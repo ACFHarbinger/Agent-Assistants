@@ -458,7 +458,9 @@ _CAST_OTHER = tuple(
     for method, kind in (("GET", "cast_get_other"), ("POST", "cast_post_other"),
                          ("PUT", "rest"), ("PATCH", "rest"), ("DELETE", "rest"))
 )
-_CAST = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL)
+# A card save rewrites a tracked design card, its status included: the overseer's alone.
+_CAST = tuple((method, path, OVERSEER if path == "/cast/card/save" else ANY, call,
+               FROM_CALL, FROM_CALL)
               for method, path, call in (*_CAST_OWN, *_CAST_OTHER))
 
 # Figure Lab (VIZ-STUDIO): reads like /cast; the writes go to the studio store outside the repo,
