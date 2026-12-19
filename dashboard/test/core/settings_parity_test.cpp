@@ -56,7 +56,8 @@ std::string sample_value(const PreferenceDefinition& row) {
     case PreferenceType::kString:
       candidates = {"#2a2440",        "obsidian",        "compact",   "tile",    "DejaVu Sans",
                     "/var/tmp/settings-parity-bg.png",   "jobs",      "pending", "video",
-                    "Ctrl+Alt+S",     "warning",         "lead,partner1", "lead", "sample-text"};
+                    "Ctrl+Alt+S",     "warning",         "lead,partner1", "lead", "sample-text",
+                    "current_tab"};
       break;
   }
   for (const auto& candidate : candidates) {
@@ -135,6 +136,14 @@ void test_catalog_rows() {
   check(accepts("ui.startup_screen", "jobs") && accepts("ui.startup_screen", "") &&
             !accepts("ui.startup_screen", "no-such-screen"),
         "start screen must be a known screen");
+  check(store.value("ui.session_restore.enabled") == "true" &&
+            accepts("ui.session_restore.enabled", "false") &&
+            store.value("ui.session_restore.scope") == "whole_app" &&
+            accepts("ui.session_restore.scope", "current_tab") &&
+            accepts("ui.session_restore.scope", "current_category") &&
+            accepts("ui.session_restore.scope", "whole_app") &&
+            !accepts("ui.session_restore.scope", "invalid_scope"),
+        "session restore preferences validate");
   check(accepts("ui.thumbnail_px", "64") && !accepts("ui.thumbnail_px", "63") &&
             !accepts("ui.thumbnail_px", "513"),
         "thumbnail range");

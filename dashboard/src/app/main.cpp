@@ -23,6 +23,7 @@
 #include "app/image_limits.hpp"
 #include "app/local_login_window.hpp"
 #include "app/main_window.hpp"
+#include "app/session_state.hpp"
 #include "core/local_account.hpp"
 #include "app/server_launcher.hpp"
 #include "app/single_instance.hpp"
@@ -214,6 +215,8 @@ int main(int argc, char* argv[]) {
           : QString::fromStdString(account_layout));
   if (parser.isSet(reset_layout)) {
     rp::dashboard::common::LayoutStore::clear_all();
+    rp::dashboard::remove_session_snapshot_file(
+        rp::dashboard::session_state_file_path(data_root.string(), account_layout, &settings));
     settings.set_string("ui.last_screen", "overview");
     settings.set_bool("window.has_pos", false);
     settings.set_bool("window.maximized", false);

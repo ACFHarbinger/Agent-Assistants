@@ -277,6 +277,9 @@ class ExtractScreen final : public Screen {
   std::vector<ScreenCommand> commands() override;
   std::vector<ShortcutHint> shortcuts() const override;
   void on_layout_reset() override;
+  bool uses_custom_session_state() const override { return true; }
+  std::string save_session_state() const override;
+  void restore_session_state(const std::string& state) override;
 
   void open_video(const QString& path, bool start_paused = true);
   void open_folder(const QString& dir_path);

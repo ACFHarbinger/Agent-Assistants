@@ -242,6 +242,11 @@ const std::vector<PreferenceDefinition>& application_preferences() {
                    "Start screen"});
     out.push_back({"ui.restore_last_screen", S::kAccount, T::kBool, "true", {},
                    "Restore the last screen"});
+    out.push_back({"ui.session_restore.enabled", S::kAccount, T::kBool, "true", {},
+                   "Save application state on shutdown and restore on startup"});
+    out.push_back({"ui.session_restore.scope", S::kAccount, T::kString, "whole_app",
+                   one_of({"current_tab", "current_category", "whole_app"}),
+                   "Session state restore scope"});
     out.push_back({"ui.thumbnail_px", S::kAccount, T::kInt, "185", int_range(64, 512),
                    "Default thumbnail size"});
     out.push_back({"ui.extract_wheel_seek_ms", S::kAccount, T::kInt, "100", int_range(10, 60000),

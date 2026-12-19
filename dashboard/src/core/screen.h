@@ -55,6 +55,7 @@ struct ScreenContext {
   std::string repo_root;             // Host project checkout for artwork, workflow files and workspace defaults
   std::function<void(const NavigationRequest&)> navigate;
   std::function<void(const std::string&)> set_status;
+  bool allow_session_restore = true;  // False when session restore is Off or screen is out of scope
 };
 
 class Screen {
@@ -91,6 +92,12 @@ class Screen {
   // Called when the user invokes Reset Layout (--reset-layout or Ctrl+K palette)
   // so materialized screens can reset splitters, filters, and sort choices live (#258).
   virtual void on_layout_reset() {}
+
+  // Optional custom session state hooks for screens with structured state beyond
+  // generic Qt widget serialization.
+  virtual bool uses_custom_session_state() const { return false; }
+  virtual std::string save_session_state() const { return {}; }
+  virtual void restore_session_state(const std::string& state) { (void)state; }
 };
 
 using ScreenFactory = std::function<std::unique_ptr<Screen>(QWidget* parent)>;

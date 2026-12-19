@@ -36,6 +36,18 @@ class LayoutStore {
   // Removes the entire persisted "layout" group (geometry, state, last route,
   // splitters, and all screen filter/sort choices).
   static void clear_all();
+  // Removes saved filter/sort/pref/splitter entries for one screen (excluding "window").
+  static void clear_screen(std::string_view screen_id);
+  // Removes saved entries for every screen where `keep(screen_id)` returns false
+  // (excluding "window" chrome splitters).
+  static void clear_screens_except(const std::function<bool(std::string_view screen_id)>& keep);
+
+  // Scoped session-restore gate: when installed, per-screen splitter/filter/sort
+  // loads consult the latest predicate and return defaults/fallbacks when false.
+  using ScreenRestorePredicate = std::function<bool(std::string_view screen_id)>;
+  static int set_screen_restore_predicate(ScreenRestorePredicate predicate);
+  static void clear_screen_restore_predicate(int token);
+  static bool may_restore_screen(std::string_view screen_id);
 
   // Main window geometry & state (QMainWindow::saveGeometry / saveState).
   static void save_window(const QMainWindow* window);

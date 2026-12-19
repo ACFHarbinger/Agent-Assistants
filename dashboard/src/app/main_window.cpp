@@ -147,11 +147,12 @@ MainWindow::MainWindow(ApiClient* api,
       launcher_(launcher),
       data_root_(std::move(data_root)),
       screen_data_root_(std::move(screen_data_root)),
+      account_layout_ini_(std::move(account_layout_ini)),
       repo_root_(std::move(repo_root)) {
   update_checkout_title();
   setWindowIcon(make_app_icon());
-  if (!account_layout_ini.empty()) {
-    common::LayoutStore::set_backing_file(QString::fromStdString(account_layout_ini));
+  if (!account_layout_ini_.empty()) {
+    common::LayoutStore::set_backing_file(QString::fromStdString(account_layout_ini_));
   } else if (!data_root_.empty()) {
     common::LayoutStore::set_backing_file(common::LayoutStore::backing_file_for_data_root(data_root_));
   }
@@ -249,31 +250,14 @@ MainWindow::MainWindow(ApiClient* api,
     });
   }
 
-  if (initial_nav.has_value()) {
-    if (!navigate_to(*initial_nav)) {
-      navigate_to("overview");
-    }
-  } else {
-    // ui.restore_last_screen (default on) reopens where the person was; ui.startup_screen is
-    // the screen to start on otherwise, or when nothing was saved.
-    const bool restore = !settings_ || settings_->get_bool("ui.restore_last_screen", true);
-    const std::string startup = settings_ ? settings_->value("ui.startup_screen") : std::string();
-    bool navigated = false;
-    if (restore) {
-      if (const auto saved_route = common::LayoutStore::load_last_route()) {
-        navigated = navigate_to(*saved_route);
-      }
-    }
-    if (!navigated && !startup.empty()) navigated = navigate_to(startup);
-    if (!navigated && restore) {
-      navigated = navigate_to(settings_ ? settings_->get_string("ui.last_screen", "overview")
-                                        : std::string("overview"));
-    }
-    if (!navigated) navigate_to("overview");
-  }
+  init_session_restore();
+  restore_startup_navigation(initial_nav);
 }
 
 MainWindow::~MainWindow() {
+  if (screen_restore_predicate_token_ != 0) {
+    common::LayoutStore::clear_screen_restore_predicate(screen_restore_predicate_token_);
+  }
   if (screen_default_provider_ != 0) {
     common::LayoutStore::clear_default_provider(screen_default_provider_);
   }
@@ -316,6 +300,8 @@ void MainWindow::request_relaunch() {
 
 void MainWindow::reset_layout() {
   common::LayoutStore::clear_all();
+  remove_session_snapshot_file(session_file_path());
+  loaded_session_.reset();
   if (settings_) {
     settings_->set_string("ui.last_screen", "overview");
     settings_->set_bool("ui.sidebar_collapsed", false);
@@ -427,6 +413,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     toast_timer_->stop();
   }
   save_window_geometry();
+  save_shutdown_session();
   // A window closing for another account leaves the server it started running.
   if (launcher_ && !property(kAccountChangeProperty).toBool()) {
     launcher_->stop_if_owned();

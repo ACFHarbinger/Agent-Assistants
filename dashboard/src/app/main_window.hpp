@@ -23,12 +23,14 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "app/command_palette_dialog.hpp"
 #include "app/server_launcher.hpp"
+#include "app/session_state.hpp"
 #include "app/shortcut_help_dialog.hpp"
 #include "app/task_tray_widget.hpp"
 #include "net/api_client.hpp"
@@ -270,6 +272,12 @@ class MainWindow : public QMainWindow {
   void migrate_layout_theme();
   void wire_catalog_screen(Screen* screen);
   void save_window_geometry();
+  void init_session_restore();
+  void restore_startup_navigation(const std::optional<NavigationRequest>& initial_nav);
+  void save_shutdown_session();
+  std::filesystem::path session_file_path() const;
+  bool should_restore_screen_on_open(std::string_view screen_id) const;
+  void apply_saved_screen_session(const std::string& screen_id, Screen* screen) const;
   void place_task_tray();
   void place_toast_overlay();
   void update_status_bar_pills();
@@ -286,6 +294,7 @@ class MainWindow : public QMainWindow {
   std::shared_ptr<server::ServerControl> server_control_;
   std::string data_root_;         // the dashboard's own data root (settings, layouts, accounts)
   std::string screen_data_root_;  // ScreenContext::data_root for the art screens; empty = data_root_
+  std::string account_layout_ini_;
   std::string repo_root_;
   std::string current_theme_ = kDefaultThemeId;
   ThemeOptions theme_options_{};
@@ -301,6 +310,10 @@ class MainWindow : public QMainWindow {
   bool settings_batch_pending_ = false;
   bool relaunch_requested_ = false;
   int screen_default_provider_ = 0;
+  int screen_restore_predicate_token_ = 0;
+  std::optional<AppSessionSnapshot> loaded_session_;
+  mutable std::set<std::string> materialized_this_run_;
+  mutable std::set<std::string> materializing_screens_;
   double font_scale_ = 1.0;
 
   std::vector<std::string> screen_order_;

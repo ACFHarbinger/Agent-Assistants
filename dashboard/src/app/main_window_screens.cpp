@@ -321,7 +321,9 @@ void MainWindow::register_screen(std::unique_ptr<Screen> screen) {
   }
   screen_factories_.erase(desc.id);
 
-  screen->attach(make_context());
+  ScreenContext ctx = make_context();
+  ctx.allow_session_restore = should_restore_screen_on_open(desc.id);
+  screen->attach(ctx);
   if (QWidget* w = screen->widget()) {
     stack_->addWidget(w);
     if (desc.id == "tasks") {
@@ -334,6 +336,10 @@ void MainWindow::register_screen(std::unique_ptr<Screen> screen) {
       }
     }
   }
+  if (ctx.allow_session_restore) {
+    apply_saved_screen_session(desc.id, screen.get());
+  }
+  materialized_this_run_.insert(desc.id);
   screens_[desc.id] = std::move(screen);
   if (!defer_nav_rebuild_) {
     rebuild_nav_tree(nav_filter_ ? nav_filter_->text() : QString());
@@ -350,12 +356,19 @@ Screen* MainWindow::ensure_screen_materialized(const std::string& resolved_id) c
   }
   auto fit = screen_factories_.find(resolved_id);
   if (fit == screen_factories_.end()) return nullptr;
+  if (materializing_screens_.count(resolved_id) > 0) return nullptr;
 
+  materializing_screens_.insert(resolved_id);
   std::unique_ptr<Screen> created = fit->second.create();
-  screen_factories_.erase(fit);
-  if (!created) return nullptr;
+  if (!created) {
+    materializing_screens_.erase(resolved_id);
+    screen_factories_.erase(resolved_id);
+    return nullptr;
+  }
 
-  created->attach(make_context());
+  ScreenContext ctx = make_context();
+  ctx.allow_session_restore = should_restore_screen_on_open(resolved_id);
+  created->attach(ctx);
   if (QWidget* w = created->widget()) {
     stack_->addWidget(w);
     if (resolved_id == "tasks") {
@@ -369,6 +382,12 @@ Screen* MainWindow::ensure_screen_materialized(const std::string& resolved_id) c
       }
     }
   }
+  if (ctx.allow_session_restore) {
+    apply_saved_screen_session(resolved_id, created.get());
+  }
+  materializing_screens_.erase(resolved_id);
+  screen_factories_.erase(resolved_id);
+  materialized_this_run_.insert(resolved_id);
   Screen* ptr = created.get();
   screens_[resolved_id] = std::move(created);
   return ptr;

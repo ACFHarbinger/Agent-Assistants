@@ -211,10 +211,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/main_window_commands.cpp
     src/app/main_window_navigation.cpp
     src/app/main_window_screens.cpp
+    src/app/main_window_session.cpp
     src/app/main_window_status.cpp
     src/app/main_window_runs.cpp
     src/app/main_window_settings.cpp
     src/app/main_window_ui.cpp
+    src/app/session_state.cpp
+    src/app/session_state.hpp
+    src/app/session_widget_state.cpp
     src/app/application_settings.cpp
     src/app/application_settings_dialog.cpp
     src/app/application_settings_dialog.hpp
@@ -332,6 +336,13 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     target_compile_options(settings_parity_gui_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME settings_parity_gui_tests COMMAND settings_parity_gui_tests)
     set_tests_properties(settings_parity_gui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(session_restore_gui_tests test/app/session_restore_gui_test.cpp)
+    target_link_libraries(session_restore_gui_tests PRIVATE dashboard_shell)
+    target_include_directories(session_restore_gui_tests PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(session_restore_gui_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME session_restore_gui_tests COMMAND session_restore_gui_tests)
+    set_tests_properties(session_restore_gui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
     target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)

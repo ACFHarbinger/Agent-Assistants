@@ -614,6 +614,39 @@ int main(int argc, char* argv[]) {
     dialog->reject();
   }
 
+  // ---- Startup and Profiles: session restore enable & scope controls -----------------------------
+  {
+    Dialog* dialog = open();
+    dialog->tabs()->setCurrentIndex(Dialog::kStartupPage);
+    pump();
+    auto* enabled_box = dialog->findChild<QCheckBox*>("ui.session_restore.enabled");
+    auto* scope_combo = dialog->findChild<QComboBox*>("ui.session_restore.scope");
+    check(enabled_box != nullptr && scope_combo != nullptr,
+          "Startup page has session restore checkbox and scope combo");
+    if (enabled_box && scope_combo) {
+      check(enabled_box->isChecked() && scope_combo->isEnabled() &&
+                scope_combo->currentData().toString() == "whole_app",
+            "session restore defaults to enabled with whole_app scope");
+      enabled_box->setChecked(false);
+      pump();
+      check(!scope_combo->isEnabled() && dialog->draft("ui.session_restore.enabled") == "false",
+            "disabling session restore disables the scope dropdown");
+      enabled_box->setChecked(true);
+      const int idx_cat = scope_combo->findData(QStringLiteral("current_category"));
+      scope_combo->setCurrentIndex(idx_cat);
+      pump();
+      check(scope_combo->isEnabled() && dialog->draft("ui.session_restore.scope") == "current_category",
+            "re-enabling and picking current_category stages scope");
+      check(dialog->update_settings() && !dialog->relaunch_needed() &&
+                prefs.value("ui.session_restore.enabled") == "true" &&
+                prefs.value("ui.session_restore.scope") == "current_category",
+            "session restore settings save without requiring immediate relaunch");
+      dialog->set_draft("ui.session_restore.scope", "whole_app");
+      dialog->update_settings();
+    }
+    dialog->reject();
+  }
+
   // ---- Display and Media: Extract player scroll seek step -----------------------------------------
   {
     Dialog* dialog = open();

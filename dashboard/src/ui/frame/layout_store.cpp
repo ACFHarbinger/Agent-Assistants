@@ -38,12 +38,42 @@ ProviderSlots& provider_slots() {
   return registry;
 }
 
+struct RestorePredicateSlots {
+  int next_token = 0;
+  std::vector<std::pair<int, LayoutStore::ScreenRestorePredicate>> predicates;
+};
+
+RestorePredicateSlots& restore_predicate_slots() {
+  static RestorePredicateSlots registry;
+  return registry;
+}
+
 std::optional<QString> screen_default(std::string_view screen_id, std::string_view name) {
   return LayoutStore::preference_default("screen_defaults." + std::string(screen_id) + "." +
                                          std::string(name));
 }
 
 }  // namespace
+
+int LayoutStore::set_screen_restore_predicate(ScreenRestorePredicate predicate) {
+  RestorePredicateSlots& registry = restore_predicate_slots();
+  registry.predicates.emplace_back(++registry.next_token, std::move(predicate));
+  return registry.next_token;
+}
+
+void LayoutStore::clear_screen_restore_predicate(int token) {
+  auto& predicates = restore_predicate_slots().predicates;
+  predicates.erase(std::remove_if(predicates.begin(), predicates.end(),
+                                  [token](const auto& entry) { return entry.first == token; }),
+                   predicates.end());
+}
+
+bool LayoutStore::may_restore_screen(std::string_view screen_id) {
+  if (screen_id == "window") return true;
+  const auto& predicates = restore_predicate_slots().predicates;
+  if (predicates.empty() || !predicates.back().second) return true;
+  return predicates.back().second(screen_id);
+}
 
 int LayoutStore::set_default_provider(DefaultProvider provider) {
   ProviderSlots& registry = provider_slots();
@@ -99,6 +129,42 @@ std::unique_ptr<QSettings> LayoutStore::make_settings() {
 void LayoutStore::clear_all() {
   auto s = make_settings();
   s->remove(qkey(rp::dashboard::layout_root_group()));
+  s->sync();
+}
+
+void LayoutStore::clear_screen(std::string_view screen_id) {
+  const std::string sid = rp::dashboard::sanitize_layout_segment(screen_id);
+  if (sid == "window") return;
+  auto s = make_settings();
+  s->remove(qkey(rp::dashboard::layout_root_group() + "/screens/" + sid));
+  s->remove(qkey(rp::dashboard::layout_root_group() + "/splitters/" + sid));
+  s->sync();
+}
+
+void LayoutStore::clear_screens_except(
+    const std::function<bool(std::string_view screen_id)>& keep) {
+  auto s = make_settings();
+  const QString screens_prefix = qkey(rp::dashboard::layout_root_group() + "/screens");
+  s->beginGroup(screens_prefix);
+  const QStringList screen_groups = s->childGroups();
+  s->endGroup();
+  for (const QString& group : screen_groups) {
+    const std::string sid = group.toStdString();
+    if (!keep || !keep(sid)) {
+      s->remove(screens_prefix + QLatin1Char('/') + group);
+    }
+  }
+  const QString splitters_prefix = qkey(rp::dashboard::layout_root_group() + "/splitters");
+  s->beginGroup(splitters_prefix);
+  const QStringList splitter_groups = s->childGroups();
+  s->endGroup();
+  for (const QString& group : splitter_groups) {
+    const std::string sid = group.toStdString();
+    if (sid == "window") continue;
+    if (!keep || !keep(sid)) {
+      s->remove(splitters_prefix + QLatin1Char('/') + group);
+    }
+  }
   s->sync();
 }
 
@@ -196,6 +262,7 @@ bool LayoutStore::restore_splitter(std::string_view screen_id,
                                    std::string_view name,
                                    QSplitter* splitter) {
   if (!splitter) return false;
+  if (!may_restore_screen(screen_id)) return false;
   auto s = make_settings();
   const QByteArray raw = s->value(qkey(rp::dashboard::splitter_key(screen_id, name))).toByteArray();
   if (raw.isEmpty()) return false;
@@ -229,6 +296,10 @@ void LayoutStore::save_filter_string(std::string_view screen_id,
 QString LayoutStore::load_filter_string(std::string_view screen_id,
                                         std::string_view name,
                                         const QString& fallback) {
+  if (!may_restore_screen(screen_id)) {
+    if (const auto preferred = screen_default(screen_id, name)) return *preferred;
+    return fallback;
+  }
   auto s = make_settings();
   const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
   if (!s->contains(key)) {
@@ -248,6 +319,10 @@ void LayoutStore::save_filter_bool(std::string_view screen_id,
 bool LayoutStore::load_filter_bool(std::string_view screen_id,
                                    std::string_view name,
                                    bool fallback) {
+  if (!may_restore_screen(screen_id)) {
+    if (const auto preferred = screen_default(screen_id, name)) return *preferred == "true";
+    return fallback;
+  }
   auto s = make_settings();
   const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
   if (!s->contains(key)) {
@@ -263,6 +338,14 @@ void LayoutStore::save_filter_int(std::string_view screen_id, std::string_view n
 }
 
 int LayoutStore::load_filter_int(std::string_view screen_id, std::string_view name, int fallback) {
+  if (!may_restore_screen(screen_id)) {
+    bool ok = false;
+    if (const auto preferred = screen_default(screen_id, name)) {
+      const int value = preferred->toInt(&ok);
+      if (ok) return value;
+    }
+    return fallback;
+  }
   auto s = make_settings();
   const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
   if (!s->contains(key)) {
@@ -286,6 +369,7 @@ void LayoutStore::save_filter_list(std::string_view screen_id,
 QStringList LayoutStore::load_filter_list(std::string_view screen_id,
                                           std::string_view name,
                                           const QStringList& fallback) {
+  if (!may_restore_screen(screen_id)) return fallback;
   auto s = make_settings();
   const QString key = qkey(rp::dashboard::screen_filter_key(screen_id, name));
   if (!s->contains(key)) return fallback;
@@ -303,6 +387,7 @@ void LayoutStore::save_sort_string(std::string_view screen_id,
 QString LayoutStore::load_sort_string(std::string_view screen_id,
                                       std::string_view name,
                                       const QString& fallback) {
+  if (!may_restore_screen(screen_id)) return fallback;
   auto s = make_settings();
   return s->value(qkey(rp::dashboard::screen_sort_key(screen_id, name)), fallback).toString();
 }
@@ -314,6 +399,7 @@ void LayoutStore::save_sort_int(std::string_view screen_id, std::string_view nam
 }
 
 int LayoutStore::load_sort_int(std::string_view screen_id, std::string_view name, int fallback) {
+  if (!may_restore_screen(screen_id)) return fallback;
   auto s = make_settings();
   return s->value(qkey(rp::dashboard::screen_sort_key(screen_id, name)), fallback).toInt();
 }

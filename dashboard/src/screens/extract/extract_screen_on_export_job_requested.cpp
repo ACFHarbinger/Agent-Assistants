@@ -562,6 +562,23 @@ void ExtractScreen::on_layout_reset() {
   if (widget_) widget_->reset_layout_state();
 }
 
+std::string ExtractScreen::save_session_state() const {
+  if (!widget_) return {};
+  return widget_->capture_session().serialize();
+}
+
+void ExtractScreen::restore_session_state(const std::string& state) {
+  if (!widget_ || state.empty()) return;
+  extract::ExtractScreenSession restored;
+  if (extract::ExtractScreenSession::deserialize(state, restored)) {
+    session_loaded_ = true;
+    widget_->restore_session(restored);
+    if (ctx_.settings && ctx_.settings->contains("ui.extract_wheel_seek_ms")) {
+      apply_wheel_seek_preference();
+    }
+  }
+}
+
 void ExtractScreen::persist_session() {
   if (!widget_ || !ctx_.settings) return;
   ctx_.settings->set_string(kSettingsSessionKey, widget_->capture_session().serialize());
@@ -574,6 +591,12 @@ void ExtractScreen::persist_session() {
 void ExtractScreen::load_persisted_session_once() {
   if (session_loaded_ || !widget_ || !ctx_.settings) return;
   session_loaded_ = true;
+  if (!ctx_.allow_session_restore) {
+    if (ctx_.settings->contains("ui.extract_wheel_seek_ms")) {
+      apply_wheel_seek_preference();
+    }
+    return;
+  }
   const std::string last_dir = ctx_.settings->get_string(kSettingsLastBrowseDirKey, "");
   if (!last_dir.empty()) {
     widget_->set_last_browse_dir(QString::fromStdString(last_dir));

@@ -58,7 +58,11 @@ did not are verbatim at the new pin.
 | `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
 | `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_session.cpp` | ca-only | Shutdown session capture and scoped startup restore (`off` / `current_tab` / `current_category` / `whole_app`). |
 | `src/app/main_window_settings.cpp` | ca-only | Applies the preference rows Application Settings edits (appearance, background, shortcuts, log level) and its preview and batch hooks; clears Review's thumbnail cache for the Reset page. |
+| `src/app/session_state.cpp` | ca-only | Atomic per-account session snapshot file I/O, JSON serialization, and scope helpers. |
+| `src/app/session_state.hpp` | ca-only | Session restore scope enum, snapshot structs, and widget-tree capture/restore declarations. |
+| `src/app/session_widget_state.cpp` | ca-only | Deterministic Qt widget-tree state capture and restore split out of `session_state.cpp`. |
 | `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. |
@@ -664,8 +668,8 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/player_session.hpp` | adapted | Extract tab fixes (2026-12-17): playback resolution preference. |
 | `src/screens/extract/player/scrub_bar_widget.cpp` | verbatim | |
 | `src/screens/extract/player/scrub_bar_widget.hpp` | verbatim | |
-| `src/screens/extract/player/shortcuts.cpp` | verbatim | |
-| `src/screens/extract/player/shortcuts.hpp` | verbatim | |
+| `src/screens/extract/player/shortcuts.cpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
+| `src/screens/extract/player/shortcuts.hpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `src/screens/extract/player/time_format.cpp` | verbatim | |
 | `src/screens/extract/player/time_format.hpp` | verbatim | |
 | `src/screens/extract/player/time_input_widget.cpp` | verbatim | |
@@ -1094,6 +1098,7 @@ did not are verbatim at the new pin.
 | `test/app/private_cache_test.cpp` | ca-only | Exercises private preview cache, relock and client restart over loopback. |
 | `test/app/ca_gui_smoke_test.cpp` | ca-only | The Agents group in the union shell: nav, `ca-home`, Server defaults, control health against fake servers, palette, single instance, persistence. |
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
+| `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
@@ -1251,7 +1256,7 @@ did not are verbatim at the new pin.
 | `test/screens/extract/extract_screen_gui_test.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): offscreen test of the new layout, cut marks, output row, hold menu, queue toggle and tab clamp. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
-| `test/screens/extract/player/player_core_test.cpp` | verbatim | |
+| `test/screens/extract/player/player_core_test.cpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `test/screens/extract/player/player_gui_smoke_test.cpp` | adapted | Shows the player and pumps events so offscreen QPA actually realizes the video surface. |
 | `test/screens/figure_lab/canvas2d/canvas2d_core_test.cpp` | ca-only | Qt-free test of the 2D canvas core. |
 | `test/screens/figure_lab/canvas2d/canvas2d_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the 2D canvas. |

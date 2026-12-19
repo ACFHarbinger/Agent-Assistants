@@ -81,6 +81,23 @@ void ApplicationSettingsDialog::build_startup_page() {
                            tr("Reopen the screen I was on last") + relaunch_suffix()));
   form->addRow(hint_label(tr("When reopening is on, the start screen is used only when no last "
                              "screen was saved.")));
+  auto* session_enabled = bound_check(
+      "ui.session_restore.enabled",
+      tr("Save application state on shutdown and restore on startup"));
+  form->addRow(session_enabled);
+  auto* session_scope = bound_combo(
+      "ui.session_restore.scope",
+      {{tr("Current tab only"), QStringLiteral("current_tab")},
+       {tr("Current tab category"), QStringLiteral("current_category")},
+       {tr("Whole application"), QStringLiteral("whole_app")}});
+  form->addRow(tr("State restore scope"), session_scope);
+  on_changed([this, session_scope] {
+    session_scope->setEnabled(draft("ui.session_restore.enabled") == "true");
+  });
+  form->addRow(hint_label(
+      tr("When enabled, closing the dashboard saves state and restores it on next launch "
+         "for the active tab, every tab in the active sidebar category, or the whole "
+         "application. Changes take effect on shutdown and next launch.")));
   page->addWidget(startup);
 
   // Profiles: named snapshots of the transferable settings, kept per account.
