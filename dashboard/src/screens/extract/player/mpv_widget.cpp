@@ -109,7 +109,7 @@ MpvWidget::~MpvWidget() {
 }
 
 void MpvWidget::set_wheel_seek_ms(int64_t ms) {
-  wheel_seek_ms_ = std::clamp<int64_t>(ms, 10, 5000);
+  wheel_seek_ms_ = std::clamp<int64_t>(ms, kMinWheelSeekMs, kMaxWheelSeekMs);
 }
 
 void* MpvWidget::get_proc_address(void* ctx, const char* name) {

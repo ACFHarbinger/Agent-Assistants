@@ -244,6 +244,8 @@ const std::vector<PreferenceDefinition>& application_preferences() {
                    "Restore the last screen"});
     out.push_back({"ui.thumbnail_px", S::kAccount, T::kInt, "185", int_range(64, 512),
                    "Default thumbnail size"});
+    out.push_back({"ui.extract_wheel_seek_ms", S::kAccount, T::kInt, "100", int_range(10, 60000),
+                   "Extract video player: mouse scroll seek step"});
 
     // ---- ACCOUNT: the values a screen opens with when it has none saved. No search text and
     // no tier, tag, age, locked, exclude or safe-share default is offered here.

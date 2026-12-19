@@ -1,5 +1,7 @@
 #include "player_session.hpp"
 
+#include "shortcuts.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -410,7 +412,7 @@ bool PlayerSession::from_json(std::string_view json) {
   PlayerPreferences new_prefs;
   if (const auto* p = root.find("prefs"); p && p->type == JsonValue::Type::Object) {
     if (auto v = read_opt_i64(p->find("wheel_seek_ms"))) {
-      new_prefs.wheel_seek_ms = std::clamp<int64_t>(*v, 10, 5000);
+      new_prefs.wheel_seek_ms = std::clamp<int64_t>(*v, kMinWheelSeekMs, kMaxWheelSeekMs);
     }
     if (auto* v = p->find("skip_amount"); v && v->type == JsonValue::Type::Number && v->num_val > 0) {
       new_prefs.skip_amount = v->num_val;

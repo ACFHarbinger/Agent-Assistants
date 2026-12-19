@@ -51,7 +51,7 @@ struct PerVideoConfig {
 
 // Whole-player UI preferences persisted alongside open tabs (parity rows 15, 21, 22, 26, 30).
 struct PlayerPreferences {
-  int64_t wheel_seek_ms = 100;  // Clamped 10..5000 ms (row 22)
+  int64_t wheel_seek_ms = 100;  // Clamped 10..60000 ms (row 22)
   double skip_amount = 5.0;
   SkipUnit skip_unit = SkipUnit::Seconds;
   TimeDisplayFormat time_format = TimeDisplayFormat::MsMs;

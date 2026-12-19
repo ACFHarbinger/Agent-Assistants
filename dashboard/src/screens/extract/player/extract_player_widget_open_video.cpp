@@ -181,8 +181,9 @@ void ExtractPlayerWidget::toggle_mute() {
 }
 
 void ExtractPlayerWidget::set_seek_step_ms(qint64 ms) {
-  const int64_t clamped = std::clamp<int64_t>(ms, 10, 5000);
+  const int64_t clamped = std::clamp<int64_t>(ms, kMinWheelSeekMs, kMaxWheelSeekMs);
   session_.preferences().wheel_seek_ms = clamped;
+  if (mpv_) mpv_->set_wheel_seek_ms(clamped);
   if (wheel_step_spin_) {
     const bool prev = updating_controls_;
     updating_controls_ = true;

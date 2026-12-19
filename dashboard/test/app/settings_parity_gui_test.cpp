@@ -19,10 +19,12 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QWheelEvent>
 #include <unistd.h>
 
 #include <clocale>
@@ -43,6 +45,7 @@
 #include "core/settings_transfer.hpp"
 #include "core/theme.hpp"
 #include "net/api_client.hpp"
+#include "screens/extract/extract_screen.hpp"
 #include "screens/review/review_thumb_provider.hpp"
 #include "ui/frame/layout_store.hpp"
 
@@ -609,6 +612,74 @@ int main(int argc, char* argv[]) {
     dialog->set_draft("ui.restore_last_screen", "true");
     dialog->update_settings();
     dialog->reject();
+  }
+
+  // ---- Display and Media: Extract player scroll seek step -----------------------------------------
+  {
+    Dialog* dialog = open();
+    dialog->tabs()->setCurrentIndex(Dialog::kDisplayPage);
+    pump();
+    auto* wheel_spin = dialog->findChild<QSpinBox*>("displayExtractWheelSeekSpin");
+    auto* wheel_preset = dialog->findChild<QComboBox*>("displayExtractWheelSeekPreset");
+    check(wheel_spin != nullptr && wheel_preset != nullptr,
+          "Display and Media has Extract player scroll seek spinbox and preset");
+    if (wheel_spin && wheel_preset) {
+      check(wheel_spin->value() == 100 && wheel_preset->currentData().toInt() == 100,
+            "Extract scroll seek defaults to 100 ms");
+      const int idx_5s = wheel_preset->findData(5000);
+      wheel_preset->setCurrentIndex(idx_5s);
+      pump();
+      check(wheel_spin->value() == 5000 && dialog->draft("ui.extract_wheel_seek_ms") == "5000",
+            "selecting 5 s preset stages 5000 ms");
+      wheel_spin->setValue(2500);
+      pump();
+      check(wheel_preset->currentData().toInt() == -1 &&
+                dialog->draft("ui.extract_wheel_seek_ms") == "2500",
+            "custom spinbox value selects Custom preset");
+      check(dialog->update_settings() && prefs.value("ui.extract_wheel_seek_ms") == "2500",
+            "Update saves Extract scroll seek step");
+    }
+    dialog->reject();
+
+    shell.navigate_to("extract");
+    pump();
+    auto* extract_screen = dynamic_cast<ExtractScreen*>(shell.active_screen());
+    check(extract_screen != nullptr && extract_screen->player() != nullptr,
+          "Extract screen and player materialize");
+    if (extract_screen && extract_screen->player()) {
+      auto* player = extract_screen->player();
+      auto* mpv = player->mpv_widget();
+      check(player->wheel_seek_ms() == 2500 && mpv && mpv->wheel_seek_ms() == 2500,
+            "Extract player picks up saved scroll seek step");
+
+      Dialog* live_dialog = open();
+      live_dialog->set_draft("ui.extract_wheel_seek_ms", "10000");
+      check(live_dialog->update_settings() && player->wheel_seek_ms() == 10000 &&
+                mpv && mpv->wheel_seek_ms() == 10000,
+            "updating Display and Media updates live Extract player immediately");
+      live_dialog->reject();
+
+      if (mpv) {
+        qint64 emitted_delta = 0;
+        int count = 0;
+        const auto conn = QObject::connect(mpv, &extract::MpvWidget::wheel_seek_requested,
+                                           [&](qint64 delta_ms) {
+                                             emitted_delta = delta_ms;
+                                             ++count;
+                                           });
+        QWheelEvent ev(QPointF(10, 10), QPointF(10, 10), QPoint(), QPoint(0, 120),
+                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(mpv, &ev);
+        QObject::disconnect(conn);
+        check(count == 1 && emitted_delta == 10000,
+              "wheel scroll on MpvWidget emits configured 10000 ms delta");
+      }
+    }
+
+    Dialog* reset_dialog = open();
+    reset_dialog->set_draft("ui.extract_wheel_seek_ms", "100");
+    reset_dialog->update_settings();
+    reset_dialog->reject();
   }
 
   // ---- Screenshots ---------------------------------------------------------------------------------

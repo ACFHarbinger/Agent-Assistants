@@ -303,10 +303,15 @@ class ExtractScreen final : public Screen {
  private:
   void persist_session();
   void load_persisted_session_once();
+  void apply_wheel_seek_preference();
+  void unsubscribe_settings();
 
   QPointer<ExtractScreenWidget> widget_;
   ScreenContext ctx_{};
   bool session_loaded_ = false;
+  int settings_sub_ = 0;
+  int account_sub_ = 0;
+  bool syncing_wheel_pref_ = false;
 };
 
 }  // namespace rp::dashboard

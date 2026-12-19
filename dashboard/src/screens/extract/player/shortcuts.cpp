@@ -112,7 +112,7 @@ int64_t compute_wheel_seek_delta_ms(int wheel_steps, int64_t wheel_seek_ms, bool
   if (wheel_steps == 0) {
     return 0;
   }
-  const int64_t step = std::clamp<int64_t>(wheel_seek_ms, 10, 5000);
+  const int64_t step = std::clamp<int64_t>(wheel_seek_ms, kMinWheelSeekMs, kMaxWheelSeekMs);
   const int64_t mult = shift_held ? 10 : 1;
   return static_cast<int64_t>(wheel_steps) * step * mult;
 }

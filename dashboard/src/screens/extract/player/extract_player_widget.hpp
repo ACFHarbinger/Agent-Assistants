@@ -98,6 +98,7 @@ class ExtractPlayerWidget : public QWidget {
   void set_playback_speed(double speed);
   void set_volume(int volume);
   void toggle_mute();
+  int64_t wheel_seek_ms() const { return session_.preferences().wheel_seek_ms; }
   void set_seek_step_ms(qint64 ms);
   void set_player_size(const QString& preset, bool vertical);
   // Playback resolution in lines (0 = the video's own). Does not affect extracted files.
@@ -139,6 +140,7 @@ class ExtractPlayerWidget : public QWidget {
   void open_external_requested(const QString& path);
   void status_message(const QString& message);
   void error_message(const QString& message);
+  void wheel_seek_step_changed(qint64 ms);
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

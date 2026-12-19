@@ -380,6 +380,7 @@ void ExtractScreenWidget::set_status(const QString& msg) {
 ExtractScreen::ExtractScreen(QWidget* parent) : widget_(new ExtractScreenWidget(parent)) {}
 
 ExtractScreen::~ExtractScreen() {
+  unsubscribe_settings();
   delete widget_.data();
 }
 
@@ -389,6 +390,7 @@ ScreenDescriptor ExtractScreen::descriptor() const {
 }
 
 void ExtractScreen::attach(const ScreenContext& ctx) {
+  unsubscribe_settings();
   ctx_ = ctx;
   if (!widget_) widget_ = new ExtractScreenWidget();
   widget_->set_data_root(ctx_.data_root);
@@ -415,8 +417,36 @@ void ExtractScreen::attach(const ScreenContext& ctx) {
                    });
   QObject::connect(widget_.data(), &ExtractScreenWidget::session_dirty, widget_.data(),
                    [this]() { persist_session(); });
+  if (widget_->player()) {
+    QObject::connect(widget_->player(), &extract::ExtractPlayerWidget::wheel_seek_step_changed,
+                     widget_.data(), [this](qint64 ms) {
+                       if (syncing_wheel_pref_) return;
+                       if (ctx_.settings) {
+                         syncing_wheel_pref_ = true;
+                         ctx_.settings->set_int("ui.extract_wheel_seek_ms", static_cast<int>(ms));
+                         ctx_.settings->save();
+                         syncing_wheel_pref_ = false;
+                       }
+                       persist_session();
+                     });
+  }
 
   load_persisted_session_once();
+  if (ctx_.settings) {
+    if (!ctx_.settings->contains("ui.extract_wheel_seek_ms") && widget_->player() &&
+        widget_->player()->wheel_seek_ms() != extract::kDefaultWheelSeekMs) {
+      ctx_.settings->set_int("ui.extract_wheel_seek_ms",
+                             static_cast<int>(widget_->player()->wheel_seek_ms()));
+      ctx_.settings->save();
+    }
+    apply_wheel_seek_preference();
+    settings_sub_ = ctx_.settings->subscribe(
+        [this](const std::string& key, const std::string&) {
+          if (key == "ui.extract_wheel_seek_ms") apply_wheel_seek_preference();
+        });
+    account_sub_ = ctx_.settings->subscribe_account(
+        [this](const std::string&) { apply_wheel_seek_preference(); });
+  }
 }
 
 void ExtractScreen::on_activated(const NavigationRequest& request) {
@@ -554,6 +584,27 @@ void ExtractScreen::load_persisted_session_once() {
   if (extract::ExtractScreenSession::deserialize(raw, restored)) {
     widget_->restore_session(restored);
   }
+  if (ctx_.settings && ctx_.settings->contains("ui.extract_wheel_seek_ms")) {
+    apply_wheel_seek_preference();
+  }
+}
+
+void ExtractScreen::apply_wheel_seek_preference() {
+  if (!widget_ || !widget_->player() || !ctx_.settings || syncing_wheel_pref_) return;
+  syncing_wheel_pref_ = true;
+  const int ms = ctx_.settings->get_int("ui.extract_wheel_seek_ms",
+                                        static_cast<int>(extract::kDefaultWheelSeekMs));
+  widget_->player()->set_seek_step_ms(ms);
+  syncing_wheel_pref_ = false;
+}
+
+void ExtractScreen::unsubscribe_settings() {
+  if (ctx_.settings) {
+    if (settings_sub_ != 0) ctx_.settings->unsubscribe(settings_sub_);
+    if (account_sub_ != 0) ctx_.settings->unsubscribe(account_sub_);
+  }
+  settings_sub_ = 0;
+  account_sub_ = 0;
 }
 
 }  // namespace rp::dashboard

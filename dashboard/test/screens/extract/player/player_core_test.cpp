@@ -120,7 +120,9 @@ void test_shortcuts_and_wheel() {
   expect(compute_wheel_seek_delta_ms(1, 100, false) == 100, "wheel +100ms");
   expect(compute_wheel_seek_delta_ms(-2, 100, true) == -2000, "wheel shift -2000ms");
   expect(compute_wheel_seek_delta_ms(1, 1, false) == 10, "wheel clamp min 10ms");
-  expect(compute_wheel_seek_delta_ms(1, 99999, false) == 5000, "wheel clamp max 5000ms");
+  expect(compute_wheel_seek_delta_ms(1, 999999, false) == 60000, "wheel clamp max 60000ms");
+  expect(compute_wheel_seek_delta_ms(1, 15000, false) == 15000, "wheel +15000ms");
+  expect(compute_wheel_seek_delta_ms(-1, 15000, true) == -150000, "wheel shift -150000ms");
   expect(std::abs(step_playback_speed(1.0, 1) - 1.25) < 1e-6, "speed up 1.0 -> 1.25");
   expect(std::abs(step_playback_speed(1.0, -1) - 0.75) < 1e-6, "speed down 1.0 -> 0.75");
   expect(std::abs(step_playback_speed(4.0, 1) - 4.0) < 1e-6, "speed ceiling 4.0");

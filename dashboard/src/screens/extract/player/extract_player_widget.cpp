@@ -151,12 +151,12 @@ void ExtractPlayerWidget::build_ui() {
   volume_slider_->setToolTip("Volume (0-100)");
 
   wheel_step_spin_ = new QSpinBox(this);
-  wheel_step_spin_->setRange(10, 5000);
+  wheel_step_spin_->setRange(static_cast<int>(kMinWheelSeekMs), static_cast<int>(kMaxWheelSeekMs));
   wheel_step_spin_->setSingleStep(50);
   wheel_step_spin_->setSuffix(" ms");
   wheel_step_spin_->setValue(static_cast<int>(session_.preferences().wheel_seek_ms));
-  wheel_step_spin_->setFixedWidth(86);
-  wheel_step_spin_->setToolTip("Mouse wheel & Left/Right arrow seek step (10-5000 ms)");
+  wheel_step_spin_->setFixedWidth(96);
+  wheel_step_spin_->setToolTip("Mouse wheel & Left/Right arrow seek step (10-60000 ms)");
 
   resolution_combo_ = new QComboBox(this);
   resolution_combo_->setObjectName("extractPlayerResolution");
@@ -431,8 +431,12 @@ void ExtractPlayerWidget::wire_signals() {
     set_volume(v);
   });
   connect(wheel_step_spin_, &QSpinBox::valueChanged, this, [this](int v) {
-    session_.preferences().wheel_seek_ms = std::clamp<int64_t>(v, 10, 5000);
+    session_.preferences().wheel_seek_ms =
+        std::clamp<int64_t>(v, kMinWheelSeekMs, kMaxWheelSeekMs);
     mpv_->set_wheel_seek_ms(session_.preferences().wheel_seek_ms);
+    if (!updating_controls_) {
+      emit wheel_seek_step_changed(session_.preferences().wheel_seek_ms);
+    }
   });
   connect(fullscreen_btn_, &QPushButton::clicked, this, &ExtractPlayerWidget::toggle_fullscreen);
 

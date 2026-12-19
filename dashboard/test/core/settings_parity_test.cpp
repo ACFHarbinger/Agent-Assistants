@@ -138,6 +138,12 @@ void test_catalog_rows() {
   check(accepts("ui.thumbnail_px", "64") && !accepts("ui.thumbnail_px", "63") &&
             !accepts("ui.thumbnail_px", "513"),
         "thumbnail range");
+  check(store.value("ui.extract_wheel_seek_ms") == "100" &&
+            accepts("ui.extract_wheel_seek_ms", "10") &&
+            accepts("ui.extract_wheel_seek_ms", "60000") &&
+            !accepts("ui.extract_wheel_seek_ms", "9") &&
+            !accepts("ui.extract_wheel_seek_ms", "60001"),
+        "extract wheel seek range");
   check(accepts("screen_defaults.tasks.status", "done") &&
             !accepts("screen_defaults.tasks.status", "anything"),
         "screen default enum");

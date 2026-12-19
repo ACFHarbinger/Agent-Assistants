@@ -241,6 +241,51 @@ void ApplicationSettingsDialog::build_display_page() {
   form->addRow(hint_label(tr("Used by a Review library that has no size of its own yet.")));
   page->addWidget(media);
 
+  auto* player_box = new QGroupBox(tr("Video player"));
+  auto* player_form = new QFormLayout(player_box);
+  auto* wheel_row = new QHBoxLayout;
+  auto* wheel_spin = bound_spin("ui.extract_wheel_seek_ms", 10, 60000, tr(" ms"));
+  wheel_spin->setObjectName("displayExtractWheelSeekSpin");
+  wheel_spin->setSingleStep(50);
+  auto* wheel_preset = new QComboBox;
+  wheel_preset->setObjectName("displayExtractWheelSeekPreset");
+  const std::vector<std::pair<QString, int>> presets = {
+      {tr("1 frame (~42 ms)"), 42},
+      {tr("100 ms (default)"), 100},
+      {tr("250 ms"), 250},
+      {tr("500 ms (0.5 s)"), 500},
+      {tr("1 s"), 1000},
+      {tr("2 s"), 2000},
+      {tr("5 s"), 5000},
+      {tr("10 s"), 10000},
+      {tr("30 s"), 30000},
+      {tr("60 s"), 60000},
+      {tr("Custom"), -1},
+  };
+  for (const auto& [label, ms] : presets) {
+    wheel_preset->addItem(label, ms);
+  }
+  bind("ui.extract_wheel_seek_ms", [this, wheel_preset] {
+    const int ms = QString::fromStdString(draft("ui.extract_wheel_seek_ms")).toInt();
+    int idx = wheel_preset->findData(ms);
+    if (idx < 0) idx = wheel_preset->findData(-1);
+    if (idx >= 0) wheel_preset->setCurrentIndex(idx);
+  });
+  connect(wheel_preset, qOverload<int>(&QComboBox::currentIndexChanged), this,
+          [this, wheel_preset](int idx) {
+            if (refreshing_ || idx < 0) return;
+            const int ms = wheel_preset->itemData(idx).toInt();
+            if (ms > 0) set_draft("ui.extract_wheel_seek_ms", std::to_string(ms));
+          });
+  wheel_row->addWidget(wheel_spin);
+  wheel_row->addWidget(wheel_preset);
+  wheel_row->addStretch(1);
+  player_form->addRow(tr("Extract player scroll seek"), wheel_row);
+  player_form->addRow(hint_label(
+      tr("How much one mouse wheel step changes the current playtime in the Extract tab's "
+         "video player. Hold Shift while scrolling for 10×.")));
+  page->addWidget(player_box);
+
   // The same background rows as Appearance (global image); the full controls live there.
   auto* background = new QGroupBox(tr("Window background image"));
   auto* bg_form = new QFormLayout(background);

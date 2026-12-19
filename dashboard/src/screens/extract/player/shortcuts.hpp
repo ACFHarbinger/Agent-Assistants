@@ -81,8 +81,13 @@ struct KeyInput {
 // (except Escape leaving fullscreen when not in a text input or modal).
 PlayerAction resolve_player_shortcut(const KeyInput& input);
 
+// Bounds and default for mouse-wheel seek step (ms) in the Extract video player.
+inline constexpr int64_t kMinWheelSeekMs = 10;
+inline constexpr int64_t kMaxWheelSeekMs = 60000;
+inline constexpr int64_t kDefaultWheelSeekMs = 100;
+
 // Computes seek delta in milliseconds for mouse wheel over the video widget
-// (parity row 22: +/- wheel_seek_ms, clamped 10..5000 ms; Shift multiplies 10x).
+// (parity row 22: +/- wheel_seek_ms, clamped 10..60000 ms; Shift multiplies 10x).
 int64_t compute_wheel_seek_delta_ms(int wheel_steps, int64_t wheel_seek_ms, bool shift_held);
 
 // Standard playback speed ladder (parity row 27: 0.25x .. 4x).
