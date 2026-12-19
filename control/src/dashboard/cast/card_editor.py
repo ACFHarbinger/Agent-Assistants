@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -248,43 +249,6 @@ def _format_scalar(value: Any, *, prefer_double_quote: bool = False) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _old_value_was_double_quoted(old_entry_lines: list[str] | None, indent: int) -> bool:
-    if not old_entry_lines or len(old_entry_lines) != 1:
-        return False
-    parsed = _parse_key_line(old_entry_lines[0], indent)
-    if not parsed:
-        return False
-    val_part, _ = _split_inline_comment(parsed[2])
-    val_part = val_part.strip()
-    return len(val_part) >= 2 and val_part[0] == '"' and val_part[-1] == '"'
-
-
-def _old_value_was_flow_list(old_entry_lines: list[str] | None, indent: int) -> tuple[bool, bool]:
-    """Return (was_flow_list, elements_were_double_quoted)."""
-    if not old_entry_lines or len(old_entry_lines) != 1:
-        return False, False
-    parsed = _parse_key_line(old_entry_lines[0], indent)
-    if not parsed:
-        return False, False
-    val_part, _ = _split_inline_comment(parsed[2])
-    val_part = val_part.strip()
-    if not (val_part.startswith("[") and val_part.endswith("]")):
-        return False, False
-    inner = val_part[1:-1].strip()
-    return True, inner.startswith('"')
-
-
-def _old_value_was_flow_map(old_entry_lines: list[str] | None, indent: int) -> bool:
-    if not old_entry_lines or len(old_entry_lines) != 1:
-        return False
-    parsed = _parse_key_line(old_entry_lines[0], indent)
-    if not parsed:
-        return False
-    val_part, _ = _split_inline_comment(parsed[2])
-    val_part = val_part.strip()
-    return val_part.startswith("{") and val_part.endswith("}")
-
-
 def _is_simple_scalar(value: Any) -> bool:
     if value is None or isinstance(value, (bool, int, float)):
         return True
@@ -327,20 +291,16 @@ def _format_entry(
             _, inline_comment = _split_inline_comment(parsed[2])
 
     if _is_simple_scalar(value):
-        prefer_dq = _old_value_was_double_quoted(old_entry_lines, indent)
-        rendered = _format_scalar(value, prefer_double_quote=prefer_dq)
+        rendered = _format_scalar(value)
         return [f"{prefix}{raw_key}: {rendered}{inline_comment}{newline}"]
 
     if isinstance(value, list):
         if not value:
             return [f"{prefix}{raw_key}: []{inline_comment}{newline}"]
         if all(_is_simple_scalar(item) for item in value):
-            was_flow, elem_dq = _old_value_was_flow_list(old_entry_lines, indent)
-            rendered_items = [
-                _format_scalar(item, prefer_double_quote=elem_dq) for item in value
-            ]
+            rendered_items = [_format_scalar(item) for item in value]
             flow = f"[{', '.join(rendered_items)}]"
-            if was_flow or (old_entry_lines is None and len(flow) <= 80):
+            if old_entry_lines is None and len(flow) <= 80:
                 return [f"{prefix}{raw_key}: {flow}{inline_comment}{newline}"]
             out = [f"{prefix}{raw_key}:{inline_comment}{newline}"]
             item_prefix = " " * (indent + 2)
@@ -360,15 +320,6 @@ def _format_entry(
             ]
         else:
             ordered_keys = list(value)
-        if _old_value_was_flow_map(old_entry_lines, indent) and all(
-            _is_simple_scalar(v) for v in value.values()
-        ):
-            pairs = [
-                f"{_format_key_name(k)}: {_format_scalar(value[k])}" for k in ordered_keys
-            ]
-            flow = "{" + ", ".join(pairs) + "}"
-            if len(flow) <= 120:
-                return [f"{prefix}{raw_key}: {flow}{inline_comment}{newline}"]
         out = [f"{prefix}{raw_key}:{inline_comment}{newline}"]
         for k in ordered_keys:
             out.extend(_format_entry(_format_key_name(k), value[k], indent + 2, newline))
@@ -400,6 +351,346 @@ def _is_block_mapping_entry(entry_lines: list[str], indent: int) -> int | None:
             return child_indent
         return None
     return None
+
+
+# --- Values patched inside their own source text ---------------------------------------------
+
+
+def _canon(value: Any) -> str:
+    """A list item's identity for matching: equal text means equal value and type."""
+    return json.dumps(value, sort_keys=True)
+
+
+def _render_inline(value: Any, like: Any = None) -> str:
+    """``value`` as a one-line YAML node, quoted as the node ``like`` was."""
+    import yaml
+
+    if isinstance(value, list):
+        first = like.value[0] if isinstance(like, yaml.SequenceNode) and like.value else None
+        return "[" + ", ".join(_render_inline(item, first) for item in value) + "]"
+    if isinstance(value, dict):
+        pairs = (f"{_format_key_name(k)}: {_render_inline(v)}" for k, v in value.items())
+        return "{" + ", ".join(pairs) + "}"
+    style = like.style if isinstance(like, yaml.ScalarNode) else None
+    if style == "'" and isinstance(value, str) and value.isprintable():
+        return "'" + value.replace("'", "''") + "'"
+    return _format_scalar(value, prefer_double_quote=style == '"')
+
+
+def _splice(text: str, node: Any, old: Any, new: Any) -> str | None:
+    """The new source of ``node`` (holding ``old``) so that it holds ``new``, or None.
+
+    Only for scalars and flow collections. What did not change keeps its own characters:
+    quoting, spacing and key order.
+    """
+    import yaml
+
+    start, end = node.start_mark.index, node.end_mark.index
+    source = text[start:end]
+    if _deep_equal(old, new):
+        return source
+    if isinstance(node, yaml.ScalarNode):
+        if not source or node.style in ("|", ">") or isinstance(new, (list, dict)):
+            return None
+        return _render_inline(new, node)
+    if not node.flow_style:
+        return None
+
+    edits: list[tuple[Any, str | None]] = []
+    if isinstance(node, yaml.SequenceNode) and isinstance(new, list) and isinstance(old, list):
+        if len(new) == len(old):
+            edits = [(n, _splice(text, n, o, v)) for n, o, v in zip(node.value, old, new)]
+        else:
+            kept = {
+                _canon(o): text[n.start_mark.index : n.end_mark.index]
+                for n, o in zip(node.value, old)
+            }
+            like = node.value[-1] if node.value else None
+            parts = [kept.get(_canon(v)) or _render_inline(v, like) for v in new]
+            return "[" + ", ".join(parts) + "]"
+    elif isinstance(node, yaml.MappingNode) and isinstance(new, dict) and isinstance(old, dict):
+        pairs = {str(key.value): (key, value) for key, value in node.value}
+        if set(pairs) != set(old):
+            return None
+        if set(new) == set(old):
+            edits = [(n, _splice(text, n, old[k], new[k])) for k, (_, n) in pairs.items()]
+        else:
+            parts = []
+            for k, (key, value) in pairs.items():
+                if k not in new:
+                    continue
+                spliced = _splice(text, value, old[k], new[k])
+                if spliced is None:
+                    return None
+                parts.append(text[key.start_mark.index : value.start_mark.index] + spliced)
+            parts.extend(
+                f"{_format_key_name(k)}: {_render_inline(v)}"
+                for k, v in new.items()
+                if k not in pairs
+            )
+            return "{" + ", ".join(parts) + "}"
+    else:
+        return None
+
+    out, at = [], start
+    for child, replacement in edits:
+        if replacement is None:
+            return None
+        out.append(text[at : child.start_mark.index])
+        out.append(replacement)
+        at = child.end_mark.index
+    out.append(text[at:end])
+    return "".join(out)
+
+
+def _compose(text: str) -> Any:
+    import yaml
+
+    try:
+        return yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+
+
+def _patch_sequence_item(
+    lines: list[str], old: Any, new: Any, dash: int, newline: str
+) -> list[str] | None:
+    """Patch one ``- item`` of a block sequence whose dash is in column ``dash``."""
+    first = lines[0]
+    column = len(first) - len(first[dash + 1 :].lstrip(" "))
+    if column == dash + 1 or first[column:].strip() in ("", "-"):
+        return None
+    blanked = [first[:dash] + " " * (column - dash) + first[column:], *lines[1:]]
+
+    if (
+        isinstance(old, dict)
+        and isinstance(new, dict)
+        and _parse_key_line(blanked[0], column) is not None
+    ):
+        head = _parse_key_line(blanked[0], column)
+        if head[0] not in new:  # the dash would have to move to another line
+            return None
+        patched = _patch_mapping_lines(blanked, old, new, column, newline)
+    else:
+        text = "".join(blanked)
+        node = _compose(text)
+        replacement = None if node is None else _splice(text, node, old, new)
+        if replacement is None:
+            return None
+        text = text[: node.start_mark.index] + replacement + text[node.end_mark.index :]
+        patched = text.splitlines(keepends=True)
+
+    patched[0] = first[:column] + patched[0][column:]
+    return patched
+
+
+def _new_sequence_item(
+    like_lines: list[str], like: Any, value: Any, dash: int, newline: str
+) -> list[str]:
+    """A block sequence item for ``value``, written the way the item ``like`` is."""
+    prefix = " " * dash
+    first = like_lines[0]
+    body = first[dash + 1 :].strip()
+    node = _compose(body)
+    if node is not None and getattr(node, "flow_style", None) is not False:
+        spliced = _splice(body, node, like, value)  # a comment after the node is left behind
+        return [f"{prefix}- {spliced or _render_inline(value, node)}{newline}"]
+    if isinstance(value, dict) and value:
+        order = [k for k in like if k in value] if isinstance(like, dict) else []
+        order += [k for k in value if k not in order]
+        lines: list[str] = []
+        for k in order:
+            lines.extend(_format_entry(_format_key_name(k), value[k], dash + 2, newline))
+        lines[0] = f"{prefix}- {lines[0][dash + 2:]}"
+        return lines
+    return _dump_yaml_block([value], dash, newline)
+
+
+def _patch_sequence_lines(
+    lines: list[str], old: list[Any], new: list[Any], newline: str
+) -> list[str] | None:
+    """Patch a block sequence item by item; None when it cannot be done in place.
+
+    Items that did not change keep their lines, and comments between items stay where they are.
+    """
+    content = [line for line in lines if not _is_blank_or_comment(line)]
+    if not content:
+        return None
+    dash = _leading_spaces(content[0])
+    starts = [
+        i
+        for i, line in enumerate(lines)
+        if _leading_spaces(line) == dash and line[dash:].rstrip("\r\n").split(" ")[0] == "-"
+    ]
+    if len(starts) != len(old):
+        return None
+
+    items: list[list[str]] = []
+    trivia: list[list[str]] = []
+    for start, stop in zip(starts, [*starts[1:], len(lines)]):
+        end = stop
+        while end > start + 1 and _is_blank_or_comment(lines[end - 1]):
+            end -= 1
+        items.append(lines[start:end])
+        trivia.append(lines[end:stop])
+
+    old_keys = [_canon(v) for v in old]
+    new_keys = [_canon(v) for v in new]
+    unchanged = dict(zip(old_keys, items))  # an item that only moved keeps its lines
+    out = lines[: starts[0]]
+    matcher = difflib.SequenceMatcher(a=old_keys, b=new_keys, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        for step in range(max(i2 - i1, j2 - j1)):
+            i, j = i1 + step, j1 + step
+            if tag == "equal":
+                out.extend(items[i])
+            elif j < j2:
+                patched = unchanged.get(new_keys[j])
+                if patched is None and i < i2:
+                    patched = _patch_sequence_item(items[i], old[i], new[j], dash, newline)
+                    if patched is None:
+                        return None
+                if patched is None:
+                    like = min(i1, len(items) - 1)
+                    patched = _new_sequence_item(items[like], old[like], new[j], dash, newline)
+                out.extend(patched)
+            if i < i2:
+                out.extend(trivia[i])
+    return out
+
+
+def _patch_entry_value(
+    entry_lines: list[str], old: Any, new: Any, newline: str
+) -> list[str] | None:
+    """Change the value of one ``key: value`` entry inside its own source, or return None."""
+    import yaml
+
+    text = "".join(entry_lines)
+    root = _compose(text)
+    if not isinstance(root, yaml.MappingNode) or len(root.value) != 1:
+        return None
+    value = root.value[0][1]
+    if isinstance(value, yaml.SequenceNode) and not value.flow_style:
+        if not (isinstance(old, list) and isinstance(new, list) and new):
+            return None
+        body = _patch_sequence_lines(entry_lines[1:], old, new, newline)
+        return None if body is None else [entry_lines[0], *body]
+    replacement = _splice(text, value, old, new)
+    if replacement is None:
+        return None
+    text = text[: value.start_mark.index] + replacement + text[value.end_mark.index :]
+    return text.splitlines(keepends=True)
+
+
+# --- What a patch may touch -------------------------------------------------------------------
+# Worked out from the parsed nodes, not from the patcher's own reading of the lines.
+
+
+def _last_line(node: Any) -> int:
+    """The last line a node is written on (a block collection's end mark runs past it)."""
+    import yaml
+
+    if isinstance(node, yaml.CollectionNode) and not node.flow_style and node.value:
+        last = node.value[-1]
+        return _last_line(last[1] if isinstance(node, yaml.MappingNode) else last)
+    end = node.end_mark
+    if end.column == 0 and end.line > node.start_mark.line:
+        return end.line - 1
+    return end.line
+
+
+def _last_value_line(key: Any, value: Any) -> int:
+    empty = value.start_mark.index == value.end_mark.index  # its mark is the next token's
+    return key.start_mark.line if empty else max(key.start_mark.line, _last_line(value))
+
+
+def _mark_lines(
+    node: Any, old: Any, new: Any, first: int, last: int, changed: set[int], removed: set[int]
+) -> None:
+    """Add the lines that may differ, or go, when ``node`` changes from ``old`` to ``new``.
+
+    ``first`` and ``last`` are the lines of the entry or item that holds the node.
+    """
+    import yaml
+
+    if _deep_equal(old, new):
+        return
+    block = isinstance(node, yaml.CollectionNode) and not node.flow_style
+    if block and isinstance(node, yaml.MappingNode) and isinstance(new, dict) and new:
+        for key, value in node.value:
+            name, end = str(key.value), _last_value_line(key, value)
+            if name not in new:
+                removed.update(range(key.start_mark.line, end + 1))
+            elif name in old:
+                _mark_lines(value, old[name], new[name], key.start_mark.line, end, changed, removed)
+    elif block and isinstance(node, yaml.SequenceNode) and isinstance(new, list) and new:
+        matcher = difflib.SequenceMatcher(
+            a=[_canon(v) for v in old], b=[_canon(v) for v in new], autojunk=False
+        )
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag == "equal":
+                continue
+            for i in range(i1, i2):
+                item = node.value[i]
+                start, end, j = item.start_mark.line, _last_line(item), j1 + i - i1
+                if j < j2:
+                    _mark_lines(item, old[i], new[j], start, end, changed, removed)
+                else:
+                    removed.update(range(start, end + 1))
+    else:
+        emptied = isinstance(node, yaml.CollectionNode) and new in (None, [], {})
+        (removed if emptied else changed).update(range(first, last + 1))
+
+
+def _comments(text: str, skip: set[int] | frozenset[int] = frozenset()) -> Counter[str]:
+    """The YAML comments of ``text``, but for those on the lines in ``skip``."""
+    import yaml
+
+    scalars: list[tuple[int, int]] = []
+    stack = [_compose(text)]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, yaml.ScalarNode):
+            scalars.append((node.start_mark.index, node.end_mark.index))
+        elif isinstance(node, yaml.MappingNode):
+            stack.extend(part for pair in node.value for part in pair)
+        elif isinstance(node, yaml.SequenceNode):
+            stack.extend(node.value)
+    found: Counter[str] = Counter()
+    offset = 0
+    for number, line in enumerate(text.splitlines(keepends=True)):
+        for column, char in enumerate(line):
+            at = offset + column
+            if (
+                char == "#"
+                and (column == 0 or line[column - 1] in " \t")
+                and not any(a <= at < b for a, b in scalars)
+            ):
+                if number not in skip:
+                    found[line[column:].rstrip()] += 1
+                break
+        offset += len(line)
+    return found
+
+
+def _reflow_problem(old_fm: str, new_fm: str, old: dict, new: dict) -> str | None:
+    """Why ``new_fm`` touches more of ``old_fm`` than the changed values, or None."""
+    root = _compose(old_fm)
+    changed: set[int] = set()
+    removed: set[int] = set()
+    if root is not None:
+        _mark_lines(root, old, new, 0, _last_line(root), changed, removed)
+    rest = iter(new_fm.splitlines(keepends=True))
+    for number, line in enumerate(old_fm.splitlines(keepends=True)):
+        # ``in`` consumes the iterator: the untouched lines must all be there, in order.
+        if number not in changed and number not in removed and line not in rest:
+            return f"line {number + 2} of the card would change although its value did not"
+    if _comments(old_fm, removed) - _comments(new_fm):
+        return "a comment on a changed line would be lost"
+    return None
+
+
+# --- Block mappings ---------------------------------------------------------------------------
 
 
 def _patch_mapping_lines(
@@ -475,11 +766,12 @@ def _patch_mapping_lines(
                 out.extend(seg_trivia)
                 continue
 
-        out.extend(
-            _format_entry(
+        patched = _patch_entry_value(entry_lines, old_val, new_val, newline)
+        if patched is None:
+            patched = _format_entry(
                 raw_key, new_val, indent, newline, old_entry_lines=entry_lines, old_value=old_val
             )
-        )
+        out.extend(patched)
         out.extend(seg_trivia)
 
     # Append brand-new keys at the end of this mapping block, before trailing trivia.
@@ -494,7 +786,8 @@ def _patch_mapping_lines(
 def patch_card_bytes(original_bytes: bytes, new_front_matter: dict[str, Any]) -> bytes:
     """Return updated card bytes with format-preserving YAML front-matter edits.
 
-    Guarantees byte-for-byte identity with ``original_bytes`` when no values changed.
+    Guarantees byte-for-byte identity with ``original_bytes`` when no values changed, and
+    raises CardInvalid when an edit cannot be written without touching other lines.
     """
     import yaml
 
@@ -515,26 +808,20 @@ def patch_card_bytes(original_bytes: bytes, new_front_matter: dict[str, Any]) ->
     patched_lines = _patch_mapping_lines(fm_lines, old_plain, plain_new, 0, newline)
     patched_fm = "".join(patched_lines)
 
-    # Verify surgical patch re-parses identically to plain_new.
-    verified = False
+    # The patch must re-parse as plain_new and leave every other line alone, else nothing is
+    # written: rewriting the whole front matter would lose its layout and comments.
     try:
         reparsed = yaml.safe_load(patched_fm)
         reparsed_plain = validate_cards.plain({} if reparsed is None else reparsed)
         verified = isinstance(reparsed_plain, dict) and _deep_equal(reparsed_plain, plain_new)
-    except Exception:  # noqa: BLE001 - fall back to safe_dump if surgical patch cannot parse
+    except Exception:  # noqa: BLE001 - a patch that cannot be parsed is not verified
         verified = False
-
-    if not verified:
-        dumped = yaml.safe_dump(
-            plain_new,
-            sort_keys=False,
-            allow_unicode=True,
-            default_flow_style=False,
-            width=10_000,
-        )
-        if newline != "\n":
-            dumped = dumped.replace("\n", newline)
-        patched_fm = dumped
+    if verified:
+        problem = _reflow_problem("".join(fm_lines), patched_fm, old_plain, plain_new)
+    else:
+        problem = "this edit cannot be written into the existing layout"
+    if problem:
+        raise CardInvalid([f"(card): {problem}; edit the file by hand"])
 
     return (opening + patched_fm + closing_and_body).encode("utf-8")
 
@@ -675,7 +962,18 @@ def diff_card(repo: Path, rel_path: Any, front_matter: Any) -> dict[str, Any]:
     """Compute format-preserving diff and schema validation without touching disk."""
     canonical, target = resolve_card_path(repo, rel_path)
     original_bytes = target.read_bytes()
-    proposed_bytes = patch_card_bytes(original_bytes, front_matter)
+    try:
+        proposed_bytes = patch_card_bytes(original_bytes, front_matter)
+    except CardInvalid as err:
+        return {
+            "path": canonical,
+            "valid": False,
+            "errors": err.problems,
+            "unchanged": False,
+            "diff": "",
+            "current_sha256": _sha256(original_bytes),
+            "proposed_sha256": "",
+        }
     problems = _validate_proposed(repo, canonical, proposed_bytes, front_matter)
     unchanged = proposed_bytes == original_bytes
     return {
