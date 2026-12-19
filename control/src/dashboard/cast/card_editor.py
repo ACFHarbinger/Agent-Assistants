@@ -542,8 +542,16 @@ def patch_card_bytes(original_bytes: bytes, new_front_matter: dict[str, Any]) ->
 # --- Validation & API operations ------------------------------------------------------------
 
 
-def _validate_proposed(repo: Path, canonical_rel: str, proposed_bytes: bytes) -> list[str]:
-    """Validate ``proposed_bytes`` alongside the rest of the cast in an isolated temp dir."""
+def _validate_proposed(
+    repo: Path, canonical_rel: str, proposed_bytes: bytes, front_matter: dict[str, Any]
+) -> list[str]:
+    """Validate ``proposed_bytes`` alongside the rest of the cast in an isolated temp dir.
+
+    ``front_matter`` is the mapping those bytes are meant to hold.
+    """
+    proposed = validate_cards.plain(front_matter)
+    if not proposed:
+        return ["(card): the front matter is empty: a save may not remove every field"]
     cards_root = repo / CARDS_REL
     schema_path = cards_root / SCHEMA_NAME
     if not schema_path.is_file():
@@ -574,7 +582,23 @@ def _validate_proposed(repo: Path, canonical_rel: str, proposed_bytes: bytes) ->
             target_in_tmp.write_bytes(proposed_bytes)
 
         _, problems = validate_cards.check(schema_path, [tmp_cards])
+        # check() passes over a file that holds no mapping, so no problem is not enough: it and
+        # the editor have to read the proposed front matter back from the file.
+        if not problems and not _reads_back(target_in_tmp, proposed_bytes, proposed):
+            problems.append(
+                "(card): the saved file would not read back as the proposed front matter"
+            )
         return problems
+
+
+def _reads_back(path: Path, raw: bytes, proposed: dict[str, Any]) -> bool:
+    seen = validate_cards.load(path)
+    if not isinstance(seen, dict) or not _deep_equal(validate_cards.plain(seen), proposed):
+        return False
+    try:
+        return _deep_equal(parse_front_matter(raw), proposed)
+    except CardBadRequest:
+        return False
 
 
 def _unified_diff(rel_path: str, old_bytes: bytes, new_bytes: bytes) -> str:
@@ -652,7 +676,7 @@ def diff_card(repo: Path, rel_path: Any, front_matter: Any) -> dict[str, Any]:
     canonical, target = resolve_card_path(repo, rel_path)
     original_bytes = target.read_bytes()
     proposed_bytes = patch_card_bytes(original_bytes, front_matter)
-    problems = _validate_proposed(repo, canonical, proposed_bytes)
+    problems = _validate_proposed(repo, canonical, proposed_bytes, front_matter)
     unchanged = proposed_bytes == original_bytes
     return {
         "path": canonical,
@@ -685,7 +709,7 @@ def save_card(
         )
 
     proposed_bytes = patch_card_bytes(original_bytes, front_matter)
-    problems = _validate_proposed(repo, canonical, proposed_bytes)
+    problems = _validate_proposed(repo, canonical, proposed_bytes, front_matter)
     if problems:
         raise CardInvalid(problems)
 

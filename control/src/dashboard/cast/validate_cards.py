@@ -40,7 +40,8 @@ def load(path):
     if path.suffix == ".md":
         if not text.startswith("---"):
             return None
-        text = text.split("---", 2)[1]
+        # The front matter ends at the next delimiter line: a value may hold "---" itself.
+        text = re.split(r"(?m)^---[ \t]*$", text[3:], maxsplit=1)[0]
     return yaml.safe_load(text)
 
 
