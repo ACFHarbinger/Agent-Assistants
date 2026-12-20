@@ -11,6 +11,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -26,11 +27,24 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
     auto* form = new QFormLayout(opts_page);
 
     mode_combo_ = new QComboBox(opts_page);
+    mode_combo_->setObjectName("extractMode");
     mode_combo_->addItem("Extractor v0 (SBD + hold dedup)", QStringLiteral("v0"));
     mode_combo_->addItem("Frame Interval", QStringLiteral("interval"));
     mode_combo_->addItem("Smart Extract — mpdecimate", QStringLiteral("mpdecimate"));
     mode_combo_->addItem("Smart Extract — scene", QStringLiteral("scene"));
     form->addRow("Mode", mode_combo_);
+
+    profile_combo_ = new QComboBox(opts_page);
+    profile_combo_->setObjectName("extractProfile");
+    profile_combo_->addItem("Default", QStringLiteral("default"));
+    profile_combo_->addItem("stitch — keep pan bridge frames", QStringLiteral("stitch"));
+    profile_combo_->setToolTip("Extractor v0 only. Keep intermediate frames needed to join a pan.");
+    form->addRow("v0 profile", profile_combo_);
+
+    frames_only_check_ = new QCheckBox("Frames Only", opts_page);
+    frames_only_check_->setObjectName("extractFramesOnly");
+    frames_only_check_->setToolTip("Frame Interval or Smart Extract only. Write PNGs without analysis or catalog entries.");
+    form->addRow("", frames_only_check_);
 
     interval_spin_ = new QSpinBox(opts_page);
     interval_spin_->setRange(1, 1000);
@@ -77,6 +91,7 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
     form->addRow("Content tier", tier_combo_);
 
     catalog_check_ = new QCheckBox("Ingest into catalog", opts_page);
+    catalog_check_->setObjectName("extractCatalog");
     catalog_check_->setChecked(true);
     form->addRow("", catalog_check_);
 
@@ -130,6 +145,7 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
     sform->addRow("Max export FPS", fps_clamp_spin_);
 
     threads_spin_ = new QSpinBox(settings_page);
+    threads_spin_->setObjectName("extractThreads");
     threads_spin_->setRange(0, 64);
     threads_spin_->setSpecialValueText("Auto");
     threads_spin_->setValue(settings_.threads);
@@ -186,6 +202,8 @@ ExtractOptionsPanel::ExtractOptionsPanel(QWidget* parent) : QWidget(parent) {
     });
 
     connect(mode_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ExtractOptionsPanel::on_control_changed);
+    connect(profile_combo_, &QComboBox::currentIndexChanged, this, &ExtractOptionsPanel::on_control_changed);
+    connect(frames_only_check_, &QCheckBox::toggled, this, &ExtractOptionsPanel::on_control_changed);
     connect(interval_spin_, qOverload<int>(&QSpinBox::valueChanged), this, &ExtractOptionsPanel::on_control_changed);
     connect(scene_thresh_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ExtractOptionsPanel::on_control_changed);
     connect(size_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ExtractOptionsPanel::on_control_changed);
@@ -215,6 +233,10 @@ ExtractOptionsState ExtractOptionsPanel::options() const {
 void ExtractOptionsPanel::set_options(const ExtractOptionsState& opts) {
     syncing_ = true;
     state_ = opts;
+    if (state_.mode == ExtractMode::V0) state_.frames_only = false;
+    else state_.profile = "default";
+    profile_combo_->setCurrentIndex(state_.profile == "stitch" ? 1 : 0);
+    frames_only_check_->setChecked(state_.frames_only);
     if (int idx = mode_combo_->findData(QString::fromStdString(to_string(opts.mode))); idx >= 0) {
         mode_combo_->setCurrentIndex(idx);
     }
@@ -290,6 +312,8 @@ void ExtractOptionsPanel::on_browse_default_out_dir() {
 void ExtractOptionsPanel::on_control_changed() {
     if (syncing_) return;
     if (auto m = parse_extract_mode(mode_combo_->currentData().toString().toStdString())) state_.mode = *m;
+    state_.profile = state_.mode == ExtractMode::V0 ? profile_combo_->currentData().toString().toStdString() : "default";
+    state_.frames_only = state_.mode != ExtractMode::V0 && frames_only_check_->isChecked();
     state_.interval = interval_spin_->value();
     state_.scene_threshold = sanitize_scene_threshold(scene_thresh_combo_->currentData().toDouble());
     if (auto s = parse_extract_size(size_combo_->currentData().toString().toStdString())) state_.size = *s;
@@ -297,7 +321,7 @@ void ExtractOptionsPanel::on_control_changed() {
     state_.bit_depth = sanitize_bit_depth(bit_depth_combo_->currentData().toInt());
     state_.max_frames = max_frames_spin_->value() > 0 ? std::optional<int>(max_frames_spin_->value()) : std::nullopt;
     if (auto t = parse_content_tier(tier_combo_->currentData().toString().toStdString())) state_.content_tier = *t;
-    state_.catalog = catalog_check_->isChecked();
+    if (catalog_check_->isEnabled()) state_.catalog = catalog_check_->isChecked();
     state_.out_dir = out_dir_edit_->text().trimmed().toStdString();
     update_validation_ui();
     emit options_changed(state_);
@@ -341,6 +365,15 @@ void ExtractOptionsPanel::update_frame_name_preview() {
 }
 
 void ExtractOptionsPanel::update_validation_ui() {
+    const QSignalBlocker profile_block(profile_combo_);
+    const QSignalBlocker frames_block(frames_only_check_);
+    const QSignalBlocker catalog_block(catalog_check_);
+    profile_combo_->setEnabled(state_.mode == ExtractMode::V0);
+    profile_combo_->setCurrentIndex(state_.profile == "stitch" ? 1 : 0);
+    frames_only_check_->setEnabled(state_.mode != ExtractMode::V0);
+    frames_only_check_->setChecked(state_.frames_only);
+    catalog_check_->setEnabled(!state_.frames_only);
+    catalog_check_->setChecked(!state_.frames_only && state_.catalog);
     scene_thresh_combo_->setEnabled(state_.mode == ExtractMode::Scene);
     interval_spin_->setEnabled(state_.mode != ExtractMode::V0);
     QString summary = QString::fromStdString(describe_active_mode(state_));

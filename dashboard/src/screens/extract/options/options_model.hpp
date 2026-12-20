@@ -53,6 +53,8 @@ struct ExtractOptionsState {
     std::vector<CutSegmentMs> cuts_ms;
 
     ExtractMode mode{ExtractMode::V0};
+    bool frames_only{false};        // interval / smart only
+    std::string profile{"default"}; // v0 only: default or stitch
     int interval{1};                // 1..1000; stackable with MpDecimate/Scene (parity row 45)
     double scene_threshold{0.4};    // 0.1 | 0.2 | 0.4 | 0.6
     ExtractSize size{ExtractSize::Native};

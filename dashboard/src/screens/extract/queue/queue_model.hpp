@@ -28,6 +28,7 @@ struct HoldItem {
     ExtractOptionsState options;
     int64_t video_duration_ms{0};
     std::string created_at;
+    ExtractSettings settings;
 
     json_util::JsonValue to_json() const;
     static HoldItem from_json(const json_util::JsonValue& v);
@@ -60,15 +61,16 @@ class ExtractQueueModel {
   public:
     // On Hold queue
     const std::vector<HoldItem>& hold_items() const { return hold_; }
-    HoldItem& add_hold(const ExtractOptionsState& options,
-                       HoldKind kind = HoldKind::Extract,
-                       int64_t video_duration_ms = 0,
-                       const std::string& created_at = "");
+    const HoldItem& add_hold(const ExtractOptionsState& options,
+                             HoldKind kind = HoldKind::Extract,
+                             int64_t video_duration_ms = 0,
+                             const std::string& created_at = "",
+                             const ExtractSettings& settings = {});
     bool move_hold(size_t from_index, int delta);
     bool remove_hold(const std::string& id);
     void clear_hold();
 
-    // Parity row 68: retargets all held items' output folder when the user changes out_dir.
+    // Explicit bulk edit only. Changing the live form must leave held jobs alone.
     size_t retarget_hold_out_dir(const std::string& new_out_dir);
 
     std::optional<HoldItem> take_hold(const std::string& id);
@@ -95,7 +97,7 @@ class ExtractQueueModel {
 
     // Persistence for On Hold queue + dismissed server job IDs
     json_util::JsonValue save_state_json() const;
-    void load_state_json(const json_util::JsonValue& v);
+    void load_state_json(const json_util::JsonValue& v, const ExtractSettings& legacy_settings = {});
 
   private:
     std::vector<HoldItem> hold_;

@@ -23,7 +23,9 @@ std::string effective_out_dir(const ExtractOptionsState& options, const ExtractS
 // new one. The key is the payload itself, so a new job field cannot be forgotten here.
 std::string run_folder_name(const ExtractOptionsState& options, json_util::JsonObject payload) {
     payload.erase("threads");  // How fast it runs, not what it produces.
-    const std::string key = json_util::json_stringify(json_util::JsonValue(std::move(payload)), false);
+    // Older runs included cuts in the key but ignored them during extraction.
+    const std::string revision = payload.count("cuts_ms") ? "cut-aware:" : "";
+    const std::string key = revision + json_util::json_stringify(json_util::JsonValue(std::move(payload)), false);
     std::uint64_t hash = 1469598103934665603ULL;  // FNV-1a
     for (const char c : key) {
         hash ^= static_cast<unsigned char>(c);
@@ -167,7 +169,10 @@ json_util::JsonValue build_extract_job_body(const ExtractOptionsState& options,
         payload["max_frames"] = nullptr;
     }
     payload["content_tier"] = to_string(options.content_tier);
-    payload["catalog"] = options.catalog;
+    const bool frames_only = options.mode != ExtractMode::V0 && options.frames_only;
+    if (frames_only) payload["frames_only"] = true;
+    if (options.mode == ExtractMode::V0 && options.profile == "stitch") payload["profile"] = "stitch";
+    payload["catalog"] = options.catalog && !frames_only;
 
     if (clean_settings.threads > 0) {
         payload["threads"] = clean_settings.threads;

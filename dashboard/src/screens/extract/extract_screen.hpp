@@ -162,7 +162,6 @@ class ExtractScreenWidget : public QWidget {
   void on_options_changed(const rp::dashboard::extract::ExtractOptionsState& opts);
   void on_settings_applied(const rp::dashboard::extract::ExtractSettings& settings);
   void on_snapshot_requested(const QString& json_payload);
-  void on_extract_requested(const QString& json_body);
   void on_export_job_requested(const QString& format, const QString& json_payload);
   void on_hold_current_requested(rp::dashboard::extract::HoldKind kind);
   void on_start_hold_item(const rp::dashboard::extract::HoldItem& item);
@@ -176,6 +175,9 @@ class ExtractScreenWidget : public QWidget {
 
  private:
   void build_ui();
+  void submit_extract_now(extract::ExtractOptionsState options, extract::ExtractSettings settings,
+                          int64_t duration_ms, bool from_queue);
+  void post_export_job(const QString& format, const QString& json_payload, const extract::HoldItem* held);
   void wire_signals();
   // Layout pieces and their wiring (extract_screen_layout.cpp).
   void build_output_row(QWidget* page, QVBoxLayout* root);
@@ -223,8 +225,6 @@ class ExtractScreenWidget : public QWidget {
   QAction* hold_folder_act_ = nullptr;
   QComboBox* strip_size_combo_ = nullptr;
   QWidget* page_content_ = nullptr;
-  // Set while Extract Folder runs, so Recents records the folder rather than the open video.
-  std::optional<extract::ExtractOptionsState> recents_override_;
   QLabel* run_status_label_ = nullptr;
   QProgressBar* run_progress_ = nullptr;
   QComboBox* recents_combo_ = nullptr;
@@ -256,8 +256,6 @@ class ExtractScreenWidget : public QWidget {
   QString last_browse_dir_;
   bool active_is_folder_ = false;
   bool restoring_session_ = false;
-  // Set while a held item is being started, so its server job id goes back to the queue.
-  bool dispatching_from_queue_ = false;
 
   ApiClient* api_ = nullptr;
 };

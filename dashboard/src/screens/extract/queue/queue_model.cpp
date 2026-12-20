@@ -21,6 +21,8 @@ std::string make_hold_label(const ExtractOptionsState& opts, HoldKind kind) {
         range_str = format_time_ms(opts.range->start_ms) + "-" + format_time_ms(opts.range->end_ms);
     }
     std::string tag = to_string(opts.mode);
+    if (opts.frames_only) tag += " · Frames Only";
+    if (opts.profile == "stitch") tag += " · stitch";
     if (kind == HoldKind::ExportGif) tag = "GIF";
     else if (kind == HoldKind::ExportMp4) tag = "MP4";
     return stem + " (" + range_str + ") [" + tag + " · " + to_string(opts.size) + "]";
@@ -80,7 +82,12 @@ json_util::JsonValue HoldItem::to_json() const {
     obj["id"] = id;
     obj["label"] = label;
     obj["kind"] = to_string(kind);
-    obj["options"] = options.to_json();
+    // Reuse the existing option bag and settings keys. Older readers ignore
+    // unknown keys, and old holds can be identified by the absent thread count.
+    auto params = *options.to_json().as_object();
+    const auto frozen = settings.to_json();
+    params.insert(frozen.as_object()->begin(), frozen.as_object()->end());
+    obj["options"] = std::move(params);
     obj["video_duration_ms"] = video_duration_ms;
     obj["created_at"] = created_at;
     return json_util::JsonValue(std::move(obj));
@@ -91,7 +98,10 @@ HoldItem HoldItem::from_json(const json_util::JsonValue& v) {
     if (const auto* f = v.find("id")) item.id = f->as_string();
     if (const auto* f = v.find("label")) item.label = f->as_string();
     if (const auto* f = v.find("kind")) item.kind = parse_hold_kind(f->as_string());
-    if (const auto* f = v.find("options")) item.options = ExtractOptionsState::from_json(*f);
+    if (const auto* f = v.find("options")) {
+        item.options = ExtractOptionsState::from_json(*f);
+        item.settings = ExtractSettings::from_json(*f);
+    }
     if (const auto* f = v.find("video_duration_ms")) item.video_duration_ms = f->as_int(0);
     if (const auto* f = v.find("created_at")) item.created_at = f->as_string();
     if (item.label.empty()) item.label = make_hold_label(item.options, item.kind);
@@ -148,14 +158,17 @@ ServerJobEntry ServerJobEntry::from_server_json(const json_util::JsonValue& v, d
     return entry;
 }
 
-HoldItem& ExtractQueueModel::add_hold(const ExtractOptionsState& options,
-                                      HoldKind kind,
-                                      int64_t video_duration_ms,
-                                      const std::string& created_at) {
+const HoldItem& ExtractQueueModel::add_hold(const ExtractOptionsState& options,
+                                            HoldKind kind,
+                                            int64_t video_duration_ms,
+                                            const std::string& created_at,
+                                            const ExtractSettings& settings) {
     HoldItem item;
     item.id = "hold-" + std::to_string(next_hold_seq_++);
     item.kind = kind;
     item.options = options;
+    item.settings = settings;
+    item.settings.sanitize();
     item.video_duration_ms = video_duration_ms;
     item.created_at = created_at;
     item.label = make_hold_label(options, kind);
@@ -313,12 +326,16 @@ json_util::JsonValue ExtractQueueModel::save_state_json() const {
     return json_util::JsonValue(std::move(obj));
 }
 
-void ExtractQueueModel::load_state_json(const json_util::JsonValue& v) {
+void ExtractQueueModel::load_state_json(const json_util::JsonValue& v, const ExtractSettings& legacy_settings) {
     hold_.clear();
     dismissed_ids_.clear();
     if (const auto* arr = v.find("hold"); arr && arr->is_array()) {
         for (const auto& elem : *arr->as_array()) {
-            if (elem.is_object()) hold_.push_back(HoldItem::from_json(elem));
+            if (!elem.is_object()) continue;
+            auto item = HoldItem::from_json(elem);
+            const auto* params = elem.find("options");
+            if (!params || !params->find("threads")) item.settings = legacy_settings;
+            hold_.push_back(std::move(item));
         }
     }
     if (const auto* dism = v.find("dismissed_ids"); dism && dism->is_array()) {

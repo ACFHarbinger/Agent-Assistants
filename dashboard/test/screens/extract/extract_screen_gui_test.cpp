@@ -9,6 +9,8 @@
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QComboBox>
@@ -17,12 +19,14 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 
 #include <cstdlib>
@@ -202,8 +206,8 @@ int main(int argc, char** argv) {
   w.output_dir_edit()->setText(out_a);
   emit w.output_dir_edit()->editingFinished();
   expect(w.options_panel()->options().out_dir == out_a.toStdString(), "top row sets options out_dir");
-  expect(w.queue_panel()->model().hold_items().front().options.out_dir == out_a.toStdString(),
-         "top row retargets held items");
+  expect(w.queue_panel()->model().hold_items().front().options.out_dir.empty(),
+         "top row changes only future jobs");
   auto* form_field = options_out_dir_field(w.options_panel());
   expect(form_field != nullptr, "options form output field found");
   if (form_field) {
@@ -211,6 +215,8 @@ int main(int argc, char** argv) {
     form_field->setText(out_b);
     app.processEvents();
     expect(w.output_dir_edit()->text() == out_b, "options form edit shows in the top row");
+    expect(w.queue_panel()->model().hold_items().front().options.out_dir.empty(),
+           "options form preserves the held output folder");
   }
   w.queue_panel()->model().clear_hold();
   w.queue_panel()->refresh_ui();
@@ -553,6 +559,96 @@ int main(int argc, char** argv) {
     expect(fake.count("GET", "/jobs/pipeline") == 0, "and never in its full form");
     const auto job = p.queue_panel()->model().find_job(id);
     expect(job && job->frames_extracted == 3, "a summary row gives the frame count from count");
+  }
+
+  // The keyboard, both buttons and a restored hold submit through the same
+  // checks and send the same payload. Observe the actual HTTP request.
+  {
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("GET /jobs/pipeline?summary=1", 200, R"({"jobs":[]})");
+    fake.reply("POST /jobs/pipeline", 201, R"({"id":"0123456789abcdef0123456789abcdef"})");
+    ExtractScreenWidget screen;
+    screen.set_data_root((root / "data").string());
+    screen.open_video_file(vid_a, true);
+    screen.set_api_client(fake.make_client(&screen));
+    auto* panel = screen.options_panel();
+    auto* mode = panel->findChild<QComboBox*>("extractMode");
+    auto* profile = panel->findChild<QComboBox*>("extractProfile");
+    auto* frames = panel->findChild<QCheckBox*>("extractFramesOnly");
+    auto* catalog = panel->findChild<QCheckBox*>("extractCatalog");
+    expect(mode && profile && frames && catalog, "extraction controls are available");
+    if (!mode || !profile || !frames || !catalog) return 1;
+    expect(profile->isEnabled() && !frames->isEnabled(), "v0 offers profiles only");
+    ExtractSettings settings;
+    settings.threads = 3;
+    settings.frame_prefix = "first";
+    settings.default_out_dir = out_a.toStdString();
+    panel->set_settings(settings);
+    panel->set_range(TimeRangeMs{100, 1000});
+    panel->set_cuts({{200, 300}});
+    mode->setCurrentIndex(mode->findData("interval"));
+    frames->click();
+    expect(frames->isChecked() && !profile->isEnabled() && !catalog->isEnabled() && !catalog->isChecked(),
+           "Frames Only disables analysis controls");
+    screen.strip_hold_button()->click();
+    const auto saved = json_util::json_stringify(screen.queue_panel()->model().save_state_json());
+    auto post = [&](int count) {
+      QElapsedTimer clock;
+      clock.start();
+      while (fake.count("POST", "/jobs/pipeline") < count && clock.elapsed() < 5000)
+        app.processEvents(QEventLoop::AllEvents, 25);
+      expect(fake.count("POST", "/jobs/pipeline") == count, "one request per extraction action");
+      for (auto it = fake.seen().crbegin(); it != fake.seen().crend(); ++it) {
+        if (it->method == "POST" && it->target == "/jobs/pipeline")
+          return QJsonDocument::fromJson(it->body).object().value("payload").toObject();
+      }
+      return QJsonObject{};
+    };
+    screen.strip_extract_button()->click();
+    const auto first = post(1);
+    expect(first["frames_only"].toBool() && !first["catalog"].toBool(true) && !first.contains("profile") &&
+               first["threads"].toInt() == 3 && first["output_root"].toString() == out_a &&
+               first["frame_prefix"].toString() == "first" && first["cuts_ms"].toArray().size() == 1,
+           "Frames Only POST includes applied settings and cuts");
+    mode->setCurrentIndex(mode->findData("v0"));
+    profile->setCurrentIndex(profile->findData("stitch"));
+    expect(!frames->isChecked() && !frames->isEnabled() && catalog->isChecked(),
+           "v0 restores catalog and clears Frames Only");
+    settings.threads = 7;
+    settings.frame_prefix = "second";
+    panel->set_settings(settings);
+    panel->set_cuts({});
+    screen.output_dir_edit()->setText(out_b);
+    emit screen.output_dir_edit()->editingFinished();
+    emit screen.player()->extract_range_requested();
+    const auto second = post(2);
+    expect(second["mode"].toString() == "v0" && second["profile"].toString() == "stitch" &&
+               !second.contains("frames_only") && second["threads"].toInt() == 7 &&
+               second["output_root"].toString() == out_b, "keyboard submits the stitch profile");
+    emit screen.export_panel()->extract_clicked();
+    expect(post(3) == second, "panel and shortcut produce identical jobs");
+    expect(json_util::json_stringify(screen.queue_panel()->model().save_state_json()) == saved,
+           "changing mode, folder, cuts and settings does not edit the persistent queue");
+    json_util::JsonValue restored;
+    expect(json_util::json_parse(saved, restored), "saved queue parses");
+    screen.queue_panel()->model().load_state_json(restored, settings);
+    screen.queue_panel()->start_queue_execution();
+    expect(post(4) == first, "restored hold sends the original job byte for byte");
+    const auto& recent = screen.recents_panel()->model().entries();
+    expect(!recent.empty() && recent.front().options.frames_only,
+           "recents records the held request rather than the live state");
+    bool confirmed = false;
+    panel->set_range(TimeRangeMs{0, 150000});
+    QTimer::singleShot(0, [&confirmed]() {
+      if (auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        confirmed = true;
+        dialog->done(QMessageBox::No);
+      }
+    });
+    screen.submit_extract_now();
+    app.processEvents();
+    expect(confirmed && fake.count("POST", "/jobs/pipeline") == 4,
+           "declining a long extraction also blocks shortcut submission");
   }
 
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";
