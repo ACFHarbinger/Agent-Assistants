@@ -25,7 +25,8 @@ class ExtractQueuePanel : public QWidget {
     ExtractQueueModel& model() { return model_; }
     const ExtractQueueModel& model() const { return model_; }
 
-    void add_hold_item(const ExtractOptionsState& opts, HoldKind kind, int64_t duration_ms, const std::string& created_at);
+    void add_hold_item(const ExtractOptionsState& opts, HoldKind kind, int64_t duration_ms,
+                       const std::string& created_at, const ExtractSettings& settings = {});
     void retarget_hold_out_dir(const std::string& new_out_dir);
     void sync_server_jobs_json(const std::string& json_text, double now_epoch_s = 0.0);
     void set_execution_mode(QueueExecutionMode mode, int parallel_workers = 2);

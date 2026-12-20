@@ -170,11 +170,49 @@ def frame_row(row: dict) -> dict:
     return row
 
 
+def _frames_only_rows(run_dir: Path, job: dict) -> list[dict]:
+    """Marked PNG runs have no frames.jsonl. Trust only files under the run.
+
+    The supervisor retains the worker's source times for typical runs. Large
+    results may exceed its line limit, so fall back to stable filename order.
+    """
+    result = job.get("result") or {}
+    metadata = {row["path"]: row for row in result.get("frames", [])
+                if isinstance(row, dict) and isinstance(row.get("path"), str)}
+    rows = []
+    for folder in [run_dir, *sorted(run_dir.glob("*/"))]:
+        marker, images = folder / "frames_only.json", folder / "frames"
+        if folder.is_symlink() or marker.is_symlink() or images.is_symlink():
+            continue
+        if not marker.is_file() or not images.is_dir() or (folder / "frames.jsonl").exists():
+            continue
+        try:
+            if marker.stat().st_size > 1024:
+                continue
+            flag = json.loads(marker.read_text(encoding="utf-8"))
+            if not isinstance(flag, dict) or flag.get("frames_only") is not True:
+                continue
+        except (OSError, ValueError):
+            continue
+        episode = None if folder == run_dir else folder.name
+        for index, png in enumerate(sorted(images.glob("*.png"))):
+            if png.is_symlink() or not png.is_file() or png.resolve().parent != images:
+                continue
+            if metadata and str(png) not in metadata:
+                continue  # never mix later additions into a known worker result
+            info = metadata.get(str(png), {})
+            rows.append(frame_row({
+                "index": info.get("index", index), "path": str(png),
+                "t_ms": info.get("t_ms"), "mode": job["payload"].get("mode"), "episode": episode,
+            }))
+    return rows
+
+
 def run_frames(job_id: str) -> dict:
     """``GET /extract/runs/{id}/frames``: kept frames of a finished extract run.
 
-    Reads the job row for its payload (source/out_dir) and the run's
-    ``frames.jsonl`` provenance written by the worker — never a client report.
+    Uses the job row and on-disk worker output. Marked PNG runs can omit
+    ``frames.jsonl`` and recover timestamps from the stored worker result.
     """
     job = _job_store().get(job_id)
     if job["kind"] not in {"extract", "frames"}:
@@ -193,6 +231,16 @@ def run_frames(job_id: str) -> dict:
     frames_paths = [run_dir / "frames.jsonl"]
     if not frames_paths[0].is_file() and run_dir.is_dir():
         frames_paths = sorted(run_dir.glob("*/frames.jsonl"))
+    frames_only = payload.get("frames_only") is True
+    if frames_only:
+        # A folder job can mix new PNG-only output with resumed full runs.
+        # Accept provenance only for directories the worker actually resumed.
+        resumed = {
+            entry.get("out_dir") for entry in (job.get("result") or {}).get("videos", [])
+            if entry.get("state") == "resumed"
+        }
+        frames_paths = [p for p in frames_paths if str(p.parent) in resumed
+                        and not p.is_symlink() and not p.parent.is_symlink()]
     frames: list[dict[str, Any]] = []
     for frames_path in frames_paths:
         if not frames_path.is_file():
@@ -211,6 +259,14 @@ def run_frames(job_id: str) -> dict:
                 continue  # torn/malformed provenance line: skip, never 500
             if not isinstance(row, dict):
                 continue
+            if frames_only:
+                path = Path(str(row.get("blob_path") or ""))
+                if path.parent != frames_path.parent / "frames" or path.parent.is_symlink():
+                    continue
+                if path.is_symlink() or not path.is_file():
+                    continue
+                if frames_path.parent != run_dir:
+                    row["episode"] = frames_path.parent.name
             if row.get("keep", True):
                 frames.append(frame_row({
                     "index": row.get("index"),
@@ -219,6 +275,9 @@ def run_frames(job_id: str) -> dict:
                     "mode": row.get("mode"),
                     "episode": row.get("episode"),
                 }))
+    if frames_only and job["state"] == "succeeded":
+        frames.extend(_frames_only_rows(run_dir, job))
+        frames.sort(key=lambda row: (row.get("episode") or "", row.get("index") or 0))
     return {
         "job_id": job_id,
         "kind": job["kind"],

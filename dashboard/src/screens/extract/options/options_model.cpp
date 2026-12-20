@@ -257,6 +257,8 @@ json_util::JsonValue ExtractOptionsState::to_json() const {
     }
     obj["cuts_ms"] = json_util::JsonValue(std::move(cuts));
     obj["mode"] = to_string(mode);
+    if (mode == ExtractMode::V0 && profile == "stitch") obj["profile"] = profile;
+    if (mode != ExtractMode::V0 && frames_only) obj["frames_only"] = true;
     obj["interval"] = std::clamp(interval, 1, 1000);
     obj["scene_threshold"] = sanitize_scene_threshold(scene_threshold);
     obj["size"] = to_string(size);
@@ -302,6 +304,11 @@ ExtractOptionsState ExtractOptionsState::from_json(const json_util::JsonValue& v
     }
     if (const auto* f = v.find("mode")) {
         if (auto parsed = parse_extract_mode(f->as_string())) s.mode = *parsed;
+    }
+    if (s.mode == ExtractMode::V0) {
+        if (const auto* f = v.find("profile"); f && f->as_string() == "stitch") s.profile = "stitch";
+    } else if (const auto* f = v.find("frames_only")) {
+        s.frames_only = f->as_bool(false);
     }
     if (const auto* f = v.find("interval")) s.interval = std::clamp(static_cast<int>(f->as_int(1)), 1, 1000);
     if (const auto* f = v.find("scene_threshold")) s.scene_threshold = sanitize_scene_threshold(f->as_double(0.4));
@@ -388,17 +395,19 @@ std::string validate_extract_output_dir(const std::string& out_dir, const std::s
 std::string describe_active_mode(const ExtractOptionsState& options) {
     const int iv = std::clamp(options.interval, 1, 1000);
     const std::string every = iv > 1 ? (" · every " + std::to_string(iv) + " frames") : "";
+    const std::string output = options.frames_only ? " · Frames Only" : "";
     switch (options.mode) {
         case ExtractMode::V0:
+            if (options.profile == "stitch") return "Extractor v0 · stitch (keep pan bridge frames)";
             return "Extractor v0 (SBD + hold dedup)";
         case ExtractMode::Interval:
-            return "Frame Interval (every " + std::to_string(iv) + (iv == 1 ? " frame)" : " frames)");
+            return "Frame Interval (every " + std::to_string(iv) + (iv == 1 ? " frame)" : " frames)") + output;
         case ExtractMode::MpDecimate:
-            return "Smart Extract — mpdecimate (De-duplicate)" + every;
+            return "Smart Extract — mpdecimate (De-duplicate)" + every + output;
         case ExtractMode::Scene: {
             char buf[32];
             std::snprintf(buf, sizeof(buf), "%.1f", sanitize_scene_threshold(options.scene_threshold));
-            return std::string("Smart Extract — scene threshold ") + buf + every;
+            return std::string("Smart Extract — scene threshold ") + buf + every + output;
         }
     }
     return "Extractor v0 (SBD + hold dedup)";

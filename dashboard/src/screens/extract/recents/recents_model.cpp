@@ -31,6 +31,8 @@ std::string upper_mode(const RecentEntry& e) {
         case RecentRunKind::Mp4: return "MP4";
         case RecentRunKind::Extract: {
             std::string m = to_string(e.options.mode);
+            if (e.options.frames_only) m += " · Frames Only";
+            if (e.options.profile == "stitch") m += " · stitch";
             for (char& c : m) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
             return m;
         }
@@ -117,6 +119,7 @@ bool RecentsModel::same_signature(const RecentEntry& a, const RecentEntry& b) {
         return false;
     }
     return a.options.mode == b.options.mode && a.options.interval == b.options.interval &&
+           a.options.profile == b.options.profile && a.options.frames_only == b.options.frames_only &&
            a.options.size == b.options.size && a.options.vertical == b.options.vertical &&
            a.options.out_dir == b.options.out_dir;
 }

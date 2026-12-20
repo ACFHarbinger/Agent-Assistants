@@ -301,6 +301,78 @@ void test_finished_job_reports_a_reused_run() {
     assert(!reused(R"({"kept_frames":4})"));
 }
 
+void test_frozen_hold_roundtrip() {
+    ExtractOptionsState opts;
+    opts.source = "/input/clip.mp4";
+    opts.range = TimeRangeMs{0, 1000};
+    opts.cuts_ms = {{100, 400}};
+    opts.mode = ExtractMode::Interval;
+    opts.frames_only = true;
+    ExtractSettings settings;
+    settings.default_out_dir = "/output/first";
+    settings.threads = 3;
+    settings.gif_colors = 32;
+    settings.frame_prefix = "start";
+    settings.frame_suffix = "end";
+    const auto body = build_extract_job_body(opts, settings);
+    const auto gif = build_export_job_payload(opts, ExportFormat::Gif, 1000, settings);
+    ExtractQueueModel queue;
+    auto copy = queue.add_hold(opts, HoldKind::Extract, 1000, "now", settings);
+    queue.add_hold(opts, HoldKind::ExportGif, 1000, "now", settings);
+    const auto frozen = json_stringify(queue.save_state_json());
+    copy.settings.threads = 42;
+    copy.options.cuts_ms.clear();
+    opts.mode = ExtractMode::V0;
+    opts.profile = "stitch";
+    opts.out_dir = "/output/second";
+    settings = ExtractSettings{};
+    assert(json_stringify(queue.save_state_json()) == frozen);
+
+    JsonValue state;
+    assert(json_parse(frozen, state));
+    ExtractQueueModel restored;
+    restored.load_state_json(state, settings);
+    const auto items = restored.take_all_hold();
+    assert(items.size() == 2);
+    assert(json_stringify(build_extract_job_body(items[0].options, items[0].settings)) == json_stringify(body));
+    assert(json_stringify(build_export_job_payload(items[1].options, ExportFormat::Gif,
+                                                  items[1].video_duration_ms, items[1].settings)) == json_stringify(gif));
+
+    // Older holds did not capture settings. Freeze the saved session settings
+    // once on load so later edits cannot change them either.
+    JsonValue legacy;
+    assert(json_parse(R"({"hold":[{"options":{"source":"/input/clip.mp4"}}]})", legacy));
+    settings.threads = 7;
+    restored.load_state_json(legacy, settings);
+    settings.threads = 1;
+    assert(restored.hold_items().front().settings.threads == 7);
+}
+
+void test_mode_specific_extract_options() {
+    ExtractOptionsState opts;
+    opts.source = "/input/clip.mp4";
+    opts.out_dir = "/output";
+    const auto normal = build_extract_job_body(opts, {});
+    assert(!normal.find("payload")->find("profile"));
+    assert(!normal.find("payload")->find("frames_only"));
+    opts.profile = "stitch";
+    opts.frames_only = true;  // A stale setting cannot enter the wrong path.
+    const auto stitch = build_extract_job_body(opts, {});
+    const auto* payload = stitch.find("payload");
+    assert(payload->find("profile")->as_string() == "stitch" && !payload->find("frames_only"));
+    assert(payload->find("out_dir")->as_string() != normal.find("payload")->find("out_dir")->as_string());
+    assert(ExtractOptionsState::from_json(*payload).profile == "stitch");
+    opts.mode = ExtractMode::Interval;
+    const auto frames = build_extract_job_body(opts, {});
+    payload = frames.find("payload");
+    assert(!payload->find("profile") && payload->find("frames_only")->as_bool());
+    assert(!payload->find("catalog")->as_bool());
+    assert(ExtractOptionsState::from_json(*payload).frames_only);
+    opts.frames_only = false;
+    const auto full = build_extract_job_body(opts, {});
+    assert(payload->find("out_dir")->as_string() != full.find("payload")->find("out_dir")->as_string());
+}
+
 void test_queue_hold_retarget_and_server_jobs() {
     ExtractQueueModel q;
     ExtractOptionsState o1;
@@ -700,6 +772,8 @@ int main() {
     test_frames_of_two_runs_keep_their_own_identity();
     test_finished_job_reports_a_reused_run();
     test_queue_hold_retarget_and_server_jobs();
+    test_frozen_hold_roundtrip();
+    test_mode_specific_extract_options();
     test_recents_all_kinds_and_skip_missing();
     test_gallery_sort_search_selection_and_local_ops();
     test_extract_screen_session_and_drag_drop();

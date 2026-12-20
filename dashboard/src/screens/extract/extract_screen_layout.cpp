@@ -147,7 +147,7 @@ QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
     open_snapshot_frame_picker();
   });
   connect(strip_extract_btn_, &QPushButton::clicked, this,
-          [this]() { export_panel_->on_extract(); });
+          [this]() { submit_extract_now(); });
   connect(strip_folder_btn_, &QPushButton::clicked, this,
           &ExtractScreenWidget::extract_loaded_folder);
   connect(strip_mp4_btn_, &QPushButton::clicked, this, [this]() { export_panel_->on_export_mp4(); });
@@ -258,7 +258,6 @@ void ExtractScreenWidget::wire_layout_signals() {
 }
 
 void ExtractScreenWidget::apply_out_dir(const QString& dir) {
-  queue_panel_->retarget_hold_out_dir(dir.toStdString());
   std::error_code ec;
   if (!dir.isEmpty() && std::filesystem::is_directory(std::filesystem::path(dir.toStdString()), ec) &&
       !ec) {

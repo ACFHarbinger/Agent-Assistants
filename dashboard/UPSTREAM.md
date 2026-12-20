@@ -676,7 +676,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/queue/queue_model.hpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): a finished job records whether it only reused an existing run. |
 | `src/screens/extract/queue/queue_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): Process Queue / Cancel Queue toggle with done/total, boxes side by side when wide. |
 | `src/screens/extract/queue/queue_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `queue_panel.cpp`. |
-| `src/screens/extract/recents/recents_model.cpp` | verbatim | |
+| `src/screens/extract/recents/recents_model.cpp` | adapted | Distinguish Frames Only and stitch runs in the labels and duplicate check. |
 | `src/screens/extract/recents/recents_model.hpp` | verbatim | |
 | `src/screens/extract/recents/recents_panel.cpp` | verbatim | |
 | `src/screens/extract/recents/recents_panel.hpp` | verbatim | |

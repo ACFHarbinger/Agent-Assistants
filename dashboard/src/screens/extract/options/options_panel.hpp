@@ -52,6 +52,8 @@ class ExtractOptionsPanel : public QWidget {
 
     // Options controls
     QComboBox* mode_combo_{nullptr};
+    QComboBox* profile_combo_{nullptr};
+    QCheckBox* frames_only_check_{nullptr};
     QSpinBox* interval_spin_{nullptr};
     QComboBox* scene_thresh_combo_{nullptr};
     QComboBox* size_combo_{nullptr};
