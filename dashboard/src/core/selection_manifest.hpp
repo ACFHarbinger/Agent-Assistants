@@ -34,7 +34,10 @@ inline constexpr const char *kSchemaVersion = "rp.selection_manifest.v1";
 
 struct Roles {
     bool review, registration, composite, barrier;
-    bool operator==(const Roles &) const = default;
+    bool operator==(const Roles &o) const {
+        return review == o.review && registration == o.registration &&
+               composite == o.composite && barrier == o.barrier;
+    }
 };
 
 inline QByteArray digest(const QDir &root, const QString &path, const QString &id) {
@@ -67,13 +70,20 @@ struct Member {
         if (digest(root, path, id) != sha256)
             throw std::invalid_argument((id + ": SHA-256 mismatch").toStdString());
     }
-    bool operator==(const Member &) const = default;
+    bool operator==(const Member &o) const {
+        return id == o.id && path == o.path && sha256 == o.sha256 &&
+               source == o.source && run == o.run && frame == o.frame &&
+               shot == o.shot && hold == o.hold && cutBarrier == o.cutBarrier &&
+               roles == o.roles && timestampMs == o.timestampMs && polygon == o.polygon;
+    }
 };
 
 struct Exclusion {
     QString id, reason;
     bool restored = false;
-    bool operator==(const Exclusion &) const = default;
+    bool operator==(const Exclusion &o) const {
+        return id == o.id && reason == o.reason && restored == o.restored;
+    }
 };
 
 namespace detail {
@@ -288,7 +298,9 @@ public:
         }
     }
 
-    bool operator==(const Selection &) const = default;
+    bool operator==(const Selection &o) const {
+        return rows == o.rows && history == o.history && id_ == o.id_ && gaps_ == o.gaps_;
+    }
     const QList<Member> &members() const { return rows; }
     const QList<Exclusion> &ledger() const { return history; }
     const QString &manifest_id() const { return id_; }

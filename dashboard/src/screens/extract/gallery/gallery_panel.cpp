@@ -71,11 +71,17 @@ ExtractGalleryPanel::ExtractGalleryPanel(QWidget* parent) : QWidget(parent) {
     load_dir_btn->setToolTip("Load existing frames/clips from the active output folder");
     auto* compare_btn = new QPushButton("Compare (C)", this);
     compare_btn->setToolTip("Compare 2 selected frames in Inspect (shortcut: C)");
-    auto* stitch_btn = new QPushButton("Send to Stitcher", this);
+    auto* stitch_btn = new QPushButton("Send existing frames", this);
+    stitch_btn->setObjectName("extractSendExistingFrames");
+    stitch_btn->setToolTip("Send selected (or visible) existing frames to Stitch as a SelectionManifest");
+    auto* run_stitch_btn = new QPushButton("Run current settings → Stitch", this);
+    run_stitch_btn->setObjectName("extractRunAndStitch");
+    run_stitch_btn->setToolTip("Run extraction with current settings and open the result in Stitch (Panorama)");
 
     action_bar->addWidget(load_dir_btn);
     action_bar->addWidget(compare_btn);
     action_bar->addWidget(stitch_btn);
+    action_bar->addWidget(run_stitch_btn);
     action_bar->addStretch(1);
     root->addLayout(action_bar);
 
@@ -113,6 +119,7 @@ ExtractGalleryPanel::ExtractGalleryPanel(QWidget* parent) : QWidget(parent) {
     connect(load_dir_btn, &QPushButton::clicked, this, &ExtractGalleryPanel::load_output_dir_requested);
     connect(compare_btn, &QPushButton::clicked, this, &ExtractGalleryPanel::on_compare_selected);
     connect(stitch_btn, &QPushButton::clicked, this, &ExtractGalleryPanel::on_send_to_stitch);
+    connect(run_stitch_btn, &QPushButton::clicked, this, &ExtractGalleryPanel::on_run_and_stitch);
     connect(grid_view_, &QListWidget::customContextMenuRequested, this, &ExtractGalleryPanel::on_context_menu);
     connect(grid_view_, &QListWidget::itemDoubleClicked, this, &ExtractGalleryPanel::on_open_lightbox);
 
@@ -347,7 +354,8 @@ void ExtractGalleryPanel::on_context_menu(const QPoint& pos) {
     menu.addSeparator();
     auto* act_compare = menu.addAction("Compare Selected (C)");
     act_compare->setEnabled(sel.size() >= 2);
-    auto* act_stitch = menu.addAction("Send to Stitcher");
+    auto* act_stitch = menu.addAction("Send existing frames");
+    auto* act_run_stitch = menu.addAction("Run current settings → Stitch");
     auto* act_delete = menu.addAction("Delete to Trash…");
 
     QAction* chosen = menu.exec(grid_view_->viewport()->mapToGlobal(pos));
@@ -369,6 +377,8 @@ void ExtractGalleryPanel::on_context_menu(const QPoint& pos) {
         on_compare_selected();
     } else if (chosen == act_stitch) {
         on_send_to_stitch();
+    } else if (chosen == act_run_stitch) {
+        on_run_and_stitch();
     } else if (chosen == act_delete) {
         on_delete_selected();
     }

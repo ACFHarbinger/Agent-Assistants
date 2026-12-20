@@ -91,7 +91,7 @@ void test_handoff_parsing_and_workspace_gate() {
 
     // Payload builder: out_dir is null when blank; grid rows/cols emitted only in grid mode
     StitchFormState form;
-    form.inputs = {{"/a.png", std::nullopt, "", std::nullopt}, {"/b.png", std::nullopt, "", std::nullopt}};
+    form.inputs = {{"/a.png", std::nullopt, "", std::nullopt, "", "", true, true}, {"/b.png", std::nullopt, "", std::nullopt, "", "", true, true}};
     form.mode = StitchMode::Grid;
     form.grid_rows = 2;
     form.grid_cols = 3;

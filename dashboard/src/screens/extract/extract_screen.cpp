@@ -308,6 +308,10 @@ void ExtractScreenWidget::wire_signals() {
           &ExtractScreenWidget::on_delete_paths_requested);
   connect(gallery_panel_, &extract::ExtractGalleryPanel::send_to_stitch_requested, this,
           &ExtractScreenWidget::send_to_stitch_requested);
+  connect(gallery_panel_, &extract::ExtractGalleryPanel::send_existing_frames_manifest_requested,
+          this, &ExtractScreenWidget::send_stitch_manifest_requested);
+  connect(gallery_panel_, &extract::ExtractGalleryPanel::run_and_stitch_requested, this,
+          &ExtractScreenWidget::trigger_stitch_this_pan);
   connect(gallery_panel_, &extract::ExtractGalleryPanel::compare_selected_requested, this,
           &ExtractScreenWidget::compare_in_inspect_requested);
   connect(gallery_panel_, &extract::ExtractGalleryPanel::load_output_dir_requested, this,

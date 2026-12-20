@@ -45,6 +45,8 @@ class ExtractGalleryPanel : public QWidget {
     void reload_extraction_params_requested(const QString& run_id);
     void delete_paths_requested(const QString& json_payload);
     void send_to_stitch_requested(const QString& inputs_param);
+    void send_existing_frames_manifest_requested(const QString& manifest_json);
+    void run_and_stitch_requested();
     void compare_selected_requested(const QString& path_a, const QString& path_b);
     void load_output_dir_requested();
     void open_video_requested(const QString& path);
@@ -66,6 +68,7 @@ class ExtractGalleryPanel : public QWidget {
     void on_delete_selected();
     void on_compare_selected();
     void on_send_to_stitch();
+    void on_run_and_stitch();
 
   private:
     void sync_list_selection_from_state();

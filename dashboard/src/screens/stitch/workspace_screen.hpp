@@ -150,6 +150,8 @@ class StitchWorkspaceWidget : public QWidget {
                                 bool b_torn_face, bool b_dup_body,
                                 const QString& note);
     void reveal_blind_ab();
+    QString current_blind_pack_id() const;
+    QString current_blind_inspect_uri() const;
     static QString blind_ratings_path();
 
   signals:
@@ -157,7 +159,7 @@ class StitchWorkspaceWidget : public QWidget {
     void save_adjustments_requested(const QString& json_body);
     void rerun_requested(const QString& json_body);
     void inspect_ab_requested(const QString& target);
-    void open_blind_packs_requested();
+    void open_blind_packs_requested(const QString& pack_id);
     void status_message(const QString& msg);
 
   private slots:

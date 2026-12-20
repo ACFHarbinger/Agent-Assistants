@@ -53,6 +53,10 @@ struct StitchInputItem {
     std::optional<int64_t> t_ms;
     std::string mode;
     std::optional<int> frame_index;
+    std::string shot_id;
+    std::string member_id;
+    bool role_registration{true};
+    bool role_composite{true};
 };
 
 struct StitchFormState {
@@ -112,6 +116,10 @@ struct ParsedStitchInputs {
     std::vector<std::string> frame_ids;
     std::vector<std::string> direct_paths;
     std::optional<StitchMode> mode;
+    bool append{false};            // Default is Replace; explicit mode=append / append=1 sets true.
+    bool explicit_selection{false}; // True for JSON array, manifest, or explicit frame IDs.
+    std::string manifest_path;
+    std::string manifest_json;
 };
 
 struct ExtractFrameRef {
@@ -155,7 +163,10 @@ std::string poses_sidecar_path_for_output(const std::string& output_path);
 bool is_default_out_dir_placeholder(const std::string& out_dir);
 std::string validate_stitch_output_dir(const std::string& out_dir);
 
-// Parses `#/stitch?inputs=...&mode=...` or bare `inputs` parameter string.
+// True for supported still image extensions (filters non-image sidecars when no explicit selection).
+bool is_supported_stitch_image_path(const std::string& path);
+
+// Parses `#/stitch?inputs=...&mode=...`, JSON array payloads, manifest refs, or bare paths.
 ParsedStitchInputs parse_stitch_inputs_param(const std::string& raw_or_hash);
 
 // Resolves frame IDs (`0`, `f0001`, basename, exact path) against `/extract/runs/{id}/frames`.

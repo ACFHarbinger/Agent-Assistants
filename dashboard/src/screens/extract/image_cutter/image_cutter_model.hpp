@@ -11,12 +11,14 @@ enum class SheetArrangement {
     Vertical,
     Horizontal,
     Grid,
+    AutoPanels,
 };
 
 struct ImageCutterConfig {
     std::string source_path;
     std::string out_dir;
     SheetArrangement arrangement{SheetArrangement::Grid};
+    std::string reading_order{"ltr"};  // "ltr" | "rtl" for AutoPanels (#594)
     int frame_w{256};
     int frame_h{256};
     int offset_x{0};

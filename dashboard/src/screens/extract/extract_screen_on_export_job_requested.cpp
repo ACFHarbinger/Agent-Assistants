@@ -1,5 +1,6 @@
 #include "screens/extract/extract_screen.hpp"
 #include "screens/extract/export/frame_picker_dialog.hpp"
+#include "screens/extract/gallery/selection_handoff.hpp"
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
@@ -279,7 +280,31 @@ void ExtractScreenWidget::apply_jobs_response(const std::string& raw_body) {
   }
   active_run_ids_.swap(still_active);
   // Add each run's frames to the gallery; earlier output stays.
-  for (const std::string& id : finished_runs) append_run_frames(QString::fromStdString(id));
+  for (const std::string& id : finished_runs) {
+    if (!pending_stitch_run_id_.empty() && id == pending_stitch_run_id_) {
+      const std::string shot = pending_stitch_shot_id_;
+      pending_stitch_run_id_.clear();
+      pending_stitch_shot_id_.clear();
+      if (api_) {
+        QPointer<ExtractScreenWidget> self(this);
+        api_->get_json("/extract/runs/" + QString::fromStdString(id) + "/frames",
+                       [self, id, shot](const ApiResponse& resp) {
+                         if (!self || !resp.ok) return;
+                         json_util::JsonValue parsed;
+                         if (!json_util::json_parse(resp.raw_body.toStdString(), parsed)) return;
+                         const auto items = extract::parse_run_frames_response(parsed);
+                         self->gallery_panel_->append_items(items);
+                         const std::string manifest =
+                             extract::build_selection_manifest_for_gallery(id, items, shot);
+                         if (!manifest.empty()) {
+                           emit self->send_stitch_manifest_requested(QString::fromStdString(manifest));
+                         }
+                       });
+      }
+      continue;
+    }
+    append_run_frames(QString::fromStdString(id));
+  }
 
   if (active_run_ids_.empty()) {
     running_text_.clear();
@@ -408,6 +433,14 @@ void ExtractScreen::attach(const ScreenContext& ctx) {
                      if (ctx_.navigate) {
                        ctx_.navigate(
                            NavigationRequest{"stitch", {{"inputs", inputs_param.toStdString()}}});
+                     }
+                   });
+  QObject::connect(widget_.data(), &ExtractScreenWidget::send_stitch_manifest_requested, widget_.data(),
+                   [this](const QString& manifest_json) {
+                     if (ctx_.navigate) {
+                       ctx_.navigate(NavigationRequest{
+                           "stitch",
+                           {{"manifest_json", manifest_json.toStdString()}, {"mode", "panorama"}}});
                      }
                    });
   QObject::connect(widget_.data(), &ExtractScreenWidget::compare_in_inspect_requested,

@@ -1,5 +1,6 @@
 #include "stitch_screen.hpp"
 
+#include "stitch_screen_handoff.hpp"
 #include "workspace_model.hpp"
 
 #include <QApplication>
@@ -74,7 +75,7 @@ void StitchWidget::on_add_images() {
     std::vector<StitchInputItem> incoming;
     std::vector<std::string> raw_paths;
     for (const auto& f : files) {
-        incoming.push_back({f.toStdString(), std::nullopt, "", std::nullopt});
+        incoming.push_back({f.toStdString(), std::nullopt, "", std::nullopt, "", "", true, true});
         raw_paths.push_back(f.toStdString());
     }
     state_.inputs = merge_stitch_inputs(state_.inputs, incoming);
@@ -213,7 +214,123 @@ void StitchWidget::on_recent_job_selected() {
 void StitchWidget::rebuild_inputs_list() {
     inputs_list_->clear();
     for (size_t i = 0; i < state_.inputs.size(); ++i) {
-        inputs_list_->addItem(QString("%1. %2").arg(i + 1).arg(QString::fromStdString(state_.inputs[i].path)));
+        inputs_list_->addItem(handoff::format_input_row(i, state_.inputs[i]));
+    }
+    update_member_preview_banner();
+}
+
+QString StitchWidget::member_preview_banner_text() const {
+    return member_banner_label_ ? member_banner_label_->text() : QString();
+}
+
+void StitchWidget::update_member_preview_banner() {
+    if (!member_banner_label_) return;
+    const QString text = handoff::format_member_banner(state_, last_handoff_append_);
+    member_banner_label_->setText(text);
+    member_banner_label_->setVisible(!text.isEmpty());
+}
+
+void StitchWidget::apply_direct_items(std::vector<StitchInputItem> incoming,
+                                      bool append_mode,
+                                      const std::string& stem_source) {
+    last_handoff_append_ = append_mode;
+    if (append_mode) {
+        state_.inputs = merge_stitch_inputs(state_.inputs, incoming);
+    } else {
+        state_.inputs = merge_stitch_inputs({}, incoming);
+        state_.stem_touched = false;
+    }
+    if (!state_.stem_touched && !state_.inputs.empty()) {
+        std::vector<std::string> paths;
+        paths.reserve(state_.inputs.size());
+        for (const auto& item : state_.inputs) paths.push_back(item.path);
+        state_.stem = derive_stem_from_inputs(paths, stem_source);
+        syncing_ = true;
+        stem_edit_->setText(QString::fromStdString(state_.stem));
+        syncing_ = false;
+    }
+    rebuild_inputs_list();
+    refresh_ui();
+}
+
+bool StitchWidget::apply_manifest_bytes(const QByteArray& bytes,
+                                        bool append_mode,
+                                        const std::string& base_dir,
+                                        std::optional<StitchMode> explicit_stitch_mode) {
+    std::vector<StitchInputItem> incoming;
+    std::string manifest_id;
+    std::string err;
+    if (!handoff::parse_manifest_items(bytes, base_dir, incoming, manifest_id, err)) {
+        emit status_message(QStringLiteral("Invalid selection manifest: %1").arg(QString::fromStdString(err)));
+        return false;
+    }
+    state_.mode = explicit_stitch_mode.value_or(StitchMode::Panorama);
+    if (int idx = mode_combo_->findData(QString::fromStdString(to_string(state_.mode))); idx >= 0) {
+        syncing_ = true;
+        mode_combo_->setCurrentIndex(idx);
+        syncing_ = false;
+    }
+    apply_direct_items(std::move(incoming), append_mode, manifest_id);
+    return true;
+}
+
+void StitchWidget::apply_navigation_request(const rp::dashboard::NavigationRequest& req) {
+    std::optional<StitchMode> stitch_mode;
+    bool append_mode = handoff::parse_nav_append_mode(req, stitch_mode);
+    auto set_mode_ui = [&](StitchMode m) {
+        state_.mode = m;
+        if (int idx = mode_combo_->findData(QString::fromStdString(to_string(m))); idx >= 0) {
+            syncing_ = true;
+            mode_combo_->setCurrentIndex(idx);
+            syncing_ = false;
+        }
+    };
+    if (auto it = req.params.find("manifest_json"); it != req.params.end() && !it->second.empty()) {
+        apply_manifest_bytes(QByteArray::fromStdString(it->second), append_mode, "", stitch_mode);
+        return;
+    }
+    if (auto it = req.params.find("manifest_path"); it != req.params.end() && !it->second.empty()) {
+        const QString mp = QString::fromStdString(it->second);
+        QFile f(mp);
+        if (!f.open(QIODevice::ReadOnly)) {
+            emit status_message(QStringLiteral("Cannot open selection manifest: %1").arg(mp));
+            return;
+        }
+        apply_manifest_bytes(f.readAll(), append_mode, QFileInfo(mp).absolutePath().toStdString(), stitch_mode);
+        return;
+    }
+    auto in_it = req.params.find("inputs");
+    if (in_it == req.params.end() || in_it->second.empty()) {
+        if (stitch_mode.has_value()) { set_mode_ui(*stitch_mode); refresh_ui(); }
+        return;
+    }
+    const ParsedStitchInputs parsed = parse_stitch_inputs_param(in_it->second);
+    if (parsed.append) append_mode = true;
+    const std::optional<StitchMode> target_mode = stitch_mode.has_value() ? stitch_mode : parsed.mode;
+    if (!parsed.manifest_json.empty()) {
+        apply_manifest_bytes(QByteArray::fromStdString(parsed.manifest_json), append_mode, "", target_mode);
+        return;
+    }
+    if (!parsed.manifest_path.empty()) {
+        const QString mp = QString::fromStdString(parsed.manifest_path);
+        QFile f(mp);
+        if (f.open(QIODevice::ReadOnly)) {
+            apply_manifest_bytes(f.readAll(), append_mode, QFileInfo(mp).absolutePath().toStdString(), target_mode);
+        }
+        return;
+    }
+    if (target_mode.has_value()) set_mode_ui(*target_mode);
+    if (!parsed.extract_run_id.empty()) {
+        QStringList ids;
+        for (const auto& fid : parsed.frame_ids) ids << QString::fromStdString(fid);
+        emit fetch_extract_run_frames_requested(QString::fromStdString(parsed.extract_run_id), ids);
+        fetch_extract_run_frames_http(parsed.extract_run_id, parsed.frame_ids, append_mode);
+        return;
+    }
+    if (!parsed.direct_paths.empty()) {
+        std::vector<StitchInputItem> incoming;
+        for (const auto& p : parsed.direct_paths) incoming.push_back({p, std::nullopt, "", std::nullopt, "", "", true, true});
+        apply_direct_items(std::move(incoming), append_mode);
     }
 }
 
@@ -349,10 +466,7 @@ void StitchScreen::attach(const rp::dashboard::ScreenContext& ctx) {
 void StitchScreen::on_activated(const rp::dashboard::NavigationRequest& req) {
     if (!widget_) return;
     widget_->refresh_recent_jobs();
-    auto it = req.params.find("inputs");
-    if (it != req.params.end() && !it->second.empty()) {
-        widget_->apply_inputs_param(it->second);
-    }
+    widget_->apply_navigation_request(req);
 }
 
 void StitchScreen::on_deactivated() {}

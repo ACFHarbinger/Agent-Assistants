@@ -419,7 +419,9 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     connect(ab_record_btn_, &QPushButton::clicked, this, &StitchWorkspaceWidget::on_ab_record_clicked);
     connect(ab_reveal_btn_, &QPushButton::clicked, this, &StitchWorkspaceWidget::on_ab_reveal_clicked);
     connect(ab_inspect_btn_, &QPushButton::clicked, this, &StitchWorkspaceWidget::on_ab_open_inspect_clicked);
-    connect(packs_btn, &QPushButton::clicked, this, &StitchWorkspaceWidget::open_blind_packs_requested);
+    connect(packs_btn, &QPushButton::clicked, this, [this]() {
+        emit open_blind_packs_requested(current_blind_pack_id());
+    });
 
     tabs_->addTab(page, "5. Blind A/B");
 }

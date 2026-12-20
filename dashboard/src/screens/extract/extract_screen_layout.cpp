@@ -76,6 +76,8 @@ QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
                              "playhead without the picker.");
   strip_extract_btn_ = make("extractStripExtract", "Extract Full Video",
                             "Extract frames from the range (minus cuts), or the whole video");
+  strip_stitch_pan_btn_ = make("extractStripStitchPan", "Stitch this pan",
+                               "Run current settings on the bounded player range and open in Stitch (Panorama)");
   strip_folder_btn_ = make("extractStripFolder", "Extract Folder",
                            "Extract frames from every video in the loaded folder, each in full");
   strip_folder_btn_->hide();
@@ -118,6 +120,7 @@ QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
   size_row->addWidget(strip_size_combo_);
 
   for (QWidget* w : {static_cast<QWidget*>(strip_snapshot_btn_), static_cast<QWidget*>(strip_extract_btn_),
+                     static_cast<QWidget*>(strip_stitch_pan_btn_),
                      static_cast<QWidget*>(strip_folder_btn_), static_cast<QWidget*>(strip_mp4_btn_),
                      static_cast<QWidget*>(strip_gif_btn_), static_cast<QWidget*>(strip_hold_btn_), size_box}) {
     buttons->addWidget(w);
@@ -148,6 +151,8 @@ QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
   });
   connect(strip_extract_btn_, &QPushButton::clicked, this,
           [this]() { submit_extract_now(); });
+  connect(strip_stitch_pan_btn_, &QPushButton::clicked, this,
+          &ExtractScreenWidget::trigger_stitch_this_pan);
   connect(strip_folder_btn_, &QPushButton::clicked, this,
           &ExtractScreenWidget::extract_loaded_folder);
   connect(strip_mp4_btn_, &QPushButton::clicked, this, [this]() { export_panel_->on_export_mp4(); });
@@ -340,6 +345,7 @@ void ExtractScreenWidget::refresh_action_strip() {
   }
   strip_snapshot_btn_->setEnabled(export_panel_->can_snapshot());
   strip_extract_btn_->setEnabled(export_panel_->can_extract());
+  if (strip_stitch_pan_btn_) strip_stitch_pan_btn_->setEnabled(export_panel_->can_extract());
   strip_mp4_btn_->setEnabled(export_panel_->can_export());
   strip_gif_btn_->setEnabled(export_panel_->can_export());
   strip_hold_btn_->setEnabled(export_panel_->can_extract());

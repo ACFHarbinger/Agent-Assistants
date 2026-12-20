@@ -1,5 +1,7 @@
 #include "dataset_screen.hpp"
 
+#include "core/selection_manifest.hpp"
+
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -97,14 +99,37 @@ void DatasetWidget::on_refresh_clicked() {
     refresh();
 }
 
+void DatasetWidget::set_dataset_id(const std::string& dataset_id) {
+    if (dataset_edit_) dataset_edit_->setText(QString::fromStdString(dataset_id));
+}
+
+std::string DatasetWidget::dataset_id() const {
+    return dataset_edit_ ? dataset_edit_->text().trimmed().toStdString() : std::string{};
+}
+
+void DatasetWidget::show_import_notice(const QString& text) {
+    if (status_label_) status_label_->setText(text);
+}
+
+uint64_t DatasetWidget::begin_stats_request(const std::string& requested_id) {
+    const uint64_t seq = ++next_request_seq_;
+    active_request_seq_ = seq;
+    active_requested_id_ = requested_id;
+    return seq;
+}
+
 void DatasetWidget::refresh() {
     const std::string raw_ds = dataset_edit_->text().trimmed().toStdString();
     const std::optional<std::string> ds = raw_ds.empty() ? std::nullopt : std::optional<std::string>(raw_ds);
     const std::string path = catalog_stats_url(ds);
+    const uint64_t req_seq = begin_stats_request(raw_ds);
+    ++in_flight_;
 
     QPointer<DatasetWidget> guard(this);
-    api_.get_bytes(QString::fromStdString(path), [guard](const rp::dashboard::ApiResponse& r) {
+    api_.get_bytes(QString::fromStdString(path), [guard, req_seq, raw_ds](const rp::dashboard::ApiResponse& r) {
         if (!guard) return;
+        // Drop stale completions from superseded requests (#599).
+        if (req_seq != guard->active_request_seq_) return;
         if (!r.ok) {
             guard->in_flight_ = 0;
             guard->status_label_->setText("Catalog stats unavailable: " + r.error);
@@ -113,14 +138,31 @@ void DatasetWidget::refresh() {
                 QStringLiteral("Catalog stats unavailable: %1").arg(r.error));
             return;
         }
-        if (guard->in_flight_ > 0 && --guard->in_flight_ == 0) guard->status_strip_->settle();
-        if (!guard->apply_stats_json(r.raw_body.toStdString())) {
-            guard->status_label_->setText("Invalid JSON from /catalog/stats.");
+        guard->in_flight_ = 0;
+        guard->status_strip_->settle();
+        if (!guard->apply_stats_json_for_request(req_seq, raw_ds, r.raw_body.toStdString())) {
+            guard->status_label_->setText("Ignored invalid or mismatched /catalog/stats response.");
             return;
         }
         guard->status_label_->setText("Loaded catalog stats.");
         emit guard->status_message("Loaded catalog stats.");
     });
+}
+
+bool DatasetWidget::apply_stats_json_for_request(uint64_t req_seq,
+                                                 const std::string& requested_id,
+                                                 const std::string& body) {
+    if (req_seq != active_request_seq_ || requested_id != active_requested_id_) return false;
+    CatalogStats parsed;
+    if (!catalog_stats_from_json(body, parsed)) return false;
+    const std::string payload_id = !parsed.id.empty()
+                                       ? parsed.id
+                                       : parsed.dataset.value_or(std::string{});
+    if (!requested_id.empty() && !payload_id.empty() && payload_id != requested_id) return false;
+    stats_ = std::move(parsed);
+    has_stats_ = true;
+    render_stats();
+    return true;
 }
 
 bool DatasetWidget::apply_stats_json(const std::string& body) {
@@ -226,8 +268,26 @@ void DatasetScreen::attach(const rp::dashboard::ScreenContext& ctx) {
     });
 }
 
-void DatasetScreen::on_activated(const rp::dashboard::NavigationRequest& /*request*/) {
+void DatasetScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
     if (!widget_) return;
+    auto it = request.params.find("dataset");
+    if (it == request.params.end() || it->second.empty()) it = request.params.find("id");
+    if (it != request.params.end() && !it->second.empty()) {
+        widget_->set_dataset_id(it->second);
+    }
+    auto mit = request.params.find("manifest_json");
+    if (mit != request.params.end() && !mit->second.empty()) {
+        try {
+            const auto sel = selection::Selection::from_json_bytes(QByteArray::fromStdString(mit->second));
+            widget_->show_import_notice(
+                QStringLiteral("Received selection manifest (%1 member(s), id=%2).")
+                    .arg(sel.members().size())
+                    .arg(QString::fromStdString(sel.manifest_id().toStdString())));
+        } catch (const std::exception& ex) {
+            widget_->show_import_notice(
+                QStringLiteral("Rejected invalid selection manifest: %1").arg(ex.what()));
+        }
+    }
     widget_->refresh();
 }
 

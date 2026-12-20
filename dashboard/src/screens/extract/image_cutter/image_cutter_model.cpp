@@ -28,6 +28,7 @@ std::string to_string(SheetArrangement arr) {
         case SheetArrangement::Vertical: return "vertical";
         case SheetArrangement::Horizontal: return "horizontal";
         case SheetArrangement::Grid: return "grid";
+        case SheetArrangement::AutoPanels: return "auto_panels";
     }
     return "grid";
 }
@@ -36,6 +37,9 @@ SheetArrangement parse_sheet_arrangement(const std::string& raw) {
     const std::string low = to_lower(raw);
     if (low == "vertical") return SheetArrangement::Vertical;
     if (low == "horizontal") return SheetArrangement::Horizontal;
+    if (low == "auto_panels" || low == "auto-panels" || low == "autopanels") {
+        return SheetArrangement::AutoPanels;
+    }
     return SheetArrangement::Grid;
 }
 
@@ -55,6 +59,7 @@ json_util::JsonValue ImageCutterConfig::to_json() const {
     obj["source_path"] = clean.source_path;
     obj["out_dir"] = clean.out_dir;
     obj["arrangement"] = to_string(clean.arrangement);
+    obj["reading_order"] = (to_lower(clean.reading_order) == "rtl") ? "rtl" : "ltr";
     obj["frame_w"] = clean.frame_w;
     obj["frame_h"] = clean.frame_h;
     obj["offset_x"] = clean.offset_x;
@@ -70,6 +75,9 @@ ImageCutterConfig ImageCutterConfig::from_json(const json_util::JsonValue& v) {
     if (const auto* f = v.find("source_path")) c.source_path = f->as_string();
     if (const auto* f = v.find("out_dir")) c.out_dir = f->as_string();
     if (const auto* f = v.find("arrangement")) c.arrangement = parse_sheet_arrangement(f->as_string());
+    if (const auto* f = v.find("reading_order")) {
+        c.reading_order = (to_lower(f->as_string()) == "rtl") ? "rtl" : "ltr";
+    }
     if (const auto* f = v.find("frame_w")) c.frame_w = static_cast<int>(f->as_int(256));
     if (const auto* f = v.find("frame_h")) c.frame_h = static_cast<int>(f->as_int(256));
     if (const auto* f = v.find("offset_x")) c.offset_x = static_cast<int>(f->as_int(0));

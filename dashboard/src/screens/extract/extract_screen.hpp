@@ -83,6 +83,7 @@ class ExtractScreenWidget : public QWidget {
   // Action strip under the player.
   QPushButton* strip_snapshot_button() const { return strip_snapshot_btn_; }
   QPushButton* strip_extract_button() const { return strip_extract_btn_; }
+  QPushButton* strip_stitch_pan_button() const { return strip_stitch_pan_btn_; }
   QPushButton* strip_mp4_button() const { return strip_mp4_btn_; }
   QPushButton* strip_gif_button() const { return strip_gif_btn_; }
   QToolButton* strip_hold_button() const { return strip_hold_btn_; }
@@ -126,6 +127,7 @@ class ExtractScreenWidget : public QWidget {
   void submit_snapshot_now();
   void open_snapshot_frame_picker();
   void submit_extract_now();
+  void trigger_stitch_this_pan();
   void submit_export_now(extract::ExportFormat format);
   void load_run_frames(const QString& job_id);
   void load_output_folder_gallery(const QString& dir_path);
@@ -143,6 +145,7 @@ class ExtractScreenWidget : public QWidget {
 
  signals:
   void send_to_stitch_requested(const QString& inputs_param);
+  void send_stitch_manifest_requested(const QString& manifest_json);
   void compare_in_inspect_requested(const QString& path_a, const QString& path_b);
   void status_message(const QString& msg);
   void session_dirty();
@@ -218,6 +221,7 @@ class ExtractScreenWidget : public QWidget {
   QLineEdit* out_dir_edit_ = nullptr;
   QPushButton* strip_snapshot_btn_ = nullptr;
   QPushButton* strip_extract_btn_ = nullptr;
+  QPushButton* strip_stitch_pan_btn_ = nullptr;
   QPushButton* strip_mp4_btn_ = nullptr;
   QPushButton* strip_gif_btn_ = nullptr;
   QToolButton* strip_hold_btn_ = nullptr;
@@ -244,6 +248,9 @@ class ExtractScreenWidget : public QWidget {
 
   QTimer* job_poll_timer_ = nullptr;
   std::vector<std::string> active_run_ids_;
+  std::string pending_stitch_run_id_;
+  bool pending_stitch_after_enqueue_ = false;
+  std::string pending_stitch_shot_id_;
   QString running_text_;  // last progress text written, so other messages are not overwritten
   std::function<bool(int)> close_prompt_;
   std::string active_export_id_;

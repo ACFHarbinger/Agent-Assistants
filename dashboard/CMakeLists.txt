@@ -55,6 +55,7 @@ add_library(dashboard_core STATIC
   src/core/theme_stylesheet.cpp
   src/core/theme_settings.cpp
   src/core/url_policy.cpp
+  src/core/workflow_recipes.cpp
 )
 # Compile the control board's canonical aliases into the standalone dashboard.
 set(alias_file "${CMAKE_CURRENT_SOURCE_DIR}/../control/src/board/client/agent_aliases.json")
@@ -128,6 +129,11 @@ if(BUILD_TESTING)
   target_link_libraries(settings_parity_tests PRIVATE dashboard_core)
   target_compile_options(settings_parity_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME settings_parity_tests COMMAND settings_parity_tests)
+
+  add_executable(workflow_recipes_test test/core/workflow_recipes_test.cpp)
+  target_link_libraries(workflow_recipes_test PRIVATE dashboard_core)
+  target_compile_options(workflow_recipes_test PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME workflow_recipes_test COMMAND workflow_recipes_test)
 
   # Every verbatim file under dashboard/ still matches Rogue Play at the pin (UPSTREAM.md).
   # Prints "skipped" and passes when the RP repo or the pinned commit is not available.
@@ -230,6 +236,8 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/dashboard_logging.cpp
     src/app/dashboard_logging.hpp
     src/app/main_window.hpp
+    src/app/pipeline_status_strip.cpp
+    src/app/pipeline_status_strip.hpp
     src/app/server_launcher.cpp
     src/app/server_launcher.hpp
     src/app/shortcut_help_dialog.cpp
@@ -307,6 +315,43 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     target_include_directories(dashboard_extract_navigation_test PRIVATE ${DASHBOARD_TEST_ROOT})
     add_test(NAME dashboard_extract_navigation COMMAND dashboard_extract_navigation_test)
     set_tests_properties(dashboard_extract_navigation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(pipeline_strip_test test/app/pipeline_strip_test.cpp)
+    target_link_libraries(pipeline_strip_test PRIVATE dashboard_api screen_common_qt Qt6::Widgets)
+    target_sources(pipeline_strip_test PRIVATE src/app/pipeline_status_strip.cpp src/app/pipeline_status_strip.hpp)
+    set_target_properties(pipeline_strip_test PROPERTIES AUTOMOC ON)
+    target_include_directories(pipeline_strip_test PRIVATE ${DASHBOARD_TEST_ROOT} ${DASHBOARD_INCLUDE_ROOT})
+    target_compile_options(pipeline_strip_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME pipeline_strip_test COMMAND pipeline_strip_test)
+    set_tests_properties(pipeline_strip_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(stitch_handoff_regression_test test/screens/stitch/stitch_handoff_regression_test.cpp)
+    target_link_libraries(stitch_handoff_regression_test PRIVATE stitch_qt screen_common_qt Qt6::Widgets)
+    target_include_directories(stitch_handoff_regression_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(stitch_handoff_regression_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME stitch_handoff_regression_test COMMAND stitch_handoff_regression_test)
+    set_tests_properties(stitch_handoff_regression_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(dataset_race_test test/screens/dataset/dataset_race_test.cpp)
+    target_link_libraries(dataset_race_test PRIVATE dataset_qt screen_common_qt Qt6::Widgets)
+    target_include_directories(dataset_race_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(dataset_race_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME dataset_race_test COMMAND dataset_race_test)
+    set_tests_properties(dataset_race_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(deduplicator_handoff_test test/screens/deduplicator/handoff_test.cpp)
+    target_link_libraries(deduplicator_handoff_test PRIVATE deduplicator_qt screen_common_qt Qt6::Widgets)
+    target_include_directories(deduplicator_handoff_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(deduplicator_handoff_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME deduplicator_handoff_test COMMAND deduplicator_handoff_test)
+    set_tests_properties(deduplicator_handoff_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(auto_panels_test test/screens/extract/auto_panels_test.cpp)
+    target_link_libraries(auto_panels_test PRIVATE extract_side_qt screen_common_qt Qt6::Widgets)
+    target_include_directories(auto_panels_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(auto_panels_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME auto_panels_test COMMAND auto_panels_test)
+    set_tests_properties(auto_panels_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(image_limits_test test/app/image_limits_test.cpp)
     set_target_properties(image_limits_test PROPERTIES AUTOMOC ON)

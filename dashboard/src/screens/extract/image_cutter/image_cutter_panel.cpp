@@ -28,94 +28,6 @@
 namespace rp::dashboard::extract {
 
 // ---------------------------------------------------------------------------
-// SheetOverlayCanvas
-// ---------------------------------------------------------------------------
-
-SheetOverlayCanvas::SheetOverlayCanvas(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(320, 240);
-}
-
-void SheetOverlayCanvas::set_image(const QImage& image) {
-    image_ = image;
-    update_canvas_size(last_viewport_);
-    update();
-}
-
-void SheetOverlayCanvas::set_rects(const std::vector<SheetCutRect>& rects) {
-    rects_ = rects;
-    update();
-}
-
-void SheetOverlayCanvas::set_fit_mode(bool fit, const QSize& viewport_size) {
-    fit_mode_ = fit;
-    if (viewport_size.isValid()) last_viewport_ = viewport_size;
-    update_canvas_size(last_viewport_);
-    update();
-}
-
-void SheetOverlayCanvas::set_zoom(double zoom) {
-    fit_mode_ = false;
-    zoom_ = std::clamp(zoom, 0.1, 8.0);
-    update_canvas_size(last_viewport_);
-    update();
-}
-
-void SheetOverlayCanvas::update_canvas_size(const QSize& viewport_size) {
-    if (viewport_size.isValid()) last_viewport_ = viewport_size;
-    if (image_.isNull()) {
-        resize(std::max(320, last_viewport_.width()), std::max(240, last_viewport_.height()));
-        return;
-    }
-    if (fit_mode_ && last_viewport_.width() > 24 && last_viewport_.height() > 24) {
-        const double sx = static_cast<double>(last_viewport_.width() - 16) /
-                          static_cast<double>(image_.width());
-        const double sy = static_cast<double>(last_viewport_.height() - 16) /
-                          static_cast<double>(image_.height());
-        zoom_ = std::clamp(std::min(sx, sy), 0.05, 8.0);
-    }
-    const int cw = std::max(1, static_cast<int>(image_.width() * zoom_));
-    const int ch = std::max(1, static_cast<int>(image_.height() * zoom_));
-    resize(cw + 16, ch + 16);
-}
-
-void SheetOverlayCanvas::paintEvent(QPaintEvent* /*event*/) {
-    QPainter p(this);
-    p.fillRect(rect(), QColor(20, 18, 22));
-    if (image_.isNull()) {
-        p.setPen(QColor(154, 167, 189));
-        p.drawText(rect(), Qt::AlignCenter,
-                   "Load a strip or sprite-sheet image to preview cut grid overlay");
-        return;
-    }
-
-    const QRectF dst(8.0, 8.0, image_.width() * zoom_, image_.height() * zoom_);
-    p.setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 2.0);
-    p.drawImage(dst, image_);
-
-    QFont badge_font = p.font();
-    badge_font.setPointSize(8);
-    badge_font.setBold(true);
-    p.setFont(badge_font);
-
-    for (const auto& r : rects_) {
-        const QRectF box(8.0 + r.x * zoom_, 8.0 + r.y * zoom_, r.w * zoom_, r.h * zoom_);
-        QPen pen(r.partial ? QColor(245, 176, 65) : QColor(72, 209, 204));
-        pen.setWidth(2);
-        pen.setStyle(r.partial ? Qt::DashLine : Qt::SolidLine);
-        p.setPen(pen);
-        p.setBrush(Qt::NoBrush);
-        p.drawRect(box);
-
-        if (box.width() >= 28 && box.height() >= 18) {
-            const QRectF tag(box.left() + 2, box.top() + 2, 30, 15);
-            p.fillRect(tag, QColor(0, 0, 0, 170));
-            p.setPen(Qt::white);
-            p.drawText(tag, Qt::AlignCenter, QString("#%1").arg(r.index));
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // ImageCutterPanel
 // ---------------------------------------------------------------------------
 
@@ -146,7 +58,14 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
     arrangement_combo_->addItem("Grid (Row-major)", static_cast<int>(SheetArrangement::Grid));
     arrangement_combo_->addItem("Vertical Strip", static_cast<int>(SheetArrangement::Vertical));
     arrangement_combo_->addItem("Horizontal Strip", static_cast<int>(SheetArrangement::Horizontal));
+    arrangement_combo_->addItem("Auto Panels (Comic/Manga)", static_cast<int>(SheetArrangement::AutoPanels));
     form->addRow("Arrangement", arrangement_combo_);
+
+    reading_order_combo_ = new QComboBox(left_box);
+    reading_order_combo_->setObjectName("imageCutterReadingOrder");
+    reading_order_combo_->addItem("LTR (Left → Right)", QStringLiteral("ltr"));
+    reading_order_combo_->addItem("RTL (Right → Left)", QStringLiteral("rtl"));
+    form->addRow("Reading order", reading_order_combo_);
 
     auto make_spin = [&](int lo, int hi, int val) {
         auto* sp = new QSpinBox(left_box);
@@ -188,9 +107,12 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
 
     auto* run_row = new QHBoxLayout();
     cut_btn_ = new QPushButton("Cut Frames", left_box);
+    batch_btn_ = new QPushButton("Batch Folder…", left_box);
+    batch_btn_->setObjectName("imageCutterBatchFolder");
     cancel_btn_ = new QPushButton("Cancel", left_box);
     cancel_btn_->setEnabled(false);
     run_row->addWidget(cut_btn_, 1);
+    run_row->addWidget(batch_btn_);
     run_row->addWidget(cancel_btn_);
     left_v->addLayout(run_row);
 
@@ -243,6 +165,9 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
     connect(out_dir_edit_, &QLineEdit::textChanged, this, &ImageCutterPanel::on_params_changed);
 
     connect(arrangement_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ImageCutterPanel::on_params_changed);
+    connect(reading_order_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ImageCutterPanel::on_params_changed);
+    connect(batch_btn_, &QPushButton::clicked, this, &ImageCutterPanel::on_batch_folder_clicked);
+    connect(canvas_, &SheetOverlayCanvas::panel_vertex_moved, this, &ImageCutterPanel::apply_panel_vertex_edit);
     connect(frame_w_spin_, qOverload<int>(&QSpinBox::valueChanged), this, &ImageCutterPanel::on_params_changed);
     connect(frame_h_spin_, qOverload<int>(&QSpinBox::valueChanged), this, &ImageCutterPanel::on_params_changed);
     connect(offset_x_spin_, qOverload<int>(&QSpinBox::valueChanged), this, &ImageCutterPanel::on_params_changed);
@@ -288,6 +213,10 @@ void ImageCutterPanel::set_config(const ImageCutterConfig& raw_cfg) {
     out_dir_edit_->setText(QString::fromStdString(cfg.out_dir));
     const int idx = arrangement_combo_->findData(static_cast<int>(cfg.arrangement));
     if (idx >= 0) arrangement_combo_->setCurrentIndex(idx);
+    if (reading_order_combo_) {
+        const int ridx = reading_order_combo_->findData(QString::fromStdString(cfg.reading_order));
+        if (ridx >= 0) reading_order_combo_->setCurrentIndex(ridx);
+    }
     frame_w_spin_->setValue(cfg.frame_w);
     frame_h_spin_->setValue(cfg.frame_h);
     offset_x_spin_->setValue(cfg.offset_x);
@@ -351,6 +280,9 @@ void ImageCutterPanel::on_params_changed() {
     config_.out_dir = out_dir_edit_->text().trimmed().toStdString();
     config_.arrangement =
         static_cast<SheetArrangement>(arrangement_combo_->currentData().toInt());
+    if (reading_order_combo_) {
+        config_.reading_order = reading_order_combo_->currentData().toString().toStdString();
+    }
     config_.frame_w = frame_w_spin_->value();
     config_.frame_h = frame_h_spin_->value();
     config_.offset_x = offset_x_spin_->value();
@@ -373,16 +305,44 @@ std::string ImageCutterPanel::resolve_target_out_dir() const {
 void ImageCutterPanel::refresh_overlay() {
     if (source_image_.isNull()) {
         planned_rects_.clear();
+        detected_panels_.clear();
         canvas_->set_rects({});
+        canvas_->set_panels({});
         cut_btn_->setEnabled(false);
         return;
     }
+    const std::string target_out = resolve_target_out_dir();
+    const std::string err = validate_extract_output_dir(target_out, config_.source_path);
+    if (config_.arrangement == SheetArrangement::AutoPanels) {
+        planned_rects_.clear();
+        AutoPanelParams params;
+        params.order = parse_reading_order(config_.reading_order);
+        detected_panels_ =
+            detect_comic_panels(source_image_, stem_from_path(config_.source_path), params);
+        canvas_->set_rects({});
+        canvas_->set_panels(detected_panels_);
+        if (!err.empty()) {
+            summary_label_->setText("Output blocked: " + QString::fromStdString(err));
+            cut_btn_->setEnabled(false);
+            return;
+        }
+        summary_label_->setText(
+            QString("Auto Panels %1×%2 · %3 panel(s) (%4) · Output: %5")
+                .arg(source_image_.width())
+                .arg(source_image_.height())
+                .arg(detected_panels_.size())
+                .arg(QString::fromStdString(config_.reading_order).toUpper(),
+                     QString::fromStdString(target_out)));
+        cut_btn_->setEnabled(!running_ && !detected_panels_.empty());
+        return;
+    }
+
+    detected_panels_.clear();
+    canvas_->set_panels({});
     planned_rects_ =
         compute_sheet_cut_rects(source_image_.width(), source_image_.height(), config_);
     canvas_->set_rects(planned_rects_);
 
-    const std::string target_out = resolve_target_out_dir();
-    const std::string err = validate_extract_output_dir(target_out, config_.source_path);
     if (!err.empty()) {
         summary_label_->setText("Output blocked: " + QString::fromStdString(err));
         cut_btn_->setEnabled(false);
@@ -404,7 +364,9 @@ void ImageCutterPanel::refresh_overlay() {
 }
 
 void ImageCutterPanel::start_cut_now() {
-    if (running_ || source_image_.isNull() || planned_rects_.empty()) return;
+    const bool auto_mode = (config_.arrangement == SheetArrangement::AutoPanels);
+    const size_t total = auto_mode ? detected_panels_.size() : planned_rects_.size();
+    if (running_ || source_image_.isNull() || total == 0) return;
     active_out_dir_ = resolve_target_out_dir();
     const std::string err = validate_extract_output_dir(active_out_dir_, config_.source_path);
     if (!err.empty()) {
@@ -421,7 +383,7 @@ void ImageCutterPanel::start_cut_now() {
     running_ = true;
     cut_cursor_ = 0;
     produced_items_.clear();
-    produced_items_.reserve(planned_rects_.size());
+    produced_items_.reserve(total);
     progress_bar_->setValue(0);
     cut_btn_->setEnabled(false);
     cancel_btn_->setEnabled(true);
@@ -437,22 +399,28 @@ void ImageCutterPanel::on_cut_step() {
     if (!running_) return;
     namespace fs = std::filesystem;
     constexpr size_t kChunk = 8;
-    const size_t end = std::min(planned_rects_.size(), cut_cursor_ + kChunk);
+    const bool auto_mode = (config_.arrangement == SheetArrangement::AutoPanels);
+    const size_t total = auto_mode ? detected_panels_.size() : planned_rects_.size();
+    const size_t end = std::min(total, cut_cursor_ + kChunk);
     const double now_s = static_cast<double>(std::time(nullptr));
 
     for (size_t i = cut_cursor_; i < end; ++i) {
-        const auto& r = planned_rects_[i];
-        const QImage crop = source_image_.copy(r.x, r.y, r.w, r.h);
-        const fs::path out_file = fs::path(active_out_dir_) / r.filename;
-        if (crop.save(QString::fromStdString(out_file.string()), "PNG")) {
+        const QImage crop = auto_mode
+                                ? crop_panel_polygon(source_image_, detected_panels_[i].polygon)
+                                : source_image_.copy(planned_rects_[i].x, planned_rects_[i].y,
+                                                     planned_rects_[i].w, planned_rects_[i].h);
+        const std::string& fname = auto_mode ? detected_panels_[i].filename : planned_rects_[i].filename;
+        const int idx = auto_mode ? detected_panels_[i].index : planned_rects_[i].index;
+        const fs::path out_file = fs::path(active_out_dir_) / fname;
+        if (!crop.isNull() && crop.save(QString::fromStdString(out_file.string()), "PNG")) {
             std::error_code ec;
             GalleryItem item;
-            item.id = r.filename;
-            item.index = r.index - 1;
-            item.name = r.filename;
+            item.id = fname;
+            item.index = idx - 1;
+            item.name = fname;
             item.path = out_file.string();
             item.kind = "image";
-            item.mode = "sheet_cut";
+            item.mode = auto_mode ? "auto_panels" : "sheet_cut";
             item.mtime = now_s;
             if (fs::exists(out_file, ec) && !ec) {
                 item.size_bytes = static_cast<int64_t>(fs::file_size(out_file, ec));
@@ -461,9 +429,9 @@ void ImageCutterPanel::on_cut_step() {
         }
     }
     cut_cursor_ = end;
-    const int pct = static_cast<int>((cut_cursor_ * 100) / std::max<size_t>(1, planned_rects_.size()));
+    const int pct = static_cast<int>((cut_cursor_ * 100) / std::max<size_t>(1, total));
     progress_bar_->setValue(pct);
-    if (cut_cursor_ >= planned_rects_.size()) {
+    if (cut_cursor_ >= total) {
         finish_cut(false);
     }
 }
@@ -472,7 +440,10 @@ void ImageCutterPanel::finish_cut(bool cancelled) {
     cut_timer_->stop();
     running_ = false;
     cancel_btn_->setEnabled(false);
-    cut_btn_->setEnabled(!planned_rects_.empty());
+    const size_t total = (config_.arrangement == SheetArrangement::AutoPanels)
+                             ? detected_panels_.size()
+                             : planned_rects_.size();
+    cut_btn_->setEnabled(total > 0);
 
     if (cancelled) {
         summary_label_->setText(

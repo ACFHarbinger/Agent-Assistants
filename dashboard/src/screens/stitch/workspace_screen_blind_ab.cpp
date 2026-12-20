@@ -120,11 +120,13 @@ void StitchWorkspaceScreen::attach(const rp::dashboard::ScreenContext& ctx) {
             ctx_.navigate(rp::dashboard::parse_navigation_uri(target.toStdString()));
         }
     });
-    QObject::connect(widget_, &StitchWorkspaceWidget::open_blind_packs_requested, widget_, [this]() {
-        if (ctx_.navigate) {
-            ctx_.navigate(rp::dashboard::NavigationRequest{"blind", {}});
-        }
-    });
+    QObject::connect(widget_, &StitchWorkspaceWidget::open_blind_packs_requested, widget_,
+                     [this](const QString& pack_id) {
+                         if (!ctx_.navigate) return;
+                         std::map<std::string, std::string> params;
+                         if (!pack_id.trimmed().isEmpty()) params["pack"] = pack_id.trimmed().toStdString();
+                         ctx_.navigate(rp::dashboard::NavigationRequest{"blind", std::move(params)});
+                     });
     QObject::connect(widget_, &StitchWorkspaceWidget::status_message, widget_, [this](const QString& msg) {
         if (ctx_.set_status) ctx_.set_status(msg.toStdString());
     });

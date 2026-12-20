@@ -332,6 +332,7 @@ void MainWindow::refresh_run_history() {
 void MainWindow::refresh_status_bar() {
   if (!api_ || !control_online_) return;
   refresh_worktrees();
+  if (pipeline_strip_) pipeline_strip_->refresh();
   api_->get_json("/research/gpu-lock", [this](const ApiResponse& res) {
     if (res.ok) {
       parse_gpu_lock_summary(res.raw_body.toStdString(), status_bar_state_);
