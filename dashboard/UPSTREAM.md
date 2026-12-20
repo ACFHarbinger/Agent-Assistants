@@ -103,6 +103,7 @@ did not are verbatim at the new pin.
 | `src/core/settings_transfer.cpp` | ca-only | Settings export/import file: allowlist, all-or-none validation. |
 | `src/core/settings_transfer.hpp` | ca-only | |
 | `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
+| `src/core/selection_manifest.hpp` | ca-only | Canonical `rp.selection_manifest.v1` reader/writer mirrored from RP `pipeline/src/core/contracts/selection.hpp` (#589). |
 | `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/server_config_hosts.cpp` | ca-only | Definitions split out of `server_config.cpp`. |
 | `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. |
