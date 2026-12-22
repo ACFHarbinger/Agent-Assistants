@@ -15,6 +15,7 @@
 #include <algorithm>
 
 #include "core/json/json_lite.hpp"
+#include "ui/frame/layout_store.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -56,6 +57,24 @@ void request(ApiClient* api, QWidget* context, const QString& path, ApiCallback 
   }
   api->send(req, context, std::move(callback));
 }
+
+// Store edits in the existing settings file using the review payload. Bind them
+// to the confirmed server draft so a later server save cannot be overwritten by
+// stale local changes. Never put a session token or reviewer name in the key.
+QString recovery_key(const ApiClient& api, const std::string& pack, const QString& reviewer,
+                     const std::map<std::string, Pick>& confirmed) {
+  const auto& auth = api.auth();
+  if (auth.account_name == "env-token" ||
+      (auth.account_name.empty() && (auth.accounts_initialized || !auth.authorization_header.empty())))
+    return {};
+  const QJsonArray scope{QString::fromStdString(api.base_url().origin),
+                         QString::fromStdString(auth.account_name), reviewer,
+                         QString::fromStdString(pack)};
+  QCryptographicHash sha(QCryptographicHash::Sha256);
+  sha.addData(QJsonDocument(scope).toJson(QJsonDocument::Compact));
+  sha.addData(QByteArray::fromStdString(json_lite::dump(build_review_payload("", {}, confirmed, false))));
+  return "blind/edits/" + QString::fromLatin1(sha.result().toHex());
+}
 #endif
 }  // namespace
 
@@ -63,13 +82,13 @@ BlindWidget::BlindWidget(QWidget* parent) : QWidget(parent) { build_ui(); }
 
 void BlindWidget::build_ui() {
   auto* outer = new QVBoxLayout(this);
-  auto* tabs = new QTabWidget(this);
-  outer->addWidget(tabs);
-  auto* pair_page = new QWidget(tabs);
+  tabs_ = new QTabWidget(this);
+  outer->addWidget(tabs_);
+  auto* pair_page = new QWidget(tabs_);
   auto* layout = new QVBoxLayout(pair_page);
-  tabs->addTab(pair_page, "A/B pairs");
-  best_of_four_ = new BestOfFourWidget(tabs);
-  tabs->addTab(best_of_four_, "Best of 4");
+  tabs_->addTab(pair_page, "A/B pairs");
+  best_of_four_ = new BestOfFourWidget(tabs_);
+  tabs_->addTab(best_of_four_, "Best of 4");
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
   layout->addWidget(status_strip_);
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
@@ -158,7 +177,7 @@ void BlindWidget::build_ui() {
   reveal_view_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
   reveal_view_->hide();
   layout->addWidget(reveal_view_, 1);
-  connect(reviewer_edit_, &QLineEdit::textEdited, this, [this] { clear_review(); });
+  connect(reviewer_edit_, &QLineEdit::textChanged, this, [this] { clear_review(); });
   connect(reviewer_edit_, &QLineEdit::editingFinished, this, [this] {
     if (!ready_ && !pack_.empty()) load_info(pack_);
   });
@@ -194,6 +213,10 @@ void BlindWidget::build_ui() {
     p.wrong_for_character = wrong_->isChecked();
     p.choice = static_cast<Choice>(choice_box_->currentIndex());
     p.note = note_edit_->text().toStdString();
+    if (api_) {
+      edits_[pair] = p;
+      store_edits();
+    }
     refresh_pair_item(item);
     update_progress();
     update_enabled();
@@ -336,14 +359,32 @@ QString BlindWidget::progress_text() const {
 void BlindWidget::set_api(ApiClient* api) {
   if (api_ == api) return;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
-  if (api_) disconnect(api_, nullptr, this, nullptr);
+  if (api_) {
+    disconnect(api_, nullptr, this, nullptr);
+    reviewer_edit_->clear();
+    pack_.clear();
+    requested_pack_.clear();
+  }
   if (api) {
     connect(api, &ApiClient::target_changed, this, [this] {
       reviewer_edit_->clear();
+      pack_.clear();
+      requested_pack_.clear();
       reload_packs();
+    });
+    connect(api, &ApiClient::session_rejected, this, [this] {
+      reviewer_edit_->clear();
+      pack_.clear();
+      requested_pack_.clear();
+      packs_box_->clear();
+      clear_review();
     });
     connect(api, &QObject::destroyed, this, [this] {
       api_ = nullptr;
+      reviewer_edit_->clear();
+      pack_.clear();
+      requested_pack_.clear();
+      packs_box_->clear();
       clear_review();
     });
   }
@@ -357,6 +398,8 @@ void BlindWidget::clear_review() {
   ++generation_;
   ++image_generation_;
   picks_.clear();
+  edits_.clear();
+  recovery_key_.clear();
   criteria_.clear();
   info_ = {};
   sealed_ = ready_ = saving_ = false;
@@ -392,10 +435,17 @@ void BlindWidget::update_enabled() {
   packs_box_->setEnabled(!saving_);
 }
 
+void BlindWidget::open_pack(const std::string& requested) {
+  tabs_->setCurrentIndex(0);
+  if (requested == pack_ && !current_pair_id().empty()) return;
+  requested_pack_ = requested;
+  reload_packs();
+}
+
 void BlindWidget::reload_packs() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  const auto previous = pack_;
+  const auto previous = requested_pack_.empty() ? pack_ : requested_pack_;
   pack_.clear();
   clear_review();
   packs_box_->clear();
@@ -417,6 +467,12 @@ void BlindWidget::reload_packs() {
       return;
     }
     const auto selected = std::find(packs.begin(), packs.end(), previous);
+    if (!requested_pack_.empty() && selected == packs.end()) {
+      // A stale link must never send a reviewer to the first unrelated pack.
+      set_packs(packs, {});
+      status_strip_->set_error(tr("Requested pack unavailable. Select a pack or retry."));
+      return;
+    }
     set_packs(packs, selected == packs.end() ? packs.front() : *selected);
   });
 #endif
@@ -426,13 +482,17 @@ void BlindWidget::set_packs(const std::vector<std::string>& packs, const std::st
   const QSignalBlocker block(packs_box_);
   packs_box_->clear();
   for (const auto& p : packs) packs_box_->addItem(QString::fromStdString(p));
-  packs_box_->setCurrentText(QString::fromStdString(selected));
+  packs_box_->setCurrentIndex(packs_box_->findText(QString::fromStdString(selected)));
   load_info(selected);
 }
 
 void BlindWidget::load_info(const std::string& pack) {
   clear_review();
   pack_ = pack;
+  if (!pack.empty()) {
+    requested_pack_.clear();
+    status_strip_->clear();
+  }
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || pack.empty()) return;
   request(api_, this, QString::fromStdString("/blind/" + pack),
@@ -480,6 +540,10 @@ void BlindWidget::load_review() {
       if (it != draft.picks.end() && !it->second.sha256.empty()) picks_[pair] = it->second;
     }
     sealed_ = draft.submitted;
+    if (!sealed_) {
+      recovery_key_ = recovery_key(*api_, pack_, reviewer_edit_->text().trimmed(), picks_);
+      restore_edits();
+    }
     ready_ = true;
     refresh_all_pair_items();
     update_progress();
@@ -487,9 +551,44 @@ void BlindWidget::load_review() {
     update_enabled();
     if (sealed_) status_label_->setText(tr("Review submitted and locked."));
     if (!sealed_ && draft.exists) status_label_->setText(tr("Draft restored."));
+    if (!edits_.empty()) status_label_->setText(tr("Unsaved choices restored. Save to sync."));
     load_pair();
   });
 #endif
+}
+
+void BlindWidget::restore_edits() {
+  if (recovery_key_.isEmpty()) return;
+  const auto settings = common::LayoutStore::make_settings();
+  const auto data = settings->value(recovery_key_).toByteArray();
+  if (data.isEmpty()) return;
+  json_lite::Value root;
+  ReviewDraft edits;
+  if (!json_lite::parse(data.toStdString(), root) || !parse_review(root, edits)) return;
+  for (const auto& pair : info_.pairs) {
+    const auto it = edits.picks.find(pair);
+    if (it == edits.picks.end() || it->second.sha256.empty()) continue;
+    picks_[pair] = edits_[pair] = it->second;
+  }
+}
+
+void BlindWidget::store_edits() {
+  if (recovery_key_.isEmpty()) {
+    status_label_->setText(tr("Save the draft to keep these choices across restarts."));
+    return;
+  }
+  auto settings = common::LayoutStore::make_settings();
+  if (edits_.empty()) {
+    settings->remove(recovery_key_);
+  } else {
+    const auto data = json_lite::dump(build_review_payload("", {}, edits_, false));
+    settings->setValue(recovery_key_, QByteArray::fromStdString(data));
+  }
+  settings->sync();
+  if (settings->status() != QSettings::NoError)
+    status_label_->setText(tr("Local recovery unavailable. Save the draft before closing."));
+  else if (!edits_.empty())
+    status_label_->setText(tr("Choices kept locally. Save to sync."));
 }
 
 void BlindWidget::load_pair() {
@@ -503,8 +602,9 @@ void BlindWidget::load_pair() {
   if (!api_ || pair.empty() || !ready_) return;
   canvas_->scene()->addText(tr("Loading comparison…"));
   request(api_, this, QString::fromStdString("/blind/" + pack_ + "/pair?n=" + url_encode(pair)),
-          [this, gen = image_generation_, pack = pack_, pair](const ApiResponse& resp) {
-    if (gen != image_generation_ || pack != pack_ || pair != current_pair_id()) return;
+          [this, session = generation_, gen = image_generation_, pack = pack_, pair](const ApiResponse& resp) {
+    if (session != generation_ || gen != image_generation_ ||
+        pack != pack_ || pair != current_pair_id()) return;
     auto* scene = canvas_->scene();
     scene->clear();
     QPixmap pix;
@@ -520,6 +620,7 @@ void BlindWidget::load_pair() {
     const auto it = picks_.find(pair);
     if (it != picks_.end() && it->second.sha256 != digest_) {
       picks_.erase(it);
+      if (edits_.erase(pair)) store_edits();
       refresh_pair_item(pairs_list_->currentItem());
       update_progress();
       sync_current_pair_controls();
@@ -672,7 +773,11 @@ void BlindWidget::save(bool submit) {
       set_error_text(tr("Save failed. ") + resp.error);
     } else {
       set_error_text({});
+      edits_.clear();
+      store_edits();
       sealed_ = resp.json.object().value("submitted").toBool();
+      recovery_key_ = sealed_ ? QString() :
+          recovery_key(*api_, pack_, reviewer_edit_->text().trimmed(), picks_);
       status_label_->setText(submit ? tr("Review submitted and locked.") : tr("Draft saved."));
     }
     update_enabled();
@@ -692,8 +797,10 @@ void BlindScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api(ctx.api);
 }
 
-void BlindScreen::on_activated(const rp::dashboard::NavigationRequest&) {
-  if (widget_->current_pair_id().empty()) widget_->reload_packs();
+void BlindScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
+  const auto pack = request.params.find("pack");
+  if (pack != request.params.end() && !pack->second.empty()) widget_->open_pack(pack->second);
+  else if (widget_->current_pair_id().empty()) widget_->reload_packs();
 }
 
 std::vector<rp::dashboard::ScreenCommand> BlindScreen::commands() {
