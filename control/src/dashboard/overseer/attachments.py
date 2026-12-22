@@ -164,14 +164,20 @@ def stage(sources: Sequence[str | os.PathLike[str]]) -> Staged:
             partial = folder / f"{position:02d}.partial"
             try:
                 sha256, size = _copy_hashed(given, partial)
-                copied = _hash_file(partial)
             except OSError as exc:
                 raise JobError(f"attachment {position} ({given}) could not be copied: {exc.strerror or exc}") from exc
-            if copied != sha256:
-                raise JobError(f"attachment {position} ({given}) did not verify: the copy differs from the source")
             stored = f"{position:02d}-{sha256[:_HASH_PREFIX]}__{_safe_name(given.name)}"
             os.rename(partial, folder / stored)
             staged.files.append(_File(given.resolve(), given.name, stored, sha256, size))
+        # Read back the complete set under its final filenames. A later copy can
+        # fail or damage an earlier one before the batch is ready for publication.
+        for position, item in enumerate(staged.files, start=1):
+            try:
+                copied = _hash_file(folder / item.stored)
+            except OSError as exc:
+                raise JobError(f"attachment {position} ({item.name}) could not be verified: {exc}") from exc
+            if copied != item.sha256:
+                raise JobError(f"attachment {position} ({item.name}) did not verify: the copy differs from the source")
         _sync_dir(folder)
     except BaseException:
         staged.discard()

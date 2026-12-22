@@ -36,6 +36,7 @@ namespace rp::dashboard::stitch {
 void StitchWorkspaceWidget::apply_workspace_json(const std::string& json_text) {
     JsonValue parsed;
     if (!rp::dashboard::json_util::json_parse(json_text, parsed)) return;
+    ++edit_generation_;
     data_ = WorkspaceData::from_json(parsed);
     edits_.clear();
     disabled_edges_.clear();
@@ -103,6 +104,7 @@ void StitchWorkspaceWidget::apply_workspace_json(const std::string& json_text) {
 void StitchWorkspaceWidget::apply_saved_adjustments_json(const std::string& json_text) {
     JsonValue parsed;
     if (!rp::dashboard::json_util::json_parse(json_text, parsed)) return;
+    const auto generation = ++edit_generation_;
     saved_ = SavedAdjustmentsResult::from_json(parsed);
     const auto* edges = parsed.find("disabled_edges");
     const bool disabled = edges && edges->is_array() ? !edges->as_array()->empty() : !disabled_edges_.empty();
@@ -121,7 +123,8 @@ void StitchWorkspaceWidget::apply_saved_adjustments_json(const std::string& json
         emit rerun_requested(QString::fromStdString(body_str));
         set_status(QString("Saved adjustments v%1 — re-compositing panorama…").arg(saved_->version));
         post_json_raw("/stitch/rerun", body_str,
-                      [this](bool ok, const std::string& resp, const QString& err) {
+                      [this, generation](bool ok, const std::string& resp, const QString& err) {
+                          if (generation != edit_generation_) return;
                           if (!ok) {
                               set_status("Re-run failed: " + err);
                               return;
@@ -146,7 +149,11 @@ void StitchWorkspaceWidget::apply_rerun_json(const std::string& json_text) {
     const auto metadata = repair::poses(rerun_->poses_path);
     compare_pixels_btn_->setEnabled(!ab.empty() && metadata.contains("panorama_origin")
                                     && !data_.poses_path.empty());
-    if (metadata["method"].toString() == "stitcher_v0_resolved") {
+    // The rerun writes a NEW adjustments path. Compare the source field in its pose
+    // sidecar to the saved version, so an older solve cannot clear a later warning.
+    const bool matches_save = !saved_ || saved_->adjustments_path.empty() ||
+        metadata["source_adjustments_path"].toString().toStdString() == saved_->adjustments_path;
+    if (matches_save && metadata["method"].toString() == "stitcher_v0_resolved") {
         unapplied_edges_label_->hide();
         const auto edges = repair::poses(rerun_->adjustments_path)["disabled_edges"];
         auto msg = result_label_->text() + " · graph re-solved";
@@ -249,12 +256,14 @@ void StitchWorkspaceWidget::on_reset_all() {
 
 void StitchWorkspaceWidget::on_save_and_rerun() {
     if (data_.output_path.empty() || !current_validation().ok()) return;
+    const auto generation = ++edit_generation_;
     const JsonValue body = build_adjustments_payload(data_, edits_, disabled_edges_);
     const std::string body_str = rp::dashboard::json_util::json_stringify(body);
     emit save_adjustments_requested(QString::fromStdString(body_str));
     set_status("Saving adjustments sidecar…");
     post_json_raw("/stitch/adjustments", body_str,
-                  [this](bool ok, const std::string& resp, const QString& err) {
+                  [this, generation](bool ok, const std::string& resp, const QString& err) {
+                      if (generation != edit_generation_) return;
                       if (!ok) {
                           set_status("Save adjustments failed: " + err);
                           return;

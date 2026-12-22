@@ -154,6 +154,7 @@ bool blind_session() {
     return picks.count(key) && picks.at(key).sha256 == digest.toHex().toStdString() &&
            picks.at(key).choice == Choice::Right && picks.at(key).wrong_for_character == (id == 2);
   };
+  QJsonObject first_ten;
   if (!pick(1)) return false;
   for (int i = 2; i <= 20; i += 2) {
     if (i != 10 && i != 20) {
@@ -174,6 +175,7 @@ bool blind_session() {
         if (req.method == "POST" && req.target == "/blind/day/review")
           saved = QJsonDocument::fromJson(req.body).object();
       if (saved.value("picks").toObject().size() != 10 || saved.value("submit").toBool()) return false;
+      first_ten = saved.value("picks").toObject();
       saved.insert("exists", true);
       saved.insert("submitted", false);
       control.reply("GET /blind/day/review?reviewer=Test", 200, QJsonDocument(saved).toJson());
@@ -184,9 +186,41 @@ bool blind_session() {
           choice->currentIndex() != static_cast<int>(Choice::Right)) return false;
       list->setCurrentRow(10);
       if (!pick(11)) return false;
+      // No successful save for the eleventh choice. Reload only the ten
+      // acknowledged rows from control and the last one from local recovery.
+      control.reply("POST /blind/day/review", 503, R"({"error":"offline"})");
+      widget->trigger_save_draft();
+      if (!until([&] { return control.count("POST", "/blind/day/review") == 2 &&
+                              choice->isEnabled(); })) return false;
+      widget.reset();
+      if (!start() || widget->picks().size() != 11 ||
+          widget->picks().at("11").choice != Choice::Right) return false;
     }
   }
   if (widget->picks().size() != 20) return false;
+  control.reply("POST /blind/day/review", 200, R"({"submitted":false})");
+  widget->trigger_save_draft();
+  if (!until([&] { return control.count("POST", "/blind/day/review") == 3 &&
+                          choice->isEnabled(); })) return false;
+  QJsonObject last;
+  for (const auto& req : control.seen())
+    if (req.method == "POST" && req.target == "/blind/day/review")
+      last = QJsonDocument::fromJson(req.body).object();
+  const auto final_picks = last.value("picks").toObject();
+  if (final_picks.size() != 20 || last.value("submit").toBool()) return false;
+  for (auto it = first_ten.begin(); it != first_ten.end(); ++it)
+    if (final_picks.value(it.key()) != it.value()) return false;
+  control.reply("POST /blind/day/review", 200, R"({"submitted":true})");
+  widget->trigger_submit();
+  if (!until([&] { return control.count("POST", "/blind/day/review") == 4 &&
+                          reviewer->isEnabled() && !choice->isEnabled(); })) return false;
+  for (const auto& req : control.seen())
+    if (req.method == "POST" && req.target == "/blind/day/review")
+      last = QJsonDocument::fromJson(req.body).object();
+  if (!last.value("submit").toBool() || last.value("picks").toObject() != final_picks) return false;
+  if (control.count("POST", "/blind/day/reveal")) return false;
+  for (auto* view : widget->findChildren<QTextEdit*>())
+    if (!view->toPlainText().isEmpty()) return false;
   const QByteArray stats = "/research/bench/blind/";
   const QByteArray board = stats + "leaderboard?pack=day";
   const QByteArray next = stats + "next-pair?pack=day";
@@ -198,11 +232,12 @@ bool blind_session() {
   control.reply("GET " + next, 200,
                 R"({"pack":"day","next_pair":{"left":"red","right":"blue"}})");
   control.reply("GET " + verdicts, 200, R"({"files":7,"verdicts":{"keep":4}})");
-  widget->set_reveal({});
+  control.reply("POST /blind/day/reveal", 200, R"({"pack":"day","note":"identity unlocked"})");
+  widget->trigger_reveal();
   if (!until([&] {
         for (auto* view : widget->findChildren<QTextEdit*>()) {
           const auto text = view->toPlainText();
-          if (text.contains("12 comparisons") && text.contains("red vs blue") &&
+          if (text.contains("identity unlocked") && text.contains("12 comparisons") && text.contains("red vs blue") &&
               text.contains("7 files")) return true;
         }
         return false;
@@ -221,6 +256,86 @@ bool blind_session() {
   settle();
   return reviewer->text().isEmpty() && !choice->isEnabled() &&
          widget->picks().empty() && canvas->scene()->items().empty();
+}
+
+bool forwarded_pack() {
+  rp::dashboard::test::FakeControl control;
+  if (!control.port()) return false;
+  auto* api = control.make_client(&control);
+  control.reply("GET /blind", 200, R"({"packs":["day","night"]})");
+  for (const auto& pack : {QByteArray("day"), QByteArray("night")}) {
+    const QJsonObject info{{"pack", QString::fromUtf8(pack)}, {"pairs", QJsonArray{"01"}}};
+    control.reply("GET /blind/" + pack, 200, QJsonDocument(info).toJson());
+    for (const auto& reviewer : {QByteArray("Test"), QByteArray("Other")}) {
+      control.reply("GET /blind/" + pack + "/review?reviewer=" + reviewer,
+                    200, R"({"exists":false,"submitted":false,"criteria":[],"picks":{}})");
+    }
+  }
+  control.reply("GET /blind/day/pair?n=01", 200, composite(1));
+  control.reply("GET /blind/night/pair?n=01", 200, composite(101));
+
+  // Exercise the real screen activation route. Each widget restart also
+  // creates a new API client using the same account and control endpoint.
+  QWidget parent;
+  rp::dashboard::ScreenContext ctx;
+  ctx.api = api;
+  auto create = [&](const QString& name) {
+    auto screen = rp::dashboard::blind::create_blind_screen(&parent);
+    screen->attach(ctx);
+    for (auto* field : screen->widget()->findChildren<QLineEdit*>())
+      if (field->placeholderText() == "reviewer name") field->setText(name);
+    return screen;
+  };
+  auto screen = create("Test");
+  auto* widget = qobject_cast<BlindWidget*>(screen->widget());
+  auto* tabs = widget->findChild<QTabWidget*>();
+  auto* canvas = widget->findChild<QGraphicsView*>("blindPair");
+  if (!tabs || !canvas) return false;
+  tabs->setCurrentIndex(1);
+  screen->on_activated({"blind", {{"pack", "night"}}});
+  if (!until([&] { return showing(canvas, 101); }) || tabs->currentIndex() != 0 ||
+      control.count("GET", "/blind/day")) return false;
+  QComboBox* choice = nullptr;
+  for (auto* box : widget->findChildren<QComboBox*>())
+    if (box->itemText(0) == "Left") choice = box;
+  if (!choice || !choice->isEnabled()) return false;
+  choice->setCurrentIndex(static_cast<int>(Choice::Left));
+  if (widget->picks().size() != 1) return false;
+  screen->on_activated({"blind", {{"pack", "day"}}});
+  if (!until([&] { return showing(canvas, 1); }) || !widget->picks().empty()) return false;
+  screen->on_activated({"blind", {{"pack", "night"}}});
+  if (!until([&] { return showing(canvas, 101); }) || widget->picks().size() != 1) return false;
+  const int requests = control.count("GET", "/blind/day");
+  screen->on_activated({"blind", {{"pack", "absent"}}});
+  const auto* strip = widget->findChild<rp::dashboard::common::ScreenStatusStrip*>();
+  if (!strip || !until([&] { return strip->text().contains("unavailable"); }) ||
+      !canvas->scene()->items().empty() || choice->isEnabled() ||
+      control.count("GET", "/blind/day") != requests ||
+      control.count("GET", "/blind/absent")) return false;
+  screen->on_activated({"blind", {{"pack", "day"}}});
+  if (!until([&] { return showing(canvas, 1); }) || !strip->text().isEmpty()) return false;
+
+  auto restored_count = [&](const QString& reviewer, int expected, size_t count,
+                            const std::string& account = {}) {
+    ctx.api = control.make_client(&control);
+    if (!account.empty()) {
+      auto session = ctx.api->auth();
+      session.account_name = account;
+      ctx.api->set_session(session);
+    }
+    auto restarted = create(reviewer);
+    auto* current = qobject_cast<BlindWidget*>(restarted->widget());
+    auto* view = current->findChild<QGraphicsView*>("blindPair");
+    restarted->on_activated({"blind", {{"pack", "night"}}});
+    return until([&] { return showing(view, expected); }) && current->picks().size() == count;
+  };
+  if (!restored_count("Other", 101, 0) || !restored_count("Test", 101, 0, "another-account") ||
+      !restored_count("Test", 101, 1)) return false;
+  // Same public pair ID with replaced bytes cannot inherit the saved pick.
+  control.reply("GET /blind/night/pair?n=01", 200, composite(201));
+  if (!restored_count("Test", 201, 0)) return false;
+  return !control.count("POST", "/blind/night/review") &&
+         !control.count("POST", "/blind/night/reveal");
 }
 
 // Win reasons, end to end against a fake server: chips appear only after a winning pick is logged,
@@ -655,6 +770,7 @@ int main(int argc, char* argv[]) {
   best_of_four_compare_checks(check);
 #if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   check(blind_session(), "20 real composite replies, draft restart and stale pair, pack and session");
+  check(forwarded_pack(), "forwarded pack, missing pack, reviewer isolation and digest change");
   check(win_reasons_session(), "win reasons after a logged pick, none after reject-all, over the fake server");
 #endif
   if (failures == 0) std::cout << "blind_gui_smoke_test OK\n";

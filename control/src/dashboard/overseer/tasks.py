@@ -167,7 +167,12 @@ def _save(path: Path, tasks: list[dict]) -> None:
     tmp = path.with_suffix(".tmp")
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.write(fd, payload.encode("utf-8"))
+        remaining = memoryview(payload.encode("utf-8"))
+        while remaining:
+            written = os.write(fd, remaining)
+            if not written:
+                raise OSError("task store write made no progress")
+            remaining = remaining[written:]
         os.fsync(fd)
     finally:
         os.close(fd)

@@ -52,11 +52,6 @@ void StitchWorkspaceWidget::build_adjustments_tab() {
     versions_label_ = new QLabel("Adjustment versions: none", top_box);
     versions_label_->setWordWrap(true);
     top_layout->addWidget(versions_label_);
-    unapplied_edges_label_ = new QLabel("Edge disables were saved but did not affect this panorama.", top_box);
-    unapplied_edges_label_->setObjectName("stitchUnappliedEdges");
-    unapplied_edges_label_->setWordWrap(true);
-    unapplied_edges_label_->hide();
-    top_layout->addWidget(unapplied_edges_label_);
 
     validation_label_ = new QLabel(top_box);
     validation_label_->setStyleSheet("color: #f87171;");
