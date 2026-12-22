@@ -93,6 +93,40 @@ class AllOrNothing(_Store):
         self.assertEqual(len(calls), 2)
         self.assert_nothing_published()
 
+    def test_first_copy_changed_during_second_copy(self):
+        real = attachments._copy_hashed
+
+        def copy(source: Path, target: Path):
+            result = real(source, target)
+            if source == self.second:
+                next(target.parent.glob("01-*")).write_bytes(b"damaged")
+            return result
+
+        with patch.object(attachments, "_copy_hashed", copy), self.assertRaisesRegex(JobError, "attachment 1"):
+            self._create([self.first, self.second])
+        self.assert_nothing_published()
+
+    def test_partial_store_writes_complete_before_publication(self):
+        write = os.write
+
+        def short_write(fd, buf):
+            return write(fd, buf[:17])
+
+        with patch.object(tasks.os, "write", short_write):
+            saved = self._create([self.first, self.second])
+        rows = tasks.list_tasks()["tasks"]
+        self.assertEqual([row["id"] for row in rows], [saved["id"]])
+        self.assertEqual([Path(f["file"]).read_bytes() for f in rows[0]["attachments"]],
+                         [self.first.read_bytes(), self.second.read_bytes()])
+
+    def test_stalled_store_write_preserves_previous_task_and_files(self):
+        saved = self._create([self.first])
+        with patch.object(tasks.os, "write", return_value=0), self.assertRaises(JobError):
+            self._create([self.second])
+        self.assertEqual([row["id"] for row in tasks.list_tasks()["tasks"]], [saved["id"]])
+        self.assertEqual([p.name for p in attachments.root().iterdir() if p.name != ".staging"], [saved["id"]])
+        self.assertEqual(Path(saved["attachments"][0]["file"]).read_bytes(), self.first.read_bytes())
+
     def test_second_file_missing(self):
         with self.assertRaises(JobError):
             self._create([self.first, self.tree / "set-b" / "gone.png"])
