@@ -1,7 +1,16 @@
 #include <QApplication>
 #include <QMenu>
 #include <QDialog>
+#include <QBuffer>
+#include <QElapsedTimer>
+#include <QImage>
 #include <QKeyEvent>
+#include <QListWidget>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QTextEdit>
+#include <QTreeWidget>
 #include <unistd.h>
 
 #include <algorithm>
@@ -12,6 +21,7 @@
 #include <string>
 #include <thread>
 
+#include "screens/ca_tasks/fake_control.hpp"
 #include "support/isolated_settings.hpp"
 #include "screens/extract/extract_screen.hpp"
 #include "app/main_window.hpp"
@@ -64,6 +74,101 @@ void check(bool cond, const char* msg) {
     std::cerr << "GUI SMOKE FAIL: " << msg << "\n";
     ++g_failures;
   }
+}
+
+// Curate through the shell: Edit image, then each way back, and F5. The screen's own test
+// (curate_gui_smoke_test) covers the cases in detail.
+void curate_keeps_its_place(const std::filesystem::path& root) {
+  rp::dashboard::test::FakeControl server;
+  int loads = 0;
+  const auto publish = [&] {  // the width tells which reply has arrived
+    QByteArray images;
+    for (int n = 1; n <= 60; ++n) {
+      const QByteArray id = QByteArray::number(n).rightJustified(2, '0');
+      images += (n > 1 ? "," : "") + QByteArray(R"({"name":"p)") + id +
+                R"(.png","bucket":"inbox","caption":"","tags":[],"height":8,"sha256":"sha)" + id +
+                R"(","width":)" + QByteArray::number(100 + loads) + "}";
+    }
+    server.reply("GET /sets/lantern", 200, R"({"id":"lantern","name":"Lantern","images":[)" + images + "]}");
+  };
+  server.reply("GET /sets", 200, R"({"sets":[{"id":"lantern","name":"Lantern"}]})");
+  publish();
+  const auto png_target = QByteArray::fromStdString(rp::dashboard::curate::set_image_png_url(
+      "lantern", "p05.png", rp::dashboard::curate::Bucket::Inbox));
+  QByteArray png;
+  QBuffer png_file(&png);
+  png_file.open(QIODevice::WriteOnly);
+  QImage pixels(8, 8, QImage::Format_RGB888);
+  pixels.fill(Qt::darkCyan);
+  pixels.save(&png_file, "PNG");
+  server.reply("GET " + png_target, 200, png);
+
+  rp::dashboard::SettingsStore settings(rp::dashboard::SettingsStore::default_path(root));
+  std::unique_ptr<rp::dashboard::ApiClient> api(server.make_client(nullptr));
+  rp::dashboard::ServerLauncher launcher(root, "127.0.0.1", server.port());
+  rp::dashboard::MainWindow w(api.get(), &settings, &launcher, root.string(), root.string());
+  w.resize(1360, 840);
+  w.show();
+  check(w.navigate_to("curate"), "curate place: open Curate");
+  auto* screen = dynamic_cast<rp::dashboard::curate::CurateScreen*>(w.screen_by_id("curate"));
+  auto* curate = screen ? screen->curate_widget() : nullptr;
+  if (!curate) return check(false, "curate place: no Curate widget");
+
+  const auto landed = [&] {
+    QElapsedTimer clock;
+    clock.start();
+    const auto arrived = [&] {
+      return curate->current_set() && !curate->current_set()->images.empty() &&
+             curate->current_set()->images[0].width == 100 + loads;
+    };
+    while (!arrived() && clock.elapsed() < 3000) QApplication::processEvents(QEventLoop::AllEvents, 5);
+    return arrived();
+  };
+  check(landed(), "curate place: the set loads");
+  QListWidget* images = nullptr;
+  for (auto* list : curate->findChildren<QListWidget*>())
+    if (list->count() == 60) images = list;
+  if (!images) return check(false, "curate place: no image list");
+  images->setCurrentRow(4);
+  curate->findChild<QTextEdit*>()->setPlainText("half a caption");
+  images->verticalScrollBar()->setValue(2);
+
+  const auto kept = [&](const char* how) {
+    check(landed(), how);
+    check(images->currentRow() == 4 && images->verticalScrollBar()->value() == 2 &&
+              curate->findChild<QTextEdit*>()->toPlainText() == "half a caption",
+          how);
+  };
+  const auto edit_image = [&] {
+    curate->findChild<QPushButton*>("editSetImage")->click();
+    check(w.active_screen_id() == "editor", "curate place: Edit image opens the Editor");
+    ++loads;
+    publish();
+  };
+  edit_image();
+  check(w.nav_back_button()->isEnabled(), "curate place: Back is enabled in the Editor");
+  w.nav_back_button()->click();
+  check(w.active_screen_id() == "curate", "curate place: Back returns to Curate");
+  kept("curate place: header Back keeps image, scroll and draft");
+  edit_image();
+  const auto entries = w.nav_tree()->findItems("Curate", Qt::MatchExactly | Qt::MatchRecursive);
+  if (entries.size() == 1) emit w.nav_tree()->itemClicked(entries.first(), 0);
+  check(w.active_screen_id() == "curate", "curate place: the sidebar returns to Curate");
+  kept("curate place: the sidebar keeps image, scroll and draft");
+  ++loads;
+  publish();
+  bool pressed = false;  // the window's own F5; other screens bind one too
+  for (auto* shortcut : w.findChildren<QShortcut*>(QString(), Qt::FindDirectChildrenOnly)) {
+    if (pressed || shortcut->key() != QKeySequence(Qt::Key_F5)) continue;
+    emit shortcut->activated();
+    pressed = true;
+  }
+  check(pressed, "curate place: F5 is bound");
+  kept("curate place: F5 keeps image, scroll and draft");
+  check(server.count("GET", png_target) == 1,
+        "curate place: the PNG is requested once");
+  w.close();
+  QApplication::processEvents();
 }
 
 }  // namespace
@@ -1108,6 +1213,13 @@ int main(int argc, char* argv[]) {
       w2.close();
       app.processEvents();
     }
+  }
+
+  // 11. Leaving Curate for the Editor and coming back.
+  {
+    const auto place_root = tmp_root / "curate_place";
+    std::filesystem::create_directories(place_root, ec);
+    curate_keeps_its_place(place_root);
   }
 
   std::filesystem::remove_all(tmp_root, ec);

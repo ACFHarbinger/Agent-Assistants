@@ -1,6 +1,6 @@
-# Native dashboard — Curate screen core (`#224`)
+# Native dashboard — Curate screen (`#224`)
 
-Qt-free C++17 port of `dashboard/src/screens/Curate.tsx` (art sets mode) and
+The core is a Qt-free C++17 port of `dashboard/src/screens/Curate.tsx` (art sets mode) and
 `dashboard/src/components/CatalogCurate.tsx` (catalog curation mode). Talks to
 the existing Python control server over the same JSON routes the web dashboard
 used; nothing new was needed server-side.
@@ -11,11 +11,33 @@ used; nothing new was needed server-side.
   diversity parsing, bucket filters and badges, upload-name safety, rating
   validation, catalog image parsing, tier/adult-review rules, role handling,
   all URL and request-body builders.
+- `curate_screen.{hpp,cpp}`, `curate_screen_actions.cpp` (`curate_qt`): the widgets, loading,
+  and the actions that write to a set or the catalog.
+- `curate_screen_drafts.cpp` (`curate_qt`): the place in the image list and unsaved text
+  across reloads (below).
 - JSON comes from `dashboard/src/core/json/json.hpp`.
 - `dashboard/test/screens/curate/curate_core_test.cpp` — hermetic unit tests.
+- `dashboard/test/screens/curate/curate_gui_smoke_test.cpp` — the screen offscreen against a
+  loopback fake server: reloads, drafts, moves, uploads and late replies.
 - `dashboard/test/screens/curate/curate_live_test.cpp` — POSIX loopback HTTP against a real isolated
   control server: create set, PNG upload (raw bytes + `X-Image-Name` header),
   caption/tags/rating, move, warnings, diversity, promote with manifest.
+
+## Reloads and unsaved text
+
+Coming back to the screen, F5, a save, a move and a PNG upload all reload the open set.
+
+- The selected image, the bucket filter and the scroll position stay as they were.
+- After a move the moved image stays selected if the filter still shows it. Otherwise the next
+  image in the list is selected, or the one before it at the end of the list. The same goes
+  for an image that is gone.
+- An unsaved caption, tags or rating belongs to one image (set and name) and is only shown on
+  and saved to that one. It stays while another image is selected; the list marks such images
+  "unsaved". It is held in memory and is lost when the app closes.
+- If the image or its set is gone, or its sha256 changed, the screen says so and the text moves
+  to the read-only "Unsaved text set aside" box, where it can be copied until discarded. An
+  edit made in the Editor counts as a change unless "Back to Curate" is used to return.
+- The preview of an unchanged image is not requested again; the last 48 are kept by sha256.
 
 ## Build and test
 
@@ -44,8 +66,6 @@ ctest also runs it when `RP_CURATE_LIVE_PORT=18879` is exported at configure tim
 
 ## Parity notes (honest gaps vs the web screen)
 
-- **Qt widgets layer is not part of this lane** — the issue asks for the cores;
-  the widgets are a follow-up (same pattern as `#222`'s cores).
 - `/catalog/*` routes are broker-backed: the core parses/validates, but the
   catalog live path only runs where the broker answers (the sets live test
   covers the native routes end to end).

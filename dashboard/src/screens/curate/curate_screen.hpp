@@ -6,9 +6,13 @@
 #include <QWidget>
 #include <QCache>
 #include <QPixmap>
+#include <QSet>
 
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/screen.h"
@@ -17,9 +21,11 @@
 
 class QCheckBox;
 class QComboBox;
+class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QTabWidget;
@@ -27,6 +33,25 @@ class QTableWidget;
 class QTextEdit;
 
 namespace rp::dashboard::curate {
+
+// "a, b" as the tags field and the server's tag list both spell it.
+std::vector<std::string> split_tags(const QString& raw);
+
+// Typed but unsaved Inspector fields of one image, and the bytes they were typed for.
+struct ImageDraft {
+    std::string sha256;
+    std::optional<QString> caption, tags;
+    std::optional<int> rating;
+    bool empty() const { return !caption && !tags && !rating; }
+};
+
+// The image the Inspector fields belong to, and what they were filled with.
+struct EditedImage {
+    std::string set, image, sha256;
+    Bucket bucket = Bucket::Inbox;
+    QString caption, tags;
+    int rating = 3;
+};
 
 class CurateWidget : public QWidget {
     Q_OBJECT
@@ -80,7 +105,18 @@ class CurateWidget : public QWidget {
     void rebuild_images_list();
     void rebuild_catalog_table();
     void load_set_detail(const std::string& set_id);
+    void reload_if_open(const std::string& set_id);
     void load_image_preview(const SetImage& img);
+    // Place and drafts across reloads (curate_screen_drafts.cpp).
+    void stash_draft();
+    bool settle_drafts();
+    void drop_missing_sets();
+    QWidget* build_set_aside_box(QWidget* parent);
+    void set_aside(const ImageDraft& draft, const QString& reason);
+    int row_to_select(const std::vector<SetImage>& old_images, int old_row) const;
+    QString row_text(int row) const;
+    void show_selected_image();
+    void expect_new_bytes(const std::string& set_id, const std::string& image);
     void set_status(const QString& msg);
     std::optional<SetImage> selected_image() const;
     void post_json_str(const std::string& path, const std::string& json_body,
@@ -93,6 +129,12 @@ class CurateWidget : public QWidget {
     std::vector<SetSummary> sets_;
     std::optional<ArtSet> current_set_;
     std::vector<SetImage> visible_images_;
+    BucketFilter listed_filter_ = BucketFilter::All;  // the filter visible_images_ was made with
+    std::string open_set_;  // the set last opened; current_set_ until its reply arrives
+    using DraftKey = std::pair<std::string, std::string>;  // set id, image name
+    std::map<DraftKey, ImageDraft> drafts_;
+    std::optional<EditedImage> editing_;
+    QSet<QString> previews_loading_;  // digests of the previews on their way
     std::vector<SetWarning> warnings_;
     std::optional<DiversitySpread> diversity_;
     std::vector<CatalogImage> catalog_images_;
@@ -110,11 +152,12 @@ class CurateWidget : public QWidget {
     QTextEdit* caption_edit_{nullptr};
     QLineEdit* tags_edit_{nullptr};
     QSpinBox* rating_spin_{nullptr};
+    QGroupBox* set_aside_box_{nullptr};
+    QPlainTextEdit* set_aside_text_{nullptr};
     QCheckBox* promote_adult_check_{nullptr};
     QLabel* analysis_label_{nullptr};
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
-    int in_flight_ = 0;
 
     // Catalog curate tab
     QLabel* role_label_{nullptr};

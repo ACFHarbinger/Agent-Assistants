@@ -573,12 +573,13 @@ did not are verbatim at the new pin.
 | `src/screens/crawl/register.hpp` | verbatim | |
 | `src/screens/credit/credit_panel.cpp` | ca-only | Absent at the pin. Imported verbatim from RP `393ef3e9c` for API-1; CA supplies the RP connection. |
 | `src/screens/credit/credit_panel.hpp` | ca-only | Absent at the pin. Imported verbatim from RP `393ef3e9c` alongside its implementation. |
-| `src/screens/curate/README.md` | verbatim | |
+| `src/screens/curate/README.md` | adapted | Describes the widget files and what a reload keeps. |
 | `src/screens/curate/curate_model.cpp` | adapted | Reads per-area coverage (kept, rejected, unreviewed) and prints one summary line per area. |
 | `src/screens/curate/curate_model.hpp` | adapted | Per-area coverage fields of the diversity reply. |
-| `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Every return to the screen reloads; a preview on its way is not requested again; a late reply does not reopen a set that was left. |
 | `src/screens/curate/curate_screen_actions.cpp` | ca-only | Definitions split out of `curate_screen.cpp`. |
-| `src/screens/curate/curate_screen.hpp` | adapted | Expose linked art selection in the Curate editor. |
+| `src/screens/curate/curate_screen_drafts.cpp` | ca-only | Keeps the selected image, scroll position and unsaved caption, tags and rating across reloads. |
+| `src/screens/curate/curate_screen.hpp` | adapted | Expose linked art selection in the Curate editor. Per-image drafts of unsaved text. |
 | `src/screens/curate/register.cpp` | verbatim | |
 | `src/screens/curate/register.hpp` | verbatim | |
 | `src/screens/dataset/README.md` | verbatim | |
@@ -1100,7 +1101,7 @@ did not are verbatim at the new pin.
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
-| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. |
+| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
@@ -1240,7 +1241,7 @@ did not are verbatim at the new pin.
 | `test/screens/crawl/crawl_core_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `test/screens/crawl/crawl_gui_smoke_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `test/screens/curate/curate_core_test.cpp` | adapted | Also tests the per-area coverage summary. |
-| `test/screens/curate/curate_gui_smoke_test.cpp` | adapted | Expose linked art selection in the Curate editor. |
+| `test/screens/curate/curate_gui_smoke_test.cpp` | adapted | Expose linked art selection in the Curate editor. Reloads, drafts, moves, uploads and late replies against a loopback fake server. |
 | `test/screens/curate/curate_live_test.cpp` | adapted | Inbox tags are asserted in their own area and add no coverage. |
 | `test/screens/dataset/dataset_core_test.cpp` | verbatim | |
 | `test/screens/dataset/dataset_gui_smoke_test.cpp` | verbatim | |
