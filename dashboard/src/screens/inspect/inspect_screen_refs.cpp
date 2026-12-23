@@ -26,8 +26,54 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace rp::dashboard::inspect {
+
+InspectWidget::Load InspectWidget::begin_load(bool is_a) {
+    Load& load = is_a ? load_a_ : load_b_;
+    if (load) load->store(false);
+    load = std::make_shared<std::atomic<bool>>(true);
+    status_strip_->set_loading(QStringLiteral("Loading images for comparison…"));
+    return load;
+}
+
+void InspectWidget::decode(bool is_a, const Load& load, std::function<QImage()> read, const QString& failure) {
+    decode_pool_.start([this, is_a, load, read = std::move(read), failure] {
+        if (!*load) return;  // replaced while it waited for a thread
+        QMetaObject::invokeMethod(this, [this, is_a, load, image = read(), failure] {
+            if (!*load) return;
+            (is_a ? img_a_ : img_b_) = image;
+            pair_changed_ = true;
+            if (image.isNull()) {
+                set_status(failure);
+                status_strip_->set_error(failure);
+            } else {
+                set_status(is_a ? "Loaded Image A." : "Loaded Image B.");
+            }
+            end_load(is_a);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void InspectWidget::end_load(bool is_a) {
+    (is_a ? load_a_ : load_b_).reset();
+    if (load_a_ || load_b_) return;
+    if (std::exchange(pair_changed_, false)) canvas_->set_images(img_a_, img_b_);
+    status_strip_->settle();
+}
+
+void InspectWidget::drop_loads() {
+    for (Load* load : {&load_a_, &load_b_}) {
+        if (*load) (*load)->store(false);
+        load->reset();
+    }
+    pair_changed_ = false;
+}
+
+void InspectWidget::load_local(bool is_a, const QString& path, const QString& failure) {
+    decode(is_a, begin_load(is_a), [path] { return path.isEmpty() ? QImage() : QImage(path); }, failure);
+}
 
 void InspectWidget::fetch_ref(bool is_a, const InspectRef& ref) {
     QUrlQuery q;
@@ -37,24 +83,16 @@ void InspectWidget::fetch_ref(bool is_a, const InspectRef& ref) {
     const QString route = "/media/file?" + q.toString(QUrl::FullyEncoded);
 
     QPointer<InspectWidget> guard(this);
-    api_.get_bytes(route, [guard, is_a](const rp::dashboard::ApiResponse& r) {
-        if (!guard) return;
+    api_.get_bytes(route, [guard, is_a, load = begin_load(is_a)](const rp::dashboard::ApiResponse& r) {
+        if (!guard || !*load) return;
         if (!r.ok) {
-            guard->in_flight_ = 0;
             guard->set_status("Failed to fetch image: " + r.error);
             guard->status_strip_->set_error(QStringLiteral("Failed to fetch image: %1").arg(r.error));
+            guard->end_load(is_a);
             return;
         }
-        QImage loaded;
-        if (loaded.loadFromData(r.raw_body)) {
-            if (is_a) guard->img_a_ = loaded;
-            else guard->img_b_ = loaded;
-            guard->canvas_->set_images(guard->img_a_, guard->img_b_);
-            if (guard->in_flight_ > 0 && --guard->in_flight_ == 0) guard->status_strip_->settle();
-            guard->set_status(is_a ? "Loaded Image A." : "Loaded Image B.");
-        } else if (guard->in_flight_ > 0 && --guard->in_flight_ == 0) {
-            guard->status_strip_->settle();
-        }
+        guard->decode(is_a, load, [body = r.raw_body] { return QImage::fromData(body); },
+                      is_a ? "Image A could not be read as an image." : "Image B could not be read as an image.");
     });
 }
 
@@ -79,8 +117,7 @@ void InspectWidget::on_browse_a() {
     if (!f.isEmpty()) {
         a_edit_->setText(f);
         ref_a_.reset();
-        img_a_.load(f);
-        canvas_->set_images(img_a_, img_b_);
+        load_local(true, f, "Failed to load local Image A: " + f);
     }
 }
 
@@ -89,8 +126,7 @@ void InspectWidget::on_browse_b() {
     if (!f.isEmpty()) {
         b_edit_->setText(f);
         ref_b_.reset();
-        img_b_.load(f);
-        canvas_->set_images(img_a_, img_b_);
+        load_local(false, f, "Failed to load local Image B: " + f);
     }
 }
 
@@ -103,10 +139,8 @@ void InspectWidget::on_load_refs() {
             fetch_ref(true, *r);
         } else {
             ref_a_.reset();
-            if (!img_a_.load(QString::fromStdString(raw_a))) {
-                img_a_ = QImage();
-                set_status("Failed to load local Image A: " + QString::fromStdString(raw_a));
-            }
+            const QString path = QString::fromStdString(raw_a);
+            load_local(true, path, "Failed to load local Image A: " + path);
         }
     }
     if (!raw_b.empty()) {
@@ -115,13 +149,10 @@ void InspectWidget::on_load_refs() {
             fetch_ref(false, *r);
         } else {
             ref_b_.reset();
-            if (!img_b_.load(QString::fromStdString(raw_b))) {
-                img_b_ = QImage();
-                set_status("Failed to load local Image B: " + QString::fromStdString(raw_b));
-            }
+            const QString path = QString::fromStdString(raw_b);
+            load_local(false, path, "Failed to load local Image B: " + path);
         }
     }
-    canvas_->set_images(img_a_, img_b_);
 }
 
 void InspectWidget::on_submit_verdict(const QString& verdict) {

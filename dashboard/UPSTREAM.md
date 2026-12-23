@@ -737,14 +737,14 @@ did not are verbatim at the new pin.
 | `src/screens/hpo/hpo_screen.hpp` | verbatim | |
 | `src/screens/hpo/register.cpp` | verbatim | |
 | `src/screens/hpo/register.hpp` | verbatim | |
-| `src/screens/inspect/README.md` | verbatim | |
+| `src/screens/inspect/README.md` | adapted | Describes the widgets, where images are decoded and the GUI test. |
 | `src/screens/inspect/inspect_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/inspect/inspect_model_metrics.cpp` | ca-only | Definitions split out of `inspect_model.cpp`. |
 | `src/screens/inspect/inspect_model.hpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
-| `src/screens/inspect/inspect_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/inspect/inspect_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Local pairs are decoded on a worker. |
 | `src/screens/inspect/inspect_screen_canvas.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
-| `src/screens/inspect/inspect_screen_refs.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
-| `src/screens/inspect/inspect_screen.hpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
+| `src/screens/inspect/inspect_screen_refs.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. Decodes on a worker and drops replies that were replaced. |
+| `src/screens/inspect/inspect_screen.hpp` | adapted | Support aligned overlays, asynchronous comparison jobs and decoding on a worker. |
 | `src/screens/inspect/register.cpp` | verbatim | |
 | `src/screens/inspect/register.hpp` | verbatim | |
 | `src/screens/jobs/README.md` | verbatim | |
@@ -1274,7 +1274,8 @@ did not are verbatim at the new pin.
 | `test/screens/hpo/hpo_core_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/inspect/inspect_core_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
-| `test/screens/inspect/inspect_gui_smoke_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
+| `test/screens/inspect/inspect_gui_smoke_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. Loads 4K pairs, late replies, closing mid-decode and all modes by keyboard. |
+| `test/screens/inspect/png_spy.json` | ca-only | Metadata of the image plugin in `inspect_gui_smoke_test.cpp`. |
 | `test/screens/jobs/jobs_core_test.cpp` | verbatim | |
 | `test/screens/jobs/jobs_gui_smoke_test.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
 | `test/screens/jobs/jobs_live_test.cpp` | verbatim | |

@@ -187,8 +187,9 @@ add_screen(inspect
   QT inspect_screen.cpp inspect_screen_canvas.cpp inspect_screen_refs.cpp inspect_screen.hpp
     register.cpp register.hpp)
 add_screen_test(NAME inspect_core_tests DIR inspect SOURCES inspect_core_test.cpp LINK inspect_core)
+# AUTOMOC and QT_STATICPLUGIN: the test puts an image plugin in front of Qt's PNG reader.
 add_screen_test(NAME inspect_gui_smoke_test DIR inspect SOURCES inspect_gui_smoke_test.cpp
-  LINK inspect_qt GUI)
+  LINK inspect_qt Qt6::Test DEFINES QT_STATICPLUGIN AUTOMOC GUI)
 
 # ---- gallery, media, studio --------------------------------------------------
 add_screen(gallery

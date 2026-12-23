@@ -7,6 +7,8 @@
 #include <QThreadPool>
 #include <QWidget>
 
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -108,6 +110,7 @@ class InspectWidget : public QWidget {
 
   public:
     explicit InspectWidget(QWidget* parent = nullptr);
+    ~InspectWidget() override;
 
     void set_api_client(rp::dashboard::ApiClient* api) { api_.use(api); }
 
@@ -149,7 +152,19 @@ class InspectWidget : public QWidget {
     void on_submit_verdict(const QString& verdict);
 
   private:
+    // One load of one image, true while it is still the one wanted. Asking for another image on
+    // that side, or closing the screen, makes it false: its reply and its decode are dropped.
+    using Load = std::shared_ptr<std::atomic<bool>>;
+
     void build_ui();
+    Load begin_load(bool is_a);
+    // Runs `read` on a worker. A null image clears the side and reports `failure`.
+    void decode(bool is_a, const Load& load, std::function<QImage()> read, const QString& failure);
+    // The canvas gets the images once neither side is loading, so a new pair is compared once.
+    // A side whose fetch failed keeps the image it had.
+    void end_load(bool is_a);
+    void drop_loads();
+    void load_local(bool is_a, const QString& path, const QString& failure);
     void fetch_ref(bool is_a, const InspectRef& ref);
     void set_status(const QString& msg);
     void sync_blink_timer();
@@ -189,7 +204,10 @@ class InspectWidget : public QWidget {
     QLineEdit* note_edit_{nullptr};
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
-    int in_flight_ = 0;
+    Load load_a_;  // null when that side is not loading
+    Load load_b_;
+    bool pair_changed_ = false;  // since the canvas last got the images
+    QThreadPool decode_pool_;    // Last member. Join before releasing the rest.
 };
 
 class InspectScreen : public rp::dashboard::Screen {
