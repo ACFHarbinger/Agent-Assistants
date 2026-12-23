@@ -138,7 +138,8 @@ bool describe_preview(const std::string& body, const std::string& source,
   view.count_line = "Local catalog matches: ";
   if (reply.preview_scope_catalog) {
     view.count_line += std::to_string(reply.preview_count) +
-                       ". This counts images already in the local catalog; the site was not asked.";
+                       ". This counts images already in the local catalog, from every source; the site "
+                       "was not asked.";
     if (!query.rating) view.count_line += " It includes every rating.";
   } else {
     view.count_line += "not reported.";

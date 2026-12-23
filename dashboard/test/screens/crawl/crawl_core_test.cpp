@@ -90,9 +90,10 @@ int main() {
              shown.locked[1].reason == "example",
          "only locked rules are kept, a removable flag does not free one");
   expect(shown.count_line.find("Local catalog matches: 5.") == 0 &&
+             shown.count_line.find("from every source") != std::string::npos &&
              shown.count_line.find("the site was not asked") != std::string::npos &&
              shown.count_line.find("every rating") != std::string::npos,
-         "the count is named as local");
+         "the count is named as local and as not limited to the chosen source");
   expect(shown.sent == "tag_a tag_b" && shown.slots_line.find("source: 2.") != std::string::npos &&
              shown.slots_line.find("does not fit") != std::string::npos,
          "sent query and slots");

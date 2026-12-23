@@ -8,8 +8,10 @@ Before queueing, `crawl_screen_preview.cpp` shows what the crawl will send. It p
 the same source and query as the Queue button to `POST /pipeline/query/preview`,
 when the screen opens and 200 ms after the last edit, and shows:
 
-- the locked rules as a count, with a folded list that gives each rule's reason;
-- how many images already in the local catalog match (the site is not asked);
+- the locked rules as a count, with a folded list that gives each rule's reason, or
+  "unknown" when the reply lists none, because every crawl has them;
+- how many images already in the local catalog match, from every source and not only
+  the chosen one (the site is not asked);
 - under **Show effective query**: the text sent to the site, what is applied only
   on this side, and the post-download checks.
 

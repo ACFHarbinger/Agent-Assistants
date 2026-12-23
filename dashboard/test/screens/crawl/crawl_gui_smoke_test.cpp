@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFrame>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
@@ -364,6 +365,7 @@ int main(int argc, char* argv[]) {
     fake.reply(poll, 200, R"({"state":"failed","error":"done"})");
     CrawlWidget w;
     w.set_api(fake.make_client(&w));
+    if (auto* box = w.findChild<QComboBox*>()) box->setCurrentText(QStringLiteral("  danbooru "));
     w.set_draft(previewed);
     check(wait_for([&] { return label(w, "crawl-preview-count").contains("Local catalog matches: 5"); }),
           "the local count is shown and named as local");
@@ -404,8 +406,8 @@ int main(int argc, char* argv[]) {
     const QJsonObject sent = json(last_body(fake, "/jobs/pipeline")).value("payload").toObject();
     check(asked.keys() == QStringList({"query", "source"}), "the preview sends no other field");
     check(!asked.value("query").toObject().isEmpty() && asked.value("query") == sent.value("query") &&
-              asked.value("source") == sent.value("source"),
-          "the preview and the crawl send the same query and source");
+              asked.value("source") == "danbooru" && sent.value("source") == "danbooru",
+          "the preview and the crawl send the same query and source, without the spaces around it");
 
     previewed.rating = "q";
     w.set_draft(previewed);
@@ -417,6 +419,17 @@ int main(int argc, char* argv[]) {
     check(json(last_body(fake, preview_path)).value("query").toObject().value("rating") == "q",
           "a typed rating is previewed");
     previewed.rating.reset();
+
+    QLineEdit* include = nullptr;
+    for (auto* edit : w.findChildren<QLineEdit*>()) {
+      if (edit->placeholderText().startsWith(QStringLiteral("include tags"))) include = edit;
+    }
+    check(include != nullptr, "include field exists");
+    if (include) include->setText(QStringLiteral("example_tag, added_tag"));
+    check(wait_for([&] { return fake.count("POST", preview_path) == 3; }) &&
+              json(last_body(fake, preview_path)).value("query").toObject().value("include") ==
+                  QJsonArray({"example_tag", "added_tag"}),
+          "a tag typed in Include alone is previewed");
   }
 
   {
@@ -466,6 +479,24 @@ int main(int argc, char* argv[]) {
                 label(w, "crawl-preview-status").isEmpty(),
             "Refresh recovers");
     }
+  }
+
+  {
+    // Every crawl has locked rules, so a reply that lists none is not shown as "0 rules".
+    rp::dashboard::test::FakeControl fake;
+    fake.reply(preview, 200, preview_reply("example_tag", 5));
+    CrawlWidget w;
+    w.set_api(fake.make_client(&w));
+    w.set_draft(previewed);
+    check(wait_for([&] { return locked_rows(w).size() == 2; }), "a reply with locked rules comes first");
+    fake.reply(preview, 200,
+               R"({"preview_scope":"catalog","preview_count":3,"compiled":{"source":"danbooru","sent":"no_rules"}})");
+    w.set_draft(wanted);
+    check(wait_for([&] { return plain(w, "crawl-preview-sent") == "no_rules"; }),
+          "the rest of a reply without locked rules is shown");
+    check(locked_rows(w).isEmpty() && label(w, "crawl-locked-count").contains("unknown") &&
+              !label(w, "crawl-locked-count").contains("0"),
+          "locked rules the reply does not list are unknown, not zero");
   }
 
   // An answer to an older draft is dropped, during the debounce and after the newer answer.

@@ -203,7 +203,6 @@ void CrawlWidget::show_preview_values(const PreviewView& view) {
 
 void CrawlWidget::fail_preview(const QString& reason) {
   set_preview_chips({});
-  locked_label_->setText(QStringLiteral("Locked rules: unknown. They still apply to every crawl."));
   show_preview_values({});
   set_preview_status(reason, true);
 }
@@ -220,9 +219,12 @@ void CrawlWidget::set_preview_chips(const std::vector<query_chips::ChipView>& ch
     auto* item = new QListWidgetItem(text, locked_list_);
     item->setToolTip(reason);
   }
-  locked_label_->setText(QStringLiteral("Locked rules: %1. They apply to every crawl and cannot be "
-                                        "removed here.")
-                             .arg(locked_list_->count()));
+  // Every crawl has locked rules: none listed means that the server did not say which.
+  const int count = locked_list_->count();
+  locked_label_->setText(
+      count == 0 ? QStringLiteral("Locked rules: unknown. They still apply to every crawl.")
+                 : QStringLiteral("Locked rules: %1. They apply to every crawl and cannot be removed here.")
+                       .arg(count));
   rebuild_exclude_chips();
 }
 
