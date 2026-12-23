@@ -6,6 +6,8 @@
 #include "screens/review/review_screen.hpp"
 #include "screens/review/model_preview.hpp"
 #include "../figure_lab/view3d/synthetic_figure.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
+#include "screens/review/png_fixture.hpp"
 #include "screens/review/review_screen_detail.hpp"
 
 #include <QApplication>
@@ -13,11 +15,13 @@
 #include <QScrollBar>
 #include <QToolButton>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSlider>
 
 #include <cassert>
@@ -30,6 +34,94 @@
 #endif
 
 using namespace rp::dashboard::review;
+using rp::dashboard::test::FakeControl;
+
+namespace {
+
+template <typename Predicate>
+bool until(Predicate done) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done() && clock.elapsed() < 5000)
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  return done();
+}
+
+GridItem grid_item(Library library, Kind kind, const std::string& rel) {
+  GridItem item;
+  item.library = library;
+  item.kind = kind;
+  item.name = item.rel = rel;
+  item.seen = true;
+  return item;
+}
+
+// What made the open image, read from the bytes Review fetched to show it.
+void test_image_graph() {
+  FakeControl control;
+  const auto file = [&control](const GridItem& item, const std::string& bytes) {
+    const auto url = is_pack_root(item.library)
+                         ? gallery_image_url(item.rel, item.worktree, 0)
+                         : media_file_url(item.library, item.rel, item.worktree);
+    control.reply("GET " + QByteArray::fromStdString(url), 200, QByteArray::fromStdString(bytes));
+    return item;
+  };
+  const auto image = [&file](const std::string& name, const std::string& bytes) {
+    return file(grid_item(Library::Concepts, Kind::Image, name), bytes);
+  };
+  const std::string made = png_fixture::comfy_png(png_fixture::kTwoAdapters);
+  ReviewWidget widget;
+  widget.set_api_client(control.make_client(&widget));
+  widget.resize(1280, 900);
+  widget.show();
+  widget.show_grid_items({image("made.png", made), image("plain.png", png_fixture::png()),
+                          image("note.png", png_fixture::comfy_png("a lighthouse, dusk")),
+                          image("broken.png", made.substr(0, 200)),
+                          file(grid_item(Library::Packs, Kind::Image, "pack.png"), made),
+                          grid_item(Library::ArtModels, Kind::Model, "lamp/lamp.glb")});
+  auto* note = widget.findChild<QLabel*>(QStringLiteral("reviewGraphNote"));
+  auto* view = widget.findChild<QPlainTextEdit*>(QStringLiteral("reviewGraph"));
+  assert(note && view && view->isReadOnly());
+  assert(note->textFormat() == Qt::PlainText && note->wordWrap());
+
+  widget.open_filtered_index(1);
+  assert(!view->isVisible() && !note->isVisible());  // nothing is said before the bytes are here
+  assert(until([&] { return view->isVisible(); }));
+  assert(!note->isVisible());
+  const QString text = view->toPlainText();
+  for (const char* part :
+       {"Checkpoint: paper-lantern.safetensors", "ink-wash.safetensors (model 0.8, text encoder 0.7)",
+        "sub/soft-rim.safetensors (model 0, text encoder 1.0)", "Sampler: euler", "Scheduler: karras",
+        "Steps: 30", "CFG: 5.5", "Seed: 1700000997, also 42", "a lighthouse, dusk, calm sea", "fog"})
+    if (!text.contains(QLatin1String(part))) {
+      std::cerr << "missing \"" << part << "\" in:\n" << text.toStdString() << "\n";
+      assert(false);
+    }
+
+  widget.open_filtered_index(2);
+  assert(!view->isVisible());  // the last image's graph is gone at once
+  assert(until([&] { return note->isVisible(); }));
+  assert(note->text() == "No graph recorded" && !view->isVisible());
+  widget.open_filtered_index(3);
+  assert(until([&] { return note->isVisible(); }));
+  assert(note->text().contains("not a ComfyUI graph") && !view->isVisible());
+
+  auto* figure = widget.findChild<QPushButton*>(QStringLiteral("reviewFigureLab"));
+  widget.open_filtered_index(4);
+  assert(until([&] {
+    for (auto* label : widget.findChildren<QLabel*>())
+      if (label->text().contains("could not decode")) return true;
+    return false;
+  }));
+  assert(!note->isVisible() && !view->isVisible());
+  widget.open_filtered_index(5);  // a pack may be judged blind
+  assert(until([&] { return figure->isVisible(); }));
+  assert(!view->isVisible() && note->isVisible() && note->text().contains("blind"));
+  widget.open_filtered_index(6);
+  assert(!note->isVisible() && !view->isVisible());
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
@@ -59,6 +151,8 @@ int main(int argc, char** argv) {
   assert(preview_models("bad", {}, 128, 0).status.contains("Unsupported"));
   assert(!model_thumbnail(glb(1.9), 96).isNull());
   assert(!model_thumbnail({}, 96).isNull());
+
+  test_image_graph();
 
   // closed port: error path only
   rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{

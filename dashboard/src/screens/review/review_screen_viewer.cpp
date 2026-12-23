@@ -140,6 +140,7 @@ void ReviewWidget::rebuild_viewer() {
   const auto generation = ++viewer_generation_;
   displayed_sha256_.clear();
   figure_button_->hide();
+  show_graph({});
   const GridItem* item = find_by_key(filtered_, open_key_);
   if (!item) item = find_by_key(items_, open_key_);
   if (!open_key_.empty() && item) {
@@ -163,6 +164,7 @@ void ReviewWidget::rebuild_viewer() {
         meta_panel_->load(library_id(item->library), item_rel(*item, ""), item->worktree);
       }
       api_.get_bytes(qstr(url), [this, guard = QPointer<ReviewWidget>(this), generation,
+                                 pack = is_pack_root(item->library),
                                  expected = prior ? prior->sha256 : std::string{}]
                                 (const rp::dashboard::ApiResponse& reply) {
         if (!guard || generation != viewer_generation_) return;
@@ -176,6 +178,12 @@ void ReviewWidget::rebuild_viewer() {
           }
           displayed_sha256_ = digest;
           figure_button_->show();
+          if (pack) {
+            graph_note_->setText(QStringLiteral("Graph not shown: a pack may be judged blind"));
+            graph_note_->show();
+          } else {
+            show_graph(reply.raw_body);
+          }
           const double factor = zoom_.value_or(0.0);  // 0 = fit width
           const int target_w = factor > 0 ? static_cast<int>(pixmap.width() * factor)
                                           : std::min(920, viewer_image_->width() - 12);

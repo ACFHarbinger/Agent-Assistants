@@ -303,8 +303,7 @@ void ReviewWidget::build_ui() {
   viewer_layout_all->addWidget(note_edit_);
   viewer_layout_all->addLayout(score_row);
   viewer_layout_all->addLayout(submit_row);
-  viewer_layout_all->addWidget(last_verdict_label_);
-  viewer_layout_all->addWidget(record_view_);
+  add_notes_rows(viewer_layout_all);
   // #224: overseer metadata editor (images) under the verdict form.
   meta_panel_ = new MetaPanelWidget(&api_, viewer_);
   meta_panel_->setObjectName(QStringLiteral("meta_panel"));

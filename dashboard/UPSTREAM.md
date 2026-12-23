@@ -944,6 +944,7 @@ did not are verbatim at the new pin.
 | `src/screens/review/review_screen_detail.hpp` | ca-only | Helpers and private types split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_keys.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_library.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
+| `src/screens/review/review_screen_origin.cpp` | ca-only | The graph that made the open image. |
 | `src/screens/review/review_screen_viewer.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. |
 | `src/screens/review/review_thumb_provider.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
@@ -1064,6 +1065,7 @@ did not are verbatim at the new pin.
 | `src/ui/charts/hub_charts_orion_paint.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
 | `src/ui/charts/hub_charts_scrubber.cpp` | ca-only | Definitions split out of `hub_charts.cpp`. |
 | `src/ui/charts/hub_charts.hpp` | ca-only |  |
+| `src/ui/data/png_graph.hpp` | ca-only | Read the ComfyUI graph stored in a PNG, for Review. |
 | `src/ui/data/query_chips.hpp` | verbatim | |
 | `src/ui/data/query_desk.hpp` | verbatim | |
 | `src/ui/frame/inspector_drawer.cpp` | ca-only | Slide-out inspector for the active workspace. |
@@ -1357,6 +1359,8 @@ did not are verbatim at the new pin.
 | `test/screens/research/research_offscreen_shots.cpp` | verbatim | |
 | `test/screens/review/compare_core_test.cpp` | verbatim | |
 | `test/screens/review/meta_core_test.cpp` | verbatim | |
+| `test/screens/review/png_fixture.hpp` | ca-only | |
+| `test/screens/review/png_graph_core_test.cpp` | ca-only | |
 | `test/screens/review/review_core_test.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `test/screens/review/review_gui_smoke_test.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `test/screens/review/spaced_review_test.cpp` | ca-only | |
