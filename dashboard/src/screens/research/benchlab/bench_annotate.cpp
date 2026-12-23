@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 
 #include "screens/research/research_net.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::research::bench {
 
@@ -207,7 +208,7 @@ AnnotateView::AnnotateView(ResearchClient* client, QWidget* parent) : QWidget(pa
   setObjectName("benchAnnotate");
   auto* root = new QVBoxLayout(this);
   header_ = new QLabel(tr("Open a run in Compare first."), this);
-  header_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(header_, "muted");
   root->addWidget(header_);
   auto* body = new QHBoxLayout();
   images_ = new QListWidget(this);
@@ -253,7 +254,7 @@ AnnotateView::AnnotateView(ResearchClient* client, QWidget* parent) : QWidget(pa
   side->addLayout(buttons);
   error_ = new QLabel(this);
   error_->setWordWrap(true);
-  error_->setStyleSheet("color: #e5737f;");
+  ui::set_label_tone(error_, "error");
   side->addWidget(error_);
   auto* side_host = new QWidget(this);
   side_host->setLayout(side);

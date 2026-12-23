@@ -120,6 +120,10 @@ inline constexpr double kContrastFloor = 3.0;
 // The text/background pairs a person can break with overrides, with their ratios.
 std::vector<ContrastCheck> contrast_checks(const ThemeOptions& options);
 
+// Opacity (0..255) of a status colour washed behind a table row: light enough that text in any
+// status colour stays above kContrastFloor on it.
+inline constexpr int kRowTintAlpha = 32;
+
 bool operator==(const ThemeOptions& lhs, const ThemeOptions& rhs);
 bool operator!=(const ThemeOptions& lhs, const ThemeOptions& rhs);
 

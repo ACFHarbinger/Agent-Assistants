@@ -90,12 +90,12 @@ void JournalsPanel::build_ui() {
   header_title_->setWordWrap(true);
   right_layout->addWidget(header_title_);
   header_meta_ = new QLabel(right);
-  header_meta_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(header_meta_, "muted");
   header_meta_->setWordWrap(true);
   header_meta_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   right_layout->addWidget(header_meta_);
   header_errors_ = new QLabel(right);
-  header_errors_->setStyleSheet("color: #f39c12;");
+  ui::set_label_tone(header_errors_, "warn");
   header_errors_->setWordWrap(true);
   header_errors_->hide();
   right_layout->addWidget(header_errors_);
@@ -130,7 +130,7 @@ void JournalsPanel::build_ui() {
   filter_row->addWidget(base_filter_);
   filter_row->addWidget(text_filter_, 1);
   count_label_ = new QLabel(exp);
-  count_label_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(count_label_, "muted");
   filter_row->addWidget(count_label_);
   exp_layout->addLayout(filter_row);
 
@@ -243,7 +243,7 @@ void JournalsPanel::build_ui() {
   add_verdict_->setCurrentIndex(add_verdict_->findData(QStringLiteral("pending")));
   locked_note_ = new QLabel(
       tr("Overseer decides: only Overseer Cross turns a candidate into locked."), add_box);
-  locked_note_->setStyleSheet("color: #f39c12;");
+  ui::set_label_tone(locked_note_, "warn");
   locked_note_->setWordWrap(true);
   locked_note_->hide();
   connect(add_verdict_, &QComboBox::currentIndexChanged, this, [this](int) {
@@ -252,6 +252,7 @@ void JournalsPanel::build_ui() {
   add_run_ = new QLineEdit(add_box);
   add_run_->setPlaceholderText(tr("run folder, e.g. _agent_claude_g_cfg30b"));
   add_submit_ = new QPushButton(tr("Append row"), add_box);
+  add_submit_->setObjectName("researchAppendRow");
   add_message_ = new QLabel(add_box);
   add_message_->setWordWrap(true);
   add_message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -266,7 +267,11 @@ void JournalsPanel::build_ui() {
   add_form->addRow(tr("Verdict"), add_verdict_);
   add_form->addRow(QString(), locked_note_);
   add_form->addRow(tr("Run"), add_run_);
-  add_form->addRow(QString(), add_submit_);
+  // The buttons stay as wide as their text: in large text the form is wider than the window.
+  auto* add_row = new QHBoxLayout();
+  add_row->addWidget(add_submit_);
+  add_row->addStretch(1);
+  add_form->addRow(QString(), add_row);
   add_form->addRow(QString(), add_message_);
   append_layout->addWidget(add_box);
   connect(add_submit_, &QPushButton::clicked, this, &JournalsPanel::submit_add_result);
@@ -282,6 +287,7 @@ void JournalsPanel::build_ui() {
   sess_narrative_->setPlaceholderText(tr("A few lines of narrative (markdown)."));
   sess_narrative_->setMaximumHeight(120);
   sess_submit_ = new QPushButton(tr("Insert session at the top of the log"), sess_box);
+  sess_submit_->setObjectName("researchInsertSession");
   sess_message_ = new QLabel(sess_box);
   sess_message_->setWordWrap(true);
   sess_message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -289,7 +295,10 @@ void JournalsPanel::build_ui() {
   sess_form->addRow(tr("Date"), sess_date_);
   sess_form->addRow(tr("Title"), sess_title_);
   sess_form->addRow(tr("Narrative"), sess_narrative_);
-  sess_form->addRow(QString(), sess_submit_);
+  auto* sess_row = new QHBoxLayout();
+  sess_row->addWidget(sess_submit_);
+  sess_row->addStretch(1);
+  sess_form->addRow(QString(), sess_row);
   sess_form->addRow(QString(), sess_message_);
   append_layout->addWidget(sess_box);
   append_layout->addStretch(1);
@@ -396,23 +405,22 @@ void JournalsPanel::rebuild_list() {
     chips->setSpacing(4);
     auto* status = new QLabel(qs(j.status.empty() ? std::string("unknown") : j.status), w);
     status->setObjectName("researchStatusChip");
-    status->setStyleSheet(chip_style(journal_status_tone(j.status)));
+    ui::set_chip_tone(status, status_tone_token(journal_status_tone(j.status)));
     chips->addWidget(status);
     if (!j.pipeline.empty()) {
       auto* pipe = new QLabel(qs(j.pipeline), w);
-      pipe->setStyleSheet(chip_style(StatusTone::Other));
+      ui::set_chip_tone(pipe, status_tone_token(StatusTone::Other));
       chips->addWidget(pipe);
     }
     if (j.errors > 0) {
       auto* errs = new QLabel(tr("%n parse error(s)", nullptr, j.errors), w);
-      errs->setStyleSheet(
-          "background:#c0392b; color:white; border-radius:8px; padding:1px 8px; font-size:11px;");
+      ui::set_chip_tone(errs, "error");
       chips->addWidget(errs);
     }
     chips->addStretch(1);
     v->addLayout(chips);
     auto* meta = new QLabel(tr("%n row(s) · updated %1", nullptr, j.rows).arg(qs(j.updated)), w);
-    meta->setStyleSheet("color: #8f9bb3; font-size: 11px;");
+    ui::set_caption(meta, "muted");
     v->addWidget(meta);
     item->setSizeHint(w->sizeHint());
     journal_list_->setItemWidget(item, w);

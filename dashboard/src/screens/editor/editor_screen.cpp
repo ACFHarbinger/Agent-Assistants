@@ -106,7 +106,9 @@ void EditorWidget::build_ui() {
 
   auto* btn_row = new QHBoxLayout();
   auto* apply_btn = new QPushButton("Apply edit", this);
+  apply_btn->setObjectName("editorApply");
   auto* undo_btn = new QPushButton("Undo", this);
+  undo_btn->setObjectName("editorUndo");
   btn_row->addWidget(apply_btn);
   btn_row->addWidget(undo_btn);
   btn_row->addStretch();
@@ -126,7 +128,9 @@ void EditorWidget::build_ui() {
   list_col->addWidget(new QLabel("Vault notes", notes));
   list_col->addWidget(notes_list_, 1);
   auto* new_btn = new QPushButton("New note", notes);
+  new_btn->setObjectName("editorNewNote");
   auto* save_btn = new QPushButton("Save", notes);
+  save_btn->setObjectName("editorSaveNote");
   list_col->addWidget(new_btn);
   list_col->addWidget(save_btn);
   notes_layout->addLayout(list_col, 1);
@@ -135,7 +139,6 @@ void EditorWidget::build_ui() {
   note_title_edit_ = new QLineEdit(notes);
   note_title_edit_->setPlaceholderText("Title");
   note_path_label_ = new QLabel(notes);
-  note_path_label_->setStyleSheet("color: palette(text);");
   note_body_edit_ = new QPlainTextEdit(notes);
   note_body_edit_->setPlaceholderText("Markdown with [[WikiLinks]] and $math$");
   note_body_edit_->installEventFilter(this);

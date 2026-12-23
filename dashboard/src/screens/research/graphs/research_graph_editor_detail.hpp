@@ -50,6 +50,7 @@
 #include <iterator>
 #include <set>
 #include "core/server_config.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::research_graphs {
 
@@ -62,6 +63,8 @@ inline const QString kOfflineText = QStringLiteral("ComfyUI offline — no type 
 inline QString qs(const std::string& s) { return QString::fromStdString(s); }
 inline std::string ss(const QString& s) { return s.toStdString(); }
 
+// A node's category is data: the same colour in every theme. Names are written next to it, or in
+// a shade of it that reads on the theme (ui::readable_on).
 inline QColor category_color(NodeCategory c) {
   switch (c) {
     case NodeCategory::Loader: return QColor(0x4f, 0x7f, 0xbf);
@@ -74,6 +77,9 @@ inline QColor category_color(NodeCategory c) {
   }
   return QColor(0x80, 0x80, 0x80);
 }
+
+// The category's wash behind a node's title, light enough for the title to read on it.
+constexpr int kHeaderBandAlpha = 64;
 
 inline const LayoutParams& layout_params() {
   static const LayoutParams p{};
@@ -157,24 +163,28 @@ class GraphNodeItem : public QGraphicsItem {
     return {w_, std::min(y, h_ - 6)};
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget*) override {
+  void paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget* canvas) override {
     const GraphNode* n = wf_->node(id_);
     if (!n) return;
     const auto& p = layout_params();
     const QColor cat = category_color(n->category);
+    const QColor surface = ui::theme_color(canvas, "surface");
     painter->setRenderHint(QPainter::Antialiasing, true);
 
     QPainterPath body;
     body.addRoundedRect(QRectF(0, 0, w_, h_), 7, 7);
-    painter->fillPath(body, QColor(0x24, 0x1b, 0x17));
+    painter->fillPath(body, surface);
     // Header band.
     painter->save();
     painter->setClipPath(body);
-    painter->fillRect(QRectF(0, 0, w_, p.header_height - 6), cat.darker(170));
+    QColor band = cat;
+    band.setAlpha(kHeaderBandAlpha);
+    painter->fillRect(QRectF(0, 0, w_, p.header_height - 6), band);
     painter->fillRect(QRectF(0, 0, 5, h_), cat);
     painter->restore();
 
-    QPen border(isSelected() ? QColor(0xff, 0xe9, 0xb0) : (has_error_ ? QColor(0xff, 0x55, 0x44) : cat),
+    const QColor error = ui::theme_color(canvas, "error");
+    QPen border(isSelected() ? ui::theme_color(canvas, "focus_ring") : (has_error_ ? error : cat),
                 isSelected() ? 2.6 : (has_error_ ? 2.2 : 1.3));
     painter->setPen(border);
     painter->drawPath(body);
@@ -183,7 +193,7 @@ class GraphNodeItem : public QGraphicsItem {
     f.setPointSizeF(9.5);
     f.setBold(true);
     painter->setFont(f);
-    painter->setPen(QColor(0xf4, 0xea, 0xdc));
+    painter->setPen(ui::theme_color(canvas, "text"));
     const QFontMetricsF fm(f);
     const QString title = qs("#" + n->id + "  " + n->label());
     painter->drawText(QPointF(12, 17), fm.elidedText(title, Qt::ElideRight, w_ - 20));
@@ -191,7 +201,7 @@ class GraphNodeItem : public QGraphicsItem {
     f.setPointSizeF(8);
     painter->setFont(f);
     const QFontMetricsF fm2(f);
-    painter->setPen(QColor(0xc8, 0xb8, 0xa4));
+    painter->setPen(ui::theme_color(canvas, "text_secondary"));
     const std::string sub = n->title.empty() ? std::string(category_name(n->category))
                                              : n->class_type + "  ·  " + category_name(n->category);
     painter->drawText(QPointF(12, 32), fm2.elidedText(qs(sub), Qt::ElideRight, w_ - 20));
@@ -203,19 +213,19 @@ class GraphNodeItem : public QGraphicsItem {
       const double base = y + p.row_height * 0.72;
       if (in.is_link) {
         const GraphNode* src = wf_->node(in.link_node);
-        const QColor pc = src ? category_color(src->category) : QColor(0xff, 0x55, 0x44);
+        const QColor pc = src ? category_color(src->category) : error;
         painter->setPen(Qt::NoPen);
         painter->setBrush(pc);
         painter->drawEllipse(QPointF(0, y + p.row_height / 2), 4, 4);
-        painter->setPen(QColor(0xd9, 0xcc, 0xbb));
+        painter->setPen(ui::theme_color(canvas, "text_secondary"));
         const QString t = qs(in.name + "  ← " + in.link_node + "[" + std::to_string(in.link_output) + "]");
         painter->drawText(QPointF(12, base), fm2.elidedText(t, Qt::ElideRight, w_ - 24));
       } else {
-        painter->setPen(QColor(0x9c, 0x8e, 0x80));
+        painter->setPen(ui::theme_color(canvas, "muted"));
         const QString name = qs(in.name);
         const double nw = std::min(fm2.horizontalAdvance(name), (w_ - 24) * 0.5);
         painter->drawText(QPointF(12, base), fm2.elidedText(name, Qt::ElideRight, nw));
-        painter->setPen(QColor(0xf0, 0xe2, 0xd0));
+        painter->setPen(ui::theme_color(canvas, "text"));
         std::string val = in.display;
         std::replace(val.begin(), val.end(), '\n', ' ');
         const QString v = fm2.elidedText(qs(val), Qt::ElideRight, w_ - 30 - nw);
@@ -262,8 +272,12 @@ class GraphEdgeItem : public QGraphicsPathItem {
     QFont f = label_->font();
     f.setPointSizeF(7.5);
     label_->setFont(f);
-    label_->setBrush(color.lighter(140));
     adjust();
+  }
+
+  // The output's type is written on the canvas in the category's colour.
+  void apply_theme(const QWidget* canvas) {
+    label_->setBrush(ui::readable_on(canvas, pen().color(), ui::theme_color(canvas, "bg")));
   }
 
   void adjust() {
@@ -298,8 +312,17 @@ class GraphCanvasView : public QGraphicsView {
     setDragMode(QGraphicsView::ScrollHandDrag);
     setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
     setViewportUpdateMode(QGraphicsView::BoundingRectViewportUpdate);
-    setBackgroundBrush(QColor(0x16, 0x10, 0x0d));
     setObjectName(QStringLiteral("researchGraphView"));
+    ui::follow_theme(this, QStringLiteral("graphTheme"), [this] { apply_theme(); });
+    apply_theme();
+  }
+
+  // Nodes read the theme as they paint; the canvas and the edge labels hold their colours.
+  void apply_theme() {
+    setBackgroundBrush(ui::theme_color(this, "bg"));
+    for (QGraphicsItem* item : scene()->items()) {
+      if (auto* edge = dynamic_cast<GraphEdgeItem*>(item)) edge->apply_theme(this);
+    }
   }
 
   void zoom_by(double factor) {

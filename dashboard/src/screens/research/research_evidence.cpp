@@ -36,11 +36,11 @@ std::string sig_chip_text(SigLabel label) {
   return *key ? std::string(key) : std::string("–");
 }
 
-const char* sig_chip_hex(SigLabel label) {
+const char* sig_chip_token(SigLabel label) {
   switch (label) {
-    case SigLabel::Real: return "#3d8fe0";
-    case SigLabel::Noise: return "#8f9bb3";
-    case SigLabel::Mixed: return "#f39c12";
+    case SigLabel::Real: return "info";
+    case SigLabel::Noise: return "muted";
+    case SigLabel::Mixed: return "warn";
     case SigLabel::None: break;
   }
   return "";

@@ -31,16 +31,16 @@ void QueueWatcher::refresh_slots() {
   const bool pool = lock_known_ && !lock_state_.pool.empty();
   if (!lock_known_) {
     gpu_->setText(tr("unknown (%1)").arg(lock_error_));
-    gpu_->setStyleSheet("color: #8f9bb3;");
+    ui::set_label_tone(gpu_, "muted");
   } else if (pool) {
     gpu_->setText(qs(slot_summary_text(slots_, jobs_data_)));
-    gpu_->setStyleSheet("");
+    ui::set_label_tone(gpu_, "");
   } else if (lock_state_.lock == "held") {  // a server that reports one lock only
     gpu_->setText(tr("held — a render or score is using the GPU"));
-    gpu_->setStyleSheet("color: #f39c12; font-weight: bold;");
+    ui::set_label_tone(gpu_, "warn");
   } else {
     gpu_->setText(tr("free"));
-    gpu_->setStyleSheet("color: #26a65b;");
+    ui::set_label_tone(gpu_, "ok");
   }
   const size_t want = pool ? slots_.size() : 0;
   while (slot_labels_.size() > want) {
@@ -57,12 +57,12 @@ void QueueWatcher::refresh_slots() {
   }
   for (size_t i = 0; i < want; ++i) {
     const SlotStatus& st = slots_[i];
-    const char* hex = st.tone == SlotTone::Free   ? "#26a65b"
-                      : st.tone == SlotTone::Job  ? "#3d8fe0"
-                      : st.tone == SlotTone::Held ? "#f39c12"
-                                                  : "#8f9bb3";
-    slot_labels_[i]->setText(
-        QStringLiteral("<span style='color:%1'>●</span> %2").arg(QString::fromLatin1(hex), qs(st.text).toHtmlEscaped()));
+    const char* tone = st.tone == SlotTone::Free   ? "ok"
+                       : st.tone == SlotTone::Job  ? "info"
+                       : st.tone == SlotTone::Held ? "warn"
+                                                   : "muted";
+    ui::set_themed_html(slot_labels_[i], QStringLiteral("<span style='color:@%1'>●</span> %2")
+                                             .arg(QString::fromLatin1(tone), qs(st.text).toHtmlEscaped()));
     slot_labels_[i]->setToolTip(qs(slot_tip(st.slot)) +
                                 (st.job.empty() ? QString() : "\n" + qs(st.job) + " — " + qs(st.job_status)));
   }
@@ -97,7 +97,7 @@ void QueueWatcher::poll() {
       set_jobs(jobs);
     } else {
       launcher_->setText(tr("job list unavailable: %1").arg(r.ok ? tr("unreadable reply") : r.error));
-      launcher_->setStyleSheet("color: #eb3b5a;");
+      ui::set_label_tone(launcher_, "error");
     }
     done();
   });
@@ -107,7 +107,7 @@ void QueueWatcher::poll() {
       ComfyQueue q;
       if (parse_comfy_queue_json(r.body_str(), q)) {
         comfy_->setText(qs(comfy_queue_text(q)));
-        comfy_->setStyleSheet(q.running > 0 ? "color: #26a65b;" : "");
+        ui::set_label_tone(comfy_, q.running > 0 ? "ok" : "");
         QStringList tip;
         for (const auto& it : q.items) {
           tip << QStringLiteral("%1 %2%3 · %4 nodes")
@@ -121,11 +121,11 @@ void QueueWatcher::poll() {
       }
     } else if (r.status == 503) {
       comfy_->setText(tr("not answering (is ComfyUI running?)"));
-      comfy_->setStyleSheet("color: #eb3b5a;");
+      ui::set_label_tone(comfy_, "error");
       comfy_->setToolTip(qs(server_error_message(r.body_str())));
     } else {
       comfy_->setText(tr("queue unavailable: %1").arg(r.error));
-      comfy_->setStyleSheet("color: #8f9bb3;");
+      ui::set_label_tone(comfy_, "muted");
     }
     done();
   });
@@ -147,7 +147,7 @@ void QueueWatcher::set_jobs(const std::vector<LaunchJob>& jobs) {
   jobs_data_ = jobs;
   int active = 0;
   for (const auto& j : jobs) active += job_is_terminal(j.status) ? 0 : 1;
-  launcher_->setStyleSheet("");
+  ui::set_label_tone(launcher_, "");
   launcher_->setText(jobs.empty() ? tr("no jobs this session")
                                   : tr("%1 active, %2 total").arg(active).arg(jobs.size()));
   const qint64 now = QDateTime::currentSecsSinceEpoch();
@@ -162,10 +162,10 @@ void QueueWatcher::set_jobs(const std::vector<LaunchJob>& jobs) {
     QString status = qs(j.status);
     if (j.status == "waiting_gpu") status = tr("waiting for GPU");
     auto* st = new QTableWidgetItem(status);
-    if (j.status == "failed") st->setForeground(QColor("#eb3b5a"));
-    else if (j.status == "done") st->setForeground(QColor("#26a65b"));
-    else if (j.status == "running" || j.status == "scoring") st->setForeground(QColor("#3d8fe0"));
-    else if (j.status == "cancelled") st->setForeground(QColor("#8f9bb3"));
+    if (j.status == "failed") ui::set_item_tone(jobs_, st, "error");
+    else if (j.status == "done") ui::set_item_tone(jobs_, st, "ok");
+    else if (j.status == "running" || j.status == "scoring") ui::set_item_tone(jobs_, st, "info");
+    else if (j.status == "cancelled") ui::set_item_tone(jobs_, st, "muted");
     jobs_->setItem(i, 1, st);
     QString elapsed = QStringLiteral("—");
     if (j.started) {
@@ -185,7 +185,7 @@ void QueueWatcher::set_jobs(const std::vector<LaunchJob>& jobs) {
     slot_item->setTextAlignment(Qt::AlignCenter);
     slot_item->setToolTip(j.slot.known ? qs(slot_tip(j.slot))
                                        : tr("No slot yet: the job takes the first free one."));
-    if (!j.slot.known) slot_item->setForeground(QColor("#8f9bb3"));
+    if (!j.slot.known) ui::set_item_tone(jobs_, slot_item, "muted");
     jobs_->setItem(i, 4, slot_item);
     QStringList flags;
     if (j.rebase) flags << tr("rebase");
@@ -218,7 +218,7 @@ void QueueWatcher::cancel_selected() {
                 [this, id = job.id](const HttpResult& r) {
                   if (!r.ok) {
                     launcher_->setText(tr("cancel failed: %1").arg(qs(launch_error_text(r.status, r.body_str()))));
-                    launcher_->setStyleSheet("color: #eb3b5a;");
+                    ui::set_label_tone(launcher_, "error");
                     update_cancel();
                     return;
                   }

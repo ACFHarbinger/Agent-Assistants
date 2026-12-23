@@ -17,6 +17,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 #include "research_net.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::research {
 
@@ -27,14 +28,6 @@ constexpr int kRoleName = Qt::UserRole + 1;
 constexpr int kPollMs = 2000;
 
 inline QString qs(const std::string& s) { return QString::fromStdString(s); }
-
-inline QColor tone_color(DeltaTone tone) {
-  switch (tone) {
-    case DeltaTone::Positive: return QColor("#26a65b");
-    case DeltaTone::Negative: return QColor("#e0435e");
-    default: return QColor();
-  }
-}
 
 inline QString split_text(const SplitScore& s) {
   if (!s.present) return QStringLiteral("—");
@@ -55,9 +48,8 @@ inline QString delta_tip(const SplitScore& s, const LineageNode& n) {
   return QObject::tr("Δ against the base recorded in summary.json");
 }
 
-inline QColor verdict_color(const std::string& verdict) {
-  const char* hex = verdict_tone_hex(verdict_tone(verdict));
-  return *hex ? QColor(hex) : QColor();
+inline const char* verdict_token(const std::string& verdict) {
+  return verdict_tone_token(verdict_tone(verdict));
 }
 
 inline QString short_name(const std::string& name) {

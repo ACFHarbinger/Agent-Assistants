@@ -1,5 +1,6 @@
 // Qt 6 MetaPanel for the Review viewer (#224). See meta_panel_widget.hpp.
 #include "meta_panel_widget.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #include <QComboBox>
 #include <QCompleter>
@@ -336,7 +337,7 @@ void MetaPanelWidget::rebuild_chips(meta::MetaField field) {
   }
   for (const std::string& value : meta::list_value(form_.values, field)) {
     auto* chip = new QLabel(qstr(value), row.chips_host);
-    chip->setStyleSheet(QStringLiteral("border: 1px solid palette(mid); border-radius: 3px; padding: 1px 4px;"));
+    chip->setProperty("tagChip", true);
     auto* remove = new QToolButton(row.chips_host);
     remove->setText(QStringLiteral("×"));
     remove->setAutoRaise(true);
@@ -366,14 +367,10 @@ void MetaPanelWidget::refresh_field_badges() {
       row.badge->setText(mine ? QStringLiteral("yours") : QStringLiteral("auto"));
       row.badge->setWordWrap(true);
       if (mine) {
-        row.badge->setObjectName(QString());
-        row.badge->setStyleSheet(QStringLiteral("color: palette(link);"));
+        ui::set_label_tone(row.badge, "info");
       } else {
-        row.badge->setObjectName(QStringLiteral("mutedLabel"));
-        row.badge->setStyleSheet(QString());
+        ui::set_label_tone(row.badge, "muted");
       }
-      row.badge->style()->unpolish(row.badge);
-      row.badge->style()->polish(row.badge);
     }
     if (row.reset) row.reset->setVisible(mine);
   }

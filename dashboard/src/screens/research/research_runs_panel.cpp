@@ -58,7 +58,7 @@ LaunchDialog::LaunchDialog(QWidget* parent) : QDialog(parent) {
          "set. One job per GPU slot; a job waits for a free slot."),
       this);
   intro->setWordWrap(true);
-  intro->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(intro, "muted");
   root->addWidget(intro);
 
   auto* form = new QFormLayout();
@@ -145,16 +145,15 @@ LaunchDialog::LaunchDialog(QWidget* parent) : QDialog(parent) {
   root->addLayout(form);
 
   preview_ = new QLabel(this);
-  preview_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(preview_, "muted");
   preview_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   root->addWidget(preview_);
   error_ = new QLabel(this);
   error_->setObjectName("researchLaunchError");
   error_->setWordWrap(true);
   error_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  error_->setStyleSheet(
-      "color: #eb3b5a; font-weight: bold; border: 1px solid #eb3b5a; border-radius: 4px; "
-      "padding: 6px;");
+  error_->setStyleSheet("font-weight: bold;");
+  ui::set_boxed_tone(error_, "error");
   error_->hide();
   root->addWidget(error_);
 

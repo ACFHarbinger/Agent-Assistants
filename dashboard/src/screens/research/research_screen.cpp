@@ -64,7 +64,6 @@ QWidget* ResearchWidget::make_graphs_placeholder() {
   auto* v = new QVBoxLayout(page);
   auto* label = new QLabel(tr("Workflow graph editor — coming in this round"), page);
   label->setAlignment(Qt::AlignCenter);
-  label->setStyleSheet("color: palette(text);");
   v->addStretch(1);
   v->addWidget(label);
   v->addStretch(1);

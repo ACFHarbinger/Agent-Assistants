@@ -105,15 +105,15 @@ VerdictTone verdict_tone(std::string_view verdict) {
   return VerdictTone::None;
 }
 
-const char* verdict_tone_hex(VerdictTone tone) {
+const char* verdict_tone_token(VerdictTone tone) {
   switch (tone) {
-    case VerdictTone::Keep: return "#26a65b";
-    case VerdictTone::Drop: return "#e0435e";
-    case VerdictTone::Candidate: return "#f39c12";
-    case VerdictTone::Locked: return "#3d8fe0";
-    case VerdictTone::Invalid: return "#8e5ea2";
-    case VerdictTone::Pending: return "#8f9bb3";
-    case VerdictTone::Superseded: return "#6c7a89";
+    case VerdictTone::Keep: return "ok";
+    case VerdictTone::Drop: return "error";
+    case VerdictTone::Candidate: return "warn";
+    case VerdictTone::Locked: return "info";
+    case VerdictTone::Invalid: return "est";
+    case VerdictTone::Pending: return "text_secondary";
+    case VerdictTone::Superseded: return "muted";
     case VerdictTone::None: break;
   }
   return "";

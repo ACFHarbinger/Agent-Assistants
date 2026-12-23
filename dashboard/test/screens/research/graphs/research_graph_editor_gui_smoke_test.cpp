@@ -3,12 +3,15 @@
 // refuse overwriting the opened file and refuse saving an invalid graph.
 
 #include "support/isolated_settings.hpp"
+#include "support/theme_switch.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGraphicsScene>
+#include <QGraphicsSimpleTextItem>
+#include <QGraphicsView>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -23,6 +26,7 @@
 #include <memory>
 #include <string>
 
+#include "core/agent_colors.hpp"
 #include "screens/research/graphs/research_graph_editor.hpp"
 
 namespace rg = rp::dashboard::research_graphs;
@@ -179,6 +183,32 @@ int main(int argc, char** argv) {
   if (!shot_dir.isEmpty()) {
     QDir().mkpath(QString::fromLocal8Bit(shot_dir));
     ed->grab().save(QString::fromLocal8Bit(shot_dir) + "/research_graph_editor.png");
+  }
+
+  // A theme picked with a graph open recolours the canvas, and the edge labels stay readable.
+  auto* canvas = ed->findChild<QGraphicsView*>("researchGraphView");
+  check(canvas != nullptr, "graph canvas found");
+  for (const std::string theme : {"parchment", "obsidian", "velvet"}) {
+    using rp::dashboard::test::token_colour;
+    rp::dashboard::test::switch_theme(ed, theme);
+    const QColor ground = token_colour(theme, "bg");
+    check(canvas && canvas->backgroundBrush().color() == ground, theme + ": canvas ground");
+    int labels = 0;
+    for (QGraphicsItem* item : ed->scene()->items()) {
+      const auto* text = qgraphicsitem_cast<QGraphicsSimpleTextItem*>(item);
+      if (!text) continue;
+      ++labels;
+      const double ratio = rp::dashboard::contrast_ratio(text->brush().color().name().toStdString(),
+                                                         ground.name().toStdString());
+      check(ratio >= rp::dashboard::kContrastFloor, theme + ": edge label contrast " + std::to_string(ratio));
+    }
+    check(labels > 0, "edge labels found");
+    const QImage drawn = canvas->viewport()->grab().toImage();
+    int body = 0;
+    for (int y = 0; y < drawn.height(); y += 2) {
+      for (int x = 0; x < drawn.width(); x += 2) body += drawn.pixelColor(x, y) == token_colour(theme, "surface");
+    }
+    check(body > 100, theme + ": nodes are drawn on the theme's surface");
   }
 
   if (g_failures) {

@@ -116,16 +116,14 @@ void RunsPanel::rebuild_run_table() {
     auto* dev = set(3, triple_text(r.dev));
     auto* ev = set(4, triple_text(r.eval));
     // A delta inside the noise floor is not a win or a loss: no colour.
-    const QColor dc = tone_color(noise_aware_tone(r.dev.delta, r.sig_dev));
-    const QColor ec = tone_color(noise_aware_tone(r.eval.delta, r.sig_eval));
-    if (dc.isValid()) dev->setForeground(dc);
-    if (ec.isValid()) ev->setForeground(ec);
+    ui::set_item_tone(run_table_, dev, delta_tone_token(noise_aware_tone(r.dev.delta, r.sig_dev)));
+    ui::set_item_tone(run_table_, ev, delta_tone_token(noise_aware_tone(r.eval.delta, r.sig_eval)));
     if (r.sig_dev == SigLabel::Noise && r.dev.delta) dev->setToolTip(tr("DEV delta is within noise: not coloured"));
     if (r.sig_eval == SigLabel::Noise && r.eval.delta) ev->setToolTip(tr("EVAL delta is within noise: not coloured"));
     auto* chip = set(NoiseColumn, qs(sig_chip_text(r.sig)), qs(sig_chip_tip(r.sig, r.sig_dev, r.sig_eval)));
     chip->setTextAlignment(Qt::AlignCenter);
-    if (*sig_chip_hex(r.sig)) {
-      chip->setForeground(QColor(sig_chip_hex(r.sig)));
+    if (*sig_chip_token(r.sig)) {
+      ui::set_item_tone(run_table_, chip, sig_chip_token(r.sig));
       QFont cf = chip->font();
       cf.setBold(true);
       chip->setFont(cf);
@@ -140,12 +138,12 @@ void RunsPanel::rebuild_run_table() {
     }
     auto* slot = set(SlotColumn, slot_cell(r.slot, slot_cmp), slot_why);
     slot->setTextAlignment(Qt::AlignCenter);
-    if (slot_cmp == SlotCompare::Mismatch) slot->setForeground(QColor("#f39c12"));
-    else if (!r.slot.known) slot->setForeground(QColor("#8f9bb3"));
+    if (slot_cmp == SlotCompare::Mismatch) ui::set_item_tone(run_table_, slot, "warn");
+    else if (!r.slot.known) ui::set_item_tone(run_table_, slot, "muted");
     set(5, QString::number(r.n_images));
     auto* t1 = set(6, QStringLiteral("%1/%2").arg(r.t1_checked).arg(r.t1_total),
                     tr("T1 checked %1 of %2 images").arg(r.t1_checked).arg(r.t1_total));
-    if (r.t1_checked < r.t1_total) t1->setForeground(QColor("#f39c12"));
+    if (r.t1_checked < r.t1_total) ui::set_item_tone(run_table_, t1, "warn");
     if (run_needs_attention(r) || slot_cmp == SlotCompare::Mismatch) {
       QStringList why;
       if (slot_cmp == SlotCompare::Mismatch) why << tr("base from a different slot, not rebased");
@@ -154,7 +152,7 @@ void RunsPanel::rebuild_run_table() {
       }
       if (r.has_t1_note) why << tr("has an T1 note (T1_NOTE.txt)");
       auto* badge = set(7, QStringLiteral("⚠"), why.join("\n"));
-      badge->setForeground(QColor("#f39c12"));
+      ui::set_item_tone(run_table_, badge, "warn");
       badge->setTextAlignment(Qt::AlignCenter);
     } else {
       set(7, QString());
@@ -347,10 +345,11 @@ void RunsPanel::rebuild_evidence() {
   sig_box_->setTitle(has_compare_ ? tr("Noise floor and significance — %1 against its base").arg(short_run(detail_.name))
                                   : tr("Noise floor and significance"));
   if (!sig.present) {
-    sig_lines_->setText(
+    ui::set_themed_html(
+        sig_lines_,
         tr("<b>Not analysed.</b> This run has no significance.json, so its deltas were not checked against the "
            "noise floor and are coloured by sign only. "
-           "<span style='color:#8f9bb3'>(significance.py run &lt;run&gt; --write)</span>"));
+           "<span style='color:@muted'>(significance.py run &lt;run&gt; --write)</span>"));
     sig_table_->hide();
     sig_footer_->hide();
   } else {
@@ -358,14 +357,14 @@ void RunsPanel::rebuild_evidence() {
     const auto text = significance_lines(sig);
     for (size_t i = 0; i < text.size(); ++i) {
       if (i == 0) {
-        lines << QStringLiteral("<span style='color:%1; font-weight:bold'>%2</span> &nbsp;<b>%3</b>")
-                     .arg(QString::fromLatin1(sig_chip_hex(sig.sig)), qs(sig_chip_text(sig.sig)).toHtmlEscaped(),
+        lines << QStringLiteral("<span style='color:@%1; font-weight:bold'>%2</span> &nbsp;<b>%3</b>")
+                     .arg(QString::fromLatin1(*sig_chip_token(sig.sig) ? sig_chip_token(sig.sig) : "text"), qs(sig_chip_text(sig.sig)).toHtmlEscaped(),
                           qs(text[i]).toHtmlEscaped());
       } else {
         lines << qs(text[i]).toHtmlEscaped();
       }
     }
-    sig_lines_->setText(lines.join("<br>"));
+    ui::set_themed_html(sig_lines_, lines.join("<br>"));
     const auto rows = significance_rows(sig);
     sig_table_->setRowCount(static_cast<int>(rows.size()));
     QStringList labels;
@@ -374,9 +373,8 @@ void RunsPanel::rebuild_evidence() {
       int col = 0;
       for (const SigCell* cell : {&rows[r].dev, &rows[r].eval}) {
         auto* d = centered(cell->present ? qs(cell->delta) : QStringLiteral("—"));
-        const QColor c = tone_color(cell->tone);
-        if (c.isValid()) d->setForeground(c);
-        else if (cell->tone == DeltaTone::Neutral) d->setToolTip(tr("Within noise: not coloured"));
+        ui::set_item_tone(sig_table_, d, delta_tone_token(cell->tone));
+        if (cell->tone == DeltaTone::Neutral) d->setToolTip(tr("Within noise: not coloured"));
         auto* ci = centered(cell->present && !cell->ci.empty() ? qs(cell->ci) : QStringLiteral("—"));
         if (rows[r].metric == "composite") {
           QFont f = d->font();
@@ -407,7 +405,7 @@ void RunsPanel::rebuild_evidence() {
     const ExtraRow& row = extra[r];
     labels << qs(row.label);
     auto* better = centered(row.lower_is_better ? tr("lower ↓") : tr("higher ↑"));
-    better->setForeground(QColor("#8f9bb3"));
+    ui::set_item_tone(extra_table_, better, "muted");
     extra_table_->setItem(r, 0, better);
     int col = 1;
     for (const ExtraCell* cell : {&row.dev, &row.eval}) {
@@ -415,8 +413,7 @@ void RunsPanel::rebuild_evidence() {
       extra_table_->setItem(r, col++, centered(cell->value ? qs(format_score(*cell->value)) : QStringLiteral("—")));
       auto* d = centered(cell->delta ? qs(format_delta(*cell->delta)) : QStringLiteral("—"));
       // Green = better for this metric: a drop where lower is better, a rise otherwise.
-      const QColor c = tone_color(cell->tone);
-      if (c.isValid()) d->setForeground(c);
+      ui::set_item_tone(extra_table_, d, delta_tone_token(cell->tone));
       any_pair = any_pair || cell->delta.has_value();
       extra_table_->setItem(r, col++, d);
     }

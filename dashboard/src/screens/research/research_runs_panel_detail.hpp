@@ -33,6 +33,7 @@
 #include <algorithm>
 #include "ui/frame/layout_store.hpp"
 #include "ui/frame/screen_status_strip.hpp"
+#include "ui/theme/theme_colors.hpp"
 #include "research_insights_panels.hpp"
 #include "research_net.hpp"
 
@@ -47,17 +48,10 @@ inline const QSize kThumb(232, 131);
 
 inline QString qs(const std::string& s) { return QString::fromStdString(s); }
 
-inline QColor tone_color(DeltaTone tone) {
-  switch (tone) {
-    case DeltaTone::Positive: return QColor("#26a65b");
-    case DeltaTone::Negative: return QColor("#e0435e");
-    default: return QColor();
-  }
-}
-
+// For set_themed_html: a delta that is neither a win nor a loss is muted.
 inline QString tone_css(DeltaTone tone) {
-  const QColor c = tone_color(tone);
-  return c.isValid() ? QStringLiteral("color: %1;").arg(c.name()) : QStringLiteral("color: #8f9bb3;");
+  const char* token = delta_tone_token(tone);
+  return QStringLiteral("color:@%1").arg(QString::fromLatin1(*token ? token : "muted"));
 }
 
 inline QString triple_text(const ScoreTriple& t) {
@@ -110,10 +104,10 @@ class ImageTile : public QFrame {
     image->setObjectName("researchTileImage");
     image->setFixedSize(kThumb);
     image->setAlignment(Qt::AlignCenter);
-    image->setStyleSheet("background: rgba(127,127,127,0.12); color: #8f9bb3;");
+    image->setProperty("imageWell", "empty");
     v->addWidget(image);
     caption = new QLabel(this);
-    caption->setStyleSheet("color: #8f9bb3; font-size: 11px;");
+    ui::set_caption(caption, "muted");
     caption->setWordWrap(true);
     caption->setMaximumWidth(kThumb.width());
     v->addWidget(caption);

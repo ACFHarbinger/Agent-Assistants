@@ -13,12 +13,14 @@
 #include "app/background_canvas.hpp"
 #include "core/theme_settings.hpp"
 #include "screens/extract/extract_screen.hpp"
+#include "screens/extract/player/flow_layout.hpp"
 #include "ui/frame/layout_store.hpp"
 
 namespace rp::dashboard {
 
 using detail_main_window::EscapeEventFilter;
 using detail_main_window::kRoleScreenId;
+using detail_main_window::StatusLine;
 
 void MainWindow::build_ui() {
   // Qt chooses the native window's surface type from its widget tree at first show.
@@ -160,6 +162,9 @@ void MainWindow::build_ui() {
   header_top_row->addWidget(nav_forward_btn_);
 
   header_top_row->addStretch(1);
+  // Wraps when large text makes the row wider than the window.
+  auto* header_tools = new extract::FlowLayout(nullptr, 6, 4);
+  header_top_row->addLayout(header_tools);
 
   // Reserved layout slot for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
   header_account_slot_ = new QWidget(header_bar_);
@@ -168,27 +173,33 @@ void MainWindow::build_ui() {
   header_account_slot_layout_->setContentsMargins(0, 0, 0, 0);
   header_account_slot_layout_->setSpacing(4);
   header_account_slot_->hide();
-  header_top_row->addWidget(header_account_slot_);
+  header_tools->addWidget(header_account_slot_);
 
   health_pill_ = new QLabel("Control: checking...", header_bar_);
-  header_top_row->addWidget(health_pill_);
+  header_tools->addWidget(health_pill_);
+
+  // Floating open-tasks tray: overlays the top-right of the screen area below the
+  // header on every screen; defaults collapsed so it never blocks controls on startup.
+  // Its toggle sits here in the header bar; the panel drops below the header.
+  task_tray_ = new TaskTrayWidget(right);
+  header_tools->addWidget(task_tray_->header_button());
 
   palette_btn_ = new QPushButton("Commands (Ctrl+K)", header_bar_);
   palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");
   QObject::connect(palette_btn_, &QPushButton::clicked, this,
                    [this]() { open_command_palette(); });
-  header_top_row->addWidget(palette_btn_);
+  header_tools->addWidget(palette_btn_);
 
   auto* settings = new QPushButton(tr("Settings"), header_bar_);
   settings->setObjectName("headerSettings");
   settings->setToolTip(tr("Application settings and keyboard shortcuts (Ctrl+,)"));
   connect(settings, &QPushButton::clicked, this, &MainWindow::open_application_settings);
-  header_top_row->addWidget(settings);
+  header_tools->addWidget(settings);
 
   check_dashboard_btn_ = new QPushButton("Check dashboard", header_bar_);
   QObject::connect(check_dashboard_btn_, &QPushButton::clicked, this,
                    [this]() { check_control_health(); });
-  header_top_row->addWidget(check_dashboard_btn_);
+  header_tools->addWidget(check_dashboard_btn_);
 
   questions_header_btn_ = new QPushButton(QStringLiteral("Questions (0)"), header_bar_);
   questions_header_btn_->setObjectName(QStringLiteral("questionsHeaderBtn"));
@@ -199,7 +210,7 @@ void MainWindow::build_ui() {
   questions_header_btn_->hide();
   QObject::connect(questions_header_btn_, &QPushButton::clicked, this,
                    [this]() { open_next_waiting_question(); });
-  header_top_row->addWidget(questions_header_btn_);
+  header_tools->addWidget(questions_header_btn_);
 
   inspector_toggle_btn_ = new QPushButton(QStringLiteral("Studio"), header_bar_);
   inspector_toggle_btn_->setObjectName(QStringLiteral("inspectorToggleBtn"));
@@ -210,7 +221,7 @@ void MainWindow::build_ui() {
   QObject::connect(inspector_toggle_btn_, &QPushButton::clicked, this, [this]() {
     if (inspector_drawer_) inspector_drawer_->toggle_expanded();
   });
-  header_top_row->addWidget(inspector_toggle_btn_);
+  header_tools->addWidget(inspector_toggle_btn_);
 
   header_root->addLayout(header_top_row);
 
@@ -295,11 +306,7 @@ void MainWindow::build_ui() {
   });
   right_layout->addWidget(viewport, 1);
 
-  // Floating open-tasks tray: overlays the top-right of the screen area below the
-  // header on every screen; defaults collapsed so it never blocks controls on startup.
-  task_tray_ = new TaskTrayWidget(right);
-  // The toggle sits in the header bar next to Commands; the panel drops below the header.
-  header_top_row->insertWidget(header_top_row->indexOf(palette_btn_), task_tray_->header_button());
+  task_tray_->raise();
   task_tray_->set_collapsed(!settings_ || settings_->value("ui.task_tray_collapsed") == "true");
   QObject::connect(task_tray_, &TaskTrayWidget::collapsed_changed, this, [this](bool collapsed) {
     if (settings_) settings_->set_bool("ui.task_tray_collapsed", collapsed);
@@ -386,9 +393,13 @@ void MainWindow::build_ui() {
   sb_layout->setContentsMargins(12, 4, 12, 4);
   sb_layout->setSpacing(8);
 
-  footer_status_ = new QLabel(QStringLiteral("Ready"), persistent_status_bar_);
+  footer_status_ = new StatusLine(QStringLiteral("Ready"), persistent_status_bar_);
   footer_status_->setAccessibleName(QStringLiteral("Status message"));
+  footer_status_->setMinimumWidth(160);
   sb_layout->addWidget(footer_status_, 1);
+  // The pills wrap when large text makes them wider than the window.
+  auto* pills = new extract::FlowLayout(nullptr, 8, 4);
+  sb_layout->addLayout(pills);
 
   auto make_pill = [this](const QString& text, const QString& tip, const QString& a11y) {
     auto* btn = new QPushButton(text, persistent_status_bar_);
@@ -458,15 +469,15 @@ void MainWindow::build_ui() {
   QObject::connect(font_inc_btn_, &QPushButton::clicked, this,
                    [this]() { step_font_scale_by(1); });
 
-  sb_layout->addWidget(status_server_pill_);
-  sb_layout->addWidget(status_gpu_pill_);
-  sb_layout->addWidget(status_jobs_pill_);
-  sb_layout->addWidget(run_history_btn_);
-  sb_layout->addWidget(status_bus_pill_);
-  sb_layout->addWidget(status_reminders_pill_);
-  sb_layout->addWidget(font_dec_btn_);
-  sb_layout->addWidget(font_pct_btn_);
-  sb_layout->addWidget(font_inc_btn_);
+  pills->addWidget(status_server_pill_);
+  pills->addWidget(status_gpu_pill_);
+  pills->addWidget(status_jobs_pill_);
+  pills->addWidget(run_history_btn_);
+  pills->addWidget(status_bus_pill_);
+  pills->addWidget(status_reminders_pill_);
+  pills->addWidget(font_dec_btn_);
+  pills->addWidget(font_pct_btn_);
+  pills->addWidget(font_inc_btn_);
   root_layout->addWidget(persistent_status_bar_);
 
   // Lane 28: Non-blocking job completion/failure toast notification overlay.

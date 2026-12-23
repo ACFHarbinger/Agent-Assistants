@@ -5,7 +5,12 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QHelpEvent>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QPainter>
+#include <QStyle>
+#include <QToolTip>
 #include <QWidget>
 
 #include <functional>
@@ -49,6 +54,32 @@ class EscapeEventFilter final : public QObject {
 
  private:
   std::function<bool(QWidget*)> on_escape_;
+};
+
+// One line of status text. A long message or large text ends in "…" instead of widening the
+// window; the tooltip has all of it.
+class StatusLine final : public QLabel {
+ public:
+  using QLabel::QLabel;
+  QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
+
+ protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    style()->drawItemText(&painter, contentsRect(), Qt::AlignLeft | Qt::AlignVCenter, palette(),
+                          isEnabled(), shown(), foregroundRole());
+  }
+  bool event(QEvent* event) override {
+    if (event->type() != QEvent::ToolTip) return QLabel::event(event);
+    const bool cut = shown() != text().simplified();
+    QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), cut ? text() : QString(), this);
+    return true;
+  }
+
+ private:
+  QString shown() const {
+    return fontMetrics().elidedText(text().simplified(), Qt::ElideRight, contentsRect().width());
+  }
 };
 
 }  // namespace detail_main_window

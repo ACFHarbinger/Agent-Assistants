@@ -116,4 +116,34 @@ std::string t1_batch_summary(const T1BatchPreview& preview) {
   return text;
 }
 
+const char* delta_tone_token(DeltaTone tone) {
+  switch (tone) {
+    case DeltaTone::Positive: return "ok";
+    case DeltaTone::Negative: return "error";
+    case DeltaTone::Neutral:
+    case DeltaTone::None: break;
+  }
+  return "";
+}
+
+const char* row_highlight_token(RowHighlight highlight) {
+  switch (highlight) {
+    case RowHighlight::Keep: return "ok";
+    case RowHighlight::Candidate: return "warn";
+    case RowHighlight::Locked: return "info";
+    case RowHighlight::None: break;
+  }
+  return "";
+}
+
+const char* status_tone_token(StatusTone tone) {
+  switch (tone) {
+    case StatusTone::Active: return "ok";
+    case StatusTone::Paused: return "warn";
+    case StatusTone::Closed: return "muted";
+    case StatusTone::Other: break;
+  }
+  return "info";
+}
+
 }  // namespace rp::dashboard::research

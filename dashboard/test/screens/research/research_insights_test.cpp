@@ -119,8 +119,8 @@ void test_verdict_tones() {
   check(verdict_tone("keep") == VerdictTone::Keep && verdict_tone("drop") == VerdictTone::Drop &&
             verdict_tone("Locked") == VerdictTone::Locked && verdict_tone("") == VerdictTone::None,
         "verdict tones");
-  check(std::string(verdict_tone_hex(VerdictTone::Keep)) == "#26a65b" &&
-            std::string(verdict_tone_hex(VerdictTone::None)).empty(),
+  check(std::string(verdict_tone_token(VerdictTone::Keep)) == "ok" &&
+            std::string(verdict_tone_token(VerdictTone::None)).empty(),
         "verdict colours");
 }
 

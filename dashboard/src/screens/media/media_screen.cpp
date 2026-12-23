@@ -102,9 +102,12 @@ void MediaWidget::build_ui() {
     }
     root_combo_->setCurrentIndex(1);  // concepts
     up_btn_ = new QPushButton("Up", this);
+    up_btn_->setObjectName("mediaUp");
     auto* refresh_btn = new QPushButton("Refresh", this);
+    refresh_btn->setObjectName("mediaRefresh");
     refresh_btn->setToolTip(QStringLiteral("Refresh this folder (F5)"));
     auto* mark_dir_btn = new QPushButton("Mark Folder Read", this);
+    mark_dir_btn->setObjectName("mediaMarkFolderRead");
     path_label_ = new ElidedLabel(QStringLiteral("concepts /"), this);
 
     top_row->addWidget(new QLabel(QStringLiteral("Root:"), this));
@@ -203,9 +206,13 @@ void MediaWidget::build_ui() {
     note_edit_->setMinimumWidth(72);
     note_edit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* keep_btn = new QPushButton("Keep", right_box);
+    keep_btn->setObjectName("mediaKeep");
     auto* maybe_btn = new QPushButton("Maybe", right_box);
+    maybe_btn->setObjectName("mediaMaybe");
     auto* reject_btn = new QPushButton("Reject", right_box);
+    reject_btn->setObjectName("mediaReject");
     auto* inspect_btn = new QPushButton("Open in Inspect", right_box);
+    inspect_btn->setObjectName("mediaOpenInspect");
     verdict_row->addWidget(new QLabel("Score:", right_box));
     verdict_row->addWidget(score_spin_);
     verdict_row->addWidget(note_edit_, 1);

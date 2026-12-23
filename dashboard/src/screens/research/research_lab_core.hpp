@@ -83,7 +83,7 @@ struct LabProposal {
 
 LabVerdict parse_lab_verdict(std::string_view text);
 const char* lab_verdict_label(LabVerdict v);
-const char* lab_verdict_hex(LabVerdict v);  // chip colour; "" for Unknown
+const char* lab_verdict_token(LabVerdict v);  // theme token; "" for Unknown
 
 bool parse_lab_status_json(std::string_view json, LabStatus& out, std::string* error = nullptr);
 bool parse_lab_claims_json(std::string_view json, std::vector<LabClaimReport>& out,

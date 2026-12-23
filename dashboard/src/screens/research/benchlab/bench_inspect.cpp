@@ -15,6 +15,7 @@
 
 #include "core/json/json_lite.hpp"
 #include "screens/research/research_net.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::research::bench {
 
@@ -30,6 +31,8 @@ QImage from_buffer(const std::vector<uint8_t>& buf, int w, int h) {
 const char* kChannelNames[kChannels] = {"R", "G", "B", "A", "L"};
 const QColor kChannelColours[kChannels] = {QColor(230, 80, 80), QColor(80, 200, 100), QColor(80, 140, 240),
                                            QColor(200, 200, 200), QColor(240, 200, 80)};
+// The grey and yellow curves only show on a dark ground, so the plot keeps one in every theme.
+const QColor kPlotGround(11, 14, 19);
 }  // namespace
 
 // ------------------------------------------------------------------ loupe
@@ -47,10 +50,10 @@ void LoupeWidget::set_samples(const std::vector<PixelSample>& samples, int radiu
 
 void LoupeWidget::paintEvent(QPaintEvent*) {
   QPainter p(this);
-  p.fillRect(rect(), QColor("#0b0e13"));
+  p.fillRect(rect(), ui::theme_color(this, "surface_alt"));
   const int n = 2 * radius_ + 1;
   if (samples_.size() != static_cast<size_t>(n * n)) {
-    p.setPen(QColor("#8f9bb3"));
+    p.setPen(ui::theme_color(this, "muted"));
     p.drawText(rect(), Qt::AlignCenter, tr("hover the image"));
     return;
   }
@@ -61,7 +64,7 @@ void LoupeWidget::paintEvent(QPaintEvent*) {
       const PixelSample& s = samples_[static_cast<size_t>(y * n + x)];
       const QRectF r(x * cell, y * cell, cell, cell);
       if (!s.valid) {
-        p.fillRect(r, QColor("#1a1f29"));
+        p.fillRect(r, ui::theme_color(this, "disabled_bg"));
         continue;
       }
       // Alpha over a two-tone checker locked to image pixel coordinates.
@@ -93,10 +96,11 @@ void HistogramWidget::set_histograms(const Histograms& h) {
 
 void HistogramWidget::paintEvent(QPaintEvent*) {
   QPainter p(this);
-  p.fillRect(rect(), QColor("#0b0e13"));
+  p.fillRect(rect(), ui::theme_color(this, "surface_alt"));
   if (!h_.pixels) return;
   p.setRenderHint(QPainter::Antialiasing, true);
   const QRectF area = QRectF(rect()).adjusted(4, 4, -4, -16);
+  p.fillRect(area, kPlotGround);
   double top = 1;
   for (int c = 0; c < kChannels; ++c) {
     if (c == static_cast<int>(Channel::A) && !h_.has_alpha()) continue;
@@ -113,7 +117,7 @@ void HistogramWidget::paintEvent(QPaintEvent*) {
     p.setPen(QPen(kChannelColours[c], 1.2));
     p.drawPath(path);
   }
-  p.setPen(QColor("#8f9bb3"));
+  p.setPen(ui::theme_color(this, "muted"));
   p.drawText(QRectF(4, height() - 15, width() - 8, 14), Qt::AlignLeft,
              log_ ? tr("0 … 255 · log counts · R G B L%1").arg(h_.has_alpha() ? " A" : "")
                   : tr("0 … 255 · counts · R G B L%1").arg(h_.has_alpha() ? " A" : ""));
@@ -172,7 +176,7 @@ InspectView::InspectView(ResearchClient* client, QWidget* parent) : QWidget(pare
   root->addLayout(bar);
   info_ = new QLabel(this);
   info_->setObjectName("benchInspectInfo");
-  info_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(info_, "muted");
   root->addWidget(info_);
 
   auto* body = new QHBoxLayout();
@@ -195,7 +199,8 @@ InspectView::InspectView(ResearchClient* client, QWidget* parent) : QWidget(pare
   side->addWidget(histogram_);
   stats_ = new QLabel(this);
   stats_->setObjectName("benchInspectStats");
-  stats_->setStyleSheet("font-family: monospace; color: #b8c2d6;");
+  stats_->setStyleSheet("font-family: monospace;");
+  ui::set_label_tone(stats_, "secondary");
   stats_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   side->addWidget(stats_);
   side->addStretch(1);

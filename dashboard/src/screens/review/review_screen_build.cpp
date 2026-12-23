@@ -51,6 +51,8 @@
 #endif
 
 #include "review_screen_detail.hpp"
+#include "screens/extract/player/flow_layout.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::review {
 
@@ -64,13 +66,13 @@ void ReviewWidget::build_ui() {
 
   error_label_ = new QLabel(this);
   error_label_->setObjectName("reviewError");
-  error_label_->setStyleSheet(QStringLiteral("color: palette(text); font-weight: bold;"));
+  error_label_->setStyleSheet(QStringLiteral("font-weight: bold;"));
   error_label_->setWordWrap(true);
   error_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   error_label_->setVisible(false);
   notice_label_ = new QLabel(this);
   notice_label_->setObjectName("reviewNotice");
-  notice_label_->setStyleSheet(QStringLiteral("color: palette(link);"));
+  ui::set_label_tone(notice_label_, "info");
   notice_label_->setWordWrap(true);
   notice_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   notice_label_->setVisible(false);
@@ -131,6 +133,7 @@ void ReviewWidget::build_ui() {
   thumb_slider_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   auto* mark_folder = new QPushButton(QStringLiteral("Mark folder read"), this);
   auto* reload = new QPushButton(QStringLiteral("↻ Reload"), this);
+  reload->setObjectName("reviewReload");
   reload->setToolTip(QStringLiteral("Reload this review set (F5)"));
   verdict_combo_ = new QComboBox(this);
   verdict_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -194,11 +197,14 @@ void ReviewWidget::build_ui() {
   viewer_title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   auto* viewer_toolbar = new QHBoxLayout();
   auto* prev = new QPushButton(QStringLiteral("← Previous"), viewer_);
+  prev->setObjectName("reviewPrevious");
   auto* next = new QPushButton(QStringLiteral("Next →"), viewer_);
+  next->setObjectName("reviewNext");
   auto* zoom_out = new QPushButton(QStringLiteral("−"), viewer_);
   auto* zoom_in = new QPushButton(QStringLiteral("+"), viewer_);
   auto* zoom_fit = new QPushButton(QStringLiteral("Fit (0)"), viewer_);
   auto* close = new QPushButton(QStringLiteral("Close (Esc)"), viewer_);
+  close->setObjectName("reviewClose");
   viewer_toolbar->addWidget(prev);
   viewer_toolbar->addWidget(next);
   viewer_toolbar->addWidget(zoom_out);
@@ -222,19 +228,20 @@ void ReviewWidget::build_ui() {
   clip_players_host_ = new QWidget(viewer_);
   auto* clip_page_layout = new QVBoxLayout(clip_players_host_);
   clip_page_layout->setContentsMargins(0, 0, 0, 0);
-  auto* compare_bar = new QHBoxLayout();
+  auto* compare_bar = new extract::FlowLayout(nullptr, 6, 4);  // wraps when large text needs it
   compare_bar->addWidget(new QLabel(QStringLiteral("Compare with"), clip_players_host_));
   compare_combo_ = new QComboBox(clip_players_host_);
+  compare_combo_->setObjectName("reviewCompareWith");
   compare_bar->addWidget(compare_combo_);
   play_both_btn_ = new QPushButton(QStringLiteral("Play both"), clip_players_host_);
+  play_both_btn_->setObjectName("reviewPlayBoth");
   pause_both_btn_ = new QPushButton(QStringLiteral("Pause both"), clip_players_host_);
+  pause_both_btn_->setObjectName("reviewPauseBoth");
   step_back_btn_ = new QPushButton(QStringLiteral("Step both back"), clip_players_host_);
+  step_back_btn_->setObjectName("reviewStepBothBack");
   step_fwd_btn_ = new QPushButton(QStringLiteral("Step both forward"), clip_players_host_);
-  compare_bar->addWidget(play_both_btn_);
-  compare_bar->addWidget(pause_both_btn_);
-  compare_bar->addWidget(step_back_btn_);
-  compare_bar->addWidget(step_fwd_btn_);
-  compare_bar->addStretch(1);
+  step_fwd_btn_->setObjectName("reviewStepBothForward");
+  for (auto* button : {play_both_btn_, pause_both_btn_, step_back_btn_, step_fwd_btn_}) compare_bar->addWidget(button);
   clip_page_layout->addLayout(compare_bar);
   viewer_stack_->addWidget(clip_players_host_);
   model_preview_ = new ModelPreview(viewer_);
@@ -260,8 +267,11 @@ void ReviewWidget::build_ui() {
   score_row->addStretch(1);
   auto* submit_row = new QHBoxLayout();
   auto* keep = new QPushButton(QStringLiteral("Keep"), viewer_);
+  keep->setObjectName("reviewKeep");
   auto* maybe = new QPushButton(QStringLiteral("Maybe"), viewer_);
+  maybe->setObjectName("reviewMaybe");
   auto* reject = new QPushButton(QStringLiteral("Reject"), viewer_);
+  reject->setObjectName("reviewReject");
   submit_row->addWidget(keep);
   submit_row->addWidget(maybe);
   submit_row->addWidget(reject);

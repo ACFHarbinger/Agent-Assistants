@@ -92,7 +92,9 @@ void GalleryWidget::build_ui() {
 
     auto* top_row = new QHBoxLayout();
     up_btn_ = new QPushButton("Up", this);
+    up_btn_->setObjectName("galleryUp");
     auto* refresh_btn = new QPushButton("Refresh", this);
+    refresh_btn->setObjectName("galleryRefresh");
     refresh_btn->setToolTip(QStringLiteral("Refresh this pack folder (F5)"));
     breadcrumb_label_ = new ElidedLabel(QStringLiteral("Packs"), this);
     search_edit_ = new QLineEdit(this);
@@ -152,7 +154,9 @@ void GalleryWidget::build_ui() {
     auto* view_lay = new QVBoxLayout(view_box);
     auto* nav_row = new QHBoxLayout();
     auto* prev_btn = new QPushButton("Prev", view_box);
+    prev_btn->setObjectName("galleryPrevious");
     auto* next_btn = new QPushButton("Next", view_box);
+    next_btn->setObjectName("galleryNext");
     nav_row->addWidget(prev_btn);
     nav_row->addWidget(next_btn);
     nav_row->addStretch(1);

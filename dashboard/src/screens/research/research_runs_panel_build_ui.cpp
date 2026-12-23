@@ -118,7 +118,7 @@ void RunsPanel::build_ui() {
 
   auto* bottom = new QHBoxLayout();
   count_label_ = new QLabel(left);
-  count_label_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(count_label_, "muted");
   bottom->addWidget(count_label_, 1);
   launch_button_ = new QPushButton(tr("Launch experiment…"), left);
   launch_button_->setObjectName("researchLaunchButton");
@@ -129,6 +129,7 @@ void RunsPanel::build_ui() {
   auto* jv = new QVBoxLayout(job_box_);
   job_status_ = new QLabel(job_box_);
   job_status_->setWordWrap(true);
+  job_status_->setStyleSheet("font-weight: bold;");
   job_status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   jv->addWidget(job_status_);
   job_log_ = new QPlainTextEdit(job_box_);
@@ -185,7 +186,7 @@ void RunsPanel::build_ui() {
   auto* detail = new QWidget(detail_scroll_);
   auto* dv = new QVBoxLayout(detail);
   detail_empty_ = new QLabel(tr("Select a run to see its images and scores."), detail);
-  detail_empty_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(detail_empty_, "muted");
   dv->addWidget(detail_empty_);
   auto* head = new QHBoxLayout(head_host);
   head->setContentsMargins(9, 4, 9, 0);
@@ -227,22 +228,22 @@ void RunsPanel::build_ui() {
   head->addWidget(undo_t1_btn_);
   connect(undo_t1_btn_, &QPushButton::clicked, this, &RunsPanel::undo_last_t1_batch);
   meta_ = new QLabel(detail);
+  meta_->setObjectName("researchRunsMeta");
   meta_->setWordWrap(true);
-  meta_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(meta_, "muted");
   meta_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   dv->addWidget(meta_);
   notes_ = new QLabel(detail);
   notes_->setWordWrap(true);
-  notes_->setStyleSheet(
-      "color: #f39c12; border: 1px solid #f39c12; border-radius: 4px; padding: 6px;");
+  ui::set_boxed_tone(notes_, "warn");
   notes_->hide();
   dv->addWidget(notes_);
   alerts_ = new QLabel(detail);
   alerts_->setObjectName("researchRunAlerts");
   alerts_->setWordWrap(true);
   alerts_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  alerts_->setStyleSheet(
-      "color: #f39c12; font-weight: bold; border: 1px solid #f39c12; border-radius: 4px; padding: 6px;");
+  alerts_->setStyleSheet("font-weight: bold;");
+  ui::set_boxed_tone(alerts_, "warn");
   alerts_->hide();
   dv->addWidget(alerts_);
 
@@ -280,7 +281,7 @@ void RunsPanel::build_ui() {
   sv->addWidget(sig_table_);
   sig_footer_ = new QLabel(sig_box_);
   sig_footer_->setWordWrap(true);
-  sig_footer_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(sig_footer_, "muted");
   sig_footer_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   sv->addWidget(sig_footer_);
   sig_box_->hide();
@@ -302,7 +303,7 @@ void RunsPanel::build_ui() {
   ev->addWidget(extra_table_);
   extra_note_ = new QLabel(extra_box_);
   extra_note_->setWordWrap(true);
-  extra_note_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(extra_note_, "muted");
   ev->addWidget(extra_note_);
   extra_box_->hide();
   dv->addWidget(extra_box_);
