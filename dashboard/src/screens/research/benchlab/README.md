@@ -6,6 +6,20 @@ control server serves those pages at `/benchlab/`, and their data comes from
 `/research/bench/*` (Analytics, Lab) and `/research/viz/*` (Insights). The view adds the dashboard's bearer header to requests that go to
 the control server's own origin, and to no other origin.
 
+## Run comparison (Analytics tab)
+
+The **Run comparison (A vs B)** panel lists every shot and seed scored in both runs, with one column for
+every metric in the reply of `GET /research/bench/compare` and the number of matched cells above the table.
+The server drops cells that only one run has, so the panel cannot list them.
+
+- **Keyboard:** the table is one Tab stop. Up, Down, Home and End move between rows and select the row.
+- **Kept place:** once the reader picks something, run A, run B, the score key and the selected cell are in
+  the page address (`#a=…&b=…&score=…&row=<shot>@<seed>`). Leaving the screen keeps the page as it is, and
+  `WebPanel::load()` carries the part after `#` over when it loads the same page again.
+- **Missing picks:** a picked run that is no longer scored is named and nothing is compared until the reader
+  picks another. For a missing score key the panel says which one it shows instead.
+- **Failed comparison:** the panel shows the server's error in place of the previous pair's table.
+
 ## Insights tab
 
 The **Insights** tab is a `WebPanel` on `insights/index.html`, so it uses the same off-the-record
@@ -53,6 +67,10 @@ cmake --preset debug   # RP_QT_WEBENGINE_CMAKE_DIR defaults to $P/root/usr/lib/x
 - `bench_gui_smoke_test`: the native tabs, offscreen.
 - `bench_web_smoke_test [analytics.html|lab.html|insights/index.html]`: the web pages in a real WebEngine view
   against a fake control server.
+  - The analytics run also reads the run comparison of two generated runs with 32 matched cells: row count,
+    four questions with known answers, roles, keyboard (also in a narrow window), a comparison the server
+    refuses, and the kept place after hiding the panel, a reload, a failed load and a move to another server
+    address.
   - The insights run (`bench_web_insights_smoke_test`) answers `/research/viz/*` from the committed synthetic
     fixtures, with the bearer required. It walks index → flow (Sankey, network, machines) → density → compare
     through the pages' own nav links.
