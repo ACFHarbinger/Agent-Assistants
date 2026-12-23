@@ -2,14 +2,16 @@
 
 #include "core/screen.h"
 #include <optional>
+#include <string>
 
 namespace rp::dashboard {
 // Draft fields stay in the mounted Curate widget and never enter a deep link.
 struct ArtSelection {
   std::string set, image, bucket, digest;
-  NavigationRequest route(std::string screen, bool edited = false) const {
+  // `edit` numbers the last edit made on that screen; 0 is none.
+  NavigationRequest route(std::string screen, int edit = 0) const {
     return {screen, {{"from_curate", "1"}, {"set", set}, {"image", image}, {"bucket", bucket},
-                     {"sha256", digest}, {"edited", edited ? "1" : "0"}}};
+                     {"sha256", digest}, {"edited", std::to_string(edit)}}};
   }
   static std::optional<ArtSelection> read(const NavigationRequest& route) {
     auto params = route.params;

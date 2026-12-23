@@ -117,7 +117,7 @@ class CurateWidget : public QWidget {
     QString row_text(int row) const;
     void show_selected_image();
     // The Editor saved over the bytes `before`. Given again for a later version, this does nothing.
-    void expect_new_bytes(const std::string& set_id, const std::string& image, const std::string& before);
+    void expect_new_bytes(const std::string& set_id, const std::string& image, const std::string& edit);
     void set_status(const QString& msg);
     std::optional<SetImage> selected_image() const;
     void post_json_str(const std::string& path, const std::string& json_body,
@@ -132,6 +132,7 @@ class CurateWidget : public QWidget {
     std::vector<SetImage> visible_images_;
     BucketFilter listed_filter_ = BucketFilter::All;  // the filter visible_images_ was made with
     std::string open_set_;  // the set last opened; current_set_ until its reply arrives
+    std::string last_edit_;  // number of the last Editor edit this screen was told of
     using DraftKey = std::pair<std::string, std::string>;  // set id, image name
     std::map<DraftKey, ImageDraft> drafts_;
     std::optional<EditedImage> editing_;

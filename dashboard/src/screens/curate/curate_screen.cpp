@@ -28,6 +28,8 @@
 #include <QTextEdit>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace rp::dashboard::curate {
 
 CurateWidget::CurateWidget(QWidget* parent) : QWidget(parent) {
@@ -411,15 +413,20 @@ void CurateWidget::reload_if_open(const std::string& set_id) {
 
 void CurateWidget::load_set_detail(const std::string& set_id) {
     open_set_ = set_id;
-    get_raw(set_url(set_id), [this, epoch = ++detail_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
+    get_raw(set_url(set_id), [this, set_id, epoch = ++detail_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
         if (epoch != detail_epoch_) return;
-        if (!ok) {
-            // The set before it is still on screen, and saves to that one must reload it.
+        const std::string body = bytes.toStdString();
+        if (!ok || art_set_from_json(body).id != set_id) {
+            set_status("Failed to load set detail: " + (ok ? tr("the reply is not this set") : err));
+            // The set before it is still on screen. Selecting it again also reloads it, because
+            // it may have changed while this one was asked for.
+            const bool listed = current_set_ && current_set_->id != set_id &&
+                std::any_of(sets_.begin(), sets_.end(), [&](const SetSummary& s) { return s.id == current_set_->id; });
             if (current_set_) open_set_ = current_set_->id;
-            set_status("Failed to load set detail: " + err);
+            if (listed) rebuild_sets_list();
             return;
         }
-        apply_art_set_json(bytes.toStdString());
+        apply_art_set_json(body);
     });
 }
 
@@ -492,8 +499,8 @@ void CurateScreen::on_activated(const rp::dashboard::NavigationRequest& request)
     if (!widget_) return;
     // The Editor says when it changed the image, so its new bytes do not count as someone else's.
     const auto back = ArtSelection::read(request);
-    if (back && request.params.count("edited") && request.params.at("edited") == "1")
-        widget_->expect_new_bytes(back->set, back->image, back->digest);
+    if (back && request.params.count("edited"))
+        widget_->expect_new_bytes(back->set, back->image, request.params.at("edited"));
     // The reload keeps the selected image, scroll, filter and unsaved text.
     widget_->refresh_all();
 }

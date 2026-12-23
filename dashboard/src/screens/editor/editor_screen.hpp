@@ -62,7 +62,8 @@ class EditorWidget : public QWidget {
   std::optional<ArtSelection> origin_;
   QPushButton* back_ = nullptr;
   unsigned lists_epoch_ = 0, detail_epoch_ = 0;
-  bool edited_ = false;
+  int edits_ = 0;
+  int edited_ = 0;  // number of the last edit since the screen was opened, 0 if none
   void build_ui();
   void apply_edit();
   void undo();
