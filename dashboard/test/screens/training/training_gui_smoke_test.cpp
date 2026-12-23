@@ -87,6 +87,36 @@ bool shows_every_value(const rp::dashboard::records::Record& record, const QJson
          fail(record.id + " hides " + name + " " + text);
 }
 
+// One setting can be saved more than once, in configs that stand over each other. The bar shows
+// what ran, and the settings list what it stands over.
+bool the_value_that_ran_is_shown() {
+  using namespace rp::dashboard::records;
+  const auto parse = [](const char* text) { return QJsonDocument::fromJson(text).object(); };
+  const auto shows = [&](const Record& r, const QString& adapters, const QString& seed, const QStringList& settings) {
+    return (r.adapters == adapters && r.seed == seed && r.settings == settings) ||
+           fail("shows " + r.adapters + " | " + r.seed + " | " + r.settings.join("; "));
+  };
+  const auto over = [&](const char* higher, const char* lower) {
+    return project(QJsonObject{{"id", "demo"}, {"config", parse(lower)}, {"resolved_config", parse(higher)}}, "workbench");
+  };
+  // A study that tunes the strength alone: the adapter's name is only in the run's own config.
+  auto study = reply_run(QJsonObject{{"config", parse(R"({"workflow_defaults":{"lora":"ink","lora_strength":0.8}})")}}, "hpo");
+  study.docs["trials"] = QJsonArray{parse(R"({"params":{"workflow_defaults.lora_strength":0.6}})")};
+  const QString other = "unknown";
+  return shows(project(with_trial(study, 0)), "ink × 0.6", other, {"also saved: lora_strength 0.8"}) &&
+         shows(over(R"({"lora_strength":0.6})", R"({"lora":"ink","lora_strength":0.8})"), "ink × 0.6", other,
+               {"also saved: lora_strength 0.8"}) &&
+         // Each pair has a strength of its own.
+         shows(over(R"({"loras":[["ink",0.6]]})", R"({"lora_strength":0.8})"), "ink × 0.6", other, {"lora_strength 0.8"}) &&
+         shows(over("{}", R"({"adapters":[],"loras":["ink"]})"), "ink", other, {"adapters none"}) &&
+         shows(over("{}", R"({"loras":[],"lora_strength":0.8})"), "none", other, {"lora_strength 0.8"}) &&
+         shows(over(R"({"seed":null})", R"({"seed":5})"), other, "none", {"also saved: seed 5"}) &&
+         shows(over(R"({"seed":null})", R"({"seeds":[null,3]})"), other, "none, 3", {"seed none"}) &&
+         shows(over("{}", R"({"shots":{"a":{"seed_overrides":null},"b":{"seed_overrides":[]}}})"), other, other,
+               {"a · seed_overrides none", "b · seed_overrides none"}) &&
+         shows(project(parse(R"({"trials":[],"seeds":[1],"shot_ids":["a","b"]})"), "hpo"), other, "1", {"shot_ids a, b"});
+}
+
 // The settings shown are the ones the run saved, and a setting it did not save reads unknown.
 bool views_show_the_saved_settings() {
   using namespace rp::dashboard::records;
@@ -172,10 +202,11 @@ bool views_show_the_saved_settings() {
   if (switched.guidance != "unknown") return fail(switched.summary());
   const auto plain = project(QJsonObject{{"config", QJsonObject{{"lora", ""}}}}, "style_lab");
   if (plain.adapters != "none" || !plain.settings.isEmpty()) return fail(plain.summary() + plain.settings.join("; "));
-  // An override with no adapter stands over the run's own; one with no model leaves the run's.
+  // An override that is empty stands over the run's own value of the same name.
   const auto bare = project(QJsonObject{{"id", "demo"}, {"config", QJsonObject{{"lora", "demo"}, {"ckpt", "base"}}},
                                         {"resolved_config", QJsonObject{{"lora", ""}, {"ckpt", QJsonValue::Null}}}}, "workbench");
-  if (bare.adapters != "none" || bare.model != "base" || !bare.settings.contains("also saved: lora demo"))
+  if (bare.adapters != "none" || bare.model != "none" ||
+      bare.settings != QStringList{"also saved: ckpt base", "also saved: lora demo"})
     return fail(bare.summary() + bare.settings.join("; "));
 
   QTemporaryDir folder;
@@ -352,7 +383,17 @@ bool odd_folders_read_as_the_projector_reads_them() {
          reads({{"train_summary.json", "{broken"}}, "lora_train", "unknown") &&
          reads({{"trainer_state.json", R"({"global_step":5})"}}, "lora_train", "partial") &&
          reads({{"adapter_config.json", R"({"r":4})"}, {"resolved_config.yaml", "seed: 3\n"}}, "lora_train", "partial",
-               "resolved_config.yaml also holds settings");
+               "resolved_config.yaml also holds settings") &&
+         // A document that holds a list or null can be read, but says nothing of the run.
+         reads({{"summary.json", "[]"}}, "style_lab", "unknown") && reads({{"summary.json", "null"}}, "style_lab", "unknown") &&
+         reads({{"run.json", "[]"}}, "workbench", "unknown") && reads({{"run.json", "{broken"}}, "workbench", "partial") &&
+         reads({{"run.json", "[]"}, {"score_dev_t1.json", R"({"composite_score":1})"}}, "workbench", "partial") &&
+         reads({{"meta.json", "[]"}, {"train_summary.json", "{broken"}}, "lora_train", "unknown") &&
+         reads({{"meta.json", "{}"}, {"study.json", "[]"}}, "hpo", "partial") &&
+         reads({{"config.json", "\xEF\xBB\xBF{}"}}, "style_lab", "unknown", "config.json is not a readable") &&
+         reads({{"records.jsonl", "{}"}, {"run.json", "{}"}}, "paper_bench", "partial") &&
+         reads({{"monkey.safetensors", "x"}}, "lora_train", "unknown") &&
+         reads({{"study.json", R"({"budget":2,"trials":[null,null]})"}}, "hpo", "complete");
 }
 
 // A study launched from the Workbench has run.json and study.json in one folder.
@@ -376,6 +417,10 @@ bool workbench_studies_keep_their_trials() {
     const auto trial = project(with_trial(run, 1));
     if (trial.steps != "25" || trial.status != "partial" || trial.state != "this trial: ok") return fail(trial.summary());
   }
+  // A run that did not say how it ended is not finished because its study is.
+  if (!write("run.json", R"({"id":"0123456789ab"})")) return fail("cannot write a synthetic run");
+  const auto silent = project(read_run(folder.filePath("run.json")));
+  if (silent.status != "partial" || !silent.state.isEmpty()) return fail(silent.summary());
   return true;
 }
 
@@ -421,7 +466,7 @@ int main(int argc, char** argv) {
           r.summary() != project(data, kind).summary()) return 1;
     }
     if (!recorded_runs_agree_with_the_command_line() || !replies_keep_their_format_and_status() ||
-        !views_show_the_saved_settings() || !odd_folders_read_as_the_projector_reads_them() ||
+        !views_show_the_saved_settings() || !the_value_that_ran_is_shown() || !odd_folders_read_as_the_projector_reads_them() ||
         !workbench_studies_keep_their_trials() || !thinned_curves_keep_their_gap_and_spike() ||
         !checkpoints_are_reported_as_recorded()) return 1;
     const QJsonArray rows{QJsonObject{{"step", 5010}}, QJsonObject{{"step", 5000}}, QJsonObject{{"step", 1}}};

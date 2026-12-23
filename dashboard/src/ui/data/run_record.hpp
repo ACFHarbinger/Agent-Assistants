@@ -30,8 +30,10 @@ inline QString value_text(const QJsonValue& value) {
       items << pair.at(0).toString() + " × " + value_text(pair.at(1));
     else if (item.isArray() || item.isObject())
       return QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));
+    else if (const auto text = value_text(item); !text.isEmpty())
+      items << text;
     else
-      items << value_text(item);
+      items << (item.isNull() ? "none" : "(empty)");
   }
   return items.isEmpty() ? "none" : items.join(", ");
 }
@@ -120,7 +122,7 @@ inline QString judge(const Run& run) {
     if (!status.isEmpty()) return status;
     const auto trials = study["trials"].toArray();
     int failed = 0;
-    for (const QJsonValue trial : trials) failed += trial["status"].toString() != "ok";
+    for (const QJsonValue trial : trials) failed += trial.isObject() && trial["status"].toString() != "ok";
     const int count = study["n_trials"].toInt(trials.size());
     const int budget = study["budget"].toInt();
     if (!count || count < budget) return "partial";
@@ -187,7 +189,9 @@ inline Run reply_run(const QJsonObject& row, QString kind = {}) {
 inline constexpr qint64 max_document = 32 * 1024 * 1024;
 
 // Python writes NaN and Infinity, which are not JSON. They are read as null, a gap in a curve.
+// Unlike Qt, it takes no byte order mark before JSON.
 inline QJsonDocument parse_document(QByteArray text) {
+  if (text.startsWith("\xEF\xBB\xBF")) return {};
   auto parsed = QJsonDocument::fromJson(text);
   if (parsed.isNull() && (text.contains("NaN") || text.contains("Infinity"))) {
     static const QRegularExpression bare(R"((?<=[:\[,\s])(NaN|-?Infinity)(?=\s*[,\]}]))");
@@ -230,16 +234,20 @@ inline Run read_run(const QString& path) {
   const auto exists = [&](const QString& name) { return files.contains(name) && !name.contains("key", Qt::CaseInsensitive); };
   Run run{{}, dir.dirName(), {}, {}, {}};
   if (QFileInfo(path).isSymLink()) return run;
+  QStringList broken;  // documents that are there but could not be read, unlike one that holds a list or null
   const auto open = [&](QFile& file) {
     if (file.size() <= max_document && file.open(QIODevice::ReadOnly)) return true;
     run.notes << QFileInfo(file).fileName() + " is unreadable or larger than 32 MiB, so it was left out.";
     return false;
   };
   const auto read = [&](const QString& name) -> QJsonValue {
+    if (!exists(name)) return QJsonValue::Undefined;
     QFile file(dir.filePath(name));
-    if (!exists(name) || !open(file)) return QJsonValue::Undefined;
-    const auto parsed = parse_document(file.readAll());
+    const auto text = open(file) ? file.readAll() : QByteArray();
+    const auto parsed = parse_document(text);
     if (parsed.isObject()) return parsed.object();
+    // Qt reads a bare null, number or text only inside a list.
+    if (parsed.isNull() && parse_document("[" + text + "]").array().size() != 1) broken << name;
     run.notes << name + " is not a readable JSON object, so it was left out.";
     return QJsonValue::Undefined;
   };
@@ -266,6 +274,10 @@ inline Run read_run(const QString& path) {
     return std::any_of(names.begin(), names.end(), [&](auto name) { return exists(name); });
   };
   QStringList scores, weights;
+  // The name is enough to know the format, so here one with "key" in it counts.
+  const bool trained = std::any_of(files.begin(), files.end(), [](const QString& name) {
+    return name.endsWith(".safetensors", Qt::CaseInsensitive);
+  });
   static const QRegularExpression score("^score_[a-z0-9]+_[a-z0-9]+\\.json$");
   for (const auto& name : files) {
     if (!exists(name)) continue;
@@ -281,16 +293,16 @@ inline Run read_run(const QString& path) {
     run.notes = notes;  // Other files of the folder are only looked at, not missed.
     return doc["schema"].toString() == "rp-paper-bench@1" ? doc : QJsonValue::Undefined;
   };
-  const auto run_doc = read("run.json").toObject(), meta = read("meta.json").toObject();
+  const auto run_doc = read("run.json"), meta = read("meta.json");
   const bool records = std::any_of(files.begin(), files.end(), [&](const QString& name) {
     return name.endsWith(".jsonl") && name != "metrics.jsonl" && exists(name);
   });
   if (exists("run.json")) {
-    const bool raw = !run_doc.isEmpty() && run_doc["id"].toString().trimmed().isEmpty() && records;
+    const bool raw = run_doc.isObject() && run_doc["id"].toString().trimmed().isEmpty() && records;
     run.kind = raw ? "paper_bench" : "workbench";
   } else if (any({"study.json", "hpo.json", "trials.jsonl"}) || meta["kind"].toString() == "hpo") {
     run.kind = "hpo";
-  } else if (meta["schema"].toString() == "rp-train-run@1" || meta["kind"].toString() == "lora" || !weights.isEmpty() ||
+  } else if (meta["schema"].toString() == "rp-train-run@1" || meta["kind"].toString() == "lora" || trained ||
              any({"dataset_config.toml", "resolved_config.yaml", "adapter_config.json", "trainer_state.json",
                   "train_summary.json"})) {
     run.kind = "lora_train";
@@ -337,25 +349,28 @@ inline Run read_run(const QString& path) {
     }
     if (configured || run.docs.contains("scores") || run.docs.contains("run_meta") || any({"change.txt", "run.log"}) ||
         dir.exists("images") || dir.exists("t1") || dir.exists("graphs") ||
-        (exists("summary.json") && !run.docs.contains("summary")))  // there, but unreadable
+        broken.contains("summary.json"))
       run.docs["evidence"] = true;
     show(run.docs.contains("summary") ? "summary" : "run_meta");
   } else if (run.kind == "workbench") {
     keep("run", run_doc);
     keep("summary", read("summary.json"));
-    config({"config.json", "spec.json"});
-    run.docs["evidence"] = true;
+    const bool configured = config({"config.json", "spec.json"});
     show("run");
     // A study launched from the Workbench keeps its trials beside run.json, which has its status.
     if (keep("study", read("study.json"))) read_trials(run.docs.value("study")["trials"].toArray());
+    if (run_doc.isObject() || configured || broken.contains("run.json") || !read_lines("metrics.jsonl").isEmpty() ||
+        run.docs.value("study")["best"]["objective"].isDouble() ||
+        std::any_of(scores.begin(), scores.end(), [&](auto& name) { return scored(read(name).toObject(), false); }))
+      run.docs["evidence"] = true;
   } else if (run.kind == "hpo") {
-    if (!meta.isEmpty()) keep("meta", meta);
+    keep("meta", meta);
     const auto main = keep("study", read("study.json")) ? "study" : keep("hpo", read("hpo.json")) ? "hpo" : "meta";
     show(main);
     read_trials(run.data.value("trials").toArray());
-    if (!meta.isEmpty() || !run.docs.value("trials").toArray().isEmpty()) run.docs["evidence"] = true;
+    if (meta.isObject() || !run.docs.value("trials").toArray().isEmpty()) run.docs["evidence"] = true;
   } else if (run.kind == "lora_train") {
-    if (!meta.isEmpty()) keep("meta", meta);
+    keep("meta", meta);
     if (!keep("summary", read("summary.json"))) keep("summary", read("train_summary.json"));
     keep("eval", read("eval.json"));
     // The projector takes the YAML before the JSON files, and the TOML after them. Neither is read
@@ -380,7 +395,7 @@ inline Run read_run(const QString& path) {
       saved_weights = true;
       if (configured && !step.match(file).hasMatch()) run.docs["final_weights"] = true;
     }
-    if (configured || exists("meta.json") || !weights.isEmpty() || saved_weights ||
+    if (configured || meta.isObject() || broken.contains("meta.json") || !weights.isEmpty() || saved_weights ||
         read("trainer_state.json").isObject() || !read_lines("metrics.jsonl").isEmpty())
       run.docs["evidence"] = true;
     show("meta");
@@ -389,7 +404,7 @@ inline Run read_run(const QString& path) {
       if (run.docs.contains("result") || keep("result", result(name))) break;
     const auto suite = run.docs.value("result").toObject()["suite"].toString().trimmed();
     if (!suite.isEmpty()) run.name = suite;
-    if (!run_doc.isEmpty()) keep("config", run_doc);
+    if (!run_doc.toObject().isEmpty()) keep("config", run_doc);
     else if (!run.docs.contains("result")) keep("config", tried(read_lines("records.jsonl")));
     if (records) run.docs["evidence"] = true;
     show("result");
@@ -444,12 +459,16 @@ class Settings {
       if (!layer.isEmpty()) layers_ << layer;
   }
   // The effective value under any of these names. It is then left out of lines(). A null or empty
-  // one names no model, sampler or number, so the search goes on; for `adapters` it means none.
-  QString take(std::initializer_list<const char*> names) {
-    return take_from(names, {}).value_or("unknown");
-  }
+  // one names no model, sampler or number, so the search goes on to the other names; but it does
+  // stand over a value that a lower config saved under the same name. For `adapters` it means none.
+  QString take(std::initializer_list<const char*> names) { return take_from(names).value_or("unknown"); }
+  // With the strength that stands. A trial may tune the strength alone, in a config of its own, so
+  // the two are looked up apart. In a list of [name, weight] pairs each adapter has its own.
   QString take_adapters(std::initializer_list<const char*> names, std::initializer_list<const char*> weights) {
-    return take_from(names, weights, true).value_or("unknown");
+    const auto adapters = take_from(names, true).value_or("unknown");
+    if (adapters == "unknown" || adapters == "none" || adapters.contains(" × ")) return adapters;
+    const auto strength = take_from(weights);
+    return strength && *strength != "none" ? adapters + " × " + *strength : adapters;
   }
   // Everything else that was saved, with a value that another one of its name stands over.
   QStringList lines() const {
@@ -467,29 +486,27 @@ class Settings {
   }
 
  private:
-  std::optional<QString> take_from(std::initializer_list<const char*> names, std::initializer_list<const char*> weights,
-                                   bool empty_is_none = false) {
-    for (auto& layer : layers_) {
-      const char* empty = nullptr;
-      for (auto name : names) {
-        const auto value = layer.value(QLatin1String(name));
+  std::optional<QString> take_from(std::initializer_list<const char*> names, bool empty_is_none = false) {
+    QMap<QString, QString> empty;  // names saved without a value so far, as they are shown
+    for (const auto& layer : layers_) {
+      QString none;  // the name that says there is none
+      for (const QString name : names) {
+        const auto value = layer.value(name);
         // Style-lab `guidance` is a block, or a list of them; the scale is `cfg`.
-        const bool block = value.isObject() || (value.isArray() && QLatin1String(name) == QLatin1String("guidance"));
-        auto text = value_text(value);
-        if (text.isEmpty() && !value.isUndefined() && !empty) empty = name;
-        if (block || text.isEmpty()) continue;
-        taken_[name] = text;
-        for (auto weight : weights)
-          if (const auto value = value_text(layer.value(QLatin1String(weight))); !value.isEmpty()) {
-            text += " × " + value;
-            taken_[weight] = value;
-          }
-        return text;
+        const bool block = value.isObject() || (value.isArray() && name == "guidance");
+        if (block || value.isUndefined()) continue;
+        const auto text = value_text(value);
+        const bool list = value.isArray() && value.toArray().isEmpty();
+        if (!text.isEmpty() && !list && !empty.contains(name)) {
+          taken_[name] = text;
+          return text;
+        }
+        if (none.isEmpty() && (list || empty_is_none || empty.contains(name))) none = name;
+        if (!empty.contains(name)) empty[name] = saved_text(value);
       }
-      if (empty && empty_is_none) {
-        taken_[empty] = saved_text(layer.value(QLatin1String(empty)));
-        return "none";
-      }
+      if (none.isEmpty()) continue;
+      taken_[none] = empty[none];
+      return "none";
     }
     return std::nullopt;
   }
@@ -501,7 +518,7 @@ class Settings {
       if (!shot.value().isObject()) shots_ << shot.key() + " " + saved_text(shot.value());
       const auto values = shot.value().toObject();
       for (auto it = values.begin(); it != values.end(); ++it)
-        if (it.key() != "seed_overrides") add_line(shot.key(), it.key(), it.value());
+        if (it.key() != "seed_overrides" || !it.value().isObject()) add_line(shot.key(), it.key(), it.value());
       const auto seeds = values["seed_overrides"].toObject();
       for (auto seed = seeds.begin(); seed != seeds.end(); ++seed) {
         if (!seed.value().isObject()) shots_ << shot.key() + ", seed " + seed.key() + " " + saved_text(seed.value());
@@ -534,14 +551,15 @@ inline Record project(const Run& run) {
     QJsonObject search;
     for (auto [name, saved] : {std::pair{"seeds", "seeds"}, std::pair{"study seed", "seed"}, std::pair{"strategy", "strategy"},
                                std::pair{"strategy_cfg", "strategy_cfg"}, std::pair{"evaluator", "evaluator"},
-                               std::pair{"budget", "budget"}})
+                               std::pair{"budget", "budget"}, std::pair{"shot_ids", "shot_ids"}})
       if (study.contains(saved)) search[name] = study[saved];
     settings.add(search);
   }
-  if (run.kind == "workbench") state = doc("run")["status"].toString();  // not that of its study
+  if (run.kind == "workbench") state = doc("run")["status"].toString();
   for (auto name : {"study", "hpo", "run", "meta", "summary", "run_meta", "result"}) {
     const auto saved = doc(name);
-    if (state.isEmpty()) state = saved["status"].toString();
+    const bool part = run.kind == "workbench" && saved == study;  // of the run, whose status it does not have
+    if (state.isEmpty() && !part) state = saved["status"].toString();
     dry = dry || saved["dry_run"].toBool() || saved["params"]["dry_run"].toBool();
     if (saved.isEmpty() || saved == study) continue;
     QJsonObject own;
