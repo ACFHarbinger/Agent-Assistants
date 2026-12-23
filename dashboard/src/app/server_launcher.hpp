@@ -16,9 +16,10 @@ namespace rp::dashboard {
 
 // Starts the control server (`python3 -m src.main serve` in <repo>/control) if the port is
 // free, attaches to an already-running control server instead of launching a second one
-// (only when GET /health says "service": "ca-control"), detects stale PID files, port
-// conflicts with non-control processes,
-// and server crashes, and stops the child on exit ONLY if this process launched it.
+// (only when GET /health says "service": "ca-control", or asks for sign-in as control with
+// accounts does in a network or ssh-forwarded session), detects stale PID files, port
+// conflicts with non-control processes, and server crashes, and stops the child on exit
+// ONLY if this process launched it.
 //
 // The Server screen drives it through set_options()/start_with_options()/
 // stop_server() and reads state(), uptime_seconds(), child_pid()/attached_pid()
@@ -101,6 +102,7 @@ class ServerLauncher : public QObject {
   void log_appended();
 
  private:
+  void own_server_ready(bool needs_sign_in);
   void poll_ready();
   void set_state(State state);
   void post_status(const QString& message);

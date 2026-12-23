@@ -146,8 +146,10 @@ The optional Rogue Play credit tab uses the separate connection described below.
   theme, text size and panels.
 - Control: the Server screen runs `python3 -m src.main serve --host H --port P --cpu-job-cap C
   --session-kind K` in `<repo>/control` with `PYTHONPATH=.` and `CA_HOME=<root>`. The dashboard
-  attaches only to a server whose `/health` returns `"service": "ca-control"`; any other reply on
-  the port is "port busy".
+  attaches only to a server whose `/health` returns `"service": "ca-control"`, or refuses with 401
+  and the JSON error `authentication required` (control with accounts, on a network address or in an
+  `ssh-forwarded` session: it is running and requires sign-in). Any other reply on the port is
+  "port busy".
 - Host: loopback by default. Any valid host is allowed; a non-loopback host shows a warning on the
   Server screen (bearer tokens travel over plain HTTP). The server still checks the Host header.
 - Auth: once the control server has accounts (`<root>/control/accounts.json`, mode 0600), the

@@ -78,17 +78,22 @@ bool is_loopback_port_open(const std::string& host, int port, int timeout_ms = 2
 
 enum class PortProbeState {
   Free,
-  RoguePlayDashboard,  // the control server (`"service": "ca-control"`); name kept from RP
+  RoguePlayDashboard,  // the control server, open or asking for sign-in; name kept from RP
   OccupiedByOther,
 };
 
 struct PortProbeResult {
   PortProbeState state = PortProbeState::Free;
+  // RoguePlayDashboard only: the server has accounts and its session is network or
+  // ssh-forwarded, so it answers /health only to a valid token. The probe sends none.
+  bool needs_sign_in = false;
   std::string detail;
 };
 
 // Probes `host:port` and, if open, checks `GET /health` to distinguish the control
-// server (`"service": "ca-control"`) from any other process holding the port.
+// server from any other process holding the port. The control server is a 200 with
+// `"service": "ca-control"`, or a 401 whose JSON error is "authentication required"
+// (then `needs_sign_in` is set).
 PortProbeResult probe_control_port(const std::string& host, int port, int timeout_ms = 250);
 
 // PID file tracking for autostarted control servers (`<data_root>/dashboard/control_server.pid`).

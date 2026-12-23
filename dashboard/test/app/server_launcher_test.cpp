@@ -22,6 +22,7 @@
 #include <string>
 #include <unistd.h>
 
+#include "app/launcher_server_control.hpp"
 #include "app/server_launcher.hpp"
 #include "support/isolated_settings.hpp"
 
@@ -65,8 +66,9 @@ int pick_free_port() {
 // Fake control server: a `src/main.py` that understands
 // `serve --host H --port P --cpu-job-cap C --session-kind K` and serves the control server's
 // /health signature.
-// FAKE_SERVER_MODE=ok|exit|die_after_ready|rp ("rp" answers like Rogue Play's
-// control server). It prints its argv, cwd, PYTHONPATH and CA_HOME.
+// FAKE_SERVER_MODE=ok|exit|die_after_ready|rp|sign_in ("rp" answers like Rogue Play's
+// control server, "sign_in" like control on a network bind with accounts). It prints its
+// argv, cwd, PYTHONPATH and CA_HOME.
 const char* kFakeMainPy = R"PY(
 import json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -89,8 +91,9 @@ def main():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/health":
-                body = json.dumps({"ok": True, "service": service}).encode()
-                self.send_response(200)
+                body = json.dumps({"error": "authentication required"} if mode == "sign_in" else
+                                  {"ok": True, "service": service}).encode()
+                self.send_response(401 if mode == "sign_in" else 200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -173,7 +176,9 @@ int main(int argc, char* argv[]) {
   const int kPortB = pick_free_port();
   const int kPortC = pick_free_port();
   const int kPortD = pick_free_port();
-  check(kPortA > 0 && kPortB > 0 && kPortC > 0 && kPortD > 0, "free loopback ports picked");
+  const int kPortE = pick_free_port();
+  check(kPortA > 0 && kPortB > 0 && kPortC > 0 && kPortD > 0 && kPortE > 0,
+        "free loopback ports picked");
 
   // --- 1. Start -> ready(owned) -> stop ------------------------------------
   {
@@ -339,6 +344,69 @@ int main(int argc, char* argv[]) {
 
     rp_server.terminate();
     rp_server.waitForFinished(3000);
+  }
+
+  // --- 6. Control that asks for sign-in: started here it is ready, found running it is
+  //        attached to; no second server, and only our own child is ever stopped ----------
+  {
+    using rp::dashboard::server::RunState;
+    qputenv("FAKE_SERVER_MODE", "sign_in");
+    ServerLauncher owner(repo, "127.0.0.1", kPortE, data_root);
+    bool busy = false;
+    bool ready = false;
+    bool ready_owned = false;
+    QObject::connect(&owner, &ServerLauncher::port_busy, &app, [&](const QString&) { busy = true; });
+    QObject::connect(&owner, &ServerLauncher::server_ready, &app,
+                     [&](bool owned) { ready = true; ready_owned = owned; });
+    owner.ensure_running();
+    check(wait_for(app, [&] { return ready || busy; }, 15000) && ready && !busy,
+          "own server asking for sign-in is ready, not port busy");
+    check(ready_owned && owner.state() == ServerLauncher::State::kRunningOwned,
+          "own server asking for sign-in is RunningOwned");
+    check(owner.last_status().contains("sign-in"), "status says the server requires sign-in");
+    const int owner_pid = owner.child_pid();
+
+    // Asked to start once more, as a second click on "Start server" does: still ours.
+    ready = ready_owned = false;
+    owner.ensure_running();
+    check(ready && ready_owned && owner.started_by_us() && owner.child_pid() == owner_pid &&
+              owner.state() == ServerLauncher::State::kRunningOwned,
+          "asking again keeps the server that this dashboard started");
+
+    // A second dashboard finds it running. Its data root is its own, so its PID file is too.
+    ServerLauncher other(repo, "127.0.0.1", kPortE, base / "data_other");
+    bool other_busy = false;
+    bool other_ready = false;
+    bool other_owned = true;
+    QObject::connect(&other, &ServerLauncher::port_busy, &app,
+                     [&](const QString&) { other_busy = true; });
+    QObject::connect(&other, &ServerLauncher::server_ready, &app,
+                     [&](bool owned) { other_ready = true; other_owned = owned; });
+    rp::dashboard::LauncherServerControl control(&other);
+    check(control.snapshot().state == RunState::kRunningAttached,
+          "Server screen shows the sign-in server as running before anything is started");
+    other.ensure_running();
+    check(wait_for(app, [&] { return other_ready || other_busy; }, 5000) && other_ready && !other_busy,
+          "running server asking for sign-in is attached to, not port busy");
+    check(!other_owned && other.state() == ServerLauncher::State::kRunningAttached,
+          "state RunningAttached for a server asking for sign-in");
+    check(other.last_status().contains("sign-in"), "attached status says the server requires sign-in");
+    check(other.start_with_options(other.options()) && other.child_pid() == 0 &&
+              !other.started_by_us() && other.log_tail().isEmpty(),
+          "no second server is started next to it");
+    std::string error;
+    check(control.snapshot().state == RunState::kRunningAttached && !control.stop(&error) &&
+              !control.restart(&error) && !other.stop_server(),
+          "Server screen refuses to stop or restart it");
+    other.stop_if_owned();
+    app.processEvents();
+    check(rp::dashboard::is_loopback_port_open("127.0.0.1", kPortE, 200) &&
+              owner.child_pid() == owner_pid && owner.state() == ServerLauncher::State::kRunningOwned,
+          "the running server is left alone");
+
+    check(owner.stop_server(), "the dashboard that started it can stop it");
+    check(!rp::dashboard::is_loopback_port_open("127.0.0.1", kPortE, 200), "port free after stop");
+    qputenv("FAKE_SERVER_MODE", "ok");
   }
 
   std::filesystem::remove_all(base);

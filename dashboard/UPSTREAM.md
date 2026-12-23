@@ -66,7 +66,7 @@ did not are verbatim at the new pin.
 | `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. |
-| `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
+| `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The status line says when the server requires sign-in. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
 | `src/app/shortcut_help_dialog.cpp` | verbatim | |
 | `src/app/shortcut_help_dialog.hpp` | verbatim | |
@@ -103,9 +103,9 @@ did not are verbatim at the new pin.
 | `src/core/settings_transfer.cpp` | ca-only | Settings export/import file: allowlist, all-or-none validation. |
 | `src/core/settings_transfer.hpp` | ca-only | |
 | `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
-| `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control` and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control`, or control's 401 that asks for sign-in, and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/server_config_hosts.cpp` | ca-only | Definitions split out of `server_config.cpp`. |
-| `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. |
+| `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. The probe result says when the server requires sign-in. |
 | `src/core/settings_store.cpp` | adapted | Typed, scoped preferences: `preferences/device.json` and `preferences/accounts/<key>.json`, migration from the flat `native_settings.json`, merge on save for two instances, account switching and subscribers. RP's public API is unchanged. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/settings_store_values.cpp` | ca-only | Definitions split out of `settings_store.cpp`. |
 | `src/core/settings_store.hpp` | adapted | See `settings_store.cpp`. |
@@ -1105,7 +1105,7 @@ did not are verbatim at the new pin.
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
 | `test/app/screen_token_test.cpp` | adapted | The client takes the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts, and the token from `CA_DASHBOARD_TOKEN`. |
-| `test/app/server_launcher_test.cpp` | adapted | Fake `src.main` is a `ca-control` server with free ports; checks the argv (`--cpu-job-cap`, `--session-kind` included), cwd, `PYTHONPATH=.`, `CA_HOME`; skips (77) without python3; a foreign `/health` service is port busy. |
+| `test/app/server_launcher_test.cpp` | adapted | Fake `src.main` is a `ca-control` server with free ports; checks the argv (`--cpu-job-cap`, `--session-kind` included), cwd, `PYTHONPATH=.`, `CA_HOME`; skips (77) without python3; a foreign `/health` service is port busy; a control server asking for sign-in is running, owned or attached. |
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
 | `test/core/core_json_test.cpp` | verbatim | |
 | `test/core/core_test.cpp` | merged | RP's tests with the CA changes: CA accounts store and token variable, CA repo marker, `ca-control` probe cases, 8878 defaults, nav registry with the Agents group; port 8877 is valid when set. Checks host overrides, mounted and standalone app roots. The corrupt-settings case corrupts the account file too. Auth cases assert that no token or name is read from the store. |
