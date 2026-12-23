@@ -166,7 +166,8 @@ add_screen_test(NAME library_gui_smoke_test DIR library SOURCES library_gui_smok
 add_screen(curate
   CORE curate_model.cpp
   CORE_LINK dashboard_core
-  QT curate_screen.cpp curate_screen_actions.cpp curate_screen.hpp register.cpp register.hpp)
+  QT curate_screen.cpp curate_screen_actions.cpp curate_screen_drafts.cpp curate_screen.hpp
+    register.cpp register.hpp)
 add_screen_test(NAME curate_core_tests DIR curate SOURCES curate_core_test.cpp LINK curate_core)
 add_screen_test(NAME curate_live_test DIR curate SOURCES curate_live_test.cpp LINK curate_core
   LIVE_PORT_ENV RP_CURATE_LIVE_PORT)

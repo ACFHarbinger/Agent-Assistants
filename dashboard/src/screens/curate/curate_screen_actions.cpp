@@ -28,19 +28,6 @@
 
 namespace rp::dashboard::curate {
 
-namespace {
-
-std::vector<std::string> split_tags(const QString& raw) {
-    std::vector<std::string> out;
-    for (const QString& part : raw.split(',', Qt::SkipEmptyParts)) {
-        const QString clean = part.trimmed();
-        if (!clean.isEmpty()) out.push_back(clean.toStdString());
-    }
-    return out;
-}
-
-}  // namespace
-
 void CurateWidget::on_create_set() {
     const std::string name = new_set_name_->text().trimmed().toStdString();
     if (name.empty()) return;
@@ -101,7 +88,7 @@ void CurateWidget::upload_png_file(const QString& path) {
     request.headers = {{kImageNameHeaderTitle, QByteArray::fromStdString(safe_name)}};
 
     QPointer<CurateWidget> guard(this);
-    api_.send(request, [guard, set_id](const rp::dashboard::ApiResponse& r) {
+    api_.send(request, [guard](const rp::dashboard::ApiResponse& r) {
         const bool ok = r.ok;
         const QString err = r.json.object().value("error").toString(r.transport_error);
         if (!guard) return;
@@ -110,69 +97,50 @@ void CurateWidget::upload_png_file(const QString& path) {
             return;
         }
         guard->set_status("Uploaded PNG into set.");
-        guard->load_set_detail(set_id);
         guard->refresh_all();
     });
 }
 
-void CurateWidget::on_image_selected() {
-    const auto img = selected_image();
-    if (!img.has_value()) return;
-    image_meta_label_->setText(
-        QString("%1 · %2×%3 · bucket=%4")
-            .arg(QString::fromStdString(img->name), QString::number(img->width), QString::number(img->height),
-                 QString::fromStdString(bucket_id(img->bucket))));
-    caption_edit_->setPlainText(QString::fromStdString(img->caption));
-    QStringList tlist;
-    for (const auto& t : img->tags) tlist << QString::fromStdString(t);
-    tags_edit_->setText(tlist.join(", "));
-    rating_spin_->setValue(img->has_overseer_rating ? img->overseer_rating : 3);
-    load_image_preview(*img);
-}
-
 void CurateWidget::on_save_caption() {
-    const auto img = selected_image();
-    if (!current_set_.has_value() || !img.has_value()) return;
-    const std::string set_id = current_set_->id;
+    if (!editing_) return;
+    const std::string set_id = editing_->set;
     post_json_str(set_url(set_id) + "/caption",
-                  caption_request_json(img->name, caption_edit_->toPlainText().toStdString()),
+                  caption_request_json(editing_->image, caption_edit_->toPlainText().toStdString()),
                   [this, set_id](bool ok, const std::string&, const QString& err) {
                       if (!ok) set_status("Caption save failed: " + err);
                       else {
                           set_status("Caption saved.");
-                          load_set_detail(set_id);
+                          reload_if_open(set_id);
                       }
                   });
 }
 
 void CurateWidget::on_save_tags() {
-    const auto img = selected_image();
-    if (!current_set_.has_value() || !img.has_value()) return;
-    const std::string set_id = current_set_->id;
+    if (!editing_) return;
+    const std::string set_id = editing_->set;
     post_json_str(set_url(set_id) + "/tags",
-                  tags_request_json(img->name, split_tags(tags_edit_->text())),
+                  tags_request_json(editing_->image, split_tags(tags_edit_->text())),
                   [this, set_id](bool ok, const std::string&, const QString& err) {
                       if (!ok) set_status("Tags save failed: " + err);
                       else {
                           set_status("Tags saved.");
-                          load_set_detail(set_id);
+                          reload_if_open(set_id);
                       }
                   });
 }
 
 void CurateWidget::on_save_rating() {
-    const auto img = selected_image();
-    if (!current_set_.has_value() || !img.has_value()) return;
+    if (!editing_) return;
     const int rating = rating_spin_->value();
     if (!is_valid_rating(rating)) return;
-    const std::string set_id = current_set_->id;
+    const std::string set_id = editing_->set;
     post_json_str(set_url(set_id) + "/rating",
-                  rating_request_json(img->name, rating),
+                  rating_request_json(editing_->image, rating),
                   [this, set_id](bool ok, const std::string&, const QString& err) {
                       if (!ok) set_status("Rating save failed: " + err);
                       else {
                           set_status("Overseer rating saved.");
-                          load_set_detail(set_id);
+                          reload_if_open(set_id);
                       }
                   });
 }
@@ -188,7 +156,7 @@ void CurateWidget::on_move_bucket(int bucket_idx) {
                       if (!ok) set_status("Move failed: " + err);
                       else {
                           set_status("Moved image to " + QString::fromStdString(bucket_id(target)));
-                          load_set_detail(set_id);
+                          reload_if_open(set_id);
                       }
                   });
 }

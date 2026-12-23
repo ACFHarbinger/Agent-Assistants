@@ -20,6 +20,7 @@
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTabWidget>
@@ -92,6 +93,7 @@ void CurateWidget::build_ui() {
         }
         ++sets_epoch_;
         ++detail_epoch_;
+        open_set_ = current_set_->id;  // coming back returns to this image's set
         navigate_(ArtSelection{current_set_->id, image->name, bucket_id(image->bucket),
                                image->sha256}.route("editor"));
     });
@@ -157,6 +159,7 @@ void CurateWidget::build_ui() {
     move_row->addWidget(to_kept_btn);
     move_row->addWidget(to_rej_btn);
     right_layout->addLayout(move_row);
+    right_layout->addWidget(build_set_aside_box(right_box));
     right_layout->addStretch(1);
     splitter->addWidget(right_box);
 
@@ -289,19 +292,21 @@ void CurateWidget::post_json_str(const std::string& path, const std::string& jso
 
 void CurateWidget::refresh_all() {
     status_strip_->set_loading(QStringLiteral("Loading art sets…"));
-    ++in_flight_;
     get_raw(sets_url(), [this, epoch = ++sets_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
         if (epoch != sets_epoch_) return;
         if (!ok) {
-            in_flight_ = 0;
             status_strip_->set_error(QStringLiteral("Failed to load sets: %1").arg(err));
-        }
-        if (!ok) {
             set_status("Failed to load sets: " + err);
             return;
         }
+        // An unreadable reply says nothing about which sets exist, so nothing may be dropped for it.
+        if (!QJsonDocument::fromJson(bytes)["sets"].isArray()) {
+            status_strip_->set_error(tr("The list of art sets could not be read."));
+            set_status(tr("The list of art sets could not be read."));
+            return;
+        }
         apply_sets_json(bytes.toStdString());
-        if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+        status_strip_->settle();
         set_status(QString("Loaded %1 art set(s).").arg(sets_.size()));
         if (sets_.empty()) {
             status_strip_->set_empty(QStringLiteral("No art sets yet"),
@@ -318,11 +323,13 @@ void CurateWidget::refresh_all() {
 
 void CurateWidget::apply_sets_json(const std::string& body) {
     sets_ = sets_from_json(body);
+    drop_missing_sets();
     rebuild_sets_list();
 }
 
 void CurateWidget::apply_art_set_json(const std::string& body) {
     current_set_ = art_set_from_json(body);
+    open_set_ = current_set_->id;
     rebuild_images_list();
 }
 
@@ -353,7 +360,7 @@ void CurateWidget::apply_catalog_images_json(const std::string& body) {
 }
 
 void CurateWidget::rebuild_sets_list() {
-    const std::string keep_id = current_set_.has_value() ? current_set_->id : "";
+    const int scroll = sets_list_->verticalScrollBar()->value();
     sets_list_->blockSignals(true);
     sets_list_->clear();
     int restore_row = -1;
@@ -367,37 +374,16 @@ void CurateWidget::rebuild_sets_list() {
         auto* item = new QListWidgetItem(
             QString("%1 (%2)").arg(QString::fromStdString(s.name), badges.join(" ")), sets_list_);
         item->setData(Qt::UserRole, QString::fromStdString(s.id));
-        if (s.id == keep_id) restore_row = static_cast<int>(i);
+        if (s.id == open_set_) restore_row = static_cast<int>(i);
     }
     sets_list_->blockSignals(false);
-    if (restore_row >= 0) sets_list_->setCurrentRow(restore_row);
-    else if (!sets_.empty()) sets_list_->setCurrentRow(0);
-}
-
-void CurateWidget::rebuild_images_list() {
-    ++preview_epoch_;
-    images_list_->blockSignals(true);
-    images_list_->clear();
-    visible_images_.clear();
-    if (current_set_.has_value()) {
-        auto flt = parse_bucket_filter(bucket_filter_combo_->currentData().toString().toStdString())
-                       .value_or(BucketFilter::All);
-        visible_images_ = filter_images(current_set_->images, flt);
-        for (const auto& img : visible_images_) {
-            QString text = QString("[%1] %2").arg(
-                QString::fromStdString(bucket_id(img.bucket)),
-                QString::fromStdString(img.name));
-            if (img.has_overseer_rating) text += QString(" ★%1").arg(img.overseer_rating);
-            images_list_->addItem(text);
-        }
-    }
-    images_list_->blockSignals(false);
-    if (!visible_images_.empty()) images_list_->setCurrentRow(0);
-    else {
-        preview_label_->setPixmap(QPixmap());
-        preview_label_->setText("No images in this bucket");
-        image_meta_label_->clear();
-    }
+    if (restore_row >= 0) {
+        sets_list_->setAutoScroll(false);
+        sets_list_->setCurrentRow(restore_row);
+        sets_list_->setAutoScroll(true);
+        sets_list_->doItemsLayout();
+        sets_list_->verticalScrollBar()->setValue(scroll);
+    } else if (!sets_.empty()) sets_list_->setCurrentRow(0);
 }
 
 void CurateWidget::rebuild_catalog_table() {
@@ -418,11 +404,18 @@ void CurateWidget::rebuild_catalog_table() {
     }
 }
 
+// After a write to a set: shows the result, unless another set was opened meanwhile.
+void CurateWidget::reload_if_open(const std::string& set_id) {
+    if (set_id == open_set_) load_set_detail(set_id);
+}
+
 void CurateWidget::load_set_detail(const std::string& set_id) {
-    ++preview_epoch_;
+    open_set_ = set_id;
     get_raw(set_url(set_id), [this, epoch = ++detail_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
         if (epoch != detail_epoch_) return;
         if (!ok) {
+            // The set before it is still on screen, and saves to that one must reload it.
+            if (current_set_) open_set_ = current_set_->id;
             set_status("Failed to load set detail: " + err);
             return;
         }
@@ -439,20 +432,28 @@ void CurateWidget::load_image_preview(const SetImage& img) {
         return;
     }
     preview_label_->setText(tr("Loading…"));
-    get_raw(set_image_png_url(current_set_->id, img.name, img.bucket),
-            [this, epoch, digest](bool ok, const QByteArray& bytes, const QString&) {
-                if (epoch != preview_epoch_) return;
-                if (!ok) {
-                    preview_label_->setText("Preview unavailable");
-                    return;
-                }
-                QPixmap px;
-                if (px.loadFromData(bytes)) {
-                    px = px.scaled(300, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                    preview_label_->setPixmap(px);
-                    if (!digest.isEmpty()) previews_.insert(digest, new QPixmap(px));
-                }
-            });
+    if (previews_loading_.contains(digest)) return;
+    if (!digest.isEmpty()) previews_loading_.insert(digest);
+    const auto url = set_image_png_url(current_set_->id, img.name, img.bucket);
+    get_raw(url, [this, epoch, digest, url](bool ok, const QByteArray& bytes, const QString&) {
+        previews_loading_.remove(digest);
+        QPixmap px;
+        if (ok && px.loadFromData(bytes)) {
+            px = px.scaled(300, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            if (!digest.isEmpty()) previews_.insert(digest, new QPixmap(px));
+        }
+        // A digest names the pixels, so the reply is right for whatever image shows it now.
+        const auto now = selected_image();
+        const bool wanted = digest.isEmpty()
+                                ? epoch == preview_epoch_
+                                : now && now->sha256 == digest.toStdString();
+        if (!wanted) return;
+        // The image was moved while its old address was being asked for.
+        if (px.isNull() && now && set_image_png_url(current_set_->id, now->name, now->bucket) != url)
+            return load_image_preview(*now);
+        if (px.isNull()) preview_label_->setText("Preview unavailable");
+        else preview_label_->setPixmap(px);
+    });
 }
 
 std::optional<SetImage> CurateWidget::selected_image() const {
@@ -489,20 +490,11 @@ void CurateScreen::attach(const rp::dashboard::ScreenContext& ctx) {
 
 void CurateScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
     if (!widget_) return;
+    // The Editor says when it changed the image, so its new bytes do not count as someone else's.
     const auto back = ArtSelection::read(request);
-    const auto img = widget_->selected_image();
-    // Returning to the mounted list keeps the exact scroll, filter and unsaved draft.
-    if (back && img && widget_->current_set_ && widget_->current_set_->id == back->set &&
-        img->name == back->image && bucket_id(img->bucket) == back->bucket) {
-        if (request.params.count("edited") && request.params.at("edited") == "1") {
-            widget_->previews_.remove(QString::fromStdString(img->sha256));
-            widget_->visible_images_[widget_->images_list_->currentRow()].sha256.clear();
-            for (auto& row : widget_->current_set_->images)
-                if (row.name == img->name && row.bucket == img->bucket) row.sha256.clear();
-            widget_->load_image_preview(*widget_->selected_image());
-        }
-        return;
-    }
+    if (back && request.params.count("edited") && request.params.at("edited") == "1")
+        widget_->expect_new_bytes(back->set, back->image, back->digest);
+    // The reload keeps the selected image, scroll, filter and unsaved text.
     widget_->refresh_all();
 }
 
