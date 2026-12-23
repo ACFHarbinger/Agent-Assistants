@@ -92,6 +92,9 @@ class CastWidget : public QWidget {
   DesignerView* designer() const { return designer_; }
   CardEditorView* card_editor() const { return card_editor_; }
 
+ signals:
+  void figure_requested(const QString& id);  // open this character in Figure Lab
+
  protected:
   void changeEvent(QEvent* event) override;
 

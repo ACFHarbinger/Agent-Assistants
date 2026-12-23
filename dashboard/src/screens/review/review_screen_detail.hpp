@@ -95,6 +95,13 @@ inline QString figure_subject(const QString& body, const QString& digest,
   return matches.size() == 1 ? *matches.begin() : QString{};
 }
 
+// Whether Figure Lab has a card with this id.
+inline bool has_figure_subject(const QString& body, const QString& id) {
+  const auto rows = QJsonDocument::fromJson(body.toUtf8()).object()["subjects"].toArray();
+  return std::any_of(rows.begin(), rows.end(),
+                     [&id](const QJsonValue& row) { return row.toObject()["id"].toString() == id; });
+}
+
 inline QString qstr(const std::string& s) { return QString::fromStdString(s); }
 
 inline std::string stdstr(const QString& s) { return s.toStdString(); }

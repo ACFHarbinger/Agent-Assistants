@@ -278,25 +278,14 @@ void ReviewWidget::build_ui() {
   title_row->addWidget(viewer_title_, 1);
   figure_button_ = new QPushButton(QStringLiteral("Open Figure Lab"), viewer_);
   figure_button_->setObjectName(QStringLiteral("reviewFigureLab"));
-  figure_button_->setToolTip(QStringLiteral("Find the character linked to this image and compare the locked concept with its model."));
+  figure_button_->setToolTip(QStringLiteral("Find the character linked to this item and compare the locked concept with its model."));
   title_row->addWidget(figure_button_);
+  figure_note_ = new QLabel(QStringLiteral("No character link"), viewer_);
+  figure_note_->setObjectName(QStringLiteral("reviewFigureNote"));
+  figure_note_->setToolTip(QStringLiteral("Figure Lab opens from models in game/art/models/characters/<id>/<maker>/."));
+  title_row->addWidget(figure_note_);
   viewer_layout_all->addLayout(title_row);
-  connect(figure_button_, &QPushButton::clicked, this, [this] {
-    if (displayed_sha256_.empty() || open_key_.empty()) return;
-    const auto generation = viewer_generation_;
-    const auto* item = find_by_key(items_, open_key_);
-    const auto path = item && item->library == Library::Concepts ? qstr(item_rel(*item, "")) : QString{};
-    const auto origin = api_.origin();
-    get_json(QStringLiteral("/figure-lab/subjects"), [this, generation, path, origin](const QString& body) {
-      if (open_key_.empty() || generation != viewer_generation_ || api_.origin() != origin) return;
-      const auto id = figure_subject(body, qstr(displayed_sha256_), path);
-      if (id.isEmpty()) {
-        set_notice(QStringLiteral("No unique character link for this image. Check the card locks."));
-        return;
-      }
-      emit figure_requested(id);
-    });
-  });
+  connect(figure_button_, &QPushButton::clicked, this, [this] { open_figure_lab(); });
   viewer_layout_all->addLayout(viewer_toolbar);
   viewer_layout_all->addWidget(viewer_stack_);
   viewer_layout_all->addLayout(verdict_row);

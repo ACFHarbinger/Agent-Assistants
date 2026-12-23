@@ -123,6 +123,8 @@ void CastWidget::build_ui() {
   }
   connect(characters_->profile(), &ProfilePanel::art_needed, this,
           [this](const QString& id, int index) { fetch_art(id, index); });
+  connect(characters_->profile(), &ProfilePanel::figure_requested, this,
+          &CastWidget::figure_requested);
   connect(overview_, &OverviewView::sketch_requested, this,
           [this](const QString& path, const QJsonValue& value) {
             show_tab(Tab::Designer);

@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
@@ -62,7 +63,15 @@ ProfilePanel::ProfilePanel(QWidget* parent) : ViewBase(parent) {
   title_->setFont(big);
   title_->setTextFormat(Qt::PlainText);
   subtitle_ = muted_label(QString(), page);
-  layout->addWidget(title_);
+  auto* title_row = new QHBoxLayout;
+  title_row->addWidget(title_, 1);
+  auto* figure = new QPushButton(QStringLiteral("Open Figure Lab"), page);
+  figure->setObjectName(QStringLiteral("cast_figure_lab"));
+  figure->setToolTip(QStringLiteral("Compare this character's locked concept with the model."));
+  connect(figure, &QPushButton::clicked, this,
+          [this]() { emit figure_requested(base_id_of(profile_id_)); });
+  title_row->addWidget(figure);
+  layout->addLayout(title_row);
   layout->addWidget(subtitle_);
   forms_ = new QHBoxLayout;
   layout->addLayout(forms_);

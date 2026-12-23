@@ -133,6 +133,7 @@ class ReviewWidget : public QWidget {
   void rebuild_viewer();
   void rebuild_clip_area();       // embedded clip playback + blind compare (#224)
   void show_graph(const QByteArray& image);  // what made it; empty bytes clear the panel
+  void open_figure_lab();  // the shown item's character, if the cards know them
   void apply_filter_and_rebuild();
   void open_item(const std::string& key);
   void close_item();
@@ -233,6 +234,8 @@ class ReviewWidget : public QWidget {
   QSlider* thumb_slider_ = nullptr;
   QWidget* viewer_ = nullptr;
   QPushButton* figure_button_ = nullptr;
+  QLabel* figure_note_ = nullptr;     // in place of the button: a model of no character
+  std::string figure_character_;      // from the shown model's folder; empty for an image
   QLabel* viewer_title_ = nullptr;
   ModelPreview* model_preview_ = nullptr;
   QLabel* viewer_image_ = nullptr;

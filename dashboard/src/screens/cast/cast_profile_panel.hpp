@@ -44,6 +44,7 @@ class ProfilePanel : public ViewBase {
 
  signals:
   void art_needed(const QString& id, int index);
+  void figure_requested(const QString& id);  // the base card, which is what Figure Lab lists
 
  private:
   void fill_art(const Profile& profile);

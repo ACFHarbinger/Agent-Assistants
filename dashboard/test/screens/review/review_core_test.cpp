@@ -165,6 +165,28 @@ void test_grid_items_and_filter() {
   assert(left.size() == 1 && left[0].name == "idle.mp4");  // pack + reviewed image excluded
 }
 
+void test_model_character() {
+  GridItem item;
+  item.library = Library::ArtModels;
+  item.kind = Kind::Model;
+  const auto of = [&item](const std::string& rel) {
+    item.rel = rel;
+    return model_character(item);
+  };
+  assert(of("characters/alder/maker-a/alder.glb") == "alder");
+  assert(of("characters/alder/maker-a/parts/hair.glb") == "alder");
+  assert(of("characters/alder/alder.glb").empty());  // in no maker's folder
+  assert(of("characters/line_up.glb").empty());
+  assert(of("lamp/maker-a/lamp.glb").empty());
+  assert(of("old/characters/alder/maker-a/alder.glb").empty());
+  assert(of("characters//maker-a/alder.glb").empty());
+  item.library = Library::Models;  // renders, not the art library
+  assert(of("characters/alder/maker-a/alder.glb").empty());
+  item.library = Library::ArtModels;
+  item.kind = Kind::Image;
+  assert(of("characters/alder/maker-a/sheet.png").empty());
+}
+
 void test_linked_paths() {
   LinkedPath p = parse_linked_path("/concepts/batch-01/hero.png", Library::Packs);
   assert(p.library == Library::Concepts);  // packs fallback still resolves prefixes
@@ -507,6 +529,7 @@ int main() {
   test_listing_merge();
   test_verdict_index();
   test_grid_items_and_filter();
+  test_model_character();
   test_linked_paths();
   test_folder_tree();
   test_mark_notice();

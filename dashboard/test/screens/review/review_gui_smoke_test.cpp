@@ -121,6 +121,76 @@ void test_image_graph() {
   assert(!note->isVisible() && !view->isVisible());
 }
 
+// A character's model opens that character in Figure Lab; other models say they have none.
+void test_model_figure_link() {
+  FakeControl control;
+  const auto mesh = figlab_test::make_glb(figlab_test::mannequin(1.7));
+  const QByteArray glb(reinterpret_cast<const char*>(mesh.data()), static_cast<int>(mesh.size()));
+  const auto item = [&](Library library, Kind kind, const std::string& rel, const QByteArray& bytes) {
+    control.reply("GET " + QByteArray::fromStdString(media_file_url(library, rel, std::nullopt)), 200, bytes);
+    GridItem out = grid_item(library, kind, rel);
+    out.name = rel.substr(rel.rfind('/') + 1);
+    return out;
+  };
+  const QByteArray subjects = "GET /figure-lab/subjects";
+  control.reply(subjects, 200, R"({"subjects": [{"id": "alder", "concepts": [], "models": []},
+                                                {"id": "birch", "concepts": [], "models": []}]})");
+  ReviewScreen screen;
+  auto* widget = qobject_cast<ReviewWidget*>(screen.widget());
+  std::vector<rp::dashboard::NavigationRequest> sent;
+  rp::dashboard::ScreenContext ctx;
+  ctx.api = control.make_client(widget);
+  ctx.navigate = [&sent](const auto& request) { sent.push_back(request); };
+  screen.attach(ctx);
+  widget->resize(1280, 900);
+  widget->show();
+  widget->show_grid_items(
+      {item(Library::ArtModels, Kind::Model, "characters/alder/maker-a/alder.glb", glb),
+       item(Library::ArtModels, Kind::Model, "characters/nobody/maker-a/nobody.glb", glb),
+       item(Library::ArtModels, Kind::Model, "lamp/maker-a/lamp.glb", glb),
+       item(Library::ArtModels, Kind::Model, "characters/birch/loose.glb", glb),
+       item(Library::Models, Kind::Model, "characters/birch/maker-a/draft.glb", glb),
+       item(Library::Concepts, Kind::Image, "still.png", QByteArray::fromStdString(png_fixture::png()))});
+  auto* button = widget->findChild<QPushButton*>(QStringLiteral("reviewFigureLab"));
+  auto* none = widget->findChild<QLabel*>(QStringLiteral("reviewFigureNote"));
+  auto* notice = widget->findChild<QLabel*>(QStringLiteral("reviewNotice"));
+  assert(button && none && notice);
+
+  widget->open_filtered_index(1);
+  assert(button->isVisible() && !none->isVisible());
+  button->click();
+  assert(until([&] { return !sent.empty(); }));
+  assert(sent.size() == 1 && sent[0].screen_id == "figure_lab" && sent[0].params.at("id") == "alder");
+
+  // An id without a card: said on the screen, and nothing opens.
+  widget->open_filtered_index(2);
+  assert(button->isVisible());
+  button->click();
+  assert(until([&] { return notice->isVisible() && notice->text().contains("nobody"); }));
+  assert(sent.size() == 1 && control.count("GET", "/figure-lab/subjects") == 2);
+
+  // A prop, a model that is in no maker's folder, and a render outside the art library.
+  for (int index : {3, 4, 5}) {
+    widget->open_filtered_index(index);
+    assert(!button->isVisible() && none->isVisible());
+    assert(none->text() == "No character link");
+  }
+  widget->open_filtered_index(6);
+  assert(!none->isVisible());
+  assert(until([&] { return button->isVisible(); }));
+
+  // An answer that arrives after the next item opened moves nobody.
+  control.delay(subjects, 80);
+  widget->open_filtered_index(1);
+  button->click();
+  assert(until([&] { return control.count("GET", "/figure-lab/subjects") == 3; }));
+  widget->open_filtered_index(3);
+  QElapsedTimer clock;
+  clock.start();
+  until([&] { return clock.elapsed() > 200; });
+  assert(sent.size() == 1);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -153,6 +223,7 @@ int main(int argc, char** argv) {
   assert(!model_thumbnail({}, 96).isNull());
 
   test_image_graph();
+  test_model_figure_link();
 
   // closed port: error path only
   rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{

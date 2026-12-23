@@ -547,15 +547,15 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_overview_view.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_overview_view.hpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_parse_common.hpp` | verbatim | |
-| `src/screens/cast/cast_profile_panel.cpp` | verbatim | |
-| `src/screens/cast/cast_profile_panel.hpp` | verbatim | |
+| `src/screens/cast/cast_profile_panel.cpp` | adapted | Opens the profile's character in Figure Lab. |
+| `src/screens/cast/cast_profile_panel.hpp` | adapted | Opens the profile's character in Figure Lab. |
 | `src/screens/cast/cast_relations_view.cpp` | verbatim | |
 | `src/screens/cast/cast_relations_view.hpp` | verbatim | |
 | `src/screens/cast/cast_reply.cpp` | verbatim | |
 | `src/screens/cast/cast_reply.hpp` | verbatim | |
 | `src/screens/cast/cast_scatter_chart.cpp` | verbatim | |
-| `src/screens/cast/cast_screen.cpp` | adapted | Card Editor tab. |
-| `src/screens/cast/cast_screen.hpp` | adapted | Card Editor tab. |
+| `src/screens/cast/cast_screen.cpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
+| `src/screens/cast/cast_screen.hpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
 | `src/screens/cast/cast_squads_view.cpp` | verbatim | |
 | `src/screens/cast/cast_squads_view.hpp` | verbatim | |
 | `src/screens/cast/cast_theme.cpp` | verbatim | |
@@ -564,7 +564,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
 | `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
-| `src/screens/cast/register.cpp` | adapted | Card Editor tab. |
+| `src/screens/cast/register.cpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
 | `src/screens/cast/register.hpp` | verbatim | |
 | `src/screens/crawl/README.md` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `src/screens/crawl/crawl_model.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
@@ -944,7 +944,7 @@ did not are verbatim at the new pin.
 | `src/screens/review/review_screen_detail.hpp` | ca-only | Helpers and private types split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_keys.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_library.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
-| `src/screens/review/review_screen_origin.cpp` | ca-only | The graph that made the open image. |
+| `src/screens/review/review_screen_origin.cpp` | ca-only | The graph that made the open image, and the way to its character in Figure Lab. |
 | `src/screens/review/review_screen_viewer.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. |
 | `src/screens/review/review_thumb_provider.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
@@ -1223,7 +1223,7 @@ did not are verbatim at the new pin.
 | `test/screens/cast/cast_core_test.cpp` | verbatim | |
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
-| `test/screens/cast/cast_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Opens the profile's character in Figure Lab. |
 | `test/screens/cast/cast_gui_states_test.cpp` | verbatim | |
 | `test/screens/cast/cast_gui_wheel_test.cpp` | verbatim | |
 | `test/screens/cast/fixtures/composition.json` | verbatim | |

@@ -140,6 +140,8 @@ void ReviewWidget::rebuild_viewer() {
   const auto generation = ++viewer_generation_;
   displayed_sha256_.clear();
   figure_button_->hide();
+  figure_note_->hide();
+  figure_character_.clear();
   show_graph({});
   const GridItem* item = find_by_key(filtered_, open_key_);
   if (!item) item = find_by_key(items_, open_key_);
@@ -217,6 +219,9 @@ void ReviewWidget::rebuild_viewer() {
       viewer_stack_->setCurrentWidget(model_preview_);
       meta_panel_->clear();
       model_preview_->open(api_, *item, filtered_);
+      figure_character_ = model_character(*item);
+      figure_button_->setVisible(!figure_character_.empty());
+      figure_note_->setVisible(figure_character_.empty());
     }
     // Verdict form pre-fill, like the web useEffect on openRel.
     note_edit_->blockSignals(true);

@@ -19,6 +19,10 @@ rp::dashboard::ScreenDescriptor CastScreen::descriptor() const {
 void CastScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api(ctx.api);
   widget_->set_status_callback(ctx.set_status);
+  QObject::connect(widget_, &CastWidget::figure_requested, widget_,
+                   [navigate = ctx.navigate](const QString& id) {
+                     if (navigate) navigate({"figure_lab", {{"id", id.toStdString()}}});
+                   });
 }
 
 void CastScreen::on_activated(const rp::dashboard::NavigationRequest& request) {

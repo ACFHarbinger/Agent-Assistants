@@ -37,6 +37,10 @@ same JSON routes the web screen used; nothing new was needed server-side.
   It follows Rogue Play's `pipeline/src/assets/comfy/png_generation.py`; the header names the two
   differences. A line says so when there is no graph, or when the prompt chunk is not one. Packs
   never show it, because a pack may be judged blind. Tested by `png_graph_core_tests`.
+- **Open Figure Lab** (`#561`) opens the shown item's character. An image is matched to a card's
+  lock by its bytes; a model under `characters/<id>/<maker>/` in the `art_models` library by its
+  folder, which `/figure-lab/subjects` must confirm. Any other model says "No character link".
+  The Cast profile has the same button.
 - `clip_player_widget.{hpp,cpp}` — embedded libmpv clip player (`#224`) built
   when the `#217` player target is present; wraps `MpvWidget` with the web
   ClipPlayer transport row.
