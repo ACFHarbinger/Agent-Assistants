@@ -289,9 +289,13 @@ void CurateWidget::show_selected_image() {
     load_image_preview(*image);
 }
 
-void CurateWidget::expect_new_bytes(const std::string& set_id, const std::string& image) {
-    if (editing_ && editing_->set == set_id && editing_->image == image) editing_->sha256.clear();
-    if (const auto it = drafts_.find({set_id, image}); it != drafts_.end()) it->second.sha256.clear();
+void CurateWidget::expect_new_bytes(const std::string& set_id, const std::string& image,
+                                    const std::string& before) {
+    const auto expect = [&](std::string& sha256) {
+        if (sha256 == before) sha256.clear();
+    };
+    if (editing_ && editing_->set == set_id && editing_->image == image) expect(editing_->sha256);
+    if (const auto it = drafts_.find({set_id, image}); it != drafts_.end()) expect(it->second.sha256);
 }
 
 }  // namespace rp::dashboard::curate

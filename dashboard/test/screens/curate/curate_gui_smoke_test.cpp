@@ -450,6 +450,19 @@ void set_gone() {
     d.caption()->setPlainText("lantern five");
     d.reload();
     check(d.w->current_set()->id == "lantern" && d.selected(5), "a reload keeps the open set");
+
+    // Both sets have a p05.png. A draft on one is not shown on, or saved to, the other.
+    d.set_list()->setCurrentRow(0);
+    check(wait_for([&] { return d.w->current_set()->id == "harbour"; }), "harbour opens");
+    check(d.selected(5) && d.fields_are_the_servers(5, "harbour"), "the other set's image shows its own text");
+    d.press("Save Caption");
+    check(wait_for([&] { return !d.last_post("/sets/harbour/caption").isEmpty(); }), "the save is sent");
+    check(d.last_post("/sets/harbour/caption")["text"] == "server p05.png", "and saves its own text");
+    pump(60);
+    d.set_list()->setCurrentRow(1);
+    check(wait_for([&] { return d.w->current_set()->id == "lantern"; }), "lantern opens again");
+    d.pick(5);
+    check(d.caption()->toPlainText() == "lantern five", "the draft is back in its own set");
     d.sets.erase("lantern");
     d.reload();
     check(d.w->current_set()->id == "harbour" && d.fields_are_the_servers(5, "harbour"),
@@ -513,6 +526,45 @@ void late_replies() {
     check(d.w->current_set()->id == "harbour", "a refresh does not reopen the set that was left");
 }
 
+void failed_replies() {
+    Desk d;
+    d.add("harbour", "p05.png", "inbox");
+    d.open();
+    d.set_list()->setCurrentRow(1);
+    d.landed();
+    d.pick(5);
+    d.caption()->setPlainText("still here");
+    // The other set does not open, so the one on screen is still the one that is worked on.
+    d.shot(5).bucket = "kept";
+    d.publish();
+    d.server.reply("GET /sets/harbour", 500, "{}");
+    d.set_list()->setCurrentRow(0);
+    check(wait_for([&] { return d.says("Failed to load set detail"); }), "the failed set says so");
+    check(d.w->current_set()->id == "lantern", "the set on screen stays");
+    d.press("-> Kept");
+    d.landed();
+    check(d.list()->currentItem()->text().contains("[kept] p05.png"), "a move in it still shows");
+
+    // Not a list of sets, so no reason to think that a set is gone.
+    d.server.reply("GET /sets", 200, "<html>proxy</html>");
+    d.activate();
+    check(wait_for([&] { return d.w->findChild<Strip*>()->state() == Strip::State::Error; }), "the strip says so");
+    check(d.list()->count() == 53 && d.caption()->toPlainText() == "still here" && d.set_aside().isEmpty(),
+          "an unreadable list of sets leaves the screen alone");
+
+    // The preview was asked for under the bucket the image has just left.
+    d.publish();
+    d.server.reply("GET " + Desk::png_key("lantern", d.shot(8)), 404, "{}");
+    d.server.delay("GET " + Desk::png_key("lantern", d.shot(8)), 150);
+    d.pick(8);
+    d.shot(8).bucket = "kept";
+    d.publish();
+    d.press("-> Kept");
+    d.landed();
+    pump(250);
+    check(d.png_requests(8) == 2 && !d.says("Preview unavailable"), "the preview is asked for where the image is now");
+}
+
 void text_without_an_image_is_no_draft() {
     Desk d;
     d.type("restored from the last session", "old", 1);
@@ -540,6 +592,15 @@ void back_from_an_edit() {
     d.reload();
     check(d.selected(5) && d.caption()->toPlainText() == "cropped it myself" && d.set_aside().isEmpty(),
           "one's own edit is not reported as a change");
+
+    // The shell sends the same route again for Back, and when the server returns. By then the
+    // image may have been changed by someone else, and that is not the user's own edit.
+    d.shot(5).sha = "sha-someone-else";
+    d.publish();
+    d.screen.on_activated(d.route);
+    d.landed();
+    check(d.fields_are_the_servers(5) && d.set_aside().contains("cropped it myself"),
+          "a later change is reported though the route says edited");
 }
 
 void run(const char* name, void (*test)()) {
@@ -601,6 +662,7 @@ int main(int argc, char** argv) {
     run("set gone", set_gone);
     run("uploading", uploading);
     run("late replies", late_replies);
+    run("failed replies", failed_replies);
     run("text without an image", text_without_an_image_is_no_draft);
     run("back from an edit", back_from_an_edit);
     return g_failures == 0 ? 0 : 1;

@@ -299,6 +299,12 @@ void CurateWidget::refresh_all() {
             set_status("Failed to load sets: " + err);
             return;
         }
+        // An unreadable reply says nothing about which sets exist, so nothing may be dropped for it.
+        if (!QJsonDocument::fromJson(bytes)["sets"].isArray()) {
+            status_strip_->set_error(tr("The list of art sets could not be read."));
+            set_status(tr("The list of art sets could not be read."));
+            return;
+        }
         apply_sets_json(bytes.toStdString());
         status_strip_->settle();
         set_status(QString("Loaded %1 art set(s).").arg(sets_.size()));
@@ -408,6 +414,8 @@ void CurateWidget::load_set_detail(const std::string& set_id) {
     get_raw(set_url(set_id), [this, epoch = ++detail_epoch_](bool ok, const QByteArray& bytes, const QString& err) {
         if (epoch != detail_epoch_) return;
         if (!ok) {
+            // The set before it is still on screen, and saves to that one must reload it.
+            if (current_set_) open_set_ = current_set_->id;
             set_status("Failed to load set detail: " + err);
             return;
         }
@@ -426,23 +434,26 @@ void CurateWidget::load_image_preview(const SetImage& img) {
     preview_label_->setText(tr("Loading…"));
     if (previews_loading_.contains(digest)) return;
     if (!digest.isEmpty()) previews_loading_.insert(digest);
-    get_raw(set_image_png_url(current_set_->id, img.name, img.bucket),
-            [this, epoch, digest](bool ok, const QByteArray& bytes, const QString&) {
-                previews_loading_.remove(digest);
-                QPixmap px;
-                if (ok && px.loadFromData(bytes)) {
-                    px = px.scaled(300, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                    if (!digest.isEmpty()) previews_.insert(digest, new QPixmap(px));
-                }
-                // A digest names the pixels, so the reply is right for whatever image shows it now.
-                const auto now = selected_image();
-                const bool wanted = digest.isEmpty()
-                                        ? epoch == preview_epoch_
-                                        : now && now->sha256 == digest.toStdString();
-                if (!wanted) return;
-                if (px.isNull()) preview_label_->setText("Preview unavailable");
-                else preview_label_->setPixmap(px);
-            });
+    const auto url = set_image_png_url(current_set_->id, img.name, img.bucket);
+    get_raw(url, [this, epoch, digest, url](bool ok, const QByteArray& bytes, const QString&) {
+        previews_loading_.remove(digest);
+        QPixmap px;
+        if (ok && px.loadFromData(bytes)) {
+            px = px.scaled(300, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            if (!digest.isEmpty()) previews_.insert(digest, new QPixmap(px));
+        }
+        // A digest names the pixels, so the reply is right for whatever image shows it now.
+        const auto now = selected_image();
+        const bool wanted = digest.isEmpty()
+                                ? epoch == preview_epoch_
+                                : now && now->sha256 == digest.toStdString();
+        if (!wanted) return;
+        // The image was moved while its old address was being asked for.
+        if (px.isNull() && now && set_image_png_url(current_set_->id, now->name, now->bucket) != url)
+            return load_image_preview(*now);
+        if (px.isNull()) preview_label_->setText("Preview unavailable");
+        else preview_label_->setPixmap(px);
+    });
 }
 
 std::optional<SetImage> CurateWidget::selected_image() const {
@@ -482,7 +493,7 @@ void CurateScreen::on_activated(const rp::dashboard::NavigationRequest& request)
     // The Editor says when it changed the image, so its new bytes do not count as someone else's.
     const auto back = ArtSelection::read(request);
     if (back && request.params.count("edited") && request.params.at("edited") == "1")
-        widget_->expect_new_bytes(back->set, back->image);
+        widget_->expect_new_bytes(back->set, back->image, back->digest);
     // The reload keeps the selected image, scroll, filter and unsaved text.
     widget_->refresh_all();
 }
