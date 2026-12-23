@@ -66,9 +66,10 @@ file is complete, the next relayout draws it.
 
 A coarser level is checked before it counts. A `_lod1` / `_lod2` that cannot be
 read is dropped from the level set, so LOD0 (or the other level) is drawn at
-that distance instead of the box. A level whose bounds stick out of LOD0's by
-more than 1.5 m or 10 % of LOD0's extent on any side (`kLodAlignToleranceM`,
-`kLodAlignToleranceFrac`) is also dropped with a warning. Such an offset means
+that distance instead of the box. A level whose bounds stick out of LOD0's on
+any side by more than the shared LOD rule allows (`align_tolerance_m`, or
+`align_tolerance_frac` of LOD0's extent when that is more; 1.5 m and 10 % as
+shipped) is also dropped with a warning. Such an offset means
 the export is wrong; it must not grow the footprint or move LOD0 off its site.
 Small offsets (the current models differ by 0.1-0.5 m) grow the footprint
 symmetrically, so every level is drawn about LOD0's centre and nothing shifts
@@ -94,8 +95,8 @@ angles use the rotated bounding box.
 The generators put the ground at model `y = 0` (stats.json: "base underside at
 y=0") and some sink a rock or basalt skirt below it (annex compound, sparring,
 alchemist villa: 1.2-1.5 m). `model_ground_y` keeps such a skirt buried: when
-the model straddles `y = 0` with at most a quarter of its height below, model
-`y = 0` goes on the street. A model wholly above `y = 0` drops onto the street,
+the model straddles `y = 0` with at most a quarter of its height below
+(`max_buried_frac` in the shared LOD rule), model `y = 0` goes on the street. A model wholly above `y = 0` drops onto the street,
 and one centred on its origin stands on its lowest point. The footprint height
 is measured from that ground up, so it matches `height_metres`. Triangles wholly
 below the street are not drawn.
@@ -183,22 +184,48 @@ the staged models.
 
 ## LOD choice in the street scene
 
-The scene picks the level from the camera's distance to the building centre:
+The scene uses the game's rule. Its numbers are in the host repository's
+`game/data/render/building_lod.json`, which the game reads too
+(`game/scripts/render/building_lod.gd`). The distance is from the eye to the
+centre of the building's box above ground, and the radius is half that box's
+diagonal:
 
-- LOD0 below `max(40 m, 4.5 × radius)`
-- LOD1 below `max(100 m, 8 × radius)`
+- LOD0 below `max(lod1_min_m, lod1_radius_mul × radius)`
+- LOD1 below `max(lod2_min_m, lod2_radius_mul × radius)`, never less than the
+  LOD1 distance
 - LOD2 beyond that
 
-The wider LOD0 range keeps a building framed on entering on its full mesh. The
-building viewer keeps the default of `3 × radius`.
+A level gets coarser at its distance and finer again only `return_band_m` inside
+it, so a camera that hovers around a switch does not flicker. The scene therefore
+keeps each building's last level. That is the rule's own level, before the two
+steps below, so asking for the level twice does not change it. The levels are
+forgotten when the scene, the repo root or a model root changes and when a deep
+link opens; the first answer after that has no return band.
 
 The zoom tier sets a floor: at Street level the scene never draws LOD0. If the
 chosen file is missing, the nearest finer level is used, and failing that, the
 nearest coarser one.
 
+The file is read on every relayout, from the host checkout that `host_repo_root`
+finds (`../shell/atlas_index_model.hpp`). Without the file the built-in numbers
+in `BuildingLodRule` are used. A file that is there but cannot be read, or has a
+wrong value, is not used at all: the built-in numbers apply, a `qWarning` names
+the file and the value, and the HUD says so on a line of its own. The JSON must be
+strict: a trailing comma or a byte order mark, which the game's reader lets
+through, is reported here.
+
+`atlas_scene_core_tests` replays every trace and box of the host's
+`game/test/fixtures/building_lod_traces.json`, as the game's own smoke test does.
+Other numbers are a change in the host repository; the scene follows the file, and
+only the built-in copy here would then be out of date.
+
+The building viewer does not choose a level by distance: it draws the file that
+is picked. The `3 × radius` in `LodDistances` is a default only its tests use.
+
 A building with no readable GLB keeps the box-and-roof fallback, sized by its
-footprint. The code is in `atlas_building_mesh.*` (`choose_lod`) and
-`../scene/scene_placement.*` (`scene_glb_lod`, `kSceneLodDistances`).
+footprint. The code is in `../scene/scene_lod.*` (`load_building_lod_rule`,
+`building_lod_level`, `BuildingLodLevels`) and `atlas_building_mesh.*`
+(`lod_start_distances`, `choose_available_lod`).
 
 ## Plots: landmark on its ground
 

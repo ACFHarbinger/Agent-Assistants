@@ -70,11 +70,15 @@ int provenance_rank(ab::ProvenanceKind provenance) {
   return 3;
 }
 
-bool lod_bounds_line_up(const ModelBounds& lod0, const ModelBounds& coarse) {
+bool lod_bounds_line_up(const ModelBounds& lod0, const ModelBounds& coarse,
+                        const BuildingLodRule& rule) {
   if (!lod0.valid() || !coarse.valid()) return false;
-  const double tol_x = std::max(kLodAlignToleranceM, kLodAlignToleranceFrac * (lod0.max_x - lod0.min_x));
-  const double tol_y = std::max(kLodAlignToleranceM, kLodAlignToleranceFrac * (lod0.max_y - lod0.min_y));
-  const double tol_z = std::max(kLodAlignToleranceM, kLodAlignToleranceFrac * (lod0.max_z - lod0.min_z));
+  const auto tolerance = [&rule](double extent) {
+    return std::max(rule.align_tolerance_m, rule.align_tolerance_frac * extent);
+  };
+  const double tol_x = tolerance(lod0.max_x - lod0.min_x);
+  const double tol_y = tolerance(lod0.max_y - lod0.min_y);
+  const double tol_z = tolerance(lod0.max_z - lod0.min_z);
   return coarse.min_x >= lod0.min_x - tol_x && coarse.max_x <= lod0.max_x + tol_x &&
          coarse.min_y >= lod0.min_y - tol_y && coarse.max_y <= lod0.max_y + tol_y &&
          coarse.min_z >= lod0.min_z - tol_z && coarse.max_z <= lod0.max_z + tol_z;
@@ -100,7 +104,8 @@ std::shared_ptr<const ab::MeshData> load_mesh_or_null(const std::filesystem::pat
 
 SiteModelInfo resolve_site_model(const BuildingSite& site, const std::string& region_id,
                                  const ab::RegionBuildingsCatalog& catalog,
-                                 const ModelRoots& roots, const MeshLoader& load) {
+                                 const ModelRoots& roots, const MeshLoader& load,
+                                 const BuildingLodRule& rule) {
   SiteModelInfo sm;
   if (region_id.empty() || site.id.empty()) return sm;
   const ModelFileOnDisk on_disk = first_model_file_on_disk(region_id, site.id, roots);
@@ -153,7 +158,7 @@ SiteModelInfo resolve_site_model(const BuildingSite& site, const std::string& re
           continue;
         }
         const ModelBounds lb = bounds_of(*m);
-        if (!lod_bounds_line_up(b0, lb)) {
+        if (!lod_bounds_line_up(b0, lb, rule)) {
           sm.warnings.push_back(site.id + ": LOD" + std::to_string(level) + " bounds x [" +
                                 fmt_m(lb.min_x) + ", " + fmt_m(lb.max_x) + "] z [" +
                                 fmt_m(lb.min_z) + ", " + fmt_m(lb.max_z) +
@@ -166,10 +171,11 @@ SiteModelInfo resolve_site_model(const BuildingSite& site, const std::string& re
         extra.push_back(lb);
       }
       sm.bounds = lod_cover_bounds(b0, extra);
-      sm.fit = fit_model(sm.bounds);
+      sm.fit = fit_model(sm.bounds, rule.max_buried_frac);
       sm.mesh_ok = true;
       sm.evidence.has_mesh_bounds = true;
       sm.evidence.mesh_bounds = sm.bounds;
+      sm.evidence.max_buried_frac = rule.max_buried_frac;
     }
   }
   if (!sm.mesh_ok && !stats_for.empty()) {

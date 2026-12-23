@@ -30,6 +30,7 @@
 #include <limits>
 
 #include "screens/atlas/buildings/atlas_building_model.hpp"
+#include "screens/atlas/shell/atlas_index_model.hpp"
 
 namespace rp::dashboard::atlas_scene {
 
@@ -121,6 +122,8 @@ std::shared_ptr<const ab::MeshData> AtlasSceneViewport::mesh_for(const std::file
 void AtlasSceneViewport::resolve_site_models() {
   site_models_.assign(sites_.size(), SiteModel{});
   site_plots_.assign(sites_.size(), SitePlot{});
+  lod_levels_.reset(sites_.size());  // other sites, models or numbers: no level to return from
+  lod_rule_ = {};
   mesh_cache_.clear();
   billboard_cache_.clear();
   if (fallback_footprints_.size() != sites_.size()) {
@@ -140,6 +143,12 @@ void AtlasSceneViewport::resolve_site_models() {
   roots.data_root = data_root_;
   roots.repo_root = effective_repo_root();
   roots.override_root = override_root_;
+  lod_rule_ = load_building_lod_rule(atlas_shell::host_repo_root(roots.repo_root));
+  if (!lod_rule_.error.empty()) {
+    qWarning().noquote() << "atlas scene:"
+                         << QString::fromStdString(lod_rule_.file.string() + ": " + lod_rule_.error)
+                         << "(using the built-in LOD distances)";
+  }
   std::map<std::string, ab::RegionBuildingsCatalog> catalogs;
   const MeshLoader load = [this](const std::filesystem::path& p) { return mesh_for(p); };
   const std::vector<PlotEntry> plots = discover_plots(roots.repo_root, plots_override_root_);
@@ -155,7 +164,7 @@ void AtlasSceneViewport::resolve_site_models() {
                                                               roots.repo_root, roots.override_root))
                .first;
     }
-    site_models_[i] = resolve_site_model(site, region, it->second, roots, load);
+    site_models_[i] = resolve_site_model(site, region, it->second, roots, load, lod_rule_.rule);
     for (const auto& w : site_models_[i].warnings) {
       qWarning().noquote() << "atlas scene:" << QString::fromStdString(w);
     }
@@ -268,8 +277,8 @@ std::vector<int> AtlasSceneViewport::current_lod_choices() const {
     const double dx = sites_[i].east_m - eye.x;
     const double dy = sm.fit.height_m * 0.5 - eye.y;
     const double dz = sites_[i].south_m - eye.z;
-    out[i] = scene_glb_lod(std::sqrt(dx * dx + dy * dy + dz * dz), sm.fit.radius_m,
-                           lod.building_lod, sm.lods);
+    out[i] = lod_levels_.choose(lod_rule_.rule, i, std::sqrt(dx * dx + dy * dy + dz * dz),
+                                sm.fit.radius_m, lod.building_lod, sm.lods);
   }
   return out;
 }

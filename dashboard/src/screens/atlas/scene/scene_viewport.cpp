@@ -276,6 +276,8 @@ void AtlasSceneViewport::apply_deep_link(const SceneLocationLink& link,
   // Walk: the link's eye position when it is outside every footprint, else the street
   // corner (never the fixed default spot, which real-size buildings now cover).
   place_walk_eye(&link);
+  // enter_location asked for levels at the default framing, which is never shown here.
+  lod_levels_.reset(sites_.size());
   update_hud_labels();
   update();
 }

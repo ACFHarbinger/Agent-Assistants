@@ -8,6 +8,7 @@
 #include "screens/atlas/scene/scene_placement.hpp"
 #endif
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -480,6 +481,12 @@ void test_lod_choice() {
   EXPECT(desired_lod_for_distance(150.0, 20.0) == 1);  // LOD2 from 160 m
   EXPECT(desired_lod_for_distance(-5.0, 5.0) == 0);
   EXPECT(desired_lod_for_distance(std::nan(""), 5.0) == 0);
+
+  // The same distances as numbers (the street scene measures its return band from them).
+  EXPECT((lod_start_distances(5.0) == std::array<double, 2>{40.0, 100.0}));
+  EXPECT((lod_start_distances(20.0) == std::array<double, 2>{60.0, 160.0}));
+  EXPECT((lod_start_distances(std::nan("")) == std::array<double, 2>{40.0, 100.0}));
+  EXPECT((lod_start_distances(5.0, {90.0, 70.0, 0.0, 0.0}) == std::array<double, 2>{90.0, 90.0}));
 
   LodSet full;
   full.levels[0] = "a.glb";

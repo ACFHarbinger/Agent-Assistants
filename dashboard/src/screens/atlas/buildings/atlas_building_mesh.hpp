@@ -9,6 +9,7 @@
 // morph targets, sparse accessors and Draco are ignored. Every offset is bounds-checked;
 // a malformed file returns false with an error, never reads out of range.
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -74,6 +75,9 @@ struct LodDistances {
   double lod1_radius_mul = 3.0;  // lod1 threshold = max(lod1_m, radius * mul)
   double lod2_radius_mul = 8.0;  // lod2 threshold = max(lod2_m, radius * mul)
 };
+
+// Where LOD1 and LOD2 start for a building of this radius, in metres. LOD2 never starts first.
+std::array<double, 2> lod_start_distances(double radius_m, const LodDistances& d = {});
 
 // The level the distance asks for (0, 1 or 2), ignoring which files exist.
 int desired_lod_for_distance(double distance_m, double radius_m, const LodDistances& d = {});
