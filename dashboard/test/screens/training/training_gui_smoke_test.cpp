@@ -166,6 +166,145 @@ bool views_show_the_saved_settings() {
   return true;
 }
 
+rp::dashboard::records::Plot* plot_of(QDialog* dialog) {
+  for (auto* widget : dialog ? dialog->findChildren<QWidget*>() : QList<QWidget*>())
+    if (auto* plot = dynamic_cast<rp::dashboard::records::Plot*>(widget)) return plot;
+  return nullptr;
+}
+
+// What the server does to a curve of more than 2,000 points
+// (control/src/dashboard/bench/training.py, curves()).
+QJsonArray thin(const QJsonArray& points) {
+  constexpr int buckets = 999;
+  const int inner = points.size() - 2;
+  const double stride = double(inner) / buckets;
+  const auto value = [&](int i) { return points.at(i + 1).toArray().at(1).toDouble(); };
+  QJsonArray kept{points.first()};
+  for (int b = 0; b < buckets; ++b) {
+    const int first = int(b * stride), end = b == buckets - 1 ? inner : int((b + 1) * stride);
+    int low = first, high = first;
+    for (int i = first; i < end; ++i) {
+      if (value(i) < value(low)) low = i;
+      if (value(i) > value(high)) high = i;
+    }
+    kept.append(points.at(std::min(low, high) + 1));
+    if (low != high) kept.append(points.at(std::max(low, high) + 1));
+  }
+  kept.append(points.last());
+  return kept;
+}
+
+// A run of 10,001 steps as the Training reply sends it, thinned, with steps 7,000 to 7,399 missing
+// and a spike at 5,003. The curve is one line with one gap, and the spike stands, at every zoom.
+bool thinned_curves_keep_their_gap_and_spike() {
+  using namespace rp::dashboard::records;
+  const QMap<QString, std::function<double(int)>> shapes{
+      {"noisy", [](int i) { const double x = std::sin(i * 12.9898) * 43758.5453; return x - std::floor(x); }},
+      {"falling", [](int i) { return 1 - i / 20000.; }},
+      {"flat", [](int) { return 1.; }}};
+  QJsonObject curves;
+  int recorded = 0;
+  for (auto shape = shapes.begin(); shape != shapes.end(); ++shape) {
+    QJsonArray points;
+    for (int i = 0; i <= 10000; ++i)
+      if (i < 7000 || i >= 7400) points.append(QJsonArray{i, i == 5003 ? 100. : shape.value()(i)});
+    recorded = points.size();
+    curves[shape.key()] = thin(points);
+    if (curves[shape.key()].toArray().size() > 2000) return fail("the fixture is not thinned");
+  }
+  show_record(nullptr, reply_run({{"name", "demo"}, {"meta", QJsonObject{{"schema", "rp-train-run@1"}}},
+                                  {"steps", recorded}, {"curves", curves}}));
+  auto* dialog = run_dialog();
+  auto* plot = plot_of(dialog);
+  if (!plot) return fail("no curve");
+  plot->setFixedSize(5000, 200);
+  QCoreApplication::processEvents();
+  const auto& steps = plot->samples->steps;
+  const auto box = plot->area();
+  for (auto* metric : dialog->findChildren<QComboBox*>()) {
+    if (metric->accessibleName() != "Metric") continue;
+    for (int shape = 0; shape < metric->count(); ++shape) {
+      metric->setCurrentIndex(shape);
+      const int spike = steps.indexOf(5003);
+      const int gap = std::lower_bound(steps.begin(), steps.end(), 7400) - steps.begin();
+      if (spike < 0 || plot->samples->index(spike, 1).data().toInt() != 100) return fail("the table lost the spike");
+      for (int zoom : {1, 2, 4, 8}) {
+        const auto where = QString("%1 at %2×: ").arg(metric->currentText()).arg(zoom);
+        plot->zoom = zoom;
+        const auto ink = [&](const QImage& image, int x, int top, int bottom) {
+          for (int y = top; y <= bottom; ++y)
+            if (image.pixelColor(x, y) != plot->palette().base().color()) return true;
+          return false;
+        };
+        const auto at = [&](int i) {
+          const auto [first, end] = plot->range();
+          return box.left() + box.width() * (steps[i] - steps[first]) / (steps[end - 1] - steps[first]);
+        };
+        plot->table->selectRow(gap + 20);  // on the line, clear of the gap
+        const auto image = plot->grab().toImage();
+        QList<std::pair<int, int>> blanks;  // the columns without a line
+        for (int x = int(box.left()) + 2; x < int(box.right()) - 2; ++x) {
+          if (ink(image, x, int(box.top()), int(box.bottom()))) continue;
+          if (blanks.isEmpty() || blanks.last().second != x - 1) blanks << std::pair{x, x};
+          else blanks.last().second = x;
+        }
+        if (blanks.size() != 1) return fail(where + QString("%1 gaps drawn").arg(blanks.size()));
+        if (std::abs(blanks[0].first - at(gap - 1)) > 4 || std::abs(blanks[0].second - at(gap)) > 4)
+          return fail(where + "the gap is drawn in the wrong place");
+        plot->table->selectRow(spike - 5);  // beside the spike, so the cursor does not mark it
+        const auto beside = plot->grab().toImage();
+        if (!ink(beside, qRound(at(spike)), int(box.top()) - 1, int(box.top()) + 2)) return fail(where + "no spike");
+      }
+    }
+  }
+  delete dialog;
+
+  // A curve that was not thinned still shows a single missing step, also in a view of two points.
+  QTableView table;
+  Plot whole(&table);
+  whole.resize(520, 200);
+  whole.samples->reset({QJsonArray{0, 1}, QJsonArray{1, 1}, QJsonArray{2, 1}, QJsonArray{4, 1}, QJsonArray{5, 1}});
+  table.selectRow(0);
+  const auto image = whole.grab().toImage();
+  const auto line = [&](double step) {
+    return image.pixelColor(int(whole.area().left() + whole.area().width() * step / 5), 100) != whole.palette().base().color();
+  };
+  if (!line(1.5) || line(3) || !line(4.5)) return fail("a missing step is not a gap");
+  table.selectRow(3);
+  whole.zoom = 4;
+  const auto close = whole.grab().toImage();
+  return close.pixelColor(260, 100) == whole.palette().base().color() || fail("zooming in closed a gap");
+}
+
+// Enter on a point says what is known of the checkpoints, and no more.
+bool checkpoints_are_reported_as_recorded() {
+  using namespace rp::dashboard::records;
+  const auto said = [](const QJsonValue& checkpoints) {
+    QJsonObject row{{"name", "demo"}, {"steps", 3}, {"curves", QJsonObject{{"loss", QJsonArray{QJsonArray{0, 1},
+                    QJsonArray{10, 1}, QJsonArray{20, 1}}}}}};
+    if (!checkpoints.isUndefined()) row["checkpoints"] = checkpoints;
+    show_record(nullptr, reply_run(row, "lora_train"));
+    auto* dialog = run_dialog();
+    auto* plot = plot_of(dialog);
+    plot->table->selectRow(1);
+    QTest::keyClick(plot, Qt::Key_Return);
+    const auto* message = dialog->findChild<QLabel*>("curveMessage");
+    const auto text = message ? message->text() : QString("no message");
+    delete dialog;
+    return text;
+  };
+  const QJsonObject later{{"path", "demo-20"}, {"step", 20}}, unplaced{{"path", "demo-last"}};
+  const QMap<QString, QJsonValue> expected{
+      {"carries no checkpoint list", QJsonValue::Undefined},
+      {"lists no checkpoints", QJsonArray{}},
+      {"No checkpoint is recorded at or before step 10. 1 has no recorded step.", QJsonArray{later, unplaced}},
+      {"Checkpoint at step 10 · demo-10. It lists no samples.",
+       QJsonArray{QJsonObject{{"path", "demo-10"}, {"step", 10}}, later}}};
+  for (auto it = expected.begin(); it != expected.end(); ++it)
+    if (const auto text = said(it.value()); !text.contains(it.key())) return fail("\"" + text + "\" is not \"" + it.key() + "\"");
+  return true;
+}
+
 // The same rules for the documents a server reply carries.
 bool replies_keep_their_format_and_status() {
   using namespace rp::dashboard::records;
@@ -208,7 +347,8 @@ int main(int argc, char** argv) {
           r.summary() != project(data, kind).summary()) return 1;
     }
     if (!recorded_runs_agree_with_the_command_line() || !replies_keep_their_format_and_status() ||
-        !views_show_the_saved_settings()) return 1;
+        !views_show_the_saved_settings() || !thinned_curves_keep_their_gap_and_spike() ||
+        !checkpoints_are_reported_as_recorded()) return 1;
     const QJsonArray rows{QJsonObject{{"step", 5010}}, QJsonObject{{"step", 5000}}, QJsonObject{{"step", 1}}};
     if (checkpoint(rows, 5003)["step"].toInt() != 5000 || !checkpoint(rows, 0).isEmpty()) return 1;
     QTableView table;
@@ -274,14 +414,25 @@ int main(int argc, char** argv) {
     std::cerr << "FAIL: no spare loopback port\n";
     return 1;
   }
-  QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+  QStringList asked;
+  QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &asked] {
     while (QTcpSocket* socket = server.nextPendingConnection()) {
-      QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+      QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, &asked] {
         const QByteArray path = socket->readAll().split(' ').value(1);
+        asked << path;
         QByteArray body = path == "/training"
                                     ? QByteArray(R"({"dataset_dir":"/srv/lora/set one"})")
                                     : QByteArray(R"({"variants":[]})");
-        if (path == "/research/bench/training") body = R"({"runs":[{"name":"demo"},{"name":"empty"}]})";
+        if (path == "/research/bench/training") body = R"({"runs":[{"name":"demo"},{"name":"empty"},{"name":"wb-0123456789ab"},{"name":"wb-ba9876543210"}]})";
+        if (path == "/research/bench/training/demo")
+          body = R"({"name":"demo","meta":{},"steps":2,"curves":{"loss":[[0,1],[10,0.5]]}})";
+        if (path == "/research/bench/training/wb-0123456789ab")
+          body = R"({"name":"wb-0123456789ab","meta":{"id":"0123456789ab","source":"workbench","status":"done"},
+                    "steps":2,"curves":{"loss":[[0,1],[10,0.5]]}})";
+        if (path == "/research/bench/training/wb-ba9876543210")
+          body = R"({"name":"wb-ba9876543210","meta":{},"steps":2,"curves":{"loss":[[0,1],[10,0.5]]}})";
+        if (path == "/workbench/runs/0123456789ab/checkpoints")
+          body = R"({"id":"0123456789ab","checkpoints":[{"seq":1,"path":"demo-10.safetensors","step":10}],"next_seq":1})";
         if (path == "/research/bench/training/demo/norms")
           body = R"({"name":"demo","warning":"Diagnostic only","epochs":[{"file":"sample","epoch":2,
                     "layers":[{"name":"block","norm":2.5,"stable_rank":1.25}]}]})";
@@ -321,7 +472,34 @@ int main(int argc, char** argv) {
   if (!tree || !runs || !compute || !tabs || compute->isEnabled()) return 1;
   tabs->setCurrentIndex(tabs->count() - 1);
   for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
-  if (runs->count() != 2 || runs->currentText() != "demo") return 1;
+  if (runs->count() != 4 || runs->currentText() != "demo") return 1;
+
+  // The Training reply has no checkpoints. A Workbench run's come from the launcher, any other's do not.
+  auto* curves = browsing.findChild<QPushButton*>("trainingCurves");
+  const auto opened = [&](int run) {
+    runs->setCurrentIndex(run);
+    curves->click();
+    for (int i = 0; i < 80 && !run_dialog(); ++i) QTest::qWait(20);
+    auto* dialog = run_dialog();
+    auto* plot = plot_of(dialog);
+    if (!plot) return QString("no run view");
+    QTest::keyClick(plot, Qt::Key_End);
+    QTest::keyClick(plot, Qt::Key_Return);
+    QString text = dialog->windowTitle();
+    for (const auto* label : dialog->findChildren<QLabel*>()) text += "\n" + label->text();
+    delete dialog;
+    return text;
+  };
+  if (const auto text = opened(0); !text.contains("carries no checkpoint list")) return fail(text), 1;
+  if (!asked.filter("/checkpoints").isEmpty()) return fail("asked the launcher about another run"), 1;
+  if (const auto text = opened(2); !text.contains("wb-0123456789ab") || !text.contains("demo-10.safetensors"))
+    return fail(text), 1;
+  if (asked.filter("/checkpoints") != QStringList{"/workbench/runs/0123456789ab/checkpoints"} || run_dialog())
+    return fail("asked for the checkpoints " + asked.filter("/checkpoints").join(" ")), 1;
+  // The fake launcher sends no list for this one, which is not the same as a run without checkpoints.
+  if (const auto text = opened(3); !text.contains("checkpoint list could not be read") ||
+      !text.contains("carries no checkpoint list")) return fail(text), 1;
+  runs->setCurrentIndex(0);
   compute->click();
   for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
   auto* epoch = tree->topLevelItem(0);

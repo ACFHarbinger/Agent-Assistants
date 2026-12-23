@@ -1404,7 +1404,7 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/view3d/figure_slice_probe_cli.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
 | `src/screens/review/model_preview.cpp` | ca-only | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/review/model_preview.hpp` | ca-only | Use palette roles, a bounded preview cache and model previews in Review. |
-| `src/ui/charts/run_curves.hpp` | ca-only | Draw accessible training curves from local measurements. |
+| `src/ui/charts/run_curves.hpp` | ca-only | Draw accessible training curves from local measurements, telling a missing range from the server's thinning, and say what is known of the checkpoints. |
 | `src/ui/data/art_selection.hpp` | ca-only | Share the selected asset across Curate and Editor. |
 | `src/ui/data/run_record.hpp` | ca-only | Read comparable local run records, with the format and status the host's projector gives them. |
 | `test/screens/figure_lab/view3d/figure_slice_probe_cli_test.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |

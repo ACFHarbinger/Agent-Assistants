@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QUrl>
 #include <QListWidgetItem>
@@ -184,7 +185,19 @@ void TrainingWidget::build_ui() {
       }
       if (norm_tree_->property("normRun").toString() == name)
         row["epochs"] = norm_tree_->property("normEpochs").toJsonArray();
-      records::show_record(this, records::reply_run(row));
+      // The Training reply has no checkpoints. The launcher lists those of its own runs, named wb-<id>.
+      static const QRegularExpression launched(QStringLiteral("^wb-([a-f0-9]{12,32})$"));
+      const auto id = launched.match(name).captured(1);
+      if (id.isEmpty()) { records::show_record(this, records::reply_run(row)); return; }
+      api_.get(QStringLiteral("/workbench/runs/%1/checkpoints").arg(id),
+               [this, name, generation, row](const ApiResponse& list) mutable {
+                 if (name != norm_runs_->currentText() || generation != norm_generation_) return;
+                 const QJsonValue rows = list.json.object().value(QStringLiteral("checkpoints"));
+                 if (list.ok && rows.isArray()) row["checkpoints"] = rows;
+                 auto run = records::reply_run(row);
+                 if (!run.data.value(QStringLiteral("checkpoints")).isArray()) run.notes << tr("The run's checkpoint list could not be read.");
+                 records::show_record(this, run);
+               });
     });
   });
   norm_layout->addLayout(norm_row);
