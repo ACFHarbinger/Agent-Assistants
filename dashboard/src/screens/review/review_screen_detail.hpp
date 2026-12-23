@@ -54,6 +54,7 @@
 #endif
 
 #include "review_screen.hpp"
+#include "ui/data/png_graph.hpp"
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -92,6 +93,13 @@ inline QString figure_subject(const QString& body, const QString& digest,
   }
   if (exact.size() == 1) return *exact.begin();
   return matches.size() == 1 ? *matches.begin() : QString{};
+}
+
+// Whether Figure Lab has a card with this id.
+inline bool has_figure_subject(const QString& body, const QString& id) {
+  const auto rows = QJsonDocument::fromJson(body.toUtf8()).object()["subjects"].toArray();
+  return std::any_of(rows.begin(), rows.end(),
+                     [&id](const QJsonValue& row) { return row.toObject()["id"].toString() == id; });
 }
 
 inline QString qstr(const std::string& s) { return QString::fromStdString(s); }
@@ -150,6 +158,52 @@ inline QString pretty_json(const JsonValue& v, int depth = 0) {
     default:
       return qstr(json_stringify(v));
   }
+}
+
+// Why an image shows no graph; empty when there is nothing to say.
+inline QString graph_note(png_graph::State state) {
+  switch (state) {
+    case png_graph::State::None: return QStringLiteral("No graph recorded");
+    case png_graph::State::NotGraph:
+      return QStringLiteral("The recorded prompt is not a ComfyUI graph");
+    case png_graph::State::Compressed:
+      return QStringLiteral("The recorded prompt is compressed, which Review does not read");
+    case png_graph::State::Damaged: return QStringLiteral("The recorded prompt is damaged");
+    case png_graph::State::TooLarge: return QStringLiteral("The recorded graph is too large to read");
+    case png_graph::State::NotPng:
+    case png_graph::State::Graph: break;
+  }
+  return {};
+}
+
+inline QString graph_text(const png_graph::Summary& graph) {
+  const auto found = [](const std::string& value) {
+    return value.empty() ? QStringLiteral("not found") : qstr(value);
+  };
+  const auto lines = [](const QString& title, const std::vector<std::string>& values) {
+    QStringList out;
+    for (const auto& value : values) out << qstr(value);
+    return title + (out.isEmpty() ? QStringLiteral("not found") : out.join(QStringLiteral("\n")));
+  };
+  QStringList out{lines(QStringLiteral("Checkpoint: "), graph.checkpoints)};
+  for (const auto& adapter : graph.adapters) {
+    QString strength = QStringLiteral("model ") + found(adapter.model);
+    if (!adapter.model_only) strength += QStringLiteral(", text encoder ") + found(adapter.clip);
+    out << QStringLiteral("Adapter: %1 (%2)").arg(found(adapter.name), strength);
+  }
+  if (graph.adapters.empty()) out << QStringLiteral("Adapter: none found");
+  out << QStringLiteral("Sampler: ") + found(graph.sampler) + QStringLiteral(" · Scheduler: ") +
+             found(graph.scheduler) + QStringLiteral(" · Steps: ") + found(graph.steps) +
+             QStringLiteral(" · CFG: ") + found(graph.cfg);
+  QStringList seeds{found(graph.seed)};
+  for (const auto& seed : graph.seeds)
+    if (!seeds.contains(qstr(seed))) seeds << qstr(seed);
+  out << QStringLiteral("Seed: ") + seeds.takeFirst();
+  if (!seeds.isEmpty()) out.last() += QStringLiteral(", also ") + seeds.join(QStringLiteral(", "));
+  out << lines(QStringLiteral("Positive prompt: "), graph.positive)
+      << lines(QStringLiteral("Negative prompt: "), graph.negative);
+  if (graph.cut) out << QStringLiteral("This graph is too large to read in full; parts are missing.");
+  return out.join(QStringLiteral("\n"));
 }
 
 inline QString mark_for(const Verdict& verdict) {

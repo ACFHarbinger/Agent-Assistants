@@ -199,6 +199,38 @@ void test_waiting_links(FakeServer& server) {
   CHECK(fresh.selected_id() == "birch");
 }
 
+// The profile opens its character in Figure Lab through the shell's navigation.
+void test_figure_lab_link(FakeServer& server) {
+  CastScreen screen;
+  std::vector<rp::dashboard::NavigationRequest> sent;
+  rp::dashboard::ScreenContext ctx;
+  ctx.navigate = [&sent](const auto& request) { sent.push_back(request); };
+  screen.attach(ctx);
+  CastWidget* cast = screen.cast_widget();
+  cast->set_transport([&server](const ApiRequest& request, ApiCallback done) {
+    server.answer(request, done);
+  });
+  cast->reload();
+  auto* button = cast->findChild<QPushButton*>("cast_figure_lab");
+  CHECK(button != nullptr);
+  if (!button) return;
+  cast->open_character("alder");
+  CHECK(cast->characters()->profile()->profile_id() == "alder" && button->isVisibleTo(cast));
+  button->click();
+  CHECK(sent.size() == 1 && sent[0].screen_id == "figure_lab" && sent[0].params.at("id") == "alder");
+
+  // Figure Lab lists base cards, so a form opens hers.
+  cast->apply_navigation({"cast", {{"who", "alder/storm"}}});
+  CHECK(cast->characters()->profile()->profile_id() == "alder/storm");
+  button->click();
+  CHECK(sent.size() == 2 && sent[1].params.at("id") == "alder");
+
+  // Without a profile there is nobody to open.
+  cast->apply_navigation({"cast", {{"who", "not_a_card"}}});
+  CHECK(!button->isVisibleTo(cast));
+  delete cast;
+}
+
 void test_designer(CastWidget& cast, FakeServer& server) {
   cast.show_tab(Tab::Designer);
   DesignerView* designer = cast.designer();
@@ -308,6 +340,7 @@ int main(int argc, char** argv) {
   test_designer(cast, server);
   test_failures(cast, server);
   test_waiting_links(server);
+  test_figure_lab_link(server);
   test_screen_registration();
 
   if (g_failures) {

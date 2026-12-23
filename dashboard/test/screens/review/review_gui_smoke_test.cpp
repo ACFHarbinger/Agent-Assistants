@@ -6,6 +6,8 @@
 #include "screens/review/review_screen.hpp"
 #include "screens/review/model_preview.hpp"
 #include "../figure_lab/view3d/synthetic_figure.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
+#include "screens/review/png_fixture.hpp"
 #include "screens/review/review_screen_detail.hpp"
 
 #include <QApplication>
@@ -13,11 +15,13 @@
 #include <QScrollBar>
 #include <QToolButton>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSlider>
 
 #include <cassert>
@@ -30,6 +34,174 @@
 #endif
 
 using namespace rp::dashboard::review;
+using rp::dashboard::test::FakeControl;
+
+namespace {
+
+template <typename Predicate>
+bool until(Predicate done) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done() && clock.elapsed() < 5000)
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  return done();
+}
+
+GridItem grid_item(Library library, Kind kind, const std::string& rel) {
+  GridItem item;
+  item.library = library;
+  item.kind = kind;
+  item.name = item.rel = rel;
+  item.seen = true;
+  return item;
+}
+
+// What made the open image, read from the bytes Review fetched to show it.
+void test_image_graph() {
+  FakeControl control;
+  const auto file = [&control](const GridItem& item, const std::string& bytes) {
+    const auto url = is_pack_root(item.library)
+                         ? gallery_image_url(item.rel, item.worktree, 0)
+                         : media_file_url(item.library, item.rel, item.worktree);
+    control.reply("GET " + QByteArray::fromStdString(url), 200, QByteArray::fromStdString(bytes));
+    return item;
+  };
+  const auto image = [&file](const std::string& name, const std::string& bytes) {
+    return file(grid_item(Library::Concepts, Kind::Image, name), bytes);
+  };
+  const std::string made = png_fixture::comfy_png(png_fixture::kTwoAdapters);
+  ReviewWidget widget;
+  widget.set_api_client(control.make_client(&widget));
+  widget.resize(1280, 900);
+  widget.show();
+  widget.show_grid_items({image("made.png", made), image("plain.png", png_fixture::png()),
+                          image("note.png", png_fixture::comfy_png("a lighthouse, dusk")),
+                          image("broken.png", made.substr(0, 200)),
+                          file(grid_item(Library::Packs, Kind::Image, "pack.png"), made),
+                          grid_item(Library::ArtModels, Kind::Model, "lamp/lamp.glb")});
+  auto* note = widget.findChild<QLabel*>(QStringLiteral("reviewGraphNote"));
+  auto* view = widget.findChild<QPlainTextEdit*>(QStringLiteral("reviewGraph"));
+  assert(note && view && view->isReadOnly());
+  assert(note->textFormat() == Qt::PlainText && note->wordWrap());
+
+  widget.open_filtered_index(1);
+  assert(!view->isVisible() && !note->isVisible());  // nothing is said before the bytes are here
+  assert(until([&] { return view->isVisible(); }));
+  assert(!note->isVisible());
+  const QString text = view->toPlainText();
+  for (const char* part :
+       {"Checkpoint: paper-lantern.safetensors", "ink-wash.safetensors (model 0.8, text encoder 0.7)",
+        "sub/soft-rim.safetensors (model 0, text encoder 1.0)", "Sampler: euler", "Scheduler: karras",
+        "Steps: 30", "CFG: 5.5", "Seed: 1700000997, also 42", "a lighthouse, dusk, calm sea", "fog"})
+    if (!text.contains(QLatin1String(part))) {
+      std::cerr << "missing \"" << part << "\" in:\n" << text.toStdString() << "\n";
+      assert(false);
+    }
+
+  widget.open_filtered_index(2);
+  assert(!view->isVisible());  // the last image's graph is gone at once
+  assert(until([&] { return note->isVisible(); }));
+  assert(note->text() == "No graph recorded" && !view->isVisible());
+  widget.open_filtered_index(3);
+  assert(until([&] { return note->isVisible(); }));
+  assert(note->text().contains("not a ComfyUI graph") && !view->isVisible());
+
+  auto* figure = widget.findChild<QPushButton*>(QStringLiteral("reviewFigureLab"));
+  widget.open_filtered_index(4);
+  assert(until([&] {
+    for (auto* label : widget.findChildren<QLabel*>())
+      if (label->text().contains("could not decode")) return true;
+    return false;
+  }));
+  assert(!note->isVisible() && !view->isVisible());
+  widget.open_filtered_index(5);  // a pack may be judged blind
+  assert(until([&] { return figure->isVisible(); }));
+  assert(!view->isVisible() && note->isVisible() && note->text().contains("blind"));
+  widget.open_filtered_index(6);
+  assert(!note->isVisible() && !view->isVisible());
+}
+
+// A character's model opens that character in Figure Lab; other models say they have none.
+void test_model_figure_link() {
+  FakeControl control;
+  const auto mesh = figlab_test::make_glb(figlab_test::mannequin(1.7));
+  const QByteArray glb(reinterpret_cast<const char*>(mesh.data()), static_cast<int>(mesh.size()));
+  const auto item = [&](Library library, Kind kind, const std::string& rel, const QByteArray& bytes) {
+    control.reply("GET " + QByteArray::fromStdString(media_file_url(library, rel, std::nullopt)), 200, bytes);
+    GridItem out = grid_item(library, kind, rel);
+    out.name = rel.substr(rel.rfind('/') + 1);
+    return out;
+  };
+  const QByteArray subjects = "GET /figure-lab/subjects";
+  control.reply(subjects, 200, R"({"subjects": [{"id": "alder", "concepts": [], "models": []},
+                                                {"id": "birch", "concepts": [], "models": []}]})");
+  ReviewScreen screen;
+  auto* widget = qobject_cast<ReviewWidget*>(screen.widget());
+  std::vector<rp::dashboard::NavigationRequest> sent;
+  rp::dashboard::ScreenContext ctx;
+  ctx.api = control.make_client(widget);
+  ctx.navigate = [&sent](const auto& request) { sent.push_back(request); };
+  screen.attach(ctx);
+  widget->resize(1280, 900);
+  widget->show();
+  widget->show_grid_items(
+      {item(Library::ArtModels, Kind::Model, "characters/alder/maker-a/alder.glb", glb),
+       item(Library::ArtModels, Kind::Model, "characters/nobody/maker-a/nobody.glb", glb),
+       item(Library::ArtModels, Kind::Model, "lamp/maker-a/lamp.glb", glb),
+       item(Library::ArtModels, Kind::Model, "characters/birch/loose.glb", glb),
+       item(Library::Models, Kind::Model, "characters/birch/maker-a/draft.glb", glb),
+       item(Library::Concepts, Kind::Image, "still.png", QByteArray::fromStdString(png_fixture::png())),
+       item(Library::ArtModels, Kind::Model, "characters/birch/maker-a/birch.glb", glb)});
+  auto* button = widget->findChild<QPushButton*>(QStringLiteral("reviewFigureLab"));
+  auto* none = widget->findChild<QLabel*>(QStringLiteral("reviewFigureNote"));
+  auto* notice = widget->findChild<QLabel*>(QStringLiteral("reviewNotice"));
+  assert(button && none && notice);
+
+  widget->open_filtered_index(1);
+  assert(button->isVisible() && !none->isVisible());
+  button->click();
+  assert(until([&] { return !sent.empty(); }));
+  assert(sent.size() == 1 && sent[0].screen_id == "figure_lab" && sent[0].params.at("id") == "alder");
+
+  // An id without a card: said on the screen, and nothing opens.
+  widget->open_filtered_index(2);
+  assert(button->isVisible());
+  button->click();
+  assert(until([&] { return notice->isVisible() && notice->text().contains("nobody"); }));
+  assert(sent.size() == 1 && control.count("GET", "/figure-lab/subjects") == 2);
+
+  // A prop, a model that is in no maker's folder, and a render outside the art library.
+  for (int index : {3, 4, 5}) {
+    widget->open_filtered_index(index);
+    assert(!button->isVisible() && none->isVisible());
+    assert(none->text() == "No character link");
+  }
+  widget->open_filtered_index(6);
+  assert(!none->isVisible());
+  assert(until([&] { return button->isVisible(); }));
+
+  // An image opened after a character's model is not taken for that character.
+  widget->open_filtered_index(1);
+  widget->open_filtered_index(6);
+  assert(until([&] { return button->isVisible(); }));
+  button->click();
+  assert(until([&] { return notice->isVisible() && notice->text().contains("No unique character link"); }));
+  assert(sent.size() == 1);
+
+  // An answer that arrives after the next item opened moves nobody.
+  control.delay(subjects, 80);
+  widget->open_filtered_index(1);
+  button->click();
+  const int asked = control.count("GET", "/figure-lab/subjects");
+  assert(until([&] { return control.count("GET", "/figure-lab/subjects") > asked; }));
+  widget->open_filtered_index(7);  // another listed character, who could be opened
+  QElapsedTimer clock;
+  clock.start();
+  until([&] { return clock.elapsed() > 200; });
+  assert(sent.size() == 1);
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
@@ -59,6 +231,9 @@ int main(int argc, char** argv) {
   assert(preview_models("bad", {}, 128, 0).status.contains("Unsupported"));
   assert(!model_thumbnail(glb(1.9), 96).isNull());
   assert(!model_thumbnail({}, 96).isNull());
+
+  test_image_graph();
+  test_model_figure_link();
 
   // closed port: error path only
   rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{

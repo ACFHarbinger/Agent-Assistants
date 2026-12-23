@@ -154,6 +154,9 @@ struct GridItem {
 
 std::string item_key(const GridItem& item);
 std::string item_rel(const GridItem& item, const std::string& dir);
+// The id in characters/<id>/<maker>/... of a model in the art library, or "" for any other
+// item. Only the folder's name: the cards decide whether there is such a character.
+std::string model_character(const GridItem& item);
 
 bool is_reviewed(const GridItem& item, const VerdictIndex& verdicts);
 std::string seen_key_of(const GridItem& item);

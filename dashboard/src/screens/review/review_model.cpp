@@ -206,6 +206,16 @@ std::string item_rel(const GridItem& item, const std::string& dir) {
   return dir.empty() ? item.name : dir + "/" + item.name;
 }
 
+std::string model_character(const GridItem& item) {
+  static const std::string kFolder = "characters/";
+  const std::string rel = item_rel(item, "");
+  if (item.library != Library::ArtModels || item.kind != Kind::Model || rel.rfind(kFolder, 0) != 0)
+    return "";
+  const size_t end = rel.find('/', kFolder.size());
+  if (end == std::string::npos || rel.find('/', end + 1) == std::string::npos) return "";
+  return rel.substr(kFolder.size(), end - kFolder.size());
+}
+
 const Verdict* find_verdict(const VerdictIndex& verdicts, const std::string& rel,
                             const std::optional<std::string>& worktree) {
   auto it = verdicts.end();

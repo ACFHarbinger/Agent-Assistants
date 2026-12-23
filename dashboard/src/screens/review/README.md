@@ -31,6 +31,16 @@ same JSON routes the web screen used; nothing new was needed server-side.
   builders and response parsing. Unit-tested in `dashboard/test/screens/review/meta_core_test.cpp`.
 - `meta_panel_widget.{hpp,cpp}` — the tag editor widget (chips, completers,
   tier select, QSettings drafts, sync status).
+- What made an image (`#483`): when a PNG opens, `dashboard/src/ui/data/png_graph.hpp` (Qt-free)
+  reads the graph ComfyUI stored in it, from the bytes already fetched for the viewer, and the
+  panel beside the take record shows checkpoint, adapters, sampler settings, seed and prompts.
+  It follows Rogue Play's `pipeline/src/assets/comfy/png_generation.py`; the header names the two
+  differences. A line says so when there is no graph, or when the prompt chunk is not one. Packs
+  never show it, because a pack may be judged blind. Tested by `png_graph_core_tests`.
+- **Open Figure Lab** (`#561`) opens the shown item's character. An image is matched to a card's
+  lock by its bytes; a model under `characters/<id>/<maker>/` in the `art_models` library by its
+  folder, which `/figure-lab/subjects` must confirm. Any other model says "No character link".
+  The Cast profile has the same button.
 - `clip_player_widget.{hpp,cpp}` — embedded libmpv clip player (`#224`) built
   when the `#217` player target is present; wraps `MpvWidget` with the web
   ClipPlayer transport row.

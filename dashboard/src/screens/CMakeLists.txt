@@ -62,7 +62,7 @@ add_screen(review
   CORE review_model.cpp review_model_sync.cpp review_model_sync_steps.cpp meta/meta_model.cpp spaced_review.cpp spaced_review.hpp
   CORE_LINK dashboard_core
   QT model_preview.cpp review_screen.cpp review_screen_build.cpp review_screen_data.cpp review_screen_library.cpp
-    review_screen_viewer.cpp review_screen_keys.cpp meta_panel_widget.cpp review_thumb_provider.cpp ${review_player_sources}
+    review_screen_viewer.cpp review_screen_origin.cpp review_screen_keys.cpp meta_panel_widget.cpp review_thumb_provider.cpp ${review_player_sources}
     ${dashboard_icons_qrc}
   QT_LINK screen_common_qt review_core figure_lab_view3d_core Qt6::Widgets Qt6::Network ${review_player_lib}
   API)
@@ -70,6 +70,7 @@ if(TARGET review_qt AND review_player_define)
   target_compile_definitions(review_qt PRIVATE ${review_player_define})
 endif()
 add_screen_test(NAME review_core_tests DIR review SOURCES review_core_test.cpp LINK review_core)
+add_screen_test(NAME png_graph_core_tests DIR review SOURCES png_graph_core_test.cpp LINK review_core)
 add_screen_test(NAME spaced_review_core_tests DIR review SOURCES spaced_review_test.cpp LINK review_core)
 add_screen_program(meta_core_tests DIR review SOURCES meta_core_test.cpp LINK review_core)
 add_screen_ctest(NAME meta_core_tests DIR review COMMAND meta_core_tests)
