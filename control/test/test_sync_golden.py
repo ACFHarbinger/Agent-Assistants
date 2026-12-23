@@ -203,6 +203,10 @@ class SnapshotStructureTest(SyncCase):
         labels = blob_labels(read_replica(drive, key))
         remote_after_upload = layout_of(remote, labels)
         home_after_upload = home_files(home, labels)
+        # SQLite rewrites its index of the log whenever hub.db is opened, and an upload opens it.
+        # Rust copied the file instead. The database and the log itself must stay as they were.
+        self.assertIn("hub.db-shm", home_after_upload)
+        home_after_upload["hub.db-shm"] = dict(LEFT_OUT)["hub.db-shm"].decode()
 
         write(home, "journals/claude.md", b"# claude\nedited\n")
         snapshot.upload_home(home, key, drive, config, 3)

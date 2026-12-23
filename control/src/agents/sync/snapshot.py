@@ -55,13 +55,11 @@ def object_kind(relative: str) -> str:
 
 
 def snapshot_bytes(home: Path, relative: str) -> bytes:
-    """A file's bytes; ``hub.db`` is copied to ``sync/staging/source`` first and read from there."""
+    """A file's bytes; ``hub.db`` is copied to ``sync/staging/source`` first (``merge.copy_hub_db``)."""
     try:
         if relative == "hub.db":
-            staging = home / "sync" / "staging" / "source"
-            staging.mkdir(parents=True, exist_ok=True)
-            copy = staging / "hub.db"
-            shutil.copyfile(home / "hub.db", copy)
+            copy = home / "sync" / "staging" / "source" / "hub.db"
+            merge.copy_hub_db(home, copy)
             return copy.read_bytes()
         return (home / relative).read_bytes()
     except OSError as error:
