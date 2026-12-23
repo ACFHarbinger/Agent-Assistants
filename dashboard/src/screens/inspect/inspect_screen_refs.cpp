@@ -35,7 +35,8 @@ InspectWidget::Load InspectWidget::begin_load(bool is_a) {
     if (load) load->store(false);
     load = std::make_shared<std::atomic<bool>>(true);
     (is_a ? error_a_ : error_b_).clear();
-    if (!is_a) b_on_canvas_ = false;
+    (is_a ? new_a_ : new_b_) = false;  // decoded for the ref before this one, and never shown
+    (is_a ? a_on_canvas_ : b_on_canvas_) = false;
     status_strip_->set_loading(QStringLiteral("Loading images for comparison…"));
     return load;
 }
@@ -70,6 +71,7 @@ void InspectWidget::show_loaded() {
     const bool a = std::exchange(new_a_, false), b = std::exchange(new_b_, false);
     if (!a && !b) return;
     canvas_->set_images(img_a_, img_b_);
+    if (a) a_on_canvas_ = !img_a_.isNull();
     if (b) b_on_canvas_ = !img_b_.isNull();
     // Only now, so that the name in the status is the picture on screen.
     if (a && !img_a_.isNull()) set_status("Loaded Image A.");
@@ -96,11 +98,12 @@ void InspectWidget::load_local(bool is_a, const QString& path, const QString& fa
     decode(is_a, begin_load(is_a), [path] { return path.isEmpty() ? QImage() : QImage(path); }, failure);
 }
 
-void InspectWidget::fetch_ref(bool is_a, const InspectRef& ref) {
+void InspectWidget::fetch_ref(bool is_a, const InspectRef& ref, const std::string& worktree) {
+    (is_a ? worktree_a_ : worktree_b_) = worktree;
     QUrlQuery q;
     q.addQueryItem("root", QString::fromStdString(ref.root));
     q.addQueryItem("path", QString::fromStdString(ref.path));
-    if (!worktree_.empty()) q.addQueryItem("worktree", QString::fromStdString(worktree_));
+    if (!worktree.empty()) q.addQueryItem("worktree", QString::fromStdString(worktree));
     const QString route = "/media/file?" + q.toString(QUrl::FullyEncoded);
 
     QPointer<InspectWidget> guard(this);
@@ -155,8 +158,9 @@ void InspectWidget::on_load_refs() {
     const std::string raw_b = b_edit_->text().trimmed().toStdString();
     if (!raw_a.empty()) {
         if (auto r = parse_ref(raw_a)) {
+            const bool same = ref_a_ && ref_text(*ref_a_) == ref_text(*r);
             ref_a_ = r;
-            fetch_ref(true, *r);
+            fetch_ref(true, *r, same ? worktree_a_ : worktree_);
         } else {
             ref_a_.reset();
             const QString path = QString::fromStdString(raw_a);
@@ -165,8 +169,9 @@ void InspectWidget::on_load_refs() {
     }
     if (!raw_b.empty()) {
         if (auto r = parse_ref(raw_b)) {
+            const bool same = ref_b_ && ref_text(*ref_b_) == ref_text(*r);
             ref_b_ = r;
-            fetch_ref(false, *r);
+            fetch_ref(false, *r, same ? worktree_b_ : worktree_);
         } else {
             ref_b_.reset();
             const QString path = QString::fromStdString(raw_b);
@@ -182,10 +187,11 @@ void InspectWidget::on_submit_verdict(const QString& verdict) {
     }
     if (!b_on_canvas_) {
         set_status(load_b_ ? "Image B is still loading. Nothing was saved."
-                           : "Image B did not load, so it is not the picture on screen. Nothing was saved.");
+                           : "Image B did not load. Nothing was saved.");
         return;
     }
-    const std::string note = rating_note(ref_a_, mode_id(canvas_->mode()), note_edit_->text().toStdString());
+    // An A that is late or failed is not what B was compared with.
+    const std::string note = rating_note(a_on_canvas_ ? ref_a_ : std::nullopt, mode_id(canvas_->mode()), note_edit_->text().toStdString());
     QJsonObject payload;
     payload["root"] = QString::fromStdString(ref_b_->root);
     payload["path"] = QString::fromStdString(ref_b_->path);
@@ -193,7 +199,7 @@ void InspectWidget::on_submit_verdict(const QString& verdict) {
     payload["score"] = score_combo_->currentData().toInt();
     payload["note"] = QString::fromStdString(note);
     payload["watched_all"] = true;
-    if (!worktree_.empty()) payload["worktree"] = QString::fromStdString(worktree_);
+    if (!worktree_b_.empty()) payload["worktree"] = QString::fromStdString(worktree_b_);
 
     if (api_.has_shared()) {
         QPointer<InspectWidget> guard(this);

@@ -291,7 +291,9 @@ void InspectWidget::load_images_direct(const QImage& a, const QImage& b,
     img_a_ = a;
     img_b_ = b;
     canvas_->set_images(img_a_, img_b_);
+    a_on_canvas_ = !img_a_.isNull();
     b_on_canvas_ = !img_b_.isNull();
+    worktree_a_ = worktree_b_ = worktree_;
 }
 
 void InspectWidget::apply_navigation_params(const std::optional<InspectRef>& a,
@@ -299,7 +301,9 @@ void InspectWidget::apply_navigation_params(const std::optional<InspectRef>& a,
                                             const std::string& worktree) {
     worktree_ = worktree;
     if (!a.has_value() && !b.has_value()) {
-        if (load_a_ || load_b_) return;  // local files, still being read
+        // Local files have no ref: they may be on screen, still being read, or have failed.
+        if (load_a_ || load_b_ || !img_a_.isNull() || !img_b_.isNull() || !error_a_.isEmpty() ||
+            !error_b_.isEmpty()) return;
         status_strip_->set_empty(QStringLiteral("No comparison loaded"),
                                  QStringLiteral("Use Inspect from the Review or Gallery screen to "
                                                 "open two images side by side here."));
@@ -308,16 +312,21 @@ void InspectWidget::apply_navigation_params(const std::optional<InspectRef>& a,
     if (a.has_value()) {
         ref_a_ = a;
         a_edit_->setText(QString::fromStdString(ref_text(*a)));
-        fetch_ref(true, *a);
+        fetch_ref(true, *a, worktree);
     }
     if (b.has_value()) {
         ref_b_ = b;
         b_edit_->setText(QString::fromStdString(ref_text(*b)));
-        fetch_ref(false, *b);
+        fetch_ref(false, *b, worktree);
     }
 }
 
-void InspectWidget::reload_current() { apply_navigation_params(ref_a_, ref_b_, worktree_); }
+void InspectWidget::reload_current() {
+    const std::string last = worktree_, of_a = worktree_a_, of_b = worktree_b_;
+    if (ref_a_ || !ref_b_) apply_navigation_params(ref_a_, std::nullopt, of_a);
+    if (ref_b_) apply_navigation_params(std::nullopt, ref_b_, of_b);
+    worktree_ = last;
+}
 
 void InspectWidget::set_mode(Mode mode) {
     canvas_->set_mode(mode);

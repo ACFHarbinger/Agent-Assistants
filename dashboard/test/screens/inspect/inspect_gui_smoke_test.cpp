@@ -489,6 +489,7 @@ void test_one_side_late_or_missing() {
     keep_b();
     assert(wait_until([&] { return server.verdicts.size() == 1; }));
     assert(server.verdicts[0].contains("new_b.png"));
+    assert(!server.verdicts[0].contains("new_a.png"));  // it was not what B was compared with
     server.release("new_a.png");
     assert(wait_until([&] { return shows_pair(w, kGreen, kYellow); }));
     assert(strip->state() == ScreenStatusStrip::State::Hidden);
@@ -507,6 +508,39 @@ void test_one_side_late_or_missing() {
     open("old_a.png", "old_b.png");
     assert(wait_until([&] { return shows_pair(w, kRed, kBlue); }));
     assert(strip->state() == ScreenStatusStrip::State::Hidden);
+
+    // new_b is decoded and waits for A when the user opens another pair, whose B is missing.
+    // Whatever the canvas shows then, it is not that B.
+    decodes.clear();
+    open("new_a.png", "new_b.png");
+    assert(wait_until([&] { return server.is_waiting("new_a.png") && server.is_waiting("new_b.png"); }));
+    server.release("new_b.png");
+    assert(wait_until([&] { return decodes.count(size).first == 1; }));
+    QTest::qWait(20);
+    open("old_a.png", "missing.png");
+    assert(wait_until([&] { return strip->state() == ScreenStatusStrip::State::Error; }));
+    keep_b();
+    assert(said.contains("did not load") && server.verdicts.size() == 1);
+    server.held.clear();
+
+    // A verdict goes to the worktree B came from, also when only A was opened since, and after F5.
+    w.apply_navigation_params(InspectRef{"concepts", "old_a.png"}, InspectRef{"concepts", "old_b.png"}, "one");
+    assert(wait_until([&] { return shows_pair(w, kRed, kBlue); }));
+    w.apply_navigation_params(InspectRef{"concepts", "new_a.png"}, std::nullopt, "two");
+    assert(wait_until([&] { return shows_pair(w, kGreen, kBlue); }));
+    for (int saved = 2; saved < 4; ++saved) {
+        keep_b();
+        assert(wait_until([&] { return server.verdicts.size() == saved; }));
+        assert(server.verdicts.last().contains(R"("worktree":"one")") && server.verdicts.last().contains("new_a.png"));
+        w.reload_current();
+        assert(wait_until([&] { return strip->state() == ScreenStatusStrip::State::Hidden; }));
+    }
+
+    // Local files have no ref. Coming back to the screen keeps what it says about them.
+    w.load_local_pair(write_file(dir, "red.png", png(size, kRed)), dir.filePath("none.png"));
+    assert(wait_until([&] { return strip->state() == ScreenStatusStrip::State::Error; }));
+    w.reload_current();
+    assert(strip->state() == ScreenStatusStrip::State::Error);
 }
 
 // The user moves on, or closes the screen, while a worker is still decoding.
