@@ -34,7 +34,8 @@ inline bool thinned(const QJsonObject& data, const QJsonArray& curve) {
 // The widest step that a thinned curve's line may cross. Points kept from neighbouring runs lie less
 // than two runs apart, and the point after next lies about one run on, or two where a run kept a
 // single point. That makes this two to five runs wide. A shorter gap cannot be told from thinning and is
-// drawn as a line.
+// drawn as a line. It is one width for the whole curve, from its middle spacing: where a run logged much
+// more sparsely for a while, the line is broken though no point is missing.
 inline int thinned_reach(const QList<int>& steps) {
   if (steps.size() < 3) return INT_MAX;
   int spacing = INT_MAX;

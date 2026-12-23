@@ -69,6 +69,7 @@ bool recorded_runs_agree_with_the_command_line() {
 
 // Every value a config saves is in the view, wherever the config keeps it.
 bool shows_every_value(const rp::dashboard::records::Record& record, const QJsonValue& saved, const QString& name = {}) {
+  if (saved.isUndefined()) return true;  // a run without a config
   if (saved.isObject()) {
     const auto object = saved.toObject();
     for (auto it = object.begin(); it != object.end(); ++it)
@@ -80,7 +81,8 @@ bool shows_every_value(const rp::dashboard::records::Record& record, const QJson
       if (!shows_every_value(record, item, name)) return false;
     return true;
   }
-  const auto text = saved.toVariant().toString();
+  auto text = saved.toVariant().toString();
+  if (text.isEmpty()) text = name.section('/', -1) + (saved.isNull() ? " none" : " (empty)");
   return (record.summary() + "\n" + record.settings.join("\n")).contains(text) ||
          fail(record.id + " hides " + name + " " + text);
 }
@@ -155,6 +157,26 @@ bool views_show_the_saved_settings() {
   const auto launched = project(QJsonObject{{"id", "demo"}, {"overrides", QJsonArray{"trainer.max_steps=5"}}}, "workbench");
   if (!launched.settings.contains("launch override trainer.max_steps=5") ||
       !launched.notes.join(" ").contains("does not carry the run's saved settings")) return fail(launched.summary());
+
+  // Null switches a block off for one shot, and an empty prompt replaces the run's for one seed.
+  const QJsonObject shot{{"guidance", QJsonValue::Null}, {"hires", QJsonValue::Null},
+                         {"seed_overrides", QJsonObject{{"202", QJsonObject{{"negative", ""}}}}}};
+  const QJsonObject off{{"workflow_defaults", QJsonObject{{"guidance", QJsonObject{{"type", "pag"}}}, {"clip_skip", ""},
+                                                          {"cfg", QJsonValue::Null}, {"negative", "demo"}}},
+                        {"shots", QJsonObject{{"shot_a", shot}, {"shot_b", QJsonValue::Null}}}};
+  const auto switched = project(QJsonObject{{"config", off}}, "style_lab");
+  if (!shows_every_value(switched, off)) return false;
+  for (auto line : {"cfg none", "shot_a · guidance none", "shot_a · hires none", "shot_a, seed 202 · negative (empty)",
+                    "shot_b none"})
+    if (!switched.settings.contains(line)) return fail(QString("no line ") + line + " in " + switched.settings.join("; "));
+  if (switched.guidance != "unknown") return fail(switched.summary());
+  const auto plain = project(QJsonObject{{"config", QJsonObject{{"lora", ""}}}}, "style_lab");
+  if (plain.adapters != "none" || !plain.settings.isEmpty()) return fail(plain.summary() + plain.settings.join("; "));
+  // An override with no adapter stands over the run's own; one with no model leaves the run's.
+  const auto bare = project(QJsonObject{{"id", "demo"}, {"config", QJsonObject{{"lora", "demo"}, {"ckpt", "base"}}},
+                                        {"resolved_config", QJsonObject{{"lora", ""}, {"ckpt", QJsonValue::Null}}}}, "workbench");
+  if (bare.adapters != "none" || bare.model != "base" || !bare.settings.contains("also saved: lora demo"))
+    return fail(bare.summary() + bare.settings.join("; "));
 
   QTemporaryDir folder;
   const auto write = [&](const char* name, const QByteArray& text) {
@@ -309,6 +331,54 @@ bool checkpoints_are_reported_as_recorded() {
   return true;
 }
 
+// Folders the recorded runs do not cover. The status is what the projector gives the same files.
+bool odd_folders_read_as_the_projector_reads_them() {
+  using namespace rp::dashboard::records;
+  using Files = QMap<QString, QByteArray>;
+  const auto reads = [&](const Files& files, const QString& kind, const QString& status, const QString& says = {}) {
+    QTemporaryDir folder;
+    for (auto it = files.begin(); it != files.end(); ++it) {
+      QFile file(folder.filePath(it.key()));
+      if (!file.open(QIODevice::WriteOnly) || file.write(it.value()) != it.value().size()) return fail("cannot write");
+    }
+    const auto record = project(read_run(folder.filePath(files.firstKey())));
+    return (record.kind == kind && record.status == status && record.summary().contains(says)) ||
+           fail(files.keys().join(" + ") + " reads " + record.summary());
+  };
+  return reads({{"config.json", "{}"}, {"summary.json", "{}"}, {"score_dev_t1.json", R"({"composite_score":[0.1,0.2]})"}},
+               "style_lab", "partial") &&
+         reads({{"config.json", "{}"}, {"summary.json", R"({"dev":{"composite_score":[0.1,0.2]}})"}}, "style_lab", "complete") &&
+         reads({{"summary.json", "{broken"}}, "style_lab", "partial", "summary.json is not a readable") &&
+         reads({{"train_summary.json", "{broken"}}, "lora_train", "unknown") &&
+         reads({{"trainer_state.json", R"({"global_step":5})"}}, "lora_train", "partial") &&
+         reads({{"adapter_config.json", R"({"r":4})"}, {"resolved_config.yaml", "seed: 3\n"}}, "lora_train", "partial",
+               "resolved_config.yaml also holds settings");
+}
+
+// A study launched from the Workbench has run.json and study.json in one folder.
+bool workbench_studies_keep_their_trials() {
+  using namespace rp::dashboard::records;
+  QTemporaryDir folder;
+  const auto write = [&](const char* name, const QByteArray& text) {
+    QFile file(folder.filePath(name));
+    return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+  };
+  if (!write("run.json", R"({"id":"0123456789ab","status":"running"})") ||
+      !write("study.json", R"({"schema":"rp-hpo-study@1","status":"finished","budget":4,"seeds":[11,12],"trials":[
+        {"index":0,"status":"ok","params":{"steps":20}},{"index":1,"status":"ok","params":{"steps":25}}]})"))
+    return fail("cannot write a synthetic study");
+  for (auto name : {"run.json", "study.json"}) {
+    const auto run = read_run(folder.filePath(name));
+    const auto record = project(run);
+    if (record.kind != "workbench" || record.status != "partial" || record.state != "running" || record.seed != "11, 12")
+      return fail(record.summary());
+    if (run.docs["trials"].toArray().size() != 2) return fail(QString(name) + " offers no trials");
+    const auto trial = project(with_trial(run, 1));
+    if (trial.steps != "25" || trial.status != "partial" || trial.state != "this trial: ok") return fail(trial.summary());
+  }
+  return true;
+}
+
 // The same rules for the documents a server reply carries.
 bool replies_keep_their_format_and_status() {
   using namespace rp::dashboard::records;
@@ -351,7 +421,8 @@ int main(int argc, char** argv) {
           r.summary() != project(data, kind).summary()) return 1;
     }
     if (!recorded_runs_agree_with_the_command_line() || !replies_keep_their_format_and_status() ||
-        !views_show_the_saved_settings() || !thinned_curves_keep_their_gap_and_spike() ||
+        !views_show_the_saved_settings() || !odd_folders_read_as_the_projector_reads_them() ||
+        !workbench_studies_keep_their_trials() || !thinned_curves_keep_their_gap_and_spike() ||
         !checkpoints_are_reported_as_recorded()) return 1;
     const QJsonArray rows{QJsonObject{{"step", 5010}}, QJsonObject{{"step", 5000}}, QJsonObject{{"step", 1}}};
     if (checkpoint(rows, 5003)["step"].toInt() != 5000 || !checkpoint(rows, 0).isEmpty()) return 1;
