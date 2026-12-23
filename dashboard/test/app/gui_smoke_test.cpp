@@ -190,7 +190,7 @@ const std::vector<MainActions>& main_actions() {
   static const std::vector<MainActions> kActions = {
       {"review", {"reviewKeep", "reviewMaybe", "reviewReject", "reviewPrevious", "reviewNext",
                   "reviewClose", "reviewReload"}},
-      {"review", {"reviewPlayBoth", "reviewPauseBoth", "reviewStepBothBack", "reviewStepBothForward",
+      {"review", {"reviewCompareWith", "reviewPlayBoth", "reviewPauseBoth", "reviewStepBothBack", "reviewStepBothForward",
                   "reviewKeep", "reviewMaybe", "reviewReject"}, true},
       {"curate", {"curateCreateSet", "curateUpload", "editSetImage", "curatePromoteKept",
                   "curateSaveCaption", "curateSaveTags", "curateSaveRating", "curateToInbox",
@@ -318,7 +318,9 @@ std::set<std::string> large_text_keeps_actions_reachable(const std::filesystem::
           for (size_t i = 0; i < items.size(); ++i) {
             items[i].library = two_clips ? rp::dashboard::review::Library::Clips : rp::dashboard::review::Library::Concepts;
             items[i].kind = two_clips ? rp::dashboard::review::Kind::Video : rp::dashboard::review::Kind::Image;
-            items[i].name = "lantern_s" + std::to_string(i) + (two_clips ? ".mp4" : ".png");
+            // A clip's name fills "Compare with": a long one must not run off the page.
+            items[i].name = (two_clips ? std::string(120, 'l') : "lantern") + "_s" + std::to_string(i) +
+                            (two_clips ? ".mp4" : ".png");
             items[i].rel = items[i].name;
           }
           review->show_grid_items(items);

@@ -78,20 +78,25 @@ int FlowLayout::do_layout(const QRect& rect, bool test_only) const {
     int width = 0;
     int height = 0;
   };
+  // An item wider than the row gets the whole row, not more.
+  const auto size_in_row = [this, avail](size_t i) {
+    const QSize hint = items_[i]->sizeHint();
+    return QSize(std::min(hint.width(), avail), hint.height());
+  };
   // Width of the group that starts at a stretch marker and runs to the next marker.
-  const auto group_width = [this](size_t first) {
+  const auto group_width = [&](size_t first) {
     int w = 0;
     for (size_t j = first; j < items_.size(); ++j) {
       if (j > first && stretch_before_[j]) break;
       if (items_[j]->isEmpty()) continue;
-      w += items_[j]->sizeHint().width() + (w > 0 ? h_space_ : 0);
+      w += size_in_row(j).width() + (w > 0 ? h_space_ : 0);
     }
     return w;
   };
   std::vector<Line> lines(1);
   for (size_t i = 0; i < items_.size(); ++i) {
     if (items_[i]->isEmpty()) continue;
-    const QSize hint = items_[i]->sizeHint();
+    const QSize hint = size_in_row(i);
     Line& cur = lines.back();
     const int needed = cur.items.empty() ? hint.width() : cur.width + h_space_ + hint.width();
     // A group after a stretch marker moves to a new line whole rather than splitting.
@@ -122,7 +127,7 @@ int FlowLayout::do_layout(const QRect& rect, bool test_only) const {
           x += slack;
           shifted = true;
         }
-        const QSize hint = items_[i]->sizeHint();
+        const QSize hint = size_in_row(i);
         const int dy = (line.height - hint.height()) / 2;
         items_[i]->setGeometry(QRect(QPoint(x, y + dy), hint));
         x += hint.width() + h_space_;
