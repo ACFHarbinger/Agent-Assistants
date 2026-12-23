@@ -126,7 +126,7 @@ bool framing_shows_site(const SceneFraming& f, const BuildingSite& s, double w, 
 }
 
 void run_config(const std::string& name, const std::vector<BuildingSite>& loaded,
-                const ModelRoots& roots) {
+                const ModelRoots& roots, const BuildingLodRule& rule) {
   std::cout << "== " << name << ": override=" << roots.override_root.string()
             << " data=" << roots.data_root.string() << "\n";
   std::vector<BuildingSite> atlas = loaded;
@@ -142,14 +142,14 @@ void run_config(const std::string& name, const std::vector<BuildingSite>& loaded
                                                               roots.repo_root, roots.override_root))
                .first;
     }
-    const SiteModelInfo sm = resolve_site_model(s, region, it->second, roots, load_mesh_or_null);
+    const SiteModelInfo sm = resolve_site_model(s, region, it->second, roots, load_mesh_or_null, rule);
     for (const auto& w : sm.warnings) std::cout << "  WARN " << w << "\n";
     if (sm.unreadable) ++unreadable;
     const FootprintSource src = resolve_footprint(s, sm.evidence);
     ++counts[static_cast<int>(src)];
     if (sm.mesh_ok) {
       check(sm.fit.scale == 1.0, name + ": " + s.id + " drawn 1:1");
-      const Footprint want = footprint_from_bounds(sm.bounds, s.yaw_deg);
+      const Footprint want = footprint_from_bounds(sm.bounds, s.yaw_deg, rule.max_buried_frac);
       check(src == FootprintSource::Mesh && std::fabs(want.east_m - s.footprint.east_m) < 1e-9 &&
                 std::fabs(want.south_m - s.footprint.south_m) < 1e-9,
             name + ": " + s.id + " footprint is its mesh bounds");
@@ -229,8 +229,10 @@ int main() {
               << "/atlas/models, " << override_root.string() << "); skipped\n";
     return 77;
   }
-  if (have_data) run_config("data dir", sites, ModelRoots{data_root, repo, {}});
-  if (have_override) run_config("staged", sites, ModelRoots{data_root, repo, override_root});
+  const BuildingLodRuleFile rule = load_building_lod_rule(repo);
+  check(rule.from_file, "the shared LOD rule loads: " + rule.file.string() + " " + rule.error);
+  if (have_data) run_config("data dir", sites, ModelRoots{data_root, repo, {}}, rule.rule);
+  if (have_override) run_config("staged", sites, ModelRoots{data_root, repo, override_root}, rule.rule);
 
   if (g_failures == 0) {
     std::cout << "atlas_scene_live_models_tests: " << g_checks << " checks passed\n";

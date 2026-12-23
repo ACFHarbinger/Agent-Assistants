@@ -29,7 +29,6 @@
 #include <string_view>
 #include <vector>
 
-#include "screens/atlas/buildings/atlas_building_mesh.hpp"
 #include "scene_nav_model.hpp"
 
 namespace rp::dashboard::atlas_scene {
@@ -99,6 +98,7 @@ inline constexpr double kMaxModelExtentM = 250.0;
 // A model whose lowest point is below y = 0 by at most this fraction of its full height
 // has its ground at y = 0 (a sunk rock skirt); deeper than that it was not authored on
 // y = 0 (e.g. centred on the origin) and its lowest point goes on the ground instead.
+// The built-in value: the street scene passes the shared LOD rule's (scene_lod.hpp).
 inline constexpr double kMaxBuriedFrac = 0.25;
 
 // Model-space bounds of a building mesh: glTF Y-up metres, before yaw +X = East and
@@ -121,9 +121,9 @@ struct ModelBounds {
 ModelBounds merge_bounds(const ModelBounds& a, const ModelBounds& b);
 
 // Model-space y that goes on the street plane: 0 when the model straddles y = 0 with at
-// most kMaxBuriedFrac of its height below (sunk skirt stays buried), else min_y (a model
+// most max_buried_frac of its height below (sunk skirt stays buried), else min_y (a model
 // above y = 0 drops onto the ground; one centred on the origin stands on its lowest point).
-double model_ground_y(const ModelBounds& bounds);
+double model_ground_y(const ModelBounds& bounds, double max_buried_frac = kMaxBuriedFrac);
 
 // How a model is put on its site: the bounds centre (x/z) goes to the site position,
 // model_ground_y to the street plane, and the mesh is drawn at `scale` = 1 (real metres).
@@ -140,6 +140,7 @@ struct ModelFit {
 struct FootprintEvidence {
   bool has_mesh_bounds = false;
   ModelBounds mesh_bounds;        // LOD cover bounds (lod_cover_bounds) when the GLB was read
+  double max_buried_frac = kMaxBuriedFrac;  // model_ground_y of mesh_bounds
   bool has_stats_size = false;
   double stats_x_m = 0.0;         // stats.json footprint_metres[0] (model X)
   double stats_z_m = 0.0;         // stats.json footprint_metres[1] (model Z)
@@ -196,10 +197,11 @@ std::string footprint_source_id(FootprintSource source);
 Footprint footprint_from_size(double size_x_m, double size_z_m, double height_m, double yaw_deg);
 
 // footprint_from_size of the bounds extent; height is max_y - model_ground_y (above ground).
-Footprint footprint_from_bounds(const ModelBounds& bounds, double yaw_deg);
+Footprint footprint_from_bounds(const ModelBounds& bounds, double yaw_deg,
+                                double max_buried_frac = kMaxBuriedFrac);
 
 // Centre/floor/radius of a model drawn 1:1 on its site.
-ModelFit fit_model(const ModelBounds& bounds);
+ModelFit fit_model(const ModelBounds& bounds, double max_buried_frac = kMaxBuriedFrac);
 
 // Model space -> world for one fitted model on its site: centre to the site, ground to
 // y = 0, turned by the site's yaw (yaw 90 lays model +Z along +X). The street scene draws
@@ -354,16 +356,5 @@ bool load_world_map_sites(const std::filesystem::path& world_map_json, std::stri
                           std::vector<BuildingSite>& out);
 
 std::string surrounding_kind_id(SurroundingKind kind);
-
-// Street-scene LOD distances: LOD0 below max(40 m, 4.5 × radius), LOD1 below
-// max(100 m, 8 × radius). The wider LOD0 range keeps the building framed on entering
-// (eye ~2.5-3.5 radii away at real size) on its full mesh.
-inline const rp::dashboard::atlas_buildings::LodDistances kSceneLodDistances{40.0, 100.0, 4.5, 8.0};
-
-// GLB level for one placed building: camera distance picks LOD0/1/2 (radius-scaled
-// thresholds, kSceneLodDistances), the zoom tier is a floor (Street never draws LOD0), and
-// the result falls back to whatever files exist. -1 = no GLB (draw the box).
-int scene_glb_lod(double distance_m, double radius_m, int tier_floor,
-                  const rp::dashboard::atlas_buildings::LodSet& lods);
 
 }  // namespace rp::dashboard::atlas_scene

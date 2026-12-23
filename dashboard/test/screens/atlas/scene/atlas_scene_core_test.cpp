@@ -4,13 +4,20 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
+#include <limits>
+#include <memory>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <fstream>
 
 #include "screens/atlas/buildings/atlas_building_mesh.hpp"
 #include "screens/atlas/buildings/atlas_building_model.hpp"
+#include "screens/atlas/common/atlas_json.hpp"
+#include "screens/atlas/scene/scene_lod.hpp"
 #include "screens/atlas/scene/scene_models.hpp"
 #include "screens/atlas/scene/scene_nav_model.hpp"
 #include "screens/atlas/scene/scene_placement.hpp"
@@ -47,6 +54,215 @@ BuildingSite make_site(const std::string& id, const std::string& kind, double ea
   s.footprint = fp;
   s.placed = true;
   return s;
+}
+
+// The level drawn for a building the scene has not asked about before, with the built-in rule.
+int first_lod(double distance_m, double radius_m, int tier_floor,
+              const rp::dashboard::atlas_buildings::LodSet& lods) {
+  BuildingLodLevels levels;
+  levels.reset(1);
+  return levels.choose({}, 0, distance_m, radius_m, tier_floor, lods);
+}
+
+std::vector<double> numbers(const rp::dashboard::atlas_json::JsonValue* list) {
+  std::vector<double> out;
+  if (list && list->is_array()) {
+    for (const auto& v : *list->as_array()) out.push_back(v.as_double(std::nan("")));
+  }
+  return out;
+}
+
+ModelBounds bounds_from(const std::vector<double>& v) {
+  if (v.size() != 6) return {};
+  return {v[0], v[1], v[2], v[3], v[4], v[5]};
+}
+
+// The cases the game's building_lod_smoke.gd replays, with the same numbers, through the code
+// the viewport uses. A host checkout without the rule or the fixture is a failure, not a skip.
+void test_shared_lod_fixture(const std::filesystem::path& host) {
+  using rp::dashboard::atlas_json::JsonValue;
+  const BuildingLodRuleFile loaded = load_building_lod_rule(host);
+  check(loaded.from_file, "shared LOD rule loads: " + loaded.file.string() + " " + loaded.error);
+  const auto path = host / "game" / "test" / "fixtures" / "building_lod_traces.json";
+  std::ifstream in(path);
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  JsonValue root;
+  std::string err;
+  const bool parsed = rp::dashboard::atlas_json::parse_json(text, root, &err);
+  check(parsed && root.str_or("schema") == "building-lod-traces@1", "LOD fixture " + path.string() + " " + err);
+  const JsonValue* traces = root.get("traces");
+  const JsonValue* boxes = root.get("boxes");
+  const bool complete = traces && traces->is_array() && traces->as_array()->size() >= 15 && boxes &&
+                        boxes->is_array() && boxes->as_array()->size() >= 5;
+  check(complete, "LOD fixture holds its traces and boxes");
+  if (!loaded.from_file || !complete) return;
+
+  int samples = 0;
+  int wrong_levels = 0;
+  int wrong_drawn = 0;
+  for (const JsonValue& trace : *traces->as_array()) {
+    const std::string name = "trace '" + trace.str_or("name") + "'";
+    const double radius = trace.dbl_or("radius_m", std::nan(""));
+    const std::vector<double> distances = numbers(trace.get("distances_m"));
+    const std::vector<double> want = numbers(trace.get("levels"));
+    // Without "present" every file exists; without "drawn" the rule's level is what is drawn.
+    const std::vector<double> drawn = trace.get("drawn") ? numbers(trace.get("drawn")) : want;
+    const JsonValue* present = trace.get("present");
+    const bool sound = std::isfinite(radius) && !distances.empty() && want.size() == distances.size() &&
+                       drawn.size() == distances.size() &&
+                       (!present || (present->is_array() && present->as_array()->size() == 3));
+    check(sound, name + " is complete");
+    if (!sound) continue;
+    rp::dashboard::atlas_buildings::LodSet lods;
+    for (std::size_t level = 0; level < 3; ++level) {
+      const bool* there = present ? std::get_if<bool>(&(*present->as_array())[level].data) : nullptr;
+      if (!present || (there && *there)) lods.levels[level] = "building.glb";
+    }
+    BuildingLodLevels levels;
+    levels.reset(1);
+    for (std::size_t i = 0; i < distances.size(); ++i) {
+      ++samples;
+      const std::string at = name + " sample " + std::to_string(i) + " (" + std::to_string(distances[i]) + " m)";
+      const auto ask = [&]() {
+        return levels.choose(loaded.rule, 0, distances[i], radius, trace.int_or("floor"), lods);
+      };
+      const int shown = ask();
+      const int level = levels.rule_level(0);
+      if (level != static_cast<int>(want[i])) ++wrong_levels;
+      if (shown != static_cast<int>(drawn[i])) ++wrong_drawn;
+      check(level == static_cast<int>(want[i]),
+            at + ": level " + std::to_string(level) + ", expected " + std::to_string(static_cast<int>(want[i])));
+      check(shown == static_cast<int>(drawn[i]),
+            at + ": drew " + std::to_string(shown) + ", expected " + std::to_string(static_cast<int>(drawn[i])));
+      check(ask() == shown && levels.rule_level(0) == level, at + ": asking twice changed the level");
+    }
+  }
+
+  for (const JsonValue& box : *boxes->as_array()) {
+    const std::string name = "box '" + box.str_or("name") + "'";
+    const ModelBounds lod0 = bounds_from(numbers(box.get("lod0")));
+    const std::vector<double> centre = numbers(box.get("centre"));
+    const JsonValue* coarse = box.get("coarse");
+    const bool sound = lod0.valid() && centre.size() == 3 && coarse && coarse->is_array();
+    check(sound, name + " is complete");
+    if (!sound) continue;
+    std::vector<ModelBounds> extra;
+    for (const JsonValue& level : *coarse->as_array()) {
+      const ModelBounds b = bounds_from(numbers(&level));
+      check(b.valid(), name + ": coarse bounds are complete");
+      if (lod_bounds_line_up(lod0, b, loaded.rule)) extra.push_back(b);
+    }
+    const ModelFit fit = fit_model(lod_cover_bounds(lod0, extra), loaded.rule.max_buried_frac);
+    check(near(fit.radius_m, box.dbl_or("radius_m"), 1e-3),
+          name + ": radius " + std::to_string(fit.radius_m) + ", expected " + std::to_string(box.dbl_or("radius_m")));
+    // Distances are measured to this point (the viewport: the site, half the height up).
+    check(near(fit.centre_x, centre[0]) && near(fit.floor_y + 0.5 * fit.height_m, centre[1]) &&
+              near(fit.centre_z, centre[2]),
+          name + ": centre of the box above ground");
+  }
+  std::cout << "shared LOD fixture: " << traces->as_array()->size() << " traces, " << samples << " samples ("
+            << wrong_levels << " levels and " << wrong_drawn << " drawn levels differ), "
+            << boxes->as_array()->size() << " boxes\n";
+}
+
+// The return band and the file reader on their own numbers; needs no host checkout.
+void test_lod_rule() {
+  namespace fs = std::filesystem;
+  BuildingLodRule rule;
+  rule.distances = {30.0, 60.0, 0.0, 0.0};
+  rule.return_band_m = 10.0;
+  check(building_lod_level(rule, -1, 25.0, 5.0) == 0 && building_lod_level(rule, 1, 25.0, 5.0) == 1,
+        "the band only holds a level the building already had");
+  check(building_lod_level(rule, 1, 20.0, 5.0) == 1 && building_lod_level(rule, 1, 19.9, 5.0) == 0,
+        "the band ends exactly return_band_m inside the distance");
+  check(building_lod_level(rule, 2, 0.0, 5.0) == 0 && building_lod_level(rule, 0, 500.0, 5.0) == 2,
+        "one jump crosses both switches either way");
+  check(building_lod_level(rule, 2, std::nan(""), 5.0) == 0 && building_lod_level(rule, 9, 70.0, 5.0) == 2,
+        "a distance that is not a number counts as zero; a level is never above 2");
+  rule.distances = {55.0, 60.0, 0.0, 0.0};  // the two bands overlap
+  check(building_lod_level(rule, 2, 52.0, 5.0) == 2 && building_lod_level(rule, 2, 49.0, 5.0) == 1 &&
+            building_lod_level(rule, 1, 49.0, 5.0) == 1,
+        "overlapping bands: one level at a time, and asking again agrees");
+
+  // Two buildings keep their own level, before the zoom floor and the missing-file fallback.
+  rule.distances = {30.0, 60.0, 0.0, 0.0};
+  rp::dashboard::atlas_buildings::LodSet only2;
+  only2.levels[2] = "far.glb";
+  BuildingLodLevels levels;
+  levels.reset(2);
+  check(levels.rule_level(0) == -1, "no level before the first question");
+  check(levels.choose(rule, 0, 10.0, 5.0, 1, only2) == 2 && levels.rule_level(0) == 0,
+        "the kept level is the rule's, not the one drawn");
+  check(levels.choose(rule, 1, 31.0, 5.0, 0, only2) == 2 && levels.rule_level(1) == 1 &&
+            levels.rule_level(0) == 0,
+        "each building has its own level");
+  levels.reset(2);
+  check(levels.rule_level(1) == -1, "reset forgets the levels");
+
+  const fs::path host = fs::temp_directory_path() / "rp_scene_lod_rule_core_test";
+  std::error_code ec;
+  fs::remove_all(host, ec);
+  const fs::path file = host / "game" / "data" / "render" / "building_lod.json";
+  fs::create_directories(file.parent_path(), ec);
+  const auto is_built_in = [](const BuildingLodRule& r) {
+    const BuildingLodRule d;
+    return r.distances.lod1_m == d.distances.lod1_m && r.distances.lod2_m == d.distances.lod2_m &&
+           r.distances.lod1_radius_mul == d.distances.lod1_radius_mul &&
+           r.distances.lod2_radius_mul == d.distances.lod2_radius_mul && r.return_band_m == d.return_band_m &&
+           r.align_tolerance_m == d.align_tolerance_m && r.align_tolerance_frac == d.align_tolerance_frac &&
+           r.max_buried_frac == d.max_buried_frac;
+  };
+  for (const fs::path& root : {fs::path(), host, host / "no_such_checkout"}) {
+    const BuildingLodRuleFile none = load_building_lod_rule(root);
+    check(!none.from_file && none.error.empty() && is_built_in(none.rule),
+          "no rule file under '" + root.string() + "': built-in numbers, no error");
+  }
+  const std::string good =
+      R"({"schema":"building-lod@1","about":["text"],"lod1_min_m":1,"lod2_min_m":2.5,"lod1_radius_mul":3,)"
+      R"("lod2_radius_mul":4,"return_band_m":0,"align_tolerance_m":6,"align_tolerance_frac":0.7,"max_buried_frac":0.8})";
+  std::ofstream(file) << good;
+  const BuildingLodRuleFile read = load_building_lod_rule(host);
+  check(read.from_file && read.error.empty() && read.file == file, "a sound rule file is used " + read.error);
+  check(read.rule.distances.lod1_m == 1.0 && read.rule.distances.lod2_m == 2.5 &&
+            read.rule.distances.lod1_radius_mul == 3.0 && read.rule.distances.lod2_radius_mul == 4.0 &&
+            read.rule.return_band_m == 0.0 && read.rule.align_tolerance_m == 6.0 &&
+            read.rule.align_tolerance_frac == 0.7 && read.rule.max_buried_frac == 0.8,
+        "every number comes from its own key");
+
+  // Present but wrong: reported by name, and none of its numbers are used.
+  const auto changed = [&good](const std::string& from, const std::string& to) {
+    std::string text = good;
+    const auto at = text.find(from);
+    return at == std::string::npos ? std::string() : text.replace(at, from.size(), to);
+  };
+  const std::pair<std::string, std::string> wrong[] = {
+      {"", "JSON"},
+      {good.substr(0, good.size() / 2), "JSON"},
+      {"[]", "object"},
+      {changed("building-lod@1", "building-lod@2"), "schema"},
+      {changed(R"("schema":"building-lod@1",)", ""), "schema"},
+      {changed(R"("lod1_min_m":1)", R"("lod1_min_m":-1)"), "lod1_min_m"},
+      {changed(R"("lod2_min_m":2.5)", R"("lod2_min_m":"2.5")"), "lod2_min_m"},
+      {changed(R"("return_band_m":0)", R"("return_band_m":null)"), "return_band_m"},
+      {changed(R"("align_tolerance_m":6,)", ""), "align_tolerance_m"},
+      {changed(R"("max_buried_frac":0.8)", R"("max_buried_frac":true)"), "max_buried_frac"},
+      {changed(R"("lod1_radius_mul":3)", R"("lod1_radius_mul":1e999)"), ""},
+  };
+  for (const auto& [text, names] : wrong) {
+    std::ofstream(file) << text;
+    const BuildingLodRuleFile bad = load_building_lod_rule(host);
+    check(!bad.from_file && !bad.error.empty() && bad.error.find(names) != std::string::npos &&
+              is_built_in(bad.rule),
+          "wrong rule file reported (" + names + "): '" + bad.error + "'");
+  }
+  // Present but not readable as a file: a folder, and a link to nothing.
+  fs::remove(file, ec);
+  fs::create_directories(file, ec);
+  check(!load_building_lod_rule(host).error.empty(), "a folder in the rule file's place is reported");
+  fs::remove_all(file, ec);
+  fs::create_symlink(host / "gone.json", file, ec);
+  if (!ec) check(!load_building_lod_rule(host).error.empty(), "a link to a missing file is reported");
+  fs::remove_all(host, ec);
 }
 
 bool inside_open(double x, double z, const Aabb2& b) {
@@ -941,7 +1157,7 @@ int main() {
     const ModelBounds l0{-15.0, 0.0, -10.0, 15.0, 12.0, 10.0};
     const ModelBounds l1{-15.3, 0.0, -10.0, 15.0, 12.2, 10.1};
     const ModelBounds off{45.0, 0.0, -10.0, 75.0, 12.0, 10.0};
-    check(lod_bounds_line_up(l0, l1) && !lod_bounds_line_up(l0, off),
+    check(lod_bounds_line_up(l0, l1, {}) && !lod_bounds_line_up(l0, off, {}),
           "LOD1 0.3 m wider lines up; LOD1 60 m off does not");
     const ModelBounds cover = lod_cover_bounds(l0, {l1});
     check(near(cover.min_x, -15.3) && near(cover.max_x, 15.3) && near(cover.max_z, 10.1) &&
@@ -980,7 +1196,7 @@ int main() {
     BuildingSite tower = make_site("tower", "spires", 0.0, 0.0, Footprint{});
     auto resolve = [&](const BuildingSite& s) {
       const auto cat = ab::discover_region_buildings("reg", "", "", "", data, repo, staged);
-      return resolve_site_model(s, "reg", cat, roots, load_mesh_or_null);
+      return resolve_site_model(s, "reg", cat, roots, load_mesh_or_null, {});
     };
     SiteModelInfo good = resolve(hall);
     check(good.mesh_ok && !good.unreadable && good.provenance == ab::ProvenanceKind::StagedPreview,
@@ -1018,11 +1234,36 @@ int main() {
     SiteModelInfo t_ok = resolve(tower);
     check(t_ok.mesh_ok && t_ok.lods.has(1), "tower: LOD0 + LOD1 load");
     const fs::path lod1 = staged / "reg" / "tower" / "tower_lod1.glb";
+    // The shared rule's tolerance and buried part decide, not constants of this code: here
+    // LOD1 sticks out 3 m to the east and the whole tower has a 1 m skirt.
+    {
+      const MeshLoader load = [&](const fs::path& p) {
+        const auto mesh = load_mesh_or_null(p);
+        if (!mesh) return mesh;
+        auto moved = std::make_shared<ab::MeshData>(*mesh);
+        moved->bounds_min.y -= 1.0;
+        if (p == lod1) moved->bounds_max.x = t_ok.bounds.max_x + 3.0;
+        return std::shared_ptr<const ab::MeshData>(moved);
+      };
+      const auto cat = ab::discover_region_buildings("reg", "", "", "", data, repo, staged);
+      BuildingLodRule rule;
+      const SiteModelInfo strict = resolve_site_model(tower, "reg", cat, roots, load, rule);
+      check(!strict.lods.has(1) && strict.fit.floor_y == 0.0, "tower: 3 m out is dropped, 1 m skirt buried");
+      rule.align_tolerance_m = 4.0;
+      rule.max_buried_frac = 0.0;
+      const SiteModelInfo loose = resolve_site_model(tower, "reg", cat, roots, load, rule);
+      check(loose.lods.has(1) && near(loose.bounds.max_x, t_ok.bounds.max_x + 3.0),
+            "tower: a 4 m tolerance keeps the same LOD1");
+      BuildingSite standing = tower;
+      resolve_footprint(standing, loose.evidence);
+      check(near(loose.fit.floor_y, -1.0) && near(standing.footprint.height_m, loose.fit.height_m),
+            "tower: with nothing allowed below ground it stands on its skirt, footprint included");
+    }
     fs::resize_file(lod1, fs::file_size(lod1, ec) / 2, ec);
     SiteModelInfo t_cut = resolve(tower);
     check(t_cut.mesh_ok && !t_cut.lods.has(1) && t_cut.lods.has(0) && !t_cut.warnings.empty(),
           "tower: unreadable LOD1 is dropped and reported, LOD0 still drawn");
-    check(scene_glb_lod(250.0, 6.0, 0, t_cut.lods) == 0, "far tower falls back to LOD0, not a box");
+    check(first_lod(250.0, 6.0, 0, t_cut.lods) == 0, "far tower falls back to LOD0, not a box");
     fs::remove_all(tmp, ec);
 
     // Labels: a roof label behind a nearer building is hidden, an open line is not.
@@ -1037,6 +1278,7 @@ int main() {
   }
 
   // GLB LOD for placed buildings: distance first, zoom tier as a floor, then the files on disk.
+  // With the built-in rule, on a building's first sample.
   {
     namespace ab = rp::dashboard::atlas_buildings;
     ab::LodSet full;
@@ -1048,16 +1290,23 @@ int main() {
     const int scene_floor = lod_for_level(AtlasZoomLevel::Scene, 7.5, t).building_lod;
     const int street_floor = lod_for_level(AtlasZoomLevel::Street, 6.0, t).building_lod;
     check(scene_floor == 0 && street_floor == 1, "tier floors: Scene 0, Street 1");
-    check(scene_glb_lod(15.0, 6.0, scene_floor, full) == 0, "near building in Scene -> LOD0");
-    check(scene_glb_lod(15.0, 6.0, street_floor, full) == 1, "Street tier floors near building at LOD1");
-    check(scene_glb_lod(70.0, 6.0, scene_floor, full) == 1, "mid distance -> LOD1");
-    check(scene_glb_lod(250.0, 6.0, scene_floor, full) == 2, "far -> LOD2");
-    check(scene_glb_lod(250.0, 40.0, scene_floor, full) == 1, "huge building keeps LOD1 at 250 m");
-    check(scene_glb_lod(250.0, 6.0, scene_floor, only0) == 0, "LOD0-only model stays LOD0");
-    check(scene_glb_lod(15.0, 6.0, scene_floor, ab::LodSet{}) == -1, "no files -> box (-1)");
+    check(first_lod(15.0, 6.0, scene_floor, full) == 0, "near building in Scene -> LOD0");
+    check(first_lod(15.0, 6.0, street_floor, full) == 1, "Street tier floors near building at LOD1");
+    check(first_lod(70.0, 6.0, scene_floor, full) == 1, "mid distance -> LOD1");
+    check(first_lod(250.0, 6.0, scene_floor, full) == 2, "far -> LOD2");
+    check(first_lod(250.0, 40.0, scene_floor, full) == 1, "huge building keeps LOD1 at 250 m");
+    check(first_lod(250.0, 6.0, scene_floor, only0) == 0, "LOD0-only model stays LOD0");
+    check(first_lod(15.0, 6.0, scene_floor, ab::LodSet{}) == -1, "no files -> box (-1)");
     // Real-size buildings framed on entering (eye ~2.5-3.5 radii away) stay on LOD0.
-    check(scene_glb_lod(85.0, 20.0, scene_floor, full) == 0, "20 m radius at 85 m -> LOD0");
-    check(scene_glb_lod(95.0, 20.0, scene_floor, full) == 1, "20 m radius at 95 m -> LOD1");
+    check(first_lod(85.0, 20.0, scene_floor, full) == 0, "20 m radius at 85 m -> LOD0");
+    check(first_lod(95.0, 20.0, scene_floor, full) == 1, "20 m radius at 95 m -> LOD1");
+  }
+
+  test_lod_rule();
+  if (rp::dashboard::test::host_has_world_map(RP_ATLAS_REPO_ROOT)) {
+    test_shared_lod_fixture(RP_ATLAS_REPO_ROOT);
+  } else {
+    std::cout << "SKIPPED the shared LOD fixture: the host repository is not at " << RP_ATLAS_REPO_ROOT << "\n";
   }
 
   // 14. Compass heading formatter (0 = North/-Z, 90 = East/+X, 180 = South/+Z, 270 = West/-X).

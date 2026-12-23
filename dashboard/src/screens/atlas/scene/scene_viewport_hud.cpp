@@ -101,6 +101,16 @@ QString AtlasSceneViewport::hud_text(int max_line_px) const {
       layout = QString::fromStdString(describe_overlaps(overlaps_, 1));
     }
   }
+  // A line of its own, so a long overlap list cannot push it out.
+  if (!lod_rule_.error.empty()) {
+    QString line = QString::fromStdString(lod_rule_.file.filename().string() + ": " + lod_rule_.error) +
+                   QStringLiteral(" · built-in LOD distances used");
+    if (max_line_px > 0) {
+      hud_label_->ensurePolished();
+      line = QFontMetrics(hud_label_->font()).elidedText(line, Qt::ElideRight, max_line_px);
+    }
+    layout += QLatin1Char('\n') + line;
+  }
   return QStringLiteral("Street scene · %1 bldgs · %2 · %3 props · %4\n"
                         "eye(%5, %6, %7) · yaw %8° pitch %9° · "
                         "WASD · Drag: %10 · [ ]: focus · F: all · I: HUD · Tab · Esc\n%11")

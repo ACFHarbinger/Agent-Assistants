@@ -107,10 +107,10 @@ ModelBounds merge_bounds(const ModelBounds& a, const ModelBounds& b) {
           std::max(a.max_x, b.max_x), std::max(a.max_y, b.max_y), std::max(a.max_z, b.max_z)};
 }
 
-double model_ground_y(const ModelBounds& b) {
+double model_ground_y(const ModelBounds& b, double max_buried_frac) {
   if (b.min_y >= 0.0 || b.max_y <= 0.0) return b.min_y;
   const double buried = -b.min_y;
-  return buried <= kMaxBuriedFrac * (b.max_y - b.min_y) ? 0.0 : b.min_y;
+  return buried <= max_buried_frac * (b.max_y - b.min_y) ? 0.0 : b.min_y;
 }
 
 Footprint footprint_for_kind(std::string_view kind) {
@@ -155,18 +155,18 @@ Footprint footprint_from_size(double size_x_m, double size_z_m, double height_m,
   return f;
 }
 
-Footprint footprint_from_bounds(const ModelBounds& b, double yaw_deg) {
-  return footprint_from_size(b.max_x - b.min_x, b.max_z - b.min_z, b.max_y - model_ground_y(b),
-                             yaw_deg);
+Footprint footprint_from_bounds(const ModelBounds& b, double yaw_deg, double max_buried_frac) {
+  return footprint_from_size(b.max_x - b.min_x, b.max_z - b.min_z,
+                             b.max_y - model_ground_y(b, max_buried_frac), yaw_deg);
 }
 
-ModelFit fit_model(const ModelBounds& b) {
+ModelFit fit_model(const ModelBounds& b, double max_buried_frac) {
   ModelFit fit;
   const double sx = b.max_x - b.min_x;
   const double sz = b.max_z - b.min_z;
   fit.centre_x = 0.5 * (b.min_x + b.max_x);
   fit.centre_z = 0.5 * (b.min_z + b.max_z);
-  fit.floor_y = model_ground_y(b);
+  fit.floor_y = model_ground_y(b, max_buried_frac);
   fit.scale = 1.0;
   fit.height_m = b.max_y - fit.floor_y;
   fit.radius_m = 0.5 * std::sqrt(sx * sx + fit.height_m * fit.height_m + sz * sz);
@@ -205,7 +205,7 @@ FootprintSource resolve_footprint(BuildingSite& site, const FootprintEvidence& e
                         finite_positive(ev.stats_z_m) && ev.stats_x_m <= kMaxModelExtentM &&
                         ev.stats_z_m <= kMaxModelExtentM && ev.stats_height_m <= kMaxModelExtentM;
   if (ev.has_mesh_bounds && ev.mesh_bounds.plausible()) {
-    site.footprint = footprint_from_bounds(ev.mesh_bounds, site.yaw_deg);
+    site.footprint = footprint_from_bounds(ev.mesh_bounds, site.yaw_deg, ev.max_buried_frac);
     site.footprint_source = FootprintSource::Mesh;
   } else if (stats_ok) {
     const double h = finite_positive(ev.stats_height_m) ? ev.stats_height_m : kind.height_m;
@@ -427,13 +427,6 @@ std::string surrounding_kind_id(SurroundingKind kind) {
       return "drain";
   }
   return "ground";
-}
-
-int scene_glb_lod(double distance_m, double radius_m, int tier_floor,
-                  const rp::dashboard::atlas_buildings::LodSet& lods) {
-  namespace ab = rp::dashboard::atlas_buildings;
-  const int by_distance = ab::desired_lod_for_distance(distance_m, radius_m, kSceneLodDistances);
-  return ab::choose_available_lod(std::max(by_distance, std::clamp(tier_floor, 0, 2)), lods);
 }
 
 }  // namespace rp::dashboard::atlas_scene

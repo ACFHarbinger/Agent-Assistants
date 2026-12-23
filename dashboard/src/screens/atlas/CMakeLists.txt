@@ -31,17 +31,17 @@ set(atlas_repo_define RP_ATLAS_REPO_ROOT="${atlas_repo_dir}")
 
 # ---- scene -------------------------------------------------------------------
 # Maps-style continuous zoom into a street scene with placed Atlas buildings. GLB
-# discovery, mesh reader and LOD choice live in the buildings core, defined further down;
-# CMake resolves the name at generate time.
+# discovery and the mesh reader live in the buildings core, and the host checkout lookup in
+# the shell core, both defined further down; CMake resolves the names at generate time.
 add_screen(atlas_scene DIR scene
   CORE scene_nav_model.cpp scene_nav_model_camera.cpp scene_nav_model.hpp
     scene_placement.cpp scene_placement_framing.cpp scene_placement_surroundings.cpp
-    scene_placement.hpp
+    scene_placement.hpp scene_lod.cpp scene_lod.hpp
     scene_models.cpp scene_models.hpp scene_plots.cpp scene_plots.hpp
   CORE_LINK atlas_buildings_core
   QT scene_viewport.cpp scene_viewport_hud.cpp scene_viewport_input.cpp scene_viewport_layout.cpp
     scene_viewport_overlays.cpp scene_viewport_paint.cpp scene_viewport.hpp
-  QT_LINK atlas_scene_core Qt6::Widgets)
+  QT_LINK atlas_scene_core atlas_shell_core Qt6::Widgets)
 
 add_screen_test(NAME atlas_scene_core_tests DIR scene SOURCES atlas_scene_core_test.cpp
   LINK atlas_scene_core DEFINES ${atlas_repo_define})

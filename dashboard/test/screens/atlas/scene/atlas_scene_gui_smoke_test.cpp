@@ -13,6 +13,7 @@
 #include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMessageLogContext>
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
@@ -950,6 +951,170 @@ QPointF site_screen_point(const AtlasSceneViewport& vp, const std::string& id) {
   return {projected.x, projected.y};
 }
 
+// Warnings the viewport logged while one of these is alive.
+class WarningLog {
+ public:
+  WarningLog() {
+    lines().clear();
+    previous_ = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext&, const QString& text) {
+      if (type == QtWarningMsg) lines().push_back(text);
+    });
+  }
+  ~WarningLog() { qInstallMessageHandler(previous_); }
+  WarningLog(const WarningLog&) = delete;
+  WarningLog& operator=(const WarningLog&) = delete;
+  bool contains(const char* text) const { return !lines().filter(QString::fromUtf8(text)).isEmpty(); }
+
+ private:
+  static QStringList& lines() {
+    static QStringList log;
+    return log;
+  }
+  QtMessageHandler previous_ = nullptr;
+};
+
+// The viewport reads the building LOD rule the game reads (game/data/render/building_lod.json
+// under the repo root), keeps each building's level for the return band, and says so when the
+// file is wrong. The numbers here are the test's own, so the shipped ones can change freely.
+void test_shared_lod_rule() {
+  const auto tmp = std::filesystem::temp_directory_path() /
+                   ("rp_scene_lod_" + std::to_string(QCoreApplication::applicationPid()));
+  std::filesystem::remove_all(tmp);
+  const auto repo = tmp / "repo";
+  const auto rule_file = repo / "game" / "data" / "render" / "building_lod.json";
+  const auto reg = tmp / "data" / "atlas" / "models" / "test_region";
+  std::string err;
+  check(ab::write_architectural_test_glb(reg / "keep.glb", 0, &err, 0) &&
+            ab::write_architectural_test_glb(reg / "keep_lod1.glb", 0, &err, 1) &&
+            ab::write_architectural_test_glb(reg / "keep_lod2.glb", 0, &err, 2),
+        "lod rule: write the test models " + err);
+  // The world map marks the folder as the host checkout (host_repo_root).
+  write_text(repo / "game" / "data" / "world_map" / "world_map.json", R"({"continent":{"regions":[]}})");
+  auto write_rule = [&](double lod1_m, double lod2_m, double band_m) {
+    // QString::number keeps the '.' whatever the locale.
+    write_text(rule_file, QStringLiteral(R"({"schema":"building-lod@1","lod1_min_m":%1,"lod2_min_m":%2,)"
+                                         R"("lod1_radius_mul":0,"lod2_radius_mul":0,"return_band_m":%3,)"
+                                         R"("align_tolerance_m":1.5,"align_tolerance_frac":0.1,)"
+                                         R"("max_buried_frac":0.25})")
+                              .arg(QString::number(lod1_m), QString::number(lod2_m), QString::number(band_m))
+                              .toStdString());
+  };
+  write_rule(30.0, 60.0, 10.0);
+
+  BuildingSite keep;
+  keep.id = "keep";
+  keep.title = "keep";
+  keep.kind = "salon";
+  keep.has_world_uv = true;
+  keep.world_u = 0.5;
+  keep.world_v = 0.5;
+  AtlasSceneViewport vp;
+  vp.resize(800, 500);
+  vp.set_data_root(tmp / "data");
+  vp.set_models_override_root({});
+  vp.set_plots_override_root({});
+  vp.set_repo_root(repo);
+  vp.enter_location("test_region", "Test Region", 0.5, 0.5, 7.5);
+  vp.set_sites({keep});
+  auto& cam = vp.mutable_camera();
+  // Orbits the building's centre, so the camera distance is the distance the rule sees.
+  auto level_at = [&](double metres) {
+    cam.mode = CameraMode::Orbit;
+    cam.target = {0.0, vp.site_models()[0].fit.height_m * 0.5, 0.0};
+    cam.distance = metres;
+    return vp.current_lod_for("keep");
+  };
+  auto eye_distance = [&]() {
+    const Vec3 eye = vp.camera().eye_position();
+    const double dy = vp.site_models()[0].fit.height_m * 0.5 - eye.y;
+    return std::sqrt(eye.x * eye.x + dy * dy + eye.z * eye.z);
+  };
+
+  // Triangles painted at the current camera (the test levels differ in how many they have).
+  auto painted = [&]() {
+    vp.grab();
+    return vp.last_frame_triangles();
+  };
+
+  check(level_at(15.0) == 0 && level_at(29.0) == 0 && level_at(31.0) == 1,
+        "lod rule: LOD1 starts at the file's 30 m");
+  check(level_at(25.0) == 1, "lod rule: LOD1 is kept 5 m inside its distance (10 m return band)");
+  // Asking again (the HUD, the paint, a second query) gives the same level.
+  check(vp.hud_text().contains(QStringLiteral("(LOD0 0 · LOD1 1 · LOD2 0)")),
+        "lod rule: the HUD counts the kept LOD1: " + vp.hud_text().toStdString());
+  const int lod1_triangles = painted();
+  check(vp.current_lod_for("keep") == 1 && vp.current_lod_for("keep") == 1 && painted() == lod1_triangles,
+        "lod rule: asking again does not change the level");
+  check(level_at(19.0) == 0 && level_at(25.0) == 0, "lod rule: past the band LOD0 is back, and stays");
+  check(lod1_triangles > 0 && painted() > lod1_triangles,
+        "lod rule: the same view paints the kept LOD1 or LOD0");
+  check(level_at(61.0) == 2 && level_at(51.0) == 2 && level_at(49.0) == 1,
+        "lod rule: LOD2 has the same return band");
+
+  // The Street tier draws LOD1 for a building the rule has at LOD0. Back in Scene at a
+  // distance inside the band it is LOD0 again: the tier's floor was not remembered.
+  check(level_at(19.0) == 0, "lod rule: near again");
+  vp.set_detail_level(AtlasZoomLevel::Street);
+  check(level_at(25.0) == 1 && painted() == lod1_triangles, "lod rule: Street draws LOD1");
+  vp.set_detail_level(AtlasZoomLevel::Scene);
+  check(level_at(25.0) == 0 && painted() > lod1_triangles,
+        "lod rule: the zoom floor is not kept as the building's level");
+
+  // A new repo root or a new scene starts over: the first answer has no return band.
+  check(level_at(31.0) == 1 && level_at(25.0) == 1, "lod rule: LOD1 kept before the repo root changes");
+  vp.set_repo_root(repo);
+  check(vp.current_lod_for("keep") == 0, "lod rule: a repo root change forgets the level");
+  vp.reset_camera();
+  const double home = eye_distance();
+  write_rule(home + 5.0, home + 60.0, 10.0);
+  vp.set_repo_root(repo);
+  check(vp.current_lod_for("keep") == 0 && level_at(home + 6.0) == 1, "lod rule: LOD1 past the home view");
+  vp.reset_camera();
+  check(vp.current_lod_for("keep") == 1, "lod rule: LOD1 kept back at the home view");
+  vp.set_sites({keep});
+  check(vp.current_lod_for("keep") == 0, "lod rule: a new scene forgets the level");
+
+  // A deep link shows what its own view asks for, not a level kept from the home view that
+  // enter_location frames first and nobody sees.
+  SceneLocationLink link = vp.current_location_link();
+  link.distance = vp.camera().distance * 0.8;
+  vp.apply_deep_link(link, QStringLiteral("Test Region"));
+  const double linked = eye_distance();
+  check(linked < home - 1.0, "lod rule: the linked view is nearer than the home view");
+  write_rule(0.5 * (linked + home), home + 60.0, home - linked);
+  vp.set_repo_root(repo);
+  vp.apply_deep_link(link, QStringLiteral("Test Region"));
+  check(vp.current_lod_for("keep") == 0, "lod rule: a deep link starts without a kept level");
+
+  // No file: the built-in numbers, and nothing to report.
+  std::filesystem::remove(rule_file);
+  {
+    const WarningLog log;
+    vp.set_repo_root(repo);
+    check(level_at(33.0) == 0 && level_at(500.0) == 2, "lod rule: without the file, the built-in distances");
+    check(!vp.hud_text().contains(QStringLiteral("building_lod.json")) && !log.contains("building_lod.json"),
+          "lod rule: a missing file is not an error");
+  }
+  // A wrong value: also the built-in numbers, but the HUD and the log name the file and the key.
+  write_text(rule_file, R"({"schema":"building-lod@1","lod1_min_m":-30})");
+  {
+    const WarningLog log;
+    vp.set_repo_root(repo);
+    check(level_at(33.0) == 0, "lod rule: a wrong file is not half used");
+    const QString hud = vp.hud_text();
+    check(hud.contains(QStringLiteral("building_lod.json: lod1_min_m")),
+          "lod rule: the HUD reports the wrong value: " + hud.toStdString());
+    check(log.contains("building_lod.json: lod1_min_m"), "lod rule: the log reports the wrong value");
+    check(vp.hud_text(200).split(QLatin1Char('\n')).size() == hud.split(QLatin1Char('\n')).size(),
+          "lod rule: a narrow HUD keeps the report");
+  }
+  write_rule(30.0, 60.0, 10.0);
+  vp.set_repo_root(repo);
+  check(level_at(31.0) == 1 && !vp.hud_text().contains(QStringLiteral("building_lod.json")),
+        "lod rule: a corrected file is used again");
+  std::filesystem::remove_all(tmp);
+}
+
 // Hover, click-to-pick, focus cycling, collapsible HUD, compass pill, velvet chrome,
 // and Copy Link feedback. Uses its own viewport so the checks above stay put.
 void test_scene_chrome() {
@@ -1326,6 +1491,7 @@ int main(int argc, char** argv) {
   // Deterministic GLB checks use their own temp data root; the viewports below must not
   // pick up the developer's real models either.
   test_glb_buildings();
+  test_shared_lod_rule();
   const char* capture_dir = std::getenv("RP_CAPTURE_SCREENSHOTS_DIR");
   if (capture_dir && capture_dir[0]) capture_real_data(QString::fromUtf8(capture_dir));
   test_repo_plots(capture_dir);

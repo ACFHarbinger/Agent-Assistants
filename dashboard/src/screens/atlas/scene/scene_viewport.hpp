@@ -8,9 +8,11 @@
 // shading, triangles sorted within a building. Buildings and standing props (lamp, crates,
 // curb, pavement) share one painter's order from their ground boxes (painter_order), so a
 // prop in front of a wall is drawn over it; the pad and paths are drawn first, labels last.
-// LOD0/1/2 is picked by camera distance. Buildings without a readable GLB keep the box + roof;
-// a staged GLB that cannot be read (partly written) is boxed from its stats.json and counted
-// as "unreadable" in the HUD, never replaced by an older model from a lower-precedence folder.
+// LOD0/1/2 is picked by camera distance, with the rule the game uses (scene_lod.hpp, read from
+// the host's building_lod.json on every relayout). Buildings without a readable GLB keep the
+// box + roof; a staged GLB that cannot be read (partly written) is boxed from its stats.json and
+// counted as "unreadable" in the HUD, never replaced by an older model from a lower-precedence
+// folder.
 //
 // Layout order on every change (location, sites, model roots): place sites from world_uv ->
 // footprints from the mesh bounds (LOD0 grown by LOD1/2) / stats.json / kind table ->
@@ -31,6 +33,7 @@
 #include <vector>
 
 #include "screens/atlas/buildings/atlas_building_mesh.hpp"
+#include "scene_lod.hpp"
 #include "scene_models.hpp"
 #include "scene_nav_model.hpp"
 #include "scene_placement.hpp"
@@ -106,10 +109,12 @@ class AtlasSceneViewport : public QWidget {
   // The Orbit framing used on entering the location and by Reset; recomputed whenever the
   // layout changes (model roots, sites), applied to the camera only on entering / Reset.
   const SceneFraming& home_framing() const { return home_framing_; }
-  // HUD text: counts, then the camera line, then the footprint/overlap line. The overlap
-  // list is shortened ("+N more") to fit `max_line_px` pixels of the HUD font (<= 0: no limit).
+  // HUD text: counts, then the camera line, then the footprint/overlap line, then a line for a
+  // LOD rule file that cannot be used. The overlap list is shortened ("+N more") and the last
+  // line elided to fit `max_line_px` pixels of the HUD font (<= 0: no limit).
   QString hud_text(int max_line_px = 0) const;
-  // LOD level each site would draw with the current camera (-1 = box fallback).
+  // LOD level each site draws with the current camera (-1 = box fallback). The rule keeps each
+  // site's level for its return band, so this follows the camera; asking twice changes nothing.
   std::vector<int> current_lod_choices() const;
   int current_lod_for(const std::string& site_id) const;
   int last_frame_triangles() const { return last_frame_triangles_; }
@@ -230,6 +235,8 @@ class AtlasSceneViewport : public QWidget {
   std::filesystem::path data_root_;
   std::filesystem::path override_root_;
   std::vector<SiteModel> site_models_;
+  BuildingLodRuleFile lod_rule_;
+  mutable BuildingLodLevels lod_levels_;  // one per site; current_lod_choices moves them along
   std::filesystem::path plots_override_root_ = resolve_plots_override_root();
   std::vector<SitePlot> site_plots_;
   std::vector<BuildingSite> layout_sites_;

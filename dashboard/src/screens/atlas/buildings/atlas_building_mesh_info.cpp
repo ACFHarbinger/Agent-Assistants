@@ -90,13 +90,17 @@ LodSet find_lod_files(const std::filesystem::path& lod0_path) {
   return set;
 }
 
-int desired_lod_for_distance(double distance_m, double radius_m, const LodDistances& d) {
-  if (!std::isfinite(distance_m) || distance_m < 0.0) distance_m = 0.0;
+std::array<double, 2> lod_start_distances(double radius_m, const LodDistances& d) {
   const double r = (std::isfinite(radius_m) && radius_m > 0.0) ? radius_m : 0.0;
   const double t1 = std::max(d.lod1_m, r * d.lod1_radius_mul);
-  const double t2 = std::max({d.lod2_m, r * d.lod2_radius_mul, t1});
-  if (distance_m < t1) return 0;
-  if (distance_m < t2) return 1;
+  return {t1, std::max({d.lod2_m, r * d.lod2_radius_mul, t1})};
+}
+
+int desired_lod_for_distance(double distance_m, double radius_m, const LodDistances& d) {
+  if (!std::isfinite(distance_m) || distance_m < 0.0) distance_m = 0.0;
+  const auto starts = lod_start_distances(radius_m, d);
+  if (distance_m < starts[0]) return 0;
+  if (distance_m < starts[1]) return 1;
   return 2;
 }
 

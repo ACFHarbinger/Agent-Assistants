@@ -138,11 +138,11 @@ did not are verbatim at the new pin.
 | `src/screens/agents/ca_home_screen.hpp` | ca-only |  |
 | `src/screens/agents/register.cpp` | ca-only |  |
 | `src/screens/agents/register.hpp` | ca-only |  |
-| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. The lore index fixture comes from this repository's `control/`, not the host's. Lists the sibling sources of files split to stay at 500 lines or fewer. |
-| `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. Takes RP `4e26919ed`'s note on the six procedural landmarks. |
+| `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. The lore index fixture comes from this repository's `control/`, not the host's. Lists the sibling sources of files split to stay at 500 lines or fewer. Adds `scene_lod` to atlas_scene_core and links the scene viewport to atlas_shell_core for `host_repo_root`. |
+| `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. Takes RP `4e26919ed`'s note on the six procedural landmarks. The LOD section describes the rule shared with the game. |
 | `src/screens/atlas/buildings/atlas_building_mesh.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/buildings/atlas_building_mesh_info.cpp` | ca-only | Definitions split out of `atlas_building_mesh.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_mesh.hpp` | verbatim | |
+| `src/screens/atlas/buildings/atlas_building_mesh.hpp` | adapted | Declares `lod_start_distances`, the switch distances as numbers. |
 | `src/screens/atlas/buildings/atlas_building_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/buildings/atlas_building_model_camera.cpp` | ca-only | Definitions split out of `atlas_building_model.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_building_model.cpp`. |
@@ -199,20 +199,22 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/map/atlas_model_parse.cpp` | ca-only | Definitions split out of `atlas_model.cpp`. |
 | `src/screens/atlas/map/atlas_model_view.cpp` | ca-only | Definitions split out of `atlas_model.cpp`. |
 | `src/screens/atlas/map/atlas_model.hpp` | adapted | Declares the repo icon paths and their lookup order. |
-| `src/screens/atlas/scene/scene_models.cpp` | verbatim | |
-| `src/screens/atlas/scene/scene_models.hpp` | verbatim | |
+| `src/screens/atlas/scene/scene_lod.cpp` | ca-only | The building LOD rule shared with the game: reads the host's `building_lod.json`, applies the return band, zoom floor and missing-file fallback. |
+| `src/screens/atlas/scene/scene_lod.hpp` | ca-only | Declares the shared building LOD rule and the level kept per building. |
+| `src/screens/atlas/scene/scene_models.cpp` | adapted | The alignment tolerance and buried part come from the LOD rule shared with the game. |
+| `src/screens/atlas/scene/scene_models.hpp` | adapted | `resolve_site_model` and `lod_bounds_line_up` take the LOD rule shared with the game; the tolerance constants moved to `scene_lod.hpp`. |
 | `src/screens/atlas/scene/scene_nav_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/scene/scene_nav_model_camera.cpp` | ca-only | Definitions split out of `scene_nav_model.cpp`. |
 | `src/screens/atlas/scene/scene_nav_model_detail.hpp` | ca-only | Helpers and private types split out of `scene_nav_model.cpp`. |
 | `src/screens/atlas/scene/scene_nav_model.hpp` | verbatim | |
-| `src/screens/atlas/scene/scene_placement.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/scene/scene_placement.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. The LOD choice moved to `scene_lod.cpp`; the ground helpers take `max_buried_frac`. |
 | `src/screens/atlas/scene/scene_placement_detail.hpp` | ca-only | Helpers and private types split out of `scene_placement.cpp`. |
 | `src/screens/atlas/scene/scene_placement_framing.cpp` | ca-only | Definitions split out of `scene_placement.cpp`. |
 | `src/screens/atlas/scene/scene_placement_surroundings.cpp` | ca-only | Definitions split out of `scene_placement.cpp`. |
-| `src/screens/atlas/scene/scene_placement.hpp` | verbatim | |
+| `src/screens/atlas/scene/scene_placement.hpp` | adapted | The LOD choice moved to `scene_lod.hpp`; the ground helpers take `max_buried_frac`. |
 | `src/screens/atlas/scene/scene_plots.cpp` | ca-only | |
 | `src/screens/atlas/scene/scene_plots.hpp` | ca-only | |
-| `src/screens/atlas/scene/scene_viewport.cpp` | adapted | Codex plots: discovery per relayout, ground fallback, plot-ground layout, Billboard/Landmark/Plot tiers, streaming within the triangle budget, HUD plot line. Split into sibling files to keep each .cpp at 500 lines or fewer; the sky, grid and horizon statements of `paintEvent` moved into the private member `paint_backdrop`. |
+| `src/screens/atlas/scene/scene_viewport.cpp` | adapted | Codex plots: discovery per relayout, ground fallback, plot-ground layout, Billboard/Landmark/Plot tiers, streaming within the triangle budget, HUD plot line. Split into sibling files to keep each .cpp at 500 lines or fewer; the sky, grid and horizon statements of `paintEvent` moved into the private member `paint_backdrop`. A deep link starts without kept building levels. |
 | `src/screens/atlas/scene/scene_viewport_detail.hpp` | ca-only | Helpers and private types split out of `scene_viewport.cpp`. |
 | `src/screens/atlas/scene/scene_viewport_hud.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
 | `src/screens/atlas/scene/scene_viewport_input.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
@@ -220,7 +222,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/scene/scene_viewport_overlays.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
 | `src/screens/atlas/scene/scene_viewport_paint.cpp` | ca-only | Definitions split out of `scene_viewport.cpp`. |
 | `src/screens/atlas/scene/scene_viewport_paint_detail.hpp` | ca-only | Helpers and private types split out of `scene_viewport.cpp`. |
-| `src/screens/atlas/scene/scene_viewport.hpp` | adapted | Plot accessors, plots override root, plot and billboard state. Declares the private `paint_backdrop`. |
+| `src/screens/atlas/scene/scene_viewport.hpp` | adapted | Plot accessors, plots override root, plot and billboard state. Declares the private `paint_backdrop`. Keeps the LOD rule shared with the game and each building's level. |
 | `src/screens/atlas/shell/atlas_cast_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/shell/atlas_cast_export_dialog.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. |
 | `src/screens/atlas/shell/atlas_cast_export_render.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. |
@@ -1121,7 +1123,7 @@ did not are verbatim at the new pin.
 | `test/core/taskbar_overflow_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
-| `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. |
+| `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. Checks `lod_start_distances`. |
 | `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
 | `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 21-node, 38-edge graph. |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | adapted | Verify the generated relationship counts with mechanics shown and hidden. |
@@ -1133,9 +1135,9 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/map/atlas_map_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/atlas/map/atlas_perf_bench.cpp` | verbatim | |
 | `test/screens/atlas/map/world_map_test_support.hpp` | verbatim | |
-| `test/screens/atlas/scene/atlas_scene_core_test.cpp` | adapted | The shipped world_map block uses `RP_ATLAS_REPO_ROOT` and is skipped, with a message, when the host data is missing. |
-| `test/screens/atlas/scene/atlas_scene_gui_smoke_test.cpp` | adapted | test_repo_plots: tiers, budget and ground fallback on the committed plots, with plots_* captures. |
-| `test/screens/atlas/scene/atlas_scene_live_models_test.cpp` | adapted | Reads the host root from `RP_ATLAS_REPO_ROOT`; skips (77) when `game/data/world_map` is missing. |
+| `test/screens/atlas/scene/atlas_scene_core_test.cpp` | adapted | The shipped world_map block uses `RP_ATLAS_REPO_ROOT` and is skipped, with a message, when the host data is missing. Replays the host's building LOD fixture (a failure, not a skip, when the host is there) and tests the rule file reader and the return band. |
+| `test/screens/atlas/scene/atlas_scene_gui_smoke_test.cpp` | adapted | test_repo_plots: tiers, budget and ground fallback on the committed plots, with plots_* captures. test_shared_lod_rule: the viewport reads the LOD rule file, keeps levels for the return band and reports a wrong file. |
+| `test/screens/atlas/scene/atlas_scene_live_models_test.cpp` | adapted | Reads the host root from `RP_ATLAS_REPO_ROOT`; skips (77) when `game/data/world_map` is missing. Uses the host's building LOD rule. |
 | `test/screens/atlas/scene/atlas_scene_plots_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_cast_export_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_cast_export_gui_smoke_test.cpp` | verbatim | |

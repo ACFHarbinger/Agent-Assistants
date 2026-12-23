@@ -13,8 +13,8 @@
 //      falls back to an older model further down the precedence list.
 //   2. LOD0 mesh bounds, grown symmetrically about LOD0's centre to cover LOD1/LOD2 (so the
 //      footprint holds at every level and no level shifts when the LOD switches). A coarser
-//      level that does not load, or whose bounds stick out of LOD0's by more than
-//      kLodAlignToleranceM / kLodAlignToleranceFrac, is dropped from the LOD set (LOD0 or the
+//      level that does not load, or whose bounds stick out of LOD0's by more than the shared
+//      LOD rule's alignment tolerance (scene_lod.hpp), is dropped from the LOD set (LOD0 or the
 //      other level is drawn instead) and reported.
 
 #include <filesystem>
@@ -25,12 +25,10 @@
 
 #include "screens/atlas/buildings/atlas_building_mesh.hpp"
 #include "screens/atlas/buildings/atlas_building_model.hpp"
+#include "screens/atlas/scene/scene_lod.hpp"
 #include "screens/atlas/scene/scene_placement.hpp"
 
 namespace rp::dashboard::atlas_scene {
-
-inline constexpr double kLodAlignToleranceM = 1.5;
-inline constexpr double kLodAlignToleranceFrac = 0.10;
 
 struct ModelRoots {
   std::filesystem::path data_root;      // $ROGUE_PLAY_DATA (atlas/models/<region>/)
@@ -51,8 +49,9 @@ ModelFileOnDisk first_model_file_on_disk(const std::string& region_id,
 // Precedence rank of a discovered entry's provenance (same scale as ModelFileOnDisk::rank).
 int provenance_rank(atlas_buildings::ProvenanceKind provenance);
 
-// True when coarse bounds stay within the tolerance of LOD0's on every side.
-bool lod_bounds_line_up(const ModelBounds& lod0, const ModelBounds& coarse);
+// True when coarse bounds stay within the rule's alignment tolerance of LOD0's on every side.
+bool lod_bounds_line_up(const ModelBounds& lod0, const ModelBounds& coarse,
+                        const BuildingLodRule& rule);
 
 // Box centred on LOD0's centre (x/z) that holds LOD0 and every `extra` box: the footprint
 // covers each level, and every level is drawn about the same centre.
@@ -84,8 +83,10 @@ std::shared_ptr<const atlas_buildings::MeshData> load_mesh_or_null(const std::fi
 
 // Resolves the model for `site` in `region_id` against an already discovered `catalog`
 // (discover_region_buildings with the same roots). `load` reads meshes (cache it in the UI).
+// `rule` says which coarser levels line up and where the ground is (load_building_lod_rule).
 SiteModelInfo resolve_site_model(const BuildingSite& site, const std::string& region_id,
                                  const atlas_buildings::RegionBuildingsCatalog& catalog,
-                                 const ModelRoots& roots, const MeshLoader& load);
+                                 const ModelRoots& roots, const MeshLoader& load,
+                                 const BuildingLodRule& rule);
 
 }  // namespace rp::dashboard::atlas_scene
