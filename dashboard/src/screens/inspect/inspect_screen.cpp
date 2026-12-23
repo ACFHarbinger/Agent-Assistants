@@ -30,8 +30,11 @@
 namespace rp::dashboard::inspect {
 
 InspectWidget::InspectWidget(QWidget* parent) : QWidget(parent) {
+    decode_pool_.setMaxThreadCount(2);  // one per side
     build_ui();
 }
+
+InspectWidget::~InspectWidget() { drop_loads(); }
 
 void InspectWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
@@ -157,6 +160,10 @@ void InspectWidget::build_ui() {
     root->addWidget(status_label_);
     status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
     root->insertWidget(0, status_strip_);
+    one_side_timer_ = new QTimer(this);
+    one_side_timer_->setSingleShot(true);
+    one_side_timer_->setInterval(500);
+    connect(one_side_timer_, &QTimer::timeout, this, &InspectWidget::show_loaded);
     connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
             [this] { on_load_refs(); });
 
@@ -267,23 +274,16 @@ void InspectWidget::load_local_pair(const QString& path_a, const QString& path_b
     b_edit_->setText(path_b);
     ref_a_.reset();
     ref_b_.reset();
-    const bool ok_a = path_a.isEmpty() ? false : img_a_.load(path_a);
-    const bool ok_b = path_b.isEmpty() ? false : img_b_.load(path_b);
-    if (!ok_a) img_a_ = QImage();
-    if (!ok_b) img_b_ = QImage();
-    canvas_->set_images(img_a_, img_b_);
-    if (!ok_a || !ok_b) {
-        status_strip_->set_error(QStringLiteral("Could not load one or both local images."));
-        set_status("Warning: could not load one or both local images.");
-    } else {
-        status_strip_->settle();
-        set_status("Loaded local pair for Inspect.");
-    }
+    const QString failure = QStringLiteral("Could not load one or both local images.");
+    load_local(true, path_a, failure);
+    load_local(false, path_b, failure);
 }
 
 void InspectWidget::load_images_direct(const QImage& a, const QImage& b,
                                        const std::optional<InspectRef>& ref_a,
                                        const std::optional<InspectRef>& ref_b) {
+    drop_loads();
+    status_strip_->settle();
     ref_a_ = ref_a;
     ref_b_ = ref_b;
     if (ref_a_) a_edit_->setText(QString::fromStdString(ref_text(*ref_a_)));
@@ -291,34 +291,30 @@ void InspectWidget::load_images_direct(const QImage& a, const QImage& b,
     img_a_ = a;
     img_b_ = b;
     canvas_->set_images(img_a_, img_b_);
+    b_on_canvas_ = !img_b_.isNull();
 }
 
 void InspectWidget::apply_navigation_params(const std::optional<InspectRef>& a,
                                             const std::optional<InspectRef>& b,
                                             const std::string& worktree) {
     worktree_ = worktree;
-    int fetches = 0;
-    if (a.has_value()) {
-        ref_a_ = a;
-        a_edit_->setText(QString::fromStdString(ref_text(*a)));
-        ++fetches;
-    }
-    if (b.has_value()) {
-        ref_b_ = b;
-        b_edit_->setText(QString::fromStdString(ref_text(*b)));
-        ++fetches;
-    }
-    if (fetches == 0) {
-        in_flight_ = 0;
+    if (!a.has_value() && !b.has_value()) {
+        if (load_a_ || load_b_) return;  // local files, still being read
         status_strip_->set_empty(QStringLiteral("No comparison loaded"),
                                  QStringLiteral("Use Inspect from the Review or Gallery screen to "
                                                 "open two images side by side here."));
         return;
     }
-    status_strip_->set_loading(QStringLiteral("Loading images for comparison…"));
-    in_flight_ += fetches;
-    if (a.has_value()) fetch_ref(true, *a);
-    if (b.has_value()) fetch_ref(false, *b);
+    if (a.has_value()) {
+        ref_a_ = a;
+        a_edit_->setText(QString::fromStdString(ref_text(*a)));
+        fetch_ref(true, *a);
+    }
+    if (b.has_value()) {
+        ref_b_ = b;
+        b_edit_->setText(QString::fromStdString(ref_text(*b)));
+        fetch_ref(false, *b);
+    }
 }
 
 void InspectWidget::reload_current() { apply_navigation_params(ref_a_, ref_b_, worktree_); }

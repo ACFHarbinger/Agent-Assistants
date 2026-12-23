@@ -7,6 +7,8 @@
 #include <QThreadPool>
 #include <QWidget>
 
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -108,6 +110,7 @@ class InspectWidget : public QWidget {
 
   public:
     explicit InspectWidget(QWidget* parent = nullptr);
+    ~InspectWidget() override;
 
     void set_api_client(rp::dashboard::ApiClient* api) { api_.use(api); }
 
@@ -149,7 +152,22 @@ class InspectWidget : public QWidget {
     void on_submit_verdict(const QString& verdict);
 
   private:
+    // One load of one image, true while it is still the one wanted. Asking for another image on
+    // that side, or closing the screen, makes it false: its reply and its decode are dropped.
+    using Load = std::shared_ptr<std::atomic<bool>>;
+
     void build_ui();
+    Load begin_load(bool is_a);
+    // Runs `read` on a worker. A null image clears the side and reports `failure`.
+    void decode(bool is_a, const Load& load, std::function<QImage()> read, const QString& failure);
+    // The canvas gets the images once neither side is loading, so a new pair is compared once.
+    // If one side takes long, the other is shown without it. A side whose fetch failed keeps the
+    // image it had, and its error stays up until that side is loaded again.
+    void end_load(bool is_a);
+    void show_loaded();
+    void fail_load(bool is_a, const QString& message);
+    void drop_loads();
+    void load_local(bool is_a, const QString& path, const QString& failure);
     void fetch_ref(bool is_a, const InspectRef& ref);
     void set_status(const QString& msg);
     void sync_blink_timer();
@@ -189,7 +207,15 @@ class InspectWidget : public QWidget {
     QLineEdit* note_edit_{nullptr};
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
-    int in_flight_ = 0;
+    Load load_a_;  // null when that side is not loading
+    Load load_b_;
+    QString error_a_;  // why the last load of that side failed; empty if it did not
+    QString error_b_;
+    bool new_a_ = false;  // decoded, but not on the canvas yet
+    bool new_b_ = false;
+    bool b_on_canvas_ = false;  // the canvas shows the image that ref_b_ names
+    QTimer* one_side_timer_ = nullptr;
+    QThreadPool decode_pool_;    // Last member. Join before releasing the rest.
 };
 
 class InspectScreen : public rp::dashboard::Screen {
