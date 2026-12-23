@@ -22,6 +22,9 @@
 
 #include "core/screen.h"
 
+class QListWidget;
+class QPlainTextEdit;
+
 namespace rp::dashboard {
 class ApiClient;
 }
@@ -42,7 +45,8 @@ class CrawlWidget : public QWidget {
   DashboardRole role() const { return role_; }
   void set_role(DashboardRole role);
   // Preview chips from the query compiler. Locked badges stay even when the
-  // payload marks them removable. Offline tests pass a fixture here.
+  // payload marks them removable; they go to the locked rules list, the others
+  // to the chip row. Offline tests pass a fixture here.
   void set_preview_chips(const std::vector<rp::dashboard::query_chips::ChipView>& chips);
   // Source allowlist block and preview extras (#59). Unknown fields stay as
   // the "unknown" / em-dash lines rather than a guessed number.
@@ -65,6 +69,17 @@ class CrawlWidget : public QWidget {
   void rebuild_exclude_chips();
   void remove_shown_chip(const rp::dashboard::query_chips::ChipView& chip);
 
+  // The query preview (crawl_screen_preview.cpp).
+  void build_locked_rules(QVBoxLayout* layout);
+  void build_preview_panel(QVBoxLayout* layout);
+  std::string current_source() const;  // what both the preview and the crawl send
+  void schedule_preview();             // after an edit; a burst of edits asks once
+  void request_preview();
+  void show_preview_pending();
+  void set_preview_status(const QString& text, bool problem);
+  void show_preview_values(const PreviewView& view);  // an empty view clears them
+  void fail_preview(const QString& reason);
+
   ApiClient* api_ = nullptr;
   DashboardRole role_ = DashboardRole::Overseer;
 
@@ -85,6 +100,17 @@ class CrawlWidget : public QWidget {
   bool busy_ = false;
   QElapsedTimer job_clock_;
   int64_t queued_warn_seconds_ = kQueuedWarnSeconds;
+  QTimer* preview_timer_ = nullptr;
+  int preview_generation_ = 0;
+  QLabel* locked_label_ = nullptr;
+  QListWidget* locked_list_ = nullptr;
+  QLabel* preview_count_ = nullptr;
+  QLabel* preview_status_ = nullptr;
+  QPlainTextEdit* preview_sent_ = nullptr;
+  QLabel* preview_slots_ = nullptr;
+  QLabel* preview_rating_ = nullptr;
+  QPlainTextEdit* preview_client_ = nullptr;
+  QLabel* preview_checks_ = nullptr;
   QLabel* rate_label_ = nullptr;
   QLabel* paid_label_ = nullptr;
   QLabel* pass_label_ = nullptr;

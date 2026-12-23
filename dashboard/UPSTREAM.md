@@ -566,11 +566,12 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
 | `src/screens/cast/register.cpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
 | `src/screens/cast/register.hpp` | verbatim | |
-| `src/screens/crawl/README.md` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
-| `src/screens/crawl/crawl_model.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
-| `src/screens/crawl/crawl_model.hpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
-| `src/screens/crawl/crawl_screen.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
-| `src/screens/crawl/crawl_screen.hpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
+| `src/screens/crawl/README.md` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
+| `src/screens/crawl/crawl_model.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
+| `src/screens/crawl/crawl_model.hpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
+| `src/screens/crawl/crawl_screen.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
+| `src/screens/crawl/crawl_screen_preview.cpp` | ca-only | The query preview: locked rules, local catalog count and the effective query. |
+| `src/screens/crawl/crawl_screen.hpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
 | `src/screens/crawl/register.cpp` | verbatim | |
 | `src/screens/crawl/register.hpp` | verbatim | |
 | `src/screens/credit/credit_panel.cpp` | ca-only | Absent at the pin. Imported verbatim from RP `393ef3e9c` for API-1; CA supplies the RP connection. |
@@ -1243,8 +1244,8 @@ did not are verbatim at the new pin.
 | `test/screens/cast/fixtures/view_forms.json` | verbatim | |
 | `test/screens/cast/fixtures/view_staff.json` | verbatim | |
 | `test/screens/cast/fixtures/whatif.json` | verbatim | |
-| `test/screens/crawl/crawl_core_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
-| `test/screens/crawl/crawl_gui_smoke_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
+| `test/screens/crawl/crawl_core_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
+| `test/screens/crawl/crawl_gui_smoke_test.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
 | `test/screens/curate/curate_core_test.cpp` | adapted | Also tests the per-area coverage summary. |
 | `test/screens/curate/curate_gui_smoke_test.cpp` | adapted | Expose linked art selection in the Curate editor. Reloads, drafts, moves, uploads and late replies against a loopback fake server. |
 | `test/screens/curate/curate_live_test.cpp` | adapted | Inbox tags are asserted in their own area and add no coverage. |

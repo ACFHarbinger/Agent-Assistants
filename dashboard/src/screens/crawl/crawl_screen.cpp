@@ -74,6 +74,7 @@ void CrawlWidget::build_ui() {
   layout->addWidget(exclude_edit_);
   layout->addWidget(new QLabel("Effective excludes", this));
   layout->addWidget(exclude_chips_host_);
+  build_locked_rules(layout);
   layout->addWidget(new QLabel("Rating", this));
   layout->addWidget(rating_edit_);
   connect(exclude_edit_, &QLineEdit::textChanged, this, [this] { rebuild_exclude_chips(); });
@@ -122,6 +123,7 @@ void CrawlWidget::build_ui() {
   dry_run_box_->setChecked(true);
   layout->addWidget(dry_run_box_);
 
+  build_preview_panel(layout);
   auto add_metric = [this, layout](QLabel*& slot, const char* name, const QString& text) {
     slot = new QLabel(text, this);
     slot->setObjectName(QString::fromLatin1(name));
@@ -191,7 +193,7 @@ void CrawlWidget::enqueue() {
     return;
   }
   const bool dry = dry_run_box_->isChecked();
-  const auto payload = build_enqueue_payload(source_box_->currentText().toStdString(), draft, dry,
+  const auto payload = build_enqueue_payload(current_source(), draft, dry,
                                              output_dir_edit_->text().toStdString(),
                                              max_items_box_->value());
   const QJsonObject obj =
@@ -289,7 +291,10 @@ void CrawlWidget::reload_session() {
   ++in_flight_;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json("/session", [this](const ApiResponse& resp) {
+  request_preview();
+  ApiRequest request;
+  request.path = QStringLiteral("/session");
+  api_->send(request, this, [this](const ApiResponse& resp) {
     if (!resp.ok) {
       if (resp.status == 0 || resp.status >= 500) {
         in_flight_ = 0;
@@ -349,11 +354,6 @@ void CrawlWidget::show_preview_metrics(const std::string& preview_json) {
   samples_label_->setText(QString::fromStdString(metrics.samples_line));
 }
 
-void CrawlWidget::set_preview_chips(const std::vector<query_chips::ChipView>& chips) {
-  preview_chips_ = chips;
-  rebuild_exclude_chips();
-}
-
 void CrawlWidget::remove_shown_chip(const query_chips::ChipView& chip) {
   const bool partner = role_ == DashboardRole::Partner;
   if (!query_chips::chip_remove_allowed(chip, partner)) return;
@@ -378,6 +378,7 @@ void CrawlWidget::rebuild_exclude_chips() {
   const std::vector<query_chips::ChipView> chips =
       query_chips::merge_exclude_chips(preview_chips_, current_draft().exclude);
   for (const query_chips::ChipView& chip : chips) {
+    if (query_chips::chip_is_permanent(chip)) continue;  // in the locked rules list
     auto* frame = new QFrame(exclude_chips_host_);
     frame->setObjectName(QStringLiteral("crawl-chip"));
     frame->setProperty("chipTag", QString::fromStdString(chip.tag));
