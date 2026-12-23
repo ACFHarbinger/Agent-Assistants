@@ -29,6 +29,7 @@ class LibraryRelations;
 class LibraryEditor : public QWidget {
  public:
   LibraryEditor(QString kind, QWidget* parent);
+  QSize minimumSizeHint() const override;
   void setEntry(QJsonObject entry, QJsonArray listings, QJsonArray references);
   void refreshChoices(QJsonArray listings, QJsonArray references);
   QStringList defaultCategories() const;

@@ -52,6 +52,7 @@ void CurateWidget::build_ui() {
     new_set_name_ = new QLineEdit(sets_page);
     new_set_name_->setPlaceholderText("New art set name…");
     auto* create_btn = new QPushButton("Create Set", sets_page);
+    create_btn->setObjectName("curateCreateSet");
     auto* refresh_sets_btn = new QPushButton("Refresh", sets_page);
     create_row->addWidget(new_set_name_, 1);
     create_row->addWidget(create_btn);
@@ -77,6 +78,7 @@ void CurateWidget::build_ui() {
     bucket_filter_combo_->addItem("Kept", "kept");
     bucket_filter_combo_->addItem("Rejected", "rejected");
     auto* upload_btn = new QPushButton("Upload PNG…", mid_box);
+    upload_btn->setObjectName("curateUpload");
     filter_row->addWidget(new QLabel("Bucket:", mid_box));
     filter_row->addWidget(bucket_filter_combo_);
     filter_row->addWidget(upload_btn);
@@ -105,6 +107,7 @@ void CurateWidget::build_ui() {
     auto* div_btn = new QPushButton("Diversity", mid_box);
     promote_adult_check_ = new QCheckBox("Adult confirmed", mid_box);
     auto* promote_btn = new QPushButton("Promote Kept", mid_box);
+    promote_btn->setObjectName("curatePromoteKept");
     diag_row->addWidget(warn_btn);
     diag_row->addWidget(div_btn);
     diag_row->addWidget(promote_adult_check_);
@@ -132,6 +135,7 @@ void CurateWidget::build_ui() {
     caption_edit_ = new QTextEdit(right_box);
     caption_edit_->setMaximumHeight(80);
     auto* save_cap_btn = new QPushButton("Save Caption", right_box);
+    save_cap_btn->setObjectName("curateSaveCaption");
     ed_form->addRow("Caption", caption_edit_);
     ed_form->addRow("", save_cap_btn);
 
@@ -139,6 +143,7 @@ void CurateWidget::build_ui() {
     tags_edit_ = new QLineEdit(right_box);
     tags_edit_->setPlaceholderText("comma, separated, tags");
     auto* save_tags_btn = new QPushButton("Save Tags", right_box);
+    save_tags_btn->setObjectName("curateSaveTags");
     tags_row->addWidget(tags_edit_, 1);
     tags_row->addWidget(save_tags_btn);
     ed_form->addRow("Tags", tags_row);
@@ -148,6 +153,7 @@ void CurateWidget::build_ui() {
     rating_spin_->setRange(1, 5);
     rating_spin_->setValue(3);
     auto* save_rate_btn = new QPushButton("Save Rating", right_box);
+    save_rate_btn->setObjectName("curateSaveRating");
     rate_row->addWidget(rating_spin_);
     rate_row->addWidget(save_rate_btn);
     ed_form->addRow("Overseer Rating", rate_row);
@@ -155,8 +161,11 @@ void CurateWidget::build_ui() {
 
     auto* move_row = new QHBoxLayout();
     auto* to_inbox_btn = new QPushButton("-> Inbox", right_box);
+    to_inbox_btn->setObjectName("curateToInbox");
     auto* to_kept_btn = new QPushButton("-> Kept", right_box);
+    to_kept_btn->setObjectName("curateToKept");
     auto* to_rej_btn = new QPushButton("-> Rejected", right_box);
+    to_rej_btn->setObjectName("curateToRejected");
     move_row->addWidget(to_inbox_btn);
     move_row->addWidget(to_kept_btn);
     move_row->addWidget(to_rej_btn);
@@ -211,7 +220,9 @@ void CurateWidget::build_ui() {
 
     auto* cat_actions = new QHBoxLayout();
     auto* adult_ok_btn = new QPushButton("Approve Adult Review", cat_page);
+    adult_ok_btn->setObjectName("curateApproveAdult");
     auto* adult_rej_btn = new QPushButton("Reject Adult Review", cat_page);
+    adult_rej_btn->setObjectName("curateRejectAdult");
     cat_actions->addWidget(adult_ok_btn);
     cat_actions->addWidget(adult_rej_btn);
     cat_actions->addStretch(1);
@@ -230,12 +241,16 @@ void CurateWidget::build_ui() {
     purpose_combo_->addItem("eval");
     export_adult_check_ = new QCheckBox("Overseer confirmed all T1/T2 subjects are adult-coded", exp_box);
     auto* export_btn = new QPushButton("Export Selected to Dataset", exp_box);
+    export_btn->setObjectName("curateExport");
     exp_form->addRow("Dataset name", export_name_edit_);
     exp_form->addRow("Trigger base", trigger_edit_);
     exp_form->addRow("Trigger preview", trigger_preview_label_);
     exp_form->addRow("Purpose", purpose_combo_);
     exp_form->addRow("", export_adult_check_);
-    exp_form->addRow("", export_btn);
+    auto* export_row = new QHBoxLayout();  // keeps the button as wide as its text, not the form
+    export_row->addWidget(export_btn);
+    export_row->addStretch(1);
+    exp_form->addRow("", export_row);
     cat_root->addWidget(exp_box);
 
     catalog_status_label_ = new QLabel(cat_page);

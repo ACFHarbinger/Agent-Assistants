@@ -7,8 +7,11 @@
 #include <QKeyEvent>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QStackedWidget>
+#include <QTabWidget>
 #include <QTextEdit>
 #include <QTreeWidget>
 #include <unistd.h>
@@ -18,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -31,6 +35,7 @@
 #include "core/screen.h"
 #include "core/settings_store.hpp"
 #include "core/theme.hpp"
+#include "ui/data/art_selection.hpp"
 #include "ui/theme/theme_colors.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "screens/atlas/shell/atlas_screen.hpp"
@@ -42,6 +47,7 @@
 #include "screens/presets/presets_screen.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/provenance/provenance_screen.hpp"
+#include "screens/research/research_runs_panel.hpp"
 #include "screens/research/research_screen.hpp"
 #include "screens/server/server_screen.hpp"
 #include "screens/review/review_screen.hpp"
@@ -170,6 +176,182 @@ void curate_keeps_its_place(const std::filesystem::path& root) {
         "curate place: the PNG is requested once");
   w.close();
   QApplication::processEvents();
+}
+
+// The main buttons of the ten screens that have to work with large text (#562). A screen's
+// buttons are listed here by object name, so renaming or dropping one fails the check below.
+struct MainActions {
+  const char* screen;
+  std::vector<const char*> buttons;
+};
+
+const std::vector<MainActions>& main_actions() {
+  static const std::vector<MainActions> kActions = {
+      {"review", {"reviewKeep", "reviewMaybe", "reviewReject", "reviewPrevious", "reviewNext",
+                  "reviewClose", "reviewReload"}},
+      {"curate", {"curateCreateSet", "curateUpload", "editSetImage", "curatePromoteKept",
+                  "curateSaveCaption", "curateSaveTags", "curateSaveRating", "curateToInbox",
+                  "curateToKept", "curateToRejected", "curateApproveAdult", "curateRejectAdult",
+                  "curateExport"}},
+      {"editor", {"backToCurate", "editorApply", "editorUndo", "editorNewNote", "editorSaveNote"}},
+      {"gallery", {"galleryUp", "galleryRefresh", "galleryPrevious", "galleryNext"}},
+      {"media", {"mediaKeep", "mediaMaybe", "mediaReject", "mediaOpenInspect", "mediaUp",
+                 "mediaRefresh", "mediaMarkFolderRead"}},
+      {"inspect", {"inspectBrowseA", "inspectBrowseB", "inspectLoad", "inspectFit",
+                   "inspectActualSize", "inspectKeep", "inspectMaybe", "inspectReject"}},
+      {"research", {"researchAppendRow", "researchInsertSession", "researchLaunchButton",
+                    "researchOpenGraph", "researchAddToJournal", "benchLaunch", "researchLabAddGoal",
+                    "researchLabPropose"}},
+      {"training", {"trainingBrowse", "trainingLaunch", "trainingStop", "trainingRefresh",
+                    "computeNorms", "trainingCurves"}},
+      {"private_catalog", {"libraryAdd", "libraryImport", "librarySave", "libraryDelete",
+                           "libraryDedup", "libraryRecords", "gameSave"}},
+      {"ca-settings", {"caSettingsRefresh", "caSettingsPrefSave", "caSettingsPrefDiscard",
+                       "caSettingsPrefDefaults"}},
+  };
+  return kActions;
+}
+
+void settle() {
+  for (int i = 0; i < 4; ++i) QApplication::processEvents();
+}
+
+// Opens the tabs and pages the widget is on, as clicking them would.
+void turn_to(QWidget* widget) {
+  for (QWidget* page = widget; page->parentWidget(); page = page->parentWidget()) {
+    auto* stack = qobject_cast<QStackedWidget*>(page->parentWidget());
+    if (!stack || stack->indexOf(page) < 0) continue;
+    if (auto* tabs = qobject_cast<QTabWidget*>(stack->parentWidget())) {
+      tabs->setCurrentWidget(page);
+    } else {
+      stack->setCurrentWidget(page);
+    }
+  }
+  settle();
+}
+
+// Empty when all of the button is in the window, scrolling to it if need be. Otherwise why not.
+std::string out_of_reach(QWidget* window, QWidget* button) {
+  turn_to(button);
+  if (!button->isVisible()) return "is hidden";
+  for (QWidget* parent = button->parentWidget(); parent; parent = parent->parentWidget()) {
+    auto* area = qobject_cast<QScrollArea*>(parent);
+    if (!area) continue;
+    const int x = area->horizontalScrollBar()->value();
+    const int y = area->verticalScrollBar()->value();
+    area->ensureWidgetVisible(button, 0, 0);
+    if ((area->horizontalScrollBar()->value() != x && area->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff) ||
+        (area->verticalScrollBar()->value() != y && area->verticalScrollBarPolicy() == Qt::ScrollBarAlwaysOff)) {
+      return "has to be scrolled to, and there is no scroll bar";
+    }
+  }
+  settle();
+  const auto size = [](const QSize& s) { return std::to_string(s.width()) + "x" + std::to_string(s.height()); };
+  const QRect whole(button->mapTo(window, QPoint()), button->size());
+  QRect seen = whole & window->rect();
+  for (QWidget* parent = button->parentWidget(); parent && parent != window; parent = parent->parentWidget()) {
+    seen &= QRect(parent->mapTo(window, QPoint()), parent->size());
+  }
+  // A row of buttons beside a tab bar can lose a pixel of its border; that is not lost text.
+  if (!seen.contains(whole.adjusted(1, 1, -1, -1))) return "is cut off: " + size(seen.size()) + " of " + size(whole.size()) + " shows";
+  const QSize text = button->minimumSizeHint();
+  if (button->width() < text.width() || button->height() < text.height()) {
+    return "is squeezed to " + size(button->size()) + ", its text needs " + size(text);
+  }
+  const QRect inner = whole.adjusted(3, 3, -3, -3);
+  for (const QPoint& point : {inner.center(), inner.topLeft(), inner.topRight(), inner.bottomLeft(), inner.bottomRight()}) {
+    QWidget* top = window->childAt(point);
+    if (top != button && !button->isAncestorOf(top)) {
+      return std::string("is covered by ") + (top ? top->metaObject()->className() : "nothing") + " " +
+             (top ? top->objectName().toStdString() : "");
+    }
+  }
+  return {};
+}
+
+// With text at 200%, on a small and a full HD window: every main button can be seen whole, at
+// once or by scrolling. Returns the screens this build does not have; one it has must open.
+std::set<std::string> large_text_keeps_actions_reachable(const std::filesystem::path& root) {
+  using rp::dashboard::review::GridItem;
+  std::set<std::string> skipped;
+  rp::dashboard::test::FakeControl server;
+  // The catalog opens through its usual access check, on a synthetic session.
+  server.reply("POST /private/provenance/unlock", 200, R"({"mode":"synthetic","lease":"fixture-lease"})");
+  server.reply("POST /private/provenance/query", 200, R"({"counts":{},"cards":[],"refs":[]})");
+  server.reply("POST /private/provenance/lock", 200, "{}");
+  server.delay("POST /private/provenance/watch", 60000);
+  std::unique_ptr<rp::dashboard::ApiClient> api(server.make_client(nullptr));
+  qputenv("RP_CATALOG_SESSION_TOKEN", "fixture-launch");
+  qputenv("RP_CATALOG_SESSION_ORIGIN", QByteArray::fromStdString(api->base_url().origin));
+
+  rp::dashboard::SettingsStore settings(rp::dashboard::SettingsStore::default_path(root));
+  rp::dashboard::ServerLauncher launcher(root, "127.0.0.1", server.port());
+  {
+    rp::dashboard::MainWindow w(api.get(), &settings, &launcher, root.string(), root.string());
+    w.set_font_scale(2.0, false);
+    for (const QSize& size : {QSize(1280, 800), QSize(1920, 1080)}) {
+      w.resize(size);
+      w.show();
+      settle();
+      const std::string at = " at 200% text in " + std::to_string(size.width()) + "x" + std::to_string(size.height());
+      check(w.size() == size, ("the window fits" + at + ", not " + std::to_string(w.width()) + "x" +
+                               std::to_string(w.height())).c_str());
+      for (const auto& [id, buttons] : main_actions()) {
+        auto* screen = w.screen_by_id(id);
+        if (!screen) {
+          skipped.insert(id);
+          continue;
+        }
+        const std::string name = id;
+        const bool opened = name == "editor"
+                                ? w.navigate_to(rp::dashboard::ArtSelection{"lantern", "p05.png", "kept", ""}.route("editor"))
+                                : w.navigate_to(name);
+        if (!opened) {
+          check(false, (name + " does not open" + at).c_str());
+          continue;
+        }
+        if (auto* review = qobject_cast<rp::dashboard::review::ReviewWidget*>(screen->widget())) {
+          std::vector<GridItem> items(3);
+          for (size_t i = 0; i < items.size(); ++i) {
+            items[i].library = rp::dashboard::review::Library::Concepts;
+            items[i].kind = rp::dashboard::review::Kind::Image;
+            items[i].name = "lantern_s" + std::to_string(i) + ".png";
+            items[i].rel = items[i].name;
+          }
+          review->show_grid_items(items);
+          review->open_filtered_index(1);
+        }
+        if (auto* research = qobject_cast<rp::dashboard::research::ResearchWidget*>(screen->widget())) {
+          rp::dashboard::research::RunDetail run;
+          run.name = "lantern_sweep";
+          run.graphs = {"dev1_s101.json"};
+          research->runs()->set_run_detail(run);
+        }
+        QElapsedTimer clock;
+        clock.start();
+        while (!screen->widget()->findChild<QWidget*>(buttons.front()) && clock.elapsed() < 5000) {
+          QApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+        settle();
+        for (const char* button_name : buttons) {
+          const auto found = screen->widget()->findChildren<QWidget*>(button_name);
+          check(!found.isEmpty(), (name + " has no " + button_name + at).c_str());
+          for (QWidget* button : found) {  // Sources and Characters each have a Save, for one
+            std::string problem = out_of_reach(&w, button);
+            for (clock.restart(); !problem.empty() && clock.elapsed() < 1000; problem = out_of_reach(&w, button)) {
+              QApplication::processEvents(QEventLoop::AllEvents, 5);  // replies still move the page
+            }
+            check(problem.empty(), (name + ": " + button_name + " " + problem + at).c_str());
+          }
+        }
+      }
+    }
+    w.close();
+    settle();
+  }
+  qunsetenv("RP_CATALOG_SESSION_TOKEN");
+  qunsetenv("RP_CATALOG_SESSION_ORIGIN");
+  return skipped;
 }
 
 }  // namespace
@@ -1000,14 +1182,6 @@ int main(int argc, char* argv[]) {
       check(w3.font_scale() > 0.99 && w3.font_scale() < 1.01, "Lane 28 font scale resets to 100%");
       w3.set_font_scale(2.0, false);
       check(w3.font_scale() > 1.99, "large text reaches 200%");
-      for (auto id : {"review", "curate", "editor", "gallery", "media", "inspect",
-                      "research", "training", "private_catalog", "ca-settings"}) {
-        // Private or feature-gated screens keep their ordinary access checks.
-        if (!w3.navigate_to(id)) continue;
-        app.processEvents();
-        auto* screen = w3.screen_by_id(id);
-        check(screen && screen->widget()->width() > 0, "screen mounts with large text");
-      }
       w3.set_font_scale(1., false);
     }
   }
@@ -1234,8 +1408,18 @@ int main(int argc, char* argv[]) {
     curate_keeps_its_place(place_root);
   }
 
+  // 12. Main buttons with text at 200%.
+  std::set<std::string> skipped;
+  {
+    const auto text_root = tmp_root / "large_text";
+    std::filesystem::create_directories(text_root, ec);
+    skipped = large_text_keeps_actions_reachable(text_root);
+  }
+
   std::filesystem::remove_all(tmp_root, ec);
   if (g_failures > 0) return 1;
-  std::cout << "dashboard_gui_smoke: PASS\n";
+  std::cout << "dashboard_gui_smoke: PASS";
+  for (const auto& id : skipped) std::cout << "; SKIPPED " << id << ", not in this build";
+  std::cout << "\n";
   return 0;
 }

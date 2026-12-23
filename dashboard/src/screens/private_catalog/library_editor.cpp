@@ -73,6 +73,16 @@ QVBoxLayout* section(QVBoxLayout* layout, const QString& title) {
 
 }  // namespace
 
+// The form scrolls, so by itself it asks for next to no width, and large text in the grid beside
+// it would squeeze it to a sliver. It keeps room for its Save and Delete buttons.
+QSize LibraryEditor::minimumSizeHint() const {
+  const auto margins = scroll_->widget()->layout()->contentsMargins();
+  const int row = 2 * qMax(save_button_->sizeHint().width(), delete_button_->sizeHint().width()) +
+                  scroll_->widget()->layout()->spacing() + margins.left() + margins.right();
+  const int frame = 2 * scroll_->frameWidth() + scroll_->verticalScrollBar()->sizeHint().width();
+  return QWidget::minimumSizeHint().expandedTo({row + frame, 0});
+}
+
 LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), kind_(kind) {
   const bool source = kind_ == "source";
   setObjectName("libraryEditor");

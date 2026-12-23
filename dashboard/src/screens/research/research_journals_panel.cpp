@@ -252,6 +252,7 @@ void JournalsPanel::build_ui() {
   add_run_ = new QLineEdit(add_box);
   add_run_->setPlaceholderText(tr("run folder, e.g. _agent_claude_g_cfg30b"));
   add_submit_ = new QPushButton(tr("Append row"), add_box);
+  add_submit_->setObjectName("researchAppendRow");
   add_message_ = new QLabel(add_box);
   add_message_->setWordWrap(true);
   add_message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -266,7 +267,11 @@ void JournalsPanel::build_ui() {
   add_form->addRow(tr("Verdict"), add_verdict_);
   add_form->addRow(QString(), locked_note_);
   add_form->addRow(tr("Run"), add_run_);
-  add_form->addRow(QString(), add_submit_);
+  // The buttons stay as wide as their text: in large text the form is wider than the window.
+  auto* add_row = new QHBoxLayout();
+  add_row->addWidget(add_submit_);
+  add_row->addStretch(1);
+  add_form->addRow(QString(), add_row);
   add_form->addRow(QString(), add_message_);
   append_layout->addWidget(add_box);
   connect(add_submit_, &QPushButton::clicked, this, &JournalsPanel::submit_add_result);
@@ -282,6 +287,7 @@ void JournalsPanel::build_ui() {
   sess_narrative_->setPlaceholderText(tr("A few lines of narrative (markdown)."));
   sess_narrative_->setMaximumHeight(120);
   sess_submit_ = new QPushButton(tr("Insert session at the top of the log"), sess_box);
+  sess_submit_->setObjectName("researchInsertSession");
   sess_message_ = new QLabel(sess_box);
   sess_message_->setWordWrap(true);
   sess_message_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -289,7 +295,10 @@ void JournalsPanel::build_ui() {
   sess_form->addRow(tr("Date"), sess_date_);
   sess_form->addRow(tr("Title"), sess_title_);
   sess_form->addRow(tr("Narrative"), sess_narrative_);
-  sess_form->addRow(QString(), sess_submit_);
+  auto* sess_row = new QHBoxLayout();
+  sess_row->addWidget(sess_submit_);
+  sess_row->addStretch(1);
+  sess_form->addRow(QString(), sess_row);
   sess_form->addRow(QString(), sess_message_);
   append_layout->addWidget(sess_box);
   append_layout->addStretch(1);

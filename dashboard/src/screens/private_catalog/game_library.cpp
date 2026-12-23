@@ -194,7 +194,7 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   connect(inspirations_->model(), &QAbstractItemModel::rowsRemoved, this, queueImages);
   auto* save = button(tr("Save character"), "gameSave", page);
   save->setProperty("role", "primary");
-  column->addWidget(save);
+  column->addWidget(save, 0, Qt::AlignLeft);  // the form can be wider than its pane
   connect(save, &QPushButton::clicked, this, [this] {
     if (name_->text().trimmed().isEmpty()) {
       name_->setFocus();

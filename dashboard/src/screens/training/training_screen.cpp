@@ -93,6 +93,7 @@ void TrainingWidget::build_ui() {
   auto* dataset_row = new QHBoxLayout();
   dataset_edit_ = new QLineEdit(dataset_group);
   auto* browse_button = new QPushButton(QStringLiteral("Browse"), dataset_group);
+  browse_button->setObjectName("trainingBrowse");
   dataset_row->addWidget(dataset_edit_, /*stretch*/ 1);
   dataset_row->addWidget(browse_button);
   dataset_layout->addLayout(dataset_row);
@@ -126,8 +127,11 @@ void TrainingWidget::build_ui() {
   wb_overrides_edit_ = new QLineEdit(wb_group);
   wb_overrides_edit_->setPlaceholderText(QStringLiteral("Hydra overrides (space-separated)"));
   wb_launch_btn_ = new QPushButton(QStringLiteral("Launch"), wb_group);
+  wb_launch_btn_->setObjectName("trainingLaunch");
   wb_stop_btn_ = new QPushButton(QStringLiteral("Stop"), wb_group);
+  wb_stop_btn_->setObjectName("trainingStop");
   auto* wb_refresh_btn = new QPushButton(QStringLiteral("Refresh"), wb_group);
+  wb_refresh_btn->setObjectName("trainingRefresh");
   wb_controls->addWidget(wb_kind_combo_);
   wb_controls->addWidget(wb_name_edit_, 1);
   wb_controls->addWidget(wb_gpu_check_);

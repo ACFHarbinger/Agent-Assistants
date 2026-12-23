@@ -578,7 +578,7 @@ did not are verbatim at the new pin.
 | `src/screens/curate/README.md` | adapted | Describes the widget files and what a reload keeps. |
 | `src/screens/curate/curate_model.cpp` | adapted | Reads per-area coverage (kept, rejected, unreviewed) and prints one summary line per area. |
 | `src/screens/curate/curate_model.hpp` | adapted | Per-area coverage fields of the diversity reply. |
-| `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Every return to the screen reloads; a preview on its way is not requested again; a late reply does not reopen a set that was left. |
+| `src/screens/curate/curate_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Every return to the screen reloads; a preview on its way is not requested again; a late reply does not reopen a set that was left. Main buttons have object names; Export keeps the width of its text. |
 | `src/screens/curate/curate_screen_actions.cpp` | ca-only | Definitions split out of `curate_screen.cpp`. |
 | `src/screens/curate/curate_screen_drafts.cpp` | ca-only | Keeps the selected image, scroll position and unsaved caption, tags and rating across reloads. |
 | `src/screens/curate/curate_screen.hpp` | adapted | Expose linked art selection in the Curate editor. Per-image drafts of unsaved text. |
@@ -606,7 +606,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/README.md` | adapted | Document the Notes tab and the vault routes used by the shared editor. |
 | `src/screens/editor/editor_model.cpp` | adapted | Parse vault notes, wiki links, math spans and backlinks and construct vault requests. |
 | `src/screens/editor/editor_model.hpp` | adapted | Expose note, link and math types and the vault request helpers. |
-| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
+| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). Main buttons have object names. |
 | `src/screens/editor/editor_screen_notes.cpp` | ca-only | Definitions split out of `editor_screen.cpp`. |
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
@@ -730,7 +730,7 @@ did not are verbatim at the new pin.
 | `src/screens/gallery/README.md` | verbatim | |
 | `src/screens/gallery/gallery_core_model.cpp` | verbatim | |
 | `src/screens/gallery/gallery_core_model.hpp` | verbatim | |
-| `src/screens/gallery/gallery_screen.cpp` | verbatim | |
+| `src/screens/gallery/gallery_screen.cpp` | adapted | Main buttons have object names. |
 | `src/screens/gallery/gallery_screen.hpp` | verbatim | |
 | `src/screens/gallery/register.cpp` | verbatim | |
 | `src/screens/gallery/register.hpp` | verbatim | |
@@ -744,7 +744,7 @@ did not are verbatim at the new pin.
 | `src/screens/inspect/inspect_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/inspect/inspect_model_metrics.cpp` | ca-only | Definitions split out of `inspect_model.cpp`. |
 | `src/screens/inspect/inspect_model.hpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
-| `src/screens/inspect/inspect_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Local pairs are decoded on a worker. |
+| `src/screens/inspect/inspect_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Local pairs are decoded on a worker. Main buttons have object names. |
 | `src/screens/inspect/inspect_screen_canvas.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. |
 | `src/screens/inspect/inspect_screen_refs.cpp` | ca-only | Definitions split out of `inspect_screen.cpp`. Decodes on a worker and drops replies that were replaced. |
 | `src/screens/inspect/inspect_screen.hpp` | adapted | Support aligned overlays, asynchronous comparison jobs and decoding on a worker. |
@@ -770,7 +770,7 @@ did not are verbatim at the new pin.
 | `src/screens/media/README.md` | verbatim | |
 | `src/screens/media/media_core_model.cpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
 | `src/screens/media/media_core_model.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
-| `src/screens/media/media_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/media/media_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Main buttons have object names. |
 | `src/screens/media/media_screen_files.cpp` | ca-only | Definitions split out of `media_screen.cpp`. |
 | `src/screens/media/media_screen.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
 | `src/screens/media/register.cpp` | verbatim | |
@@ -901,7 +901,7 @@ did not are verbatim at the new pin.
 | `src/screens/research/research_insights_panels_detail.hpp` | ca-only | Helpers and private types split out of `research_insights_panels.cpp`. |
 | `src/screens/research/research_insights_panels_refresh_slots.cpp` | ca-only | Definitions split out of `research_insights_panels.cpp`. |
 | `src/screens/research/research_insights_panels.hpp` | verbatim | |
-| `src/screens/research/research_journals_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
+| `src/screens/research/research_journals_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). Append buttons have object names and keep the width of their text. |
 | `src/screens/research/research_journals_panel_detail.hpp` | ca-only | Helpers and private types split out of `research_journals_panel.cpp`. |
 | `src/screens/research/research_journals_panel_set_journal_detail.cpp` | ca-only | Definitions split out of `research_journals_panel.cpp`. |
 | `src/screens/research/research_journals_panel.hpp` | verbatim | |
@@ -1024,7 +1024,7 @@ did not are verbatim at the new pin.
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | verbatim | |
 | `src/screens/training/training_model.hpp` | verbatim | |
-| `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
+| `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). Main buttons have object names. |
 | `src/screens/training/training_screen.hpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `src/screens/workbench/register.cpp` | verbatim | |
 | `src/screens/workbench/register.hpp` | verbatim | |
@@ -1106,7 +1106,7 @@ did not are verbatim at the new pin.
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
-| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. |
+| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |

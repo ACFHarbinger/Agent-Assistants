@@ -108,7 +108,7 @@ void LabPanel::build_ui() {
   auto* add = new QPushButton(tr("Add goal"), goals_box);
   add->setObjectName("researchLabAddGoal");
   connect(add, &QPushButton::clicked, this, &LabPanel::submit_goal);
-  goals_layout->addWidget(add);
+  goals_layout->addWidget(add, 0, Qt::AlignLeft);
   right_layout->addWidget(goals_box, 1);
 
   auto* prop_box = new QGroupBox(tr("Directions and what to learn next"), right);
@@ -125,7 +125,7 @@ void LabPanel::build_ui() {
   propose_btn_->setObjectName("researchLabPropose");
   propose_btn_->setEnabled(false);
   connect(propose_btn_, &QPushButton::clicked, this, &LabPanel::submit_propose);
-  prop_layout->addWidget(propose_btn_);
+  prop_layout->addWidget(propose_btn_, 0, Qt::AlignLeft);
   right_layout->addWidget(prop_box, 1);
 
   split->setStretchFactor(0, 1);

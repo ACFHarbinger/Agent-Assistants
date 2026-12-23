@@ -132,6 +132,7 @@ void ReviewWidget::build_ui() {
   thumb_slider_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   auto* mark_folder = new QPushButton(QStringLiteral("Mark folder read"), this);
   auto* reload = new QPushButton(QStringLiteral("↻ Reload"), this);
+  reload->setObjectName("reviewReload");
   reload->setToolTip(QStringLiteral("Reload this review set (F5)"));
   verdict_combo_ = new QComboBox(this);
   verdict_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -195,11 +196,14 @@ void ReviewWidget::build_ui() {
   viewer_title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   auto* viewer_toolbar = new QHBoxLayout();
   auto* prev = new QPushButton(QStringLiteral("← Previous"), viewer_);
+  prev->setObjectName("reviewPrevious");
   auto* next = new QPushButton(QStringLiteral("Next →"), viewer_);
+  next->setObjectName("reviewNext");
   auto* zoom_out = new QPushButton(QStringLiteral("−"), viewer_);
   auto* zoom_in = new QPushButton(QStringLiteral("+"), viewer_);
   auto* zoom_fit = new QPushButton(QStringLiteral("Fit (0)"), viewer_);
   auto* close = new QPushButton(QStringLiteral("Close (Esc)"), viewer_);
+  close->setObjectName("reviewClose");
   viewer_toolbar->addWidget(prev);
   viewer_toolbar->addWidget(next);
   viewer_toolbar->addWidget(zoom_out);
@@ -261,8 +265,11 @@ void ReviewWidget::build_ui() {
   score_row->addStretch(1);
   auto* submit_row = new QHBoxLayout();
   auto* keep = new QPushButton(QStringLiteral("Keep"), viewer_);
+  keep->setObjectName("reviewKeep");
   auto* maybe = new QPushButton(QStringLiteral("Maybe"), viewer_);
+  maybe->setObjectName("reviewMaybe");
   auto* reject = new QPushButton(QStringLiteral("Reject"), viewer_);
+  reject->setObjectName("reviewReject");
   submit_row->addWidget(keep);
   submit_row->addWidget(maybe);
   submit_row->addWidget(reject);

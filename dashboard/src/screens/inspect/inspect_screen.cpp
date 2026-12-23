@@ -45,10 +45,13 @@ void InspectWidget::build_ui() {
     a_edit_ = new QLineEdit(this);
     a_edit_->setPlaceholderText("Image A (root:path or local file)");
     auto* browse_a = new QPushButton("A…", this);
+    browse_a->setObjectName("inspectBrowseA");
     b_edit_ = new QLineEdit(this);
     b_edit_->setPlaceholderText("Image B (root:path or local file)");
     auto* browse_b = new QPushButton("B…", this);
+    browse_b->setObjectName("inspectBrowseB");
     auto* load_btn = new QPushButton("Load", this);
+    load_btn->setObjectName("inspectLoad");
     src_row->addWidget(new QLabel("A:", this));
     src_row->addWidget(a_edit_, 1);
     src_row->addWidget(browse_a);
@@ -65,7 +68,9 @@ void InspectWidget::build_ui() {
         mode_combo_->addItem(QString::fromStdString(label), QString::fromStdString(mode_id(m)));
     }
     auto* fit_btn = new QPushButton("Fit", this);
+    fit_btn->setObjectName("inspectFit");
     auto* one_btn = new QPushButton("1:1", this);
+    one_btn->setObjectName("inspectActualSize");
 
     swipe_label_ = new QLabel("Swipe:", this);
     swipe_slider_ = new QSlider(Qt::Horizontal, this);
@@ -146,8 +151,11 @@ void InspectWidget::build_ui() {
     note_edit_ = new QLineEdit(this);
     note_edit_->setPlaceholderText("Verdict note for B…");
     auto* keep_btn = new QPushButton("Keep B", this);
+    keep_btn->setObjectName("inspectKeep");
     auto* maybe_btn = new QPushButton("Maybe B", this);
+    maybe_btn->setObjectName("inspectMaybe");
     auto* reject_btn = new QPushButton("Reject B", this);
+    reject_btn->setObjectName("inspectReject");
     rate_row->addWidget(new QLabel("Score:", this));
     rate_row->addWidget(score_combo_);
     rate_row->addWidget(note_edit_, 1);
