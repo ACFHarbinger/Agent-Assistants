@@ -139,9 +139,13 @@ bool views_show_the_saved_settings() {
   }
 
   // The higher of two saved layers wins whatever name it uses for the setting.
-  const auto layered = project(QJsonObject{{"id", "demo"}, {"config", QJsonObject{{"checkpoint", "older"}, {"cfg", 4}}},
-                                           {"resolved_config", QJsonObject{{"ckpt", "newer"}}}}, "workbench");
-  if (layered.model != "newer" || layered.guidance != "4") return fail(layered.summary());
+  const QJsonObject lower{{"checkpoint", "older"}, {"cfg", 4}, {"steps", 20}, {"width", 512}};
+  const QJsonObject higher{{"ckpt", "newer"}, {"steps", 30}, {"width", 640}};
+  const auto layered = project(QJsonObject{{"id", "demo"}, {"config", lower}, {"resolved_config", higher}}, "workbench");
+  if (layered.model != "newer" || layered.guidance != "4" || layered.steps != "30") return fail(layered.summary());
+  // The value it stands over was saved too, and is listed as such.
+  if (layered.settings != QStringList{"width 640", "checkpoint older", "also saved: steps 20", "also saved: width 512"})
+    return fail("layers " + layered.settings.join("; "));
   // An older flat config: one adapter and its strength.
   const auto flat = project(QJsonObject{{"config", QJsonObject{{"lora", "demo"}, {"lora_strength", 0.7}}}}, "style_lab");
   if (flat.adapters != "demo × 0.7" || flat.model != none) return fail(flat.summary());

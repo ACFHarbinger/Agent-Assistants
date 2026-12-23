@@ -424,25 +424,27 @@ class Settings {
         const bool block = value.isObject() || (value.isArray() && QLatin1String(name) == QLatin1String("guidance"));
         auto text = value_text(value);
         if (block || text.isEmpty()) continue;
-        taken_ << name;
+        taken_[name] = text;
         for (auto weight : weights)
           if (const auto value = value_text(layer.value(QLatin1String(weight))); !value.isEmpty()) {
             text += " × " + value;
-            taken_ << weight;
+            taken_[weight] = value;
           }
         return text;
       }
     return "unknown";
   }
+  // Everything else that was saved, with a value that another one of its name stands over.
   QStringList lines() const {
     QStringList out;
     auto seen = taken_;
     for (const auto& layer : layers_)
       for (auto it = layer.begin(); it != layer.end(); ++it) {
         const auto text = value_text(it.value());
-        if (text.isEmpty() || seen.contains(it.key())) continue;
-        seen << it.key();
-        out << it.key() + " " + text;
+        const bool again = seen.contains(it.key());
+        if (text.isEmpty() || (again && seen[it.key()] == text)) continue;
+        if (!again) seen[it.key()] = text;
+        out << (again ? "also saved: " : "") + it.key() + " " + text;
       }
     return out + shots_;
   }
@@ -465,7 +467,8 @@ class Settings {
     }
   }
   QList<QJsonObject> layers_;
-  QStringList taken_, shots_;
+  QMap<QString, QString> taken_;
+  QStringList shots_;
 };
 
 inline Record project(const Run& run) {
