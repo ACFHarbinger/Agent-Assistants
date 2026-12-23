@@ -34,6 +34,8 @@ InspectWidget::Load InspectWidget::begin_load(bool is_a) {
     Load& load = is_a ? load_a_ : load_b_;
     if (load) load->store(false);
     load = std::make_shared<std::atomic<bool>>(true);
+    (is_a ? error_a_ : error_b_).clear();
+    if (!is_a) b_on_canvas_ = false;
     status_strip_->set_loading(QStringLiteral("Loading images for comparison…"));
     return load;
 }
@@ -44,13 +46,8 @@ void InspectWidget::decode(bool is_a, const Load& load, std::function<QImage()> 
         QMetaObject::invokeMethod(this, [this, is_a, load, image = read(), failure] {
             if (!*load) return;
             (is_a ? img_a_ : img_b_) = image;
-            pair_changed_ = true;
-            if (image.isNull()) {
-                set_status(failure);
-                status_strip_->set_error(failure);
-            } else {
-                set_status(is_a ? "Loaded Image A." : "Loaded Image B.");
-            }
+            (is_a ? new_a_ : new_b_) = true;
+            if (image.isNull()) fail_load(is_a, failure);
             end_load(is_a);
         }, Qt::QueuedConnection);
     });
@@ -58,9 +55,30 @@ void InspectWidget::decode(bool is_a, const Load& load, std::function<QImage()> 
 
 void InspectWidget::end_load(bool is_a) {
     (is_a ? load_a_ : load_b_).reset();
-    if (load_a_ || load_b_) return;
-    if (std::exchange(pair_changed_, false)) canvas_->set_images(img_a_, img_b_);
-    status_strip_->settle();
+    if (load_a_ || load_b_) {
+        one_side_timer_->start();
+        return;
+    }
+    show_loaded();
+    const QString& error = error_b_.isEmpty() ? error_a_ : error_b_;
+    if (error.isEmpty()) status_strip_->settle();
+    else status_strip_->set_error(error);
+}
+
+void InspectWidget::show_loaded() {
+    one_side_timer_->stop();
+    const bool a = std::exchange(new_a_, false), b = std::exchange(new_b_, false);
+    if (!a && !b) return;
+    canvas_->set_images(img_a_, img_b_);
+    if (b) b_on_canvas_ = !img_b_.isNull();
+    // Only now, so that the name in the status is the picture on screen.
+    if (a && !img_a_.isNull()) set_status("Loaded Image A.");
+    if (b && !img_b_.isNull()) set_status("Loaded Image B.");
+}
+
+void InspectWidget::fail_load(bool is_a, const QString& message) {
+    (is_a ? error_a_ : error_b_) = message;
+    set_status(message);
 }
 
 void InspectWidget::drop_loads() {
@@ -68,7 +86,10 @@ void InspectWidget::drop_loads() {
         if (*load) (*load)->store(false);
         load->reset();
     }
-    pair_changed_ = false;
+    one_side_timer_->stop();
+    new_a_ = new_b_ = false;
+    error_a_.clear();
+    error_b_.clear();
 }
 
 void InspectWidget::load_local(bool is_a, const QString& path, const QString& failure) {
@@ -86,8 +107,7 @@ void InspectWidget::fetch_ref(bool is_a, const InspectRef& ref) {
     api_.get_bytes(route, [guard, is_a, load = begin_load(is_a)](const rp::dashboard::ApiResponse& r) {
         if (!guard || !*load) return;
         if (!r.ok) {
-            guard->set_status("Failed to fetch image: " + r.error);
-            guard->status_strip_->set_error(QStringLiteral("Failed to fetch image: %1").arg(r.error));
+            guard->fail_load(is_a, "Failed to fetch image: " + r.error);
             guard->end_load(is_a);
             return;
         }
@@ -158,6 +178,11 @@ void InspectWidget::on_load_refs() {
 void InspectWidget::on_submit_verdict(const QString& verdict) {
     if (!ref_b_.has_value()) {
         set_status("Image B must be a media root ref (root:path) to save a verdict.");
+        return;
+    }
+    if (!b_on_canvas_) {
+        set_status(load_b_ ? "Image B is still loading. Nothing was saved."
+                           : "Image B did not load, so it is not the picture on screen. Nothing was saved.");
         return;
     }
     const std::string note = rating_note(ref_a_, mode_id(canvas_->mode()), note_edit_->text().toStdString());

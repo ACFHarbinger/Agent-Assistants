@@ -161,8 +161,11 @@ class InspectWidget : public QWidget {
     // Runs `read` on a worker. A null image clears the side and reports `failure`.
     void decode(bool is_a, const Load& load, std::function<QImage()> read, const QString& failure);
     // The canvas gets the images once neither side is loading, so a new pair is compared once.
-    // A side whose fetch failed keeps the image it had.
+    // If one side takes long, the other is shown without it. A side whose fetch failed keeps the
+    // image it had, and its error stays up until that side is loaded again.
     void end_load(bool is_a);
+    void show_loaded();
+    void fail_load(bool is_a, const QString& message);
     void drop_loads();
     void load_local(bool is_a, const QString& path, const QString& failure);
     void fetch_ref(bool is_a, const InspectRef& ref);
@@ -206,7 +209,12 @@ class InspectWidget : public QWidget {
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
     Load load_a_;  // null when that side is not loading
     Load load_b_;
-    bool pair_changed_ = false;  // since the canvas last got the images
+    QString error_a_;  // why the last load of that side failed; empty if it did not
+    QString error_b_;
+    bool new_a_ = false;  // decoded, but not on the canvas yet
+    bool new_b_ = false;
+    bool b_on_canvas_ = false;  // the canvas shows the image that ref_b_ names
+    QTimer* one_side_timer_ = nullptr;
     QThreadPool decode_pool_;    // Last member. Join before releasing the rest.
 };
 

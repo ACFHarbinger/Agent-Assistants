@@ -160,6 +160,10 @@ void InspectWidget::build_ui() {
     root->addWidget(status_label_);
     status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
     root->insertWidget(0, status_strip_);
+    one_side_timer_ = new QTimer(this);
+    one_side_timer_->setSingleShot(true);
+    one_side_timer_->setInterval(500);
+    connect(one_side_timer_, &QTimer::timeout, this, &InspectWidget::show_loaded);
     connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
             [this] { on_load_refs(); });
 
@@ -287,6 +291,7 @@ void InspectWidget::load_images_direct(const QImage& a, const QImage& b,
     img_a_ = a;
     img_b_ = b;
     canvas_->set_images(img_a_, img_b_);
+    b_on_canvas_ = !img_b_.isNull();
 }
 
 void InspectWidget::apply_navigation_params(const std::optional<InspectRef>& a,

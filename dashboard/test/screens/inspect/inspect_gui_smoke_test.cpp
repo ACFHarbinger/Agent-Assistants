@@ -178,6 +178,7 @@ class MediaServer : public QObject {
   public:
     QHash<QString, QByteArray> files;
     QStringList held;
+    QList<QByteArray> verdicts;  // the requests that saved one
 
     MediaServer() {
         const bool listening = server_.listen(QHostAddress::LocalHost, 0);
@@ -187,6 +188,13 @@ class MediaServer : public QObject {
                 connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
                     QByteArray request = socket->property("request").toByteArray() + socket->readAll();
                     socket->setProperty("request", request);
+                    if (request.startsWith("POST /media/verdict")) {
+                        if (!request.endsWith("}")) return;
+                        verdicts << request;
+                        socket->write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                        socket->disconnectFromHost();
+                        return;
+                    }
                     if (!request.endsWith("\r\n\r\n")) return;
                     const QUrl url(QString::fromLatin1(request.split(' ').value(1)));
                     assert(url.path() == "/media/file");
@@ -438,6 +446,69 @@ void test_late_replies_are_dropped() {
     assert(wait_until([&] { return strip->state() == ScreenStatusStrip::State::Error; }));
 }
 
+// What the status and the verdict buttons say is about the picture on screen.
+void test_one_side_late_or_missing() {
+    constexpr QSize size(320, 180);
+    MediaServer server;
+    server.files = {{"old_a.png", png(size, kRed)}, {"old_b.png", png(size, kBlue)},
+                    {"new_a.png", png(size, kGreen)}, {"new_b.png", png(size, kYellow)}};
+    server.held = {"new_a.png", "new_b.png"};
+    rp::dashboard::ApiClient api(server.target());
+    InspectWidget w;
+    w.set_api_client(&api);
+    w.resize(900, 600);
+    w.show();
+    auto* strip = w.findChild<ScreenStatusStrip*>();
+    QString said;
+    QObject::connect(&w, &InspectWidget::status_message, &w, [&](const QString& text) { said = text; });
+    const auto open = [&](const char* a, const char* b) {
+        w.apply_navigation_params(InspectRef{"concepts", a}, InspectRef{"concepts", b}, "");
+    };
+    const auto keep_b = [&] {
+        for (auto* b : w.findChildren<QPushButton*>())
+            if (b->text().contains("Keep")) return b->click();
+        assert(false);
+    };
+    open("old_a.png", "old_b.png");
+    assert(wait_until([&] { return shows_pair(w, kRed, kBlue); }));
+
+    // Neither is here: the old B is on screen under the new one's name.
+    open("new_a.png", "new_b.png");
+    assert(wait_until([&] { return server.is_waiting("new_a.png") && server.is_waiting("new_b.png"); }));
+    keep_b();
+    assert(said.contains("still loading") && server.verdicts.isEmpty());
+    // B is here and A is not: B is shown, and only then named and rated.
+    bool named_early = false;
+    QObject::connect(&w, &InspectWidget::status_message, &w, [&](const QString& text) {
+        named_early |= text == "Loaded Image B." && !shows_pair(w, kRed, kYellow);
+    });
+    server.release("new_b.png");
+    assert(wait_until([&] { return shows_pair(w, kRed, kYellow); }));
+    assert(!named_early && said == "Loaded Image B.");
+    assert(strip->state() == ScreenStatusStrip::State::Loading);
+    keep_b();
+    assert(wait_until([&] { return server.verdicts.size() == 1; }));
+    assert(server.verdicts[0].contains("new_b.png"));
+    server.release("new_a.png");
+    assert(wait_until([&] { return shows_pair(w, kGreen, kYellow); }));
+    assert(strip->state() == ScreenStatusStrip::State::Hidden);
+
+    // B fails and keeps the old picture. Loading A alone does not hide that, or make B ratable.
+    open("old_a.png", "missing.png");
+    assert(wait_until([&] { return strip->state() == ScreenStatusStrip::State::Error; }));
+    QTemporaryDir dir;
+    path_field(w, "Image B")->clear();
+    path_field(w, "Image A")->setText(write_file(dir, "blue.png", png(size, kBlue)));
+    button(w, "Load")->click();
+    assert(wait_until([&] { return shows_pair(w, kBlue, kYellow); }));
+    assert(strip->state() == ScreenStatusStrip::State::Error);
+    keep_b();
+    assert(said.contains("did not load") && server.verdicts.size() == 1);
+    open("old_a.png", "old_b.png");
+    assert(wait_until([&] { return shows_pair(w, kRed, kBlue); }));
+    assert(strip->state() == ScreenStatusStrip::State::Hidden);
+}
+
 // The user moves on, or closes the screen, while a worker is still decoding.
 void test_leaving_during_a_decode() {
     constexpr QSize old_size(640, 360);
@@ -594,6 +665,7 @@ int main(int argc, char** argv) {
         {"4k", test_4k_pair_never_decodes_on_the_ui_thread},
         {"buttons", test_local_buttons_decode_on_a_worker},
         {"late", test_late_replies_are_dropped},
+        {"one-side", test_one_side_late_or_missing},
         {"leaving", test_leaving_during_a_decode},
         {"keyboard", test_every_mode_by_keyboard},
     };

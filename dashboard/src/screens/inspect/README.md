@@ -25,7 +25,9 @@ Images are decoded on `InspectWidget::decode_pool_`, whether they come from `/me
 fields, Browse or `load_local_pair`. Edges, differences and metrics are computed on the canvas's
 own one-worker pool. Each side has a `Load` token: asking for another image, or closing the
 screen, turns it off, and its reply and decode are then dropped. The canvas gets the pair when
-neither side is still loading. Closing waits for work that has already started.
+neither side is still loading, or one side alone when the other takes over half a second longer.
+A verdict is refused while the canvas does not show the image B that the field names. Closing
+waits for work that has already started.
 
 ## Build and test
 
