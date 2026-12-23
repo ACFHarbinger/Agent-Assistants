@@ -355,8 +355,63 @@ export function importanceBars(container, items, { metric = "composite_score" } 
   return svg;
 }
 
-// L4: Run A vs Run B comparison view (metric deltas vs noise floor + param diff + shot deltas).
-export function runCompareView(container, cmp) {
+// Paired deltas of two runs: a row for every shot and seed scored in both, a column for every metric in the
+// reply. The table is one Tab stop; arrows, Home and End move between rows and select the row they land on.
+// `selected` is a row key ("shot@seed"), which stays valid when the pair or the row order changes.
+function matchedCells(cmp, { selected = "", onSelect } = {}) {
+  const cells = (cmp.shots || []).map((s) => ({ ...s, key: `${s.shot}@${s.seed ?? ""}`, deltas: s.deltas || {} }));
+  const found = cells.findIndex((c) => c.key === selected);
+  const count = el("div", { class: "cmp-count", id: "cmp-count" },
+    `${cells.length} matched cell${cells.length === 1 ? "" : "s"} (same shot and seed) for ${cmp.score_key}. Cells scored in only one run are not listed.`,
+    selected && found < 0 ? ` The selected cell, ${selected.replace(/@(\d*)$/, (_, seed) => (seed ? ` seed ${seed}` : ""))}, is not among them.` : null);
+  if (!cells.length) return [count];
+  const metrics = [...new Set(cells.flatMap((c) => Object.keys(c.deltas)))].sort();
+  const lower = new Set(cmp.metrics.filter((m) => m.lower_is_better).map((m) => m.metric));
+  const name = (m) => m.replace(/_cos$/, "");
+  const signed = (v) => (v != null ? `${v >= 0 ? "+" : ""}${fmt(v, 4)}` : "—");
+  const colour = (m, v) => (!v ? "" : (v > 0) !== lower.has(m) ? "delta-pos" : "delta-neg");
+  let at = Math.max(0, found);
+  const rows = cells.map((c, i) => el("tr", {
+    tabindex: i === at ? 0 : -1, class: i === found ? "sel" : null, "aria-selected": String(i === found),
+    "aria-label": [c.shot, c.seed != null ? `seed ${c.seed}` : "no seed",
+                   ...metrics.map((m) => `${name(m)} ${c.deltas[m] != null ? signed(c.deltas[m]) : "no value"}`)].join(", "),
+  }, el("th", { scope: "row", text: c.shot }), el("td", { text: c.seed != null ? String(c.seed) : "—" }),
+    metrics.map((m) => el("td", { class: colour(m, c.deltas[m]), text: signed(c.deltas[m]) }))));
+  const select = (i) => {
+    rows[at].tabIndex = -1;
+    rows[at].classList.remove("sel");
+    rows[at].setAttribute("aria-selected", "false");
+    at = i;
+    rows[at].tabIndex = 0;
+    rows[at].classList.add("sel");
+    rows[at].setAttribute("aria-selected", "true");
+    rows[at].focus({ preventScroll: true });
+    rows[at].scrollIntoView({ block: "nearest" });
+    if (onSelect) onSelect(cells[at].key);
+  };
+  const body = el("tbody", {}, rows);
+  body.addEventListener("click", (evt) => {
+    const i = rows.indexOf(evt.target.closest("tr"));
+    if (i >= 0) select(i);
+  });
+  body.addEventListener("keydown", (evt) => {
+    if (evt.ctrlKey || evt.altKey || evt.metaKey) return;
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1, Enter: at, " ": at }[evt.key];
+    if (to === undefined) return;
+    evt.preventDefault();
+    select(Math.max(0, Math.min(rows.length - 1, to)));
+  });
+  const box = el("div", { class: "cmp-cells" },
+    el("table", { class: "grid", role: "grid", "aria-readonly": "true", "aria-label": `Change per shot and seed, ${cmp.run_a} minus ${cmp.run_b}`,
+                  "aria-describedby": "cmp-count" },
+      el("thead", {}, el("tr", {}, ["shot", "seed", ...metrics.map((m) => `Δ ${name(m)}`)].map((t) => el("th", { scope: "col", text: t })))),
+      body));
+  return [count, box];
+}
+
+// L4: Run A vs Run B comparison view (metric deltas vs noise floor + param diff + matched cells).
+// `note` is shown above the comparison; `selected` and `onSelect(key)` are the selected cell.
+export function runCompareView(container, cmp, { note = "", selected = "", onSelect } = {}) {
   disposeContainer(container);
   if (!cmp || !cmp.metrics || !cmp.metrics.length) {
     container.replaceChildren(el("div", { class: "empty", text: "Pick two runs to compare." }));
@@ -382,21 +437,8 @@ export function runCompareView(container, cmp) {
     ? el("div", { class: "cmp-params" }, changed.map((p) =>
         el("span", { class: "cmp-chip", text: `${p.param}: ${p.b ?? "—"} → ${p.a ?? "—"}` })))
     : el("div", { class: "muted", text: "No numeric parameter differences." });
-  const parts = [mTable, pChips];
-  if (cmp.shots && cmp.shots.length) {
-    const keys = Object.keys(cmp.shots[0].deltas || {}).slice(0, 3);
-    if (keys.length) {
-      parts.push(el("table", { class: "grid" },
-        el("thead", {}, el("tr", {}, ["shot", "seed", ...keys.map((k) => `Δ ${k.replace(/_cos$/, "")}`)].map((t) => el("th", { text: t })))),
-        el("tbody", {}, cmp.shots.slice(0, 16).map((s) => el("tr", {},
-          el("td", { text: s.shot }),
-          el("td", { text: s.seed != null ? String(s.seed) : "—" }),
-          ...keys.map((k) => {
-            const v = s.deltas[k];
-            return el("td", { class: v > 0 ? "delta-pos" : v < 0 ? "delta-neg" : "",
-                              text: v != null ? `${v >= 0 ? "+" : ""}${fmt(v, 4)}` : "—" });
-          }))))));
-    }
-  }
-  container.replaceChildren(...parts);
+  container.replaceChildren(...(note ? [el("div", { class: "cmp-note", role: "alert", text: note })] : []),
+    mTable, pChips, ...matchedCells(cmp, { selected, onSelect }));
+  const row = container.querySelector(".cmp-cells tr.sel");
+  if (row) row.closest(".cmp-cells").scrollTop = row.offsetTop - row.closest(".cmp-cells").clientHeight / 2;
 }

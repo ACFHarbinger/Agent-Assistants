@@ -24,7 +24,7 @@ class WebPanel : public QWidget {
   static bool has_engine();
 
   void set_endpoint(const QString& base_url, const QString& auth_header);
-  void load();             // (re)load the page
+  void load();             // (re)load the page, keeping what it stored after '#'
   void ensure_loaded();    // load once, on first show
   QString page_url() const;
   bool loaded() const { return loaded_; }

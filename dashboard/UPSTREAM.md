@@ -858,7 +858,7 @@ did not are verbatim at the new pin.
 | `src/screens/report/report_screen.hpp` | verbatim | |
 | `src/screens/research/CMakeLists.txt` | adapted | Additive: `research_lab_core` on `research_core`, `research_lab_panel` on `research_qt`, and `research_lab_core_tests`. Lists the sibling sources of files split to stay at 500 lines or fewer. |
 | `src/screens/research/README.md` | adapted | Documents the Lab tab (`/ca/lab`) next to Journals, Runs, Graphs and Bench Lab. |
-| `src/screens/research/benchlab/README.md` | verbatim | |
+| `src/screens/research/benchlab/README.md` | adapted | Describes the run comparison table: matched cells, keyboard, kept place and missing picks. |
 | `src/screens/research/benchlab/bench_annotate.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate_model.cpp` | verbatim | |
@@ -869,8 +869,8 @@ did not are verbatim at the new pin.
 | `src/screens/research/benchlab/bench_model.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_pixels.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_pixels.hpp` | verbatim | |
-| `src/screens/research/benchlab/bench_web.cpp` | verbatim | |
-| `src/screens/research/benchlab/bench_web.hpp` | adapted | Default base URL is port 8878 (RP: 8877). |
+| `src/screens/research/benchlab/bench_web.cpp` | adapted | `load()` keeps the part of the page address after `#`, where a page stores the reader's place. |
+| `src/screens/research/benchlab/bench_web.hpp` | adapted | Default base URL is port 8878 (RP: 8877). The comment on `load()` says what it keeps. |
 | `src/screens/research/benchlab/bench_widgets.cpp` | adapted | rebuild_grid unparents tiles before deleteLater so findChildren does not count dying widgets. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/research/benchlab/bench_widgets_detail.hpp` | ca-only | Helpers and private types split out of `bench_widgets.cpp`. |
 | `src/screens/research/benchlab/bench_widgets_refresh_pair_view.cpp` | ca-only | Definitions split out of `bench_widgets.cpp`. |
@@ -1308,7 +1308,7 @@ did not are verbatim at the new pin.
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/bench_core_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | adapted | Waits until findChildren reports exactly two OG tiles after rebuild_grid. |
-| `test/screens/research/benchlab/bench_web_smoke_test.cpp` | verbatim | |
+| `test/screens/research/benchlab/bench_web_smoke_test.cpp` | adapted | Checks the run comparison table on two generated runs: every matched cell, four known answers, keyboard, and the kept place. |
 | `test/screens/research/benchlab/fixtures/bench_analytics.json` | verbatim | |
 | `test/screens/research/benchlab/fixtures/bench_annotations.json` | verbatim | |
 | `test/screens/research/benchlab/fixtures/bench_annotations_empty.json` | verbatim | |

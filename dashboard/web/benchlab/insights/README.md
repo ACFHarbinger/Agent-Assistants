@@ -3,7 +3,7 @@
 Shared look and helpers for the Insights pages (`index.html`, `flow.html`, `density.html`,
 `compare.html`) in this folder. The control server serves them at `/benchlab/insights/`
 through `bench_static.py`. Everything is plain ES modules with no build step, no chart library
-and no CDN. Pages import from `./viz-core.js` and link `./viz.css`.
+and no CDN. Pages import from `./viz-core.js` and link `./viz.css`. `../analytics.html` uses only `getHash` / `setHash`.
 
 The rules:
 

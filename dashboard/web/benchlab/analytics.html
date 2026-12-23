@@ -19,6 +19,7 @@
 import { api, colourFor, el, fmt, panel, ready, store } from "./benchlab.js";
 import { bars, forestPlot, heatmap, importanceBars, lineChart, parallel, persistenceDiagram, runCompareView, scatter, table } from "./charts.js";
 import { points3d, surface3d } from "./three_panels.js";
+import { getHash, setHash } from "./insights/viz-core.js";
 
 const grid = document.getElementById("grid");
 const P = {
@@ -49,6 +50,28 @@ P.compare.root.querySelector("header").append(cmpASel, el("span", { class: "mute
 let data = null;
 let impReqId = 0, cmpReqId = 0;
 const metricSel = document.getElementById("metric"), keySel = document.getElementById("scorekey"), kindSel = document.getElementById("kind");
+
+// The comparison the reader picked, kept in the page address so that a reload returns to it: runs a and b,
+// the score key and the selected cell. Empty until something is picked; the defaults are not a pick.
+const place = Object.fromEntries(["a", "b", "score", "row"].map((k) => [k, getHash(k) || ""]));
+function keepPlace() {
+  Object.assign(place, { a: cmpASel.value, b: cmpBSel.value, score: keySel.value });
+  for (const [k, v] of Object.entries(place)) if ((getHash(k) || "") !== v) setHash(k, v);
+}
+let rowTimer = 0;
+function keepRow(row) {
+  place.row = row;
+  clearTimeout(rowTimer);  // a held arrow key would run into the browser's limit on address changes
+  rowTimer = setTimeout(keepPlace, 120);
+}
+const isScored = (name) => data.runs.some((r) => r.name === name);
+
+// Lists the runs in a picker. A picked run stays listed when the kind filter hides it or when it is gone.
+function fillRuns(sel, runs, picked) {
+  const names = runs.map((r) => r.name);
+  if (picked && !names.includes(picked)) names.unshift(picked);
+  sel.replaceChildren(...names.map((n) => el("option", { value: n, text: isScored(n) ? n : `${n} (missing)`, disabled: !isScored(n) })));
+}
 
 function score(run, key, metric) { return run.scores[key] ? run.scores[key][metric] : undefined; }
 
@@ -85,20 +108,32 @@ async function renderImportance() {
 
 async function renderCompare() {
   const a = cmpASel.value, b = cmpBSel.value, key = keySel.value;
+  const reqId = ++cmpReqId;  // first, so a reply still on its way cannot replace what is shown below
+  const problem = (text, status) => {
+    P.compare.body.replaceChildren(el("div", { class: "empty err", role: "alert", text }));
+    P.compare.setStatus(status, "err");
+  };
+  const gone = [["A", a], ["B", b]].filter(([, name]) => name && !isScored(name));
+  if (gone.length) {
+    problem(`${gone.map(([side, name]) => `Run ${side}, ${name}, is not among the scored runs any more.`).join(" ")} Pick another run.`,
+      "picked run missing");
+    return;
+  }
   if (!a || !b || a === b) {
     P.compare.body.replaceChildren(el("div", { class: "empty", text: "Pick two distinct runs to compare." }));
     P.compare.setStatus("");
     return;
   }
-  const reqId = ++cmpReqId;
   try {
     const cmp = await api(`/research/bench/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&score=${encodeURIComponent(key)}`);
     if (reqId !== cmpReqId) return;
-    runCompareView(P.compare.body, cmp);
+    const keyGone = place.score && ![...keySel.options].some((o) => o.value === place.score);
+    runCompareView(P.compare.body, cmp, { selected: place.row, onSelect: keepRow,
+      note: keyGone ? `No run has the score key ${place.score} any more. This is ${cmp.score_key}.` : "" });
     P.compare.setStatus(`${cmp.score_key || key} · ${(cmp.params && cmp.params.changed ? cmp.params.changed.length : 0)} param diff`);
     P.compare.touch();
   } catch (err) {
-    if (reqId === cmpReqId) P.compare.setStatus(String(err.message || err), "err");
+    if (reqId === cmpReqId) problem(String(err.message || err), "not compared");
   }
 }
 
@@ -120,13 +155,13 @@ function renderRuns() {
   P.bars.setStatus(`${withVal.length} runs`);
   renderSignificance(runs);
   renderImportance();
-  const prevA = cmpASel.value, prevB = cmpBSel.value;
-  cmpASel.replaceChildren(...runs.map((r) => el("option", { value: r.name, text: r.name })));
-  cmpBSel.replaceChildren(...runs.map((r) => el("option", { value: r.name, text: r.name })));
-  if (runs.some((r) => r.name === prevA)) cmpASel.value = prevA;
+  const prevA = place.a || cmpASel.value, prevB = place.b || cmpBSel.value;
+  fillRuns(cmpASel, runs, place.a);
+  fillRuns(cmpBSel, runs, place.b);
+  if (place.a || runs.some((r) => r.name === prevA)) cmpASel.value = prevA;
   else if (runs.length) cmpASel.value = (runs.find((r) => r.base) || runs[0]).name;
   const chosenA = runs.find((r) => r.name === cmpASel.value);
-  if (runs.some((r) => r.name === prevB) && prevB !== cmpASel.value) cmpBSel.value = prevB;
+  if (place.b || (runs.some((r) => r.name === prevB) && prevB !== cmpASel.value)) cmpBSel.value = prevB;
   else if (chosenA && chosenA.base && runs.some((r) => r.name === chosenA.base)) cmpBSel.value = chosenA.base;
   else if (runs.length > 1) cmpBSel.value = (runs.find((r) => r.name !== cmpASel.value) || runs[0]).name;
   renderCompare();
@@ -247,8 +282,7 @@ async function renderTraining() {
 }
 
 sigSplitSel.addEventListener("change", () => data && renderSignificance(data.runs.filter((r) => kindSel.value === "all" || r.kind === kindSel.value)));
-cmpASel.addEventListener("change", renderCompare);
-cmpBSel.addEventListener("change", renderCompare);
+for (const s of [cmpASel, cmpBSel]) s.addEventListener("change", () => { keepPlace(); renderCompare(); });
 store.subscribe((s, patch) => {
   if (!("selectedRun" in patch) || !s.selectedRun || !data) return;
   const r = data.runs.find((x) => x.name === s.selectedRun);
@@ -256,6 +290,7 @@ store.subscribe((s, patch) => {
   if ([...cmpASel.options].some((o) => o.value === r.name)) {
     cmpASel.value = r.name;
     if (r.base && [...cmpBSel.options].some((o) => o.value === r.base)) cmpBSel.value = r.base;
+    keepPlace();
     renderCompare();
   }
 });
@@ -265,6 +300,8 @@ async function main() {
   const keys = [...new Set(data.runs.flatMap((r) => Object.keys(r.scores)))].sort();
   metricSel.replaceChildren(...data.metrics.map((m) => el("option", { value: m, text: m, selected: m === "composite_score" })));
   keySel.replaceChildren(...keys.map((k) => el("option", { value: k, text: k, selected: k === "dev_t1" })));
+  if (keys.includes(place.score)) keySel.value = place.score;
+  keySel.addEventListener("change", keepPlace);
   document.getElementById("summary").textContent =
     `${data.runs.length} scored runs · ${data.per_image.length} scored images · ${data.params.length} params`;
   for (const s of [metricSel, keySel, kindSel]) s.addEventListener("change", renderRuns);

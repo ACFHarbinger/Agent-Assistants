@@ -197,7 +197,18 @@ void WebPanel::load() {
   ensure_engine();
   loaded_ = false;
   if (engine_->page) engine_->page->clear_errors();
-  engine_->view->load(QUrl(page_url()));
+  // A page keeps the reader's place after the '#' of its address; carry it over. Opening an address that
+  // differs only there jumps inside the open page instead of loading it, so that case is a reload.
+  QUrl next(page_url());
+  const QUrl open = engine_->view->url();
+  if (open.hasFragment() && open.path() == next.path()) {
+    if (same_origin(open, next)) {
+      engine_->view->reload();
+      return;
+    }
+    next.setFragment(open.fragment(QUrl::FullyEncoded), QUrl::StrictMode);
+  }
+  engine_->view->load(next);
 #else
   set_endpoint(base_url_, auth_header_);
 #endif

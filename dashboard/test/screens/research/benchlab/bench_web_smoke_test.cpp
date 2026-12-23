@@ -7,6 +7,8 @@
 //        insights/index.html walks the Insights pages: index -> flow (3 views) -> density -> compare)
 // The Insights pages read /research/viz/<name>?range=..[&kind=..]; the fake server answers those
 // from the committed synthetic fixtures in dashboard/web/benchlab/insights/fixtures/.
+// The analytics run ends with the run comparison table on two generated runs (synthetic_sharp and
+// synthetic_plain): every matched cell, keyboard movement, and what is kept after leaving and a reload.
 // Set RP_BENCH_SHOT_DIR to save a screenshot (QWidget::grab).
 
 #include <QApplication>
@@ -18,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QPixmap>
 #include <QScreen>
 #include <QTcpServer>
@@ -26,6 +29,7 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -93,9 +97,56 @@ class FakeControl : public QObject {
   std::vector<Seen> seen;
   int jobs_polls = 0;
   int images_served = 0;
+  bool table_runs = false;  // list the two generated runs of the comparison table as well
+  QString deleted_run;      // a generated run that is gone from the runs root
+  QString deleted_key;      // a score key the generated runs no longer have
+  bool down = false;        // drop every connection
+
+  int count(const QString& path) const {
+    return static_cast<int>(std::count_if(seen.begin(), seen.end(), [&](const Seen& s) { return s.path == path; }));
+  }
+  QUrlQuery last_query(const QString& path) const {
+    for (auto it = seen.rbegin(); it != seen.rend(); ++it) {
+      if (it->path == path) return QUrlQuery(it->query);
+    }
+    return {};
+  }
 
  private:
+  // Matched cells of the generated runs, in the server's shape and order: eval_t1 has 8 shots x 4 seeds,
+  // dev_t1 5 x 4. In row i (from 0) dino_cos moves by +0.001 (i + 1) and dino_style_cos by the same amount
+  // down. siglip_cos rises a little everywhere except row 26, shot07 seed 303, which loses 0.09. edge_f1 is
+  // a fourth metric that the first cell does not have.
+  static QJsonObject generated_compare(const QString& a, const QString& b, const QString& key) {
+    const double sign = a == "synthetic_sharp" ? 1 : -1;
+    QJsonArray shots;
+    for (int i = 0; i < (key == "eval_t1" ? 32 : 20); ++i) {
+      QJsonObject deltas{{"dino_cos", sign * 0.001 * (i + 1)},
+                         {"dino_style_cos", sign * -0.001 * (i + 1)},
+                         {"siglip_cos", sign * (i == 26 ? -0.09 : 0.001 * (i % 5 + 1))}};
+      if (i > 0) deltas["edge_f1"] = sign * 0.002 * i;
+      const QString shot = QStringLiteral("shot%1").arg(i / 4 + 1, 2, 10, QChar('0'));
+      const int seed = 101 * (i % 4 + 1);
+      const QString file = QStringLiteral("%1_s%2.png").arg(shot).arg(seed);
+      shots.append(QJsonObject{{"shot", shot}, {"seed", seed}, {"file_a", file}, {"file_b", file}, {"deltas", deltas}});
+    }
+    return {{"run_a", a},
+            {"run_b", b},
+            {"score_key", key},
+            {"available_keys", QJsonArray{"dev_t1", "eval_t1"}},
+            {"metrics", QJsonArray{QJsonObject{{"metric", "composite_score"}, {"a", 0.76}, {"b", 0.73}, {"delta", sign * 0.03},
+                                               {"floor95", 0.0167}, {"label", "real"}, {"lower_is_better", false}}}},
+            {"params", QJsonObject{{"changed", QJsonArray{QJsonObject{{"param", "cfg"}, {"a", 4.0}, {"b", 5.0}, {"delta", -1.0}}}},
+                                   {"same", QJsonArray{QJsonObject{{"param", "steps"}, {"value", 28}}}}}},
+            {"shots", shots},
+            {"significance", QJsonValue::Null}};
+  }
+
   void on_data(QTcpSocket* s) {
+    if (down) {
+      s->abort();
+      return;
+    }
     QByteArray& buf = pending_[s];
     buf += s->readAll();
     const int end = buf.indexOf("\r\n\r\n");
@@ -189,6 +240,15 @@ class FakeControl : public QObject {
         }
         runs[i] = r;
       }
+      for (const QString& name : {QStringLiteral("synthetic_plain"), QStringLiteral("synthetic_sharp")}) {
+        if (!table_runs || name == deleted_run) continue;
+        QJsonObject scores;
+        for (const QString& key : {QStringLiteral("dev_t1"), QStringLiteral("eval_t1")}) {
+          if (key != deleted_key) scores[key] = QJsonObject{{"composite_score", 0.7}};
+        }
+        runs.append(QJsonObject{{"name", name}, {"kind", "benchmark"}, {"base", QJsonValue::Null}, {"scores", scores},
+                                {"params", QJsonObject{{"cfg", name == "synthetic_sharp" ? 4.0 : 5.0}, {"steps", 28}}}});
+      }
       doc["runs"] = runs;
       doc["default_floors"] = QJsonObject{{"dev", 0.0128}, {"eval", 0.0167}};
       return QJsonDocument(doc).toJson(QJsonDocument::Compact);
@@ -199,6 +259,11 @@ class FakeControl : public QObject {
              "\"direction\":-1,\"n\":3,\"min\":3.0,\"max\":5.0,\"best_value\":4.0,\"best_score\":0.74},"
              "{\"param\":\"steps\",\"importance\":0.35,\"raw_score\":0.39,\"spearman\":0.4,\"eta2\":0.38,"
              "\"direction\":1,\"n\":3,\"min\":4,\"max\":28,\"best_value\":28,\"best_score\":0.74}]}";
+    }
+    if (p == "/research/bench/compare" && u.query().contains("a=synthetic_")) {
+      const QUrlQuery q(u);
+      return QJsonDocument(generated_compare(q.queryItemValue("a"), q.queryItemValue("b"), q.queryItemValue("score")))
+          .toJson(QJsonDocument::Compact);
     }
     if (p == "/research/bench/compare") {
       return "{\"run_a\":\"_agent_claude_bench_child\",\"run_b\":\"_agent_claude_bench_base\",\"score_key\":\"dev_t1\","
@@ -392,6 +457,232 @@ void check_insights(WebPanel* panel, FakeControl& fake) {
   }
 }
 
+// Presses and releases a key in the page, through the widget that takes the view's keyboard input.
+void press(WebPanel* panel, Qt::Key key) {
+  QWidget* target = panel->view()->focusProxy() ? panel->view()->focusProxy() : panel->view();
+  for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+    QKeyEvent event(type, key, Qt::NoModifier);
+    QApplication::sendEvent(target, &event);
+  }
+}
+
+// Run comparison table (analytics page) on two generated runs with 32 matched cells.
+void check_run_table(WebPanel* panel, FakeControl& fake) {
+  const QString page_path = QStringLiteral("/benchlab/analytics.html"), compare_path = QStringLiteral("/research/bench/compare");
+  // What the panel shows, read from the page the way a reader sees it. The table of cells comes last.
+  const auto look = [&] {
+    return js_json(panel, R"((() => {
+      const root = document.getElementById('p-compare');
+      if (!root) return '{}';  // still loading
+      const t = [...root.querySelectorAll('table')].pop();
+      const text = (n) => n.textContent.trim(), rows = t ? [...t.tBodies[0].rows] : [];
+      const at = rows.indexOf(document.activeElement), sel = rows.filter((r) => r.getAttribute('aria-selected') === 'true');
+      const value = (id) => document.getElementById(id).value;
+      return JSON.stringify({ready: Boolean(window.benchlabReady), marker: window.keptMarker || '',
+        a: value('cmp-a'), b: value('cmp-b'), key: value('scorekey'), hash: location.hash, text: root.innerText,
+        head: t ? [...t.tHead.rows[0].cells].map(text) : [], rows: rows.map((r) => [...r.cells].map(text)),
+        focus: at, ring: at < 0 ? '' : getComputedStyle(rows[at]).outlineStyle, stops: rows.filter((r) => r.tabIndex === 0).length,
+        selected: sel.map((r) => [...r.cells].slice(0, 2).map(text).join(' '))});
+    })())");
+  };
+  QJsonObject d;
+  const auto until = [&](const std::function<bool()>& pred) {
+    return wait_until([&] {
+      d = look();
+      return pred();
+    }, 20000);
+  };
+  const auto rows = [&] { return d.value("rows").toArray(); };
+  const auto pick = [&](const QString& id, const QString& value) {
+    js_sync(panel, QStringLiteral("(() => { const s = document.getElementById('%1'); s.value = '%2';"
+                                  " s.dispatchEvent(new Event('change')); return 'ok'; })()").arg(id, value));
+  };
+  // Marks the current document, loads the page again and waits for the new one: the mark must be gone and
+  // the page fetched again, so a kept value cannot come from a page that never reloaded.
+  const auto reload = [&](const std::function<void()>& how, const std::string& what) {
+    js_sync(panel, "window.keptMarker = 'old'; 'ok'");
+    const int before = fake.count(page_path);
+    how();
+    expect(until([&] { return d.value("ready").toBool() && d.value("marker").toString().isEmpty(); }), what + ": page ready");
+    expect(fake.count(page_path) == before + 1, what + ": the page was fetched again");
+  };
+
+  fake.table_runs = true;
+  reload([&] { panel->load(); }, "list the generated runs");
+  pick("cmp-a", "synthetic_sharp");
+  pick("cmp-b", "synthetic_plain");
+  pick("scorekey", "eval_t1");
+  until([&] { return rows().size() == 32; });
+  expect(rows().size() == 32, "every matched cell has a row, got " + std::to_string(rows().size()) + " of 32");
+  expect(d.value("head").toArray() == QJsonArray{"shot", "seed", "Δ dino", "Δ dino_style", "Δ edge_f1", "Δ siglip"},
+         "one column for every metric in the reply, also one the first cell lacks");
+  expect(rows()[0].toArray() == QJsonArray{"shot01", "101", "+0.0010", "-0.0010", "—", "+0.0010"}, "first row");
+  expect(rows()[31].toArray() == QJsonArray{"shot08", "404", "+0.0320", "-0.0320", "+0.0620", "+0.0020"}, "last row");
+
+  // Four questions with known answers, from the page's text alone.
+  const QString text = d.value("text").toString();
+  expect(text.contains("32 matched cells"), "how many cells match? 32");
+  expect(text.contains(QStringLiteral("cfg: 5 → 4")) && !text.contains("steps"), "which setting changed? cfg, from 5 to 4");
+  expect(js_sync(panel, "[...document.querySelector('#p-compare table').tBodies[0].rows[0].cells].map((c) => c.textContent).join(' ')") ==
+             QStringLiteral("composite_score 0.7600 0.7300 +0.0300 ±0.0167 real"),
+         "is the composite change above the noise floor? yes, +0.0300 against 0.0167");
+  QJsonArray worst;
+  for (const auto& row : rows()) {
+    if (worst.isEmpty() || row.toArray()[5].toString().toDouble() < worst[5].toString().toDouble()) worst = row.toArray();
+  }
+  expect(worst == QJsonArray{"shot07", "303", "+0.0270", "-0.0270", "+0.0520", "-0.0900"},
+         "which cell lost most siglip? shot07 seed 303, -0.0900, in row 27");
+
+  // The header stays at the top of the table's own scroll box, with the last row in view below it.
+  const QJsonObject box = js_json(panel, R"((() => {
+    const t = [...document.querySelectorAll('#p-compare table')].pop(), box = t.parentElement;
+    box.scrollTop = 1e6;
+    const b = box.getBoundingClientRect(), last = [...t.tBodies[0].rows].pop().getBoundingClientRect();
+    const seen = {scrolled: box.scrollTop, head: t.tHead.rows[0].cells[0].getBoundingClientRect().top - b.top, below: b.bottom - last.bottom};
+    box.scrollTop = 0;
+    return JSON.stringify(seen);
+  })())");
+  std::cout << "cells box = " << QJsonDocument(box).toJson(QJsonDocument::Compact).toStdString() << "\n";
+  expect(box.value("scrolled").toDouble() > 50 && std::abs(box.value("head").toDouble()) <= 2 && box.value("below").toDouble() >= -1,
+         "the header stays visible while the cells scroll");
+
+  // Roles and the keyboard. Real key events; only the first focus is set by script.
+  const QJsonObject roles = js_json(panel, R"((() => {
+    const t = [...document.querySelectorAll('#p-compare table')].pop(), r = t.tBodies[0].rows[26];
+    return JSON.stringify({grid: t.getAttribute('role'), name: t.getAttribute('aria-label') || '',
+      about: (document.getElementById(t.getAttribute('aria-describedby')) || {textContent: ''}).textContent,
+      columns: t.tHead.querySelectorAll('th[scope=col]').length, rowHead: r.cells[0].outerHTML.startsWith('<th scope="row"'),
+      row: r.getAttribute('aria-label') || '', selected: r.getAttribute('aria-selected')});
+  })())");
+  expect(roles.value("grid").toString() == "grid" && !roles.value("name").toString().isEmpty() &&
+             roles.value("about").toString().contains("32 matched cells") && roles.value("columns").toInt() == 6 &&
+             roles.value("rowHead").toBool() && roles.value("selected").toString() == "false",
+         "a named grid with column and row headers and selectable rows");
+  expect(roles.value("row").toString() == "shot07, seed 303, dino +0.0270, dino_style -0.0270, edge_f1 +0.0520, siglip -0.0900",
+         "a row is read out with its metric names: " + roles.value("row").toString().toStdString());
+  panel->activateWindow();
+  panel->view()->setFocus();
+  js_sync(panel, "document.querySelector('#p-compare tr[tabindex=\"0\"]').focus(); 'ok'");
+  d = look();
+  expect(d.value("focus").toInt() == 0 && d.value("stops").toInt() == 1 && d.value("selected").toArray().isEmpty(),
+         "the table is one Tab stop, on its first row; Tab alone selects nothing");
+  const auto moves_to = [&](Qt::Key key, int row, const QString& cell) {
+    press(panel, key);
+    const bool moved = until([&] { return d.value("focus").toInt() == row; });
+    expect(moved && d.value("selected").toArray() == QJsonArray{cell} && d.value("stops").toInt() == 1 &&
+               d.value("ring").toString() == "solid",
+           "the key moves to " + cell.toStdString() + ", selects it and shows the focus ring; focus is on row " +
+               std::to_string(d.value("focus").toInt()) + ", outline " + d.value("ring").toString().toStdString());
+  };
+  moves_to(Qt::Key_Down, 1, "shot01 202");
+  moves_to(Qt::Key_End, 31, "shot08 404");
+  moves_to(Qt::Key_Down, 31, "shot08 404");  // stays on the last row
+  moves_to(Qt::Key_Home, 0, "shot01 101");
+  moves_to(Qt::Key_Up, 0, "shot01 101");  // stays on the first
+  moves_to(Qt::Key_End, 31, "shot08 404");
+  for (int row = 30; row >= 26; --row) {
+    moves_to(Qt::Key_Up, row, QStringLiteral("shot%1 %2").arg(row / 4 + 1, 2, 10, QChar('0')).arg(101 * (row % 4 + 1)));
+  }
+  expect(js_sync(panel, R"((() => { const r = document.activeElement.getBoundingClientRect();
+           const box = document.activeElement.closest('table').parentElement.getBoundingClientRect();
+           return String(r.top >= box.top && r.bottom <= box.bottom); })())") == "true",
+         "the focused row is scrolled into view");
+
+  // Run A, run B, the score key and the row, none of them a default.
+  const auto kept = [&](const std::string& when) {
+    until([&] { return rows().size() == 32; });
+    const std::string got = QJsonDocument(QJsonObject{{"a", d["a"]}, {"b", d["b"]}, {"key", d["key"]}, {"selected", d["selected"]},
+                                                      {"hash", d["hash"]}}).toJson(QJsonDocument::Compact).toStdString();
+    expect(d.value("a").toString() == "synthetic_sharp" && d.value("b").toString() == "synthetic_plain" &&
+               d.value("key").toString() == "eval_t1" && rows().size() == 32 &&
+               d.value("selected").toArray() == QJsonArray{"shot07 303"},
+           when + ": both runs, the score key and the row are kept, got " + got);
+    const QUrlQuery q = fake.last_query(compare_path);
+    expect(q.queryItemValue("a") == "synthetic_sharp" && q.queryItemValue("b") == "synthetic_plain" &&
+               q.queryItemValue("score") == "eval_t1",
+           when + ": the server was asked for the same comparison");
+  };
+  // The kind filter hides both runs from the rest of the page; the comparison stays on them.
+  pick("kind", "style_lab");
+  kept("under a kind filter that hides them");
+  pick("kind", "all");
+  // A cell the next pair does not have is named, not dropped; it is selected again when the pair is back.
+  pick("scorekey", "dev_t1");
+  expect(until([&] { return rows().size() == 20; }) && d.value("selected").toArray().isEmpty() &&
+             d.value("text").toString().contains("20 matched cells") &&
+             d.value("text").toString().contains("shot07 seed 303, is not among them"),
+         "a selected cell missing from the comparison is named");
+  pick("scorekey", "eval_t1");
+  kept("back on the first score key");
+
+  // Leaving the Research screen hides the panel; coming back shows it and sets the endpoint again.
+  js_sync(panel, "window.keptMarker = 'same page'; 'ok'");
+  const int pages = fake.count(page_path);
+  panel->hide();
+  wait_until([] { return false; }, 300);
+  panel->set_endpoint(fake.url(), "Bearer test-token");
+  panel->show();
+  kept("after leaving and coming back");
+  expect(d.value("marker").toString() == "same page" && fake.count(page_path) == pages, "leaving does not reload the page");
+  expect(until([&] { return d.value("hash").toString().contains("row="); }), "the place is in the page address");
+
+  reload([&] { js_sync(panel, "location.reload(); 'ok'"); }, "the view's own Reload");
+  kept("after the view's own Reload");
+  reload([&] { panel->load(); }, "WebPanel::load");
+  kept("after WebPanel::load");
+  expect(js_sync(panel, R"((() => { const r = document.querySelector('#p-compare tr[aria-selected=true]').getBoundingClientRect();
+           const box = document.querySelector('#p-compare tr[aria-selected=true]').closest('table').parentElement.getBoundingClientRect();
+           return String(r.top >= box.top && r.bottom <= box.bottom); })())") == "true",
+         "the kept row is in view after a reload");
+
+  // A load that fails keeps the place for the next one, and so does a move to another server address.
+  fake.down = true;
+  bool failed = false;
+  const auto watch = QObject::connect(panel, &WebPanel::load_finished, panel, [&](bool ok) { failed = !ok; });
+  panel->load();
+  expect(wait_until([&] { return failed; }, 20000), "the load fails while the server is down");
+  QObject::disconnect(watch);
+  fake.down = false;
+  reload([&] { panel->load(); }, "server back");
+  kept("after a failed load");
+  {
+    FakeControl other;
+    other.table_runs = true;
+    panel->set_endpoint(other.url(), "Bearer test-token");
+    expect(until([&] { return other.count(compare_path) > 0 && rows().size() == 32; }) &&
+               d.value("selected").toArray() == QJsonArray{"shot07 303"} &&
+               other.last_query(compare_path).queryItemValue("a") == "synthetic_sharp",
+           "another server address opens the same comparison");
+    reload([&] { panel->set_endpoint(fake.url(), "Bearer test-token"); }, "first server again");
+    kept("on the first server again");
+  }
+
+  // A run that is gone is named, and nothing is compared in its place until the reader picks another.
+  fake.deleted_run = "synthetic_sharp";
+  const int compares = fake.count(compare_path);
+  reload([&] { panel->load(); }, "run A deleted");
+  expect(d.value("text").toString().contains("synthetic_sharp") && d.value("text").toString().contains("not among the scored runs") &&
+             d.value("a").toString() == "synthetic_sharp" && d.value("b").toString() == "synthetic_plain" && rows().isEmpty(),
+         "a deleted run is reported by name: " + d.value("text").toString().toStdString());
+  expect(fake.count(compare_path) == compares, "no other run is compared in its place");
+  pick("cmp-a", "_agent_claude_bench_cfg4");
+  expect(until([&] { return rows().size() == 1; }) && fake.last_query(compare_path).queryItemValue("a") == "_agent_claude_bench_cfg4" &&
+             !d.value("text").toString().contains("not among the scored runs"),
+         "picking another run clears the report");
+
+  // The same for a score key: the page falls back to dev_t1 and says so.
+  fake.deleted_run.clear();
+  reload([&] { panel->load(); }, "run A back");
+  pick("cmp-a", "synthetic_sharp");
+  kept("run A picked again");
+  fake.deleted_key = "eval_t1";
+  reload([&] { panel->load(); }, "score key deleted");
+  until([&] { return rows().size() == 20; });
+  expect(d.value("key").toString() == "dev_t1" && rows().size() == 20 && d.value("text").toString().contains("eval_t1") &&
+             d.value("text").toString().contains("20 matched cells"),
+         "a score key that is gone is reported: " + d.value("text").toString().toStdString());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -459,6 +750,7 @@ int main(int argc, char** argv) {
                   [&](const QString& v) { sel = v; });
     expect(wait_until([&] { return !sel.isEmpty(); }, 5000) && sel == "1,1", "store selection links table + parallel (" +
                                                                               sel.toStdString() + ")");
+    check_run_table(panel, fake);
   } else {
     expect(r.value("panels").toInt() >= 12, "lab renders at least 12 panels");
     expect(r.value("runs").toInt() == 3 && r.value("edges").toInt() == 2, "3 runs, 2 lineage edges");
