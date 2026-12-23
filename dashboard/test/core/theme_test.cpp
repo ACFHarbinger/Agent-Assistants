@@ -786,6 +786,8 @@ std::vector<LiteralHit> literal_colours(const std::string& source) {
       {"set", std::regex(R"re((?:\.|->)set(?:Rgba?|RgbF|Hsva?|HsvF|Hsla?|HslF|Cmyka?|CmykF|NamedColor)\s*\(\s*["0-9.])re")},
       {"0", std::regex(R"re(\b0[xX](?:'?[0-9a-fA-F]){6}(?:(?:'?[0-9a-fA-F]){2})?[uUlL]*(?![\w']))re")},
       {"{", std::regex(R"re(\{(?:\s*[0-9]{1,3}\s*,){2}\s*[0-9]{1,3}\s*\}\s*,\s*\{(?:\s*[0-9]{1,3}\s*,){2}\s*[0-9]{1,3}\s*\})re")},  // {r, g, b} rows
+      // {r, g, b} or {r, g, b, a} where only a colour fits, or returned
+      {"{", std::regex(R"re((?:\breturn|\bset(?:Pen|Brush|Color)\s*\((?:[\w:]+\s*,\s*)*|\bsetColorAt\s*\([^,{]*,)\s*\{(?:\s*[0-9]{1,3}\s*,){2,3}\s*[0-9]{1,3}\s*\})re")},
   };
   // In a string: #rgb to #rrrrggggbbbb, the colour functions, and the desktop's own palette,
   // which a style sheet reads instead of the theme.
@@ -821,6 +823,7 @@ std::vector<LiteralHit> literal_colours(const std::string& source) {
     };
     for (const auto* pattern : {&kHex, &kFunction}) {
       for (std::sregex_iterator it(s.begin(), s.end(), *pattern), last; it != last; ++it) {
+        if (it->position() > 0 && s[static_cast<size_t>(it->position()) - 1] == '&') continue;  // "&#160;" is a character
         hit(static_cast<size_t>(it->position()), it->str());
       }
     }
@@ -895,6 +898,11 @@ void test_literal_scan_finds_every_form() {
            "const int kMap[2][3] = {{0, 0, 4},\n    {31, 12, 72}};",
            R"x(p.setPen(QColor::fromRgbF(.5f, 0, 0));)x",
            R"x(if (c == u'"') p.setPen(QColor("#ffcc00"));)x",
+           R"x(QColor tone() { return {38, 166, 91}; })x",
+           R"x(p.setPen({38, 166, 91});)x",
+           R"x(p.setBrush({38, 166, 91, 128});)x",
+           R"x(palette.setColor(QPalette::Window, {38, 166, 91});)x",
+           R"x(gradient.setColorAt(0.5, {38, 166, 91});)x",
        }) {
     check(!literal_colours(line).empty(), std::string("the scan finds ") + line);
   }
@@ -915,6 +923,7 @@ void test_literal_scan_finds_every_form() {
            R"x(const QColor c((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);)x",
            R"x(for (int quality : {86, 72, 52, 32}) save(quality);)x",
            R"x(splitter->setSizes({200, 260, 520});)x",
+           R"x(l->setText("Keep&#160;both &#8211; 3");)x",
        }) {
     const auto hits = literal_colours(line);
     check(hits.empty(), std::string("the scan leaves alone ") + line + (hits.empty() ? "" : " but found " + hits[0].what));
