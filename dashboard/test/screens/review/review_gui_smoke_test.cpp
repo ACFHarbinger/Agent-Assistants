@@ -150,7 +150,8 @@ void test_model_figure_link() {
        item(Library::ArtModels, Kind::Model, "lamp/maker-a/lamp.glb", glb),
        item(Library::ArtModels, Kind::Model, "characters/birch/loose.glb", glb),
        item(Library::Models, Kind::Model, "characters/birch/maker-a/draft.glb", glb),
-       item(Library::Concepts, Kind::Image, "still.png", QByteArray::fromStdString(png_fixture::png()))});
+       item(Library::Concepts, Kind::Image, "still.png", QByteArray::fromStdString(png_fixture::png())),
+       item(Library::ArtModels, Kind::Model, "characters/birch/maker-a/birch.glb", glb)});
   auto* button = widget->findChild<QPushButton*>(QStringLiteral("reviewFigureLab"));
   auto* none = widget->findChild<QLabel*>(QStringLiteral("reviewFigureNote"));
   auto* notice = widget->findChild<QLabel*>(QStringLiteral("reviewNotice"));
@@ -179,12 +180,21 @@ void test_model_figure_link() {
   assert(!none->isVisible());
   assert(until([&] { return button->isVisible(); }));
 
+  // An image opened after a character's model is not taken for that character.
+  widget->open_filtered_index(1);
+  widget->open_filtered_index(6);
+  assert(until([&] { return button->isVisible(); }));
+  button->click();
+  assert(until([&] { return notice->isVisible() && notice->text().contains("No unique character link"); }));
+  assert(sent.size() == 1);
+
   // An answer that arrives after the next item opened moves nobody.
   control.delay(subjects, 80);
   widget->open_filtered_index(1);
   button->click();
-  assert(until([&] { return control.count("GET", "/figure-lab/subjects") == 3; }));
-  widget->open_filtered_index(3);
+  const int asked = control.count("GET", "/figure-lab/subjects");
+  assert(until([&] { return control.count("GET", "/figure-lab/subjects") > asked; }));
+  widget->open_filtered_index(7);  // another listed character, who could be opened
   QElapsedTimer clock;
   clock.start();
   until([&] { return clock.elapsed() > 200; });

@@ -4,9 +4,10 @@
 // Qt-free, read-only and bounded: any bytes give an answer, whatever they hold.
 //
 // The rules are those of Rogue Play's reader, pipeline/src/assets/comfy/png_generation.py,
-// with two differences: a link to the second output of a node that passes on a positive and
-// a negative prompt (such as ControlNetApplyAdvanced) follows the negative one, and a linked
-// adapter strength is followed to its number.
+// with three differences: a link to the second output of a node that passes on a positive and
+// a negative prompt (such as ControlNetApplyAdvanced) follows the negative one, a linked
+// adapter strength is followed to its number, and a prompt that goes through
+// ConditioningZeroOut is not read, because that node blanks it.
 
 #include <algorithm>
 #include <array>
@@ -57,6 +58,9 @@ inline constexpr std::size_t kMaxChunk = 8 * 1024 * 1024;
 inline constexpr std::size_t kMaxValues = 200'000;    // JSON values in one graph
 inline constexpr std::size_t kMaxSteps = 100'000;     // links followed for one graph
 inline constexpr std::size_t kMaxPrompt = 64 * 1024;  // bytes of one resolved prompt
+inline constexpr std::size_t kMaxRead = 4 * 1024 * 1024;  // bytes copied to resolve all prompts
+inline constexpr std::size_t kMaxKept = 256 * 1024;       // bytes of all text in one Summary
+inline constexpr std::size_t kMaxListed = 256;            // entries in each of its lists
 
 namespace detail {
 
@@ -183,11 +187,6 @@ inline bool whole(const Value& v) {
   return v.kind == Kind::Number && v.text.find_first_of(".eE") == std::string::npos;
 }
 
-inline void add_unique(std::vector<std::string>& values, const std::string& value) {
-  if (!value.empty() && std::find(values.begin(), values.end(), value) == values.end())
-    values.push_back(value);
-}
-
 // Reads one parsed graph: node id -> {"class_type": ..., "inputs": {...}}.
 class Reader {
  public:
@@ -210,7 +209,8 @@ class Reader {
         add_adapter(node, type == "LoraLoaderModelOnly");
       for (const char* key : {"seed", "noise_seed"}) {
         const Value* written = input(node, key);
-        if (written && (samples || type == "RandomNoise") && whole(*written))
+        if (written && (samples || type == "RandomNoise") && whole(*written) &&
+            fits(out_.seeds.size(), written->text.size()))
           out_.seeds.push_back(written->text);
         if (out_.seed.empty()) out_.seed = number(node, key);
       }
@@ -289,9 +289,25 @@ class Reader {
     return value;
   }
 
+  // Whether one more entry of `bytes` may be kept in a list that has `listed`.
+  bool fits(std::size_t listed, std::size_t bytes) {
+    if (listed >= kMaxListed || bytes > kMaxKept - kept_) {
+      out_.cut = true;
+      return false;
+    }
+    kept_ += bytes;
+    return true;
+  }
+  void add_unique(std::vector<std::string>& values, const std::string& value) {
+    if (!value.empty() && std::find(values.begin(), values.end(), value) == values.end() &&
+        fits(values.size(), value.size()))
+      values.push_back(value);
+  }
+
   std::string number(const Value& node, const std::string& key) {
     const Value* value = resolve(input(node, key), key);
-    return value && value->kind == Kind::Number ? value->text : std::string();
+    return value && value->kind == Kind::Number && value->text.size() <= 64 ? value->text
+                                                                            : std::string();
   }
   std::string name(const Value& node, const std::string& key) {
     const Value* value = resolve(input(node, key), key);
@@ -312,7 +328,8 @@ class Reader {
           std::tie(next.name, next.model, next.clip, next.model_only))
         return;
     }
-    out_.adapters.push_back(std::move(next));
+    if (fits(out_.adapters.size(), next.name.size() + next.model.size() + next.clip.size()))
+      out_.adapters.push_back(std::move(next));
   }
 
   std::string prompt_text(const Value* link) {
@@ -323,12 +340,14 @@ class Reader {
 
   // Appends into one buffer, so a node used many times over costs no more than the limits.
   void append(std::string& out, const std::string& text) {
-    std::size_t room = kMaxPrompt - out.size();
+    std::size_t room = std::min(kMaxPrompt - out.size(), kMaxRead - read_);
     if (text.size() <= room) {
       out += text;
+      read_ += text.size();
       return;
     }
     out_.cut = true;
+    read_ += room;
     while (room > 0 && (static_cast<unsigned char>(text[room]) & 0xC0) == 0x80) --room;
     out.append(text, 0, room);
   }
@@ -370,6 +389,7 @@ class Reader {
       }
       return;
     }
+    if (type == "ConditioningZeroOut") return;
     // A node that passes on both prompts gives the negative one as its second output.
     const bool negative = second && input(node, "positive") && input(node, "negative");
     for (const char* key : {"conditioning", negative ? "negative" : "positive", "negative"}) {
@@ -393,6 +413,8 @@ class Reader {
   const Value& graph_;
   Summary& out_;
   std::size_t steps_ = 0;
+  std::size_t read_ = 0;  // against kMaxRead
+  std::size_t kept_ = 0;  // against kMaxKept
   std::vector<const Value*> path_;  // prompt nodes being read, outermost first
 };
 

@@ -191,12 +191,53 @@ void test_limits() {
   const Summary round = png_graph::read(comfy_png(circle + "}"));
   CHECK(round.state == State::Graph && round.cut && round.seed.empty());
 
+  // Thousands of samplers, each with a long prompt of its own. And many short ones, which need
+  // little memory but are each compared with those before.
+  const auto samplers = [](int count, const std::string& shared) {
+    std::string graph = R"({"0": {"class_type": "PrimitiveString", "inputs": {"value": ")" + shared + "\"}}";
+    for (int i = 0; i < count; ++i) {
+      const std::string id = std::to_string(i);
+      graph += R"(, "j)" + id + R"(": {"class_type": "StringConcatenate", "inputs": {"string_a": ["0", 0], "string_b": ")" +
+               id + R"("}}, "t)" + id + R"(": {"class_type": "CLIPTextEncode", "inputs": {"text": ["j)" + id +
+               R"(", 0]}}, "k)" + id + R"(": {"class_type": "KSampler", "inputs": {"seed": )" + id +
+               R"(, "positive": ["t)" + id + "\", 0]}}";
+    }
+    return graph + "}";
+  };
+  for (const std::string& shared : {std::string(60'000, 'x'), std::string("x")}) {
+    const auto began = std::chrono::steady_clock::now();
+    const Summary many = png_graph::read(comfy_png(samplers(9'000, shared)));
+    CHECK(many.state == State::Graph && many.cut && !many.positive.empty());
+    std::size_t kept = 0;
+    for (const auto& text : many.positive) kept += text.size();
+    CHECK(kept <= png_graph::kMaxKept && many.positive.size() <= png_graph::kMaxListed);
+    CHECK(many.seeds.size() == png_graph::kMaxListed);
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(5));
+  }
+  const Summary few = png_graph::read(comfy_png(samplers(40, "demo ")));
+  CHECK(!few.cut && few.positive.size() == 40 && few.seeds.size() == 40);
+  std::string loaders = "{";
+  for (int i = 0; i < 30'000; ++i)
+    loaders += (i ? ", \"" : "\"") + std::to_string(i) + R"(": {"class_type": "LoraLoader", "inputs": {"lora_name": ")" +
+               std::to_string(i) + "\"}}";
+  const Summary loaded = png_graph::read(comfy_png(loaders + "}"));
+  CHECK(loaded.cut && loaded.adapters.size() == png_graph::kMaxListed);
+
   // A letter of two bytes is not split at the limit.
   const Summary accents = png_graph::read(comfy_png(
       R"({"1": {"class_type": "CLIPTextEncode", "inputs": {"text": "x)" + std::string(70'000, '\xe9') +
       R"("}}, "2": {"class_type": "KSampler", "inputs": {"positive": ["1", 0]}}})"));
   CHECK(accents.cut && accents.positive.front().size() == png_graph::kMaxPrompt - 1);
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
+}
+
+// The node blanks the prompt that goes in, so it is not what the sampler was told to avoid.
+void test_zeroed_prompt() {
+  const Summary zeroed = png_graph::read(comfy_png(
+      R"({"1": {"class_type": "CLIPTextEncode", "inputs": {"text": "harbour"}},
+          "2": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["1", 0]}},
+          "3": {"class_type": "KSampler", "inputs": {"positive": ["1", 0], "negative": ["2", 0]}}})"));
+  CHECK(zeroed.positive == std::vector<std::string>{"harbour"} && zeroed.negative.empty() && !zeroed.cut);
 }
 
 int write_files(const std::string& folder) {
@@ -218,6 +259,7 @@ int main(int argc, char** argv) {
   test_chunk_kinds();
   test_damaged_bytes();
   test_limits();
+  test_zeroed_prompt();
   if (g_failures) {
     std::cerr << g_failures << " check(s) failed\n";
     return 1;
