@@ -168,12 +168,14 @@ class InspectWidget : public QWidget {
     void fail_load(bool is_a, const QString& message);
     void drop_loads();
     void load_local(bool is_a, const QString& path, const QString& failure);
-    void fetch_ref(bool is_a, const InspectRef& ref);
+    void fetch_ref(bool is_a, const InspectRef& ref, const std::string& worktree);
     void set_status(const QString& msg);
     void sync_blink_timer();
     void update_mode_controls();
 
-    std::string worktree_;
+    std::string worktree_;  // of the last navigation
+    std::string worktree_a_;  // where each side was read from; a verdict on B goes there
+    std::string worktree_b_;
     rp::dashboard::ApiLink api_{this};
 
     std::optional<InspectRef> ref_a_;
@@ -213,7 +215,8 @@ class InspectWidget : public QWidget {
     QString error_b_;
     bool new_a_ = false;  // decoded, but not on the canvas yet
     bool new_b_ = false;
-    bool b_on_canvas_ = false;  // the canvas shows the image that ref_b_ names
+    bool a_on_canvas_ = false;  // the canvas shows the image that ref_a_ names
+    bool b_on_canvas_ = false;
     QTimer* one_side_timer_ = nullptr;
     QThreadPool decode_pool_;    // Last member. Join before releasing the rest.
 };
