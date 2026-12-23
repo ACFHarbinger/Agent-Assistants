@@ -94,9 +94,10 @@ svg.chart .imp-row { cursor: default; }
 .cmp-chip { background: #1a2234; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .cmp-count { margin: var(--s2) 0 var(--s1); color: var(--muted); }
 .cmp-note { color: var(--warn); padding: var(--s1) 6px; }
-/* Its own scroll box: the panel grows with its content, so a sticky header would leave with the page. */
+/* Its own scroll box: the panel grows with its content, so a sticky header would leave with the page.
+   The scroll padding clears a header of one line, so the header cells must not wrap. */
 .cmp-cells { max-height: 360px; overflow: auto; scroll-padding-top: 24px; }
-.cmp-cells th { cursor: default; }
+.cmp-cells thead th { cursor: default; white-space: nowrap; }
 .cmp-cells tbody tr { cursor: pointer; }
 .cmp-cells tbody th { position: static; background: none; color: inherit; font-weight: inherit; padding: 2px 6px; border-top: 1px solid var(--line); white-space: nowrap; cursor: inherit; }
 .cmp-cells tr.sel > * { background: #233457; }

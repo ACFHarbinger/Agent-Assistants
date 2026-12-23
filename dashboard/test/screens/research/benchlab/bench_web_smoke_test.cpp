@@ -100,6 +100,8 @@ class FakeControl : public QObject {
   bool table_runs = false;  // list the two generated runs of the comparison table as well
   QString deleted_run;      // a generated run that is gone from the runs root
   QString deleted_key;      // a score key the generated runs no longer have
+  QString refused_run;      // a listed run whose comparison is answered with 404
+  QString shot_name = QStringLiteral("shot");  // what the generated shots are called, before their number
   bool down = false;        // drop every connection
 
   int count(const QString& path) const {
@@ -117,7 +119,7 @@ class FakeControl : public QObject {
   // dev_t1 5 x 4. In row i (from 0) dino_cos moves by +0.001 (i + 1) and dino_style_cos by the same amount
   // down. siglip_cos rises a little everywhere except row 26, shot07 seed 303, which loses 0.09. edge_f1 is
   // a fourth metric that the first cell does not have.
-  static QJsonObject generated_compare(const QString& a, const QString& b, const QString& key) {
+  static QJsonObject generated_compare(const QString& a, const QString& b, const QString& key, const QString& shot_name) {
     const double sign = a == "synthetic_sharp" ? 1 : -1;
     QJsonArray shots;
     for (int i = 0; i < (key == "eval_t1" ? 32 : 20); ++i) {
@@ -125,7 +127,7 @@ class FakeControl : public QObject {
                          {"dino_style_cos", sign * -0.001 * (i + 1)},
                          {"siglip_cos", sign * (i == 26 ? -0.09 : 0.001 * (i % 5 + 1))}};
       if (i > 0) deltas["edge_f1"] = sign * 0.002 * i;
-      const QString shot = QStringLiteral("shot%1").arg(i / 4 + 1, 2, 10, QChar('0'));
+      const QString shot = shot_name + QStringLiteral("%1").arg(i / 4 + 1, 2, 10, QChar('0'));
       const int seed = 101 * (i % 4 + 1);
       const QString file = QStringLiteral("%1_s%2.png").arg(shot).arg(seed);
       shots.append(QJsonObject{{"shot", shot}, {"seed", seed}, {"file_a", file}, {"file_b", file}, {"deltas", deltas}});
@@ -260,10 +262,14 @@ class FakeControl : public QObject {
              "{\"param\":\"steps\",\"importance\":0.35,\"raw_score\":0.39,\"spearman\":0.4,\"eta2\":0.38,"
              "\"direction\":1,\"n\":3,\"min\":4,\"max\":28,\"best_value\":28,\"best_score\":0.74}]}";
     }
+    if (p == "/research/bench/compare" && !refused_run.isEmpty() && QUrlQuery(u).queryItemValue("a") == refused_run) {
+      status = 404;
+      return "{\"error\":\"the score file is unreadable\"}";
+    }
     if (p == "/research/bench/compare" && u.query().contains("a=synthetic_")) {
       const QUrlQuery q(u);
-      return QJsonDocument(generated_compare(q.queryItemValue("a"), q.queryItemValue("b"), q.queryItemValue("score")))
-          .toJson(QJsonDocument::Compact);
+      const QString a = q.queryItemValue("a"), b = q.queryItemValue("b");
+      return QJsonDocument(generated_compare(a, b, q.queryItemValue("score"), shot_name)).toJson(QJsonDocument::Compact);
     }
     if (p == "/research/bench/compare") {
       return "{\"run_a\":\"_agent_claude_bench_child\",\"run_b\":\"_agent_claude_bench_base\",\"score_key\":\"dev_t1\","
@@ -538,13 +544,19 @@ void check_run_table(WebPanel* panel, FakeControl& fake) {
     const t = [...document.querySelectorAll('#p-compare table')].pop(), box = t.parentElement;
     box.scrollTop = 1e6;
     const b = box.getBoundingClientRect(), last = [...t.tBodies[0].rows].pop().getBoundingClientRect();
-    const seen = {scrolled: box.scrollTop, head: t.tHead.rows[0].cells[0].getBoundingClientRect().top - b.top, below: b.bottom - last.bottom};
+    const cursor = (row) => [...new Set([...row.cells].map((c) => getComputedStyle(c).cursor))].join();
+    const head = t.tHead.rows[0], row = t.tBodies[0].rows[0];
+    const seen = {scrolled: box.scrollTop, head: head.cells[0].getBoundingClientRect().top - b.top, below: b.bottom - last.bottom,
+      headCursor: cursor(head), rowCursor: cursor(row)};
     box.scrollTop = 0;
     return JSON.stringify(seen);
   })())");
   std::cout << "cells box = " << QJsonDocument(box).toJson(QJsonDocument::Compact).toStdString() << "\n";
   expect(box.value("scrolled").toDouble() > 50 && std::abs(box.value("head").toDouble()) <= 2 && box.value("below").toDouble() >= -1,
          "the header stays visible while the cells scroll");
+  expect(box.value("headCursor").toString() == "default" && box.value("rowCursor").toString() == "pointer",
+         "only the rows look clickable: header " + box.value("headCursor").toString().toStdString() + ", row " +
+             box.value("rowCursor").toString().toStdString());
 
   // Roles and the keyboard. Real key events; only the first focus is set by script.
   const QJsonObject roles = js_json(panel, R"((() => {
@@ -574,19 +586,45 @@ void check_run_table(WebPanel* panel, FakeControl& fake) {
            "the key moves to " + cell.toStdString() + ", selects it and shows the focus ring; focus is on row " +
                std::to_string(d.value("focus").toInt()) + ", outline " + d.value("ring").toString().toStdString());
   };
+  // In view means inside the table's scroll box and below the header, which covers the top of the box.
+  const auto in_view = [&](const QString& row, const std::string& what) {
+    const QJsonObject at = js_json(panel, QStringLiteral(R"((() => {
+      const row = document.querySelector('#p-compare %1'), t = row.closest('table'), r = row.getBoundingClientRect();
+      const box = t.parentElement.getBoundingClientRect(), head = t.tHead.rows[0].cells[0].getBoundingClientRect();
+      return JSON.stringify({top: r.top - box.top, bottom: r.bottom - box.top, header: head.bottom - box.top, box: box.height});
+    })())").arg(row));
+    expect(at.value("header").toDouble() > 0 && at.value("top").toDouble() >= at.value("header").toDouble() - 1 &&
+               at.value("bottom").toDouble() <= at.value("box").toDouble() + 1,
+           what + " is in view, below the header: " + QJsonDocument(at).toJson(QJsonDocument::Compact).toStdString());
+  };
+  const QString focused = QStringLiteral("tr:focus"), chosen = QStringLiteral("tr[aria-selected=true]");
   moves_to(Qt::Key_Down, 1, "shot01 202");
   moves_to(Qt::Key_End, 31, "shot08 404");
   moves_to(Qt::Key_Down, 31, "shot08 404");  // stays on the last row
+  in_view(focused, "the last row");
   moves_to(Qt::Key_Home, 0, "shot01 101");
+  in_view(focused, "the first row, reached from the last,");
   moves_to(Qt::Key_Up, 0, "shot01 101");  // stays on the first
+  // In a narrow window long shot names squeeze the header. It must not grow over the row it scrolls to.
+  const auto table_with = [&](const QString& shot_name, int width) {
+    fake.shot_name = shot_name;
+    panel->resize(width, 1000);
+    pick("scorekey", "eval_t1");  // asks for the comparison again
+    expect(until([&] { return rows().size() == 32 && rows()[0].toArray()[0].toString() == shot_name + "01" &&
+                              js_sync(panel, "String(innerWidth)") == QString::number(width); }),
+           "the table shows " + shot_name.toStdString() + " in a window " + std::to_string(width) + " wide");
+    js_sync(panel, "document.querySelector('#p-compare tr[tabindex=\"0\"]').focus(); 'ok'");
+  };
+  table_with("synthetic_long_shot_name", 420);
+  moves_to(Qt::Key_End, 31, "synthetic_long_shot_name08 404");
+  moves_to(Qt::Key_Home, 0, "synthetic_long_shot_name01 101");
+  in_view(focused, "the first row, in a narrow window,");
+  table_with("shot", 1600);
   moves_to(Qt::Key_End, 31, "shot08 404");
   for (int row = 30; row >= 26; --row) {
     moves_to(Qt::Key_Up, row, QStringLiteral("shot%1 %2").arg(row / 4 + 1, 2, 10, QChar('0')).arg(101 * (row % 4 + 1)));
   }
-  expect(js_sync(panel, R"((() => { const r = document.activeElement.getBoundingClientRect();
-           const box = document.activeElement.closest('table').parentElement.getBoundingClientRect();
-           return String(r.top >= box.top && r.bottom <= box.bottom); })())") == "true",
-         "the focused row is scrolled into view");
+  in_view(focused, "the focused row");
 
   // Run A, run B, the score key and the row, none of them a default.
   const auto kept = [&](const std::string& when) {
@@ -602,6 +640,11 @@ void check_run_table(WebPanel* panel, FakeControl& fake) {
                q.queryItemValue("score") == "eval_t1",
            when + ": the server was asked for the same comparison");
   };
+  // Moving to a row is enough to keep it. Nothing else is picked here, because a pick writes the row as well.
+  expect(until([&] { return d.value("hash").toString().endsWith("&row=shot07%40303"); }),
+         "the row reached with the keyboard is in the page address: " + d.value("hash").toString().toStdString());
+  reload([&] { js_sync(panel, "location.reload(); 'ok'"); }, "a reload after the keyboard alone");
+  kept("after a reload, with the row chosen by keyboard alone");
   // The kind filter hides both runs from the rest of the page; the comparison stays on them.
   pick("kind", "style_lab");
   kept("under a kind filter that hides them");
@@ -630,10 +673,7 @@ void check_run_table(WebPanel* panel, FakeControl& fake) {
   kept("after the view's own Reload");
   reload([&] { panel->load(); }, "WebPanel::load");
   kept("after WebPanel::load");
-  expect(js_sync(panel, R"((() => { const r = document.querySelector('#p-compare tr[aria-selected=true]').getBoundingClientRect();
-           const box = document.querySelector('#p-compare tr[aria-selected=true]').closest('table').parentElement.getBoundingClientRect();
-           return String(r.top >= box.top && r.bottom <= box.bottom); })())") == "true",
-         "the kept row is in view after a reload");
+  in_view(chosen, "the kept row, after a reload,");
 
   // A load that fails keeps the place for the next one, and so does a move to another server address.
   fake.down = true;
@@ -656,6 +696,21 @@ void check_run_table(WebPanel* panel, FakeControl& fake) {
     reload([&] { panel->set_endpoint(fake.url(), "Bearer test-token"); }, "first server again");
     kept("on the first server again");
   }
+
+  // A comparison the server refuses shows the reason in place of the last pair's cells.
+  fake.refused_run = "_agent_claude_bench_cfg4";
+  pick("cmp-a", fake.refused_run);
+  const auto alert = [&] {
+    return js_sync(panel, "(document.querySelector('#p-compare .body [role=alert]') || {textContent: ''}).textContent");
+  };
+  wait_until([&] { return !alert().isEmpty(); }, 5000);
+  d = look();
+  expect(rows().isEmpty() && alert().contains("404") && alert().contains("the score file is unreadable"),
+         "a refused comparison shows the error and no cells, got " + std::to_string(rows().size()) + " rows and \"" +
+             alert().toStdString() + "\"");
+  fake.refused_run.clear();
+  pick("cmp-a", "synthetic_sharp");
+  kept("after a comparison the server refused");
 
   // A run that is gone is named, and nothing is compared in its place until the reader picks another.
   fake.deleted_run = "synthetic_sharp";
