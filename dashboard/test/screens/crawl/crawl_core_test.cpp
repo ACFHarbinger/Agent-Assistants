@@ -109,7 +109,7 @@ int main() {
   expect(describe_preview(R"({"preview_count":7,"compiled":{"source":"danbooru"}})", "danbooru", q,
                           shown) &&
              shown.count_line == "Local catalog matches: not reported." && shown.locked.empty() &&
-             shown.sent == "(empty)" && shown.slots_line.empty() &&
+             shown.sent == "not reported" && shown.slots_line.empty() &&
              shown.client_side.size() == 1 && shown.client_side[0] == "not reported",
          "a count that is not the catalog's is not called local, and what the reply leaves out is not guessed");
   for (const char* unreadable : {"", "not json", "[]", "{}", R"({"compiled":{"source":"other"}})"}) {

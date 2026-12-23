@@ -145,7 +145,8 @@ bool describe_preview(const std::string& body, const std::string& source,
     view.count_line += "not reported.";
   }
 
-  view.sent = reply.compiled.sent.empty() ? "(empty)" : reply.compiled.sent;
+  view.sent = reply.compiled.sent;
+  if (view.sent.empty()) view.sent = view.locked.empty() ? "not reported" : "(empty)";
   if (reply.compiled.tag_slots > 0) {
     view.slots_line = "Tag slots for this source: " + std::to_string(reply.compiled.tag_slots) + ".";
   }

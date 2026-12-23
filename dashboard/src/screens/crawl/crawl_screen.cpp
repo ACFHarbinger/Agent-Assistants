@@ -13,6 +13,7 @@
 
 #include "core/json/json_lite.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -50,7 +51,7 @@ void CrawlWidget::build_ui() {
   error_label_->setTextFormat(Qt::PlainText);
   error_label_->setWordWrap(true);
   error_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  error_label_->setStyleSheet(QStringLiteral("color: #d9534f;"));
+  ui::set_label_tone(error_label_, "error");
   layout->addWidget(error_label_);
 
   source_box_ = new QComboBox(this);

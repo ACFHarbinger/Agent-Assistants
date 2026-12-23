@@ -547,7 +547,7 @@ void test_status_text_contrast() {
 
 const char* const kThemedFolders[] = {"research", "private_catalog", "library", "review",
                                       "curate",   "editor",          "gallery", "media",
-                                      "inspect",  "training",        "ca_settings"};
+                                      "inspect",  "training",        "ca_settings", "crawl"};
 
 struct LiteralException {
   const char* file;    // under src/screens/

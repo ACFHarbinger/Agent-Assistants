@@ -8,6 +8,7 @@
 #include <QPlainTextEdit>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -186,7 +187,7 @@ void CrawlWidget::request_preview() {
 }
 
 void CrawlWidget::set_preview_status(const QString& text, bool problem) {
-  preview_status_->setStyleSheet(problem ? QStringLiteral("color: #d9534f;") : QString());
+  ui::set_label_tone(preview_status_, problem ? "error" : "");
   preview_status_->setText(text);
   preview_status_->setVisible(!text.isEmpty());
 }
