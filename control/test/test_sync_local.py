@@ -412,6 +412,14 @@ class HubDbCopyTest(SyncCase):
             with self.subTest(path=path.name):
                 self.assertEqual(rebase._looks_like_sqlite(path), want)
 
+    def test_a_damaged_copy_from_the_cloud_is_reported(self) -> None:
+        home, remote = self.root / "home", self.root / "remote"
+        open_hub(home).close()
+        good = snapshot.snapshot_bytes(home, "hub.db")
+        write(remote, "hub.db", good[:16] + b"\xff" * 84 + good[100:])
+        with sync_lock.SyncLockGuard(home, "down"), self.assertRaisesRegex(Exception, "not a database"):
+            rebase.try_rebase_homes(home, remote)
+
     def test_only_new_rows_look_like_a_change(self) -> None:
         home = self.root / "home"
         conn = self.open_db(home, 3)

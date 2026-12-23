@@ -79,6 +79,16 @@ def rebase_onto_local(hub: Hub, remote_after: list[AuditObservation], local_head
     return record_sync_audit(hub, "sync-resolution", "sync-resolution", payload, None)
 
 
+def _staged_is_sqlite(path: Path) -> bool:
+    """By its first bytes, so that a damaged copy is reported and not skipped. For a file that
+    nothing else has open, unlike the live ``hub.db``."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(15) == b"SQLite format 3"
+    except OSError:
+        return False
+
+
 def _looks_like_sqlite(path: Path) -> bool:
     """Asked through SQLite. To open and close the file itself would drop the locks that this
     process's own connections hold on it (``merge.copy_hub_db``)."""
@@ -112,7 +122,7 @@ def try_rebase_homes(local: Path, remote: Path) -> dict | None:
     local, remote = Path(local), Path(remote)
     if not sync_lock.is_held(local):
         return None
-    if not _looks_like_sqlite(local / "hub.db") or not _looks_like_sqlite(remote / "hub.db"):
+    if not _looks_like_sqlite(local / "hub.db") or not _staged_is_sqlite(remote / "hub.db"):
         return None
     try:
         hub = open_hub(local)
