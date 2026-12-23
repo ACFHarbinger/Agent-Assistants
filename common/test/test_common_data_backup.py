@@ -61,6 +61,15 @@ class DataBackupTest(unittest.TestCase):
         self.addCleanup(copy.close)
         self.assertEqual(copy.execute("SELECT body FROM notes").fetchall(), [("kept",)])
 
+    def test_a_locked_database_is_an_error_not_an_endless_wait(self) -> None:
+        holder = sqlite3.connect(self.ca / "hub.db", isolation_level=None)
+        self.addCleanup(holder.close)
+        holder.execute("CREATE TABLE notes (body TEXT)")
+        holder.execute("BEGIN EXCLUSIVE")
+
+        with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+            data_backup.copy_database(self.ca / "hub.db", self.root / "copy", timeout=0.02)
+
     def test_skips_caches_large_folders_and_links_and_keeps_modes(self) -> None:
         accounts = self.write("ca/control/accounts.json", "{}")
         accounts.chmod(0o600)

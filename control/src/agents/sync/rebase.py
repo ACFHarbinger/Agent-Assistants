@@ -80,11 +80,21 @@ def rebase_onto_local(hub: Hub, remote_after: list[AuditObservation], local_head
 
 
 def _looks_like_sqlite(path: Path) -> bool:
-    try:
-        with open(path, "rb") as handle:
-            return handle.read(15) == b"SQLite format 3"
-    except OSError:
+    """Asked through SQLite. To open and close the file itself would drop the locks that this
+    process's own connections hold on it (``merge.copy_hub_db``)."""
+    if not path.is_file() or path.stat().st_size == 0:
         return False
+    conn = None
+    try:
+        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_MS / 1000)
+        conn.execute("PRAGMA schema_version").fetchone()
+    except sqlite3.DatabaseError as error:
+        # Any other failure, such as a busy file, is left for the real open to report.
+        return error.sqlite_errorcode & 0xFF not in (sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CANTOPEN)
+    finally:
+        if conn is not None:
+            conn.close()
+    return True
 
 
 def _open_read_only(data_dir: Path) -> sqlite3.Connection:

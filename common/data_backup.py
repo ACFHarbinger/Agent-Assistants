@@ -81,11 +81,18 @@ def walk(name: str, folder: Path) -> Iterator[tuple[str, Path]]:
             yield (Path(name) / relative / file).as_posix(), path
 
 
-def copy_database(source: Path, target: Path) -> None:
-    """A consistent copy of a database that may be in use. Raises ``sqlite3.DatabaseError``."""
-    reader = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+def copy_database(source: Path, target: Path, timeout: float = 30) -> None:
+    """A consistent copy of a database that may be in use. Raises ``sqlite3.DatabaseError``.
+
+    Cloud sync copies ``hub.db`` with this too. ``timeout`` is how long to wait for a lock.
+    """
+    reader = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True, timeout=timeout)
     writer = sqlite3.connect(target)
     try:
+        # backup() retries a locked source for ever; a read gives up after the timeout, and its
+        # transaction keeps the source readable until the copy is done.
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM sqlite_master").fetchone()
         reader.backup(writer)
         try:
             verdict = writer.execute("PRAGMA quick_check(1)").fetchone()[0]

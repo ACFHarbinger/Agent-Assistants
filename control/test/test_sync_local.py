@@ -5,14 +5,19 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import sqlite3
 import stat
+import subprocess
+import sys
 from pathlib import Path
+from unittest import mock
 
 from test_sync_support import SyncCase, sha256_hex, write
 
 from src.agents.store import audit, open_hub, sync_lock
 from src.agents.store.hub import hub_schema_version
-from src.agents.sync import history, ops, plan, rebase, review, snapshot, trust
+from src.agents.sync import history, merge, ops, plan, rebase, review, snapshot, trust
 from src.agents.sync.crypto import decrypt_object, encrypt_object
 from src.agents.sync.drive import FakeDrive, FsDrive, ReplicaAdvance, ReplicaPut
 from src.agents.sync.errors import SyncError, invalid, io_text, precondition
@@ -312,6 +317,153 @@ class SnapshotTest(SyncCase):
                 self.assertEqual(str(caught.exception), message)
         self.assertFalse((self.root / "escape.md").exists())
         self.assertFalse((a / "sync/staging/escape.md").exists())
+
+
+class HubDbCopyTest(SyncCase):
+    """The live ``hub.db`` is read through SQLite. Its connection stays open, as the server's does."""
+
+    def open_db(self, home: Path, rows: int) -> sqlite3.Connection:
+        """A WAL database whose rows are all still in the log."""
+        home.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(home / "hub.db", isolation_level=None)
+        self.addCleanup(conn.close)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("CREATE TABLE notes (body TEXT)")
+        for number in range(rows):
+            conn.execute("INSERT INTO notes VALUES (?)", (f"row {number}",))
+        return conn
+
+    def rows(self, db: Path) -> int:
+        copy = self.root / "read" / "hub.db"
+        copy.parent.mkdir(exist_ok=True)
+        shutil.copyfile(db, copy)
+        conn = sqlite3.connect(copy)
+        try:
+            return conn.execute("SELECT count(*) FROM notes").fetchone()[0]
+        finally:
+            conn.close()
+
+    def stage_remote(self, data: bytes) -> tuple[Path, Path]:
+        write(self.root / "remote", "hub.db", data)
+        return self.root / "base", self.root / "remote"
+
+    def test_rows_still_in_the_log_reach_the_other_device(self) -> None:
+        a, b = self.root / "a", self.root / "b"
+        key = CloudSyncKey.create(a)
+        CloudSyncKey.import_bytes(b, key.expose())
+        self.open_db(a, 5)
+        self.open_db(b, 2)
+        live = {path: path.read_bytes() for home in (a, b) for path in (home / "hub.db", home / "hub.db-wal")}
+        drive, config = FakeDrive(), SyncConfig.v1_defaults()
+        snapshot.upload_home(a, key, drive, config, 3)
+        trust_peer(a, b)
+        result = snapshot.download_home(b, key, drive, config)
+        self.assertEqual(result.conflicts, 1)
+        for copy, want in ((a / "sync/staging/base/hub.db", 5), (b / "sync/staging/restore/hub.db", 5),
+                           (b / "sync/conflicts/hub.db/remote", 5), (b / "sync/conflicts/hub.db/local", 2),
+                           (b / "sync/staging/base/hub.db", 2)):
+            with self.subTest(copy=copy.relative_to(self.root).as_posix()):
+                self.assertEqual(self.rows(copy), want)
+        for path, before in live.items():
+            self.assertEqual(path.read_bytes(), before, path.name)
+
+    def assert_locks_kept(self, home: Path, conn: sqlite3.Connection) -> None:
+        """Opening and closing the file outside SQLite drops them: another program that closes
+        ``hub.db`` then removes the log in use here, and later rows are lost."""
+        other = ("import sqlite3, sys; conn = sqlite3.connect(sys.argv[1]); "
+                 "print(conn.execute('SELECT count(*) FROM notes').fetchone()[0]); conn.close()")
+        for rows in (1, 2):
+            done = subprocess.run([sys.executable, "-c", other, str(home / "hub.db")],
+                                  capture_output=True, text=True, timeout=60, check=True)
+            self.assertEqual(done.stdout.strip(), str(rows))
+            conn.execute("INSERT INTO notes VALUES ('later')")
+
+    def test_upload_keeps_the_locks_of_open_connections(self) -> None:
+        home = self.root / "home"
+        key = CloudSyncKey.create(home)
+        conn = self.open_db(home, 1)
+        snapshot.upload_home(home, key, FakeDrive(), SyncConfig.v1_defaults(), 3)
+        self.assert_locks_kept(home, conn)
+
+    def test_download_keeps_the_locks_of_open_connections(self) -> None:
+        home, peer = self.root / "home", self.root / "peer"
+        key = CloudSyncKey.create(peer)
+        CloudSyncKey.import_bytes(home, key.expose())
+        for path in (home, peer):
+            open_hub(path).close()
+        conn = self.open_db(home, 1)
+        drive, config = FakeDrive(), SyncConfig.v1_defaults()
+        snapshot.upload_home(peer, key, drive, config, 3)
+        trust_peer(peer, home)
+        with sync_lock.SyncLockGuard(home, "down"), \
+                mock.patch.object(rebase, "open_hub", wraps=rebase.open_hub) as compared:
+            snapshot.download_home(home, key, drive, config)
+        compared.assert_called_once()  # both files were taken for databases
+        self.assert_locks_kept(home, conn)
+
+    def test_only_sqlite_files_are_compared(self) -> None:
+        empty, text = self.root / "empty.db", self.root / "text.db"
+        empty.write_bytes(b"")
+        text.write_bytes(b"not a database, and longer than its header would be" * 20)
+        self.open_db(self.root / "home", 1)
+        for path, want in ((empty, False), (text, False), (self.root / "gone.db", False), (self.root, False),
+                           (self.root / "home" / "hub.db", True)):
+            with self.subTest(path=path.name):
+                self.assertEqual(rebase._looks_like_sqlite(path), want)
+
+    def test_only_new_rows_look_like_a_change(self) -> None:
+        home = self.root / "home"
+        conn = self.open_db(home, 3)
+        first = snapshot.snapshot_bytes(home, "hub.db")
+        base, remote = self.stage_remote(first)
+        self.assertEqual(snapshot.snapshot_bytes(home, "hub.db"), first)
+        self.assertEqual(merge._decide("hub.db", home, base, remote), ("keep", None))
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        self.assertEqual(snapshot.snapshot_bytes(home, "hub.db"), first)
+        self.assertEqual(merge._decide("hub.db", home, base, remote), ("keep", None))
+        # A replica from before the copy went through SQLite: same pages, other header counters.
+        plain = (home / "hub.db").read_bytes()
+        self.assertNotEqual(plain, first)
+        self.stage_remote(plain)
+        self.assertEqual(merge._decide("hub.db", home, base, remote), ("keep", None))
+        conn.execute("INSERT INTO notes VALUES ('new')")
+        self.assertEqual(merge._decide("hub.db", home, base, remote), ("conflict", "hub-db-divergence"))
+        self.assertEqual([p.name for p in (home / "sync/staging").iterdir()], ["source"])
+
+    def assert_refused(self, home: Path, message: str) -> None:
+        base, remote = self.stage_remote(b"other")
+        write(home, "sync/staging/base/markdown/note.md", b"base")
+        for read in (lambda: snapshot.snapshot_bytes(home, "hub.db"),
+                     lambda: merge._decide("hub.db", home, base, remote),
+                     lambda: merge.remember_base(home)):
+            with self.assertRaises(SyncError) as caught:
+                read()
+            self.assertEqual(str(caught.exception), message)
+        self.assertEqual((home / "sync/staging/base/markdown/note.md").read_bytes(), b"base")
+
+    def test_locked_database_is_an_error(self) -> None:
+        home = self.root / "home"
+        conn = self.open_db(home, 1)
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("BEGIN EXCLUSIVE")
+        with mock.patch.object(merge, "BUSY_TIMEOUT_MS", 20):
+            self.assert_refused(home, "hub.db could not be copied: database is locked")
+
+    def test_damaged_database_is_an_error(self) -> None:
+        source = self.root / "source"
+        self.open_db(source, 400).execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        good = (source / "hub.db").read_bytes()
+        page = good[:4096]
+        for name, data, message in (
+                ("page", good[:8192] + b"\xff" * 4096 + good[12288:], "hub.db is damaged: SQLite's check failed"),
+                ("schema", page[:100] + b"\xff" * 3996 + good[4096:],
+                 "hub.db could not be copied: database disk image is malformed"),
+                ("header", page[:16] + b"\xff" * 84 + good[100:], "hub.db is damaged: file is not a database")):
+            with self.subTest(damage=name):
+                write(self.root / name, "hub.db", data)
+                self.assert_refused(self.root / name, message)
+                self.assertEqual((self.root / name / "hub.db").read_bytes(), data)
 
 
 class ReviewTest(SyncCase):
