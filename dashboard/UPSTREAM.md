@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -120,7 +120,7 @@ did not are verbatim at the new pin.
 | `src/core/theme_stylesheet.cpp` | ca-only | Definitions split out of `theme.cpp`. |
 | `src/core/theme_settings.cpp` | ca-only | ThemeOptions to and from the `ui.*` preference rows. |
 | `src/core/theme_settings.hpp` | ca-only | |
-| `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls, per-theme colour overrides, corner radius, font family and a background image; the default theme is `velvet` (the catalog default). |
+| `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls, per-theme colour overrides, corner radius, font family and a background image; the default theme is `velvet` (the catalog default). Also the strength of a status colour washed behind a table row. |
 | `src/core/url_policy.cpp` | merged | RP's R1 URL policy (any valid host); default control URL is port 8878; `CA_CONTROL_URL` is read before `ROGUE_PLAY_CONTROL_URL`. |
 | `src/core/url_policy.hpp` | merged | Default control URL and port 8878 (RP: 8877); comments. |
 | `src/net/account_probe.cpp` | ca-only | Asks `/health` whose a token is, on a client of its own. |
@@ -606,7 +606,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/README.md` | adapted | Document the Notes tab and the vault routes used by the shared editor. |
 | `src/screens/editor/editor_model.cpp` | adapted | Parse vault notes, wiki links, math spans and backlinks and construct vault requests. |
 | `src/screens/editor/editor_model.hpp` | adapted | Expose note, link and math types and the vault request helpers. |
-| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/editor/editor_screen.cpp` | adapted | Add a Markdown notes editor with link navigation, math preview and backlinks alongside Images. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/editor/editor_screen_notes.cpp` | ca-only | Definitions split out of `editor_screen.cpp`. |
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
@@ -762,7 +762,7 @@ did not are verbatim at the new pin.
 | `src/screens/library/README.md` | adapted | Document vault browsing and opening notes in Editor. |
 | `src/screens/library/library_model.cpp` | adapted | Parse, group and filter vault notes alongside recipes. |
 | `src/screens/library/library_model.hpp` | adapted | Declare vault note summaries, filtering and folder helpers. |
-| `src/screens/library/library_screen.cpp` | adapted | Display the vault list and open selected notes in Editor. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/library/library_screen.cpp` | adapted | Display the vault list and open selected notes in Editor. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/library/library_screen_views.cpp` | ca-only | Definitions split out of `library_screen.cpp`. |
 | `src/screens/library/library_screen.hpp` | adapted | Declare controls and state for the vault list and note navigation. |
 | `src/screens/library/register.cpp` | verbatim | |
@@ -859,11 +859,11 @@ did not are verbatim at the new pin.
 | `src/screens/research/CMakeLists.txt` | adapted | Additive: `research_lab_core` on `research_core`, `research_lab_panel` on `research_qt`, and `research_lab_core_tests`. Lists the sibling sources of files split to stay at 500 lines or fewer. |
 | `src/screens/research/README.md` | adapted | Documents the Lab tab (`/ca/lab`) next to Journals, Runs, Graphs and Bench Lab. |
 | `src/screens/research/benchlab/README.md` | verbatim | |
-| `src/screens/research/benchlab/bench_annotate.cpp` | verbatim | |
+| `src/screens/research/benchlab/bench_annotate.cpp` | adapted | Colours come from the theme (`src/ui/theme/theme_colors.hpp`), except what is drawn over the image. |
 | `src/screens/research/benchlab/bench_annotate.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate_model.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_annotate_model.hpp` | verbatim | |
-| `src/screens/research/benchlab/bench_inspect.cpp` | verbatim | |
+| `src/screens/research/benchlab/bench_inspect.cpp` | adapted | Colours come from the theme (`src/ui/theme/theme_colors.hpp`), except the channel curves and what is drawn over the image. |
 | `src/screens/research/benchlab/bench_inspect.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_model.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_model.hpp` | verbatim | |
@@ -871,11 +871,11 @@ did not are verbatim at the new pin.
 | `src/screens/research/benchlab/bench_pixels.hpp` | verbatim | |
 | `src/screens/research/benchlab/bench_web.cpp` | verbatim | |
 | `src/screens/research/benchlab/bench_web.hpp` | adapted | Default base URL is port 8878 (RP: 8877). |
-| `src/screens/research/benchlab/bench_widgets.cpp` | adapted | rebuild_grid unparents tiles before deleteLater so findChildren does not count dying widgets. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/benchlab/bench_widgets.cpp` | adapted | rebuild_grid unparents tiles before deleteLater so findChildren does not count dying widgets. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/benchlab/bench_widgets_detail.hpp` | ca-only | Helpers and private types split out of `bench_widgets.cpp`. |
 | `src/screens/research/benchlab/bench_widgets_refresh_pair_view.cpp` | ca-only | Definitions split out of `bench_widgets.cpp`. |
 | `src/screens/research/benchlab/bench_widgets.hpp` | verbatim | |
-| `src/screens/research/graphs/research_graph_editor.cpp` | adapted | Opens workflow file dialogs in the host project's ComfyUI workflows directory. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/graphs/research_graph_editor.cpp` | adapted | Opens workflow file dialogs in the host project's ComfyUI workflows directory. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/graphs/research_graph_editor_apply_object_info.cpp` | ca-only | Definitions split out of `research_graph_editor.cpp`. |
 | `src/screens/research/graphs/research_graph_editor_detail.hpp` | ca-only | Helpers and private types split out of `research_graph_editor.cpp`. |
 | `src/screens/research/graphs/research_graph_editor_open_file.cpp` | ca-only | Definitions split out of `research_graph_editor.cpp`. |
@@ -886,22 +886,22 @@ did not are verbatim at the new pin.
 | `src/screens/research/graphs/research_graphs_core.hpp` | verbatim | |
 | `src/screens/research/graphs/research_graphs_json.cpp` | verbatim | |
 | `src/screens/research/graphs/research_graphs_json.hpp` | verbatim | |
-| `src/screens/research/paper_briefing.cpp` | verbatim | |
+| `src/screens/research/paper_briefing.cpp` | adapted | Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/paper_briefing.hpp` | verbatim | |
 | `src/screens/research/register.cpp` | verbatim | |
 | `src/screens/research/register.hpp` | verbatim | |
-| `src/screens/research/research_evidence.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/research_evidence.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Status colours are theme tokens, not hex values. |
 | `src/screens/research/research_evidence_detail.hpp` | ca-only | Helpers and private types split out of `research_evidence.cpp`. |
 | `src/screens/research/research_evidence_missing.cpp` | ca-only | Definitions split out of `research_evidence.cpp`. |
-| `src/screens/research/research_evidence.hpp` | verbatim | |
-| `src/screens/research/research_insights.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/research_evidence.hpp` | adapted | Status colours are theme tokens, not hex values. |
+| `src/screens/research/research_insights.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Status colours are theme tokens, not hex values. |
 | `src/screens/research/research_insights_detail.hpp` | ca-only | Helpers and private types split out of `research_insights.cpp`. |
-| `src/screens/research/research_insights.hpp` | verbatim | |
-| `src/screens/research/research_insights_panels.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/research_insights.hpp` | adapted | Status colours are theme tokens, not hex values. |
+| `src/screens/research/research_insights_panels.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/research_insights_panels_detail.hpp` | ca-only | Helpers and private types split out of `research_insights_panels.cpp`. |
 | `src/screens/research/research_insights_panels_refresh_slots.cpp` | ca-only | Definitions split out of `research_insights_panels.cpp`. |
 | `src/screens/research/research_insights_panels.hpp` | verbatim | |
-| `src/screens/research/research_journals_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/research_journals_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/research_journals_panel_detail.hpp` | ca-only | Helpers and private types split out of `research_journals_panel.cpp`. |
 | `src/screens/research/research_journals_panel_set_journal_detail.cpp` | ca-only | Definitions split out of `research_journals_panel.cpp`. |
 | `src/screens/research/research_journals_panel.hpp` | verbatim | |
@@ -913,24 +913,24 @@ did not are verbatim at the new pin.
 | `src/screens/research/research_model_detail.hpp` | ca-only | Helpers and private types split out of `research_model.cpp`. |
 | `src/screens/research/research_model_misc.cpp` | ca-only | Definitions split out of `research_model.cpp`. |
 | `src/screens/research/research_model_runs.cpp` | ca-only | Definitions split out of `research_model.cpp`. |
-| `src/screens/research/research_model.hpp` | verbatim | |
+| `src/screens/research/research_model.hpp` | adapted | Theme tokens for deltas, highlighted rows and journal status. |
 | `src/screens/research/research_net.cpp` | verbatim | |
 | `src/screens/research/research_net.hpp` | verbatim | |
-| `src/screens/research/research_runs_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/research/research_runs_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/research_runs_panel_build_ui.cpp` | ca-only | Definitions split out of `research_runs_panel.cpp`. |
 | `src/screens/research/research_runs_panel_detail.hpp` | ca-only | Helpers and private types split out of `research_runs_panel.cpp`. |
 | `src/screens/research/research_runs_panel_open_t1_batch.cpp` | ca-only | Definitions split out of `research_runs_panel.cpp`. |
 | `src/screens/research/research_runs_panel_rebuild_metrics.cpp` | ca-only | Definitions split out of `research_runs_panel.cpp`. |
 | `src/screens/research/research_runs_panel_set_runs.cpp` | ca-only | Definitions split out of `research_runs_panel.cpp`. |
 | `src/screens/research/research_runs_panel.hpp` | verbatim | |
-| `src/screens/research/research_screen.cpp` | adapted | Adds the Lab tab (`LabTab = 4`) and `tab=lab` / `goal=` deep links; Journals/Runs/Graphs/Bench indices stay put. |
+| `src/screens/research/research_screen.cpp` | adapted | Adds the Lab tab (`LabTab = 4`) and `tab=lab` / `goal=` deep links; Journals/Runs/Graphs/Bench indices stay put. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/research/research_screen.hpp` | adapted | `LabTab`, `LabPanel* lab()`. |
 | `src/screens/review/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/review/clip_player_widget.cpp` | verbatim | |
 | `src/screens/review/clip_player_widget.hpp` | verbatim | |
 | `src/screens/review/meta/meta_model.cpp` | verbatim | |
 | `src/screens/review/meta/meta_model.hpp` | verbatim | |
-| `src/screens/review/meta_panel_widget.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
+| `src/screens/review/meta_panel_widget.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/review/meta_panel_widget.hpp` | verbatim | |
 | `src/screens/review/review_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/review/review_model_detail.hpp` | ca-only | Helpers and private types split out of `review_model.cpp`. |
@@ -1024,7 +1024,7 @@ did not are verbatim at the new pin.
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | verbatim | |
 | `src/screens/training/training_model.hpp` | verbatim | |
-| `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
+| `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). |
 | `src/screens/training/training_screen.hpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `src/screens/workbench/register.cpp` | verbatim | |
 | `src/screens/workbench/register.hpp` | verbatim | |
@@ -1077,6 +1077,7 @@ did not are verbatim at the new pin.
 | `src/ui/frame/screen_status_strip.hpp` | verbatim | |
 | `src/ui/frame/workspace_accent_rail.cpp` | ca-only | Workspace accent rail for the dashboard frame. |
 | `src/ui/frame/workspace_accent_rail.hpp` | ca-only |  |
+| `src/ui/theme/theme_colors.hpp` | ca-only | Theme colours for screens: label tones, rich text, table rows and painting, repainted when the theme changes. |
 | `src/ui/theme/theme_studio_widget.cpp` | ca-only | Theme Studio controls and saved display options. |
 | `src/ui/theme/theme_studio_widget.hpp` | ca-only |  |
 | `test/app/account_session_test.cpp` | ca-only | Sign-in flows through the real window, chooser and badge. |
@@ -1105,7 +1106,7 @@ did not are verbatim at the new pin.
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
-| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. |
+| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
@@ -1350,13 +1351,13 @@ did not are verbatim at the new pin.
 | `test/screens/research/graphs/fixtures/runner_shape_api.json` | verbatim | |
 | `test/screens/research/graphs/fixtures/small_api.json` | verbatim | |
 | `test/screens/research/graphs/fixtures/ui_format.json` | verbatim | |
-| `test/screens/research/graphs/research_graph_editor_gui_smoke_test.cpp` | adapted | Checks that the graph editor starts its workflow file dialogs in the configured host project. |
+| `test/screens/research/graphs/research_graph_editor_gui_smoke_test.cpp` | adapted | Checks that the graph editor starts its workflow file dialogs in the configured host project. A theme change recolours the canvas and its labels stay readable. |
 | `test/screens/research/graphs/research_graphs_core_test.cpp` | verbatim | |
 | `test/screens/research/research_core_test.cpp` | verbatim | |
 | `test/screens/research/research_evidence_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/research/research_evidence_test.cpp` | verbatim | |
-| `test/screens/research/research_gui_smoke_test.cpp` | adapted | Five tabs (Lab last); FakeControl serves `/ca/lab` fixtures. |
-| `test/screens/research/research_insights_test.cpp` | verbatim | |
+| `test/screens/research/research_evidence_test.cpp` | adapted | Expects theme tokens for the status colours. |
+| `test/screens/research/research_gui_smoke_test.cpp` | adapted | Five tabs (Lab last); FakeControl serves `/ca/lab` fixtures. A theme change recolours the open screen. |
+| `test/screens/research/research_insights_test.cpp` | adapted | Expects theme tokens for the status colours. |
 | `test/screens/research/research_lab_core_test.cpp` | ca-only | Qt-free Lab JSON parse. |
 | `test/screens/research/research_offscreen_shots.cpp` | verbatim | |
 | `test/screens/review/compare_core_test.cpp` | verbatim | |
@@ -1401,6 +1402,7 @@ did not are verbatim at the new pin.
 | `test/support/no_live_control.cpp` | ca-only | Built into every test program: before `main()`, points `CA_CONTROL_URL` at a closed port of the process's own (or at the server a runner names in `CA_TEST_CONTROL_URL`), unsets `ROGUE_PLAY_CONTROL_URL` and refuses a live port named by `--port`, `--url` or `RP_*_LIVE_PORT`. |
 | `test/support/no_live_control.hpp` | ca-only | The closed port's number, for tests that assert where their clients aim. |
 | `test/support/no_live_control_test.cpp` | ca-only | The guard itself (ctests `no_live_control_*`). |
+| `test/support/theme_switch.hpp` | ca-only | Changes the theme of an open screen in a test. |
 | `tools/check_upstream_drift.py` | ca-only | This drift check. |
 | `tools/static-analysis/README.md` | verbatim | |
 | `tools/static-analysis/baseline.txt` | adapted | Paths of known findings follow code moved into split sibling files; no findings added or removed. |

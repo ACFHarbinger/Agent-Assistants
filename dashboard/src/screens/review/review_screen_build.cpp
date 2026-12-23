@@ -51,6 +51,7 @@
 #endif
 
 #include "review_screen_detail.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::review {
 
@@ -64,13 +65,13 @@ void ReviewWidget::build_ui() {
 
   error_label_ = new QLabel(this);
   error_label_->setObjectName("reviewError");
-  error_label_->setStyleSheet(QStringLiteral("color: palette(text); font-weight: bold;"));
+  error_label_->setStyleSheet(QStringLiteral("font-weight: bold;"));
   error_label_->setWordWrap(true);
   error_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   error_label_->setVisible(false);
   notice_label_ = new QLabel(this);
   notice_label_->setObjectName("reviewNotice");
-  notice_label_->setStyleSheet(QStringLiteral("color: palette(link);"));
+  ui::set_label_tone(notice_label_, "info");
   notice_label_->setWordWrap(true);
   notice_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   notice_label_->setVisible(false);

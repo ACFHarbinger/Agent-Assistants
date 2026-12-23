@@ -67,7 +67,7 @@ std::string seeds_text(const LineageNode& node);  // "101/202", "303/404", "?"
 // Row colour for a verdict.
 enum class VerdictTone { None, Keep, Drop, Candidate, Locked, Invalid, Pending, Superseded };
 VerdictTone verdict_tone(std::string_view verdict);
-const char* verdict_tone_hex(VerdictTone tone);  // "" for None
+const char* verdict_tone_token(VerdictTone tone);  // theme token (core/theme.hpp); "" for None
 
 // Depth-first order of the forest: roots (name order), then each node's
 // children (name order). Cycle-safe: a node is emitted once; nodes only

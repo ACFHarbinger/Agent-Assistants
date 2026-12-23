@@ -71,9 +71,9 @@ QPointF ImageCanvas::to_image(const QPointF& pos) const {
 
 void ImageCanvas::paintEvent(QPaintEvent*) {
   QPainter p(this);
-  p.fillRect(rect(), QColor("#11151c"));
+  p.fillRect(rect(), ui::theme_color(this, "surface_alt"));
   if (image_.isNull()) {
-    p.setPen(QColor("#8f9bb3"));
+    p.setPen(ui::theme_color(this, "muted"));
     p.drawRect(rect().adjusted(4, 4, -5, -25));
     p.drawText(rect().adjusted(0, 0, 0, -20), Qt::AlignCenter, caption_.isEmpty() ? tr("no image") : caption_);
   } else {
@@ -81,7 +81,7 @@ void ImageCanvas::paintEvent(QPaintEvent*) {
     p.drawImage(image_rect(), image_);
     paint_overlay(p);
   }
-  p.setPen(QColor("#d8dee9"));
+  p.setPen(ui::theme_color(this, "text_secondary"));
   p.drawText(QRect(4, height() - 20, width() - 8, 20), Qt::AlignLeft | Qt::AlignVCenter, caption_);
 }
 
@@ -150,7 +150,7 @@ CompareView::CompareView(ResearchClient* client, QWidget* parent) : QWidget(pare
   root->addLayout(bar);
   summary_ = new QLabel(this);
   summary_->setObjectName("benchSummary");
-  summary_->setStyleSheet(kMuted);
+  ui::set_label_tone(summary_, "muted");
   root->addWidget(summary_);
 
   stack_ = new QStackedWidget(this);
@@ -181,7 +181,7 @@ CompareView::CompareView(ResearchClient* client, QWidget* parent) : QWidget(pare
   canvases->addLayout(row, 1);
   diff_label_ = new QLabel(pair_page);
   diff_label_->setObjectName("benchDiffStats");
-  diff_label_->setStyleSheet(kMuted);
+  ui::set_label_tone(diff_label_, "muted");
   canvases->addWidget(diff_label_);
   ph->addLayout(canvases, 1);
   stack_->addWidget(pair_page);

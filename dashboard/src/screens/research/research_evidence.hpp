@@ -29,7 +29,7 @@ DeltaTone noise_aware_metric_tone(std::string_view metric, std::optional<double>
                                   SigLabel split_label);
 
 std::string sig_chip_text(SigLabel label);  // "real" | "noise" | "mixed" | "–"
-const char* sig_chip_hex(SigLabel label);   // "" for None
+const char* sig_chip_token(SigLabel label);  // theme token; "" for None
 // What the chip means, naming the split when the two differ.
 std::string sig_chip_tip(SigLabel sig, SigLabel dev, SigLabel eval);
 // Filter values in display order: real, mixed, noise, (none).

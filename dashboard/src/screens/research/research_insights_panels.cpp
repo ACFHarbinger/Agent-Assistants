@@ -36,7 +36,7 @@ LineageView::LineageView(QWidget* parent) : QWidget(parent) {
   v->setContentsMargins(0, 4, 0, 0);
   summary_ = new QLabel(tr("Loading lineage…"), this);
   summary_->setWordWrap(true);
-  summary_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(summary_, "muted");
   v->addWidget(summary_);
   tree_ = new QTreeWidget(this);
   tree_->setObjectName("researchLineageTree");
@@ -60,14 +60,16 @@ LineageView::LineageView(QWidget* parent) : QWidget(parent) {
                                         "(significance.json). Deltas inside the floor are not coloured."));
   v->addWidget(tree_, 1);
   auto* legend = new QLabel(this);
+  legend->setObjectName("researchLineageLegend");
   QStringList parts;
   for (const char* verdict : {"locked", "keep", "candidate", "drop", "pending", "superseded", "invalid"}) {
-    parts << QStringLiteral("<span style='color:%1'>■</span> %2")
-                 .arg(QString::fromLatin1(verdict_tone_hex(verdict_tone(verdict))), QString::fromLatin1(verdict));
+    parts << QStringLiteral("<span style='color:@%1'>■</span> %2")
+                 .arg(QString::fromLatin1(verdict_token(verdict)), QString::fromLatin1(verdict));
   }
-  legend->setText(parts.join("&nbsp;&nbsp;") + tr("&nbsp;&nbsp;· <i>italic</i> = base taken from the journal"));
+  ui::set_themed_html(
+      legend, parts.join("&nbsp;&nbsp;") + tr("&nbsp;&nbsp;· <i>italic</i> = base taken from the journal"));
   legend->setWordWrap(true);
-  legend->setStyleSheet("color: #8f9bb3; font-size: 11px;");
+  ui::set_caption(legend, "muted");
   v->addWidget(legend);
   connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
     if (item) emit run_activated(item->data(0, kRoleName).toString());
@@ -76,7 +78,7 @@ LineageView::LineageView(QWidget* parent) : QWidget(parent) {
 
 void LineageView::set_error(const QString& text) {
   summary_->setText(text);
-  summary_->setStyleSheet("color: #eb3b5a;");
+  ui::set_label_tone(summary_, "error");
 }
 
 void LineageView::set_nodes(const std::vector<LineageNode>& nodes) {
@@ -128,14 +130,12 @@ void LineageView::set_nodes(const std::vector<LineageNode>& nodes) {
     item->setText(3, split_text(n.eval));
     item->setToolTip(3, delta_tip(n.eval, n));
     // A delta inside the noise floor is not a win or a loss: it keeps the default colour.
-    const QColor dc = tone_color(noise_aware_tone(n.dev.delta, n.sig_dev));
-    const QColor ec = tone_color(noise_aware_tone(n.eval.delta, n.sig_eval));
-    if (dc.isValid()) item->setForeground(2, dc);
-    if (ec.isValid()) item->setForeground(3, ec);
+    ui::set_item_tone(tree_, item, 2, delta_tone_token(noise_aware_tone(n.dev.delta, n.sig_dev)));
+    ui::set_item_tone(tree_, item, 3, delta_tone_token(noise_aware_tone(n.eval.delta, n.sig_eval)));
     item->setText(5, qs(sig_chip_text(n.sig)));
     item->setToolTip(5, sig_cell_tip(n));
     item->setTextAlignment(5, Qt::AlignCenter);
-    if (*sig_chip_hex(n.sig)) item->setForeground(5, QColor(sig_chip_hex(n.sig)));
+    ui::set_item_tone(tree_, item, 5, sig_chip_token(n.sig));
     if (slot_compare(n) == SlotCompare::Mismatch) {
       item->setToolTip(0, item->toolTip(0) + "\n⚠ " + slot_cell_tip(n));
     } else if (n.slot.known) {
@@ -145,22 +145,20 @@ void LineageView::set_nodes(const std::vector<LineageNode>& nodes) {
     if (!n.verdict.empty()) {
       item->setToolTip(4, tr("%1 · row %2 in %3").arg(qs(n.verdict_text), qs(n.row_id), qs(n.journal)));
     }
-    const QColor vc = verdict_color(n.verdict);
-    if (vc.isValid()) {
-      item->setForeground(4, vc);
+    const char* verdict = verdict_token(n.verdict);
+    if (*verdict) {
+      ui::set_item_tone(tree_, item, 4, verdict);
       QFont f = item->font(4);
       f.setBold(true);
       item->setFont(4, f);
-      QColor bg = vc;
-      bg.setAlpha(38);
-      for (int c = 0; c < tree_->columnCount(); ++c) item->setBackground(c, bg);
+      for (int c = 0; c < tree_->columnCount(); ++c) ui::set_item_tint(tree_, item, c, verdict);
     }
     if (seed_class(n) == SeedClass::Other) {
       item->setText(0, label + QStringLiteral("  ·  seeds ") + qs(seeds_text(n)));
     }
   }
   tree_->expandAll();
-  summary_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(summary_, "muted");
   summary_->setText(nodes_.empty() ? tr("No runs.")
                                    : tr("%1 runs in %2 trees · %3 links resolved through the journal")
                                          .arg(nodes_.size())
@@ -242,7 +240,7 @@ LeaderboardView::LeaderboardView(QWidget* parent) : QWidget(parent) {
   table_->horizontalHeader()->setSectionsClickable(true);
   v->addWidget(table_, 1);
   count_ = new QLabel(this);
-  count_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(count_, "muted");
   v->addWidget(count_);
 
   connect(table_->horizontalHeader(), &QHeaderView::sectionClicked, this, [this](int section) {
@@ -338,39 +336,36 @@ void LeaderboardView::rebuild() {
     set(BoardColumn::Eval, n.eval.present ? qs(format_score(n.eval.value)) : QStringLiteral("—"));
     auto* ed = set(BoardColumn::EvalDelta, delta_text(n.eval), delta_tip(n.eval, n));
     // Deltas inside the noise floor are not coloured as wins or losses.
-    const QColor dc = tone_color(noise_aware_tone(n.dev.present ? n.dev.delta : std::nullopt, n.sig_dev));
-    const QColor ec = tone_color(noise_aware_tone(n.eval.present ? n.eval.delta : std::nullopt, n.sig_eval));
-    if (dc.isValid()) dd->setForeground(dc);
-    if (ec.isValid()) ed->setForeground(ec);
+    const DeltaTone dt = noise_aware_tone(n.dev.present ? n.dev.delta : std::nullopt, n.sig_dev);
+    const DeltaTone et = noise_aware_tone(n.eval.present ? n.eval.delta : std::nullopt, n.sig_eval);
+    ui::set_item_tone(table_, dd, delta_tone_token(dt));
+    ui::set_item_tone(table_, ed, delta_tone_token(et));
     if (n.sig_dev == SigLabel::Noise && n.dev.delta) dd->setToolTip(dd->toolTip() + "\n" + tr("Within noise: not coloured."));
     if (n.sig_eval == SigLabel::Noise && n.eval.delta) ed->setToolTip(ed->toolTip() + "\n" + tr("Within noise: not coloured."));
     auto* sig = set(BoardColumn::Sig, qs(sig_chip_text(n.sig)), sig_cell_tip(n));
-    if (*sig_chip_hex(n.sig)) {
-      sig->setForeground(QColor(sig_chip_hex(n.sig)));
+    if (*sig_chip_token(n.sig)) {
+      ui::set_item_tone(table_, sig, sig_chip_token(n.sig));
       QFont f = sig->font();
       f.setBold(true);
       sig->setFont(f);
     }
     auto* slot = set(BoardColumn::Slot, slot_cell_text(n), slot_cell_tip(n));
-    if (slot_compare(n) == SlotCompare::Mismatch) slot->setForeground(QColor("#f39c12"));
-    else if (!n.slot.known) slot->setForeground(QColor("#8f9bb3"));
+    if (slot_compare(n) == SlotCompare::Mismatch) ui::set_item_tone(table_, slot, "warn");
+    else if (!n.slot.known) ui::set_item_tone(table_, slot, "muted");
     auto* seeds = set(BoardColumn::Seeds, qs(seeds_text(n)), seeds_tip(n));
     if (seed_class(n) == SeedClass::Other) {
-      seeds->setForeground(QColor("#f39c12"));
+      ui::set_item_tone(table_, seeds, "warn");
       QFont f = seeds->font();
       f.setBold(true);
       seeds->setFont(f);
     } else if (seed_class(n) == SeedClass::Unknown) {
-      seeds->setForeground(QColor("#8f9bb3"));
+      ui::set_item_tone(table_, seeds, "muted");
     }
     auto* verdict = set(BoardColumn::Verdict, qs(n.verdict),
                         n.verdict.empty() ? QString() : qs(n.verdict_text + "  (" + n.row_id + ")"));
-    const QColor vc = verdict_color(n.verdict);
-    if (vc.isValid()) {
-      verdict->setForeground(vc);
-      QColor bg = vc;
-      bg.setAlpha(38);
-      for (int c = 0; c < static_cast<int>(BoardColumn::Count); ++c) table_->item(i, c)->setBackground(bg);
+    if (const char* token = verdict_token(n.verdict); *token) {
+      ui::set_item_tone(table_, verdict, token);
+      for (int c = 0; c < static_cast<int>(BoardColumn::Count); ++c) ui::set_item_tint(table_, table_->item(i, c), token);
     }
   }
   int other = 0;
@@ -425,7 +420,7 @@ QueueWatcher::QueueWatcher(ResearchClient* client, QWidget* parent) : QWidget(pa
   v->addWidget(jobs_, 1);
   auto* bottom = new QHBoxLayout();
   auto* hint = new QLabel(tr("Refreshes every 2 s while this view is open."), this);
-  hint->setStyleSheet("color: #8f9bb3; font-size: 11px;");
+  ui::set_caption(hint, "muted");
   bottom->addWidget(hint, 1);
   cancel_ = new QPushButton(tr("Cancel job"), this);
   cancel_->setObjectName("researchQueueCancel");

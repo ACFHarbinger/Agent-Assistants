@@ -17,6 +17,8 @@
 
 #include <cmath>
 
+#include "ui/theme/theme_colors.hpp"
+
 namespace rp::dashboard::research {
 namespace {
 QStringList strings(const QJsonArray& cells) {
@@ -93,10 +95,12 @@ QWidget* metrics(const QJsonArray& tables) {
   layout->addWidget(dataset);
   layout->addWidget(measure);
   layout->addWidget(split, 1);
-  QObject::connect(measure, &QComboBox::currentIndexChanged, page, [=](int index) {
+  const auto redraw = [=] {
     auto rows = tables.at(dataset->currentIndex()).toObject()["rows"].toArray();
-    draw_chart(chart, index < 0 ? QList<Point>{} : points(rows, measure->currentData().toInt()));
-  });
+    draw_chart(chart, measure->currentIndex() < 0 ? QList<Point>{} : points(rows, measure->currentData().toInt()));
+  };
+  QObject::connect(measure, &QComboBox::currentIndexChanged, page, redraw);
+  ui::follow_theme(chart, QStringLiteral("chartTheme"), redraw);  // the scene holds its colours
   QObject::connect(dataset, &QComboBox::currentIndexChanged, page, [=](int index) {
     const auto table = tables.at(index).toObject();
     const auto cols = strings(table["columns"].toArray());

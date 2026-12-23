@@ -146,13 +146,16 @@ std::vector<std::string> distinct_bases(const std::vector<ExperimentRow>& rows);
 enum class DeltaTone { None, Neutral, Positive, Negative };
 DeltaTone delta_tone(std::optional<double> delta);
 DeltaTone delta_tone(const ScoreCell& cell);
+const char* delta_tone_token(DeltaTone tone);  // theme token: win "ok", loss "error", else ""
 
 enum class RowHighlight { None, Keep, Candidate, Locked };
 RowHighlight row_highlight(std::string_view verdict);
+const char* row_highlight_token(RowHighlight highlight);  // theme token; "" for None
 
 // Status chip tone for a journal status.
 enum class StatusTone { Active, Paused, Closed, Other };
 StatusTone journal_status_tone(std::string_view status);
+const char* status_tone_token(StatusTone tone);  // theme token
 
 // Signed delta text with a Unicode minus, e.g. "+0.0200" / "−0.0003".
 std::string format_delta(double delta, int decimals = 4);

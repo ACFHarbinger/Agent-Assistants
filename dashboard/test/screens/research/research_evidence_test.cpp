@@ -130,7 +130,8 @@ void test_noise_aware_colouring() {
   check(sig_chip_text(SigLabel::Real) == "real" && sig_chip_text(SigLabel::Noise) == "noise" &&
             sig_chip_text(SigLabel::Mixed) == "mixed" && sig_chip_text(SigLabel::None) == "–",
         "chip text");
-  check(std::string(sig_chip_hex(SigLabel::None)).empty() && *sig_chip_hex(SigLabel::Real) == '#', "chip colours");
+  check(std::string(sig_chip_token(SigLabel::None)).empty() && std::string(sig_chip_token(SigLabel::Real)) == "info",
+        "chip colours");
   check(sig_chip_tip(SigLabel::Mixed, SigLabel::Noise, SigLabel::Real) ==
             "Mixed: real on EVAL, within noise on DEV.",
         "mixed tip names the splits");

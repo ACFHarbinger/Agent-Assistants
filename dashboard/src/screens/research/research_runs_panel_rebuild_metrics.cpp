@@ -88,9 +88,9 @@ void RunsPanel::rebuild_metrics() {
       // Against its base, a split inside the noise floor is not coloured. Two runs put
       // side by side were never analysed as a pair: those keep the sign's colour.
       const SigLabel label = cmp ? SigLabel::None : detail_.significance.split(split).label;
-      const QColor c = tone_color(noise_aware_metric_tone(m, delta, label));
-      if (c.isValid()) d->setForeground(c);
-      else if (label == SigLabel::Noise && delta) d->setToolTip(tr("Within noise: not coloured"));
+      const char* tone = delta_tone_token(noise_aware_metric_tone(m, delta, label));
+      ui::set_item_tone(metrics_, d, tone);
+      if (!*tone && label == SigLabel::Noise && delta) d->setToolTip(tr("Within noise: not coloured"));
       if (m == "composite_score") {
         for (int k = col - 3; k < col; ++k) {
           QFont f = metrics_->item(row, k)->font();
@@ -123,8 +123,7 @@ QWidget* RunsPanel::make_tile(const QString& caption, const std::string& run_nam
     tile->image->setText(placeholder.isEmpty() ? tr("no image") : placeholder);
     if (!placeholder.isEmpty()) {
       // An image that should be here and is not: say so, do not look like a blank tile.
-      tile->image->setStyleSheet(
-          "background: rgba(243,156,18,0.10); color: #f39c12; border: 1px dashed #f39c12;");
+      ui::set_style_property(tile->image, "imageWell", "missing");
     }
     tile->setCursor(Qt::ArrowCursor);
     return tile;
@@ -166,7 +165,7 @@ QWidget* RunsPanel::make_tile(const QString& caption, const std::string& run_nam
         parts << QStringLiteral("<span style='%1'>eval %2</span>")
                      .arg(tone_css(noise_aware_tone(de, owner->significance.eval.label)), qs(format_delta(*de, 3)));
       }
-      delta->setText(parts.join(" · "));
+      ui::set_themed_html(delta, parts.join(" · "));
       delta->setToolTip(tr("Per-shot dino_cos delta against the base (grey when the split is within noise)"));
       v->addWidget(delta);
     }

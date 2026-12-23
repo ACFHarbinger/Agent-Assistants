@@ -145,11 +145,11 @@ const char* lab_verdict_label(LabVerdict v) {
   return "Unknown";
 }
 
-const char* lab_verdict_hex(LabVerdict v) {
+const char* lab_verdict_token(LabVerdict v) {
   switch (v) {
-    case LabVerdict::Pass: return "#1e7d4f";
-    case LabVerdict::Warn: return "#b7791f";
-    case LabVerdict::Fail: return "#e0435e";
+    case LabVerdict::Pass: return "ok";
+    case LabVerdict::Warn: return "warn";
+    case LabVerdict::Fail: return "error";
     case LabVerdict::Unknown: break;
   }
   return "";

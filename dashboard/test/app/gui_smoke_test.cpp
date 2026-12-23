@@ -31,6 +31,7 @@
 #include "core/screen.h"
 #include "core/settings_store.hpp"
 #include "core/theme.hpp"
+#include "ui/theme/theme_colors.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "screens/atlas/shell/atlas_screen.hpp"
 #include "screens/cast/cast_screen.hpp"
@@ -1191,8 +1192,19 @@ int main(int argc, char* argv[]) {
       custom_opts.density = rp::dashboard::UiDensity::Spacious;
       custom_opts.font_scale = 1.20;
       custom_opts.accent_override = "#10b981";
+      custom_opts.colors["parchment"]["text_secondary"] = "#123456";
+      // Rows and rich text on an open screen take their colours from the window's theme,
+      // the person's own colours included.
+      auto* row_owner = new QListWidget(&w);
+      auto* row = new QListWidgetItem("row", row_owner);
+      rp::dashboard::ui::set_item_tone(row_owner, row, "text_secondary");
       w.apply_theme_options(custom_opts);
       app.processEvents();
+      check(row->foreground().color() == QColor("#123456"), "a theme change recolours rows, overrides included");
+      check(rp::dashboard::ui::theme_color(row_owner, "warn").name().toStdString() ==
+                rp::dashboard::resolved_palette(custom_opts).at("warn"),
+            "widgets read status colours from the window's theme");
+      delete row_owner;
     }
 
     w.close();

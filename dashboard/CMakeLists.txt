@@ -122,6 +122,9 @@ if(BUILD_TESTING)
   add_executable(theme_tests test/core/theme_test.cpp)
   target_link_libraries(theme_tests PRIVATE dashboard_core)
   target_compile_options(theme_tests PRIVATE -Wall -Wextra -Wpedantic)
+  # It also reads the screen sources, to keep literal colours out of them.
+  target_compile_definitions(theme_tests PRIVATE
+    DASHBOARD_SCREENS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/screens")
   add_test(NAME theme_tests COMMAND theme_tests)
 
   add_executable(settings_parity_tests test/core/settings_parity_test.cpp)

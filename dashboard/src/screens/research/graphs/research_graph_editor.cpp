@@ -229,7 +229,7 @@ QString ResearchGraphEditor::object_info_status_text() const { return info_label
 void ResearchGraphEditor::set_status(const QString& text, bool error) {
   if (!status_label_) return;
   status_label_->setText(text);
-  status_label_->setStyleSheet(error ? QStringLiteral("color: #ff7a66;") : QString());
+  ui::set_label_tone(status_label_, error ? "error" : "");
 }
 
 void ResearchGraphEditor::set_info_status(const QString& text) {

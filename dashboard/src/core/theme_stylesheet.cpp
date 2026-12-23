@@ -408,6 +408,24 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
         background: @accent_soft; border: 2px solid @accent; color: @text;
       }
 
+      /* Text tones for labels, small print, framed notices and image placeholders */
+      QLabel[tone="muted"] { color: @muted; }
+      QLabel[tone="secondary"] { color: @text_secondary; }
+      QLabel[tone="ok"] { color: @ok; }
+      QLabel[tone="warn"] { color: @warn; }
+      QLabel[tone="error"] { color: @error; }
+      QLabel[tone="info"] { color: @info; }
+      QLabel[caption="true"] { font-size: @fs_caption; }
+      QLabel[boxed="true"] { border: 1px solid @border; border-radius: @radius_sm; padding: 6px; }
+      QLabel[boxed="true"][tone="warn"] { border: 1px solid @warn; }
+      QLabel[boxed="true"][tone="error"] { border: 1px solid @error; }
+      QLabel[tagChip="true"] { border: 1px solid @border_strong; border-radius: 3px; padding: 1px 4px; }
+      QToolButton#reviewCell { border: 2px solid @border_strong; border-radius: 4px; padding: 2px; }
+      QToolButton#reviewCell[unreviewed="true"] { border: 2px solid @info; }
+      QToolButton#reviewCell:checked, QToolButton#reviewCell:focus { border: 2px solid @focus_ring; }
+      QLabel[imageWell="empty"] { background: @surface_alt; color: @muted; }
+      QLabel[imageWell="missing"] { background: @warn_bg; color: @warn; border: 1px dashed @warn; }
+
       /* Provenance badges */
       QLabel[provenance="measured"] {
         background: @info_bg; color: @info; border: 1px solid @info;

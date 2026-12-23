@@ -134,11 +134,11 @@ BenchLaunchDialog::BenchLaunchDialog(ResearchClient* client, const std::vector<B
                              "The job waits for a free GPU slot and gives it back after the renders."),
                           this);
   note->setWordWrap(true);
-  note->setStyleSheet(kMuted);
+  ui::set_label_tone(note, "muted");
   form->addRow(note);
   error_ = new QLabel(this);
   error_->setObjectName("benchLaunchError");
-  error_->setStyleSheet("color: #e5737f;");
+  ui::set_label_tone(error_, "error");
   error_->setWordWrap(true);
   form->addRow(error_);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);

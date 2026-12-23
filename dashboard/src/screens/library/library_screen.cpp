@@ -13,6 +13,7 @@
 #include <algorithm>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::library {
 
@@ -36,7 +37,7 @@ void LibraryWidget::build_ui() {
 
   auto* top = new QHBoxLayout();
   auto* subtitle = new QLabel("Checked-in workflows, prompt recipes, style block, custom nodes, and model ledger", host);
-  subtitle->setStyleSheet("color: #9aa7bd;");
+  ui::set_label_tone(subtitle, "muted");
   top->addWidget(subtitle);
   top->addStretch(1);
   auto* reload_btn = new QPushButton("Reload", host);
@@ -51,7 +52,7 @@ void LibraryWidget::build_ui() {
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
           [this] { reload(); });
   error_label_ = new QLabel(host);
-  error_label_->setStyleSheet("color: #eb3b5a;");
+  ui::set_label_tone(error_label_, "error");
   error_label_->setWordWrap(true);
   error_label_->hide();
   root->addWidget(error_label_);
@@ -98,9 +99,9 @@ void LibraryWidget::build_ui() {
   style_pos_->setWordWrap(true);
   style_neg_ = new QLabel(style_box);
   style_neg_->setWordWrap(true);
-  style_neg_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(style_neg_, "muted");
   style_lora_ = new QLabel(style_box);
-  style_lora_->setStyleSheet("color: #9aa7bd;");
+  ui::set_label_tone(style_lora_, "muted");
   stl->addWidget(style_pos_);
   stl->addWidget(style_neg_);
   stl->addWidget(style_lora_);
@@ -155,9 +156,9 @@ void LibraryWidget::build_ui() {
   auto* ledger_box = new QGroupBox("Model ledger", host);
   auto* ll = new QVBoxLayout(ledger_box);
   models_root_label_ = new QLabel("Hashing reads the whole file.", ledger_box);
-  models_root_label_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(models_root_label_, "muted");
   hash_note_label_ = new QLabel(ledger_box);
-  hash_note_label_->setStyleSheet("color: #26de81;");
+  ui::set_label_tone(hash_note_label_, "ok");
   hash_note_label_->hide();
 
   ledger_table_ = new QTableWidget(0, 5, ledger_box);

@@ -15,6 +15,7 @@
 #include "core/global_shortcuts.hpp"
 #include "core/theme_settings.hpp"
 #include "screens/review/review_thumb_provider.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard {
 
@@ -38,6 +39,7 @@ void MainWindow::apply_theme_options(const ThemeOptions& options, bool persist) 
   font_scale_ = clean.font_scale;
   // Painted widgets read the palette from this; set it before the restyle repaints them.
   setProperty("theme_id", QString::fromStdString(clean.theme_id));
+  setProperty(ui::kThemeColorsProperty, ui::theme_colors_map(clean));
   apply_font_family(clean.font_family);
   // Containers turn transparent only when the image really loaded.
   ThemeOptions styled = clean;

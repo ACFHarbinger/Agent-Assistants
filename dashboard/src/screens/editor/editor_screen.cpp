@@ -135,7 +135,6 @@ void EditorWidget::build_ui() {
   note_title_edit_ = new QLineEdit(notes);
   note_title_edit_->setPlaceholderText("Title");
   note_path_label_ = new QLabel(notes);
-  note_path_label_->setStyleSheet("color: palette(text);");
   note_body_edit_ = new QPlainTextEdit(notes);
   note_body_edit_->setPlaceholderText("Markdown with [[WikiLinks]] and $math$");
   note_body_edit_->installEventFilter(this);

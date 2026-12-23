@@ -97,7 +97,6 @@ void TrainingWidget::build_ui() {
   dataset_row->addWidget(browse_button);
   dataset_layout->addLayout(dataset_row);
   browse_path_label_ = new QLabel(dataset_group);
-  browse_path_label_->setStyleSheet(QStringLiteral("color: palette(text);"));
   dataset_layout->addWidget(browse_path_label_);
   directories_list_ = new QListWidget(dataset_group);
   dataset_layout->addWidget(directories_list_, /*stretch*/ 1);

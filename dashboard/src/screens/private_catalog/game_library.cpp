@@ -2,6 +2,7 @@
 #include "library_grid.hpp"
 #include "library_viewer.hpp"
 #include "private_catalog_controls.hpp"
+#include "ui/theme/theme_colors.hpp"
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -537,7 +538,7 @@ void GameLibrary::refreshCoverage() {
       cell->setData(Qt::UserRole, id);
       if (c == 2 || c == 6) cell->setData(Qt::DisplayRole, values[c].toInt());
       if (values[c] == "0" || values[c] == tr("Missing")) {
-        cell->setBackground(QColor(192, 96, 32, 65));
+        ui::set_item_tint(matrix_, cell, "warn");
         cell->setToolTip(tr("Missing · open character"));
       }
       matrix_->setItem(r, c, cell);

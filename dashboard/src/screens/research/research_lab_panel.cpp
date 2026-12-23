@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 
 #include "research_net.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::research {
 
@@ -52,7 +53,7 @@ void LabPanel::build_ui() {
          "Claim records follow ADR-001: a run may only write empirical evidence."),
       this);
   hint->setWordWrap(true);
-  hint->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(hint, "muted");
   root->addWidget(hint);
 
   auto* split = new QSplitter(Qt::Horizontal, this);
@@ -113,7 +114,7 @@ void LabPanel::build_ui() {
   auto* prop_box = new QGroupBox(tr("Directions and what to learn next"), right);
   auto* prop_layout = new QVBoxLayout(prop_box);
   proposals_meta_ = new QLabel(tr("Select a goal."), prop_box);
-  proposals_meta_->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(proposals_meta_, "muted");
   proposals_meta_->setWordWrap(true);
   prop_layout->addWidget(proposals_meta_);
   proposals_list_ = new QListWidget(prop_box);
@@ -224,8 +225,7 @@ void LabPanel::render_status() {
             .arg(check.available ? tr("Available") : tr("Missing"), qs(check.label), qs(check.detail),
                  qs(check.needed_for)),
         checks_list_);
-    item->setForeground(QColor(check.available ? "#26a65b" : "#e0435e"));
-    (void)item;
+    ui::set_item_tone(checks_list_, item, check.available ? "ok" : "error");
   }
 }
 
@@ -250,8 +250,7 @@ void LabPanel::render_claims() {
       line += QStringLiteral("\n  %1 %2 %3").arg(qs(finding.severity), qs(finding.code), qs(finding.message));
     }
     auto* item = new QListWidgetItem(line, claims_list_);
-    const char* hex = lab_verdict_hex(report.verdict);
-    if (hex[0]) item->setForeground(QColor(hex));
+    ui::set_item_tone(claims_list_, item, lab_verdict_token(report.verdict));
   }
 }
 

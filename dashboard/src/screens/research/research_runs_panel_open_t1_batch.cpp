@@ -83,7 +83,7 @@ void RunsPanel::open_t1_batch(const std::string& shot, int seed) {
                                 .arg(qs(preview.shot), QString::number(preview.seed)),
                             dlg);
     hint->setWordWrap(true);
-    hint->setStyleSheet("color: #8f9bb3;");
+    ui::set_label_tone(hint, "muted");
     layout->addWidget(hint);
     auto* scroll = new QScrollArea(dlg);
     scroll->setWidgetResizable(true);
@@ -107,7 +107,7 @@ void RunsPanel::open_t1_batch(const std::string& shot, int seed) {
       auto* pic = new QLabel(tr("loading…"), cell);
       pic->setFixedSize(thumb);
       pic->setAlignment(Qt::AlignCenter);
-      pic->setStyleSheet("background: #1b1f2a; color: #8f9bb3;");
+      pic->setProperty("imageWell", "empty");
       auto* cap = new QLabel(qs(image.run), cell);
       cap->setMaximumWidth(thumb.width());
       cap->setWordWrap(true);
@@ -239,7 +239,7 @@ void RunsPanel::open_zoom(const QString& title, const QString& path) {
   scroll->setWidgetResizable(true);
   v->addWidget(scroll, 1);
   auto* hint = new QLabel(tr("Full resolution. Esc closes."), dlg);
-  hint->setStyleSheet("color: #8f9bb3;");
+  ui::set_label_tone(hint, "muted");
   v->addWidget(hint);
   if (client_) {
     QPointer<QLabel> lp(label);
@@ -343,11 +343,10 @@ void RunsPanel::show_job(const LaunchJob& job) {
   if (job.has_result) {
     status += "\n" + tr("DEV %1   EVAL %2").arg(triple_text(job.result_dev), triple_text(job.result_eval));
   }
-  QString css = "font-weight: bold;";
-  if (job.status == "failed") css += "color: #eb3b5a;";
-  else if (job.status == "done") css += "color: #26a65b;";
-  else if (job.status == "cancelled") css += "color: #8f9bb3;";
-  job_status_->setStyleSheet(css);
+  ui::set_label_tone(job_status_, job.status == "failed"      ? "error"
+                                  : job.status == "done"      ? "ok"
+                                  : job.status == "cancelled" ? "muted"
+                                                              : "");
   job_status_->setText(status);
   QStringList lines;
   for (const auto& l : job.log_tail) lines << qs(l);

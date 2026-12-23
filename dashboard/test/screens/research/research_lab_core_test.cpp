@@ -65,7 +65,7 @@ void test_claims() {
   check(reports[1].findings[1].code == "proved_prose", "proved_prose code");
   check(lab_failing_claims(reports) == 1, "one failing");
   check(std::string(lab_verdict_label(LabVerdict::Fail)) == "Fails the rules", "fail label");
-  check(std::string(lab_verdict_hex(LabVerdict::Pass)) == "#1e7d4f", "pass colour");
+  check(std::string(lab_verdict_token(LabVerdict::Pass)) == "ok", "pass colour");
 }
 
 void test_goals_and_proposals() {

@@ -1,13 +1,21 @@
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
+#include <regex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "core/agent_colors.hpp"
 #include "core/theme.hpp"
+#include "core/theme_detail.hpp"
 
 using namespace rp::dashboard;
 
@@ -212,8 +220,8 @@ std::string block(const std::string& qss, const std::string& from, const std::st
   return qss.substr(begin, end - begin);
 }
 
-// FNV-1a of stylesheet_for_theme() for the stock themes (last regenerated for the visible
-// tab and checkbox focus rings). With every option at its default the output must stay byte-identical.
+// FNV-1a of stylesheet_for_theme() for the stock themes (last regenerated for the label
+// tones, image placeholders and Review cells). With every option at its default the output must stay byte-identical.
 void test_stock_output_unchanged() {
   struct Golden {
     const char* theme;
@@ -223,60 +231,60 @@ void test_stock_output_unchanged() {
     uint64_t hash;
   };
   static const Golden kGolden[] = {
-      {"obsidian", 0, "", 1.0, 0x33af854cfe8ed7e0ULL},
-      {"obsidian", 0, "", 1.2, 0xa73df01a63286a74ULL},
-      {"obsidian", 0, "#10b981", 1.0, 0xa51d19ecb8f60e04ULL},
-      {"obsidian", 0, "#10b981", 1.2, 0xf535fffec2ba93d0ULL},
-      {"obsidian", 0, "#123456", 1.0, 0x31194bf9fbffa91bULL},
-      {"obsidian", 0, "#123456", 1.2, 0x868b21b09185174bULL},
-      {"obsidian", 1, "", 1.0, 0x54ab128d7065b979ULL},
-      {"obsidian", 1, "", 1.2, 0x85e3fce05bf3c14fULL},
-      {"obsidian", 1, "#10b981", 1.0, 0xcc922e11fc4577f5ULL},
-      {"obsidian", 1, "#10b981", 1.2, 0x16d97bfe65a9919bULL},
-      {"obsidian", 1, "#123456", 1.0, 0x8e433d1d19f207e2ULL},
-      {"obsidian", 1, "#123456", 1.2, 0xddc6dcb9dc436228ULL},
-      {"obsidian", 2, "", 1.0, 0xc577dbdb7085cb53ULL},
-      {"obsidian", 2, "", 1.2, 0x60b444ba237adf85ULL},
-      {"obsidian", 2, "#10b981", 1.0, 0x13d0713d3ca0f849ULL},
-      {"obsidian", 2, "#10b981", 1.2, 0xff897f3e5fd2bd43ULL},
-      {"obsidian", 2, "#123456", 1.0, 0x5e7533b269e12d16ULL},
-      {"obsidian", 2, "#123456", 1.2, 0x03fa14c1cd661bfcULL},
-      {"velvet", 0, "", 1.0, 0x228891bc2c91a8e4ULL},
-      {"velvet", 0, "", 1.2, 0xb913e915dbba336cULL},
-      {"velvet", 0, "#10b981", 1.0, 0xdcd32d6a24b2c73eULL},
-      {"velvet", 0, "#10b981", 1.2, 0x46bedfd870469942ULL},
-      {"velvet", 0, "#123456", 1.0, 0x0c7b2457a66e7c64ULL},
-      {"velvet", 0, "#123456", 1.2, 0xa0843300f5ad12fcULL},
-      {"velvet", 1, "", 1.0, 0xb7ca33f599211fdfULL},
-      {"velvet", 1, "", 1.2, 0x4d71a2fda7a40c89ULL},
-      {"velvet", 1, "#10b981", 1.0, 0xb0c5f76adf6ccec9ULL},
-      {"velvet", 1, "#10b981", 1.2, 0x6d2f6e9e8ec35dcfULL},
-      {"velvet", 1, "#123456", 1.0, 0x33a1de820aadbeb5ULL},
-      {"velvet", 1, "#123456", 1.2, 0xc0ece9ab376219e3ULL},
-      {"velvet", 2, "", 1.0, 0xf83c9c900296dd79ULL},
-      {"velvet", 2, "", 1.2, 0xf5b4f494db86ed3fULL},
-      {"velvet", 2, "#10b981", 1.0, 0x0d555b87b6bbd0bdULL},
-      {"velvet", 2, "#10b981", 1.2, 0xd87dd1168fd64defULL},
-      {"velvet", 2, "#123456", 1.0, 0xd2d13f0c5ebf53f9ULL},
-      {"velvet", 2, "#123456", 1.2, 0xb3d614cfd754186fULL},
-      {"parchment", 0, "", 1.0, 0x786894d0ad6f733bULL},
-      {"parchment", 0, "", 1.2, 0x905296803bf054c7ULL},
-      {"parchment", 0, "#10b981", 1.0, 0x37d2279ba41e5990ULL},
-      {"parchment", 0, "#10b981", 1.2, 0xa2028e38425a4d64ULL},
-      {"parchment", 0, "#123456", 1.0, 0x136190d1e9e55f8eULL},
-      {"parchment", 0, "#123456", 1.2, 0xebe1fbec15225f12ULL},
-      {"parchment", 1, "", 1.0, 0xaa716258df3fa476ULL},
-      {"parchment", 1, "", 1.2, 0xe6dbd21ab26a5c50ULL},
-      {"parchment", 1, "#10b981", 1.0, 0xe828748fd30774dfULL},
-      {"parchment", 1, "#10b981", 1.2, 0xede73145920722a5ULL},
-      {"parchment", 1, "#123456", 1.0, 0xe9ae2b09e90516ebULL},
-      {"parchment", 1, "#123456", 1.2, 0x94f3a2bce9946eb5ULL},
-      {"parchment", 2, "", 1.0, 0x264b9b17a445ca54ULL},
-      {"parchment", 2, "", 1.2, 0x62987cb4767e6edeULL},
-      {"parchment", 2, "#10b981", 1.0, 0xf79d6958f6e4af33ULL},
-      {"parchment", 2, "#10b981", 1.2, 0x2293254cc04865e9ULL},
-      {"parchment", 2, "#123456", 1.0, 0x8147f67cc780dea5ULL},
-      {"parchment", 2, "#123456", 1.2, 0x41d06351df1c9d3fULL},
+      {"obsidian", 0, "", 1.0, 0x4f6790a82beae06fULL},
+      {"obsidian", 0, "", 1.2, 0x2f0006d7672dfc6dULL},
+      {"obsidian", 0, "#10b981", 1.0, 0x62f53ff83374df66ULL},
+      {"obsidian", 0, "#10b981", 1.2, 0x8e3bfff4b47bdb38ULL},
+      {"obsidian", 0, "#123456", 1.0, 0x0ad55e2d84d62cc5ULL},
+      {"obsidian", 0, "#123456", 1.2, 0xf2b758468ebac90bULL},
+      {"obsidian", 1, "", 1.0, 0x59a370c5822f7542ULL},
+      {"obsidian", 1, "", 1.2, 0xaedd6b1f89a12eaaULL},
+      {"obsidian", 1, "#10b981", 1.0, 0xd975aae8b0679629ULL},
+      {"obsidian", 1, "#10b981", 1.2, 0xf94fe5ca2cee1ffdULL},
+      {"obsidian", 1, "#123456", 1.0, 0xa4b0d0f1cb53e4aeULL},
+      {"obsidian", 1, "#123456", 1.2, 0x5f73c58febc77d62ULL},
+      {"obsidian", 2, "", 1.0, 0xb8c1e840f9785824ULL},
+      {"obsidian", 2, "", 1.2, 0x398e0d81dc61b050ULL},
+      {"obsidian", 2, "#10b981", 1.0, 0x03fdc6801f798b3bULL},
+      {"obsidian", 2, "#10b981", 1.2, 0xfc7d539706b18dd3ULL},
+      {"obsidian", 2, "#123456", 1.0, 0x4f7a7e8853c23298ULL},
+      {"obsidian", 2, "#123456", 1.2, 0x00b07455bbb3c934ULL},
+      {"velvet", 0, "", 1.0, 0x253c189704409044ULL},
+      {"velvet", 0, "", 1.2, 0x2c1b39b621592e0aULL},
+      {"velvet", 0, "#10b981", 1.0, 0x509f2061eb9cb2baULL},
+      {"velvet", 0, "#10b981", 1.2, 0x0f2fe7460f2c2138ULL},
+      {"velvet", 0, "#123456", 1.0, 0xaca85dddd50e603cULL},
+      {"velvet", 0, "#123456", 1.2, 0xaae8e0079b90a256ULL},
+      {"velvet", 1, "", 1.0, 0xe2268060835e0b21ULL},
+      {"velvet", 1, "", 1.2, 0x65c9d2f532fdfe49ULL},
+      {"velvet", 1, "#10b981", 1.0, 0x04aeb0a9f9f6f77bULL},
+      {"velvet", 1, "#10b981", 1.2, 0x31408af3e69eeaefULL},
+      {"velvet", 1, "#123456", 1.0, 0x8ba4cf2e62bd697bULL},
+      {"velvet", 1, "#123456", 1.2, 0x68cfde49edc773a3ULL},
+      {"velvet", 2, "", 1.0, 0xe5446b3211196711ULL},
+      {"velvet", 2, "", 1.2, 0xcebe3055f4be5165ULL},
+      {"velvet", 2, "#10b981", 1.0, 0xd1a415da659c132dULL},
+      {"velvet", 2, "#10b981", 1.2, 0x076500ce4998a689ULL},
+      {"velvet", 2, "#123456", 1.0, 0xa2c7339d96798909ULL},
+      {"velvet", 2, "#123456", 1.2, 0x9a16c0f7e31be9c5ULL},
+      {"parchment", 0, "", 1.0, 0x975f25e550554becULL},
+      {"parchment", 0, "", 1.2, 0x737eced58b79825aULL},
+      {"parchment", 0, "#10b981", 1.0, 0x4a075c41bc5bce06ULL},
+      {"parchment", 0, "#10b981", 1.2, 0x3a67f4b67419dac0ULL},
+      {"parchment", 0, "#123456", 1.0, 0xb131c3553291bf8cULL},
+      {"parchment", 0, "#123456", 1.2, 0xfac9772a1a7adaaaULL},
+      {"parchment", 1, "", 1.0, 0x2c70d8dc4b3fc999ULL},
+      {"parchment", 1, "", 1.2, 0x998f2cf1899fc8b5ULL},
+      {"parchment", 1, "#10b981", 1.0, 0xe69ca9990cac6effULL},
+      {"parchment", 1, "#10b981", 1.2, 0x4005c07f0d157f03ULL},
+      {"parchment", 1, "#123456", 1.0, 0x5f918d61f55ca6afULL},
+      {"parchment", 1, "#123456", 1.2, 0xe85893ba303f0637ULL},
+      {"parchment", 2, "", 1.0, 0x6ec096f6488a7e1bULL},
+      {"parchment", 2, "", 1.2, 0x8659ae9a157b768bULL},
+      {"parchment", 2, "#10b981", 1.0, 0xec9dcfbc4d977409ULL},
+      {"parchment", 2, "#10b981", 1.2, 0x1047a853ac032d41ULL},
+      {"parchment", 2, "#123456", 1.0, 0xbfabfcf838fa60bbULL},
+      {"parchment", 2, "#123456", 1.2, 0x8591eac3264b8533ULL},
   };
   const auto stock = stylesheet_for_theme("obsidian", 1.0);
   check(stock.find("QTabBar::tab:focus { border: 2px solid") != std::string::npos &&
@@ -500,6 +508,349 @@ void test_button_and_selection_contrast() {
   }
 }
 
+// Text in a status colour is drawn on the window, on cards, in tables and lists, on its own
+// chip and on a row washed with a status colour. All of it has to stay readable.
+void test_status_text_contrast() {
+  const std::vector<std::string> tones = {"text", "text_secondary", "muted", "ok",
+                                          "warn", "error",          "info",  "est"};
+  for (std::string_view theme : known_theme_ids()) {
+    ThemeOptions o;
+    o.theme_id = std::string(theme);
+    const auto t = resolved_palette(o);
+    const auto readable = [&](const std::string& tone, const std::string& hex, const std::string& where) {
+      const double ratio = contrast_ratio(t.at(tone), hex);
+      check(ratio >= kContrastFloor,
+            std::string(theme) + ": " + tone + " on " + where + " is " + std::to_string(ratio) + ":1");
+    };
+    for (const auto& tone : tones) {
+      for (const char* ground : {"bg", "surface", "surface_alt"}) readable(tone, t.at(ground), ground);
+    }
+    for (const char* chip : {"ok", "warn", "error", "info"}) {
+      readable(chip, t.at(std::string(chip) + "_bg"), std::string("its ") + chip + " chip");
+    }
+    detail_theme::Rgb table{};
+    detail_theme::parse_hex_rgb(t.at("surface_alt"), table);
+    for (const char* tint : {"ok", "warn", "error", "info", "est", "text_secondary", "muted"}) {
+      detail_theme::Rgb wash{};
+      detail_theme::parse_hex_rgb(t.at(tint), wash);
+      const auto row = detail_theme::format_hex_rgb(detail_theme::blend_rgb(table, wash, kRowTintAlpha / 255.0));
+      for (const auto& tone : tones) readable(tone, row, std::string("a row tinted ") + tint);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Literal colours in screen sources. A screen takes its colours from the theme
+// (ui/theme/theme_colors.hpp, or a rule in core/theme_stylesheet.cpp), so a colour written in
+// one of these folders fails here unless it is on the list below.
+// ---------------------------------------------------------------------------
+
+const char* const kThemedFolders[] = {"research", "private_catalog", "library", "review",
+                                      "curate",   "editor",          "gallery", "media",
+                                      "inspect",  "training",        "ca_settings"};
+
+struct LiteralException {
+  const char* file;    // under src/screens/
+  const char* source;  // part of the line
+  const char* reason;
+};
+
+// Colours that are data, or are drawn over someone's image. Keep this list short.
+const LiteralException kLiteralExceptions[] = {
+    {"research/benchlab/bench_inspect.cpp", "kChannelColours[kChannels] = {",
+     "the red, green and blue curves of the channel plot"},
+    {"research/benchlab/bench_inspect.cpp", "QColor(200, 200, 200), QColor(240, 200, 80)};",
+     "the alpha and luma curves of the channel plot"},
+    {"research/benchlab/bench_inspect.cpp", "const QColor kPlotGround(",
+     "the dark ground those curves need in every theme"},
+    {"research/benchlab/bench_inspect.cpp", "p.setPen(QColor(255, 255, 255, 40));",
+     "the pixel grid over the magnified image"},
+    {"research/benchlab/bench_inspect.cpp", "QColor(\"#ffcc00\")",
+     "the marker and crosshair over the image"},
+    {"research/benchlab/bench_annotate.cpp", "p.setBrush(QColor(11, 14, 19, 215));",
+     "the plate behind a label drawn over the image"},
+    {"research/benchlab/bench_annotate.cpp", "draw(shape, draft_, QColor(\"#ffffff\")",
+     "the shape being drawn over the image"},
+    {"research/graphs/research_graph_editor_detail.hpp", "case NodeCategory::",
+     "a node's category, the same colour in every theme"},
+    {"research/graphs/research_graph_editor_detail.hpp", "return QColor(0x80, 0x80, 0x80);",
+     "a node with no known category"},
+    {"private_catalog/library_editor.cpp", "cover.fill(Qt::white);",
+     "the paper under a transparent cover image, saved with the image"},
+};
+
+// `code` is the source without comments and with string contents blanked; `text` is only the
+// string contents. Both keep every line and column.
+struct SourceViews {
+  std::string code;
+  std::string text;
+};
+
+SourceViews split_source(const std::string& source) {
+  SourceViews out{source, source};
+  enum class In { Code, LineComment, BlockComment, String, Char, Raw } in = In::Code;
+  std::string raw_end;
+  const auto blank = [](std::string& s, size_t i) {
+    if (s[i] != '\n') s[i] = ' ';
+  };
+  for (size_t i = 0; i < source.size(); ++i) {
+    const char c = source[i];
+    const char next = i + 1 < source.size() ? source[i + 1] : '\0';
+    switch (in) {
+      case In::Code:
+        blank(out.text, i);
+        if (c == '/' && next == '/') {
+          in = In::LineComment;
+          blank(out.code, i);
+        } else if (c == '/' && next == '*') {
+          in = In::BlockComment;
+          blank(out.code, i);
+        } else if (c == '"') {
+          in = In::String;
+          if (i > 0 && source[i - 1] == 'R') {
+            const size_t open = source.find('(', i);
+            if (open != std::string::npos) {
+              raw_end = ")" + source.substr(i + 1, open - i - 1) + "\"";
+              in = In::Raw;
+            }
+          }
+        } else if (c == '\'' && (i == 0 || std::isalnum(static_cast<unsigned char>(source[i - 1])) == 0)) {
+          in = In::Char;  // not the separator in 1'000
+        }
+        break;
+      case In::LineComment:
+        blank(out.code, i);
+        blank(out.text, i);
+        if (c == '\n') in = In::Code;
+        break;
+      case In::BlockComment:
+        blank(out.code, i);
+        blank(out.text, i);
+        if (c == '/' && source[i - 1] == '*') in = In::Code;
+        break;
+      case In::String:
+      case In::Char: {
+        const char quote = in == In::String ? '"' : '\'';
+        if (c == '\\') {
+          blank(out.code, i);
+          if (i + 1 < source.size()) blank(out.code, ++i);
+        } else if (c == quote) {
+          blank(out.text, i);
+          in = In::Code;
+        } else {
+          blank(out.code, i);
+        }
+        break;
+      }
+      case In::Raw:
+        if (source.compare(i, raw_end.size(), raw_end) == 0) {
+          for (const size_t end = i + raw_end.size() - 1; i < end; ++i) blank(out.code, i);
+          blank(out.text, i);
+          in = In::Code;
+        } else {
+          blank(out.code, i);
+        }
+        break;
+    }
+  }
+  return out;
+}
+
+std::vector<std::string> lines_of(const std::string& text) {
+  std::vector<std::string> out(1);
+  for (const char c : text) {
+    if (c == '\n') {
+      out.emplace_back();
+    } else {
+      out.back().push_back(c);
+    }
+  }
+  return out;
+}
+
+// The colour names Qt style sheets know. "transparent" is not one: it shows what is behind.
+const std::set<std::string>& colour_names() {
+  static const std::set<std::string> kNames = {
+      "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
+      "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse",
+      "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue", "darkcyan",
+      "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta",
+      "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen",
+      "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink",
+      "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen",
+      "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "green", "greenyellow",
+      "grey", "honeydew", "hotpink", "indianred", "indigo", "ivory", "khaki", "lavender",
+      "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan",
+      "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink", "lightsalmon",
+      "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue",
+      "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine",
+      "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue",
+      "mediumspringgreen", "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream",
+      "mistyrose", "moccasin", "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange",
+      "orangered", "orchid", "palegoldenrod", "palegreen", "paleturquoise", "palevioletred",
+      "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "red", "rosybrown",
+      "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver",
+      "skyblue", "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan",
+      "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow",
+      "yellowgreen"};
+  return kNames;
+}
+
+struct LiteralHit {
+  size_t line = 0;  // 0-based
+  std::string what;
+};
+
+std::vector<LiteralHit> literal_colours(const std::string& source) {
+  const SourceViews views = split_source(source);
+  const auto code = lines_of(views.code);
+  const auto text = lines_of(views.text);
+  // In code. The value may be wrapped (QColor(QStringLiteral("red"))) or start on the next line.
+  static const std::regex kInCode[] = {
+      std::regex(R"re(\bQColor\s*(?:\w+\s*)?(?:\[\w*\]\s*)?(?:=\s*)?[({]?\s*(?:Q\w+\s*\(\s*)?["0-9])re"),
+      std::regex(R"re(\bQt::(?:GlobalColor::)?(?:white|black|red|green|blue|cyan|magenta|yellow|gray|lightGray|darkRed|darkGreen|darkBlue|darkCyan|darkMagenta|darkYellow|darkGray|color0|color1)\b)re"),
+      std::regex(R"re(\bQColorConstants\b)re"),
+      std::regex(R"re(\bqRgba?(?:64)?\s*\(\s*[0-9])re"),
+      std::regex(R"re(\bQColor::from\w+\s*\(\s*(?:Q\w+\s*\(\s*)?["0-9])re"),
+      std::regex(R"re((?:\.|->)set(?:Rgba?|RgbF|Hsva?|HsvF|Hsla?|HslF|Cmyka?|CmykF|NamedColor)\s*\(\s*["0-9])re"),
+  };
+  static const char* const kCodeHints[] = {"QColor", "Qt::", "qRgb", "set"};  // the regexes are slow
+  // In a string: #rgb to #rrrrggggbbbb, the colour functions, and the desktop's own palette,
+  // which a style sheet reads instead of the theme.
+  static const std::regex kHex(
+      R"re(#(?:[0-9a-fA-F]{12}|[0-9a-fA-F]{9}|[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_]))re");
+  static const std::regex kFunction(R"re(\b(?:(?:rgb|hsv|hsl)a?\s*\(\s*[0-9]|palette\(\w))re");
+  static const std::regex kProperty(
+      R"re((?:^|[^\w-])(?:[a-z-]*color|background|border(?:-(?:top|right|bottom|left))?|outline|stop)\s*[:=])re");
+  static const std::regex kLineStyle(R"re((?:solid|dashed|dotted|double)\s+#\w+$)re");
+  static const std::regex kIssueNumber(R"re((?:^|[^:=(\s'"])\s*#[0-9]{3,4}$)re");  // "needs #217"
+
+  std::vector<LiteralHit> hits;
+  for (size_t i = 0; i < code.size(); ++i) {
+    const bool worth_a_look = std::any_of(std::begin(kCodeHints), std::end(kCodeHints), [&](const char* hint) {
+      return code[i].find(hint) != std::string::npos;
+    });
+    const std::string joined = i + 1 < code.size() ? code[i] + " " + code[i + 1] : code[i];
+    for (const auto& pattern : kInCode) {
+      if (!worth_a_look) break;
+      for (std::sregex_iterator it(joined.begin(), joined.end(), pattern), end; it != end; ++it) {
+        if (static_cast<size_t>(it->position()) < code[i].size()) hits.push_back({i, it->str()});
+      }
+    }
+    const std::string& s = text[i];
+    if (s.find_first_of("#(:=") == std::string::npos) continue;
+    for (std::sregex_iterator it(s.begin(), s.end(), kHex), end; it != end; ++it) {
+      const std::string before = s.substr(0, static_cast<size_t>(it->position() + it->length()));
+      const bool prose = std::regex_search(before, kIssueNumber) && !std::regex_search(before, kLineStyle);
+      if (!prose) hits.push_back({i, it->str()});
+    }
+    for (std::sregex_iterator it(s.begin(), s.end(), kFunction), end; it != end; ++it) hits.push_back({i, it->str()});
+    for (std::sregex_iterator it(s.begin(), s.end(), kProperty), end; it != end; ++it) {
+      std::string word;
+      for (size_t k = static_cast<size_t>(it->position() + it->length()); k <= s.size(); ++k) {
+        const char c = k < s.size() ? s[k] : ';';
+        if (std::isalpha(static_cast<unsigned char>(c)) != 0) {
+          word.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+          continue;
+        }
+        if (colour_names().count(word) != 0) hits.push_back({i, word});
+        word.clear();
+        if (c == ';' || c == '}' || c == '>') break;
+      }
+    }
+  }
+  return hits;
+}
+
+void test_literal_scan_finds_every_form() {
+  for (const char* line : {
+           R"x(l->setStyleSheet("color: #abc;");)x",
+           R"x(l->setStyleSheet("color:#123;");)x",
+           R"x(l->setStyleSheet("border: 1px solid #456;");)x",
+           R"x(l->setStyleSheet(QStringLiteral("background: #8f9bb3"));)x",
+           R"x(l->setStyleSheet("background: #aa8f9bb3");)x",
+           R"x(const char* kTone = "#26a65b";)x",
+           R"x(l->setStyleSheet("background: rgb(1, 2, 3);");)x",
+           R"x(l->setStyleSheet("background: rgba(127,127,127,0.12);");)x",
+           R"x(l->setStyleSheet("background: hsl(120, 50%, 50%);");)x",
+           R"x(l->setStyleSheet("color: palette(text);");)x",
+           R"x(l->setStyleSheet("color:white; padding: 1px");)x",
+           R"x(l->setStyleSheet("border: 1px dashed Red");)x",
+           R"x(l->setStyleSheet("selection-background-color: teal");)x",
+           R"x(l->setStyleSheet("background: qlineargradient(x1:0, stop:0 navy, stop:1 transparent)");)x",
+           R"x(l->setText("<span style='color:orange'>x</span>");)x",
+           R"x(l->setText("<font color=red>x</font>");)x",
+           R"x(p.setPen(QColor(1, 2, 3));)x",
+           R"x(p.setPen(QColor{0x01, 0x02, 0x03});)x",
+           R"x(p.setPen(QColor("red"));)x",
+           R"x(p.setPen(QColor(QStringLiteral("red")));)x",
+           R"x(const QColor ground(11, 14, 19);)x",
+           R"x(QColor ground = "red";)x",
+           "p.setPen(QColor(\n    1, 2, 3));",
+           R"x(p.setPen(QColor::fromRgb(1, 2, 3));)x",
+           R"x(c.setRgb(1, 2, 3);)x",
+           R"x(image.setPixel(0, 0, qRgb(1, 2, 3));)x",
+           R"x(p.setPen(Qt::red);)x",
+           R"x(p.setPen(Qt::GlobalColor::darkCyan);)x",
+           R"x(p.setPen(QColorConstants::Svg::teal);)x",
+       }) {
+    check(!literal_colours(line).empty(), std::string("the scan finds ") + line);
+  }
+  for (const char* line : {
+           "// the Library screen (#222)",
+           "/* color: red; #aabbcc */ int x = 1'000;",
+           R"x(l->setText("Playback needs the #217 player");)x",
+           R"x(l->setStyleSheet("background: transparent; border: none;");)x",
+           R"x(l->setStyleSheet(QStringLiteral("color: %1;").arg(c.name()));)x",
+           R"x(l->setText("<span style='color:@warn'>red channel</span>");)x",
+           R"x(navigate("#/review?library=concepts");)x",
+           R"x(p.fillRect(r, QColor(mix(s.r), mix(s.g), mix(s.b)));)x",
+           R"x(inline QColor row_tint(const QWidget* widget);)x",
+           R"x(image.fill(Qt::transparent);)x",
+           R"x(tr("The red and blue channels");)x",
+       }) {
+    const auto hits = literal_colours(line);
+    check(hits.empty(), std::string("the scan leaves alone ") + line + (hits.empty() ? "" : " but found " + hits[0].what));
+  }
+}
+
+void test_screens_have_no_literal_colours() {
+  namespace fs = std::filesystem;
+  const fs::path root = DASHBOARD_SCREENS_DIR;
+  std::vector<int> used(std::size(kLiteralExceptions), 0);
+  int files = 0;
+  for (const char* folder : kThemedFolders) {
+    check(fs::is_directory(root / folder), std::string("screen folder exists: ") + folder);
+    if (!fs::is_directory(root / folder)) continue;
+    for (const auto& entry : fs::recursive_directory_iterator(root / folder)) {
+      const auto extension = entry.path().extension();
+      if (extension != ".cpp" && extension != ".hpp" && extension != ".h") continue;
+      ++files;
+      std::ifstream in(entry.path(), std::ios::binary);
+      const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      const std::string file = fs::relative(entry.path(), root).generic_string();
+      const auto lines = lines_of(source);
+      for (const auto& hit : literal_colours(source)) {
+        bool listed = false;
+        for (size_t i = 0; i < std::size(kLiteralExceptions); ++i) {
+          const auto& exception = kLiteralExceptions[i];
+          if (file == exception.file && lines[hit.line].find(exception.source) != std::string::npos) {
+            listed = true;
+            ++used[i];
+          }
+        }
+        check(listed, file + ":" + std::to_string(hit.line + 1) + ": literal colour " + hit.what +
+                          "; use a theme token (ui/theme/theme_colors.hpp)");
+      }
+    }
+  }
+  check(files > 100, "the scan read the screen sources (" + std::to_string(files) + " files)");
+  for (size_t i = 0; i < used.size(); ++i) {
+    check(used[i] > 0, std::string("the exception is still needed: ") + kLiteralExceptions[i].file + ", " +
+                           kLiteralExceptions[i].reason);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -512,6 +863,9 @@ int main() {
   test_radius_font_and_normalize();
   test_background_stylesheet();
   test_contrast();
+  test_status_text_contrast();
+  test_literal_scan_finds_every_form();
+  test_screens_have_no_literal_colours();
 
   if (g_failures != 0) {
     std::cerr << "theme_tests: " << g_failures << " of " << g_checks << " checks failed\n";

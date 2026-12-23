@@ -25,13 +25,13 @@
 #include "bench_inspect.hpp"
 #include "bench_web.hpp"
 #include "screens/research/research_net.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::research::bench {
 
 namespace detail_bench_widgets {
 
 constexpr int kThumb = 200;
-inline constexpr const char* kMuted = "color: #8f9bb3;";
 
 inline QString q(const std::string& s) { return QString::fromStdString(s); }
 

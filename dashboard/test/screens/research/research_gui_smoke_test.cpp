@@ -39,6 +39,7 @@
 
 #include "ui/frame/screen_status_strip.hpp"
 #include "support/isolated_settings.hpp"
+#include "support/theme_switch.hpp"
 #include "screens/research/register.hpp"
 #include "screens/research/research_insights_panels.hpp"
 #include "screens/research/research_journals_panel.hpp"
@@ -46,6 +47,7 @@
 #include "screens/research/research_net.hpp"
 #include "screens/research/research_runs_panel.hpp"
 #include "screens/research/research_screen.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 using namespace rp::dashboard::research;
 
@@ -289,6 +291,88 @@ int find_visible_row(JournalsPanel* jp, const std::string& id) {
 }
 
 }  // namespace
+
+bool near(const QColor& a, const QColor& b) {
+  return std::abs(a.red() - b.red()) <= 3 && std::abs(a.green() - b.green()) <= 3 &&
+         std::abs(a.blue() - b.blue()) <= 3;
+}
+
+// The widget as the user sees it holds at least one pixel of this colour.
+bool shows(QWidget* widget, const QColor& colour) {
+  const QImage img = widget->grab().toImage();
+  for (int y = 0; y < img.height(); ++y) {
+    for (int x = 0; x < img.width(); ++x) {
+      if (near(img.pixelColor(x, y), colour)) return true;
+    }
+  }
+  return false;
+}
+
+// A theme picked while the screen is open: rows, rich text, labels and drawn charts change
+// colour in place, without the panel asking the server for its data again.
+void check_theme_change(ResearchWidget* w, FakeControl& fake) {
+  using rp::dashboard::test::switch_theme;
+  using rp::dashboard::test::token_colour;
+  RunsPanel* runs = w->runs();
+  JournalsPanel* journals = w->journals();
+  w->tabs()->setCurrentIndex(ResearchWidget::RunsTab);
+  runs->show_side_view(RunsPanel::LineageSide);
+  QTreeWidgetItem* candidate = runs->lineage_view()->item_for("_agent_claude_c3_d4a_d5a");
+  const int row = find_visible_row(journals, "g_cfg30");
+  expect(candidate && row >= 0, "rows to recolour are on screen");
+  QTableWidgetItem* eval = journals->table()->item(row, static_cast<int>(RowColumn::Eval));
+  auto* legend = runs->lineage_view()->findChild<QLabel*>("researchLineageLegend");
+  auto* small_print = runs->findChild<QLabel*>("researchRunsMeta");
+  expect(legend && small_print, "legend and run details labels found by name");
+  w->client()->wait_for_decodes();
+  QApplication::processEvents();
+  // Runs goes on polling the queue and fetching the last run's pictures; everything else counts.
+  const auto data_requests = [&fake] {
+    QStringList paths;
+    for (const auto& r : fake.log) {
+      if (!r.path.contains("/jobs") && !r.path.endsWith("/image")) paths << r.path;
+    }
+    return paths;
+  };
+  const QStringList requests = data_requests();
+  int edits = 0;
+  const auto counting =
+      QObject::connect(journals->table(), &QTableWidget::itemChanged, w, [&edits] { ++edits; });
+
+  for (const std::string theme : {"parchment", "obsidian", "velvet", "parchment"}) {
+    switch_theme(w, theme);
+    const QColor warn = token_colour(theme, "warn");
+    expect(candidate->foreground(4).color() == warn, theme + ": verdict text");
+    QColor tint = candidate->background(0).color();
+    expect(tint.alpha() == rp::dashboard::kRowTintAlpha, theme + ": row tint strength");
+    tint.setAlpha(255);
+    expect(tint == warn, theme + ": row tint");
+    expect(eval->foreground().color() == token_colour(theme, "ok"), theme + ": positive delta in the journal");
+    expect(legend->text().contains(warn.name()), theme + ": legend swatches");
+    expect(small_print->palette().color(QPalette::WindowText) == token_colour(theme, "muted"),
+           theme + ": small print");
+
+    expect(shows(legend, warn), theme + ": the legend is drawn in the new colour");
+    // Text is anti-aliased, so look for the row's wash: the verdict's colour over the table's.
+    QTreeWidget* tree = runs->lineage_view()->tree();
+    tree->scrollToItem(candidate);
+    QApplication::processEvents();
+    const QColor ground = token_colour(theme, "surface_alt");
+    const auto wash = [](int over, int under) {
+      return under + (over - under) * rp::dashboard::kRowTintAlpha / 255;
+    };
+    expect(shows(tree->viewport(), QColor(wash(warn.red(), ground.red()), wash(warn.green(), ground.green()),
+                                          wash(warn.blue(), ground.blue()))),
+           theme + ": the row is drawn in the new colour");
+  }
+  expect(data_requests() == requests,
+         "a theme change does not load the data again: " + data_requests().mid(requests.size()).join(" ").toStdString());
+  expect(edits == 0, "a theme change is not an edit of the table");
+  QObject::disconnect(counting);
+  w->setStyleSheet(QString());
+  w->setProperty("theme_id", QVariant());
+  QApplication::processEvents();
+}
 
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
@@ -588,7 +672,7 @@ int main(int argc, char** argv) {
              c3_item->parent()->data(0, Qt::UserRole + 1).toString() == "_dev8_t1_baseline_v2_20261130" &&
              c3_item->childCount() == 4,
          "c3 sits under the v2 baseline with its four children");
-  expect(c3_item->text(4) == "candidate" && c3_item->foreground(4).color() == QColor("#f39c12") &&
+  expect(c3_item->text(4) == "candidate" && c3_item->foreground(4).color() == rp::dashboard::ui::theme_color(w, "warn") &&
              c3_item->background(0).color().alpha() > 0,
          "candidate verdict coloured");
   expect(c3_item->text(2) == "0.7549 (+0.0041)", "node shows DEV with Δ vs base: " + c3_item->text(2).toStdString());
@@ -612,7 +696,7 @@ int main(int argc, char** argv) {
   expect(x1_row >= 0 &&
              lb->table()->item(x1_row, static_cast<int>(BoardColumn::Seeds))->text() == "303/404/505/606" &&
              lb->table()->item(x1_row, static_cast<int>(BoardColumn::Seeds))->foreground().color() ==
-                 QColor("#f39c12"),
+                 rp::dashboard::ui::theme_color(w, "warn"),
          "other seeds shown in amber");
   auto* seeds_combo = lb->findChild<QComboBox*>("researchBoardSeeds");
   seeds_combo->setCurrentIndex(seeds_combo->findData(1));
@@ -738,6 +822,8 @@ int main(int argc, char** argv) {
   w->set_graphs_widget(nullptr);
   expect(tabs->widget(2)->findChild<QLabel*>() != nullptr && w->graphs_widget() == nullptr,
          "graphs hook restores placeholder");
+
+  check_theme_change(w, fake);
 
   JournalsPanel paper_panel(w->client());
   paper_panel.show();

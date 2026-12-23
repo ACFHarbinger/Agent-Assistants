@@ -130,11 +130,11 @@ void JournalsPanel::rebuild_table() {
   table_->setRowCount(static_cast<int>(visible_rows_.size()));
   for (int r = 0; r < static_cast<int>(visible_rows_.size()); ++r) {
     const auto& row = visible_rows_[r];
-    const QColor tint = highlight_color(row_highlight(row.verdict));
+    const char* tint = row_highlight_token(row_highlight(row.verdict));
     auto set = [&](RowColumn col, const QString& text, const QString& tip = QString()) {
       auto* item = new QTableWidgetItem(text);
       if (!tip.isEmpty()) item->setToolTip(tip);
-      if (tint.isValid()) item->setBackground(tint);
+      ui::set_item_tint(table_, item, tint);
       table_->setItem(r, static_cast<int>(col), item);
       return item;
     };
@@ -157,8 +157,7 @@ void JournalsPanel::rebuild_table() {
         if (cell.delta) text += " (" + qs(format_delta(*cell.delta)) + ")";
       }
       auto* item = set(col, text, cell.present ? qs(cell.text) : tr("not scored"));
-      const QColor c = tone_color(delta_tone(cell));
-      if (c.isValid()) item->setForeground(c);
+      ui::set_item_tone(table_, item, delta_tone_token(delta_tone(cell)));
       if (is_bold_cell(cell.text)) {
         QFont f = item->font();
         f.setBold(true);
@@ -172,7 +171,7 @@ void JournalsPanel::rebuild_table() {
       QFont f = run->font();
       f.setUnderline(true);
       run->setFont(f);
-      run->setForeground(QColor("#4f8fe6"));
+      ui::set_item_tone(table_, run, "info");
     }
   }
   table_->resizeRowsToContents();
@@ -247,7 +246,7 @@ std::vector<std::string> JournalsPanel::existing_ids() const {
 
 void JournalsPanel::set_form_message(QLabel* label, const QString& text, bool error) {
   label->setText(text);
-  label->setStyleSheet(error ? "color: #eb3b5a; font-weight: bold;" : "color: #26a65b;");
+  ui::set_label_tone(label, error ? "error" : "ok");
   label->setVisible(!text.isEmpty());
 }
 

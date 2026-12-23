@@ -199,6 +199,7 @@ void ResearchGraphEditor::rebuild_scene() {
     f->second->add_edge(edge);
     t->second->add_edge(edge);
   }
+  view_->apply_theme();
   scene_->setSceneRect(scene_->itemsBoundingRect().adjusted(-200, -200, 200, 200));
   if (!selected_id_.isEmpty()) {
     for (auto* it : node_items_) {
@@ -268,7 +269,7 @@ void ResearchGraphEditor::rebuild_form() {
   auto* head = new QLabel(host);
   head->setTextFormat(Qt::RichText);
   head->setWordWrap(true);
-  head->setText(QStringLiteral("<b>#%1 %2</b><br><span style='color:%3'>%4</span> · %5")
+  head->setText(QStringLiteral("<b>#%1 %2</b><br><span style='color:%3'>■</span> %4 · %5")
                     .arg(qs(node->id).toHtmlEscaped(), qs(node->label()).toHtmlEscaped(),
                          category_color(node->category).name(), QString::fromLatin1(category_name(node->category)),
                          qs(node->class_type).toHtmlEscaped()));
@@ -288,7 +289,7 @@ void ResearchGraphEditor::rebuild_form() {
                               (src ? "  " + src->label() : std::string("  (missing)"))),
                            host);
       l->setObjectName(QStringLiteral("link:") + name);
-      l->setStyleSheet(QStringLiteral("color: #b8a894;"));
+      ui::set_label_tone(l, "muted");
       editor = l;
     } else if (in.type == LiteralType::Bool) {
       auto* cb = new QCheckBox(host);
@@ -367,12 +368,12 @@ void ResearchGraphEditor::rebuild_form() {
   if (!spec && !info_available_) {
     auto* note = new QLabel(tr("No type info: values are edited as plain text, keeping each value's JSON type."), host);
     note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color: #9c8e80;"));
+    ui::set_label_tone(note, "muted");
     outer->addWidget(note);
   } else if (!spec) {
     auto* note = new QLabel(tr("This class is not in object_info (not installed on that ComfyUI)."), host);
     note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color: #ff7a66;"));
+    ui::set_label_tone(note, "error");
     outer->addWidget(note);
   }
   outer->addStretch(1);
@@ -411,7 +412,7 @@ void ResearchGraphEditor::refresh_issues() {
   for (const auto& i : issues_) {
     auto* item = new QListWidgetItem(qs(format_issue(i)), issues_list_);
     item->setData(Qt::UserRole, qs(i.node_id));
-    item->setForeground(i.severity == Severity::Error ? QColor(0xff, 0x7a, 0x66) : QColor(0xe0, 0xb8, 0x50));
+    ui::set_item_tone(issues_list_, item, i.severity == Severity::Error ? "error" : "warn");
     if (i.severity == Severity::Error) bad.insert(i.node_id);
   }
   if (issues_.empty()) {

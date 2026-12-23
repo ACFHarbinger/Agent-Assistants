@@ -440,10 +440,8 @@ void ReviewWidget::render_band() {
     cell->setProperty("review_key", qstr(item_key(item)));
     const bool unreviewed = is_new_item(item, verdicts_);
     const bool open = item_key(item) == open_key_;
-    cell->setStyleSheet(QStringLiteral(
-        "QToolButton { border: 2px solid %1; border-radius: 4px; padding: 2px; } "
-        "QToolButton:checked, QToolButton:focus { border: 2px solid palette(highlight); }")
-        .arg(unreviewed ? "palette(link)" : "palette(mid)"));
+    cell->setObjectName(QStringLiteral("reviewCell"));
+    cell->setProperty("unreviewed", unreviewed);
     cell->setCheckable(true);
     cell->setChecked(open);
     QString caption = qstr(thumbnail_caption(item, verdicts_));
