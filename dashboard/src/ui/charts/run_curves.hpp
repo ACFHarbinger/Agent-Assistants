@@ -154,8 +154,9 @@ inline void show_adapter(QWidget* parent, const QString& model) {
   box.exec();
 }
 
-inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, QString root = {}) {
-  const auto record = project(data, source);
+inline void show_record(QWidget* parent, const Run& run, QString root = {}) {
+  const auto record = project(run);
+  const auto data = run.data;
   auto* dialog = new QDialog(parent);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle("Run details · " + record.id);
@@ -252,49 +253,22 @@ inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, 
 
 inline void browse(QWidget* parent) {
   const auto file = QFileDialog::getOpenFileName(parent, "Open a recorded run", {},
-      "Run metadata (summary.json run.json study.json meta.json run_meta.json);;JSON (*.json)");
+      "Run metadata (summary.json run.json study.json hpo.json meta.json run_meta.json config.json config_used.json "
+      "records.jsonl trials.jsonl);;JSON (*.json)");
   if (file.isEmpty()) return;
-  const auto root = QFileInfo(file).canonicalPath();
-  auto read = [root](const QString& name) {
-    QFile f(root + "/" + name);
-    if (!QFileInfo(f).isFile() || QFileInfo(f).isSymLink() || f.size() > 32*1024*1024 || !f.open(QIODevice::ReadOnly))
-      return QJsonObject{};
-    return QJsonDocument::fromJson(f.readAll()).object();
-  };
-  auto row = read(QFileInfo(file).fileName());
-  if (row.isEmpty()) {
+  auto run = read_run(file);
+  if (run.docs.isEmpty() && run.data.isEmpty()) {
     QMessageBox::warning(parent, "Run unavailable", "Choose a readable JSON record up to 32 MiB.");
     return;
   }
-  const auto kind = QMap<QString, QString>{{"summary.json","Style lab"}, {"run.json","Workbench"},
-      {"study.json","Tuning"}, {"meta.json","Training"}, {"run_meta.json","Paper bench"}}
-      .value(QFileInfo(file).fileName());
-  if (row.contains("trials")) {
-    const auto trials = row["trials"].toArray();
+  const auto trials = run.docs.value("trials").toArray();
+  if (!trials.isEmpty()) {
     QStringList options;
     for (const QJsonValue trial : trials) options << "Trial " + QString::number(trial["index"].toInt(options.size()));
-    if (!options.isEmpty()) {
-      auto chosen = QInputDialog::getItem(parent, "Tuning", "Recorded trial", options, 0, false);
-      if (chosen.isEmpty()) return;
-      row = trials.at(options.indexOf(chosen)).toObject();
-      row["id"] = QDir(root).dirName() + "/" + chosen;
-    }
+    const auto chosen = QInputDialog::getItem(parent, "Tuning", "Recorded trial", options, 0, false);
+    if (chosen.isEmpty()) return;
+    run = with_trial(run, options.indexOf(chosen));
   }
-  if (!row.contains("config")) row["config"] = read("config.json");
-  auto resolved = read("resolved_config.json");
-  if (!resolved.isEmpty()) row["resolved_config"] = resolved;
-  for (auto key : {"metrics", "checkpoints"}) {
-    QFile f(root + "/" + key + ".jsonl");
-    if (row.contains(key) || !QFileInfo(f).isFile() || QFileInfo(f).isSymLink()) continue;
-    if (f.size() > 32*1024*1024 || !f.open(QIODevice::ReadOnly)) { row["partial"] = true; continue; }
-    QJsonArray rows;
-    while (!f.atEnd()) {
-      auto line = QJsonDocument::fromJson(f.readLine()).object();
-      if (line.isEmpty()) row["partial"] = true;
-      else rows.append(line);
-    }
-    row[key] = rows;
-  }
-  show_record(parent, row, kind, root);
+  show_record(parent, run, QFileInfo(file).canonicalPath());
 }
 }  // namespace rp::dashboard::records

@@ -1387,7 +1387,7 @@ did not are verbatim at the new pin.
 | `test/screens/whiteboard/whiteboard_core_test.cpp` | ca-only |  |
 | `test/screens/whiteboard/whiteboard_gui_smoke_test.cpp` | ca-only | |
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
-| `test/support/host_repo.hpp` | ca-only | Skip helper for the Atlas tests that read the host repository's `game/data`. |
+| `test/support/host_repo.hpp` | ca-only | Skip helper for the Atlas tests that read the host repository's `game/data`, and a run-time lookup of one host file (the recorded runs the Training test reads). |
 | `test/support/isolated_settings.hpp` | verbatim | |
 | `test/support/no_live_control.cpp` | ca-only | Built into every test program: before `main()`, points `CA_CONTROL_URL` at a closed port of the process's own (or at the server a runner names in `CA_TEST_CONTROL_URL`), unsets `ROGUE_PLAY_CONTROL_URL` and refuses a live port named by `--port`, `--url` or `RP_*_LIVE_PORT`. |
 | `test/support/no_live_control.hpp` | ca-only | The closed port's number, for tests that assert where their clients aim. |
@@ -1406,6 +1406,6 @@ did not are verbatim at the new pin.
 | `src/screens/review/model_preview.hpp` | ca-only | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/ui/charts/run_curves.hpp` | ca-only | Draw accessible training curves from local measurements. |
 | `src/ui/data/art_selection.hpp` | ca-only | Share the selected asset across Curate and Editor. |
-| `src/ui/data/run_record.hpp` | ca-only | Read comparable local run records. |
+| `src/ui/data/run_record.hpp` | ca-only | Read comparable local run records, with the format and status the host's projector gives them. |
 | `test/screens/figure_lab/view3d/figure_slice_probe_cli_test.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
 | `test/screens/private_catalog/library_relations_wheel_gui_test.cpp` | ca-only | Cover link navigation on the relations wheel. |

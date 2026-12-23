@@ -184,7 +184,7 @@ void TrainingWidget::build_ui() {
       }
       if (norm_tree_->property("normRun").toString() == name)
         row["epochs"] = norm_tree_->property("normEpochs").toJsonArray();
-      records::show_record(this, row, "Training");
+      records::show_record(this, records::reply_run(row));
     });
   });
   norm_layout->addLayout(norm_row);
