@@ -47,7 +47,9 @@ struct BuildingLodRuleFile {
   std::string error;
 };
 
-// Reads `<host_root>/game/data/render/building_lod.json`. Accepts what the game accepts.
+// Reads `<host_root>/game/data/render/building_lod.json`. The checks on the schema and the values
+// are the game's, but the JSON must be strict: a trailing comma or a byte order mark, which the
+// game's reader lets through, is an error here.
 BuildingLodRuleFile load_building_lod_rule(const std::filesystem::path& host_root);
 
 // Step 1 above: 0, 1 or 2. `current` is what this returned last time for the same building, or

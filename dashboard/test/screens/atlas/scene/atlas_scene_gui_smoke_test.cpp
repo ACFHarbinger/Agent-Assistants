@@ -71,26 +71,51 @@ double image_diff(const QImage& a, const QImage& b) {
   return n ? sum / (3.0 * n) : 0.0;
 }
 
-// A GLB that probes fine (valid header + JSON) but has no meshes, so the mesh reader cannot
-// produce bounds: the "model present but unreadable" case.
-bool write_meshless_glb(const std::filesystem::path& p) {
-  std::string json = R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[]}],"scene":0})";
+// Writes a GLB from its JSON and, unless empty, its binary chunk (a multiple of 4 bytes).
+bool write_glb(const std::filesystem::path& p, std::string json, const std::vector<float>& bin) {
   while (json.size() % 4 != 0) json.push_back(' ');
+  const std::size_t bin_size = bin.size() * sizeof(float);
   std::vector<char> out;
   auto u32 = [&](std::uint32_t v) {
     for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((v >> (8 * i)) & 0xffu));
   };
   u32(0x46546C67u);
   u32(2u);
-  u32(static_cast<std::uint32_t>(20 + json.size()));
+  u32(static_cast<std::uint32_t>(20 + json.size() + (bin.empty() ? 0 : 8 + bin_size)));
   u32(static_cast<std::uint32_t>(json.size()));
   u32(0x4E4F534Au);
   out.insert(out.end(), json.begin(), json.end());
+  if (!bin.empty()) {
+    u32(static_cast<std::uint32_t>(bin_size));
+    u32(0x004E4942u);
+    const char* bytes = reinterpret_cast<const char*>(bin.data());
+    out.insert(out.end(), bytes, bytes + bin_size);
+  }
   std::error_code ec;
   std::filesystem::create_directories(p.parent_path(), ec);
   std::ofstream f(p, std::ios::binary);
   f.write(out.data(), static_cast<std::streamsize>(out.size()));
   return static_cast<bool>(f);
+}
+
+// A GLB that probes fine (valid header + JSON) but has no meshes, so the mesh reader cannot
+// produce bounds: the "model present but unreadable" case.
+bool write_meshless_glb(const std::filesystem::path& p) {
+  return write_glb(p, R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[]}],"scene":0})", {});
+}
+
+// A GLB with exactly these bounds: one triangle from the box's lowest corner to its highest.
+bool write_bounds_glb(const std::filesystem::path& p, const ModelBounds& b) {
+  const std::vector<float> corners = {
+      static_cast<float>(b.min_x), static_cast<float>(b.min_y), static_cast<float>(b.min_z),
+      static_cast<float>(b.max_x), static_cast<float>(b.min_y), static_cast<float>(b.max_z),
+      static_cast<float>(b.max_x), static_cast<float>(b.max_y), static_cast<float>(b.max_z)};
+  return write_glb(p,
+                   R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+                   R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"buffers":[{"byteLength":36}],)"
+                   R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36}],)"
+                   R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}]})",
+                   corners);
 }
 
 void write_text(const std::filesystem::path& p, const std::string& text) {
@@ -990,13 +1015,16 @@ void test_shared_lod_rule() {
         "lod rule: write the test models " + err);
   // The world map marks the folder as the host checkout (host_repo_root).
   write_text(repo / "game" / "data" / "world_map" / "world_map.json", R"({"continent":{"regions":[]}})");
-  auto write_rule = [&](double lod1_m, double lod2_m, double band_m) {
+  auto write_rule = [&](double lod1_m, double lod2_m, double band_m, double align_m = 1.5,
+                        double align_frac = 0.1, double buried_frac = 0.25) {
     // QString::number keeps the '.' whatever the locale.
     write_text(rule_file, QStringLiteral(R"({"schema":"building-lod@1","lod1_min_m":%1,"lod2_min_m":%2,)"
                                          R"("lod1_radius_mul":0,"lod2_radius_mul":0,"return_band_m":%3,)"
-                                         R"("align_tolerance_m":1.5,"align_tolerance_frac":0.1,)"
-                                         R"("max_buried_frac":0.25})")
-                              .arg(QString::number(lod1_m), QString::number(lod2_m), QString::number(band_m))
+                                         R"("align_tolerance_m":%4,"align_tolerance_frac":%5,)"
+                                         R"("max_buried_frac":%6})")
+                              .arg(QString::number(lod1_m), QString::number(lod2_m), QString::number(band_m),
+                                   QString::number(align_m), QString::number(align_frac),
+                                   QString::number(buried_frac))
                               .toStdString());
   };
   write_rule(30.0, 60.0, 10.0);
@@ -1112,6 +1140,37 @@ void test_shared_lod_rule() {
   vp.set_repo_root(repo);
   check(level_at(31.0) == 1 && !vp.hud_text().contains(QStringLiteral("building_lod.json")),
         "lod rule: a corrected file is used again");
+
+  // The app's repo root is often a folder inside the host (this repository as a submodule).
+  const auto inside = repo / "submodules" / "app";
+  std::filesystem::create_directories(inside);
+  vp.set_repo_root(inside);
+  check(level_at(19.0) == 0 && level_at(31.0) == 1, "lod rule: the host's file is found from a folder inside it");
+
+  // The tolerances and the buried part come from the file too. This model has a 1 m skirt below
+  // ground, 10 m of height in all, and an LOD1 that sticks out 2 m to the east.
+  check(write_bounds_glb(reg / "skirted.glb", {-5.0, -1.0, -5.0, 5.0, 9.0, 5.0}) &&
+            write_bounds_glb(reg / "skirted_lod1.glb", {-5.0, -1.0, -5.0, 7.0, 9.0, 5.0}),
+        "lod rule: write the skirted model");
+  BuildingSite skirted = keep;
+  skirted.id = "skirted";
+  vp.set_repo_root(repo);
+  vp.set_sites({skirted});
+  auto resolved = [&](bool has_lod1, double floor_y) {
+    const auto& sm = vp.site_models()[0];
+    return sm.mesh_ok && sm.lods.has(1) == has_lod1 && std::abs(sm.fit.floor_y - floor_y) < 1e-6 &&
+           std::abs(vp.sites()[0].footprint.height_m - (9.0 - floor_y)) < 1e-6;
+  };
+  check(resolved(false, 0.0), "lod rule: 2 m out is past 1.5 m, and a tenth may be below ground");
+  write_rule(30.0, 60.0, 10.0, 3.0, 0.0, 0.25);
+  vp.set_repo_root(repo);
+  check(resolved(true, 0.0), "lod rule: the file's 3 m tolerance keeps that LOD1");
+  write_rule(30.0, 60.0, 10.0, 0.0, 0.3, 0.25);
+  vp.set_repo_root(repo);
+  check(resolved(true, 0.0), "lod rule: so does the file's 0.3 of a 10 m side");
+  write_rule(30.0, 60.0, 10.0, 1.5, 0.1, 0.05);
+  vp.set_repo_root(repo);
+  check(resolved(false, -1.0), "lod rule: past the file's buried part the model stands on its skirt");
   std::filesystem::remove_all(tmp);
 }
 

@@ -14,6 +14,8 @@
 
 #include <fstream>
 
+#include <unistd.h>
+
 #include "screens/atlas/buildings/atlas_building_mesh.hpp"
 #include "screens/atlas/buildings/atlas_building_model.hpp"
 #include "screens/atlas/common/atlas_json.hpp"
@@ -40,6 +42,11 @@ void check(bool cond, const std::string& label) {
 
 bool near(double a, double b, double eps = 1e-4) {
   return std::fabs(a - b) <= eps;
+}
+
+// A folder of this process's own, so two runs at once do not write into each other's.
+std::filesystem::path scratch_folder(const std::string& name) {
+  return std::filesystem::temp_directory_path() / (name + "_" + std::to_string(::getpid()));
 }
 
 BuildingSite make_site(const std::string& id, const std::string& kind, double east, double south,
@@ -199,7 +206,7 @@ void test_lod_rule() {
   levels.reset(2);
   check(levels.rule_level(1) == -1, "reset forgets the levels");
 
-  const fs::path host = fs::temp_directory_path() / "rp_scene_lod_rule_core_test";
+  const fs::path host = scratch_folder("rp_scene_lod_rule_core_test");
   std::error_code ec;
   fs::remove_all(host, ec);
   const fs::path file = host / "game" / "data" / "render" / "building_lod.json";
@@ -239,6 +246,8 @@ void test_lod_rule() {
       {"", "JSON"},
       {good.substr(0, good.size() / 2), "JSON"},
       {"[]", "object"},
+      {good.substr(0, good.size() - 1) + ",}", "JSON"},  // Godot's reader lets these two through
+      {"\xEF\xBB\xBF" + good, "JSON"},
       {changed("building-lod@1", "building-lod@2"), "schema"},
       {changed(R"("schema":"building-lod@1",)", ""), "schema"},
       {changed(R"("lod1_min_m":1)", R"("lod1_min_m":-1)"), "lod1_min_m"},
@@ -1168,7 +1177,7 @@ int main() {
           "cover box keeps LOD0's centre (no shift when the LOD switches), scale 1");
 
     // Folders on disk: staged override over the data dir.
-    const fs::path tmp = fs::temp_directory_path() / "rp_scene_models_core_test";
+    const fs::path tmp = scratch_folder("rp_scene_models_core_test");
     std::error_code ec;
     fs::remove_all(tmp, ec);
     const fs::path staged = tmp / "staged";

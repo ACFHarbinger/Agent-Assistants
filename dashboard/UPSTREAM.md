@@ -1135,8 +1135,8 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/map/atlas_map_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
 | `test/screens/atlas/map/atlas_perf_bench.cpp` | verbatim | |
 | `test/screens/atlas/map/world_map_test_support.hpp` | verbatim | |
-| `test/screens/atlas/scene/atlas_scene_core_test.cpp` | adapted | The shipped world_map block uses `RP_ATLAS_REPO_ROOT` and is skipped, with a message, when the host data is missing. Replays the host's building LOD fixture (a failure, not a skip, when the host is there) and tests the rule file reader and the return band. |
-| `test/screens/atlas/scene/atlas_scene_gui_smoke_test.cpp` | adapted | test_repo_plots: tiers, budget and ground fallback on the committed plots, with plots_* captures. test_shared_lod_rule: the viewport reads the LOD rule file, keeps levels for the return band and reports a wrong file. |
+| `test/screens/atlas/scene/atlas_scene_core_test.cpp` | adapted | The shipped world_map block uses `RP_ATLAS_REPO_ROOT` and is skipped, with a message, when the host data is missing. Replays the host's building LOD fixture (a failure, not a skip, when the host is there) and tests the rule file reader and the return band. Its temporary folders carry the process id. |
+| `test/screens/atlas/scene/atlas_scene_gui_smoke_test.cpp` | adapted | test_repo_plots: tiers, budget and ground fallback on the committed plots, with plots_* captures. test_shared_lod_rule: the viewport finds the LOD rule file from a folder inside the host, uses its distances, tolerances and buried part, keeps levels for the return band and reports a wrong file. |
 | `test/screens/atlas/scene/atlas_scene_live_models_test.cpp` | adapted | Reads the host root from `RP_ATLAS_REPO_ROOT`; skips (77) when `game/data/world_map` is missing. Uses the host's building LOD rule. |
 | `test/screens/atlas/scene/atlas_scene_plots_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_cast_export_core_test.cpp` | verbatim | |

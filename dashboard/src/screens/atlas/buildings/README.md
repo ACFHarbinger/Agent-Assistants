@@ -210,7 +210,9 @@ The file is read on every relayout, from the host checkout that `host_repo_root`
 finds (`../shell/atlas_index_model.hpp`). Without the file the built-in numbers
 in `BuildingLodRule` are used. A file that is there but cannot be read, or has a
 wrong value, is not used at all: the built-in numbers apply, a `qWarning` names
-the file and the value, and the HUD says so on a line of its own.
+the file and the value, and the HUD says so on a line of its own. The JSON must be
+strict: a trailing comma or a byte order mark, which the game's reader lets
+through, is reported here.
 
 `atlas_scene_core_tests` replays every trace and box of the host's
 `game/test/fixtures/building_lod_traces.json`, as the game's own smoke test does.
