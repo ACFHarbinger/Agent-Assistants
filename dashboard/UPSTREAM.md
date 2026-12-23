@@ -1399,7 +1399,7 @@ did not are verbatim at the new pin.
 | `tools/static-analysis/lsan.supp` | verbatim | |
 | `tools/static-analysis/run_static_analysis.py` | verbatim | |
 | `tools/test_check_upstream_drift.py` | ca-only | Tests for the drift check on scratch trees (ctest `upstream_drift_selftest`). |
-| `CHARTS.md` | ca-only | Document the local plot and accessible table contract. |
+| `CHARTS.md` | ca-only | Document the local plot, the accessible table contract and the settings a run view shows. |
 | `src/app/main_window_runs.cpp` | ca-only | Open comparable records from the shared run selection. |
 | `src/screens/figure_lab/view3d/figure_slice_probe_cli.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
 | `src/screens/review/model_preview.cpp` | ca-only | Use palette roles, a bounded preview cache and model previews in Review. |

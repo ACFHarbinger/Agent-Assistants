@@ -21,6 +21,12 @@ bool fail(const QString& what) {
   return false;
 }
 
+QDialog* run_dialog() {
+  for (auto* widget : QApplication::topLevelWidgets())
+    if (widget->windowTitle().startsWith("Run details")) return qobject_cast<QDialog*>(widget);
+  return nullptr;
+}
+
 // The app reads the recorded runs that host/test/test_run_projector.py reads, and must give each
 // the same format and status. A standalone checkout has no such runs.
 bool recorded_runs_agree_with_the_command_line() {
@@ -48,7 +54,6 @@ bool recorded_runs_agree_with_the_command_line() {
     if (record.kind != row["kind"].toString() || record.status != row["status"].toString())
       return fail(folder + " reads " + record.kind + " " + record.status);
     if (record.summary() != project(read_run(path)).summary()) return fail(folder + " reads differently twice");
-    if (!record.notes.isEmpty()) return fail(folder + " has notes: " + record.notes.join(" "));
     // A trial is shown with the status of its study, whatever its own is.
     const int trials = run.docs["trials"].toArray().size();
     if ((trials == 2) != (record.kind == "hpo")) return fail(folder + " has the wrong trials");
@@ -59,6 +64,105 @@ bool recorded_runs_agree_with_the_command_line() {
     }
   }
   std::cout << "recorded runs: " << runs.size() << " agree with the command line\n";
+  return true;
+}
+
+// Every value a config saves is in the view, wherever the config keeps it.
+bool shows_every_value(const rp::dashboard::records::Record& record, const QJsonValue& saved, const QString& name = {}) {
+  if (saved.isObject()) {
+    const auto object = saved.toObject();
+    for (auto it = object.begin(); it != object.end(); ++it)
+      if (!shows_every_value(record, it.value(), name + "/" + it.key())) return false;
+    return true;
+  }
+  if (saved.isArray()) {
+    for (const auto& item : saved.toArray())
+      if (!shows_every_value(record, item, name)) return false;
+    return true;
+  }
+  const auto text = saved.toVariant().toString();
+  return (record.summary() + "\n" + record.settings.join("\n")).contains(text) ||
+         fail(record.id + " hides " + name + " " + text);
+}
+
+// The settings shown are the ones the run saved, and a setting it did not save reads unknown.
+bool views_show_the_saved_settings() {
+  using namespace rp::dashboard::records;
+  const auto bar = [](const Record& r) {
+    return QStringList{r.model, r.adapters, r.sampler, r.steps, r.guidance, r.seed}.join(" | ");
+  };
+  const QString none = "unknown";
+  const auto fixtures = rp::dashboard::test::host_file("host/test/fixtures/run_records");
+  if (!fixtures.empty()) {
+    const auto root = QString::fromStdString(fixtures.string()) + "/";
+    const QMap<QString, QString> expected{
+        {"style_lab/complete/summary.json",
+         "demo_sdxl.safetensors | demo_figure.safetensors × 1, demo_ink.safetensors × 0.85 | euler_ancestral | 28 | 3.5 | 101, 202"},
+        {"style_lab/partial/run_meta.json", "demo_sdxl.safetensors | none | euler | 20 | unknown | 7"},
+        {"style_lab/unsummarised/config.json", "unknown | unknown | unknown | unknown | 5 | 1"},
+        {"workbench/complete/run.json", "demo_sdxl | unknown | unknown | 40 | unknown | 5"},
+        {"workbench/partial/run.json", "unknown | unknown | unknown | unknown | unknown | 6"},
+        {"hpo/partial/study.json", "unknown | unknown | unknown | unknown | unknown | 11, 12"},
+        {"lora_train/complete/meta.json", "demo_sdxl | unknown | unknown | 100 | unknown | 3"},
+        {"paper_bench/complete/result.json", "unknown | unknown | unknown | unknown | unknown | 0, 1"},
+        {"paper_bench/partial/records.jsonl", "unknown | unknown | unknown | unknown | unknown | 0, 1"}};
+    for (auto it = expected.begin(); it != expected.end(); ++it) {
+      const auto run = read_run(root + it.key());
+      const auto record = project(run);
+      if (bar(record) != it.value()) return fail(it.key() + " shows " + bar(record));
+      if (!shows_every_value(record, run.docs["config"])) return false;
+    }
+    const auto style = project(read_run(root + "style_lab/complete/summary.json"));
+    // The two saved configs name different adapters. The view says so and keeps to config.json.
+    if (style.notes.size() != 1 || !style.notes[0].contains("workflow_defaults.loras, shots.*.positive") ||
+        style.summary().contains("demo_wash")) return fail(style.summary());
+    for (auto line : {"width 1216", "scheduler normal", "shot_a · ipadapter_weight 0.45",
+                      "shot_a, seed 202 · positive demo prompt a, second seed"})
+      if (!style.settings.contains(line)) return fail(QString("no line ") + line);
+    show_record(nullptr, read_run(root + "style_lab/complete/summary.json"));
+    auto* dialog = run_dialog();
+    auto* pane = dialog ? dialog->findChild<QPlainTextEdit*>("savedSettings") : nullptr;
+    if (!pane || !pane->isReadOnly() || pane->toPlainText() != style.settings.join("\n"))
+      return fail("the run view hides the other settings");
+    delete dialog;
+    const auto used = project(read_run(root + "style_lab/partial/run_meta.json"));
+    if (!used.notes.join(" ").contains("config.json is missing")) return fail(used.summary());
+
+    const auto lora = project(read_run(root + "lora_train/complete/meta.json")).settings;
+    if (!lora.contains("lora.rank 16") || !lora.contains("alpha 16") || !lora.filter("config").isEmpty())
+      return fail("training settings " + lora.join("; "));
+    const auto study = read_run(root + "hpo/partial/study.json");
+    const auto trial = project(with_trial(study, 1));
+    if (bar(trial) != "unknown | unknown | euler | 25 | 5 | 11, 12") return fail("trial shows " + bar(trial));
+    if (!trial.settings.contains("every shot · ipadapter_weight 0.4") || !trial.settings.contains("study seed 42"))
+      return fail("trial settings " + trial.settings.join("; "));
+  }
+
+  // The higher of two saved layers wins whatever name it uses for the setting.
+  const auto layered = project(QJsonObject{{"id", "demo"}, {"config", QJsonObject{{"checkpoint", "older"}, {"cfg", 4}}},
+                                           {"resolved_config", QJsonObject{{"ckpt", "newer"}}}}, "workbench");
+  if (layered.model != "newer" || layered.guidance != "4") return fail(layered.summary());
+  // An older flat config: one adapter and its strength.
+  const auto flat = project(QJsonObject{{"config", QJsonObject{{"lora", "demo"}, {"lora_strength", 0.7}}}}, "style_lab");
+  if (flat.adapters != "demo × 0.7" || flat.model != none) return fail(flat.summary());
+  const QJsonArray blocks{QJsonObject{{"type", "pag"}}, QJsonObject{{"type", "apg"}}};
+  const auto guided = project(QJsonObject{{"config", QJsonObject{{"guidance", blocks}, {"cfg", 3.5}}}}, "style_lab");
+  if (guided.guidance != "3.5" || !guided.settings.join("").contains("apg")) return fail(guided.summary());
+  const auto launched = project(QJsonObject{{"id", "demo"}, {"overrides", QJsonArray{"trainer.max_steps=5"}}}, "workbench");
+  if (!launched.settings.contains("launch override trainer.max_steps=5") ||
+      !launched.notes.join(" ").contains("does not carry the run's saved settings")) return fail(launched.summary());
+
+  QTemporaryDir folder;
+  const auto write = [&](const char* name, const QByteArray& text) {
+    QFile file(folder.filePath(name));
+    return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+  };
+  if (!write("resolved_config.yaml", "seed: 3\n") || !write("metrics.jsonl", "{\"step\": 1, \"loss\": NaN}\nnot json\n"))
+    return fail("cannot write a synthetic run");
+  const auto yaml = read_run(folder.filePath("metrics.jsonl"));
+  const auto notes = project(yaml).notes.join(" ");
+  if (!notes.contains("resolved_config.yaml") || !notes.contains("1 unreadable line")) return fail("notes " + notes);
+  if (series(yaml.data)["loss"] != QJsonArray{QJsonArray{1, QJsonValue::Null}}) return fail("a NaN loss is not a gap");
   return true;
 }
 
@@ -103,7 +207,8 @@ int main(int argc, char** argv) {
       if (r.status != "partial" || r.seed != "0" || r.steps != "10001" || r.guidance != "unknown" ||
           r.summary() != project(data, kind).summary()) return 1;
     }
-    if (!recorded_runs_agree_with_the_command_line() || !replies_keep_their_format_and_status()) return 1;
+    if (!recorded_runs_agree_with_the_command_line() || !replies_keep_their_format_and_status() ||
+        !views_show_the_saved_settings()) return 1;
     const QJsonArray rows{QJsonObject{{"step", 5010}}, QJsonObject{{"step", 5000}}, QJsonObject{{"step", 1}}};
     if (checkpoint(rows, 5003)["step"].toInt() != 5000 || !checkpoint(rows, 0).isEmpty()) return 1;
     QTableView table;

@@ -13,6 +13,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTableView>
@@ -168,6 +169,15 @@ inline void show_record(QWidget* parent, const Run& run, QString root = {}) {
   config->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
   config->setText(record.summary());
   column->addWidget(config);
+  if (!record.settings.isEmpty()) {
+    auto* settings = new QPlainTextEdit(record.settings.join("\n"), dialog);
+    settings->setObjectName("savedSettings");
+    settings->setAccessibleName("Other saved settings, with each shot's and seed's own");
+    settings->setReadOnly(true);
+    settings->setTabChangesFocus(true);
+    settings->setMaximumHeight(120);
+    column->addWidget(settings);
+  }
   auto* adapter = new QPushButton("Read adapter header…", dialog);
   QObject::connect(adapter, &QPushButton::clicked, dialog, [dialog, record] { show_adapter(dialog, record.model); });
   column->addWidget(adapter);
