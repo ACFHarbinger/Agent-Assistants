@@ -232,6 +232,7 @@ void ReviewWidget::build_ui() {
   compare_bar->addWidget(new QLabel(QStringLiteral("Compare with"), clip_players_host_));
   compare_combo_ = new QComboBox(clip_players_host_);
   compare_combo_->setObjectName("reviewCompareWith");
+  compare_combo_->setMinimumWidth(80);  // or a long clip name makes the page scroll sideways
   compare_bar->addWidget(compare_combo_);
   play_both_btn_ = new QPushButton(QStringLiteral("Play both"), clip_players_host_);
   play_both_btn_->setObjectName("reviewPlayBoth");
