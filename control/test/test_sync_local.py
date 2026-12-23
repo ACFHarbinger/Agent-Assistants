@@ -368,13 +368,9 @@ class HubDbCopyTest(SyncCase):
         for path, before in live.items():
             self.assertEqual(path.read_bytes(), before, path.name)
 
-    def test_upload_keeps_the_locks_of_open_connections(self) -> None:
+    def assert_locks_kept(self, home: Path, conn: sqlite3.Connection) -> None:
         """Opening and closing the file outside SQLite drops them: another program that closes
         ``hub.db`` then removes the log in use here, and later rows are lost."""
-        home = self.root / "home"
-        key = CloudSyncKey.create(home)
-        conn = self.open_db(home, 1)
-        snapshot.upload_home(home, key, FakeDrive(), SyncConfig.v1_defaults(), 3)
         other = ("import sqlite3, sys; conn = sqlite3.connect(sys.argv[1]); "
                  "print(conn.execute('SELECT count(*) FROM notes').fetchone()[0]); conn.close()")
         for rows in (1, 2):
@@ -382,6 +378,39 @@ class HubDbCopyTest(SyncCase):
                                   capture_output=True, text=True, timeout=60, check=True)
             self.assertEqual(done.stdout.strip(), str(rows))
             conn.execute("INSERT INTO notes VALUES ('later')")
+
+    def test_upload_keeps_the_locks_of_open_connections(self) -> None:
+        home = self.root / "home"
+        key = CloudSyncKey.create(home)
+        conn = self.open_db(home, 1)
+        snapshot.upload_home(home, key, FakeDrive(), SyncConfig.v1_defaults(), 3)
+        self.assert_locks_kept(home, conn)
+
+    def test_download_keeps_the_locks_of_open_connections(self) -> None:
+        home, peer = self.root / "home", self.root / "peer"
+        key = CloudSyncKey.create(peer)
+        CloudSyncKey.import_bytes(home, key.expose())
+        for path in (home, peer):
+            open_hub(path).close()
+        conn = self.open_db(home, 1)
+        drive, config = FakeDrive(), SyncConfig.v1_defaults()
+        snapshot.upload_home(peer, key, drive, config, 3)
+        trust_peer(peer, home)
+        with sync_lock.SyncLockGuard(home, "down"), \
+                mock.patch.object(rebase, "open_hub", wraps=rebase.open_hub) as compared:
+            snapshot.download_home(home, key, drive, config)
+        compared.assert_called_once()  # both files were taken for databases
+        self.assert_locks_kept(home, conn)
+
+    def test_only_sqlite_files_are_compared(self) -> None:
+        empty, text = self.root / "empty.db", self.root / "text.db"
+        empty.write_bytes(b"")
+        text.write_bytes(b"not a database, and longer than its header would be" * 20)
+        self.open_db(self.root / "home", 1)
+        for path, want in ((empty, False), (text, False), (self.root / "gone.db", False), (self.root, False),
+                           (self.root / "home" / "hub.db", True)):
+            with self.subTest(path=path.name):
+                self.assertEqual(rebase._looks_like_sqlite(path), want)
 
     def test_only_new_rows_look_like_a_change(self) -> None:
         home = self.root / "home"
