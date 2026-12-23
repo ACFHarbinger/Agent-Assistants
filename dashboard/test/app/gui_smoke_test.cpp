@@ -183,12 +183,15 @@ void curate_keeps_its_place(const std::filesystem::path& root) {
 struct MainActions {
   const char* screen;
   std::vector<const char*> buttons;
+  bool two_clips = false;  // Review with a clip open and a second one picked to compare
 };
 
 const std::vector<MainActions>& main_actions() {
   static const std::vector<MainActions> kActions = {
       {"review", {"reviewKeep", "reviewMaybe", "reviewReject", "reviewPrevious", "reviewNext",
                   "reviewClose", "reviewReload"}},
+      {"review", {"reviewPlayBoth", "reviewPauseBoth", "reviewStepBothBack", "reviewStepBothForward",
+                  "reviewKeep", "reviewMaybe", "reviewReject"}, true},
       {"curate", {"curateCreateSet", "curateUpload", "editSetImage", "curatePromoteKept",
                   "curateSaveCaption", "curateSaveTags", "curateSaveRating", "curateToInbox",
                   "curateToKept", "curateToRejected", "curateApproveAdult", "curateRejectAdult",
@@ -296,7 +299,7 @@ std::set<std::string> large_text_keeps_actions_reachable(const std::filesystem::
       const std::string at = " at 200% text in " + std::to_string(size.width()) + "x" + std::to_string(size.height());
       check(w.size() == size, ("the window fits" + at + ", not " + std::to_string(w.width()) + "x" +
                                std::to_string(w.height())).c_str());
-      for (const auto& [id, buttons] : main_actions()) {
+      for (const auto& [id, buttons, two_clips] : main_actions()) {
         auto* screen = w.screen_by_id(id);
         if (!screen) {
           skipped.insert(id);
@@ -313,13 +316,14 @@ std::set<std::string> large_text_keeps_actions_reachable(const std::filesystem::
         if (auto* review = qobject_cast<rp::dashboard::review::ReviewWidget*>(screen->widget())) {
           std::vector<GridItem> items(3);
           for (size_t i = 0; i < items.size(); ++i) {
-            items[i].library = rp::dashboard::review::Library::Concepts;
-            items[i].kind = rp::dashboard::review::Kind::Image;
-            items[i].name = "lantern_s" + std::to_string(i) + ".png";
+            items[i].library = two_clips ? rp::dashboard::review::Library::Clips : rp::dashboard::review::Library::Concepts;
+            items[i].kind = two_clips ? rp::dashboard::review::Kind::Video : rp::dashboard::review::Kind::Image;
+            items[i].name = "lantern_s" + std::to_string(i) + (two_clips ? ".mp4" : ".png");
             items[i].rel = items[i].name;
           }
           review->show_grid_items(items);
           review->open_filtered_index(1);
+          if (two_clips) review->findChild<QComboBox*>("reviewCompareWith")->setCurrentIndex(1);
         }
         if (auto* research = qobject_cast<rp::dashboard::research::ResearchWidget*>(screen->widget())) {
           rp::dashboard::research::RunDetail run;

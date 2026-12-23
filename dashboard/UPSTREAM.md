@@ -940,7 +940,7 @@ did not are verbatim at the new pin.
 | `src/screens/review/spaced_review.cpp` | ca-only | Second-Mind FSRS queue parser for GET `/ca/review/queue` on the review screen. |
 | `src/screens/review/spaced_review.hpp` | ca-only | |
 | `src/screens/review/review_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/review/review_screen_build.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
+| `src/screens/review/review_screen_build.cpp` | ca-only | Definitions split out of `review_screen.cpp`. The clip compare row wraps when large text needs the room. |
 | `src/screens/review/review_screen_data.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_detail.hpp` | ca-only | Helpers and private types split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_keys.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
@@ -1106,7 +1106,7 @@ did not are verbatim at the new pin.
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
-| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%. |
+| `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
 | `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |

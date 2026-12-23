@@ -51,6 +51,7 @@
 #endif
 
 #include "review_screen_detail.hpp"
+#include "screens/extract/player/flow_layout.hpp"
 #include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::review {
@@ -227,19 +228,20 @@ void ReviewWidget::build_ui() {
   clip_players_host_ = new QWidget(viewer_);
   auto* clip_page_layout = new QVBoxLayout(clip_players_host_);
   clip_page_layout->setContentsMargins(0, 0, 0, 0);
-  auto* compare_bar = new QHBoxLayout();
+  auto* compare_bar = new extract::FlowLayout(nullptr, 6, 4);  // wraps when large text needs it
   compare_bar->addWidget(new QLabel(QStringLiteral("Compare with"), clip_players_host_));
   compare_combo_ = new QComboBox(clip_players_host_);
+  compare_combo_->setObjectName("reviewCompareWith");
   compare_bar->addWidget(compare_combo_);
   play_both_btn_ = new QPushButton(QStringLiteral("Play both"), clip_players_host_);
+  play_both_btn_->setObjectName("reviewPlayBoth");
   pause_both_btn_ = new QPushButton(QStringLiteral("Pause both"), clip_players_host_);
+  pause_both_btn_->setObjectName("reviewPauseBoth");
   step_back_btn_ = new QPushButton(QStringLiteral("Step both back"), clip_players_host_);
+  step_back_btn_->setObjectName("reviewStepBothBack");
   step_fwd_btn_ = new QPushButton(QStringLiteral("Step both forward"), clip_players_host_);
-  compare_bar->addWidget(play_both_btn_);
-  compare_bar->addWidget(pause_both_btn_);
-  compare_bar->addWidget(step_back_btn_);
-  compare_bar->addWidget(step_fwd_btn_);
-  compare_bar->addStretch(1);
+  step_fwd_btn_->setObjectName("reviewStepBothForward");
+  for (auto* button : {play_both_btn_, pause_both_btn_, step_back_btn_, step_fwd_btn_}) compare_bar->addWidget(button);
   clip_page_layout->addLayout(compare_bar);
   viewer_stack_->addWidget(clip_players_host_);
   model_preview_ = new ModelPreview(viewer_);
