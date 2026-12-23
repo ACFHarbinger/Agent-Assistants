@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -245,6 +246,23 @@ class TrainingTests(unittest.TestCase):
         self.assertEqual(out[0][0], 0)
         self.assertEqual(out[-1][0], 9999)
         self.assertTrue(any(p[0] == 3001 for p in out))  # the spike survives
+
+    def test_curves_downsample_leaves_no_wide_steps(self):
+        # The app tells a missing range from thinning by this (thinned_reach in run_curves.hpp).
+        shapes = {
+            "noisy": lambda i: math.sin(i * 12.9898) * 43758.5453 % 1,
+            "falling": lambda i: -i,
+            "flat": lambda i: 1,
+        }
+        for count in (2001, 2500, 10001, 50000):
+            for name, shape in shapes.items():
+                with self.subTest(count=count, shape=name):
+                    kept = [p[0] for p in bt.curves([{"step": i, "loss": shape(i)} for i in range(count)])["loss"]]
+                    self.assertGreater(len(kept), 1000)
+                    self.assertLessEqual(len(kept), 2000)
+                    spans = sorted(b - a for a, b in zip(kept, kept[2:]))
+                    steps = [b - a for a, b in pairwise(kept)]
+                    self.assertLessEqual(max(steps), 2 * spans[len(spans) // 2] + min(steps))
 
     def test_training_symlinks_hpo_health_and_trajectory_guards(self):
         # Aligned overfit check: val rises while train is flat -> no false positive

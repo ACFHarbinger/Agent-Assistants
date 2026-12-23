@@ -13,6 +13,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTableView>
@@ -22,12 +23,38 @@
 
 namespace rp::dashboard::records {
 
+// The server thins a curve of more than 2,000 points: it cuts the points into 999 even runs and
+// keeps the lowest and the highest of each, at most 2,000 in all (curves() in
+// control/src/dashboard/bench/training.py). Folders are read here whole. The reply does not say which
+// curves it thinned: one of 1,001 to 2,000 points in a longer run may be whole, and is taken as thinned.
+inline bool thinned(const QJsonObject& data, const QJsonArray& curve) {
+  return data["curves"].isObject() && data["steps"].toInt() > 2000 && curve.size() > 1000;
+}
+
+// The widest step that a thinned curve's line may cross. Points kept from neighbouring runs lie less
+// than two runs apart, and the point after next lies about one run on, or two where a run kept a
+// single point. That makes this two to five runs wide. A shorter gap cannot be told from thinning and is
+// drawn as a line. It is one width for the whole curve, from its middle spacing: where a run logged much
+// more sparsely for a while, the line is broken though no point is missing.
+inline int thinned_reach(const QList<int>& steps) {
+  if (steps.size() < 3) return INT_MAX;
+  int spacing = INT_MAX;
+  QList<int> spans;
+  for (int i = 1; i < steps.size(); ++i) {
+    spacing = std::min(spacing, steps[i] - steps[i-1]);
+    if (i > 1) spans << steps[i] - steps[i-2];
+  }
+  std::nth_element(spans.begin(), spans.begin() + spans.size() / 2, spans.end());
+  return 2 * spans[spans.size() / 2] + spacing;
+}
+
 class Samples : public QAbstractTableModel {
  public:
   explicit Samples(QObject* parent) : QAbstractTableModel(parent) {}
   QMap<int, double> points;
   QList<int> steps;
-  void reset(const QJsonArray& rows) {
+  int reach = 0;  // the widest step a line may cross; 0 when the curve is whole
+  void reset(const QJsonArray& rows, bool thinned = false) {
     beginResetModel();
     points.clear();
     for (auto v : rows) {
@@ -36,6 +63,7 @@ class Samples : public QAbstractTableModel {
         points[pair.at(0).toInt()] = pair.at(1).toDouble(qQNaN());
     }
     steps = points.keys();
+    reach = thinned ? thinned_reach(steps) : 0;
     endResetModel();
   }
   int rowCount(const QModelIndex& = {}) const override { return steps.size(); }
@@ -89,8 +117,11 @@ class Plot : public QWidget {
     for (int i = first; i < end; ++i) {
       const auto v = samples->points.value(steps[i]);
       if (std::isfinite(v)) { lo = std::min(lo, v); hi = std::max(hi, v); }
-      if (i > first) cadence = std::min(cadence, steps[i] - steps[i-1]);
     }
+    // A few points beyond the view, or a view of only two would take the gap between them for the spacing.
+    for (int i = std::max(1, first - 3); i < std::min<int>(steps.size(), end + 4); ++i)
+      cadence = std::min(cadence, steps[i] - steps[i-1]);
+    const double reach = samples->reach ? samples->reach : cadence * 1.5;
     p.setPen(palette().text().color());
     if (hi < lo) {
       p.drawText(rect(), Qt::AlignCenter, tr("No recorded values"));
@@ -106,7 +137,7 @@ class Plot : public QWidget {
       const double y = lo == hi ? box.center().y() : box.bottom() - box.height() * (v - lo) / (hi - lo);
       const QPointF point(x, y);
       p.setPen(QPen(palette().text(), 2));
-      if (valid && steps[i] - steps[i-1] <= cadence * 1.5) p.drawLine(previous, point);
+      if (valid && steps[i] - steps[i-1] <= reach) p.drawLine(previous, point);
       p.drawPoint(point);
       if (i == index()) {
         p.setPen(QPen(palette().highlight(), 2, Qt::DashLine));
@@ -154,8 +185,9 @@ inline void show_adapter(QWidget* parent, const QString& model) {
   box.exec();
 }
 
-inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, QString root = {}) {
-  const auto record = project(data, source);
+inline void show_record(QWidget* parent, const Run& run, QString root = {}) {
+  const auto record = project(run);
+  const auto data = run.data;
   auto* dialog = new QDialog(parent);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle("Run details · " + record.id);
@@ -167,6 +199,15 @@ inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, 
   config->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
   config->setText(record.summary());
   column->addWidget(config);
+  if (!record.settings.isEmpty()) {
+    auto* settings = new QPlainTextEdit(record.settings.join("\n"), dialog);
+    settings->setObjectName("savedSettings");
+    settings->setAccessibleName("Other saved settings, with each shot's and seed's own");
+    settings->setReadOnly(true);
+    settings->setTabChangesFocus(true);
+    settings->setMaximumHeight(120);
+    column->addWidget(settings);
+  }
   auto* adapter = new QPushButton("Read adapter header…", dialog);
   QObject::connect(adapter, &QPushButton::clicked, dialog, [dialog, record] { show_adapter(dialog, record.model); });
   column->addWidget(adapter);
@@ -191,19 +232,39 @@ inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, 
   column->addWidget(readout);
   column->addWidget(table, 1);
   auto* message = new QLabel(dialog);
+  message->setObjectName("curveMessage");
   message->setTextFormat(Qt::PlainText);
   message->setWordWrap(true);
   column->addWidget(message);
   plot->activate = [=] {
     if (plot->index() < 0) return;
-    const auto ck = checkpoint(data["checkpoints"].toArray(), plot->samples->steps.at(plot->index()));
+    if (metric->currentText().startsWith("Norm by epoch")) {
+      message->setText("This curve counts epochs. Checkpoints are recorded by step.");
+      return;
+    }
+    if (!data["checkpoints"].isArray()) {
+      message->setText("This record carries no checkpoint list, so it cannot say what was saved.");
+      return;
+    }
+    const auto rows = data["checkpoints"].toArray();
+    if (rows.isEmpty()) { message->setText("This record lists no checkpoints."); return; }
+    const int step = plot->samples->steps.at(plot->index());
+    const auto ck = checkpoint(rows, step);
+    if (ck.isEmpty()) {
+      const auto unplaced = std::count_if(rows.begin(), rows.end(), [](const QJsonValue& r) { return !r["step"].isDouble(); });
+      message->setText(QString("No checkpoint is recorded at or before step %1.").arg(step) +
+                       (unplaced ? QString(" %1 %2 no recorded step.").arg(unplaced).arg(unplaced == 1 ? "has" : "have") : ""));
+      return;
+    }
     QStringList names;
     for (const QJsonValue s : ck["samples"].toArray()) {
       auto path = s.isString() ? s.toString() : s["path"].toString();
       if (!path.isEmpty()) names << path;
     }
-    if (names.isEmpty() || metric->currentText().startsWith("Norm by epoch")) {
-      message->setText("No samples saved for this step or any earlier checkpoint.");
+    if (names.isEmpty()) {
+      const auto path = ck["path"].toString();
+      message->setText(QString("Checkpoint at step %1%2. It lists no samples.")
+                           .arg(ck["step"].toInt()).arg(path.isEmpty() ? "" : " · " + path));
       return;
     }
     message->setText("Step " + QString::number(ck["step"].toInt()) + " · " + names.join(" · "));
@@ -238,7 +299,8 @@ inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, 
   });
   QObject::connect(scale, &QComboBox::currentIndexChanged, plot, [=](int index) { plot->zoom = 1 << index; plot->update(); });
   auto refresh = [=] {
-    plot->samples->reset(curves.value(metric->currentText()));
+    const auto points = curves.value(metric->currentText());
+    plot->samples->reset(points, thinned(data, points));
     open->setEnabled(plot->samples->rowCount() > 0);
     readout->clear();
     message->clear();
@@ -252,49 +314,22 @@ inline void show_record(QWidget* parent, QJsonObject data, QString source = {}, 
 
 inline void browse(QWidget* parent) {
   const auto file = QFileDialog::getOpenFileName(parent, "Open a recorded run", {},
-      "Run metadata (summary.json run.json study.json meta.json run_meta.json);;JSON (*.json)");
+      "Run metadata (summary.json run.json study.json hpo.json meta.json run_meta.json config.json config_used.json "
+      "records.jsonl trials.jsonl);;JSON (*.json)");
   if (file.isEmpty()) return;
-  const auto root = QFileInfo(file).canonicalPath();
-  auto read = [root](const QString& name) {
-    QFile f(root + "/" + name);
-    if (!QFileInfo(f).isFile() || QFileInfo(f).isSymLink() || f.size() > 32*1024*1024 || !f.open(QIODevice::ReadOnly))
-      return QJsonObject{};
-    return QJsonDocument::fromJson(f.readAll()).object();
-  };
-  auto row = read(QFileInfo(file).fileName());
-  if (row.isEmpty()) {
+  auto run = read_run(file);
+  if (run.docs.isEmpty() && run.data.isEmpty()) {
     QMessageBox::warning(parent, "Run unavailable", "Choose a readable JSON record up to 32 MiB.");
     return;
   }
-  const auto kind = QMap<QString, QString>{{"summary.json","Style lab"}, {"run.json","Workbench"},
-      {"study.json","Tuning"}, {"meta.json","Training"}, {"run_meta.json","Paper bench"}}
-      .value(QFileInfo(file).fileName());
-  if (row.contains("trials")) {
-    const auto trials = row["trials"].toArray();
+  const auto trials = run.docs.value("trials").toArray();
+  if (!trials.isEmpty()) {
     QStringList options;
     for (const QJsonValue trial : trials) options << "Trial " + QString::number(trial["index"].toInt(options.size()));
-    if (!options.isEmpty()) {
-      auto chosen = QInputDialog::getItem(parent, "Tuning", "Recorded trial", options, 0, false);
-      if (chosen.isEmpty()) return;
-      row = trials.at(options.indexOf(chosen)).toObject();
-      row["id"] = QDir(root).dirName() + "/" + chosen;
-    }
+    const auto chosen = QInputDialog::getItem(parent, "Tuning", "Recorded trial", options, 0, false);
+    if (chosen.isEmpty()) return;
+    run = with_trial(run, options.indexOf(chosen));
   }
-  if (!row.contains("config")) row["config"] = read("config.json");
-  auto resolved = read("resolved_config.json");
-  if (!resolved.isEmpty()) row["resolved_config"] = resolved;
-  for (auto key : {"metrics", "checkpoints"}) {
-    QFile f(root + "/" + key + ".jsonl");
-    if (row.contains(key) || !QFileInfo(f).isFile() || QFileInfo(f).isSymLink()) continue;
-    if (f.size() > 32*1024*1024 || !f.open(QIODevice::ReadOnly)) { row["partial"] = true; continue; }
-    QJsonArray rows;
-    while (!f.atEnd()) {
-      auto line = QJsonDocument::fromJson(f.readLine()).object();
-      if (line.isEmpty()) row["partial"] = true;
-      else rows.append(line);
-    }
-    row[key] = rows;
-  }
-  show_record(parent, row, kind, root);
+  show_record(parent, run, QFileInfo(file).canonicalPath());
 }
 }  // namespace rp::dashboard::records

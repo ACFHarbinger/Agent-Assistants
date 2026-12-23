@@ -131,8 +131,8 @@ void MainWindow::open_record(const QString& id) {
     if (row.contains("run")) row = row["run"].toObject();
     if (reply.ok && row["id"].toString() == id) {
       config->setEnabled(true);
-      connect(config, &QPushButton::clicked, dialog, [dialog, row] { records::show_record(dialog, row, "Workbench"); });
-      details->setPlainText(records::project(row, "Workbench").summary() + "\n\n" + QString::fromUtf8(QJsonDocument(row).toJson()));
+      connect(config, &QPushButton::clicked, dialog, [dialog, row] { records::show_record(dialog, records::reply_run(row, "workbench")); });
+      details->setPlainText(records::project(row, "workbench").summary() + "\n\n" + QString::fromUtf8(QJsonDocument(row).toJson()));
     } else {
       details->setPlainText(tr("Run unavailable · %1").arg(id));
     }
