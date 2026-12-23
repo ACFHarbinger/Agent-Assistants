@@ -102,6 +102,7 @@ class ServerLauncher : public QObject {
   void log_appended();
 
  private:
+  void own_server_ready(bool needs_sign_in);
   void poll_ready();
   void set_state(State state);
   void post_status(const QString& message);

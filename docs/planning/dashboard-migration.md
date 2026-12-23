@@ -283,7 +283,7 @@ All four parts are merged: P2 control, P3 dashboard shell, P4 store core, and P4
   - It returns 410 when the cursor's events were dropped, when the cursor is ahead of the server, or when `boot` does not match.
   - `control/README.md` has the full rules.
 - **Accounts.** The server writes an access log at `<data root>/control/access.jsonl`. The dashboard signs in (`dashboard/README.md`, "Signing in"), or takes `CA_DASHBOARD_TOKEN`; it reads no token from `<data root>/control/accounts.json`.
-- **Host and port.** Control refuses a non-loopback `--host` until an account exists. On a wildcard bind it accepts IP-literal Host headers; hostnames need `--allow-host`. The dashboard defaults to port 8878, and only attaches to a server whose `/health` says `"service": "ca-control"`.
+- **Host and port.** Control refuses a non-loopback `--host` until an account exists. On a wildcard bind it accepts IP-literal Host headers; hostnames need `--allow-host`. The dashboard defaults to port 8878, and only attaches to a server whose `/health` says `"service": "ca-control"` or asks for sign-in.
 - **Pins.** Both `control/UPSTREAM.md` and `dashboard/UPSTREAM.md` pin RP at `bc8fe2c1`. After lane R1 lands in RP, re-pin both.
 
 **Where Python differs from Rust on purpose:**

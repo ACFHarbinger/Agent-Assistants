@@ -12,6 +12,7 @@
 
 #include <cmath>
 
+#include "core/account.hpp"
 #include "core/ca_control.hpp"
 #include "core/json/json_lite.hpp"
 #include "core/reminder_status.hpp"
@@ -121,6 +122,17 @@ void MainWindow::check_control_health() {
             cur->on_activated(req);
           }
         }
+      }
+    } else if (account::parse_health_identity(res.status, res.raw_body.toStdString()).kind ==
+               account::HealthIdentity::Kind::kSignInNeeded) {
+      // Control is up and does not know our token. The session handles the sign-in.
+      control_online_ = false;
+      reactivated_online_ = false;
+      health_pill_->setText("Control: sign-in required");
+      update_offline_banner(BannerMode::Hidden, {});
+      footer_status_->setText("The control server requires sign-in");
+      if (health_timer_) {
+        health_timer_->start(2000);
       }
     } else if (res.status > 0) {
       // Another HTTP server answered on our control port.

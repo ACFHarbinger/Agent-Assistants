@@ -172,6 +172,12 @@ void ServerLauncher::ensure_running() {
   }
 
   const PortProbeResult probe = probe_control_port(options_.host, options_.port, 250);
+  // Asked again while our own server is up, or just before the ready check sees that it is.
+  if (probe.state == PortProbeState::RoguePlayDashboard && ownership_.started_by_us() &&
+      process_.state() != QProcess::NotRunning) {
+    own_server_ready(probe.needs_sign_in);
+    return;
+  }
   if (probe.state == PortProbeState::RoguePlayDashboard) {
     ownership_.mark_reused_existing();
     owned_pid_ = 0;
@@ -255,15 +261,18 @@ void ServerLauncher::restart_server() {
   ensure_running();
 }
 
+void ServerLauncher::own_server_ready(bool needs_sign_in) {
+  ready_timer_.stop();
+  set_state(State::kRunningOwned);
+  post_status(needs_sign_in ? "Control server ready (it requires sign-in)" : "Control server ready");
+  emit server_ready(true);
+}
+
 void ServerLauncher::poll_ready() {
   ++ready_attempts_;
   const PortProbeResult probe = probe_control_port(options_.host, options_.port, 150);
   if (probe.state == PortProbeState::RoguePlayDashboard) {
-    ready_timer_.stop();
-    set_state(State::kRunningOwned);
-    post_status(probe.needs_sign_in ? "Control server ready (it requires sign-in)"
-                                    : "Control server ready");
-    emit server_ready(true);
+    own_server_ready(probe.needs_sign_in);
     return;
   }
   if (probe.state == PortProbeState::OccupiedByOther) {

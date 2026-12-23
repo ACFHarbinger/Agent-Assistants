@@ -366,6 +366,13 @@ int main(int argc, char* argv[]) {
     check(owner.last_status().contains("sign-in"), "status says the server requires sign-in");
     const int owner_pid = owner.child_pid();
 
+    // Asked to start once more, as a second click on "Start server" does: still ours.
+    ready = ready_owned = false;
+    owner.ensure_running();
+    check(ready && ready_owned && owner.started_by_us() && owner.child_pid() == owner_pid &&
+              owner.state() == ServerLauncher::State::kRunningOwned,
+          "asking again keeps the server that this dashboard started");
+
     // A second dashboard finds it running. Its data root is its own, so its PID file is too.
     ServerLauncher other(repo, "127.0.0.1", kPortE, base / "data_other");
     bool other_busy = false;

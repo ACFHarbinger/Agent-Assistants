@@ -146,7 +146,7 @@ void ServerWidget::build_ui() {
       "Runs python3 -m src.main serve in <repo>/control. Loopback (127.0.0.1) is the default "
       "host; the port (default 8878) is shared by every screen. The dashboard attaches to a "
       "healthy control server already on the port (its /health says \"service\": "
-      "\"ca-control\") instead of launching a second one, and never stops a server it did "
+      "\"ca-control\" or asks for sign-in) instead of launching a second one, and never stops a server it did "
       "not start.")));
   layout->addWidget(form_card);
 
