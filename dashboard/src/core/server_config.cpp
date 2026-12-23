@@ -1,5 +1,6 @@
 #include "core/server_config.hpp"
 
+#include "core/account.hpp"
 #include "core/ca_control.hpp"
 
 #include <arpa/inet.h>
@@ -245,11 +246,18 @@ PortProbeResult probe_control_port(const std::string& host, int port, int timeou
   }
   ::close(fd);
 
-  const bool is_http_200 =
-      resp.rfind("HTTP/1.0 200", 0) == 0 || resp.rfind("HTTP/1.1 200", 0) == 0;
-  if (is_http_200 && body.has_value() && ca::is_control_health(*body)) {
+  const auto has_status = [&resp](const std::string& code) {
+    return resp.rfind("HTTP/1.0 " + code, 0) == 0 || resp.rfind("HTTP/1.1 " + code, 0) == 0;
+  };
+  if (has_status("200") && body.has_value() && ca::is_control_health(*body)) {
     out.state = PortProbeState::RoguePlayDashboard;
     out.detail = "CA control server is responding";
+  } else if (has_status("401") && body.has_value() &&
+             account::parse_health_identity(401, *body).kind ==
+                 account::HealthIdentity::Kind::kSignInNeeded) {
+    out.state = PortProbeState::RoguePlayDashboard;
+    out.needs_sign_in = true;
+    out.detail = "CA control server is responding and requires sign-in";
   } else {
     out.state = PortProbeState::OccupiedByOther;
     out.detail = "Port " + std::to_string(port) +

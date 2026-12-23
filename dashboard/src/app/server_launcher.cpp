@@ -180,7 +180,8 @@ void ServerLauncher::ensure_running() {
     const ServerPidInfo info = peek_server_pid_file(pid_path_);
     attached_pid_ = (info.alive) ? info.pid : 0;
     set_state(State::kRunningAttached);
-    post_status("Connected to existing control server");
+    post_status(probe.needs_sign_in ? "Connected to existing control server (it requires sign-in)"
+                                    : "Connected to existing control server");
     emit server_ready(false);
     return;
   }
@@ -260,7 +261,8 @@ void ServerLauncher::poll_ready() {
   if (probe.state == PortProbeState::RoguePlayDashboard) {
     ready_timer_.stop();
     set_state(State::kRunningOwned);
-    post_status("Control server ready");
+    post_status(probe.needs_sign_in ? "Control server ready (it requires sign-in)"
+                                    : "Control server ready");
     emit server_ready(true);
     return;
   }

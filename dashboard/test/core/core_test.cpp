@@ -367,13 +367,15 @@ void test_server_config_and_port_probe(const std::filesystem::path& tmp_root) {
   check(!std::filesystem::exists(pid_file),
         "remove_server_pid_file_if_matches removes file on matching PID");
 
-  // probe_control_port attaches only to CA control; everything else is OccupiedByOther.
+  // probe_control_port attaches only to CA control, which may ask for sign-in; everything
+  // else is OccupiedByOther. Every case also checks needs_sign_in.
   // With `hold_open` the mock keeps the connection open after its reply (ignoring
   // Connection: close) until the probe hangs up; the probe must stop at the end of the
   // body, not wait out its poll timeout.
   auto run_mock_http_probe = [&](const std::string& http_response,
                                  rp::dashboard::PortProbeState expected,
-                                 const std::string& label, bool hold_open = false) {
+                                 const std::string& label, bool hold_open = false,
+                                 bool needs_sign_in = false) {
     const int s = ::socket(AF_INET, SOCK_STREAM, 0);
     check(s >= 0, label + ": socket");
     if (s < 0) return;
@@ -407,6 +409,8 @@ void test_server_config_and_port_probe(const std::filesystem::path& tmp_root) {
     const auto elapsed = std::chrono::steady_clock::now() - started;
     server_thread.join();
     check(res.state == expected, label);
+    check(res.needs_sign_in == needs_sign_in,
+          label + (needs_sign_in ? ": needs sign-in" : ": no sign-in flag"));
     if (hold_open) {
       check(elapsed < std::chrono::milliseconds(1000), label + ": no wait for the peer to close");
     }
@@ -457,6 +461,36 @@ void test_server_config_and_port_probe(const std::filesystem::path& tmp_root) {
       "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\n\r\nnot dashboard",
       rp::dashboard::PortProbeState::OccupiedByOther,
       "probe_control_port flags foreign HTTP service as OccupiedByOther");
+
+  // With accounts, control in a network or ssh-forwarded session answers /health without a
+  // token like this (control/src/server/handler.py, _health and _send).
+  const auto unauthorized = [](const std::string& type, const std::string& body) {
+    return "HTTP/1.0 401 Unauthorized\r\nServer: CAControl/1.0\r\nContent-Type: " + type +
+           "\r\nContent-Length: " + std::to_string(body.size()) +
+           "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n" + body;
+  };
+  const std::string json_type = "application/json; charset=utf-8";
+  run_mock_http_probe(
+      unauthorized(json_type, "{\"error\": \"authentication required\"}"),
+      rp::dashboard::PortProbeState::RoguePlayDashboard,
+      "probe_control_port recognizes ca-control asking for sign-in", true, true);
+  run_mock_http_probe(
+      unauthorized(json_type, "{\"error\": \"bearer token required\"}"),
+      rp::dashboard::PortProbeState::OccupiedByOther,
+      "probe_control_port treats a 401 with another error as another process");
+  run_mock_http_probe(
+      unauthorized(json_type, "{\"error\": \"authentication required.\"}"),
+      rp::dashboard::PortProbeState::OccupiedByOther,
+      "probe_control_port needs the exact sign-in error");
+  run_mock_http_probe(
+      unauthorized("text/plain", "authentication required"),
+      rp::dashboard::PortProbeState::OccupiedByOther,
+      "probe_control_port treats a 401 that is not JSON as another process");
+  run_mock_http_probe(
+      "HTTP/1.0 403 Forbidden\r\nContent-Type: application/json\r\n\r\n"
+      "{\"error\": \"authentication required\"}",
+      rp::dashboard::PortProbeState::OccupiedByOther,
+      "probe_control_port takes the sign-in error from a 401 only");
 }
 
 void test_server_launch_options(const std::filesystem::path& tmp_root) {
