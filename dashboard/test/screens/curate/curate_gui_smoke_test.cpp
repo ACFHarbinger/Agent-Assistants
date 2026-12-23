@@ -544,6 +544,26 @@ void failed_replies() {
     d.press("-> Kept");
     d.landed();
     check(d.list()->currentItem()->text().contains("[kept] p05.png"), "a move in it still shows");
+    check(d.set_list()->currentRow() == 1, "the list of sets marks the set on screen");
+
+    // A reply that is no set at all.
+    d.server.reply("GET /sets/harbour", 200, "<html>proxy</html>");
+    d.set_list()->setCurrentRow(0);
+    check(wait_for([&] { return d.says("the reply is not this set"); }), "an unreadable set says so");
+    d.landed();
+    // The same again, but the image was moved and that did not show yet.
+    d.shot(5).bucket = "rejected";
+    d.publish();
+    d.server.reply("GET /sets/harbour", 200, "<html>proxy</html>");
+    d.press("-> Rejected");
+    d.set_list()->setCurrentRow(0);
+    d.landed();
+    check(d.w->current_set()->id == "lantern" && d.caption()->toPlainText() == "still here", "nothing is cleared");
+    check(d.list()->currentItem()->text().contains("[rejected] p05.png"), "the set on screen is up to date");
+    const int asked = d.server.count("GET", "/sets/harbour");
+    d.set_list()->setCurrentRow(0);
+    check(wait_for([&] { return d.server.count("GET", "/sets/harbour") == asked + 1; }), "it can be tried again");
+    pump(60);
 
     // Not a list of sets, so no reason to think that a set is gone.
     d.server.reply("GET /sets", 200, "<html>proxy</html>");
@@ -601,6 +621,16 @@ void back_from_an_edit() {
     d.landed();
     check(d.fields_are_the_servers(5) && d.set_aside().contains("cropped it myself"),
           "a later change is reported though the route says edited");
+
+    // Forward to the Editor and a second edit there: the route differs in the edit's number only.
+    d.caption()->setPlainText("cropped it twice");
+    d.shot(5).sha = "sha-cropped-twice";
+    d.publish();
+    d.route.params["edited"] = "2";
+    d.screen.on_activated(d.route);
+    d.landed();
+    check(d.caption()->toPlainText() == "cropped it twice" && !d.set_aside().contains("cropped it twice"),
+          "nor is one's own second edit");
 }
 
 void run(const char* name, void (*test)()) {

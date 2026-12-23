@@ -347,7 +347,7 @@ void EditorWidget::apply_edit() {
     }
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
-    edited_ = true;
+    edited_ = ++edits_;
     status_label_->setText("Edit applied.");
   });
 #endif
@@ -373,7 +373,7 @@ void EditorWidget::undo() {
     }
   }
   api_->post_json(path, body, [this](const ApiResponse& resp) {
-    edited_ |= resp.ok;
+    if (resp.ok) edited_ = ++edits_;
     status_label_->setText(resp.ok ? "Undone." : "undo failed: " + resp.error);
   });
 #endif
@@ -395,7 +395,7 @@ void EditorScreen::attach(const rp::dashboard::ScreenContext& ctx) {
 void EditorScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
   widget_->origin_ = ArtSelection::read(request);
   widget_->back_->setVisible(widget_->origin_.has_value());
-  widget_->edited_ = false;
+  widget_->edited_ = 0;
   if (widget_->origin_) {
     widget_->tabs_->setCurrentIndex(0);
     widget_->job_box_->setCurrentIndex(0);
