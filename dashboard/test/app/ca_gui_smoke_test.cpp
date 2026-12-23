@@ -75,7 +75,8 @@ int closed_port() {
 // Answers health and selected read-only requests inside the Qt event loop.
 class FakeHealthServer : public QObject {
  public:
-  explicit FakeHealthServer(QByteArray body) : body_(std::move(body)) {
+  explicit FakeHealthServer(QByteArray body, QByteArray status = "200 OK")
+      : body_(std::move(body)), status_(std::move(status)) {
     server_.listen(QHostAddress::LocalHost, 0);
     QObject::connect(&server_, &QTcpServer::newConnection, this, [this] {
       while (QTcpSocket* sock = server_.nextPendingConnection()) {
@@ -86,7 +87,7 @@ class FakeHealthServer : public QObject {
             reply = R"({"worktrees":[{"id":"dev"},{"id":"art-lab"}],"read":["dev"],"write":"art-lab"})";
           if (route == "/workbench/runs/transitions?limit=25")
             reply = history;
-          sock->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+          sock->write("HTTP/1.1 " + status_ + "\r\nContent-Type: application/json\r\nContent-Length: " +
                       QByteArray::number(reply.size()) + "\r\nConnection: close\r\n\r\n" + reply);
           sock->disconnectFromHost();
         });
@@ -102,6 +103,7 @@ class FakeHealthServer : public QObject {
 
  private:
   QByteArray body_;
+  QByteArray status_;
   QTcpServer server_;
 };
 
@@ -430,6 +432,16 @@ int main(int argc, char* argv[]) {
     check(!window.windowTitle().contains("art-lab"), "stale write target removed on disconnect");
     check(window.health_pill_text() == "Control: port busy", "health pill says port busy");
     check(window.offline_banner_text().contains("not CA control"), "banner says not CA control");
+  }
+  // CA control on a network bind that does not know the token: neither online nor another program.
+  {
+    FakeHealthServer locked(R"({"error": "authentication required"})", "401 Unauthorized");
+    api.set_base_url(locked.url());
+    window.check_control_health();
+    check(wait_for(app, [&] { return window.health_pill_text() == "Control: sign-in required"; }),
+          "health pill says that control asks for sign-in");
+    check(!window.is_control_online() && !window.is_offline_banner_visible(),
+          "no port-busy banner while control asks for sign-in");
   }
   api.set_base_url(dead_url);
 

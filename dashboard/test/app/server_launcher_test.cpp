@@ -195,6 +195,12 @@ int main(int argc, char* argv[]) {
     check(launcher.started_by_us(), "ownership tracked");
     check(launcher.child_pid() > 0, "child pid recorded");
     check(launcher.uptime_seconds() >= 0, "uptime available for owned server");
+    const int first_pid = launcher.child_pid();
+    ready = ready_owned = false;
+    launcher.ensure_running();
+    check(ready && ready_owned && launcher.started_by_us() && launcher.child_pid() == first_pid &&
+              launcher.state() == ServerLauncher::State::kRunningOwned,
+          "asking again keeps the server that this dashboard started");
     check(std::filesystem::exists(launcher.pid_file_path()), "pid file written");
     check(wait_for(app, [&] { return !launcher.log_tail(10).isEmpty(); }, 3000),
           "child stdout captured in log tail");
