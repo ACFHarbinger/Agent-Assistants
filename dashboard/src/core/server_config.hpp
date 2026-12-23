@@ -87,6 +87,9 @@ struct PortProbeResult {
   // RoguePlayDashboard only: the server has accounts and its session is network or
   // ssh-forwarded, so it answers /health only to a valid token. The probe sends none.
   bool needs_sign_in = false;
+  // OccupiedByOther only: the port took the connection but did not reply in time, so whose
+  // it is remains unknown.
+  bool no_reply = false;
   std::string detail;
 };
 

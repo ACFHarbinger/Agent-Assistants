@@ -191,7 +191,14 @@ void ServerLauncher::ensure_running() {
     emit server_ready(false);
     return;
   }
-  if (probe.state == PortProbeState::OccupiedByOther) {
+  const bool own_is_slow = probe.no_reply && ownership_.started_by_us() &&
+                           process_.state() != QProcess::NotRunning;
+  if (own_is_slow && state_ == State::kRunningOwned) {
+    // It was ready before. The ready check would stop it for not answering in time.
+    post_status("The control server is running but slow to answer");
+    return;
+  }
+  if (probe.state == PortProbeState::OccupiedByOther && !own_is_slow) {
     set_state(State::kPortBusy);
     const QString msg = QString::fromStdString(probe.detail);
     post_status(msg);
@@ -275,7 +282,9 @@ void ServerLauncher::poll_ready() {
     own_server_ready(probe.needs_sign_in);
     return;
   }
-  if (probe.state == PortProbeState::OccupiedByOther) {
+  // No reply yet is most likely our own child still starting. If another program has the
+  // port, the child cannot bind and exits.
+  if (probe.state == PortProbeState::OccupiedByOther && !probe.no_reply) {
     ready_timer_.stop();
     set_state(State::kPortBusy);
     post_status(QString::fromStdString(probe.detail));

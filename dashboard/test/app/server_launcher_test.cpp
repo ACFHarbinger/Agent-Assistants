@@ -67,7 +67,8 @@ int pick_free_port() {
 // `serve --host H --port P --cpu-job-cap C --session-kind K` and serves the control server's
 // /health signature.
 // FAKE_SERVER_MODE=ok|exit|die_after_ready|rp|sign_in ("rp" answers like Rogue Play's
-// control server, "sign_in" like control on a network bind with accounts). It prints its
+// control server, "sign_in" like control on a network bind with accounts). While the file
+// FAKE_SLOW_FILE names exists, a reply takes longer than the launcher waits. It prints its
 // argv, cwd, PYTHONPATH and CA_HOME.
 const char* kFakeMainPy = R"PY(
 import json, os, sys, threading, time
@@ -91,6 +92,8 @@ def main():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/health":
+                if os.path.exists(os.environ.get("FAKE_SLOW_FILE", "")):
+                    time.sleep(0.6)
                 body = json.dumps({"error": "authentication required"} if mode == "sign_in" else
                                   {"ok": True, "service": service}).encode()
                 self.send_response(401 if mode == "sign_in" else 200)
@@ -195,6 +198,12 @@ int main(int argc, char* argv[]) {
     check(launcher.started_by_us(), "ownership tracked");
     check(launcher.child_pid() > 0, "child pid recorded");
     check(launcher.uptime_seconds() >= 0, "uptime available for owned server");
+    const int first_pid = launcher.child_pid();
+    ready = ready_owned = false;
+    launcher.ensure_running();
+    check(ready && ready_owned && launcher.started_by_us() && launcher.child_pid() == first_pid &&
+              launcher.state() == ServerLauncher::State::kRunningOwned,
+          "asking again keeps the server that this dashboard started");
     check(std::filesystem::exists(launcher.pid_file_path()), "pid file written");
     check(wait_for(app, [&] { return !launcher.log_tail(10).isEmpty(); }, 3000),
           "child stdout captured in log tail");
@@ -407,6 +416,35 @@ int main(int argc, char* argv[]) {
     check(owner.stop_server(), "the dashboard that started it can stop it");
     check(!rp::dashboard::is_loopback_port_open("127.0.0.1", kPortE, 200), "port free after stop");
     qputenv("FAKE_SERVER_MODE", "ok");
+  }
+
+  // --- 7. Our own server, slow to answer while it starts and later ------------------------
+  {
+    const auto slow = base / "slow";
+    std::ofstream(slow) << "slow\n";
+    qputenv("FAKE_SLOW_FILE", QByteArray::fromStdString(slow.string()));
+    ServerLauncher launcher(repo, "127.0.0.1", kPortA, data_root);
+    bool busy = false;
+    bool ready_owned = false;
+    QObject::connect(&launcher, &ServerLauncher::port_busy, &app, [&](const QString&) { busy = true; });
+    QObject::connect(&launcher, &ServerLauncher::server_ready, &app, [&](bool owned) { ready_owned = owned; });
+    launcher.ensure_running();
+    check(wait_for(app, [&] { return rp::dashboard::is_loopback_port_open("127.0.0.1", kPortA, 200); }, 10000),
+          "slow server listens");
+    wait_for(app, [&] { return busy; }, 800);
+    check(!busy && launcher.state() == ServerLauncher::State::kStarting, "a slow start is not a busy port");
+    std::filesystem::remove(slow);
+    check(wait_for(app, [&] { return ready_owned; }, 10000), "it is ready once it answers");
+
+    std::ofstream(slow) << "slow\n";
+    const int pid = launcher.child_pid();
+    launcher.ensure_running();
+    wait_for(app, [&] { return busy; }, 800);
+    check(!busy && launcher.state() == ServerLauncher::State::kRunningOwned && launcher.child_pid() == pid,
+          "a server that was ready stays ours while it is slow");
+    check(launcher.last_status().contains("slow"), "status says it is slow");
+    check(launcher.stop_server(), "and can be stopped");
+    qunsetenv("FAKE_SLOW_FILE");
   }
 
   std::filesystem::remove_all(base);
