@@ -1,6 +1,9 @@
 #include "crawl_model.hpp"
 
 #include <sstream>
+#include <utility>
+
+#include "screens/search/search_model.hpp"
 
 namespace rp::dashboard::crawl {
 
@@ -105,6 +108,73 @@ json_lite::Value build_enqueue_payload(const std::string& source,
       {"payload", json_lite::Value::object(std::move(payload))},
       {"confirm", json_lite::Value::boolean(!dry_run)},
   });
+}
+
+json_lite::Value build_preview_payload(const std::string& source, const TagQueryDraft& query) {
+  return json_lite::Value::object({
+      {"source", json_lite::Value::string(source)},
+      {"query", query_to_json(query)},
+  });
+}
+
+bool describe_preview(const std::string& body, const std::string& source,
+                      const TagQueryDraft& query, PreviewView& out) {
+  search::PreviewResponse reply;
+  // The parser takes any JSON object; a real reply names the source it compiled for.
+  if (!search::parse_preview_response(body, reply) || reply.compiled.source != source) return false;
+  PreviewView view;
+
+  const auto keep_locked = [&view](const std::vector<search::LockedChip>& chips, bool include) {
+    for (const search::LockedChip& chip : chips) {
+      query_chips::ChipView item{chip.tag, chip.badge, chip.locked, chip.reason, chip.removable};
+      if (item.tag.empty() || !query_chips::chip_is_permanent(item)) continue;
+      if (include) item.reason = item.reason.empty() ? "always included" : "always included: " + item.reason;
+      view.locked.push_back(std::move(item));
+    }
+  };
+  keep_locked(reply.effective.locked_includes, true);
+  keep_locked(reply.effective.locked_excludes, false);
+
+  view.count_line = "Local catalog matches: ";
+  if (reply.preview_scope_catalog) {
+    view.count_line += std::to_string(reply.preview_count) +
+                       ". This counts images already in the local catalog, from every source; the site "
+                       "was not asked.";
+    if (!query.rating) view.count_line += " It includes every rating.";
+  } else {
+    view.count_line += "not reported.";
+  }
+
+  view.sent = reply.compiled.sent.empty() ? "(empty)" : reply.compiled.sent;
+  view.slots_line = "Tag slots for this source: " + std::to_string(reply.compiled.tag_slots) + ".";
+  if (reply.compiled.count_upper_bound_only) {
+    view.slots_line += " The rest of the query does not fit, so the site can list posts that the "
+                       "crawl then skips.";
+  }
+
+  // pipeline/src/job_worker.py passes crawl_cli.DEFAULT_RATINGS when the job names no rating.
+  if (!query.rating) {
+    view.rating_line = "Rating is blank: the crawl keeps only general and sensitive posts. The site "
+                       "is not told this.";
+  }
+
+  size_t locked_clauses = 0;
+  for (const search::ClientSideClause& clause : reply.compiled.client_side) {
+    if (clause.locked || query_chips::badge_is_permanent(clause.badge)) {
+      ++locked_clauses;
+    } else {
+      view.client_side.push_back(clause.text + " (" + clause.kind + ")");
+    }
+  }
+  if (locked_clauses > 0) {
+    view.client_side.push_back(std::to_string(locked_clauses) +
+                               (locked_clauses == 1 ? " locked rule" : " locked rules") +
+                               " from the list above");
+  }
+  if (view.client_side.empty()) view.client_side.emplace_back("(none)");
+  view.checks = reply.compiled.post_download_checks;
+  out = std::move(view);
+  return true;
 }
 
 namespace {

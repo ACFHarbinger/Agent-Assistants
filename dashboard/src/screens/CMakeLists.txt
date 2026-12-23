@@ -448,7 +448,8 @@ add_screen_test(NAME report_gui_smoke_test DIR report SOURCES report_gui_smoke_t
 
 add_screen(crawl ANY_QT API_CLIENT
   CORE crawl_model.cpp crawl_model.hpp
-  QT register.cpp register.hpp crawl_screen.cpp crawl_screen.hpp)
+  CORE_LINK search_core  # the preview reply is parsed there
+  QT register.cpp register.hpp crawl_screen.cpp crawl_screen_preview.cpp crawl_screen.hpp)
 add_screen_test(NAME crawl_core_tests DIR crawl SOURCES crawl_core_test.cpp LINK crawl_core)
 add_screen_test(NAME crawl_gui_smoke_test DIR crawl SOURCES crawl_gui_smoke_test.cpp
   LINK crawl_qt GUI ANY_QT)

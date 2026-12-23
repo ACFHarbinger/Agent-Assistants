@@ -62,6 +62,63 @@ int main() {
   const Value blank_dir = build_enqueue_payload("gelbooru", q, false, "   ", 3);
   expect(blank_dir.find("payload")->find("output_dir") == nullptr, "blank output_dir left out");
 
+  // the preview asks about the same source and query, and sends nothing else
+  using rp::dashboard::json_lite::dump;
+  const Value asked = build_preview_payload("gelbooru", q);
+  expect(asked.obj_val.size() == 2 && asked.string_or("source") == "gelbooru" &&
+             asked.string_or("source") == placed.find("payload")->string_or("source") &&
+             dump(*asked.find("query")) == dump(*placed.find("payload")->find("query")),
+         "preview payload matches the crawl's");
+
+  // what the tab says about a preview reply
+  const std::string preview_body = R"({"preview_scope":"catalog","preview_count":5,
+      "effective":{"locked_includes":[{"tag":"rule zero","badge":"character","locked":true}],
+        "locked_excludes":[
+          {"tag":"rule one","badge":"age","locked":true,"reason":"example","removable":true},
+          {"tag":"","badge":"age","locked":true,"reason":"blank","removable":false},
+          {"tag":"own tag","badge":"job","locked":false,"reason":"transient","removable":true}]},
+      "compiled":{"source":"danbooru","sent":"tag_a tag_b","tag_slots":2,"count_upper_bound_only":true,
+        "client_side":[{"text":"own tag","badge":"job","locked":false,"kind":"exclude"},
+                       {"text":"rule one","badge":"age","locked":true,"kind":"exclude"}],
+        "post_download_checks":["check one","check two"]}})";
+  TagQueryDraft unrated = q;
+  unrated.rating.reset();
+  PreviewView shown;
+  expect(describe_preview(preview_body, "danbooru", unrated, shown), "preview reply is read");
+  expect(shown.locked.size() == 2 && shown.locked[0].tag == "rule zero" &&
+             shown.locked[0].reason == "always included" && shown.locked[1].tag == "rule one" &&
+             shown.locked[1].reason == "example",
+         "only locked rules are kept, a removable flag does not free one");
+  expect(shown.count_line.find("Local catalog matches: 5.") == 0 &&
+             shown.count_line.find("from every source") != std::string::npos &&
+             shown.count_line.find("the site was not asked") != std::string::npos &&
+             shown.count_line.find("every rating") != std::string::npos,
+         "the count is named as local and as not limited to the chosen source");
+  expect(shown.sent == "tag_a tag_b" && shown.slots_line.find("source: 2.") != std::string::npos &&
+             shown.slots_line.find("does not fit") != std::string::npos,
+         "sent query and slots");
+  expect(shown.client_side.size() == 2 && shown.client_side[0] == "own tag (exclude)" &&
+             shown.client_side[1] == "1 locked rule from the list above",
+         "locked clauses are counted, not repeated");
+  expect(shown.checks.size() == 2 && shown.checks[1] == "check two", "later checks");
+  expect(shown.rating_line.find("only general and sensitive") != std::string::npos,
+         "a blank rating states the crawler's rule");
+  expect(describe_preview(preview_body, "danbooru", q, shown) && shown.rating_line.empty() &&
+             shown.count_line.find("every rating") == std::string::npos,
+         "a typed rating has no such note");
+  expect(describe_preview(R"({"preview_count":7,"compiled":{"source":"danbooru"}})", "danbooru", q,
+                          shown) &&
+             shown.count_line == "Local catalog matches: not reported." && shown.locked.empty() &&
+             shown.sent == "(empty)" && shown.slots_line.find("does not fit") == std::string::npos &&
+             shown.client_side.size() == 1 && shown.client_side[0] == "(none)",
+         "a count that is not the catalog's is not called local");
+  for (const char* unreadable : {"", "not json", "[]", "{}", R"({"compiled":{"source":"other"}})"}) {
+    PreviewView kept;
+    kept.sent = "kept";
+    expect(!describe_preview(unreadable, "danbooru", q, kept) && kept.sent == "kept",
+           "an unreadable preview is refused");
+  }
+
   // what the tab says about a job row
   auto view = [](const char* text) {
     Value row;

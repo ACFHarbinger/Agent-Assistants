@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/json/json_lite.hpp"
+#include "ui/data/query_chips.hpp"
 
 namespace rp::dashboard::crawl {
 
@@ -48,6 +49,27 @@ json_lite::Value build_enqueue_payload(const std::string& source,
                                        bool dry_run,
                                        const std::string& output_dir = {},
                                        int max_items = 100);
+
+// POST /pipeline/query/preview body: the source and query of build_enqueue_payload.
+json_lite::Value build_preview_payload(const std::string& source, const TagQueryDraft& query);
+
+// What the tab shows for one preview reply.
+struct PreviewView {
+  // The rules nobody can remove, in the server's order. Job chips are left out: the server
+  // respells tags, and the Exclude field already has them as typed.
+  std::vector<query_chips::ChipView> locked;
+  std::string count_line;
+  std::string sent;
+  std::string slots_line;
+  // What the crawler does to a blank rating, which the reply does not mention; else empty.
+  std::string rating_line;
+  std::vector<std::string> client_side;  // the draft's own clauses, then a count of locked ones
+  std::vector<std::string> checks;
+};
+
+// Reads a reply to a preview of `source` and `query`. False when it is not one.
+bool describe_preview(const std::string& body, const std::string& source,
+                      const TagQueryDraft& query, PreviewView& out);
 
 // What the tab shows for one GET /jobs/pipeline/{id} row.
 struct JobView {
