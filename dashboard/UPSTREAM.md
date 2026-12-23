@@ -526,6 +526,8 @@ did not are verbatim at the new pin.
 | `src/screens/ca_topology/topology_core_graph.cpp` | ca-only | Definitions split out of `topology_core.cpp`. |
 | `src/screens/ca_topology/topology_core.hpp` | ca-only |  |
 | `src/screens/cast/cast_bar_chart.cpp` | verbatim | |
+| `src/screens/cast/cast_card_editor_view.cpp` | ca-only | Card Editor tab: schema-driven form over one character card. |
+| `src/screens/cast/cast_card_editor_view.hpp` | ca-only | |
 | `src/screens/cast/cast_characters_view.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_characters_view.hpp` | verbatim | |
 | `src/screens/cast/cast_chart.cpp` | verbatim | |
@@ -534,7 +536,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_designer_view.cpp` | verbatim | |
 | `src/screens/cast/cast_designer_view.hpp` | verbatim | |
 | `src/screens/cast/cast_detail_parse.cpp` | verbatim | |
-| `src/screens/cast/cast_fetch.cpp` | verbatim | |
+| `src/screens/cast/cast_fetch.cpp` | adapted | Requests for the Card Editor tab (list, document, diff, save). |
 | `src/screens/cast/cast_health_view.cpp` | verbatim | |
 | `src/screens/cast/cast_health_view.hpp` | verbatim | |
 | `src/screens/cast/cast_lookalikes_view.cpp` | verbatim | |
@@ -552,8 +554,8 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_reply.cpp` | verbatim | |
 | `src/screens/cast/cast_reply.hpp` | verbatim | |
 | `src/screens/cast/cast_scatter_chart.cpp` | verbatim | |
-| `src/screens/cast/cast_screen.cpp` | verbatim | |
-| `src/screens/cast/cast_screen.hpp` | verbatim | |
+| `src/screens/cast/cast_screen.cpp` | adapted | Card Editor tab. |
+| `src/screens/cast/cast_screen.hpp` | adapted | Card Editor tab. |
 | `src/screens/cast/cast_squads_view.cpp` | verbatim | |
 | `src/screens/cast/cast_squads_view.hpp` | verbatim | |
 | `src/screens/cast/cast_theme.cpp` | verbatim | |
@@ -562,7 +564,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
 | `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
-| `src/screens/cast/register.cpp` | verbatim | |
+| `src/screens/cast/register.cpp` | adapted | Card Editor tab. |
 | `src/screens/cast/register.hpp` | verbatim | |
 | `src/screens/crawl/README.md` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
 | `src/screens/crawl/crawl_model.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit |
@@ -1215,8 +1217,9 @@ did not are verbatim at the new pin.
 | `test/screens/ca_terminals/scratch_dir.hpp` | ca-only | RAII temp dir for the ca_terminals test programs. |
 | `test/screens/ca_topology/ca_topology_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_topology/topology_core_test.cpp` | ca-only |  |
+| `test/screens/cast/cast_card_editor_gui_test.cpp` | ca-only | |
 | `test/screens/cast/cast_core_test.cpp` | verbatim | |
-| `test/screens/cast/cast_fake_server.hpp` | verbatim | |
+| `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
 | `test/screens/cast/cast_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/cast/cast_gui_states_test.cpp` | verbatim | |
