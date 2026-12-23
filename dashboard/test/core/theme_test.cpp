@@ -555,7 +555,9 @@ struct LiteralException {
   const char* reason;
 };
 
-// Colours that are data, or are drawn over someone's image. Keep this list short.
+// Colours that are data, or are drawn over someone's image, and the one issue number that looks
+// like a colour. Keep this list short. The scan does not see bytes written straight into an
+// image's pixels, such as the padding in inspect_model.cpp.
 const LiteralException kLiteralExceptions[] = {
     {"research/benchlab/bench_inspect.cpp", "kChannelColours[kChannels] = {",
      "the red, green and blue curves of the channel plot"},
@@ -571,23 +573,41 @@ const LiteralException kLiteralExceptions[] = {
      "the plate behind a label drawn over the image"},
     {"research/benchlab/bench_annotate.cpp", "draw(shape, draft_, QColor(\"#ffffff\")",
      "the shape being drawn over the image"},
+    {"research/benchlab/bench_annotate_model.cpp", "static const uint32_t palette[] = {0xE69F00,",
+     "the colours that tell annotation labels apart, drawn over the image"},
+    {"research/benchlab/bench_annotate_model.cpp", "0xCC79A7, 0xFFFFFF,", "the rest of those label colours"},
+    {"research/benchlab/bench_pixels.cpp", "static const double stops[9][3] = {",
+     "the inferno colour map of the difference heatmap"},
+    {"research/benchlab/bench_pixels.cpp", "{227, 89, 51},", "the rest of that colour map"},
     {"research/graphs/research_graph_editor_detail.hpp", "case NodeCategory::",
      "a node's category, the same colour in every theme"},
     {"research/graphs/research_graph_editor_detail.hpp", "return QColor(0x80, 0x80, 0x80);",
      "a node with no known category"},
     {"private_catalog/library_editor.cpp", "cover.fill(Qt::white);",
      "the paper under a transparent cover image, saved with the image"},
+    {"review/review_screen_viewer.cpp", "needs the #217 Extract player target",
+     "an issue number, not a colour"},
 };
 
 // `code` is the source without comments and with string contents blanked; `text` is only the
-// string contents. Both keep every line and column.
+// string contents, without escapes. Both keep every line and column.
 struct SourceViews {
   std::string code;
   std::string text;
+  std::vector<std::pair<size_t, size_t>> strings;  // where each string's contents begin and end
 };
 
+// The ' in 1'000 or 0xFF'FF, not the one that opens a character.
+bool is_digit_separator(const std::string& source, size_t quote) {
+  size_t start = quote;
+  while (start > 0 && (std::isalnum(static_cast<unsigned char>(source[start - 1])) != 0 || source[start - 1] == '\'')) {
+    --start;
+  }
+  return start < quote && std::isdigit(static_cast<unsigned char>(source[start])) != 0;
+}
+
 SourceViews split_source(const std::string& source) {
-  SourceViews out{source, source};
+  SourceViews out{source, source, {}};
   enum class In { Code, LineComment, BlockComment, String, Char, Raw } in = In::Code;
   std::string raw_end;
   const auto blank = [](std::string& s, size_t i) {
@@ -607,15 +627,18 @@ SourceViews split_source(const std::string& source) {
           blank(out.code, i);
         } else if (c == '"') {
           in = In::String;
+          size_t begin = i + 1;
           if (i > 0 && source[i - 1] == 'R') {
             const size_t open = source.find('(', i);
             if (open != std::string::npos) {
               raw_end = ")" + source.substr(i + 1, open - i - 1) + "\"";
               in = In::Raw;
+              begin = open + 1;
             }
           }
-        } else if (c == '\'' && (i == 0 || std::isalnum(static_cast<unsigned char>(source[i - 1])) == 0)) {
-          in = In::Char;  // not the separator in 1'000
+          out.strings.emplace_back(begin, source.size());
+        } else if (c == '\'' && !is_digit_separator(source, i)) {
+          in = In::Char;
         }
         break;
       case In::LineComment:
@@ -632,10 +655,14 @@ SourceViews split_source(const std::string& source) {
       case In::Char: {
         const char quote = in == In::String ? '"' : '\'';
         if (c == '\\') {
-          blank(out.code, i);
-          if (i + 1 < source.size()) blank(out.code, ++i);
+          for (const size_t end = std::min(i + 2, source.size()); i < end; ++i) {
+            blank(out.code, i);
+            blank(out.text, i);
+          }
+          --i;
         } else if (c == quote) {
           blank(out.text, i);
+          if (in == In::String) out.strings.back().second = i;
           in = In::Code;
         } else {
           blank(out.code, i);
@@ -644,6 +671,7 @@ SourceViews split_source(const std::string& source) {
       }
       case In::Raw:
         if (source.compare(i, raw_end.size(), raw_end) == 0) {
+          out.strings.back().second = i;
           for (const size_t end = i + raw_end.size() - 1; i < end; ++i) blank(out.code, i);
           blank(out.text, i);
           in = In::Code;
@@ -701,20 +729,64 @@ struct LiteralHit {
   std::string what;
 };
 
+// Text that is one string to the program: "color: " "red", or "color: " + QString("red").
+struct JoinedText {
+  std::string text;
+  std::vector<size_t> at;  // the place of each character in the source
+};
+
+std::vector<JoinedText> joined_strings(const SourceViews& views) {
+  // What is left between two such strings, without its spaces.
+  static const std::regex kJoin(R"re("(?:\)*(?:\+|%|<<)(?:Q\w+[({])?)?(?:u8|[uUL])?R?")re");
+  std::vector<JoinedText> out;
+  size_t last_end = 0;
+  for (const auto& [begin, end] : views.strings) {
+    std::string between;
+    for (size_t i = last_end; i < begin && between.size() < 64; ++i) {
+      if (std::isspace(static_cast<unsigned char>(views.code[i])) == 0) between.push_back(views.code[i]);
+    }
+    if (out.empty() || !std::regex_match(between, kJoin)) out.emplace_back();
+    out.back().text += views.text.substr(begin, end - begin);
+    for (size_t i = begin; i < end; ++i) out.back().at.push_back(i);
+    last_end = end;
+  }
+  return out;
+}
+
+// Whether all of a string is a colour's name: any "red", and "Red" or "dark red", which Qt also
+// takes, where the statement so far sets a colour.
+bool is_colour_name(const SourceViews& views, size_t begin, size_t end) {
+  std::string name;
+  bool plain = true;
+  for (size_t i = begin; i < end; ++i) {
+    const auto c = static_cast<unsigned char>(views.text[i]);
+    if (std::islower(c) == 0) plain = false;
+    if (std::isspace(c) == 0) name.push_back(static_cast<char>(std::tolower(c)));
+  }
+  if (colour_names().count(name) == 0) return false;
+  if (plain) return true;
+  static const std::regex kSetsColour(
+      R"re((?:[Cc]olou?r|Pen|Brush|[Ff]oreground|[Bb]ackground|[Pp]alette|fill)\w*\s*(?:\w+\s*)?[({=])re");
+  const size_t start = begin > 0 ? views.code.find_last_of(";{}", begin - 1) : std::string::npos;
+  const size_t from = start == std::string::npos ? 0 : start + 1;
+  return std::regex_search(views.code.substr(from, begin - from), kSetsColour);
+}
+
 std::vector<LiteralHit> literal_colours(const std::string& source) {
   const SourceViews views = split_source(source);
   const auto code = lines_of(views.code);
-  const auto text = lines_of(views.text);
-  // In code. The value may be wrapped (QColor(QStringLiteral("red"))) or start on the next line.
-  static const std::regex kInCode[] = {
-      std::regex(R"re(\bQColor\s*(?:\w+\s*)?(?:\[\w*\]\s*)?(?:=\s*)?[({]?\s*(?:Q\w+\s*\(\s*)?["0-9])re"),
-      std::regex(R"re(\bQt::(?:GlobalColor::)?(?:white|black|red|green|blue|cyan|magenta|yellow|gray|lightGray|darkRed|darkGreen|darkBlue|darkCyan|darkMagenta|darkYellow|darkGray|color0|color1)\b)re"),
-      std::regex(R"re(\bQColorConstants\b)re"),
-      std::regex(R"re(\bqRgba?(?:64)?\s*\(\s*[0-9])re"),
-      std::regex(R"re(\bQColor::from\w+\s*\(\s*(?:Q\w+\s*\(\s*)?["0-9])re"),
-      std::regex(R"re((?:\.|->)set(?:Rgba?|RgbF|Hsva?|HsvF|Hsla?|HslF|Cmyka?|CmykF|NamedColor)\s*\(\s*["0-9])re"),
+  // In code, each with text to look for first: the patterns are slow. The value may be wrapped
+  // (QColor(QStringLiteral("red"))) or start on the next line.
+  static const std::pair<const char*, std::regex> kInCode[] = {
+      {"QColor", std::regex(R"re(\bQColor\s*(?:\w+\s*)?(?:\[\w*\]\s*)?(?:=\s*)?[({]?\s*(?:Q\w+\s*\(\s*)?["0-9])re")},
+      {"Qt::", std::regex(R"re(\bQt::(?:GlobalColor::)?(?:white|black|red|green|blue|cyan|magenta|yellow|gray|lightGray|darkRed|darkGreen|darkBlue|darkCyan|darkMagenta|darkYellow|darkGray|color0|color1)\b)re")},
+      {"QColor", std::regex(R"re(\bQColorConstants\b)re")},
+      {"qRgb", std::regex(R"re(\bqRgba?(?:64)?\s*\(\s*[0-9])re")},
+      {"QColor", std::regex(R"re(\bQColor::from\w+\s*\(\s*(?:Q\w+\s*\(\s*)?["0-9.])re")},
+      {"set", std::regex(R"re((?:\.|->)set(?:Rgba?|RgbF|Hsva?|HsvF|Hsla?|HslF|Cmyka?|CmykF|NamedColor)\s*\(\s*["0-9.])re")},
+      {"0", std::regex(R"re(\b0[xX](?:'?[0-9a-fA-F]){6}(?:(?:'?[0-9a-fA-F]){2})?[uUlL]*(?![\w']))re")},
+      {"{", std::regex(R"re(\{(?:\s*[0-9]{1,3}\s*,){2}\s*[0-9]{1,3}\s*\}\s*,\s*\{(?:\s*[0-9]{1,3}\s*,){2}\s*[0-9]{1,3}\s*\})re")},  // {r, g, b} rows
   };
-  static const char* const kCodeHints[] = {"QColor", "Qt::", "qRgb", "set"};  // the regexes are slow
   // In a string: #rgb to #rrrrggggbbbb, the colour functions, and the desktop's own palette,
   // which a style sheet reads instead of the theme.
   static const std::regex kHex(
@@ -722,38 +794,48 @@ std::vector<LiteralHit> literal_colours(const std::string& source) {
   static const std::regex kFunction(R"re(\b(?:(?:rgb|hsv|hsl)a?\s*\(\s*[0-9]|palette\(\w))re");
   static const std::regex kProperty(
       R"re((?:^|[^\w-])(?:[a-z-]*color|background|border(?:-(?:top|right|bottom|left))?|outline|stop)\s*[:=])re");
-  static const std::regex kLineStyle(R"re((?:solid|dashed|dotted|double)\s+#\w+$)re");
-  static const std::regex kIssueNumber(R"re((?:^|[^:=(\s'"])\s*#[0-9]{3,4}$)re");  // "needs #217"
+  static const std::regex kLineStyle(R"re(\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset)\s+([a-z]+)\b)re");
 
   std::vector<LiteralHit> hits;
   for (size_t i = 0; i < code.size(); ++i) {
-    const bool worth_a_look = std::any_of(std::begin(kCodeHints), std::end(kCodeHints), [&](const char* hint) {
-      return code[i].find(hint) != std::string::npos;
-    });
     const std::string joined = i + 1 < code.size() ? code[i] + " " + code[i + 1] : code[i];
-    for (const auto& pattern : kInCode) {
-      if (!worth_a_look) break;
+    for (const auto& [hint, pattern] : kInCode) {
+      if (code[i].find(hint) == std::string::npos) continue;
       for (std::sregex_iterator it(joined.begin(), joined.end(), pattern), end; it != end; ++it) {
         if (static_cast<size_t>(it->position()) < code[i].size()) hits.push_back({i, it->str()});
       }
     }
-    const std::string& s = text[i];
-    if (s.find_first_of("#(:=") == std::string::npos) continue;
-    for (std::sregex_iterator it(s.begin(), s.end(), kHex), end; it != end; ++it) {
-      const std::string before = s.substr(0, static_cast<size_t>(it->position() + it->length()));
-      const bool prose = std::regex_search(before, kIssueNumber) && !std::regex_search(before, kLineStyle);
-      if (!prose) hits.push_back({i, it->str()});
+  }
+
+  const auto line_at = [&source](size_t at) {
+    return static_cast<size_t>(std::count(source.begin(), source.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
+  };
+  for (const auto& [begin, end] : views.strings) {
+    if (is_colour_name(views, begin, end)) hits.push_back({line_at(begin), source.substr(begin, end - begin)});
+  }
+  for (auto& [s, at] : joined_strings(views)) {
+    if (s.find_first_of("#(:= ") == std::string::npos) continue;
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const auto hit = [&, &places = at](size_t position, const std::string& what) {
+      hits.push_back({line_at(places[position]), what});
+    };
+    for (const auto* pattern : {&kHex, &kFunction}) {
+      for (std::sregex_iterator it(s.begin(), s.end(), *pattern), last; it != last; ++it) {
+        hit(static_cast<size_t>(it->position()), it->str());
+      }
     }
-    for (std::sregex_iterator it(s.begin(), s.end(), kFunction), end; it != end; ++it) hits.push_back({i, it->str()});
-    for (std::sregex_iterator it(s.begin(), s.end(), kProperty), end; it != end; ++it) {
+    for (std::sregex_iterator it(s.begin(), s.end(), kLineStyle), last; it != last; ++it) {
+      if (colour_names().count(it->str(1)) != 0) hit(static_cast<size_t>(it->position(1)), it->str(1));
+    }
+    for (std::sregex_iterator it(s.begin(), s.end(), kProperty), last; it != last; ++it) {
       std::string word;
       for (size_t k = static_cast<size_t>(it->position() + it->length()); k <= s.size(); ++k) {
         const char c = k < s.size() ? s[k] : ';';
         if (std::isalpha(static_cast<unsigned char>(c)) != 0) {
-          word.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+          word.push_back(c);
           continue;
         }
-        if (colour_names().count(word) != 0) hits.push_back({i, word});
+        if (colour_names().count(word) != 0) hit(k - word.size(), word);
         word.clear();
         if (c == ';' || c == '}' || c == '>') break;
       }
@@ -793,13 +875,32 @@ void test_literal_scan_finds_every_form() {
            R"x(p.setPen(Qt::red);)x",
            R"x(p.setPen(Qt::GlobalColor::darkCyan);)x",
            R"x(p.setPen(QColorConstants::Svg::teal);)x",
+           R"x(const char* kTone = "#333";)x",
+           R"x(l->setStyleSheet("background: qlineargradient(x1:0, stop:0 #333, stop:1 #444)");)x",
+           R"x(const char* kFrame = "1px solid #333";)x",
+           R"x(const char* kFrame = "1px solid red";)x",
+           R"x(l->setStyleSheet("COLOR: Red");)x",
+           "l->setStyleSheet(\"font-weight: bold; color: \"\n    \"red;\");",
+           "l->setStyleSheet(\"color:\"  // why\n    R\"(red;)\");",
+           R"x(l->setStyleSheet(QStringLiteral("color: ") + QStringLiteral("red;"));)x",
+           "l->setStyleSheet(R\"(QLabel { color:\n  red; })\");",
+           R"x(l->setStyleSheet(QString("color: %1").arg("red"));)x",
+           R"x(pen.setColor("red");)x",
+           R"x(palette.setColor(QPalette::Window, "Dark Red");)x",
+           R"x(p.setBrush(QStringLiteral("teal"));)x",
+           R"x(const QPen pen("red", 2);)x",
+           R"x(const char* tone = failed ? "red" : "green";)x",
+           R"x(const uint32_t kTone = 0xE69F00;)x",
+           R"x(const QRgb kTone = 0xFF'E6'9F'00u;)x",
+           "const int kMap[2][3] = {{0, 0, 4},\n    {31, 12, 72}};",
+           R"x(p.setPen(QColor::fromRgbF(.5f, 0, 0));)x",
+           R"x(if (c == u'"') p.setPen(QColor("#ffcc00"));)x",
        }) {
     check(!literal_colours(line).empty(), std::string("the scan finds ") + line);
   }
   for (const char* line : {
            "// the Library screen (#222)",
            "/* color: red; #aabbcc */ int x = 1'000;",
-           R"x(l->setText("Playback needs the #217 player");)x",
            R"x(l->setStyleSheet("background: transparent; border: none;");)x",
            R"x(l->setStyleSheet(QStringLiteral("color: %1;").arg(c.name()));)x",
            R"x(l->setText("<span style='color:@warn'>red channel</span>");)x",
@@ -808,10 +909,18 @@ void test_literal_scan_finds_every_form() {
            R"x(inline QColor row_tint(const QWidget* widget);)x",
            R"x(image.fill(Qt::transparent);)x",
            R"x(tr("The red and blue channels");)x",
+           R"x(channel->addItem(tr("Red"), 1);)x",
+           R"x(p.setPen(theme_color(this, "warn"));)x",
+           R"x(log("text color: ", "red flag");)x",
+           R"x(const QColor c((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);)x",
+           R"x(for (int quality : {86, 72, 52, 32}) save(quality);)x",
+           R"x(splitter->setSizes({200, 260, 520});)x",
        }) {
     const auto hits = literal_colours(line);
     check(hits.empty(), std::string("the scan leaves alone ") + line + (hits.empty() ? "" : " but found " + hits[0].what));
   }
+  const auto split = literal_colours("f(\"color: \"\n  \"red;\");");
+  check(split.size() == 1 && split[0].line == 1, "a colour is reported on the line it is written on");
 }
 
 void test_screens_have_no_literal_colours() {
@@ -840,7 +949,7 @@ void test_screens_have_no_literal_colours() {
           }
         }
         check(listed, file + ":" + std::to_string(hit.line + 1) + ": literal colour " + hit.what +
-                          "; use a theme token (ui/theme/theme_colors.hpp)");
+                          "; use a theme token (ui/theme/theme_colors.hpp), or list it in kLiteralExceptions if it is data");
       }
     }
   }

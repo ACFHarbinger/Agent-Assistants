@@ -1089,7 +1089,7 @@ did not are verbatim at the new pin.
 | `test/app/image_limits_test.cpp` | ca-only | An image past 256 MB decoded fails at Qt's default and loads after the raise. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
-| `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. |
+| `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
