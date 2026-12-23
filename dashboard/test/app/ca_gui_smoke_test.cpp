@@ -442,6 +442,8 @@ int main(int argc, char* argv[]) {
           "health pill says that control asks for sign-in");
     check(!window.is_control_online() && !window.is_offline_banner_visible(),
           "no port-busy banner while control asks for sign-in");
+    window.check_control_health();
+    check(window.health_pill_text() == "Control: sign-in required", "the pill does not flicker at each check");
   }
   api.set_base_url(dead_url);
 

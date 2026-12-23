@@ -91,11 +91,13 @@ void MainWindow::check_control_health() {
   }
   if (health_check_in_flight_) return;
   health_check_in_flight_ = true;
-  if (!control_online_ && !is_offline_banner_visible()) {
+  if (!control_online_ && !sign_in_required_ && !is_offline_banner_visible()) {
     health_pill_->setText("Control: checking...");
   }
   api_->check_health([this](const ApiResponse& res) {
     health_check_in_flight_ = false;
+    sign_in_required_ = account::parse_health_identity(res.status, res.raw_body.toStdString()).kind ==
+                        account::HealthIdentity::Kind::kSignInNeeded;
     const bool is_dashboard_health =
         res.ok && res.status == 200 && ca::is_control_health(res.raw_body.toStdString());
     if (is_dashboard_health) {
@@ -123,10 +125,11 @@ void MainWindow::check_control_health() {
           }
         }
       }
-    } else if (account::parse_health_identity(res.status, res.raw_body.toStdString()).kind ==
-               account::HealthIdentity::Kind::kSignInNeeded) {
+    } else if (sign_in_required_) {
       // Control is up and does not know our token. The session handles the sign-in.
       control_online_ = false;
+      status_bar_state_.server_online = true;
+      update_status_bar_pills();
       reactivated_online_ = false;
       health_pill_->setText("Control: sign-in required");
       update_offline_banner(BannerMode::Hidden, {});

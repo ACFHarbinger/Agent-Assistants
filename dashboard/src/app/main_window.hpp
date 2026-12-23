@@ -332,6 +332,7 @@ class MainWindow : public QMainWindow {
   bool control_online_ = false;
   bool reactivated_online_ = false;
   bool health_check_in_flight_ = false;
+  bool sign_in_required_ = false;  // what the last health check found
   bool tasks_unread_in_flight_ = false;
   bool first_painted_ = false;
   int tasks_unread_count_ = 0;

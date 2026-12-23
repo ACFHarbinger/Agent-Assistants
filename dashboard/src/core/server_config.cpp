@@ -234,7 +234,10 @@ PortProbeResult probe_control_port(const std::string& host, int port, int timeou
     pollfd pfd {};
     pfd.fd = fd;
     pfd.events = POLLIN;
-    if (::poll(&pfd, 1, timeout_ms) <= 0) break;
+    if (::poll(&pfd, 1, timeout_ms) <= 0) {
+      out.no_reply = resp.empty();
+      break;
+    }
     const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
     if (n <= 0) {
       body = ca::http_body_if_complete(resp, true);
