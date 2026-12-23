@@ -61,6 +61,8 @@ inline constexpr std::size_t kMaxPrompt = 64 * 1024;  // bytes of one resolved p
 inline constexpr std::size_t kMaxRead = 4 * 1024 * 1024;  // bytes copied to resolve all prompts
 inline constexpr std::size_t kMaxKept = 256 * 1024;       // bytes of all text in one Summary
 inline constexpr std::size_t kMaxListed = 256;            // entries in each of its lists
+inline constexpr std::size_t kMaxId = 256;                // bytes of a node id that a link names
+inline constexpr std::size_t kMaxName = 4096;             // bytes of a file name, the longest Linux path
 
 namespace detail {
 
@@ -198,7 +200,7 @@ class Reader {
     for (const auto& id : ordered_ids()) {
       const Value& node = *graph_.find(id);
       if (node.kind != Kind::Object) continue;
-      const std::string type = class_of(node);
+      const std::string& type = class_of(node);
       const bool samples = type == "KSampler" || type == "KSamplerAdvanced" ||
                            type == "SamplerCustom" || type == "SamplerCustomAdvanced";
       if (type == "CheckpointLoaderSimple" || type == "CheckpointLoader")
@@ -250,9 +252,11 @@ class Reader {
     return ids;
   }
 
-  static std::string class_of(const Value& node) {
+  // Not a copy: it can be megabytes long, and is asked for at every link.
+  static const std::string& class_of(const Value& node) {
+    static const std::string none;
     const Value* type = node.find("class_type");
-    return type && type->kind == Kind::String ? type->text : std::string();
+    return type && type->kind == Kind::String ? type->text : none;
   }
 
   static const Value* input(const Value& node, const std::string& key) {
@@ -261,12 +265,19 @@ class Reader {
   }
 
   // The node a link `[node id, output]` names.
-  const Value* linked(const Value* link) const {
+  const Value* linked(const Value* link) {
     if (!link || link->kind != Kind::Array || link->items.empty()) return nullptr;
     const Value& id = link->items.front();
     if (id.kind != Kind::String && id.kind != Kind::Number) return nullptr;
+    if (!short_enough(id, kMaxId)) return nullptr;
     const Value* node = graph_.find(id.text);
     return node && node->kind == Kind::Object ? node : nullptr;
+  }
+
+  // Whether a text is short enough to compare or copy at every node that links to it.
+  bool short_enough(const Value& value, std::size_t limit) {
+    if (value.text.size() > limit) out_.cut = true;
+    return value.text.size() <= limit;
   }
 
   bool step() {
@@ -306,18 +317,18 @@ class Reader {
 
   std::string number(const Value& node, const std::string& key) {
     const Value* value = resolve(input(node, key), key);
-    return value && value->kind == Kind::Number && value->text.size() <= 64 ? value->text
+    return value && value->kind == Kind::Number && short_enough(*value, 64) ? value->text
                                                                             : std::string();
   }
   std::string name(const Value& node, const std::string& key) {
     const Value* value = resolve(input(node, key), key);
-    return value && value->kind == Kind::String && value->text.size() <= 64 ? value->text
-                                                                          : std::string();
+    return value && value->kind == Kind::String && short_enough(*value, 64) ? value->text
+                                                                            : std::string();
   }
   std::string scalar(const Value& node, const std::string& key) {
     const Value* value = resolve(input(node, key), key);
-    return value && (value->kind == Kind::String || value->kind == Kind::Number) ? value->text
-                                                                                 : std::string();
+    const bool text = value && (value->kind == Kind::String || value->kind == Kind::Number);
+    return text && short_enough(*value, kMaxName) ? value->text : std::string();
   }
 
   void add_adapter(const Value& node, bool model_only) {
@@ -356,8 +367,9 @@ class Reader {
   template <typename Read>
   void follow(const Value* link, int depth, Read read) {
     const Value* node = linked(link);
-    if (!node || depth > kMaxDepth || !step()) return;
-    if (std::find(path_.begin(), path_.end(), node) != path_.end()) return;
+    if (!node || std::find(path_.begin(), path_.end(), node) != path_.end()) return;
+    if (depth > kMaxDepth) out_.cut = true;
+    if (depth > kMaxDepth || !step()) return;
     path_.push_back(node);
     read(*node, class_of(*node));
     path_.pop_back();

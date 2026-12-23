@@ -231,6 +231,67 @@ void test_limits() {
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
 }
 
+std::string node(const std::string& id, const std::string& type, const std::string& inputs) {
+  return "\"" + id + R"(": {"class_type": ")" + type + R"(", "inputs": {)" + inputs + "}}";
+}
+
+// Megabytes of text that thousands of nodes link to: read once, not once for each of them.
+void test_shared_long_text() {
+  const std::string big(2'000'000, '\xe9'), bigger(6'000'000, '\xe9');
+  const auto quick = [](const std::string& graph) {
+    const auto began = std::chrono::steady_clock::now();
+    const Summary s = png_graph::read(comfy_png("{" + graph + "}"));
+    CHECK(s.state == State::Graph);
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(5));
+    return s;
+  };
+  std::string adapters = node("0", "PrimitiveString", "\"value\": \"" + bigger + "\"");
+  std::string seeds = node(big + "a", "Primitive", R"("value": "x")") + ", " + node(big + "b", "Primitive", R"("value": 1)") +
+                      ", " + node("0", "Primitive", "\"value\": [\"" + big + "a\", 0]");
+  std::string types = node("0", bigger, R"("conditioning": 1)");
+  for (int i = 1; i < 12'000; ++i) {
+    const std::string id = std::to_string(i);
+    adapters += ", " + node(id, "LoraLoader", R"("lora_name": ["0", 0], "strength_model": ["0", 0], "strength_clip": ["0", 0])");
+    seeds += ", " + node(id, "KSampler", R"("seed": ["0", 0], "noise_seed": ["0", 0])");
+    types += ", " + node(id, "KSampler", R"("positive": ["0", 0], "negative": ["0", 0])");
+  }
+  CHECK(quick(adapters).cut);
+  CHECK(quick(seeds).cut);
+  CHECK(!quick(types).cut);
+}
+
+// Whatever a limit leaves out, the reader is told that something is missing.
+void test_cut_is_said() {
+  const auto chain = [](int joins) {
+    std::string graph = node("n" + std::to_string(joins), "CLIPTextEncode", R"("text": "innermost")") + ", " +
+                        node("s", "KSampler", R"("positive": ["n0", 0])");
+    for (int i = 0; i < joins; ++i)
+      graph += ", " + node("n" + std::to_string(i), "ConditioningConcat",
+                           "\"conditioning_to\": [\"n" + std::to_string(i + 1) + "\", 0]");
+    return png_graph::read(comfy_png("{" + graph + "}"));
+  };
+  CHECK(!chain(20).cut && chain(20).positive == std::vector<std::string>{"innermost"});
+  CHECK(chain(21).cut && chain(21).positive.empty());
+
+  const auto sampler = [](std::size_t length) {
+    return png_graph::read(comfy_png(
+        "{" + node("1", "KSampler", R"("steps": 20, "sampler_name": ")" + std::string(length, 'e') + "\"") + "}"));
+  };
+  CHECK(!sampler(64).cut && sampler(64).sampler.size() == 64);
+  CHECK(sampler(65).cut && sampler(65).sampler.empty());
+  const auto checkpoint = [](std::size_t length) {
+    return png_graph::read(comfy_png(
+        "{" + node("1", "CheckpointLoaderSimple", R"("ckpt_name": ")" + std::string(length, 'c') + "\"") + "}"));
+  };
+  CHECK(!checkpoint(4096).cut && checkpoint(4096).checkpoints.size() == 1);
+  CHECK(checkpoint(4097).cut && checkpoint(4097).checkpoints.empty());
+  // A prompt that leads back to itself is followed once, and nothing of it is missing.
+  const Summary circle = png_graph::read(comfy_png(
+      "{" + node("1", "ConditioningConcat", R"("conditioning_to": ["1", 0], "conditioning_from": ["2", 0])") + ", " +
+      node("2", "CLIPTextEncode", R"("text": "harbour")") + ", " + node("3", "KSampler", R"("positive": ["1", 0])") + "}"));
+  CHECK(!circle.cut && circle.positive == std::vector<std::string>{"harbour"});
+}
+
 // The node blanks the prompt that goes in, so it is not what the sampler was told to avoid.
 void test_zeroed_prompt() {
   const Summary zeroed = png_graph::read(comfy_png(
@@ -260,6 +321,8 @@ int main(int argc, char** argv) {
   test_damaged_bytes();
   test_limits();
   test_zeroed_prompt();
+  test_shared_long_text();
+  test_cut_is_said();
   if (g_failures) {
     std::cerr << g_failures << " check(s) failed\n";
     return 1;
