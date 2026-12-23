@@ -146,9 +146,12 @@ bool describe_preview(const std::string& body, const std::string& source,
   }
 
   view.sent = reply.compiled.sent.empty() ? "(empty)" : reply.compiled.sent;
-  view.slots_line = "Tag slots for this source: " + std::to_string(reply.compiled.tag_slots) + ".";
+  if (reply.compiled.tag_slots > 0) {
+    view.slots_line = "Tag slots for this source: " + std::to_string(reply.compiled.tag_slots) + ".";
+  }
   if (reply.compiled.count_upper_bound_only) {
-    view.slots_line += " The rest of the query does not fit, so the site can list posts that the "
+    if (!view.slots_line.empty()) view.slots_line += " ";
+    view.slots_line += "The rest of the query does not fit, so the site can list posts that the "
                        "crawl then skips.";
   }
 
@@ -171,7 +174,8 @@ bool describe_preview(const std::string& body, const std::string& source,
                                (locked_clauses == 1 ? " locked rule" : " locked rules") +
                                " from the list above");
   }
-  if (view.client_side.empty()) view.client_side.emplace_back("(none)");
+  // Locked rules always apply on this side, so a reply that lists none is not "(none)".
+  if (view.client_side.empty()) view.client_side.emplace_back(view.locked.empty() ? "not reported" : "(none)");
   view.checks = reply.compiled.post_download_checks;
   out = std::move(view);
   return true;
