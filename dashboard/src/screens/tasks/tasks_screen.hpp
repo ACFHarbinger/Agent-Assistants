@@ -150,7 +150,7 @@ class TasksWidget : public QWidget {
 
   QLabel* summary_badge_ = nullptr;
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
-  int in_flight_ = 0;
+  std::size_t latest_reload_ = 0;
   QPushButton* reload_btn_ = nullptr;
   QPushButton* mark_all_read_btn_ = nullptr;
   QComboBox* status_filter_combo_ = nullptr;

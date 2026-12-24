@@ -172,6 +172,71 @@ class ScrollTest : public QObject {
     QCOMPARE(bar->value(), 0);
   }
 
+  void nextSurvivorAcrossGroups() {
+    TasksWidget tasks;
+    populate(tasks, "pending");
+    auto list = tasks.task_list();
+    list.tasks[24].description = std::string(100, '\n') + "End of review";
+    for (size_t i = 25; i < list.tasks.size(); ++i) list.tasks[i].status = TaskStatus::InProgress;
+    tasks.set_task_list(list);
+    auto* area = tasks.findChild<QScrollArea*>();
+    auto* bar = area->verticalScrollBar();
+    QTRY_VERIFY(card(tasks, 24)->height() > 900);
+    bar->setValue(card(tasks, 24)->mapTo(area->widget(), QPoint()).y() + 810);
+    list.tasks[24].status = TaskStatus::Done;
+    list.tasks[25].status = TaskStatus::Done;
+    tasks.set_task_list(list);
+    QTRY_COMPARE(card(tasks, 26)->mapTo(area->viewport(), QPoint()).y(), 0);
+  }
+
+  void temporaryImageClamp() {
+    TasksWidget tasks;
+    tasks.image_loader()->set_decoder([](const QString&, const QSize&) {
+      QThread::msleep(65);
+      QImage image(514, 1560, QImage::Format_RGB32);
+      image.fill(Qt::blue);
+      return image;
+    });
+    populate(tasks, "pending");
+    auto list = tasks.task_list();
+    list.tasks.resize(1);
+    list.tasks[0].doc = NoteDoc{"![First](page1.png)", {}};
+    tasks.set_task_list(list);
+    tasks.set_open_task_id("0");
+    auto* area = tasks.findChild<QScrollArea*>();
+    auto* bar = area->verticalScrollBar();
+    // The old 48-card range can still be present until the next layout pass.
+    QTRY_VERIFY(card(tasks, 0)->height() > 1300);
+    QTRY_COMPARE(tasks.image_loader()->pending(), 0);
+    QTRY_VERIFY(bar->maximum() > 850);
+    bar->setValue(820);
+    // The incoming image is still decoding and its placeholder is one line tall.
+    list.tasks[0].doc = NoteDoc{"![Second](page2.png)", {}};
+    tasks.set_task_list(list);
+    QTRY_VERIFY(bar->maximum() < 820);
+    QTRY_VERIFY(bar->maximum() > 850);
+    QTRY_COMPARE(bar->value(), 820);
+  }
+
+  void refreshRepliesOutOfOrder() {
+    rp::dashboard::test::FakeControl control;
+    TasksWidget tasks;
+    tasks.set_api_client(control.make_client(&tasks));
+    populate(tasks, "pending");
+    control.reply("GET /tasks", 200, queueJson("pending"));
+    control.delay("GET /tasks", 250);
+    QSignalSpy loaded(&tasks, &TasksWidget::tasks_loaded);
+    tasks.reload();
+    QTRY_COMPARE(control.count("GET", "/tasks"), 1);
+    control.reply("GET /tasks", 200, queueJson("done"));
+    control.delay("GET /tasks", 0);
+    tasks.reload();
+    QTRY_COMPARE(loaded.size(), 1);
+    QVERIFY(tasks.task_list().tasks.at(24).status == TaskStatus::Done);
+    QVERIFY(!loaded.wait(350));
+    QVERIFY(tasks.task_list().tasks.at(24).status == TaskStatus::Done);
+  }
+
   void noteToggleAndDelayedImage() {
     TasksWidget tasks;
     tasks.image_loader()->set_decoder([](const QString&, const QSize&) {

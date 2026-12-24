@@ -103,19 +103,17 @@ void TasksWidget::rebuild_cards(bool keep_place) {
   auto* bar = scroll_->verticalScrollBar();
   const int position = keep_place ? bar->value() : 0;
   scroll_anchor_.clear();
-  std::optional<std::pair<std::string, TaskStatus>> anchor;
-  std::string successor;
+  // Keep the original reading order across section boundaries. Several cards
+  // can leave the queue together, and a moved card can reappear further down.
+  std::map<std::pair<std::string, TaskStatus>, std::size_t> candidates;
   if (position > 0) {
     for (const Card& card : cards_) {
-      if (anchor) {
-        if (card.status == anchor->second) successor = card.id;
-        break;
-      }
-      const int y = card.widget->mapTo(cards_host_, QPoint()).y();
-      if (y + card.widget->height() > position) {
-        anchor = {card.id, card.status};
+      if (candidates.empty()) {
+        const int y = card.widget->mapTo(cards_host_, QPoint()).y();
+        if (y + card.widget->height() <= position) continue;
         anchor_offset_ = position - y;
       }
+      candidates.emplace(std::make_pair(card.id, card.status), candidates.size());
     }
   }
   // Otherwise deleting the focused button transfers focus to an unrelated
@@ -376,21 +374,18 @@ void TasksWidget::rebuild_cards(bool keep_place) {
   // If the top card has moved or dropped out, keep the same spot in the queue.
   cards_layout_->activate();
   bar->setValue(position);
-  if (anchor) {
-    QWidget* next = nullptr;
+  if (!candidates.empty()) {
+    auto rank = candidates.size();
     for (const Card& card : cards_) {
-      if (card.id == successor && card.status == anchor->second) next = card.widget;
-      if (card.status == anchor->second && card.id == anchor->first) {
-        scroll_anchor_ = card.widget;
-        break;
-      }
+      const auto it = candidates.find({card.id, card.status});
+      if (it == candidates.end() || it->second >= rank) continue;
+      rank = it->second;
+      scroll_anchor_ = card.widget;
+      if (rank == 0) break;
     }
     // A tall review can span several screens. When it leaves, the old
     // pixel offset alone could skip an entire page of unreviewed tasks.
-    if (!scroll_anchor_ && next && anchor_offset_ > 0) {
-      scroll_anchor_ = next;
-      anchor_offset_ = 0;
-    }
+    if (rank > 0) anchor_offset_ = std::min(anchor_offset_, 0);
     expected_scroll_ = bar->value();
     QTimer::singleShot(0, this, &TasksWidget::restore_place);
   }

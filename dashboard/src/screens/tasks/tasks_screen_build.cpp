@@ -218,8 +218,11 @@ void TasksWidget::restore_place() {
     scroll_anchor_.clear();
     return;
   }
-  expected_scroll_ = std::max(0, scroll_anchor_->mapTo(cards_host_, QPoint()).y() + anchor_offset_);
-  bar->setValue(expected_scroll_);
+  // An image placeholder can shrink the entire list to the height of the
+  // viewport. Keep the requested offset, but compare against Qt's actual
+  // (possibly clamped) value the next time a preview expands the range.
+  bar->setValue(scroll_anchor_->mapTo(cards_host_, QPoint()).y() + anchor_offset_);
+  expected_scroll_ = bar->value();
 }
 
 void TasksWidget::set_navigate_callback(std::function<void(const std::string&)> cb) {
@@ -260,15 +263,17 @@ bool TasksWidget::is_note_open(const Task& task) const {
 void TasksWidget::reload() {
   error_label_->hide();
   status_strip_->set_loading(QStringLiteral("Loading tasks…"));
-  ++in_flight_;
-  api_.get("/tasks", [this](const rp::dashboard::ApiResponse& reply) {
+  const auto serial = ++latest_reload_;
+  api_.get("/tasks", [this, serial](const rp::dashboard::ApiResponse& reply) {
+    // A slow manual refresh can finish after a post-action refresh.
+    if (serial != latest_reload_) return;
+    status_strip_->settle();
     const QByteArray& body = reply.raw_body;
     const int status = reply.status;
     if (reply.ok) {
       TaskList parsed;
       std::string err;
       if (parse_task_list_json(std::string_view(body.constData(), body.size()), parsed, &err)) {
-        if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
         set_task_list(parsed);
       } else {
         error_label_->setText(QString::fromStdString(err));
@@ -276,7 +281,6 @@ void TasksWidget::reload() {
         emit error_occurred(QString::fromStdString(err));
       }
     } else {
-      in_flight_ = 0;
       const QString msg = reply.error;
       error_label_->setText(msg);
       error_label_->show();
