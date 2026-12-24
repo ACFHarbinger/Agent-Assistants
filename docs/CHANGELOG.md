@@ -23,6 +23,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- **ASP benchmark harness docs:** Design and implementation plan under `docs/research/asp-benchmark/`, reconciled with the 2026-12-14 Provenance Gate and the 2026-12-17/18 Dev/Eval/Test split. No harness code in this change.
 - **Verification suite:** `just verify` checks desktop command names, the Tauri config and capability files, and relative documentation links. Plan: `docs/moon/planning/verification_suite.md`.
 - **OS tool approval dialog (#64)**: A pending `os_tool.proposed` command opens a desktop dialog that lists the program, each argument, and the working directory separately. Approve runs that exact command through `hub_approve_os_tool`. Reject quarantines it and does not run it. The journal no longer offers its status-only Approve button on these rows.
 - **3D collaboration view (#387):** the Work dashboard topology switcher can show the constellation graph on one `three` 0.187.0 canvas (`@types/three` 0.187.0 is dev-only). WebGL failure or context loss falls back to the 2D constellation. Cinematic orbit is a toggle, default off, and does not animate unless the view is visible and the user has not requested reduced motion. The package is the U26 exception recorded in `docs/DEPENDENCY_POLICY.md`.
