@@ -15,6 +15,10 @@ project's GitHub Releases page.
 
 ## [Unreleased]
 
+### Added — 2026-12-24 (ASP benchmark harness docs)
+
+- Design and implementation plan for the ASP research benchmark harness live under `docs/research/asp-benchmark/`. The notes fold Cross decisions through 2026-12-18: pairwise human-agreement Kendall τ with veto-to-zero, the Provenance Gate for internal research, synthetic-only first for external publication, and the 241-case Dev/Eval/Test split kept alongside the archived 97-sequence bench until freeze. No harness code ships with this entry.
+
 ### Added — 2026-12-12 (Second-Mind whiteboard)
 
 - Native **Whiteboard** screen (`whiteboard`, Agents group): note cards and typed relations on a `QGraphicsView` canvas, persisted through `/ca/whiteboard`. Layouts are `{version, cards, arrows}` JSON (5 MiB). Card-open navigates to the existing editor or library screens. Cozo is reached through a knowledge-store interface; a file stub under `$CA_HOME/knowledge/` holds notes until that lane lands. Details: `docs/moon/roadmaps/second_mind_merge.md`.

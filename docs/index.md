@@ -20,3 +20,7 @@ archive (Second-Mind native port) lands on the same dashboard.
 ## Proposals
 
 - [Multi-agent ideas, December 2026](proposals/multi-agent-ideas-2026-12.md) — comparison with CCB and open-maestri; proposal only, no implementation
+
+## Research notes
+
+- [ASP benchmark harness](research/asp-benchmark/README.md) — design and implementation plan for the stitching evaluation harness; unpublished on the product website
