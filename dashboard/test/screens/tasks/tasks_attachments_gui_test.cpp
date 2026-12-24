@@ -300,10 +300,8 @@ void test_unreadable(const QDir& dir) {
          "an unreadable attachment says which file is missing");
 }
 
-void test_full_screen_fits_the_screen(const QDir& dir) {
+void test_small_image_fits_the_window(const QDir& dir) {
   const QString path = solid_png(dir, "full.png", Qt::red);
-  const QSize screen = QGuiApplication::primaryScreen()->size();
-  expect(screen.width() > 640 && screen.height() > 320, "the fixture is smaller than the screen");
   TasksWidget widget;
   widget.reset_filters();
   widget.set_task_list(list_of({task_with("a", "full screen", {path})}));
@@ -314,28 +312,33 @@ void test_full_screen_fits_the_screen(const QDir& dir) {
   QMouseEvent click(QEvent::MouseButtonDblClick, QPointF(5, 5), QPointF(5, 5), Qt::LeftButton,
                     Qt::LeftButton, Qt::NoModifier);
   QCoreApplication::sendEvent(thumbs.front(), &click);
-  QLabel* view = nullptr;
+  QWidget* view = nullptr;
   for (auto* top : QApplication::topLevelWidgets()) {
-    auto* label = qobject_cast<QLabel*>(top);
-    if (label && label->isVisible()) view = label;
+    if (top->objectName() == "taskImageWindow" && top->isVisible()) view = top;
   }
-  expect(view != nullptr, "a double-click opens a full-screen view");
-  expect(wait_until([&] { return !view->pixmap().isNull(); }), "the full-screen image is delivered");
-  expect(view->pixmap().size() == QSize(640, 320).scaled(screen, Qt::KeepAspectRatio),
-         "an image smaller than the screen is enlarged to fit it");
+  expect(view && !view->isModal(), "a double-click opens an independent inspection window");
+  view->resize(900, 600);
+  auto* canvas = view->findChild<QWidget*>("taskImageCanvas");
+  auto* status = view->findChild<QLabel*>("taskImageZoom");
+  expect(canvas && status && wait_until([&] { return !status->text().isEmpty(); }),
+         "the source image arrives");
+  const auto shown = canvas->grab().toImage();
+  expect(shown.pixelColor(1, shown.height() / 2) == Qt::red &&
+             shown.pixelColor(1, 0) == Qt::black,
+         "small images fill the available width with their aspect ratio intact");
   view->close();
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
 
-void test_closing_full_screen_early(const QDir& dir) {
+void test_closing_viewer_early(const QDir& dir) {
   const QString path = solid_png(dir, "early.png", Qt::darkRed);
-  TaskImageLoader* loader = detail_tasks_screen::fullscreen_images();
+  TaskImageLoader* loader = detail_tasks_screen::viewer_images();
   const int delivered = loader->delivered();
   const int dropped = loader->dropped();
   Gate gate;
   gate.install(*loader);
-  auto* view = new detail_tasks_screen::FullscreenImage(path);
-  expect(gate.entered.tryAcquire(1, 10000), "the full-screen view asked for its image");
+  auto* view = new detail_tasks_screen::TaskImageWindow(path, "Early", {0.5, 0.5});
+  expect(gate.entered.tryAcquire(1, 10000), "the image window asked for its image");
   // The decode is stuck until this fires. Closing must not wait for it.
   constexpr qint64 kDecodeMs = 1500;
   std::thread releaser([&gate] {
@@ -347,10 +350,10 @@ void test_closing_full_screen_early(const QDir& dir) {
   delete view;
   const qint64 closing_ms = clock.elapsed();
   releaser.join();
-  expect(closing_ms < kDecodeMs / 2, "closing a full-screen view does not wait for its decode");
+  expect(closing_ms < kDecodeMs / 2, "closing a image window does not wait for its decode");
   expect(wait_until([&] { return loader->pending() == 0; }), "the decode finishes");
   expect(loader->delivered() == delivered && loader->dropped() == dropped + 1,
-         "a decode for a closed full-screen view is dropped");
+         "a decode for a closed image window is dropped");
   loader->set_decoder(&TaskImageLoader::decode_scaled);
 }
 
@@ -457,8 +460,8 @@ int main(int argc, char** argv) {
   test_note_closed(dir);
   test_same_name_two_sets(dir);
   test_unreadable(dir);
-  test_full_screen_fits_the_screen(dir);
-  test_closing_full_screen_early(dir);
+  test_small_image_fits_the_window(dir);
+  test_closing_viewer_early(dir);
   test_no_stall_with_4k_images(dir, /*as_notes=*/false);
   test_no_stall_with_4k_images(dir, /*as_notes=*/true);
 

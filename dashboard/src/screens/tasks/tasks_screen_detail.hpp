@@ -11,7 +11,7 @@
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QRegularExpression>
-#include <QScreen>
+#include <QStyle>
 #include <QVBoxLayout>
 #include <QClipboard>
 #include <QFrame>
@@ -34,6 +34,7 @@
 #include "core/json/json_lite.hpp"
 
 #include "task_image_loader.hpp"
+#include "task_image_window.hpp"
 #include "tasks_screen.hpp"
 
 #pragma GCC diagnostic push
@@ -75,7 +76,7 @@ inline rp::dashboard::NavigationRequest parse_local_nav_uri(const std::string& r
 }
 
 // Embedded images: a markdown line that is only ``![label](path)`` renders as an image card
-// instead of inside the note text. Double-click opens it full screen; double-click or Esc closes.
+// instead of inside the note text. Open the source file on demand.
 struct NotePart {
   bool image = false;
   QString text;   // markdown, or the image path
@@ -83,7 +84,8 @@ struct NotePart {
 };
 
 inline std::vector<NotePart> split_note_images(const QString& markdown) {
-  static const QRegularExpression img_line(R"(^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$)");
+  // Local attachment paths and decoded file URLs can contain spaces.
+  static const QRegularExpression img_line(R"(^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$)");
   std::vector<NotePart> parts;
   QStringList text;
   auto flush = [&] {
@@ -95,7 +97,8 @@ inline std::vector<NotePart> split_note_images(const QString& markdown) {
     const auto m = img_line.match(line);
     if (m.hasMatch()) {
       flush();
-      QString path = m.captured(2);
+      QString path = m.captured(2).trimmed();
+      if (path.startsWith('<') && path.endsWith('>')) path = path.mid(1, path.size() - 2);
       if (path.startsWith("file://")) path = QUrl(path).toLocalFile();
       parts.push_back({true, path, m.captured(1)});
     } else {
@@ -106,50 +109,13 @@ inline std::vector<NotePart> split_note_images(const QString& markdown) {
   return parts;
 }
 
-// The loader of every full-screen view. It is apart from the cards' loader, so a reload of the
-// task list behind a view does not drop its image, and it outlives the views: destroying a loader
-// waits for its running decode, which would hold the UI thread when a view is closed early.
-inline TaskImageLoader* fullscreen_images() {
-  static QPointer<TaskImageLoader> images;
-  if (!images) images = new TaskImageLoader(QCoreApplication::instance());
-  return images;
-}
-
-class FullscreenImage : public QLabel {
- public:
-  explicit FullscreenImage(const QString& path) {
-    setAttribute(Qt::WA_DeleteOnClose);
-    setWindowFlag(Qt::Window);
-    setAlignment(Qt::AlignCenter);
-    setStyleSheet("background: black; color: white;");
-    setText(QStringLiteral("Loading image…"));
-    const QSize screen =
-        QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->size() : QSize(1920, 1080);
-    fullscreen_images()->request(path, screen, this, [this, screen](const QImage& image) {
-      if (image.isNull()) {
-        setText(QStringLiteral("This image could not be read."));
-      } else {
-        // The loader never enlarges; a picture smaller than the screen is scaled up to fit it here.
-        setPixmap(QPixmap::fromImage(image).scaled(screen, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-      }
-    });
-  }
-
- protected:
-  void mouseDoubleClickEvent(QMouseEvent*) override { close(); }
-  void keyPressEvent(QKeyEvent* e) override {
-    if (e->key() == Qt::Key_Escape) close();
-    else QLabel::keyPressEvent(e);
-  }
-};
-
-// A scaled copy of one image file, filled in when the loader has decoded it. Only the scaled
-// copy is kept; full screen decodes the file again.
+// A card keeps only a scaled preview. The window requests the original.
 class TaskImage : public QLabel {
  public:
   TaskImage(const QString& path, const QString& label, const QSize& bound, TaskImageLoader* images,
             QWidget* parent)
-      : QLabel(parent), path_(path) {
+      : QLabel(parent), path_(path), label_(label) {
+    setTextFormat(Qt::PlainText);
     setText(QStringLiteral("Loading image…"));
     setProperty("image_path", path);
     images->request(path, bound, this, [this, label](const QImage& image) {
@@ -160,21 +126,42 @@ class TaskImage : public QLabel {
         return;
       }
       setPixmap(QPixmap::fromImage(image));
-      setToolTip(QStringLiteral("%1 (double-click for full screen)").arg(label));
+      setToolTip(tr("Double-click or press Enter to inspect the original image"));
+      setAccessibleName(label.isEmpty() ? QFileInfo(path_).fileName() : label);
+      setFocusPolicy(Qt::StrongFocus);
       setCursor(Qt::PointingHandCursor);
       loaded_ = true;
     });
   }
 
  protected:
-  void mouseDoubleClickEvent(QMouseEvent*) override {
-    if (!loaded_) return;
-    auto* view = new FullscreenImage(path_);
-    view->showFullScreen();
+  void mouseDoubleClickEvent(QMouseEvent* event) override {
+    if (!loaded_ || event->button() != Qt::LeftButton) return;
+    const QRect shown = QStyle::alignedRect(layoutDirection(), alignment(),
+                                            pixmap().deviceIndependentSize().toSize(), contentsRect());
+    if (shown.isEmpty()) return;
+    const QPointF point = event->position() - shown.topLeft();
+    open(shown.contains(event->pos()) ? QPointF(point.x() / shown.width(), point.y() / shown.height())
+                                      : QPointF(0.5, 0.5));
+  }
+
+  void keyPressEvent(QKeyEvent* event) override {
+    if (loaded_ && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter ||
+                    event->key() == Qt::Key_Space)) {
+      open({0.5, 0.5});
+      return;
+    }
+    QLabel::keyPressEvent(event);
   }
 
  private:
+  void open(QPointF interest) {
+    auto* view = new TaskImageWindow(path_, label_, interest, window());
+    view->show();
+  }
+
   QString path_;
+  QString label_;
   bool loaded_ = false;
 };
 

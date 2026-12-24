@@ -34,7 +34,7 @@ class TaskImageLoader : public QObject {
   explicit TaskImageLoader(QObject* parent = nullptr);
   ~TaskImageLoader() override;
 
-  // `path` decoded to fit inside `bound`, keeping its aspect ratio and never enlarged.
+  // Decode to fit `bound` without enlarging. An invalid bound keeps original pixels.
   // `done` runs at most once, and always from the event loop, also for a cached image.
   void request(const QString& path, const QSize& bound, QObject* receiver, Done done);
   // Forgets every request made so far. A decode that has not started is skipped; one that is

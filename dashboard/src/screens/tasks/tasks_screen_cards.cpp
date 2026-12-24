@@ -37,40 +37,59 @@ namespace rp::dashboard::tasks {
 
 QWidget* TasksWidget::build_attachments(const Task& task, QWidget* card) {
   auto* box = new QWidget(card);
-  auto* grid = new QGridLayout(box);
-  grid->setContentsMargins(0, 0, 0, 0);
+  auto* layout = new QVBoxLayout(box);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto* grid = new QGridLayout();
+  layout->addLayout(grid);
   constexpr int kColumns = 4;
-  int thumbs = 0;
+  grid->setColumnStretch(kColumns, 1);
+  QList<QPair<QString, QString>> pictures;
   QStringList others;
   for (const auto& attachment : task.attachments) {
     const QString name = QString::fromStdString(attachment.name);
     const QString file = QString::fromStdString(attachment.file);
-    if (file.isEmpty() || !is_image_file(name) || thumbs == kThumbsPerCard) {
-      others << name;
-      continue;
-    }
-    auto* cell = new QVBoxLayout();
-    auto* thumb = new TaskImage(file, name, kThumbBound, images_, box);
-    thumb->setFixedSize(kThumbBound);
-    thumb->setAlignment(Qt::AlignCenter);
-    cell->addWidget(thumb);
-    auto* caption = new QLabel(box);
-    caption->setObjectName("mutedLabel");
-    caption->setTextFormat(Qt::PlainText);
-    caption->setText(caption->fontMetrics().elidedText(name, Qt::ElideMiddle, kThumbBound.width()));
-    caption->setToolTip(name);
-    cell->addWidget(caption);
-    grid->addLayout(cell, thumbs / kColumns, thumbs % kColumns, Qt::AlignLeft | Qt::AlignTop);
-    ++thumbs;
+    if (!file.isEmpty() && is_image_file(name)) pictures.append({file, name});
+    else others << name;
   }
-  grid->setColumnStretch(kColumns, 1);
+
+  // Keep the first render cheap even when a review has dozens of plates.
+  // Later images are just as inspectable as the first eight.
+  if (!pictures.isEmpty()) {
+    auto* more = new QPushButton(box);
+    more->setObjectName("taskMoreImages");
+    layout->addWidget(more, 0, Qt::AlignLeft);
+    auto append = [this, box, grid, more, pictures, next = 0]() mutable {
+      const int total = static_cast<int>(pictures.size());
+      const int end = std::min(next + kThumbsPerCard, total);
+      for (; next < end; ++next) {
+        const auto& [file, name] = pictures.at(next);
+        auto* cell = new QVBoxLayout();
+        auto* thumb = new TaskImage(file, name, kThumbBound, images_, box);
+        thumb->setFixedSize(kThumbBound);
+        thumb->setAlignment(Qt::AlignCenter);
+        cell->addWidget(thumb);
+        auto* caption = new QLabel(box);
+        caption->setObjectName("mutedLabel");
+        caption->setTextFormat(Qt::PlainText);
+        caption->setText(caption->fontMetrics().elidedText(name, Qt::ElideMiddle, kThumbBound.width()));
+        caption->setToolTip(name);
+        cell->addWidget(caption);
+        grid->addLayout(cell, next / kColumns, next % kColumns, Qt::AlignLeft | Qt::AlignTop);
+      }
+      more->setVisible(next < total);
+      more->setText(tr("Show more images (%1 remaining)").arg(total - next));
+    };
+    append();
+    connect(more, &QPushButton::clicked, box, append);
+  }
+
   if (!others.isEmpty()) {
     auto* list = new QLabel(box);
     list->setObjectName("mutedLabel");
     list->setTextFormat(Qt::PlainText);
     list->setWordWrap(true);
     list->setText(QStringLiteral("Attached: %1").arg(others.join(QStringLiteral(" · "))));
-    grid->addWidget(list, (thumbs + kColumns - 1) / kColumns, 0, 1, kColumns + 1);
+    layout->addWidget(list);
   }
   return box;
 }

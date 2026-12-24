@@ -89,12 +89,15 @@ add_screen_test(NAME review_gui_smoke_test DIR review SOURCES review_gui_smoke_t
 add_screen(tasks
   CORE tasks_model.cpp tasks_model.hpp
   QT register.cpp register.hpp tasks_screen.cpp tasks_screen_build.cpp tasks_screen_cards.cpp
-    tasks_screen.hpp task_image_loader.cpp task_image_loader.hpp)
+    tasks_screen.hpp task_image_loader.cpp task_image_loader.hpp
+    task_image_window.cpp task_image_window.hpp)
 add_screen_test(NAME tasks_core_tests DIR tasks SOURCES tasks_core_test.cpp LINK tasks_core)
 add_screen_test(NAME tasks_live_test DIR tasks SOURCES tasks_live_test.cpp LINK tasks_core
   LIVE_PORT_ENV RP_TASKS_LIVE_PORT)
 add_screen_test(NAME tasks_gui_smoke_test DIR tasks SOURCES tasks_gui_smoke_test.cpp LINK tasks_qt GUI)
 add_screen_test(NAME tasks_attachments_gui_test DIR tasks SOURCES tasks_attachments_gui_test.cpp LINK tasks_qt GUI)
+add_screen_test(NAME tasks_image_window_gui_test DIR tasks SOURCES tasks_image_window_gui_test.cpp
+  LINK tasks_qt screen_common_qt Qt6::Test GUI AUTOMOC)
 
 # ---- overview ----------------------------------------------------------------
 add_screen(overview

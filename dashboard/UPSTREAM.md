@@ -998,9 +998,11 @@ did not are verbatim at the new pin.
 | `src/screens/studio/studio_model.hpp` | verbatim | |
 | `src/screens/studio/studio_screen.cpp` | verbatim | |
 | `src/screens/studio/studio_screen.hpp` | verbatim | |
-| `src/screens/tasks/README.md` | adapted | Documents task attachments and off-thread image decoding. |
+| `src/screens/tasks/README.md` | adapted | Documents task attachments, full-resolution inspection and off-thread decoding. |
 | `src/screens/tasks/task_image_loader.cpp` | ca-only | Decodes task images on worker threads and drops results for tasks no longer shown. |
 | `src/screens/tasks/task_image_loader.hpp` | ca-only |  |
+| `src/screens/tasks/task_image_window.cpp` | ca-only | Independent, zoomable views of source images for cards and notes. |
+| `src/screens/tasks/task_image_window.hpp` | ca-only |  |
 | `src/screens/tasks/register.cpp` | verbatim | |
 | `src/screens/tasks/register.hpp` | verbatim | |
 | `src/screens/tasks/tasks_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -1387,6 +1389,7 @@ did not are verbatim at the new pin.
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_attachments_gui_test.cpp` | ca-only | Attachment thumbnails, stale-decode drops and the 4K UI-thread stall limit. |
+| `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |
 | `test/screens/tasks/tasks_core_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |
