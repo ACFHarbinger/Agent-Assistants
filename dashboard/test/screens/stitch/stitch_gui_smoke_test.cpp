@@ -8,6 +8,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QPushButton>
@@ -64,6 +65,13 @@ int main(int argc, char** argv) {
     ws.apply_saved_adjustments_json(R"({"disabled_edges":[[0,1]],"edge_disables_applied":false})");
     const auto* warning = ws.findChild<QLabel*>("stitchUnappliedEdges");
     assert(warning && !warning->isHidden());
+    for (int tab = 0; tab < ws.feature_tabs()->count(); ++tab) {
+        ws.feature_tabs()->setCurrentIndex(tab);
+        assert(warning->isVisibleTo(&ws));
+    }
+    ws.feature_tabs()->setCurrentIndex(0);
+    ws.apply_saved_adjustments_json(R"({"disabled_edges":[[0,1]],"edge_disables_applied":true})");
+    assert(warning->isHidden());
     ws.apply_saved_adjustments_json(R"({"disabled_edges":[],"edge_disables_applied":false})");
     assert(warning->isHidden());
 
@@ -104,7 +112,21 @@ int main(int argc, char** argv) {
     ws.apply_workspace_json(response(a));
     ws.apply_saved_adjustments_json(R"({"disabled_edges":[[0,1]],"edge_disables_applied":false})");
     assert(!warning->isHidden());
+    ws.apply_saved_adjustments_json(R"({"adjustments_path":"edits_v3.json","disabled_edges":[[0,1]],"edge_disables_applied":false})");
     ws.apply_rerun_json(response(b));
+    assert(warning->isVisibleTo(&ws)); // Missing source metadata cannot confirm this edit.
+    auto rerun = [&](const QString& method, const QString& source) {
+        assert(meta.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        meta.write(QJsonDocument(QJsonObject{{"method", method}, {"source_adjustments_path", source},
+                                            {"panorama_origin", QJsonArray{-8, 0}}}).toJson());
+        meta.close();
+        ws.apply_rerun_json(response(b));
+    };
+    rerun("stitcher_v0_resolved", "edits_v2.json");
+    assert(warning->isVisibleTo(&ws));
+    rerun("stitcher_v0_adjusted", "edits_v3.json");
+    assert(warning->isVisibleTo(&ws));
+    rerun("stitcher_v0_resolved", "edits_v3.json");
     assert(warning->isHidden());
     auto* compare = ws.findChild<QPushButton*>("stitchComparePixels");
     assert(compare && compare->isEnabled());

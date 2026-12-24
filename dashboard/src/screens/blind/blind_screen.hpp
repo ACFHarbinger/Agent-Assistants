@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTextEdit>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -55,9 +56,13 @@ class BlindWidget : public QWidget {
   BestOfFourWidget* best_of_four() const { return best_of_four_; }
 
  private:
+  friend class BlindScreen;
+  void open_pack(const std::string& requested);
   void build_ui();
   void clear_review();
   void load_review();
+  void restore_edits();
+  void store_edits();
   void load_pair();
   void load_results();
   void update_enabled();
@@ -75,9 +80,13 @@ class BlindWidget : public QWidget {
   std::string pack_;
   PackInfo info_{};
   std::map<std::string, Pick> picks_;
+  std::map<std::string, Pick> edits_;
+  QString recovery_key_;
+  std::string requested_pack_;
   bool sealed_ = false;
   bool syncing_pair_ui_ = false;
 
+  QTabWidget* tabs_ = nullptr;
   QComboBox* packs_box_ = nullptr;
   QLineEdit* reviewer_edit_ = nullptr;
   QPushButton* prev_pair_btn_ = nullptr;

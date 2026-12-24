@@ -365,6 +365,13 @@ StitchWorkspaceWidget::StitchWorkspaceWidget(QWidget* parent) : QWidget(parent) 
     summary_label_->setWordWrap(true);
     root->addWidget(summary_label_);
 
+    // Keep this outside the tabs so the warning also appears on the match graph.
+    unapplied_edges_label_ = new QLabel("Edge disables saved. The panorama still uses the previous graph.", this);
+    unapplied_edges_label_->setObjectName("stitchUnappliedEdges");
+    unapplied_edges_label_->setWordWrap(true);
+    unapplied_edges_label_->hide();
+    root->addWidget(unapplied_edges_label_);
+
     // --- 5 ASP Feature Tabs ---
     tabs_ = new QTabWidget(this);
     build_match_graph_tab();

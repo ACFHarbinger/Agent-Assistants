@@ -128,8 +128,13 @@ void TaskImageLoader::finish(const QString& key, const QImage& image, bool skipp
     if (!skipped) ++dropped_;
     return;
   }
+  // A callback can synchronously close the view or rebuild its selection.
+  // This batch has already left jobs_, so drop_waiting() cannot clear it.
+  const QPointer<TaskImageLoader> alive(this);
+  const auto generation = generation_;
   for (const Waiter& waiter : job.waiters) {
-    if (!waiter.receiver) {
+    if (!alive) return;
+    if (generation != generation_ || !waiter.receiver) {
       ++dropped_;
       continue;
     }

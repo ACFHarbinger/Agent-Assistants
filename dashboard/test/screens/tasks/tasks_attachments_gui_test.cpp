@@ -164,6 +164,24 @@ void test_scaled_off_thread(const QDir& dir) {
   expect(wait_until([&] { return cached; }), "the cached image is delivered");
 }
 
+void test_selection_changes_during_shared_delivery(const QDir& dir) {
+  const QString path = solid_png(dir, "shared.png", Qt::blue);
+  TaskImageLoader loader;
+  QObject receiver;
+  const QSize size(100, 100);
+  bool stale = false, current = false;
+  // The card and note share a decode. Delivering the card can rebuild the list
+  // before the old note callback runs, even with both receivers still alive.
+  loader.request(path, size, &receiver, [&](const QImage&) {
+    loader.drop_waiting();
+    loader.request(path, size, &receiver, [&](const QImage& image) { current = !image.isNull(); });
+  });
+  loader.request(path, size, &receiver, [&](const QImage&) { stale = true; });
+  expect(wait_until([&] { return current; }), "new selection receives its image");
+  expect(!stale && loader.dropped() == 1 && loader.delivered() == 2,
+         "remaining callbacks from the old selection are dropped");
+}
+
 void test_receiver_gone(const QDir& dir) {
   const QString path = solid_png(dir, "gone.png", Qt::green);
   TaskImageLoader loader;
@@ -453,6 +471,7 @@ int main(int argc, char** argv) {
 
   test_parse();
   test_scaled_off_thread(dir);
+  test_selection_changes_during_shared_delivery(dir);
   test_receiver_gone(dir);
   test_queued_work_is_skipped(dir);
   test_task_leaves_the_list(dir);
