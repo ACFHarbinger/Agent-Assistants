@@ -246,7 +246,7 @@ class Supervisor:
         if request is None:
             return
         if not isinstance(request, dict) or not request.keys() <= {
-            "count", "vram_gb", "prefer", "exclusive", "allow_mixed"
+            "count", "vram_gb", "power_w", "prefer", "exclusive", "allow_mixed", "verify_pins"
         }:
             raise JobError("invalid gpu_request")
         count = request.get("count")
@@ -256,12 +256,29 @@ class Supervisor:
         if (isinstance(memory, bool) or not isinstance(memory, (int, float))
                 or not math.isfinite(memory) or memory <= 0):
             raise JobError("gpu_request.vram_gb must be a positive finite number")
+        if "power_w" in request and request["power_w"] is not None:
+            power = request["power_w"]
+            if (isinstance(power, bool) or not isinstance(power, (int, float))
+                    or not math.isfinite(power) or power <= 0):
+                raise JobError("gpu_request.power_w must be a positive finite number")
         prefer = request.get("prefer", "any")
         if not isinstance(prefer, str) or prefer not in {"any", "homogeneous", "ti", "3090-ti", "3090"}:
             raise JobError("invalid gpu_request.prefer")
-        for flag in ("exclusive", "allow_mixed"):
+        for flag in ("exclusive", "allow_mixed", "verify_pins"):
             if flag in request and not isinstance(request[flag], bool):
                 raise JobError(f"gpu_request.{flag} must be true or false")
+
+    def _verify_catalog_pins(self, env: dict) -> None:
+        """Check catalog digests via the pipeline Python without importing pipeline here."""
+        proc = subprocess.run(
+            [pipeline_command()[0], "-m", "pipeline.src.assets.images.batch_pins", "--verify"],
+            env=env, cwd=repo_root(), capture_output=True, text=True, timeout=30, check=False,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip() or (
+                f"pin verification exited with status {proc.returncode}"
+            )
+            raise ValueError(detail[-ERROR_KEEP:])
 
     def _spawn(self, row: dict, env: dict) -> subprocess.Popen:
         return subprocess.Popen(
@@ -354,8 +371,13 @@ class Supervisor:
                     continue
                 lease = None
                 if request is not None:
+                    broker_spec = {
+                        k: v for k, v in request.items()
+                        if k != "verify_pins" and not (k == "power_w" and v is None)
+                    }
+                    broker_spec["job_id"] = row["id"]
                     try:
-                        lease = self.broker.call("request", spec={**request, "job_id": row["id"]})
+                        lease = self.broker.call("request", spec=broker_spec)
                     except BrokerError as exc:
                         # The job stays queued; record why once, not on every tick.
                         if row["error"] != str(exc):
@@ -376,6 +398,22 @@ class Supervisor:
                 env = worker_environment(
                     self.store.path, job_token=token, control_url=self.control_url,
                 )
+                if request is not None and request.get("verify_pins") is True:
+                    try:
+                        self._verify_catalog_pins(env)
+                    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+                        error = str(exc).strip() or "pin verification failed"
+                        if lease:
+                            try:
+                                self.broker.call("process_exited", lease_id=lease["lease_id"])
+                                self.broker.call("release", lease_id=lease["lease_id"])
+                            except BrokerError:
+                                error += "; GPU lease release unavailable"
+                        self.store.update(
+                            row["id"], state="failed", finished=timestamp(),
+                            error=error[-ERROR_KEEP:],
+                        )
+                        continue
                 # CPU workers cannot silently allocate a GPU outside the pool.
                 env["CUDA_VISIBLE_DEVICES"] = lease["cuda_visible_devices"] if lease else ""
                 self.store.update(row["id"], state="running", started=timestamp(), error=None,

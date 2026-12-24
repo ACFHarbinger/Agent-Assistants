@@ -85,15 +85,13 @@ extract::ExtractOptionsState ExtractScreenWidget::folder_run_options() const {
 
 void ExtractScreenWidget::extract_loaded_folder() {
   if (active_folder_path_.empty()) return;
-  const auto opts = folder_run_options();
-  recents_override_ = opts;
-  export_panel_->extract_with(opts, 0);
-  recents_override_.reset();
+  submit_extract_now(folder_run_options(), options_panel_->settings(), 0, false);
 }
 
 void ExtractScreenWidget::hold_loaded_folder() {
   if (active_folder_path_.empty()) return;
-  queue_panel_->add_hold_item(folder_run_options(), extract::HoldKind::Extract, 0, current_iso_utc());
+  queue_panel_->add_hold_item(folder_run_options(), extract::HoldKind::Extract, 0, current_iso_utc(),
+                              options_panel_->settings());
   set_status(QString("Added Extract Folder to queue (%1 on hold).")
                  .arg(queue_panel_->model().hold_items().size()));
 }

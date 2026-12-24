@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "app/command_palette_dialog.hpp"
+#include "app/pipeline_status_strip.hpp"
 #include "app/server_launcher.hpp"
 #include "app/session_state.hpp"
 #include "app/shortcut_help_dialog.hpp"
@@ -125,6 +126,8 @@ class MainWindow : public QMainWindow {
   int tasks_unread_count() const { return tasks_unread_count_; }
   // Floating open-tasks tray over every screen (collapsible).
   TaskTrayWidget* task_tray() const { return task_tray_; }
+  // Global active /jobs/pipeline progress & cancel strip (#600).
+  PipelineStatusStrip* pipeline_strip() const { return pipeline_strip_; }
 
   // Header layout inspection and extension points.
   QFrame* header_bar() const { return header_bar_; }
@@ -392,6 +395,7 @@ class MainWindow : public QMainWindow {
   void populate_jobs_menu();
   QString toast_job_;
   QTimer* status_bar_timer_ = nullptr;
+  PipelineStatusStrip* pipeline_strip_ = nullptr;
   QFrame* persistent_status_bar_ = nullptr;
   QPushButton* status_server_pill_ = nullptr;
   QPushButton* status_gpu_pill_ = nullptr;

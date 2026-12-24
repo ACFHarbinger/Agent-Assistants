@@ -8,6 +8,107 @@
 
 namespace rp::dashboard::stitch {
 
+bool is_supported_stitch_image_path(const std::string& path) {
+    return is_synthetic_image_ext(path);
+}
+
+ParsedStitchInputs parse_stitch_inputs_param(const std::string& raw_or_hash) {
+    ParsedStitchInputs out;
+    std::string inputs_raw = trim(raw_or_hash);
+    if (inputs_raw.empty()) return out;
+
+    auto try_parse_json_inputs = [&](const std::string& text) -> bool {
+        if (text.empty()) return false;
+        if (text.front() == '[') {
+            JsonValue parsed;
+            if (!rp::dashboard::json_util::json_parse(text, parsed) || !parsed.is_array()) return false;
+            out.explicit_selection = true;
+            for (const auto& elem : *parsed.as_array()) {
+                if (elem.is_string() && !trim(elem.as_string()).empty()) {
+                    out.direct_paths.push_back(trim(elem.as_string()));
+                }
+            }
+            return true;
+        }
+        if (text.front() == '{' && text.find("rp.selection_manifest.v1") != std::string::npos) {
+            out.manifest_json = text;
+            out.explicit_selection = true;
+            return true;
+        }
+        return false;
+    };
+
+    if (try_parse_json_inputs(inputs_raw)) return out;
+
+    if (inputs_raw.find('?') != std::string::npos || inputs_raw.rfind("inputs=", 0) == 0 ||
+        inputs_raw.rfind("manifest_path=", 0) == 0 || inputs_raw.rfind("manifest_json=", 0) == 0) {
+        const size_t q = inputs_raw.find('?');
+        const std::string qs = (q == std::string::npos) ? inputs_raw : inputs_raw.substr(q + 1);
+        inputs_raw.clear();
+        size_t pos = 0;
+        while (pos <= qs.size()) {
+            size_t amp = qs.find('&', pos);
+            std::string kv = (amp == std::string::npos) ? qs.substr(pos) : qs.substr(pos, amp - pos);
+            size_t eq = kv.find('=');
+            if (eq != std::string::npos) {
+                const std::string key = to_lower(rp::dashboard::json_util::url_decode(kv.substr(0, eq)));
+                const std::string val = rp::dashboard::json_util::url_decode(kv.substr(eq + 1));
+                if (key == "inputs") inputs_raw = trim(val);
+                else if (key == "manifest_path") { out.manifest_path = trim(val); out.explicit_selection = true; }
+                else if (key == "manifest_json") { out.manifest_json = trim(val); out.explicit_selection = true; }
+                else if (key == "mode") {
+                    const std::string low_val = to_lower(trim(val));
+                    if (low_val == "append" || low_val == "replace") {
+                        out.append = (low_val == "append");
+                    } else {
+                        out.mode = parse_stitch_mode(val);
+                    }
+                } else if (key == "input_mode" || key == "append") {
+                    if (auto app = parse_append_flag(val)) out.append = *app;
+                } else if (key == "replace") {
+                    if (auto rep = parse_append_flag(val)) out.append = !*rep;
+                }
+            }
+            if (amp == std::string::npos) break;
+            pos = amp + 1;
+        }
+    }
+
+    if (!out.manifest_path.empty() || !out.manifest_json.empty()) return out;
+    if (inputs_raw.empty() || try_parse_json_inputs(inputs_raw)) return out;
+
+    const size_t colon = inputs_raw.find(':');
+    if (colon != std::string::npos && colon > 1) {
+        const std::string left = trim(inputs_raw.substr(0, colon));
+        const std::string right = trim(inputs_raw.substr(colon + 1));
+        if (is_run_id_token(left)) {
+            out.extract_run_id = left;
+            size_t start = 0;
+            while (start <= right.size()) {
+                size_t comma = right.find(',', start);
+                std::string tok = trim((comma == std::string::npos) ? right.substr(start)
+                                                                    : right.substr(start, comma - start));
+                if (!tok.empty() && tok != "*") out.frame_ids.push_back(tok);
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            out.explicit_selection = !out.frame_ids.empty();
+            return out;
+        }
+    }
+
+    size_t start = 0;
+    while (start <= inputs_raw.size()) {
+        size_t comma = inputs_raw.find(',', start);
+        std::string p = trim((comma == std::string::npos) ? inputs_raw.substr(start)
+                                                          : inputs_raw.substr(start, comma - start));
+        if (!p.empty() && is_supported_stitch_image_path(p)) out.direct_paths.push_back(p);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return out;
+}
+
 StitchResult StitchResult::from_json(const JsonValue& v) {
     StitchResult r;
     if (const auto* f = v.find("output_path")) r.output_path = f->as_string();

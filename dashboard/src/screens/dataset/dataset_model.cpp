@@ -58,8 +58,15 @@ bool catalog_stats_from_json(const std::string& body, CatalogStats& out) {
   if (!rp::dashboard::json::json_parse(body, root) || !root.is_object()) return false;
   out = CatalogStats{};
   out.route = root.at("route").as_string();
+  const JsonValue& id_val = root.at("id");
   const JsonValue& dataset = root.at("dataset");
   if (dataset.is_string() && !dataset.str.empty()) out.dataset = dataset.str;
+  if (id_val.is_string() && !id_val.str.empty()) {
+    out.id = id_val.str;
+    if (!out.dataset.has_value()) out.dataset = id_val.str;
+  } else if (out.dataset.has_value()) {
+    out.id = *out.dataset;
+  }
   out.images = root.at("images").as_int();
   out.by_review_state = count_map(root.at("by_review_state"));
   out.by_content_tier = count_map(root.at("by_content_tier"));

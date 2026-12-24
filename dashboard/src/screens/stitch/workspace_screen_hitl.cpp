@@ -591,11 +591,34 @@ void StitchWorkspaceWidget::on_ab_reveal_clicked() {
     reveal_blind_ab();
 }
 
+QString StitchWorkspaceWidget::current_blind_pack_id() const {
+    const QString sid = ab_identity_.value(QStringLiteral("session_id")).toString().trimmed();
+    if (!sid.isEmpty() && sid != QStringLiteral("manual")) return sid;
+    const QString pid = ab_identity_.value(QStringLiteral("pack_id")).toString().trimmed();
+    if (!pid.isEmpty()) return pid;
+    const QString ax = ab_x_edit_ ? ab_x_edit_->text().trimmed() : QString();
+    if (!ax.isEmpty()) {
+        const QDir dir = QFileInfo(ax).dir();
+        if (dir.dirName() == QStringLiteral("pairs")) {
+            QDir parent = dir;
+            if (parent.cdUp()) return parent.dirName();
+        }
+    }
+    return {};
+}
+
+QString StitchWorkspaceWidget::current_blind_inspect_uri() const {
+    // Preserve frozen blind A/B side order when active (#599).
+    const std::string ax = blind_ab_.active ? blind_ab_.option_a_path()
+                                            : ab_x_edit_->text().trimmed().toStdString();
+    const std::string ay = blind_ab_.active ? blind_ab_.option_b_path()
+                                            : ab_y_edit_->text().trimmed().toStdString();
+    return QString::fromStdString(inspect_local_ab_target(ax, ay));
+}
+
 void StitchWorkspaceWidget::on_ab_open_inspect_clicked() {
-    const std::string ax = ab_x_edit_->text().trimmed().toStdString();
-    const std::string ay = ab_y_edit_->text().trimmed().toStdString();
-    const std::string uri = inspect_local_ab_target(ax, ay);
-    if (!uri.empty()) emit inspect_ab_requested(QString::fromStdString(uri));
+    const QString uri = current_blind_inspect_uri();
+    if (!uri.isEmpty()) emit inspect_ab_requested(uri);
 }
 
 }  // namespace rp::dashboard::stitch

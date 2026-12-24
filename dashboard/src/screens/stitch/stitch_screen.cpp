@@ -70,6 +70,13 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     inputs_list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     in_layout->addWidget(inputs_list_, 1);
 
+    member_banner_label_ = new QLabel(in_box);
+    member_banner_label_->setObjectName(QStringLiteral("stitchMemberBanner"));
+    member_banner_label_->setWordWrap(true);
+    member_banner_label_->setTextFormat(Qt::PlainText);
+    member_banner_label_->hide();
+    in_layout->addWidget(member_banner_label_);
+
     auto* order_row = new QHBoxLayout();
     auto* up_btn = new QPushButton("Up", in_box);
     auto* down_btn = new QPushButton("Down", in_box);
@@ -316,47 +323,20 @@ void StitchWidget::set_form_state(const StitchFormState& state) {
 }
 
 void StitchWidget::apply_inputs_param(const std::string& inputs_param) {
-    const ParsedStitchInputs parsed = parse_stitch_inputs_param(inputs_param);
-    if (parsed.mode.has_value()) {
-        state_.mode = *parsed.mode;
-        if (int idx = mode_combo_->findData(QString::fromStdString(to_string(state_.mode))); idx >= 0) {
-            syncing_ = true;
-            mode_combo_->setCurrentIndex(idx);
-            syncing_ = false;
-        }
-    }
-    if (!parsed.extract_run_id.empty()) {
-        QStringList ids;
-        for (const auto& fid : parsed.frame_ids) ids << QString::fromStdString(fid);
-        emit fetch_extract_run_frames_requested(QString::fromStdString(parsed.extract_run_id), ids);
-        fetch_extract_run_frames_http(parsed.extract_run_id, parsed.frame_ids);
-        return;
-    }
-    if (!parsed.direct_paths.empty()) {
-        const bool had = !state_.inputs.empty();
-        std::vector<StitchInputItem> incoming;
-        for (const auto& p : parsed.direct_paths) incoming.push_back({p, std::nullopt, "", std::nullopt});
-        state_.inputs = merge_stitch_inputs(state_.inputs, incoming);
-        if (!had && !state_.stem_touched) {
-            state_.stem = derive_stem_from_inputs(parsed.direct_paths);
-            syncing_ = true;
-            stem_edit_->setText(QString::fromStdString(state_.stem));
-            syncing_ = false;
-        }
-        rebuild_inputs_list();
-        refresh_ui();
-    }
+    NavigationRequest req{"stitch", {{"inputs", inputs_param}}};
+    apply_navigation_request(req);
 }
 
 void StitchWidget::fetch_extract_run_frames_http(const std::string& run_id,
-                                                 const std::vector<std::string>& frame_ids) {
+                                                 const std::vector<std::string>& frame_ids,
+                                                 bool append_mode) {
     const std::string url = "/extract/runs/" + rp::dashboard::json_util::url_encode(run_id) + "/frames";
-    get_raw(url, [this, run_id, frame_ids](bool ok, const QByteArray& bytes, const QString& err) {
+    get_raw(url, [this, run_id, frame_ids, append_mode](bool ok, const QByteArray& bytes, const QString& err) {
         if (!ok) {
             emit status_message("Failed to load extract run frames: " + err);
             return;
         }
-        apply_extract_run_frames_json(run_id, frame_ids, bytes.toStdString());
+        apply_extract_run_frames_json(run_id, frame_ids, bytes.toStdString(), append_mode);
         emit status_message(QString("Loaded %1 frame(s) from extract run %2.")
                                 .arg(state_.inputs.size())
                                 .arg(QString::fromStdString(run_id)));
@@ -365,24 +345,21 @@ void StitchWidget::fetch_extract_run_frames_http(const std::string& run_id,
 
 void StitchWidget::apply_extract_run_frames_json(const std::string& run_id,
                                                  const std::vector<std::string>& frame_ids,
-                                                 const std::string& json_text) {
+                                                 const std::string& json_text,
+                                                 bool append_mode) {
     JsonValue parsed;
     if (!rp::dashboard::json_util::json_parse(json_text, parsed)) return;
     const auto refs = parse_extract_run_frames(parsed);
-    const auto selected = select_frames_by_ids(refs, frame_ids);
-    const bool had = !state_.inputs.empty();
-    state_.inputs = merge_stitch_inputs(state_.inputs, selected);
-    if (!had && !state_.stem_touched && !selected.empty()) {
-        std::vector<std::string> paths;
-        for (const auto& s : selected) paths.push_back(s.path);
-        const std::string src = parsed.find("source") ? parsed.find("source")->as_string() : run_id;
-        state_.stem = derive_stem_from_inputs(paths, src);
-        syncing_ = true;
-        stem_edit_->setText(QString::fromStdString(state_.stem));
-        syncing_ = false;
+    std::vector<StitchInputItem> selected = select_frames_by_ids(refs, frame_ids);
+    if (frame_ids.empty()) {
+        selected.erase(std::remove_if(selected.begin(), selected.end(),
+                                      [](const StitchInputItem& item) {
+                                          return !is_supported_stitch_image_path(item.path);
+                                      }),
+                       selected.end());
     }
-    rebuild_inputs_list();
-    refresh_ui();
+    const std::string src = parsed.find("source") ? parsed.find("source")->as_string() : run_id;
+    apply_direct_items(std::move(selected), append_mode, src);
 }
 
 void StitchWidget::set_known_output_paths(const std::vector<std::string>& paths) {

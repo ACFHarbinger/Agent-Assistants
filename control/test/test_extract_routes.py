@@ -24,13 +24,13 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from src import REPO_ROOT
 from src.dashboard.review import extract as extract_dashboard
 from src.server import routes, serve
 from src.server.accounts import bootstrap_overseer, save_account
 from src.shared.errors import JobError
 from src.supervise.store import KINDS, JobStore
 from src.supervise.supervisor import Supervisor
+
 from rp_host import needs_host, needs_package
 
 
@@ -220,6 +220,48 @@ class ExtractRouteTests(unittest.TestCase):
         self.assertEqual(len(payload["frames"]), 2)
         self.assertEqual({f["episode"] for f in payload["frames"]}, {"ep1", "ep2"})
 
+    def test_frames_only_gallery_requires_marker_and_rejects_symlinks(self):
+        run = self.root / "output"
+        outside = self.root / "outside.png"
+        outside.touch()
+        for name in ("b", "a", "missing", "bad", "linked"):
+            part = run / name
+            (part / "frames").mkdir(parents=True)
+            for leaf in ("frame_2.png", "frame_1.png"):
+                (part / "frames" / leaf).touch()
+            (part / "frames" / "frame_3.png").symlink_to(outside)
+            if name == "missing":
+                continue
+            if name == "linked":
+                (part / "frames_only.json").symlink_to(run / "a" / "frames_only.json")
+                continue
+            (part / "frames_only.json").write_text("{" if name == "bad" else '{"frames_only":true}')
+        (run / "alias").symlink_to(run / "b", target_is_directory=True)
+        job = {"payload": {"source": "input", "out_dir": str(run), "mode": "interval",
+                           "frames_only": True}, "kind": "extract", "state": "succeeded"}
+        with mock.patch.object(extract_dashboard.frames, "_job_store") as store:
+            store.return_value.get.return_value = job
+            frames = extract_dashboard.run_frames("a" * 32)["frames"]
+            self.assertEqual([(r["episode"], Path(r["path"]).name) for r in frames],
+                             [(ep, f"frame_{i}.png") for ep in ("a", "b") for i in (1, 2)])
+            self.assertTrue(all(r["t_ms"] is None for r in frames))
+            job["result"] = {"frames": [{"path": frames[0]["path"], "index": 0, "t_ms": 500}]}
+            isolated = extract_dashboard.run_frames("a" * 32)["frames"]
+            self.assertEqual([row["t_ms"] for row in isolated], [500])
+            job["payload"]["frames_only"] = False
+            self.assertEqual(extract_dashboard.run_frames("a" * 32)["frames"], [])
+            job["payload"]["frames_only"] = True
+            resumed = run / "missing"
+            valid = resumed / "frames" / "frame_1.png"
+            (resumed / "frames.jsonl").write_text("\n".join(
+                json.dumps({"blob_path": str(path), "index": i, "t_ms": 100 + i})
+                for i, path in enumerate([outside, valid])
+            ))
+            self.assertEqual(extract_dashboard.run_frames("a" * 32)["frames"][0]["t_ms"], 500)
+            job["result"]["videos"] = [{"out_dir": str(resumed), "state": "resumed"}]
+            merged = extract_dashboard.run_frames("a" * 32)["frames"]
+            self.assertEqual([f["t_ms"] for f in merged], [500, 101])
+
     def test_out_inside_source_rejected_read_only(self):
         # #206: sources are read-only; out may not be inside the source.
         src_dir = self.root / "episode"
@@ -235,6 +277,45 @@ class ExtractRouteTests(unittest.TestCase):
         self.assertIn("read-only", body["error"])
 
     # -- end-to-end over HTTP with the real worker ----------------------------
+
+    @needs_host()
+    @needs_package("PIL", "Pillow")
+    def test_frames_only_and_stitch_jobs_over_http(self):
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("ffmpeg/ffprobe not on PATH")
+        self.supervisor.worker_factory = self.supervisor._spawn
+        video = self.root / "input.mp4"
+        _write_video(video, frames=12)
+        for mode, extra in (("interval", {"frames_only": True}), ("v0", {"profile": "stitch"})):
+            with self.subTest(mode=mode):
+                out = self.root / mode
+                params = {"source": str(video), "out_dir": str(out), "mode": mode,
+                          "cuts_ms": [[125, 375]], "threads": 2, "catalog": False, **extra}
+                status, job = self.call("POST", "/jobs/pipeline", {"kind": "extract", "payload": params},
+                                        token=self.overseer)
+                self.assertEqual(status, 201)
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline:
+                    row = self.store.get(job["id"])
+                    if row["state"] in ("succeeded", "failed"):
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(row["state"], "succeeded", row.get("error"))
+                for key in ["threads", "cuts_ms", *extra]:
+                    self.assertEqual(row["payload"][key], params[key])
+                status, result = self.call("GET", f"/extract/runs/{job['id']}/frames", token=self.overseer)
+                self.assertEqual(status, 200)
+                frames = result["frames"]
+                self.assertTrue(frames)
+                self.assertTrue(all(f["t_ms"] < 125 or f["t_ms"] >= 375 for f in frames))
+                self.assertTrue(all(f["url"] and Path(f["path"]).is_file() for f in frames))
+                if mode == "interval":
+                    self.assertEqual(len(frames), 6)
+                    self.assertEqual({p.name for p in out.iterdir()}, {"frames", "frames_only.json"})
+                else:
+                    report = json.loads((out / "extractor_report.json").read_text())
+                    self.assertEqual(report["profile"], "stitch")
+                    self.assertTrue(any(f["cut_barrier"] for f in report["frames"]))
 
     @needs_host()
     @needs_package("PIL", "Pillow")

@@ -26,6 +26,7 @@
 
 #include "comparison.hpp"
 #include "core/server_config.hpp"
+#include "screen_handoff.hpp"
 
 namespace rp::dashboard::deduplicator {
 namespace {
@@ -132,6 +133,14 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   auto* footer = new QHBoxLayout;
   footer->addWidget(textLabel(tr("Near matches need review. To restore a copy, move it from "
                                   "_dupes to its parent folder when the original path is free."), this), 1);
+  send_stitch_ = button(tr("Send keepers to Stitcher"), "dedupSendStitch", this);
+  send_dataset_ = button(tr("Send keepers to Dataset"), "dedupSendDataset", this);
+  if (modal_) {
+    send_stitch_->hide();
+    send_dataset_->hide();
+  }
+  footer->addWidget(send_stitch_);
+  footer->addWidget(send_dataset_);
   move_ = button({}, "dedupMove", this);
   footer->addWidget(move_);
   layout->addLayout(footer);
@@ -151,6 +160,8 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   });
   connect(cancel_, &QPushButton::clicked, this, cancel);
   connect(move_, &QPushButton::clicked, this, [this] { run(true); });
+  connect(send_stitch_, &QPushButton::clicked, this, [this] { send_keepers_to("stitch"); });
+  connect(send_dataset_, &QPushButton::clicked, this, [this] { send_keepers_to("dataset"); });
   connect(all_, &QPushButton::clicked, this, [this] { chooseAll(true); });
   connect(clear_, &QPushButton::clicked, this, [this] { chooseAll(false); });
   connect(pairs_, &QListWidget::currentRowChanged, this, [this](int index) {
@@ -297,11 +308,82 @@ void DeduplicatorWidget::chooseAll(bool enabled) {
 
 void DeduplicatorWidget::updateButtons() {
   const auto count = review_.count();
+  const bool has_keepers = !review_.pairs().empty();
   all_->setEnabled(std::any_of(review_.pairs().begin(), review_.pairs().end(),
                                [](const Pair& pair) { return !pair.locked; }));
   clear_->setEnabled(count > 0);
   move_->setEnabled(count > 0);
   move_->setText(tr("Set aside selected copies (%1)…").arg(count));
+  if (send_stitch_) send_stitch_->setEnabled(has_keepers && !busy());
+  if (send_dataset_) send_dataset_->setEnabled(has_keepers && !busy());
+}
+
+void DeduplicatorWidget::set_source_folder(const QString& path) {
+  if (folder_) folder_->setText(path.trimmed());
+}
+
+void DeduplicatorWidget::set_compare_folder(const QString& path) {
+  if (against_) against_->setText(path.trimmed());
+}
+
+QString DeduplicatorWidget::source_folder() const {
+  return folder_ ? folder_->text().trimmed() : QString();
+}
+
+QString DeduplicatorWidget::compare_folder() const {
+  return against_ ? against_->text().trimmed() : QString();
+}
+
+void DeduplicatorWidget::set_review(Review review) {
+  clearReview();
+  review_ = std::move(review);
+  populate();
+}
+
+std::string DeduplicatorWidget::build_keepers_manifest_json(std::string* error) const {
+  return build_keepers_manifest_json_from_review(review_, error);
+}
+
+bool DeduplicatorWidget::send_keepers_to(const std::string& target_screen) {
+  std::string err;
+  const std::string manifest = build_keepers_manifest_json(&err);
+  if (manifest.empty()) {
+    const QString msg = QString::fromStdString(err.empty() ? "No keepers to send." : err);
+    status_->setText(msg);
+    if (status_cb_) status_cb_(msg.toStdString());
+    return false;
+  }
+  if (handoff_cb_) handoff_cb_(target_screen, manifest);
+  return true;
+}
+
+void DeduplicatorScreen::attach(const ScreenContext& ctx) {
+  ctx_ = ctx;
+  widget_->set_status_handler([this](const std::string& msg) {
+    if (ctx_.set_status) ctx_.set_status(msg);
+  });
+  widget_->set_keepers_handoff_handler(
+      [this](const std::string& target_screen, const std::string& manifest_json) {
+        if (!ctx_.navigate) return;
+        NavigationRequest req{target_screen, {{"manifest_json", manifest_json},
+                                              {"source", "deduplicator"}}};
+        if (target_screen == "stitch") req.params["mode"] = "panorama";
+        ctx_.navigate(req);
+      });
+}
+
+void DeduplicatorScreen::on_activated(const NavigationRequest& request) {
+  for (const char* key : {"folder", "path", "dir"}) {
+    auto it = request.params.find(key);
+    if (it != request.params.end() && !it->second.empty()) {
+      widget_->set_source_folder(QString::fromStdString(it->second));
+      break;
+    }
+  }
+  auto cmp = request.params.find("against");
+  if (cmp != request.params.end() && !cmp->second.empty()) {
+    widget_->set_compare_folder(QString::fromStdString(cmp->second));
+  }
 }
 
 void DeduplicatorWidget::finish(const QString& message) {

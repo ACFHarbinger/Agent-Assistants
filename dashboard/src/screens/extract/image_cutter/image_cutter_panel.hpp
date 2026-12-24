@@ -1,5 +1,6 @@
 #pragma once
 
+#include "auto_panels.hpp"
 #include "image_cutter_model.hpp"
 #include "screens/extract/gallery/gallery_model.hpp"
 
@@ -30,19 +31,31 @@ class SheetOverlayCanvas : public QWidget {
 
     void set_image(const QImage& image);
     void set_rects(const std::vector<SheetCutRect>& rects);
+    void set_panels(const std::vector<DetectedPanel>& panels);
+    const std::vector<DetectedPanel>& panels() const { return panels_; }
+    void move_panel_vertex(int panel_index, int vertex_index, const QPoint& img_pos);
     void set_fit_mode(bool fit, const QSize& viewport_size = QSize());
     void set_zoom(double zoom);
     double zoom() const { return zoom_; }
     bool fit_mode() const { return fit_mode_; }
 
+  signals:
+    void panel_vertex_moved(int panel_index, int vertex_index, const QPoint& img_pos);
+
   protected:
     void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
 
   private:
     void update_canvas_size(const QSize& viewport_size = QSize());
 
     QImage image_;
     std::vector<SheetCutRect> rects_;
+    std::vector<DetectedPanel> panels_;
+    int drag_panel_{-1};
+    int drag_vertex_{-1};
     double zoom_{1.0};
     bool fit_mode_{true};
     QSize last_viewport_;
@@ -67,6 +80,10 @@ class ImageCutterPanel : public QWidget {
     void cancel_cut();
     bool is_running() const { return running_; }
     size_t planned_rect_count() const { return planned_rects_.size(); }
+    const std::vector<DetectedPanel>& detected_panels() const { return detected_panels_; }
+    SheetOverlayCanvas* overlay_canvas() const { return canvas_; }
+    BatchPanelExportResult export_batch_folder(const QString& folder_path, const QString& out_dir);
+    void apply_panel_vertex_edit(int panel_index, int vertex_index, const QPoint& img_pos);
 
   signals:
     void config_changed();
@@ -81,6 +98,7 @@ class ImageCutterPanel : public QWidget {
     void on_browse_out_dir();
     void on_params_changed();
     void on_cut_step();
+    void on_batch_folder_clicked();
 
   private:
     void refresh_overlay();
@@ -91,10 +109,13 @@ class ImageCutterPanel : public QWidget {
     std::string default_out_root_;
     QImage source_image_;
     std::vector<SheetCutRect> planned_rects_;
+    std::vector<DetectedPanel> detected_panels_;
 
     QLineEdit* source_edit_{nullptr};
     QLineEdit* out_dir_edit_{nullptr};
     QComboBox* arrangement_combo_{nullptr};
+    QComboBox* reading_order_combo_{nullptr};
+    QPushButton* batch_btn_{nullptr};
     QSpinBox* frame_w_spin_{nullptr};
     QSpinBox* frame_h_spin_{nullptr};
     QSpinBox* offset_x_spin_{nullptr};

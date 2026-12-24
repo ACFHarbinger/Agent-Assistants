@@ -266,8 +266,8 @@ void ExtractScreenWidget::wire_signals() {
           &ExtractScreenWidget::on_snapshot_requested);
   connect(export_panel_, &extract::ExtractExportPanel::snapshot_picker_requested, this,
           &ExtractScreenWidget::open_snapshot_frame_picker);
-  connect(export_panel_, &extract::ExtractExportPanel::extract_requested, this,
-          &ExtractScreenWidget::on_extract_requested);
+  connect(export_panel_, &extract::ExtractExportPanel::extract_clicked, this,
+          [this]() { submit_extract_now(); });
   connect(export_panel_, &extract::ExtractExportPanel::export_job_requested, this,
           &ExtractScreenWidget::on_export_job_requested);
   connect(export_panel_, &extract::ExtractExportPanel::hold_current_requested, this,
@@ -308,6 +308,10 @@ void ExtractScreenWidget::wire_signals() {
           &ExtractScreenWidget::on_delete_paths_requested);
   connect(gallery_panel_, &extract::ExtractGalleryPanel::send_to_stitch_requested, this,
           &ExtractScreenWidget::send_to_stitch_requested);
+  connect(gallery_panel_, &extract::ExtractGalleryPanel::send_existing_frames_manifest_requested,
+          this, &ExtractScreenWidget::send_stitch_manifest_requested);
+  connect(gallery_panel_, &extract::ExtractGalleryPanel::run_and_stitch_requested, this,
+          &ExtractScreenWidget::trigger_stitch_this_pan);
   connect(gallery_panel_, &extract::ExtractGalleryPanel::compare_selected_requested, this,
           &ExtractScreenWidget::compare_in_inspect_requested);
   connect(gallery_panel_, &extract::ExtractGalleryPanel::load_output_dir_requested, this,

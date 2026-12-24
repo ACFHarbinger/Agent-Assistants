@@ -243,65 +243,6 @@ std::string validate_stitch_output_dir(const std::string& out_dir) {
     return "";
 }
 
-ParsedStitchInputs parse_stitch_inputs_param(const std::string& raw_or_hash) {
-    ParsedStitchInputs out;
-    std::string inputs_raw = trim(raw_or_hash);
-
-    // If passed a hash or query string (e.g., "#/stitch?inputs=...&mode=panorama")
-    if (inputs_raw.find('?') != std::string::npos || inputs_raw.rfind("inputs=", 0) == 0) {
-        const size_t q = inputs_raw.find('?');
-        const std::string qs = (q == std::string::npos) ? inputs_raw : inputs_raw.substr(q + 1);
-        inputs_raw.clear();
-
-        size_t pos = 0;
-        while (pos <= qs.size()) {
-            size_t amp = qs.find('&', pos);
-            std::string kv = (amp == std::string::npos) ? qs.substr(pos) : qs.substr(pos, amp - pos);
-            size_t eq = kv.find('=');
-            if (eq != std::string::npos) {
-                const std::string key = to_lower(rp::dashboard::json_util::url_decode(kv.substr(0, eq)));
-                const std::string val = rp::dashboard::json_util::url_decode(kv.substr(eq + 1));
-                if (key == "inputs") inputs_raw = trim(val);
-                else if (key == "mode") out.mode = parse_stitch_mode(val);
-            }
-            if (amp == std::string::npos) break;
-            pos = amp + 1;
-        }
-    }
-
-    if (inputs_raw.empty()) return out;
-
-    const size_t colon = inputs_raw.find(':');
-    if (colon != std::string::npos && colon > 1) {
-        const std::string left = trim(inputs_raw.substr(0, colon));
-        const std::string right = trim(inputs_raw.substr(colon + 1));
-        if (is_run_id_token(left)) {
-            out.extract_run_id = left;
-            size_t start = 0;
-            while (start <= right.size()) {
-                size_t comma = right.find(',', start);
-                std::string tok = trim((comma == std::string::npos) ? right.substr(start)
-                                                                    : right.substr(start, comma - start));
-                if (!tok.empty() && tok != "*") out.frame_ids.push_back(tok);
-                if (comma == std::string::npos) break;
-                start = comma + 1;
-            }
-            return out;
-        }
-    }
-
-    size_t start = 0;
-    while (start <= inputs_raw.size()) {
-        size_t comma = inputs_raw.find(',', start);
-        std::string p = trim((comma == std::string::npos) ? inputs_raw.substr(start)
-                                                          : inputs_raw.substr(start, comma - start));
-        if (!p.empty()) out.direct_paths.push_back(p);
-        if (comma == std::string::npos) break;
-        start = comma + 1;
-    }
-    return out;
-}
-
 std::vector<ExtractFrameRef> parse_extract_run_frames(const JsonValue& response) {
     std::vector<ExtractFrameRef> out;
     const JsonArray* arr = response.is_array()
@@ -334,7 +275,7 @@ std::vector<ExtractFrameRef> parse_extract_run_frames(const JsonValue& response)
 std::vector<StitchInputItem> select_frames_by_ids(const std::vector<ExtractFrameRef>& frames,
                                                   const std::vector<std::string>& frame_ids) {
     auto to_item = [](const ExtractFrameRef& r) {
-        return StitchInputItem{r.path, r.t_ms, r.mode, r.index};
+        return StitchInputItem{r.path, r.t_ms, r.mode, r.index, "", "", true, true};
     };
     if (frame_ids.empty()) {
         std::vector<StitchInputItem> all;
@@ -430,7 +371,7 @@ StitchFormState StitchFormState::from_json(const JsonValue& v) {
     if (const auto* arr = v.find("inputs"); arr && arr->is_array()) {
         for (const auto& elem : *arr->as_array()) {
             if (elem.is_string() && !elem.as_string().empty()) {
-                s.inputs.push_back({elem.as_string(), std::nullopt, "", std::nullopt});
+                s.inputs.push_back({elem.as_string(), std::nullopt, "", std::nullopt, "", "", true, true});
             }
         }
     }

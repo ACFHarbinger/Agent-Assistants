@@ -1,5 +1,6 @@
 #include "screens/extract/extract_screen.hpp"
 #include "screens/extract/export/frame_picker_dialog.hpp"
+#include "screens/extract/gallery/selection_handoff.hpp"
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
@@ -44,11 +45,17 @@ using namespace detail_extract_screen;
 
 void ExtractScreenWidget::on_export_job_requested(const QString& format,
                                                   const QString& json_payload) {
+  post_export_job(format, json_payload, nullptr);
+}
+
+void ExtractScreenWidget::post_export_job(const QString& format, const QString& json_payload,
+                                         const extract::HoldItem* held) {
   const auto kind =
       (format == "gif") ? extract::RecentRunKind::Gif : extract::RecentRunKind::Mp4;
-  recents_panel_->record_run(kind, options_panel_->options(), options_panel_->settings(),
-                             current_iso_utc(), 0, player_->duration_ms());
-  const bool from_queue = std::exchange(dispatching_from_queue_, false);
+  recents_panel_->record_run(kind, held ? held->options : options_panel_->options(),
+                             held ? held->settings : options_panel_->settings(),
+                             current_iso_utc(), 0, held ? held->video_duration_ms : player_->duration_ms());
+  const bool from_queue = held != nullptr;
   if (!api_) {
     set_run_status("Export " + format.toUpper() + ": control API not connected");
     return;
@@ -77,8 +84,10 @@ void ExtractScreenWidget::on_export_job_requested(const QString& format,
 }
 
 void ExtractScreenWidget::on_hold_current_requested(extract::HoldKind kind) {
-  queue_panel_->add_hold_item(options_panel_->options(), kind, player_->duration_ms(),
-                              current_iso_utc());
+  const bool folder = options_panel_->options().source_is_folder;
+  queue_panel_->add_hold_item(folder ? folder_run_options() : options_panel_->options(), kind,
+                              folder ? 0 : export_panel_->video_duration_ms(), current_iso_utc(),
+                              options_panel_->settings());
   // The view stays where it is; the status line says the item was queued.
   const QString what = kind == extract::HoldKind::ExportGif   ? QString("GIF")
                        : kind == extract::HoldKind::ExportMp4 ? QString("MP4")
@@ -89,18 +98,16 @@ void ExtractScreenWidget::on_hold_current_requested(extract::HoldKind kind) {
 }
 
 void ExtractScreenWidget::on_start_hold_item(const extract::HoldItem& item) {
-  const auto settings = options_panel_->settings();
-  dispatching_from_queue_ = true;
   if (item.kind == extract::HoldKind::Extract) {
-    on_extract_requested(QString::fromStdString(
-        json_util::json_stringify(extract::build_extract_job_body(item.options, settings))));
+    submit_extract_now(item.options, item.settings, item.video_duration_ms, true);
   } else {
     const auto fmt = (item.kind == extract::HoldKind::ExportGif) ? extract::ExportFormat::Gif
                                                                  : extract::ExportFormat::Mp4;
-    on_export_job_requested(
+    post_export_job(
         QString::fromStdString(extract::to_string(fmt)),
         QString::fromStdString(json_util::json_stringify(
-            extract::build_export_job_payload(item.options, fmt, item.video_duration_ms, settings))));
+            extract::build_export_job_payload(item.options, fmt, item.video_duration_ms, item.settings))),
+        &item);
   }
 }
 
@@ -161,7 +168,8 @@ void ExtractScreenWidget::on_add_recent_to_queue(const extract::RecentEntry& ent
   extract::HoldKind kind = extract::HoldKind::Extract;
   if (entry.kind == extract::RecentRunKind::Gif) kind = extract::HoldKind::ExportGif;
   else if (entry.kind == extract::RecentRunKind::Mp4) kind = extract::HoldKind::ExportMp4;
-  queue_panel_->add_hold_item(entry.options, kind, entry.video_duration_ms, current_iso_utc());
+  queue_panel_->add_hold_item(entry.options, kind, entry.video_duration_ms, current_iso_utc(),
+                              options_panel_->settings());
   set_status(QString("Added recent to queue (%1 on hold).")
                  .arg(queue_panel_->model().hold_items().size()));
 }
@@ -272,7 +280,31 @@ void ExtractScreenWidget::apply_jobs_response(const std::string& raw_body) {
   }
   active_run_ids_.swap(still_active);
   // Add each run's frames to the gallery; earlier output stays.
-  for (const std::string& id : finished_runs) append_run_frames(QString::fromStdString(id));
+  for (const std::string& id : finished_runs) {
+    if (!pending_stitch_run_id_.empty() && id == pending_stitch_run_id_) {
+      const std::string shot = pending_stitch_shot_id_;
+      pending_stitch_run_id_.clear();
+      pending_stitch_shot_id_.clear();
+      if (api_) {
+        QPointer<ExtractScreenWidget> self(this);
+        api_->get_json("/extract/runs/" + QString::fromStdString(id) + "/frames",
+                       [self, id, shot](const ApiResponse& resp) {
+                         if (!self || !resp.ok) return;
+                         json_util::JsonValue parsed;
+                         if (!json_util::json_parse(resp.raw_body.toStdString(), parsed)) return;
+                         const auto items = extract::parse_run_frames_response(parsed);
+                         self->gallery_panel_->append_items(items);
+                         const std::string manifest =
+                             extract::build_selection_manifest_for_gallery(id, items, shot);
+                         if (!manifest.empty()) {
+                           emit self->send_stitch_manifest_requested(QString::fromStdString(manifest));
+                         }
+                       });
+      }
+      continue;
+    }
+    append_run_frames(QString::fromStdString(id));
+  }
 
   if (active_run_ids_.empty()) {
     running_text_.clear();
@@ -401,6 +433,14 @@ void ExtractScreen::attach(const ScreenContext& ctx) {
                      if (ctx_.navigate) {
                        ctx_.navigate(
                            NavigationRequest{"stitch", {{"inputs", inputs_param.toStdString()}}});
+                     }
+                   });
+  QObject::connect(widget_.data(), &ExtractScreenWidget::send_stitch_manifest_requested, widget_.data(),
+                   [this](const QString& manifest_json) {
+                     if (ctx_.navigate) {
+                       ctx_.navigate(NavigationRequest{
+                           "stitch",
+                           {{"manifest_json", manifest_json.toStdString()}, {"mode", "panorama"}}});
                      }
                    });
   QObject::connect(widget_.data(), &ExtractScreenWidget::compare_in_inspect_requested,

@@ -26,6 +26,7 @@ struct NumericSummary {
 // dashboard/src/catalogTypes.ts CatalogStats.
 struct CatalogStats {
   std::string route;
+  std::string id;  // exact dataset version id returned by backend ("id" or "dataset")
   std::optional<std::string> dataset;
   long long images = 0;
   std::map<std::string, long long> by_review_state;

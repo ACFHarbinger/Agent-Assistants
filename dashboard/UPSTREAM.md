@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. Adds `workflow_recipes.cpp`, the pipeline status strip and six tests (#594, #597, #599, #600). |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -63,10 +63,10 @@ did not are verbatim at the new pin.
 | `src/app/session_state.cpp` | ca-only | Atomic per-account session snapshot file I/O, JSON serialization, and scope helpers. |
 | `src/app/session_state.hpp` | ca-only | Session restore scope enum, snapshot structs, and widget-tree capture/restore declarations. |
 | `src/app/session_widget_state.cpp` | ca-only | Deterministic Qt widget-tree state capture and restore split out of `session_state.cpp`. |
-| `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
-| `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
-| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. |
 | `src/app/server_launcher.cpp` | adapted | Sets `PYTHONPATH=.` exactly (an inherited value is dropped); passes `CA_HOME` (not `ROGUE_PLAY_DATA`) to the child; repo-root error text. The status line says when the server requires sign-in. The R1 options (`--cpu-job-cap`, `--session-kind`) are kept. |
+| `src/app/main_window_status.cpp` | ca-only | Definitions split out of `main_window.cpp`. Refreshes global `PipelineStatusStrip` inside `refresh_status_bar()` (#600). |
+| `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. Places `PipelineStatusStrip` above persistent status bar (#600). |
+| `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. Wires global `PipelineStatusStrip` accessor and member (#600). |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
 | `src/app/shortcut_help_dialog.cpp` | verbatim | |
 | `src/app/shortcut_help_dialog.hpp` | verbatim | |
@@ -104,6 +104,7 @@ did not are verbatim at the new pin.
 | `src/core/settings_transfer.hpp` | ca-only | |
 | `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
 | `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control`, or control's 401 that asks for sign-in, and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/core/selection_manifest.hpp` | ca-only | Canonical `rp.selection_manifest.v1` reader/writer mirrored from RP `pipeline/src/core/contracts/selection.hpp` (#589). Replaces C++20 defaulted `operator==` with explicit C++17 `operator==` so dashboard builds cleanly in C++17. |
 | `src/core/server_config_hosts.cpp` | ca-only | Definitions split out of `server_config.cpp`. |
 | `src/core/server_config.hpp` | merged | Declares host-project resolution alongside app checkout discovery. Exposes RP's R1 CPU cap, session kind and bind-host options with CA's default control port 8878. The probe result says when the server requires sign-in. |
 | `src/core/settings_store.cpp` | adapted | Typed, scoped preferences: `preferences/device.json` and `preferences/accounts/<key>.json`, migration from the flat `native_settings.json`, merge on save for two instances, account switching and subscribers. RP's public API is unchanged. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -588,10 +589,10 @@ did not are verbatim at the new pin.
 | `src/screens/curate/register.cpp` | verbatim | |
 | `src/screens/curate/register.hpp` | verbatim | |
 | `src/screens/dataset/README.md` | verbatim | |
-| `src/screens/dataset/dataset_model.cpp` | verbatim | |
-| `src/screens/dataset/dataset_model.hpp` | verbatim | |
-| `src/screens/dataset/dataset_screen.cpp` | verbatim | |
-| `src/screens/dataset/dataset_screen.hpp` | verbatim | |
+| `src/screens/dataset/dataset_model.cpp` | adapted | Parses exact dataset version `id` alongside `dataset` (#599). |
+| `src/screens/dataset/dataset_model.hpp` | adapted | Adds `CatalogStats::id` for exact dataset version binding (#599). |
+| `src/screens/dataset/dataset_screen.cpp` | adapted | Adds monotonic request sequence + exact `id` binding to drop stale out-of-order completions and handles `on_activated` params (#599). |
+| `src/screens/dataset/dataset_screen.hpp` | adapted | Declares `begin_stats_request` / `apply_stats_json_for_request` and dataset id helpers (#599). |
 | `src/screens/dataset/register.cpp` | verbatim | |
 | `src/screens/dataset/register.hpp` | verbatim | |
 | `src/screens/drafts/README.md` | adapted | Control port is 8878 (RP: 8877). |
@@ -614,7 +615,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
-| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. |
+| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. Adds `image_cutter/auto_panels.{hpp,cpp}` and `image_cutter/image_cutter_auto.cpp` (#594). |
 | `src/screens/extract/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/extract/export/export_model.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): each extract job gets its own folder keyed by its payload. |
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
@@ -622,13 +623,13 @@ did not are verbatim at the new pin.
 | `src/screens/extract/export/export_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `export_panel.cpp`. |
 | `src/screens/extract/export/frame_picker_dialog.cpp` | verbatim | |
 | `src/screens/extract/export/frame_picker_dialog.hpp` | verbatim | |
-| `src/screens/extract/extract_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, full-width output gallery pane, action strip, one Extraction Settings tab, Video/Image subtab names; opening a video keeps the scanned folder. |
+| `src/screens/extract/extract_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, full-width output gallery pane, action strip, one Extraction Settings tab, Video/Image subtab names; opening a video keeps the scanned folder. Wires `send_existing_frames_manifest_requested` and `run_and_stitch_requested` (#597). |
 | `src/screens/extract/extract_screen_detail.hpp` | ca-only | Helpers and private types split out of `extract_screen.cpp`. |
-| `src/screens/extract/extract_screen_layout.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, action strip, Extraction Settings page and their wiring. |
-| `src/screens/extract/extract_screen_on_export_job_requested.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): no forced tab switches, queue-run job tracking, run frames appended to the gallery. |
-| `src/screens/extract/extract_screen_restore_session.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): clamps old `right_tab_index`, syncs the output row, loads the output folder at start. |
+| `src/screens/extract/extract_screen_layout.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, action strip, Extraction Settings page and their wiring. Adds player-direct `Stitch this pan` button in action strip (#597). |
+| `src/screens/extract/extract_screen_on_export_job_requested.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): no forced tab switches, queue-run job tracking, run frames appended to the gallery. Emits `SelectionManifest` on finished pan-stitch run and wires manifest navigation (#597). |
+| `src/screens/extract/extract_screen_restore_session.cpp` | ca-only | Definitions split out of `extract_screen.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): clamps old `right_tab_index`, syncs the output row, loads the output folder at start. Adds `trigger_stitch_this_pan()` proposing bounded player range into Stitch (#597). |
 | `src/screens/extract/extract_screen_sources.cpp` | ca-only | Extract tab fixes (2026-12-17): which source is extracted, the open video or the loaded folder. |
-| `src/screens/extract/extract_screen.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): accessors and members for the output row, action strip, run status and recents combo. |
+| `src/screens/extract/extract_screen.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): accessors and members for the output row, action strip, run status and recents combo. Declares `Stitch this pan` button/slot and `send_stitch_manifest_requested` (#597). |
 | `src/screens/extract/extract_screen_session.cpp` | adapted | Extract tab fixes (2026-12-17): the loaded folder is saved separately from the source. |
 | `src/screens/extract/extract_screen_session.hpp` | adapted | Extract tab fixes (2026-12-17): the loaded folder is saved separately from the source. |
 | `src/screens/extract/folder/folder_media_grid.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): tiles of videos open in a tab get a border; the context menu shows Open Video or Close Video Tab. |
@@ -639,15 +640,15 @@ did not are verbatim at the new pin.
 | `src/screens/extract/gallery/gallery_model_detail.hpp` | ca-only | Helpers and private types split out of `gallery_model.cpp`. |
 | `src/screens/extract/gallery/gallery_model_open.cpp` | ca-only | Definitions split out of `gallery_model.cpp`. |
 | `src/screens/extract/gallery/gallery_model.hpp` | verbatim | |
-| `src/screens/extract/gallery/gallery_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/extract/gallery/gallery_panel_on_delete_selected.cpp` | ca-only | Definitions split out of `gallery_panel.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): `append_items`. |
-| `src/screens/extract/gallery/gallery_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): `append_items` adds new outputs without a reload. |
+| `src/screens/extract/gallery/gallery_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Exposes explicit `Send existing frames` and `Run current settings → Stitch` verbs (#597). |
+| `src/screens/extract/gallery/gallery_panel_on_delete_selected.cpp` | ca-only | Definitions split out of `gallery_panel.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): `append_items`. Emits `rp.selection_manifest.v1` for existing frames and `run_and_stitch_requested` (#597). |
+| `src/screens/extract/gallery/gallery_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): `append_items` adds new outputs without a reload. Adds `send_existing_frames_manifest_requested` and `run_and_stitch_requested` (#597). |
 | `src/screens/extract/gallery/lightbox_dialog.cpp` | verbatim | |
 | `src/screens/extract/gallery/lightbox_dialog.hpp` | verbatim | |
-| `src/screens/extract/image_cutter/image_cutter_model.cpp` | verbatim | |
-| `src/screens/extract/image_cutter/image_cutter_model.hpp` | verbatim | |
-| `src/screens/extract/image_cutter/image_cutter_panel.cpp` | verbatim | |
-| `src/screens/extract/image_cutter/image_cutter_panel.hpp` | verbatim | |
+| `src/screens/extract/image_cutter/image_cutter_model.cpp` | adapted | Adds `AutoPanels` arrangement and `reading_order` serialization (#594). |
+| `src/screens/extract/image_cutter/image_cutter_model.hpp` | adapted | Adds `SheetArrangement::AutoPanels` and `reading_order` field (#594). |
+| `src/screens/extract/image_cutter/image_cutter_panel.cpp` | adapted | Wires `Auto Panels`, `LTR`/`RTL` combo, polygon overlay cutting, and `Batch Folder` button (#594). |
+| `src/screens/extract/image_cutter/image_cutter_panel.hpp` | adapted | Adds polygon overlay drag-handle API and batch folder export declarations (#594). |
 | `src/screens/extract/options/options_model.cpp` | adapted | Output folders under Rogue-Play-Datasets are allowed except Outfits and Provenance. |
 | `src/screens/extract/options/options_model.hpp` | adapted | Comment on the narrowed dataset-folder refusal. |
 | `src/screens/extract/options/options_panel.cpp` | adapted | Extract tab fixes (2026-12-17): the Player output size says it is the same as Native. |
@@ -686,7 +687,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/queue/queue_model.hpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): a finished job records whether it only reused an existing run. |
 | `src/screens/extract/queue/queue_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): Process Queue / Cancel Queue toggle with done/total, boxes side by side when wide. |
 | `src/screens/extract/queue/queue_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `queue_panel.cpp`. |
-| `src/screens/extract/recents/recents_model.cpp` | verbatim | |
+| `src/screens/extract/recents/recents_model.cpp` | adapted | Distinguish Frames Only and stitch runs in the labels and duplicate check. |
 | `src/screens/extract/recents/recents_model.hpp` | verbatim | |
 | `src/screens/extract/recents/recents_panel.cpp` | verbatim | |
 | `src/screens/extract/recents/recents_panel.hpp` | verbatim | |
@@ -836,8 +837,8 @@ did not are verbatim at the new pin.
 | `src/screens/deduplicator/comparison.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
 | `src/screens/deduplicator/model.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
 | `src/screens/deduplicator/model.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
-| `src/screens/deduplicator/screen.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
-| `src/screens/deduplicator/screen.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
+| `src/screens/deduplicator/screen.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. Implements `attach`/`on_activated` and outbound keeper handoff emitting `rp.selection_manifest.v1` (#599). |
+| `src/screens/deduplicator/screen.hpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. Declares `attach`, `on_activated`, folder setters, and keeper manifest handoff (#599). |
 | `test/screens/deduplicator/core_test.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
 | `test/screens/deduplicator/gui_smoke_test.cpp` | ca-only | Shared crawl duplicate review, comparison and quarantine. |
 | `src/screens/private_catalog/library_dedup.cpp` | ca-only | Open the shared Deduplicator widget from References. |
@@ -976,21 +977,21 @@ did not are verbatim at the new pin.
 | `src/screens/stats/stats_screen.hpp` | verbatim | |
 | `src/screens/stitch/README.md` | adapted | Document digest-bound graph edits and repair comparisons. |
 | `src/screens/stitch/repair_compare.hpp` | ca-only | Inspect aligned original, repaired and residual pixels. |
-| `src/screens/stitch/stitch_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/stitch/stitch_model_detail.hpp` | ca-only | Helpers and private types split out of `stitch_model.cpp`. |
-| `src/screens/stitch/stitch_model_json.cpp` | ca-only | Definitions split out of `stitch_model.cpp`. |
-| `src/screens/stitch/stitch_model.hpp` | verbatim | |
-| `src/screens/stitch/stitch_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/stitch/stitch_screen_actions.cpp` | ca-only | Definitions split out of `stitch_screen.cpp`. |
-| `src/screens/stitch/stitch_screen.hpp` | verbatim | |
+| `src/screens/stitch/stitch_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Explicit `StitchInputItem` initializers; moves `parse_stitch_inputs_param` to `stitch_model_json.cpp` (#597). |
+| `src/screens/stitch/stitch_model_detail.hpp` | ca-only | Helpers and private types split out of `stitch_model.cpp`. Adds image extension filter and `append`/`replace` flag parser (#597). |
+| `src/screens/stitch/stitch_model_json.cpp` | ca-only | Definitions split out of `stitch_model.cpp`. Parses JSON array payloads, `rp.selection_manifest.v1`, sidecar filter, and `append`/`replace` mode (#597). |
+| `src/screens/stitch/stitch_model.hpp` | adapted | Adds `shot_id`/role metadata, `append`/manifest fields on `ParsedStitchInputs`, and image extension filter (#597). |
+| `src/screens/stitch/stitch_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Adds ordered member preview banner and delegates `apply_inputs_param` to `apply_navigation_request` (#597). |
+| `src/screens/stitch/stitch_screen_actions.cpp` | ca-only | Definitions split out of `stitch_screen.cpp`. Handles `manifest_path`/`manifest_json`, Replace/Append, Panorama auto-select, and ordered member preview banner (#597). |
+| `src/screens/stitch/stitch_screen.hpp` | adapted | Declares `apply_navigation_request`, manifest/banner helpers (#597). |
 | `src/screens/stitch/workspace_model.cpp` | adapted | One blank line removed to keep the file at 500 lines. |
 | `src/screens/stitch/workspace_model.hpp` | verbatim | |
 | `src/screens/stitch/workspace_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/stitch/workspace_screen_apply.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
-| `src/screens/stitch/workspace_screen_blind_ab.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
-| `src/screens/stitch/workspace_screen_hitl.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
-| `src/screens/stitch/workspace_screen_tabs.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
-| `src/screens/stitch/workspace_screen.hpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. |
+| `src/screens/stitch/workspace_screen_blind_ab.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. Forwards blind `pack` ID on navigation to `Blind` (#599). |
+| `src/screens/stitch/workspace_screen_hitl.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. Preserves blind pack ID and frozen displayed A/B side order when opening `Inspect` (#599). |
+| `src/screens/stitch/workspace_screen_tabs.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. Emits `current_blind_pack_id()` from Open Blind Packs button (#599). |
+| `src/screens/stitch/workspace_screen.hpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Passes `pack_id` on `open_blind_packs_requested` and adds blind inspect/pack helpers (#599). |
 | `src/screens/studio/README.md` | verbatim | |
 | `src/screens/studio/register.cpp` | verbatim | |
 | `src/screens/studio/register.hpp` | verbatim | |
@@ -1382,7 +1383,7 @@ did not are verbatim at the new pin.
 | `test/screens/server_path/server_path_fields_test.cpp` | ca-only | Each Agents path field opens the picker. |
 | `test/screens/stats/stats_core_test.cpp` | verbatim | |
 | `test/screens/stats/stats_gui_smoke_test.cpp` | verbatim | |
-| `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. |
+| `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. Updates `StitchInputItem` aggregate initializers for zero `-Wmissing-field-initializers` (#597). |
 | `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. |
 | `test/screens/stitch/stitch_live_test.cpp` | verbatim | |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
@@ -1426,3 +1427,19 @@ did not are verbatim at the new pin.
 | `src/ui/data/run_record.hpp` | ca-only | Read comparable local run records, with the format and status the host's projector gives them. |
 | `test/screens/figure_lab/view3d/figure_slice_probe_cli_test.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
 | `test/screens/private_catalog/library_relations_wheel_gui_test.cpp` | ca-only | Cover link navigation on the relations wheel. |
+| `src/app/pipeline_status_strip.cpp` | ca-only | Global non-blocking `/jobs/pipeline` progress and cancel strip (#600). |
+| `src/app/pipeline_status_strip.hpp` | ca-only | Global non-blocking `/jobs/pipeline` progress and cancel strip (#600). |
+| `src/core/workflow_recipes.cpp` | ca-only | Qt-free settings-only `WorkflowRecipeStore` CRUD and atomic JSON persistence (#600). |
+| `src/core/workflow_recipes.hpp` | ca-only | Qt-free settings-only `WorkflowRecipeStore` declarations (#600). |
+| `src/screens/deduplicator/screen_handoff.hpp` | ca-only | Builds canonical `rp.selection_manifest.v1` from Deduplicator keepers (#599). |
+| `src/screens/extract/gallery/selection_handoff.hpp` | ca-only | Builds canonical `rp.selection_manifest.v1` for Extract -> Stitch handoffs (#597). |
+| `src/screens/extract/image_cutter/auto_panels.cpp` | ca-only | Pure-CPU deterministic border trim, gutter projection, slanted-gutter polygon split, and LTR/RTL reading order (#594). |
+| `src/screens/extract/image_cutter/auto_panels.hpp` | ca-only | Deterministic comic/manga `Auto Panels` detector declarations (#594). |
+| `src/screens/extract/image_cutter/image_cutter_auto.cpp` | ca-only | `SheetOverlayCanvas` polygon/handle rendering, drag isolation, and non-destructive batch folder manifest export (#594). |
+| `src/screens/stitch/stitch_screen_handoff.hpp` | ca-only | Header-only `SelectionManifest` and ordered member preview banner helpers for `StitchWidget` (#597). |
+| `test/app/pipeline_strip_test.cpp` | ca-only | Offscreen test for `PipelineStatusStrip` active/cancel/idle states (#600). |
+| `test/core/workflow_recipes_test.cpp` | ca-only | Qt-free unit test for `WorkflowRecipeStore` CRUD, sanitization, and persistence (#600). |
+| `test/screens/dataset/dataset_race_test.cpp` | ca-only | Regression test verifying reverse-order stale dataset completion rejection (#599). |
+| `test/screens/deduplicator/handoff_test.cpp` | ca-only | Offscreen test for `DeduplicatorScreen` `attach`/`on_activated` and keeper manifest handoff (#599). |
+| `test/screens/extract/auto_panels_test.cpp` | ca-only | Offscreen test for LTR/RTL, slanted-gutter splitting, vertex-drag isolation, and batch manifest export (#594). |
+| `test/screens/stitch/stitch_handoff_regression_test.cpp` | ca-only | Regression test for JSON array special chars, sidecar filtering, Replace vs Append, manifest Panorama/roles, and blind pack/Inspect order (#597/#599). |

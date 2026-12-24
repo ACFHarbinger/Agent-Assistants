@@ -3,6 +3,9 @@
 #include <QProcess>
 #include <QWidget>
 
+#include <functional>
+#include <string>
+
 #include "core/screen.h"
 #include "model.hpp"
 
@@ -22,6 +25,21 @@ class DeduplicatorWidget final : public QWidget {
   explicit DeduplicatorWidget(QWidget* parent = nullptr, bool modal = false);
   bool busy() const { return running_; }
   bool moving() const { return busy() && moving_; }
+  void set_source_folder(const QString& path);
+  void set_compare_folder(const QString& path);
+  QString source_folder() const;
+  QString compare_folder() const;
+  void set_review(Review review);
+  void set_status_handler(std::function<void(const std::string&)> cb) {
+    status_cb_ = std::move(cb);
+  }
+  void set_keepers_handoff_handler(
+      std::function<void(const std::string& target_screen, const std::string& manifest_json)> cb) {
+    handoff_cb_ = std::move(cb);
+  }
+  // Builds a canonical rp.selection_manifest.v1 payload from unique keeper paths (#599).
+  std::string build_keepers_manifest_json(std::string* error = nullptr) const;
+  bool send_keepers_to(const std::string& target_screen);
 
  private:
   QLineEdit* folderRow(QVBoxLayout* layout, const char* name, const QString& hint, bool extra);
@@ -43,10 +61,14 @@ class DeduplicatorWidget final : public QWidget {
   QPushButton* move_;
   QPushButton* all_;
   QPushButton* clear_;
+  QPushButton* send_stitch_ = nullptr;
+  QPushButton* send_dataset_ = nullptr;
   QComboBox* groups_;
   QListWidget* pairs_;
   Comparison* comparison_;
   Review review_;
+  std::function<void(const std::string&)> status_cb_;
+  std::function<void(const std::string&, const std::string&)> handoff_cb_;
   bool modal_, moving_ = false, cancelled_ = false;
   bool running_ = false;
   int selected_ = 0;
@@ -63,10 +85,13 @@ class DeduplicatorScreen final : public Screen {
     return {"deduplicator", "Deduplicator", "Dataset & Models", "Review duplicate images"};
   }
   QWidget* widget() override { return widget_; }
+  void attach(const ScreenContext& ctx) override;
+  void on_activated(const NavigationRequest& request) override;
   bool can_close() override { return !widget_->moving(); }
 
  private:
   DeduplicatorWidget* widget_;
+  ScreenContext ctx_{};
 };
 
 }  // namespace rp::dashboard::deduplicator

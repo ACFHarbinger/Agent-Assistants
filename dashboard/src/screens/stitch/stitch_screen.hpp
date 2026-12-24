@@ -36,9 +36,12 @@ class StitchWidget : public QWidget {
     StitchFormState form_state() const;
     void set_form_state(const StitchFormState& state);
     void apply_inputs_param(const std::string& inputs_param);
+    void apply_navigation_request(const rp::dashboard::NavigationRequest& req);
     void apply_extract_run_frames_json(const std::string& run_id,
                                        const std::vector<std::string>& frame_ids,
-                                       const std::string& json_text);
+                                       const std::string& json_text,
+                                       bool append_mode = false);
+    QString member_preview_banner_text() const;
     void set_known_output_paths(const std::vector<std::string>& paths);
     void apply_job_json(const std::string& json_text);
     void apply_recent_jobs_json(const std::string& json_text);
@@ -79,8 +82,17 @@ class StitchWidget : public QWidget {
     void rebuild_recent_jobs_list();
     void update_preview_pixmap();
     void refresh_ui();
+    void update_member_preview_banner();
+    void apply_direct_items(std::vector<StitchInputItem> incoming,
+                            bool append_mode,
+                            const std::string& stem_source = "");
+    bool apply_manifest_bytes(const QByteArray& bytes,
+                              bool append_mode,
+                              const std::string& base_dir,
+                              std::optional<StitchMode> explicit_stitch_mode);
     void fetch_extract_run_frames_http(const std::string& run_id,
-                                       const std::vector<std::string>& frame_ids);
+                                       const std::vector<std::string>& frame_ids,
+                                       bool append_mode = false);
     void submit_stitch_job_http(const std::string& json_body);
     void cancel_stitch_job_http(const std::string& job_id);
     void get_raw(const std::string& path,
@@ -98,6 +110,8 @@ class StitchWidget : public QWidget {
     bool syncing_{false};
 
     QListWidget* inputs_list_{nullptr};
+    QLabel* member_banner_label_{nullptr};
+    bool last_handoff_append_{false};
     QLineEdit* path_draft_edit_{nullptr};
     QComboBox* mode_combo_{nullptr};
     QSpinBox* spacing_spin_{nullptr};

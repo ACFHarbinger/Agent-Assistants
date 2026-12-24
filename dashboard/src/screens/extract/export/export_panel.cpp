@@ -76,7 +76,7 @@ ExtractExportPanel::ExtractExportPanel(QWidget* parent) : QWidget(parent) {
 
     connect(snapshot_btn_, &QPushButton::clicked, this, &ExtractExportPanel::on_snapshot);
     connect(pick_frame_btn_, &QPushButton::clicked, this, &ExtractExportPanel::snapshot_picker_requested);
-    connect(extract_btn_, &QPushButton::clicked, this, &ExtractExportPanel::on_extract);
+    connect(extract_btn_, &QPushButton::clicked, this, &ExtractExportPanel::extract_clicked);
     connect(hold_btn_, &QPushButton::clicked, this, [this]() { emit hold_current_requested(HoldKind::Extract); });
     connect(gif_btn_, &QPushButton::clicked, this, &ExtractExportPanel::on_export_gif);
     connect(mp4_btn_, &QPushButton::clicked, this, &ExtractExportPanel::on_export_mp4);
@@ -136,13 +136,14 @@ void ExtractExportPanel::on_snapshot() {
     emit snapshot_requested(QString::fromStdString(json_util::json_stringify(payload)));
 }
 
-void ExtractExportPanel::on_extract() { extract_with(options_, duration_ms_); }
-
-void ExtractExportPanel::extract_with(const ExtractOptionsState& options, int64_t duration_ms) {
-    if (options.source.empty() || !validate_extract_output_dir(options.out_dir, options.source).empty()) return;
-    if (!confirm_if_needed(check_extract_confirmation(options, duration_ms), "Confirm Long Extraction")) return;
-    const json_util::JsonValue body = build_extract_job_body(options, settings_);
-    emit extract_requested(QString::fromStdString(json_util::json_stringify(body)));
+QString ExtractExportPanel::extract_with(const ExtractOptionsState& options, int64_t duration_ms,
+                                         const ExtractSettings& settings) {
+    const auto& out = options.out_dir.empty() ? settings.default_out_dir : options.out_dir;
+    if (options.source.empty() || !validate_extract_output_dir(out, options.source).empty()) return {};
+    if (!confirm_if_needed(check_extract_confirmation(options, duration_ms), "Confirm Long Extraction")) return {};
+    const auto body = QString::fromStdString(json_util::json_stringify(build_extract_job_body(options, settings)));
+    emit extract_requested(body);
+    return body;
 }
 
 void ExtractExportPanel::on_export_gif() {
@@ -167,7 +168,8 @@ bool ExtractExportPanel::can_export() const { return gif_btn_->isEnabled(); }
 
 void ExtractExportPanel::refresh_labels() {
     const bool has_source = !options_.source.empty();
-    const bool valid_out = validate_extract_output_dir(options_.out_dir, options_.source).empty();
+    const auto& out = options_.out_dir.empty() ? settings_.default_out_dir : options_.out_dir;
+    const bool valid_out = validate_extract_output_dir(out, options_.source).empty();
     const bool ready = has_source && valid_out;
 
     extract_btn_->setText(QString::fromStdString(format_extract_button_label(options_)));

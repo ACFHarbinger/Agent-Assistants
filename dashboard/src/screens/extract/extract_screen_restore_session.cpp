@@ -54,7 +54,7 @@ void ExtractScreenWidget::restore_session(const extract::ExtractScreenSession& s
   options_panel_->set_options(clean.options);
   export_panel_->set_options(clean.options);
 
-  queue_panel_->model().load_state_json(clean.queue_state_json);
+  queue_panel_->model().load_state_json(clean.queue_state_json, clean.settings);
   queue_panel_->refresh_ui();
 
   recents_panel_->model().load_json(clean.recents_json, clean.settings.recents_limit);
@@ -137,10 +137,12 @@ void ExtractScreenWidget::open_snapshot_frame_picker() {
 }
 
 void ExtractScreenWidget::submit_extract_now() {
-  const auto opts = options_panel_->options();
-  if (opts.source.empty()) return;
-  const auto body = extract::build_extract_job_body(opts, options_panel_->settings());
-  on_extract_requested(QString::fromStdString(json_util::json_stringify(body)));
+  if (options_panel_->options().source_is_folder) {
+    extract_loaded_folder();
+    return;
+  }
+  submit_extract_now(options_panel_->options(), options_panel_->settings(),
+                     export_panel_->video_duration_ms(), false);
 }
 
 void ExtractScreenWidget::submit_export_now(extract::ExportFormat format) {
@@ -443,13 +445,32 @@ void ExtractScreenWidget::on_snapshot_requested(const QString& json_payload) {
                   });
 }
 
-void ExtractScreenWidget::on_extract_requested(const QString& json_body) {
-  const bool folder_run = recents_override_.has_value();
-  recents_panel_->record_run(extract::RecentRunKind::Extract,
-                             folder_run ? *recents_override_ : options_panel_->options(),
-                             options_panel_->settings(), current_iso_utc(), 0,
-                             folder_run ? 0 : player_->duration_ms());
-  const bool from_queue = std::exchange(dispatching_from_queue_, false);
+void ExtractScreenWidget::trigger_stitch_this_pan() {
+  const auto opts = options_panel_->options();
+  pending_stitch_after_enqueue_ = true;
+  if (opts.range.has_value() && opts.range->valid()) {
+    pending_stitch_shot_id_ =
+        "pan-" + std::to_string(opts.range->start_ms) + "-" + std::to_string(opts.range->end_ms);
+  } else {
+    pending_stitch_shot_id_ = "pan-full";
+  }
+  submit_extract_now(opts, options_panel_->settings(),
+                     export_panel_->video_duration_ms(), false);
+  if (pending_stitch_run_id_.empty() && !api_) pending_stitch_after_enqueue_ = false;
+}
+
+void ExtractScreenWidget::submit_extract_now(extract::ExtractOptionsState options,
+                                              extract::ExtractSettings settings,
+                                              int64_t duration_ms, bool from_queue) {
+  const QString json_body = export_panel_->extract_with(options, duration_ms, settings);
+  if (json_body.isEmpty()) {
+    pending_stitch_after_enqueue_ = false;
+    return;
+  }
+  const bool handoff_to_stitch = pending_stitch_after_enqueue_;
+  pending_stitch_after_enqueue_ = false;
+  recents_panel_->record_run(extract::RecentRunKind::Extract, options, settings,
+                             current_iso_utc(), 0, duration_ms);
   if (!api_) {
     set_run_status("Extract: control API not connected");
     return;
@@ -457,7 +478,7 @@ void ExtractScreenWidget::on_extract_requested(const QString& json_body) {
   set_run_status("Extract: queueing job...");
   QPointer<ExtractScreenWidget> self(this);
   api_->post_json("/jobs/pipeline", parse_qjson_object(json_body),
-                  [self, from_queue](const ApiResponse& resp) {
+                  [self, from_queue, handoff_to_stitch](const ApiResponse& resp) {
                     if (!self) return;
                     if (!resp.ok) {
                       self->set_run_status("Extract enqueue failed: " + resp.error);
@@ -466,6 +487,7 @@ void ExtractScreenWidget::on_extract_requested(const QString& json_body) {
                     }
                     const QString id = extract_job_id(resp.json.object());
                     if (from_queue) self->queue_panel_->note_dispatched_job(id.toStdString());
+                    if (handoff_to_stitch) self->pending_stitch_run_id_ = id.toStdString();
                     self->track_extract_job(id);
                     self->set_run_status(QStringLiteral("Extract queued"));
                     self->set_status("Queued extract job " + id);

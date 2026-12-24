@@ -134,10 +134,49 @@ class SupervisorTests(unittest.TestCase):
             ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": float("nan")}}),
             ("enrich", {}, {"gpu_request": {"count": True, "vram_gb": 8}}),
             ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "prefer": []}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "power_w": 0}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "power_w": -10}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "power_w": float("nan")}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "power_w": float("inf")}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "power_w": True}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "power_w": "300"}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "verify_pins": "yes"}}),
+            ("enrich", {}, {"gpu_request": {"count": 1, "vram_gb": 8, "verify_pins": 1}}),
         ]:
             with self.subTest(kind=kind, payload=payload, kwargs=kwargs), self.assertRaises(JobError):
                 self.supervisor.enqueue(kind, payload, **kwargs)
         self.assertEqual(self.store.list(), [])
+
+    def test_gpu_power_w_forwarded_and_verify_pins_blocks_spawn_on_mismatch(self):
+        row = self.supervisor.enqueue(
+            "enrich",
+            gpu_request={"count": 1, "vram_gb": 8, "power_w": 300, "verify_pins": True},
+        )
+        with patch.object(
+            self.supervisor, "_verify_catalog_pins", side_effect=ValueError("digest mismatch: models.lock.json")
+        ):
+            self.supervisor.tick()
+        done = self.store.get(row["id"])
+        self.assertEqual(done["state"], "failed")
+        self.assertIn("digest mismatch", done["error"])
+        self.assertEqual(self.launched, [])
+        self.assertFalse(self.broker.held)
+        req_op, req_args = self.broker.calls[0]
+        self.assertEqual(req_op, "request")
+        self.assertEqual(req_args["spec"]["power_w"], 300)
+        self.assertNotIn("verify_pins", req_args["spec"])
+        self.assertEqual(self.broker.ops(), ["request", "process_exited", "release"])
+
+        ok_row = self.supervisor.enqueue(
+            "enrich",
+            gpu_request={"count": 1, "vram_gb": 8, "power_w": None, "verify_pins": False},
+        )
+        with patch.object(self.supervisor, "_verify_catalog_pins") as verifier:
+            self.supervisor.tick()
+        verifier.assert_not_called()
+        self.assertEqual(self.store.get(ok_row["id"])["state"], "running")
+        self.assertEqual(len(self.launched), 1)
+        self.assertNotIn("power_w", self.broker.calls[-1][1]["spec"])
 
     def test_cpu_cap_priority_and_queued_cancellation(self):
         low = self.supervisor.enqueue("frames", priority=-1)

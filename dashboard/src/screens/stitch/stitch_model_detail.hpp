@@ -76,6 +76,22 @@ inline bool is_run_id_token(const std::string& s) {
     return true;
 }
 
+inline bool is_synthetic_image_ext(const std::string& path) {
+    const std::string base = basename_of(path);
+    const size_t dot = base.find_last_of('.');
+    if (dot == std::string::npos || dot + 1 >= base.size()) return false;
+    const std::string ext = to_lower(base.substr(dot + 1));
+    return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" ||
+           ext == "bmp" || ext == "tif" || ext == "tiff";
+}
+
+inline std::optional<bool> parse_append_flag(const std::string& raw) {
+    const std::string low = to_lower(trim(raw));
+    if (low == "append" || low == "1" || low == "true" || low == "yes") return true;
+    if (low == "replace" || low == "0" || low == "false" || low == "no") return false;
+    return std::nullopt;
+}
+
 inline std::optional<int> parse_synthetic_frame_id(const std::string& token) {
     if (token.size() < 2 || (token[0] != 'f' && token[0] != 'F')) return std::nullopt;
     for (size_t i = 1; i < token.size(); ++i) {

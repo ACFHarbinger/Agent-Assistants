@@ -83,6 +83,7 @@ class ExtractScreenWidget : public QWidget {
   // Action strip under the player.
   QPushButton* strip_snapshot_button() const { return strip_snapshot_btn_; }
   QPushButton* strip_extract_button() const { return strip_extract_btn_; }
+  QPushButton* strip_stitch_pan_button() const { return strip_stitch_pan_btn_; }
   QPushButton* strip_mp4_button() const { return strip_mp4_btn_; }
   QPushButton* strip_gif_button() const { return strip_gif_btn_; }
   QToolButton* strip_hold_button() const { return strip_hold_btn_; }
@@ -126,6 +127,7 @@ class ExtractScreenWidget : public QWidget {
   void submit_snapshot_now();
   void open_snapshot_frame_picker();
   void submit_extract_now();
+  void trigger_stitch_this_pan();
   void submit_export_now(extract::ExportFormat format);
   void load_run_frames(const QString& job_id);
   void load_output_folder_gallery(const QString& dir_path);
@@ -143,6 +145,7 @@ class ExtractScreenWidget : public QWidget {
 
  signals:
   void send_to_stitch_requested(const QString& inputs_param);
+  void send_stitch_manifest_requested(const QString& manifest_json);
   void compare_in_inspect_requested(const QString& path_a, const QString& path_b);
   void status_message(const QString& msg);
   void session_dirty();
@@ -162,7 +165,6 @@ class ExtractScreenWidget : public QWidget {
   void on_options_changed(const rp::dashboard::extract::ExtractOptionsState& opts);
   void on_settings_applied(const rp::dashboard::extract::ExtractSettings& settings);
   void on_snapshot_requested(const QString& json_payload);
-  void on_extract_requested(const QString& json_body);
   void on_export_job_requested(const QString& format, const QString& json_payload);
   void on_hold_current_requested(rp::dashboard::extract::HoldKind kind);
   void on_start_hold_item(const rp::dashboard::extract::HoldItem& item);
@@ -176,6 +178,9 @@ class ExtractScreenWidget : public QWidget {
 
  private:
   void build_ui();
+  void submit_extract_now(extract::ExtractOptionsState options, extract::ExtractSettings settings,
+                          int64_t duration_ms, bool from_queue);
+  void post_export_job(const QString& format, const QString& json_payload, const extract::HoldItem* held);
   void wire_signals();
   // Layout pieces and their wiring (extract_screen_layout.cpp).
   void build_output_row(QWidget* page, QVBoxLayout* root);
@@ -216,6 +221,7 @@ class ExtractScreenWidget : public QWidget {
   QLineEdit* out_dir_edit_ = nullptr;
   QPushButton* strip_snapshot_btn_ = nullptr;
   QPushButton* strip_extract_btn_ = nullptr;
+  QPushButton* strip_stitch_pan_btn_ = nullptr;
   QPushButton* strip_mp4_btn_ = nullptr;
   QPushButton* strip_gif_btn_ = nullptr;
   QToolButton* strip_hold_btn_ = nullptr;
@@ -223,8 +229,6 @@ class ExtractScreenWidget : public QWidget {
   QAction* hold_folder_act_ = nullptr;
   QComboBox* strip_size_combo_ = nullptr;
   QWidget* page_content_ = nullptr;
-  // Set while Extract Folder runs, so Recents records the folder rather than the open video.
-  std::optional<extract::ExtractOptionsState> recents_override_;
   QLabel* run_status_label_ = nullptr;
   QProgressBar* run_progress_ = nullptr;
   QComboBox* recents_combo_ = nullptr;
@@ -244,6 +248,9 @@ class ExtractScreenWidget : public QWidget {
 
   QTimer* job_poll_timer_ = nullptr;
   std::vector<std::string> active_run_ids_;
+  std::string pending_stitch_run_id_;
+  bool pending_stitch_after_enqueue_ = false;
+  std::string pending_stitch_shot_id_;
   QString running_text_;  // last progress text written, so other messages are not overwritten
   std::function<bool(int)> close_prompt_;
   std::string active_export_id_;
@@ -256,8 +263,6 @@ class ExtractScreenWidget : public QWidget {
   QString last_browse_dir_;
   bool active_is_folder_ = false;
   bool restoring_session_ = false;
-  // Set while a held item is being started, so its server job id goes back to the queue.
-  bool dispatching_from_queue_ = false;
 
   ApiClient* api_ = nullptr;
 };

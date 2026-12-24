@@ -164,8 +164,9 @@ void ExtractQueuePanel::apply_box_direction() {
 void ExtractQueuePanel::add_hold_item(const ExtractOptionsState& opts,
                                       HoldKind kind,
                                       int64_t duration_ms,
-                                      const std::string& created_at) {
-    model_.add_hold(opts, kind, duration_ms, created_at);
+                                      const std::string& created_at,
+                                      const ExtractSettings& settings) {
+    model_.add_hold(opts, kind, duration_ms, created_at, settings);
     refresh_ui();
     emit queue_state_changed();
 }

@@ -1,6 +1,7 @@
 #include "gallery_panel.hpp"
 
 #include "lightbox_dialog.hpp"
+#include "selection_handoff.hpp"
 #include "screens/extract/options/options_model.hpp"
 #include <QApplication>
 #include <QClipboard>
@@ -77,10 +78,19 @@ void ExtractGalleryPanel::on_send_to_stitch() {
     const auto sel = selected_items();
     const auto& targets = sel.empty() ? visible_items_ : sel;
     if (targets.empty()) return;
+    const std::string manifest = build_selection_manifest_for_gallery(run_id_, targets);
+    if (!manifest.empty()) {
+        emit send_existing_frames_manifest_requested(QString::fromStdString(manifest));
+        return;
+    }
     const std::string param = build_stitch_inputs_param(run_id_, targets);
     if (!param.empty()) {
         emit send_to_stitch_requested(QString::fromStdString(param));
     }
+}
+
+void ExtractGalleryPanel::on_run_and_stitch() {
+    emit run_and_stitch_requested();
 }
 
 size_t ExtractGalleryPanel::append_items(const std::vector<GalleryItem>& items) {

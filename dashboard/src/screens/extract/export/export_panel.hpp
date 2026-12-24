@@ -30,19 +30,21 @@ class ExtractExportPanel : public QWidget {
     bool can_snapshot() const;
     bool can_extract() const;
     bool can_export() const;
+    // Validate the effective output directory and confirm long runs before
+    // returning a job body. Empty means the request was declined or invalid.
+    QString extract_with(const ExtractOptionsState& options, int64_t duration_ms,
+                         const ExtractSettings& settings);
 
   public slots:
     // Same paths as this panel's buttons: output-folder check and long-run confirmation.
     void on_snapshot();
-    void on_extract();
-    // Extracts with `options` instead of the panel's own, through the same checks.
-    void extract_with(const rp::dashboard::extract::ExtractOptionsState& options, int64_t duration_ms);
     void on_export_gif();
     void on_export_mp4();
 
   signals:
     void snapshot_requested(const QString& json_payload);
     void snapshot_picker_requested();
+    void extract_clicked();
     void extract_requested(const QString& json_body);
     void export_job_requested(const QString& format, const QString& json_payload);
     void hold_current_requested(rp::dashboard::extract::HoldKind kind);
