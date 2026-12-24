@@ -5,6 +5,9 @@ from __future__ import annotations
 import http.client
 import json
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 
 from rp_host import package
@@ -17,6 +20,48 @@ from src.server.accounts import bootstrap_overseer, save_account
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "ci" / "agent"))
 import bus_log
+
+
+def test_bus_import_finishes_before_a_second_request_reads_it(monkeypatch, tmp_path):
+    name = "test_bus_concurrent_startup"
+    started = threading.Event()
+    release = threading.Event()
+    second = threading.Event()
+
+    class Loader:
+        def create_module(self, spec):
+            return None
+
+        def exec_module(self, module):
+            started.set()
+            assert release.wait(5)
+            module.ENV_BUS = "ROGUE_PLAY_BUS"
+
+    spec = ModuleSpec(name, Loader())
+    monkeypatch.setattr(agent_bus.importlib.util, "spec_from_file_location", lambda *_: spec)
+    monkeypatch.setitem(sys.modules, name, None)
+
+    def request():
+        second.set()
+        return agent_bus._load_module(name, tmp_path).ENV_BUS
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(agent_bus._load_module, name, tmp_path)
+        try:
+            assert started.wait(5)
+            another = pool.submit(request)
+            assert second.wait(5)
+            assert not another.done()
+        finally:
+            release.set()
+        assert another.result() == first.result().ENV_BUS == "ROGUE_PLAY_BUS"
+
+
+def test_bus_import_failure_does_not_cache_a_partial_module(tmp_path):
+    name = "test_bus_missing_module"
+    with pytest.raises(FileNotFoundError):
+        agent_bus._load_module(name, tmp_path / "missing.py")
+    assert name not in sys.modules
 
 
 @pytest.fixture()

@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -26,21 +27,30 @@ _PARSER_PATH = _CI_AGENT_DIR / "bus_parse.py"
 _LOG_PATH = _CI_AGENT_DIR / "bus_log.py"
 _PARSER_MODULE = "rp_bus_parse"
 _LOG_MODULE = "rp_bus_log"
+_IMPORT_LOCK = threading.RLock()
 
 FEED_LIMIT = 40
 
 
 def _load_module(name: str, path: Path):
-    module = sys.modules.get(name)
-    if module is not None:
+    # The dashboard requests questions, claims and the board concurrently at
+    # startup. Dataclasses need the module registered during exec_module, but
+    # another request must not read its constants until execution finishes.
+    with _IMPORT_LOCK:
+        module = sys.modules.get(name)
+        if module is not None:
+            return module
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise JobError(f"bus module {name} is not available", 500)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)
+            raise
         return module
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise JobError(f"bus module {name} is not available", 500)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def _parser():
