@@ -7,6 +7,11 @@ Port of `dashboard/src/screens/Tasks.tsx` and `dashboard/src/components/NoteRead
 - `tasks_qt` (Qt 6 `Widgets` + `Network`): `TasksWidget`, `NoteReaderWidget`, `TasksScreen` (`rp::dashboard::Screen`, id `"tasks"`), and `register.{hpp,cpp}` (`create_tasks_screen`).
 
 ## Attachments and images
+The list keeps its place through Start, Done, Reject, Reopen, read changes,
+note toggles and reloads. If a tall review leaves its group, the next task
+takes its place. Expanded rows of images stay open. Changing filters or the
+sort order deliberately starts at the top of the new list.
+
 Files added with `task add --attach` arrive as `attachments[].file`. Cards
 load the first eight image previews. **Show more images** reveals another
 eight at a time. Notes support standalone Markdown images with local paths

@@ -1391,6 +1391,7 @@ did not are verbatim at the new pin.
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_attachments_gui_test.cpp` | ca-only | Attachment thumbnails, stale-decode drops and the 4K UI-thread stall limit. |
 | `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |
+| `test/screens/tasks/tasks_scroll_gui_test.cpp` | ca-only | Scroll position after task actions, filtering and attachment expansion. |
 | `test/screens/tasks/tasks_core_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |

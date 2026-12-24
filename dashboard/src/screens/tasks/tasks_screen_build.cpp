@@ -1,5 +1,6 @@
 #include "tasks_screen.hpp"
 
+#include <QScrollBar>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDialog>
@@ -169,6 +170,10 @@ void TasksWidget::build_ui() {
   cards_layout_->setSpacing(10);
   scroll_->setWidget(cards_host_);
   root->addWidget(scroll_, 1);
+  // Open notes can grow when their pictures finish decoding. Wait until
+  // QScrollArea has placed the cards at the new viewport width.
+  connect(scroll_->verticalScrollBar(), &QScrollBar::rangeChanged, this,
+          &TasksWidget::restore_place, Qt::QueuedConnection);
 
   auto* reload_sc = new QShortcut(QKeySequence(Qt::Key_F5), this);
   reload_sc->setContext(Qt::WidgetWithChildrenShortcut);
@@ -182,27 +187,39 @@ void TasksWidget::build_ui() {
       rp::dashboard::common::LayoutStore::save_filter_string(
           "tasks", "status", status_filter_combo_->currentData().toString());
     }
-    rebuild_cards();
+    rebuild_cards(false);
   });
   connect(unread_only_check_, &QCheckBox::toggled, this, [this](bool on) {
     if (!restoring_layout_) {
       rp::dashboard::common::LayoutStore::save_filter_bool("tasks", "unread_only", on);
     }
-    rebuild_cards();
+    rebuild_cards(false);
   });
   connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString& text) {
     if (!restoring_layout_) {
       rp::dashboard::common::LayoutStore::save_filter_string("tasks", "search", text);
     }
-    rebuild_cards();
+    rebuild_cards(false);
   });
   connect(sort_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
     if (!restoring_layout_) {
       rp::dashboard::common::LayoutStore::save_sort_string(
           "tasks", "order", sort_combo_->currentData().toString());
     }
-    rebuild_cards();
+    rebuild_cards(false);
   });
+}
+
+void TasksWidget::restore_place() {
+  if (!scroll_anchor_) return;
+  auto* bar = scroll_->verticalScrollBar();
+  if (bar->value() != std::min(expected_scroll_, bar->maximum())) {
+    // A scroll since the redraw always wins over a late decode.
+    scroll_anchor_.clear();
+    return;
+  }
+  expected_scroll_ = std::max(0, scroll_anchor_->mapTo(cards_host_, QPoint()).y() + anchor_offset_);
+  bar->setValue(expected_scroll_);
 }
 
 void TasksWidget::set_navigate_callback(std::function<void(const std::string&)> cb) {
@@ -218,7 +235,7 @@ void TasksWidget::set_open_task_id(const std::string& task_id) {
   if (!task_id.empty()) {
     open_notes_[task_id] = true;
   }
-  rebuild_cards();
+  rebuild_cards(false);
 }
 
 void TasksWidget::set_task_list(const TaskList& list) {

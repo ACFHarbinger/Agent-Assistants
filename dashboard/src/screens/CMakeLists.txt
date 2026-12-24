@@ -98,6 +98,8 @@ add_screen_test(NAME tasks_gui_smoke_test DIR tasks SOURCES tasks_gui_smoke_test
 add_screen_test(NAME tasks_attachments_gui_test DIR tasks SOURCES tasks_attachments_gui_test.cpp LINK tasks_qt GUI)
 add_screen_test(NAME tasks_image_window_gui_test DIR tasks SOURCES tasks_image_window_gui_test.cpp
   LINK tasks_qt screen_common_qt Qt6::Test GUI AUTOMOC)
+add_screen_test(NAME tasks_scroll_gui_test DIR tasks SOURCES tasks_scroll_gui_test.cpp
+  LINK tasks_qt screen_common_qt Qt6::Test GUI AUTOMOC)
 
 # ---- overview ----------------------------------------------------------------
 add_screen(overview

@@ -18,6 +18,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "task_image_loader.hpp"
 #include "tasks_model.hpp"
@@ -116,7 +117,8 @@ class TasksWidget : public QWidget {
 
  private:
   void build_ui();
-  void rebuild_cards();
+  void rebuild_cards(bool keep_place = true);
+  void restore_place();
   QWidget* build_attachments(const Task& task, QWidget* card);
   void patch_task(const Task& task,
                   std::optional<TaskStatus> status,
@@ -133,6 +135,16 @@ class TasksWidget : public QWidget {
   std::map<std::string, bool> open_notes_;
   std::map<std::string, std::string> note_drafts_;
   std::map<std::string, NoteReaderWidget*> note_readers_;
+  std::map<std::string, int> expanded_images_;
+  struct Card {
+    std::string id;
+    TaskStatus status;
+    QWidget* widget;
+  };
+  std::vector<Card> cards_;
+  QPointer<QWidget> scroll_anchor_;
+  int anchor_offset_ = 0;
+  int expected_scroll_ = 0;
   std::function<void(const std::string&)> navigate_cb_;
   std::function<void(const std::string&)> status_cb_;
 

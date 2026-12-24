@@ -1,5 +1,7 @@
 #include "tasks_screen.hpp"
 
+#include <QApplication>
+#include <QScrollBar>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDialog>
@@ -58,9 +60,9 @@ QWidget* TasksWidget::build_attachments(const Task& task, QWidget* card) {
     auto* more = new QPushButton(box);
     more->setObjectName("taskMoreImages");
     layout->addWidget(more, 0, Qt::AlignLeft);
-    auto append = [this, box, grid, more, pictures, next = 0]() mutable {
+    auto append = [this, box, grid, more, pictures, id = task.id, next = 0]() mutable {
       const int total = static_cast<int>(pictures.size());
-      const int end = std::min(next + kThumbsPerCard, total);
+      const int end = std::min(std::max(next + kThumbsPerCard, expanded_images_[id]), total);
       for (; next < end; ++next) {
         const auto& [file, name] = pictures.at(next);
         auto* cell = new QVBoxLayout();
@@ -76,6 +78,7 @@ QWidget* TasksWidget::build_attachments(const Task& task, QWidget* card) {
         cell->addWidget(caption);
         grid->addLayout(cell, next / kColumns, next % kColumns, Qt::AlignLeft | Qt::AlignTop);
       }
+      expanded_images_[id] = next;
       more->setVisible(next < total);
       more->setText(tr("Show more images (%1 remaining)").arg(total - next));
     };
@@ -94,12 +97,39 @@ QWidget* TasksWidget::build_attachments(const Task& task, QWidget* card) {
   return box;
 }
 
-void TasksWidget::rebuild_cards() {
+void TasksWidget::rebuild_cards(bool keep_place) {
+  // Sample when the response arrives. The user may have kept scrolling
+  // since pressing Start, and the task may be moving to a different group.
+  auto* bar = scroll_->verticalScrollBar();
+  const int position = keep_place ? bar->value() : 0;
+  scroll_anchor_.clear();
+  std::optional<std::pair<std::string, TaskStatus>> anchor;
+  std::string successor;
+  if (position > 0) {
+    for (const Card& card : cards_) {
+      if (anchor) {
+        if (card.status == anchor->second) successor = card.id;
+        break;
+      }
+      const int y = card.widget->mapTo(cards_host_, QPoint()).y();
+      if (y + card.widget->height() > position) {
+        anchor = {card.id, card.status};
+        anchor_offset_ = position - y;
+      }
+    }
+  }
+  // Otherwise deleting the focused button transfers focus to an unrelated
+  // card, which QScrollArea automatically brings into view.
+  if (cards_host_->isAncestorOf(QApplication::focusWidget())) scroll_->setFocus();
+  cards_.clear();
   // What was asked for belongs to the cards about to be deleted.
   images_->drop_waiting();
   note_readers_.clear();
   while (QLayoutItem* item = cards_layout_->takeAt(0)) {
-    if (QWidget* w = item->widget()) w->deleteLater();
+    if (QWidget* w = item->widget()) {
+      w->hide();
+      w->deleteLater();
+    }
     delete item;
   }
 
@@ -162,6 +192,7 @@ void TasksWidget::rebuild_cards() {
 
     for (const auto& task : bucket) {
       auto* card = new QFrame(section);
+      cards_.push_back({task.id, task.status, card});
       card->setFrameShape(QFrame::StyledPanel);
       auto* cl = new QVBoxLayout(card);
       cl->setSpacing(6);
@@ -327,6 +358,7 @@ void TasksWidget::rebuild_cards() {
     }
 
     cards_layout_->addWidget(section);
+    section->show();
   }
   cards_layout_->addStretch(1);
 
@@ -339,6 +371,29 @@ void TasksWidget::rebuild_cards() {
     const bool hides_tasks = visible_count < list_.tasks.size();
     reset_filters_btn_->setVisible(filters_active || hides_tasks);
   }
+
+  // Lay out all groups together, without a frame with an empty scroll range.
+  // If the top card has moved or dropped out, keep the same spot in the queue.
+  cards_layout_->activate();
+  bar->setValue(position);
+  if (anchor) {
+    QWidget* next = nullptr;
+    for (const Card& card : cards_) {
+      if (card.id == successor && card.status == anchor->second) next = card.widget;
+      if (card.status == anchor->second && card.id == anchor->first) {
+        scroll_anchor_ = card.widget;
+        break;
+      }
+    }
+    // A tall review can span several screens. When it leaves, the old
+    // pixel offset alone could skip an entire page of unreviewed tasks.
+    if (!scroll_anchor_ && next && anchor_offset_ > 0) {
+      scroll_anchor_ = next;
+      anchor_offset_ = 0;
+    }
+    expected_scroll_ = bar->value();
+    QTimer::singleShot(0, this, &TasksWidget::restore_place);
+  }
 }
 
 void TasksWidget::reset_filters() {
@@ -350,7 +405,7 @@ void TasksWidget::reset_filters() {
   rp::dashboard::common::LayoutStore::save_filter_string("tasks", "status", "all");
   rp::dashboard::common::LayoutStore::save_filter_bool("tasks", "unread_only", false);
   rp::dashboard::common::LayoutStore::save_filter_string("tasks", "search", "");
-  rebuild_cards();
+  rebuild_cards(false);
 }
 
 void TasksWidget::reset_layout_state() {
@@ -360,7 +415,7 @@ void TasksWidget::reset_layout_state() {
   if (search_edit_) search_edit_->clear();
   if (sort_combo_) sort_combo_->setCurrentIndex(0);
   restoring_layout_ = false;
-  rebuild_cards();
+  rebuild_cards(false);
 }
 
 QString TasksWidget::current_status_filter() const {
