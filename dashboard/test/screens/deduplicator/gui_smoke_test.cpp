@@ -1,5 +1,6 @@
 #include "screens/deduplicator/screen.hpp"
 
+#include <algorithm>
 #include <QApplication>
 #include <QComboBox>
 #include <QJsonArray>
@@ -157,6 +158,13 @@ class DeduplicatorTest final : public QObject {
 
     QWidget hostWidget;
     deduplicator::DeduplicatorScreen screen(&hostWidget);
+    const auto hints = screen.shortcuts();
+    const auto has_hint = [&](const char* key) {
+      return std::any_of(hints.begin(), hints.end(),
+                         [&](const ShortcutHint& hint) { return hint.keys == key; });
+    };
+    QVERIFY(has_hint("K") && has_hint("H") && has_hint("U") && has_hint("B"));
+    QVERIFY(has_hint("Z / Ctrl+Z") && has_hint("[ / ]"));
     const auto description = screen.descriptor();
     const auto entries = default_screen_descriptors();
     QVERIFY(std::any_of(entries.begin(), entries.end(), [&](const auto& item) {
@@ -215,6 +223,18 @@ class DeduplicatorTest final : public QObject {
     QVERIFY(pairs->count() == 3);
     QTest::keyClick(view, Qt::Key_Z);
     QCOMPARE(pairs->count(), 4);
+    QVERIFY(pairs->currentItem());
+    QTest::keyClick(view, Qt::Key_U);
+    QVERIFY(pairs->currentItem()->text().contains("Uncertain"));
+    QTest::keyClick(view, Qt::Key_B);
+    QVERIFY(pairs->currentItem()->text().contains("Bridge"));
+    pairs->setCurrentRow(0);
+    const QString first_id = pairs->currentItem()->data(Qt::UserRole).toString();
+    QTest::keyClick(view, Qt::Key_BracketRight);
+    QVERIFY(pairs->currentItem());
+    QVERIFY(pairs->currentItem()->data(Qt::UserRole).toString() != first_id);
+    QTest::keyClick(view, Qt::Key_BracketLeft);
+    QCOMPARE(pairs->currentItem()->data(Qt::UserRole).toString(), first_id);
     const auto selected = pairs->findItems("01 sunset.png", Qt::MatchContains);
     QCOMPARE(selected.size(), 1);
     pairs->setCurrentItem(selected.front());

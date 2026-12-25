@@ -15,6 +15,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <cassert>
 #include <clocale>
 #include "support/isolated_settings.hpp"
@@ -29,6 +30,14 @@ int main(int argc, char** argv) {
 
     rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
         rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
+    StitchScreen stitch_screen;
+    const auto hints = stitch_screen.shortcuts();
+    const auto has_hint = [&](const char* key) {
+        return std::any_of(hints.begin(), hints.end(),
+                           [&](const rp::dashboard::ShortcutHint& hint) { return hint.keys == key; });
+    };
+    assert(has_hint("K") && has_hint("H") && has_hint("U") && has_hint("B"));
+    assert(has_hint("Z / Ctrl+Z") && has_hint("[ / ]"));
     StitchWidget stitch;
     stitch.set_api_client(&api);
     stitch.apply_inputs_param("#/stitch?inputs=/tmp/a.png,/tmp/b.png&mode=panorama");
@@ -37,6 +46,17 @@ int main(int argc, char** argv) {
     stitch.setFocus();
     QKeyEvent bridge(QEvent::KeyPress, Qt::Key_B, Qt::NoModifier);
     QApplication::sendEvent(&stitch, &bridge);
+    assert(stitch.triage().mark_of("/tmp/a.png") == rp::dashboard::TriageMark::Bridge ||
+           stitch.triage().mark_of(stitch.form_state().inputs.front().member_id) ==
+               rp::dashboard::TriageMark::Bridge);
+    assert(!stitch.form_state().inputs.front().role_composite);
+    assert(stitch.form_state().inputs.front().role_registration);
+    QKeyEvent hide(QEvent::KeyPress, Qt::Key_H, Qt::NoModifier);
+    QApplication::sendEvent(&stitch, &hide);
+    assert(!stitch.form_state().inputs.front().role_registration);
+    assert(!stitch.form_state().inputs.front().role_composite);
+    QKeyEvent undo_hide(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+    QApplication::sendEvent(&stitch, &undo_hide);
     assert(stitch.triage().mark_of("/tmp/a.png") == rp::dashboard::TriageMark::Bridge ||
            stitch.triage().mark_of(stitch.form_state().inputs.front().member_id) ==
                rp::dashboard::TriageMark::Bridge);

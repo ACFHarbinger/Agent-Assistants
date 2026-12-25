@@ -126,6 +126,20 @@ void test_handoff_parsing_and_workspace_gate() {
     assert(meta1.find("shot_id")->as_string() == "shot-b");
     assert(meta1.find("hold_id")->as_string() == "hold-b");
     assert(meta1.find("cut_barrier")->as_bool() == true);
+    assert(meta0.find("registration")->as_bool() == true);
+    assert(meta0.find("composite")->as_bool() == true);
+    assert(meta0.find("bridge")->as_bool() == false);
+
+    StitchFormState bridge_form = form;
+    bridge_form.inputs[0].role_registration = true;
+    bridge_form.inputs[0].role_composite = false;
+    const JsonValue bridge_body = build_stitch_job_body(bridge_form);
+    const auto* bridge_meta = bridge_body.find("payload")->find("frame_metadata");
+    assert(bridge_meta && bridge_meta->is_array() && bridge_meta->as_array()->size() == 2);
+    const auto& bridge0 = (*bridge_meta->as_array())[0];
+    assert(bridge0.find("registration")->as_bool() == true);
+    assert(bridge0.find("composite")->as_bool() == false);
+    assert(bridge0.find("bridge")->as_bool() == true);
 
     const JsonValue triage_body = build_stitch_job_body(form, true);
     assert(triage_body.find("payload")->find("triage_only")->as_bool(false));
