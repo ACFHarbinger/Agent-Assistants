@@ -90,10 +90,16 @@ def _meta(ctx: _Context, request: dict) -> dict:
 
 
 def _view(ctx: _Context, request: dict) -> dict:
+    from . import catalog_library, studio_stats
     from .build import build_view
 
     records = ctx.select(request)
-    return {"view": build_view(records, ctx.schema, ctx.cfg), "records": _records_json(records, ctx.schema)}
+    view = build_view(records, ctx.schema, ctx.cfg)
+    view["trait_map_windows"] = studio_stats.trait_map_windows(
+        records, ctx.schema, ctx.repo, ctx.cards)
+    view["library"] = catalog_library.aggregates(records, ctx.schema, ctx.repo)
+    view["measurements"] = studio_stats.accepted_measurements(records)
+    return {"view": view, "records": _records_json(records, ctx.schema)}
 
 
 def _health(ctx: _Context, request: dict) -> dict:
@@ -140,7 +146,7 @@ def _art(ctx: _Context, request: dict) -> dict:
 
 
 def _profile(ctx: _Context, request: dict) -> dict:
-    from . import compute, explore, health, relations
+    from . import compute, explore, health, relations, studio_stats
 
     record = _record(ctx, request)
     base = [r for r in ctx.records if not r.is_form]
@@ -161,7 +167,21 @@ def _profile(ctx: _Context, request: dict) -> dict:
             "neighbours": neighbours, "rarity": rarity,
             "undecided": tbd["characters"][0] if tbd["characters"] else None,
             "art": next((a for a in checked["art"] if a["id"] == record.base_id), None),
-            "issues": [i for i in checked["issues"] if i["id"] == record.base_id]}
+            "issues": [i for i in checked["issues"] if i["id"] == record.base_id],
+            "radar": _radar_with_refs(record, cast, ctx, neighbours)}
+
+
+def _radar_with_refs(record, cast, ctx: _Context, neighbours: list[dict]) -> dict:
+    from . import catalog_library, m4_stats, studio_stats
+
+    radar = studio_stats.radar_overlay(record, cast, ctx.schema, neighbours)
+    data = catalog_library.load_fixture()
+    inherited = catalog_library._inherit_cells(data, ctx.records)
+    refs = m4_stats.radar_refs(record, inherited, data)
+    radar["refs"] = refs["refs"]
+    radar["refs_note"] = refs["note"]
+    radar["note"] = refs["note"] if refs["on_radar"] else radar.get("note")
+    return radar
 
 
 def _traits(request: dict, key: str = "traits") -> dict:

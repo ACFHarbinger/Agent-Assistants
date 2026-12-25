@@ -359,8 +359,10 @@ if(TARGET dashboard_api)
       cast_fetch.cpp cast_health_view.cpp cast_health_view.hpp cast_lookalikes_view.cpp
       cast_lookalikes_view.hpp cast_matrix_chart.cpp cast_overview_view.cpp
       cast_overview_view.hpp cast_profile_panel.cpp cast_profile_panel.hpp
-      cast_relations_view.cpp cast_relations_view.hpp cast_scatter_chart.cpp cast_screen.cpp
+      cast_radar.cpp cast_radar.hpp cast_relations_view.cpp cast_relations_view.hpp
+      cast_scatter_chart.cpp cast_screen.cpp
       cast_screen.hpp cast_squads_view.cpp cast_squads_view.hpp cast_theme.cpp cast_theme.hpp
+      cast_trait_map.cpp cast_trait_map.hpp
       cast_view_base.hpp cast_widgets.cpp cast_widgets.hpp register.cpp register.hpp)
   set(cast_fixtures_define CAST_FIXTURE_DIR="${DASHBOARD_TEST_ROOT}/screens/cast/fixtures")
   add_screen_test(NAME cast_core_tests DIR cast SOURCES cast_core_test.cpp LINK cast_core

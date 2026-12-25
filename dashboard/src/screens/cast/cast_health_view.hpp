@@ -24,6 +24,8 @@ class HealthView : public ViewBase {
   QTableWidget* issues() const { return issues_; }
   QTableWidget* locks() const { return locks_; }
   QTableWidget* expressions() const { return expressions_; }
+  QTableWidget* drift() const { return drift_; }
+  QTableWidget* coverage() const { return coverage_; }
   QString summary() const;
 
  private:
@@ -31,6 +33,11 @@ class HealthView : public ViewBase {
   QTableWidget* issues_ = nullptr;
   QTableWidget* locks_ = nullptr;
   QTableWidget* expressions_ = nullptr;
+  QTableWidget* drift_ = nullptr;
+  QLabel* drift_note_ = nullptr;
+  QTableWidget* coverage_ = nullptr;
+  QLabel* library_note_ = nullptr;
+  QLabel* m4_note_ = nullptr;
   QString selected_;
 };
 

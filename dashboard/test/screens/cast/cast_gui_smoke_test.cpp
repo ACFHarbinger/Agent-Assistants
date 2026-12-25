@@ -120,15 +120,17 @@ void test_selection_everywhere(CastWidget& cast, FakeServer& server) {
     marked += item->font(0).bold() ? 1 : 0;
   }
   CHECK(marked > 0);
-  // No profile is fetched until it is on screen.
-  CHECK(server.count("/cast/profile?id=alder") == 0);
+  // Look-alikes may fetch the profile for the radar overlay. The Characters
+  // profile panel still waits until that tab is shown.
+  CHECK(cast.characters()->profile()->profile_id().isEmpty());
+  CHECK(server.count("/cast/profile?id=alder") >= 1);
 }
 
 void test_profile(CastWidget& cast, FakeServer& server) {
   cast.open_character("alder");
   CHECK(cast.current_tab() == Tab::Characters);
   ProfilePanel* profile = cast.characters()->profile();
-  CHECK(server.count("/cast/profile?id=alder") == 1);
+  CHECK(server.count("/cast/profile?id=alder") >= 1);
   CHECK(profile->profile_id() == "alder");
   CHECK(profile->art_count() == 2 && profile->art_loaded(0) && !profile->art_loaded(1));
   CHECK(server.count("/cast/art?id=alder&index=0") == 1);

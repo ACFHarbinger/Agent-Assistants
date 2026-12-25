@@ -35,6 +35,43 @@ const Record* View::record(const QString& id) const {
   return nullptr;
 }
 
+const LibraryCell* LibraryView::cell(const QString& x, const QString& y) const {
+  for (const LibraryCell& item : cells) {
+    if (item.x == x && item.y == y) return &item;
+  }
+  return nullptr;
+}
+
+CellEmphasis cell_emphasis(bool has_overlay, const LibraryCell* cell, int dial) {
+  if (!has_overlay) return CellEmphasis::Card;
+  const int stock = cell ? cell->references + cell->archived : 0;
+  const int concepts = cell ? cell->concepts : 0;
+  const int game = cell ? cell->game : 0;
+  if (dial <= 40) {
+    return stock > 0 ? CellEmphasis::ExploitLit : CellEmphasis::Neutral;
+  }
+  if (dial >= 60) {
+    if (game == 0 && concepts > 0) return CellEmphasis::ExploreLit;
+    if (game > 0) return CellEmphasis::ExploreDim;
+    return CellEmphasis::Neutral;
+  }
+  return CellEmphasis::Neutral;
+}
+
+const TraitCell* TraitMap::cell(const QString& x, const QString& y) const {
+  for (const TraitCell& c : cells) {
+    if (c.x == x && c.y == y) return &c;
+  }
+  return nullptr;
+}
+
+const TraitRing* TraitMap::ring(const QString& x, const QString& y) const {
+  for (const TraitRing& r : rings) {
+    if (r.x == x && r.y == y) return &r;
+  }
+  return nullptr;
+}
+
 QString View::label(const QString& id) const {
   const Record* r = record(id);
   return r ? r->label : id;
@@ -196,6 +233,123 @@ View parse_view(const QJsonObject& data) {
   }
   out.empty_age_bands = strings(next.value(QStringLiteral("empty_age_bands")));
   for (const auto& r : objects(view, "rarity")) out.rarity.insert(str(r, "id"), number(r, "bits"));
+  out.trait_map = parse_trait_map(obj(view, "trait_map"));
+  out.representation = parse_representation(obj(view, "representation"));
+  const QJsonObject windows = obj(obj(view, "trait_map_windows"), "windows");
+  for (auto it = windows.begin(); it != windows.end(); ++it) {
+    out.trait_map_windows.insert(it.key(), parse_trait_map(it.value().toObject()));
+  }
+  out.library = parse_library(obj(view, "library"));
+  out.accepted_measurements = integer(obj(view, "measurements"), "count");
+  return out;
+}
+
+LibraryView parse_library(const QJsonObject& data) {
+  LibraryView out;
+  out.live_catalog_opened = flag(data, "live_catalog_opened");
+  out.note = str(data, "note");
+  const QJsonObject counts = obj(data, "counts");
+  out.listings = integer(counts, "listings");
+  out.sources = integer(counts, "sources");
+  out.games = integer(counts, "games");
+  const QJsonObject status = obj(counts, "status");
+  out.concepts = integer(status, "Concept");
+  out.references = integer(status, "Reference");
+  out.archived = integer(status, "Archived");
+  out.dropped = integer(status, "Dropped");
+  const QJsonObject gauges = obj(data, "gauges");
+  out.coverage = number(gauges, "coverage");
+  out.exploration_ratio = number(gauges, "exploration_ratio");
+  out.concepts_waiting = integer(gauges, "concepts_waiting");
+  for (const auto& row : objects(data, "no_cell")) out.no_cell << str(row, "listing");
+  for (const auto& row : objects(data, "unused_concepts")) {
+    out.unused_concepts << str(row, "listing");
+  }
+  for (const auto& row : objects(data, "cells")) {
+    out.cells.push_back({str(row, "x"), str(row, "y"), integer(row, "game"),
+                         integer(row, "Reference"), integer(row, "Archived"),
+                         integer(row, "Concept")});
+  }
+  for (const auto& row : objects(obj(data, "coverage"), "characters")) {
+    out.coverage_rows.push_back({str(row, "id"), str(row, "group"), flag(row, "refs"),
+                                 flag(row, "concept"), flag(row, "model")});
+  }
+  out.active_review = strings(obj(data, "migration").value(QStringLiteral("active_to_review")));
+  out.migration_applied = flag(obj(data, "migration"), "applied");
+  auto read_match = [](const QJsonObject& row) {
+    MatchCard card;
+    card.id = str(row, "id");
+    card.kind = str(row, "kind");
+    card.status = str(row, "status");
+    card.matched = strings(row.value(QStringLiteral("matched")));
+    card.missed = strings(row.value(QStringLiteral("missed")));
+    card.unknown = strings(row.value(QStringLiteral("unknown")));
+    card.no_cell = flag(row, "no_cell");
+    return card;
+  };
+  for (const auto& row : objects(obj(data, "matcher"), "exploit")) {
+    out.exploit.push_back(read_match(row));
+    out.exploit_ids << str(row, "id");
+  }
+  for (const auto& row : objects(obj(data, "matcher"), "explore")) {
+    out.explore.push_back(read_match(row));
+    out.explore_ids << str(row, "id");
+  }
+  const QJsonObject m4 = obj(data, "m4");
+  out.store_accepted = flag(obj(m4, "store"), "accepted");
+  const QJsonObject pairwise = obj(m4, "pairwise");
+  out.pairwise_left = str(pairwise, "left");
+  out.pairwise_right = str(pairwise, "right");
+  out.pairwise_note = str(pairwise, "note");
+  out.m4_lines = strings(m4.value(QStringLiteral("lines")));
+  return out;
+}
+
+TraitMap parse_trait_map(const QJsonObject& data) {
+  TraitMap out;
+  const QJsonObject x = obj(data, "x");
+  const QJsonObject y = obj(data, "y");
+  out.x_field = str(x, "field");
+  out.y_field = str(y, "field");
+  out.xs = strings(x.value(QStringLiteral("values")));
+  out.ys = strings(y.value(QStringLiteral("values")));
+  for (const auto& c : objects(data, "cells")) {
+    out.cells.push_back({str(c, "x"), str(c, "y"), integer(c, "count"),
+                         strings(c.value(QStringLiteral("ids")))});
+  }
+  for (const auto& r : objects(data, "rings")) {
+    TraitRing ring;
+    ring.x = str(r, "x");
+    ring.y = str(r, "y");
+    ring.possible_count = integer(r, "possible_count");
+    ring.settle = strings(r.value(QStringLiteral("settle")));
+    for (const auto& p : objects(r, "possible")) {
+      ring.possible.push_back({str(p, "id"), str(p, "label"),
+                               strings(p.value(QStringLiteral("settle")))});
+    }
+    out.rings.push_back(std::move(ring));
+  }
+  out.unknown_ids = strings(obj(data, "unknown").value(QStringLiteral("ids")));
+  out.na_ids = strings(obj(data, "na").value(QStringLiteral("ids")));
+  out.note = str(data, "note");
+  return out;
+}
+
+Representation parse_representation(const QJsonObject& data) {
+  Representation out;
+  out.mix = str(data, "mix");
+  out.label = str(data, "label");
+  for (const auto& f : objects(data, "fields")) {
+    RepresentationField field;
+    field.path = str(f, "path");
+    field.decided = integer(f, "decided");
+    for (const auto& v : objects(f, "values")) {
+      field.values.push_back({value_text(v.value(QStringLiteral("value"))), integer(v, "count"),
+                              number(v, "share"), number(v, "target"), number(v, "delta"),
+                              strings(v.value(QStringLiteral("ids")))});
+    }
+    out.fields.push_back(std::move(field));
+  }
   return out;
 }
 

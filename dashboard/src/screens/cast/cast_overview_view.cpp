@@ -4,6 +4,8 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QSignalBlocker>
+#include <QSlider>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -12,6 +14,7 @@
 
 #include "screens/cast/cast_charts.hpp"
 #include "screens/cast/cast_model.hpp"
+#include "screens/cast/cast_trait_map.hpp"
 #include "screens/cast/cast_widgets.hpp"
 
 namespace rp::dashboard::cast {
@@ -127,6 +130,43 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   body->addWidget(gaps_);
   layout->addWidget(gap_box);
 
+  auto* trait_box = section(QStringLiteral("Trait map"), page, &body);
+  auto* map_tools = new QHBoxLayout;
+  map_window_ = new PickerBox(trait_box);
+  map_window_->setAccessibleName(QStringLiteral("Trait map date"));
+  for (const QString& window : {QStringLiteral("ALL"), QStringLiteral("1Y"), QStringLiteral("3M"),
+                                QStringLiteral("1M"), QStringLiteral("1W")}) {
+    map_window_->addItem(window, window);
+  }
+  explore_dial_ = new QSlider(Qt::Horizontal, trait_box);
+  explore_dial_->setRange(0, 100);
+  explore_dial_->setValue(50);
+  explore_dial_->setAccessibleName(QStringLiteral("Explore or exploit"));
+  map_tools->addWidget(map_window_);
+  map_tools->addWidget(explore_dial_, 1);
+  body->addLayout(map_tools);
+  trait_map_ = new TraitMapGrid(trait_box);
+  trait_note_ = muted_label(QString(), trait_box);
+  trait_note_->setWordWrap(true);
+  library_note_ = muted_label(QString(), trait_box);
+  library_note_->setWordWrap(true);
+  body->addWidget(trait_map_);
+  body->addWidget(trait_note_);
+  body->addWidget(library_note_);
+  layout->addWidget(trait_box);
+
+  auto* repr_box = section(QStringLiteral("Representation"), page, &body);
+  representation_field_ = new PickerBox(repr_box);
+  representation_field_->setAccessibleName(QStringLiteral("Trait for representation bars"));
+  representation_ = new BarChart(repr_box);
+  representation_->setAccessibleName(QStringLiteral("Representation against an even spread"));
+  representation_note_ = muted_label(QString(), repr_box);
+  representation_note_->setWordWrap(true);
+  body->addWidget(representation_field_);
+  body->addWidget(representation_);
+  body->addWidget(representation_note_);
+  layout->addWidget(repr_box);
+
   auto* bottom = new QHBoxLayout;
   bottom->setSpacing(18);
   auto* diversity_box =
@@ -157,6 +197,28 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   outer->addWidget(scroll_page(page, this));
 
   connect(count_field_, &QComboBox::currentIndexChanged, this, [this]() { fill_counts(); });
+  connect(representation_field_, &QComboBox::currentIndexChanged, this,
+          [this]() { fill_representation(); });
+  connect(map_window_, &QComboBox::currentIndexChanged, this, [this]() { fill_trait_map(); });
+  connect(explore_dial_, &QSlider::valueChanged, this, [this]() { fill_trait_map(); });
+  connect(trait_map_, &TraitMapGrid::cell_picked, this,
+          [this](const QStringList& ids, const QString&, const QString&) {
+            if (!ids.isEmpty()) emit character_picked(ids.front());
+            emit studio_ids_requested(ids);
+          });
+  connect(trait_map_, &TraitMapGrid::ring_picked, this,
+          [this](const QStringList& ids, const QString&, const QString&, const QStringList& settle) {
+            trait_note_->setText(
+                QStringLiteral("Hollow ring: partial cards match this empty cell. Fields that would "
+                               "settle it: %1. Possible matches are not summed across cells.")
+                    .arg(settle.join(QStringLiteral(", "))));
+            emit studio_ids_requested(ids);
+          });
+  connect(representation_, &Chart::character_picked, this, &ViewBase::character_picked);
+  connect(representation_, &Chart::character_opened, this, &ViewBase::character_opened);
+  connect(representation_, &Chart::character_picked, this, [this](const QString& id) {
+    emit studio_ids_requested(QStringList{id});
+  });
   for (BarChart* chart : {ages_, true_ages_, counts_}) {
     connect(chart, &Chart::character_picked, this, &ViewBase::character_picked);
     connect(chart, &Chart::character_opened, this, &ViewBase::character_opened);
@@ -212,6 +274,93 @@ void OverviewView::set_data(const Meta& meta, const View& view) {
   fill_gaps();
   fill_diversity();
   fill_next();
+  fill_trait_map();
+  {
+    const QSignalBlocker block(representation_field_);
+    representation_field_->clear();
+    for (const RepresentationField& field : view.representation.fields) {
+      representation_field_->addItem(field_label(field.path), field.path);
+    }
+  }
+  fill_representation();
+}
+
+void OverviewView::fill_trait_map() {
+  const QString window = map_window_ ? map_window_->currentData().toString() : QStringLiteral("ALL");
+  const TraitMap& mapped = view_.trait_map_windows.contains(window)
+                               ? view_.trait_map_windows.value(window)
+                               : view_.trait_map;
+  trait_map_->set_map(mapped);
+  const int dial = explore_dial_ ? explore_dial_->value() : 50;
+  trait_map_->set_overlay(view_.library, dial);
+  QString note = mapped.note;
+  if (note.isEmpty()) {
+    note = QStringLiteral("Empty cells are hatched. A hollow ring means partial cards could fill "
+                          "the cell. Possible matches are not summed across cells.");
+  }
+  if (!mapped.unknown_ids.isEmpty()) {
+    note += QStringLiteral(" Unknown on an axis: %1.").arg(mapped.unknown_ids.size());
+  }
+  if (!mapped.na_ids.isEmpty()) {
+    note += QStringLiteral(" Explicit n/a kept apart: %1.").arg(mapped.na_ids.size());
+  }
+  trait_note_->setText(note);
+  if (!library_note_) return;
+  QString library = view_.library.note;
+  if (library.isEmpty()) {
+    library = QStringLiteral("Catalog counts stay in this session. The live catalog was not opened.");
+  }
+  if (view_.library.cells.empty()) {
+    library += QStringLiteral(" No catalog overlay; the card map is unchanged.");
+  } else if (dial >= 60 && view_.library.unused_concepts.size() > 0) {
+    library += QStringLiteral(" Unmined Concepts with no cell stay off the map: %1.")
+                   .arg(view_.library.unused_concepts.size());
+  }
+  library += QStringLiteral(" Listings %1, sources %2, games %3. Concept %4, Reference %5, "
+                            "Archived %6, Dropped %7. Coverage %8. Exploration ratio %9. "
+                            "Explore dial %10. References with no cell: %11. "
+                            "Migration applied: %12. Accepted measurements: %13.")
+                 .arg(view_.library.listings)
+                 .arg(view_.library.sources)
+                 .arg(view_.library.games)
+                 .arg(view_.library.concepts)
+                 .arg(view_.library.references)
+                 .arg(view_.library.archived)
+                 .arg(view_.library.dropped)
+                 .arg(view_.library.coverage, 0, 'f', 2)
+                 .arg(view_.library.exploration_ratio, 0, 'f', 2)
+                 .arg(dial)
+                 .arg(view_.library.no_cell.size())
+                 .arg(view_.library.migration_applied ? QStringLiteral("yes") : QStringLiteral("no"))
+                 .arg(view_.accepted_measurements);
+  library_note_->setText(library);
+}
+
+void OverviewView::fill_representation() {
+  const QString path = representation_field_->currentData().toString();
+  std::vector<Bar> bars;
+  for (const RepresentationField& field : view_.representation.fields) {
+    if (field.path != path) continue;
+    for (const RepresentationRow& row : field.values) {
+      Bar bar;
+      bar.label = row.value;
+      bar.value = row.delta;
+      bar.value_text = QStringLiteral("%1%2")
+                           .arg(row.delta >= 0 ? QStringLiteral("+") : QString())
+                           .arg(row.delta, 0, 'f', 2);
+      bar.ids = row.ids;
+      bar.tip = QStringLiteral("%1: %2 of decided, even-spread target %3")
+                    .arg(row.value)
+                    .arg(row.share, 0, 'f', 2)
+                    .arg(row.target, 0, 'f', 2);
+      bars.push_back(std::move(bar));
+    }
+  }
+  representation_->set_bars(std::move(bars), BarChart::Mode::Change);
+  const QString label = view_.representation.label.isEmpty()
+                            ? QStringLiteral("Compared against an even spread. No custom mix is set.")
+                            : view_.representation.label;
+  representation_note_->setText(label);
 }
 
 QString OverviewView::count_field() const { return count_field_->currentData().toString(); }
@@ -337,6 +486,8 @@ void OverviewView::fill_next() {
 }
 
 void OverviewView::set_selected(const QString& id) {
+  if (trait_map_) trait_map_->set_selected(id);
+  if (representation_) representation_->set_selected(id);
   ages_->set_selected(id);
   true_ages_->set_selected(id);
   counts_->set_selected(id);

@@ -7,6 +7,7 @@ import re
 from src.shared.errors import JobError
 
 _IMAGE = re.compile(r"^/catalog/images/([^/]{1,256})$")
+_CAST_REF = re.compile(r"^/catalog/cast-refs/([A-Za-z0-9._-]{1,64})$")
 _READS = {"/catalog/images": "images", "/catalog/search": "search",
           "/catalog/stats": "stats", "/ingest/tag-vocab": "tag-vocab"}
 _ALLOWED = {"query", "q", "source", "artist", "rating", "min_site_score", "limit", "cursor",
@@ -15,6 +16,18 @@ _ALLOWED = {"query", "q", "source", "artist", "rating", "min_site_score", "limit
 
 
 def handle(handler, method, path, query):
+    cast_ref = _CAST_REF.fullmatch(path) if method == "GET" else None
+    if cast_ref:
+        if query:
+            raise JobError("unknown catalog query parameter")
+        from src.dashboard.cast.catalog_library import image_bytes
+
+        found = image_bytes(cast_ref.group(1))
+        if found is None:
+            raise JobError("not found", 404)
+        body, content_type = found
+        handler._send(200, body, content_type)
+        return True
     if method == "GET" and (path in _READS or _IMAGE.fullmatch(path)):
         unknown = set(query) - _ALLOWED - {"tag"}
         if unknown:

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from . import compute, explore, relations
+from . import compute, explore, relations, studio_stats
 from .parser import Record, load_cast, select
 from .schema import SchemaInfo, load_schema
 
@@ -54,6 +54,8 @@ def build_view(records: list[Record], schema: SchemaInfo, cfg: dict) -> dict:
         "associations": explore.associations(records, schema, ex_cfg.get("association_min_decided", 6),
                                              skip | set(cov_cfg.get("no_crowding_fields", []))),
         "rarity": explore.rarity(records, counts, schema),
+        "trait_map": studio_stats.trait_map(records, schema),
+        "representation": studio_stats.representation(records, schema, cfg.get("representation_mix")),
     }
 
 

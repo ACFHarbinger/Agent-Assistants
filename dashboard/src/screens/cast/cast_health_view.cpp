@@ -28,6 +28,24 @@ HealthView::HealthView(QWidget* parent) : ViewBase(parent) {
   layout->addWidget(heading(QStringLiteral("Expression coverage"), page));
   expressions_ = make_table({"Character"}, QStringLiteral("Expression coverage"), page);
   layout->addWidget(expressions_);
+  layout->addWidget(heading(QStringLiteral("Card-change drift"), page));
+  drift_note_ = muted_label(QString(), page);
+  drift_note_->setWordWrap(true);
+  layout->addWidget(drift_note_);
+  drift_ = make_table({"Character", "Asset", "Made", "Fields changed since"},
+                      QStringLiteral("Card-change drift"), page);
+  layout->addWidget(drift_);
+  layout->addWidget(heading(QStringLiteral("Library coverage"), page));
+  library_note_ = muted_label(QString(), page);
+  library_note_->setWordWrap(true);
+  layout->addWidget(library_note_);
+  coverage_ = make_table({"Character", "Group", "Refs", "Concept", "Model"},
+                         QStringLiteral("Library coverage"), page);
+  layout->addWidget(coverage_);
+  layout->addWidget(heading(QStringLiteral("M4 stats and references"), page));
+  m4_note_ = muted_label(QString(), page);
+  m4_note_->setWordWrap(true);
+  layout->addWidget(m4_note_);
   layout->addStretch(1);
 
   auto* outer = new QVBoxLayout(this);
@@ -36,13 +54,15 @@ HealthView::HealthView(QWidget* parent) : ViewBase(parent) {
   wire_selection(issues_, this);
   wire_selection(locks_, this);
   wire_selection(expressions_, this);
+  wire_selection(drift_, this);
+  wire_selection(coverage_, this);
 }
 
 QString HealthView::summary() const { return summary_->text(); }
 
 void HealthView::show_message(const QString& text) {
   summary_->setText(text);
-  for (QTableWidget* table : {issues_, locks_, expressions_}) {
+  for (QTableWidget* table : {issues_, locks_, expressions_, drift_, coverage_}) {
     table->setRowCount(0);
     fit_rows(table, 1);
     note_empty(table, {});  // a failed load is not "no problems"
@@ -125,6 +145,55 @@ void HealthView::set_data(const Health& health, const QString& category) {
   fit_rows(expressions_, 10);
   note_empty(expressions_, QStringLiteral("No cards to show."));
 
+  drift_->setRowCount(0);
+  for (const DriftRow& row : health.drift.characters) {
+    if (!everyone && row.category != category) continue;
+    for (const DriftAsset& asset : row.assets) {
+      const int line = drift_->rowCount();
+      drift_->insertRow(line);
+      drift_->setItem(line, 0, cell(row.label, row.id));
+      drift_->setItem(line, 1, cell(asset.kind + QStringLiteral(" ") + asset.path, row.id));
+      drift_->setItem(line, 2, cell(asset.made, row.id));
+      drift_->setItem(line, 3, cell(asset.fields_changed.join(QStringLiteral(", ")), row.id));
+    }
+  }
+  fit_rows(drift_, 6);
+  note_empty(drift_, QStringLiteral("No model or locked concept is older than the card's current values."));
+  drift_note_->setText(health.drift.note.isEmpty()
+                           ? QStringLiteral("Lists locked concepts and models made before the card "
+                                            "reached its current values.")
+                           : health.drift.note);
+
+  if (coverage_) {
+    coverage_->setRowCount(0);
+    library_note_->setText(
+        QStringLiteral("Gauges: coverage %1, exploration ratio %2, concepts waiting %3. "
+                       "Active listings to review: %4. Live catalog opened: %5. "
+                       "UNIFIED-ASSET-DB already holds lineage, versions and coverage on References.")
+            .arg(health.library.coverage, 0, 'f', 2)
+            .arg(health.library.exploration_ratio, 0, 'f', 2)
+            .arg(health.library.concepts_waiting)
+            .arg(health.library.active_review.size())
+            .arg(health.library.live_catalog_opened ? QStringLiteral("yes") : QStringLiteral("no")));
+    for (const CoverageRow& row : health.library.coverage_rows) {
+      if (!everyone && !wanted.contains(row.id)) continue;
+      const int line = coverage_->rowCount();
+      coverage_->insertRow(line);
+      coverage_->setItem(line, 0, cell(row.id, row.id));
+      coverage_->setItem(line, 1, cell(row.group, row.id));
+      coverage_->setItem(line, 2, cell(row.refs ? QStringLiteral("yes") : QStringLiteral("-"), row.id));
+      coverage_->setItem(line, 3, cell(row.has_concept ? QStringLiteral("yes") : QStringLiteral("-"), row.id));
+      coverage_->setItem(line, 4, cell(row.model ? QStringLiteral("yes") : QStringLiteral("-"), row.id));
+    }
+    fit_rows(coverage_, 6);
+    note_empty(coverage_, QStringLiteral("No coverage rows in this reply."));
+  }
+  if (m4_note_) {
+    m4_note_->setText(health.library.m4_lines.isEmpty()
+                          ? QStringLiteral("M4 views wait for catalog counts. The preference store is not accepted yet.")
+                          : health.library.m4_lines.join(QStringLiteral(" ")));
+  }
+
   summary_->setText(QStringLiteral("%1 error(s), %2 warning(s). Art locks intact: %3 of %4.%5")
                         .arg(errors)
                         .arg(warnings)
@@ -140,6 +209,8 @@ void HealthView::set_selected(const QString& id) {
   highlight_rows(issues_, id);
   highlight_rows(locks_, id);
   highlight_rows(expressions_, id);
+  highlight_rows(drift_, id);
+  highlight_rows(coverage_, id);
 }
 
 }  // namespace rp::dashboard::cast

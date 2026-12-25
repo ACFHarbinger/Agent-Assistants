@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import importlib
 import io
+import json
 import os
 import threading
 import time
+import unittest
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
 from unittest.mock import patch
@@ -252,3 +255,134 @@ class HostPilotIntegration(ServerCase):
         self.assertEqual(post("preview", {"ref_id": ref}, lease)[0], 423)
         fresh = post("unlock", {})[2]["lease"]
         self.assertEqual(query(fresh, "show", ref_id=ref)["label"], CANARY)
+
+
+class CastCatalogLibrary(unittest.TestCase):
+    """M3 Track B catalog aggregates and the read-only image route. Invented ids only."""
+
+    def test_aggregates_use_opaque_ids_and_do_not_open_the_live_catalog(self):
+        from src.dashboard.cast import catalog_library
+        from src.dashboard.cast.parser import Record
+        from src.dashboard.cast.schema import Field, SchemaInfo
+
+        schema = SchemaInfo("fixture", [
+            Field("stats.height_class", "enum", ("short", "tall")),
+            Field("stats.build", "enum", ("slim", "athletic")),
+            Field("stats.bust", "enum", ("small", "medium")),
+        ])
+        records = [Record("alder", "alder", "Alder", "Alder", "playable",
+                          {"stats": {"height_class": "tall", "build": "slim", "bust": "small"}},
+                          "alder.md")]
+        payload = catalog_library.aggregates(records, schema)
+        self.assertFalse(payload["live_catalog_opened"])
+        self.assertEqual(payload["source"], "synthetic_fixture")
+        self.assertEqual(payload["counts"]["listings"], 5)
+        self.assertFalse(payload["migration"]["applied"])
+        self.assertEqual(payload["migration"]["option"], "B")
+        self.assertIn("ch-active-d", payload["migration"]["active_to_review"])
+        self.assertIn("ch-ref-e", payload["migration"]["reference_without_link"])
+        inherited = {row["listing"] for row in payload["inherited"]}
+        self.assertIn("ch-testa", inherited)
+        no_cell = {row["listing"] for row in payload["no_cell"]}
+        self.assertIn("ch-ref-e", no_cell)
+        overlay = {(row["x"], row["y"]): row for row in payload["cells"]}
+        held = overlay[("tall", "slim")]
+        self.assertEqual(held["Reference"], 1)
+        self.assertEqual(held["game"], 1)
+        self.assertNotIn("ch-ref-e", {row["listing"] for row in payload["inherited"]})
+        unused = {row["listing"]: row for row in payload["unused_concepts"]}
+        self.assertTrue(unused["ch-concept-c"]["no_cell"])
+        coverage = {row["id"]: row for row in payload["coverage"]["characters"]}
+        self.assertEqual(coverage["alder"]["group"], "Playable")
+        self.assertTrue(coverage["alder"]["refs"])
+        exploit = next(row for row in payload["matcher"]["exploit"] if row["id"] == "ch-testa")
+        self.assertIn("unknown", exploit)
+        self.assertIn("matched", exploit)
+        self.assertIn("missed", exploit)
+        blob = json.dumps(payload)
+        self.assertNotIn("Alder", blob)
+        self.assertTrue(payload["matcher"]["explore"])
+        self.assertTrue(payload["donors"]["roles"])
+        m4 = payload["m4"]
+        self.assertFalse(m4["store"]["accepted"])
+        self.assertTrue(m4["near_miss"]["empty"])
+        self.assertFalse(m4["pairwise"]["persisted"])
+        self.assertIsNone(m4["pairwise"]["winner"])
+        self.assertEqual(m4["pairwise"]["left"], "ch-testa")
+        self.assertFalse(m4["constellation"]["drawn"])
+        self.assertFalse(m4["calibration"]["plotted"])
+        self.assertTrue(m4["reasons"]["empty"])
+        self.assertIn("wrong_for_this_character", m4["reasons"]["kinds"])
+        self.assertIn("weak_image", m4["reasons"]["kinds"])
+        completion = {row["id"]: row for row in m4["set_completion"]["candidates"]}
+        self.assertIn("unknown", completion["ch-ref-e"])
+        self.assertTrue(completion["ch-ref-e"]["no_cell"])
+        self.assertFalse(m4["scenario"]["saved"])
+        self.assertTrue(m4["scenario"]["temporary"])
+        self.assertEqual(m4["measured_refs"]["measured"], [])
+        self.assertIsNone(m4["measured_refs"]["sidecar"])
+        self.assertFalse(m4["stylisation"]["used"])
+        self.assertTrue(m4["freshness"]["sources"])
+        self.assertTrue(all(item.startswith("sf-") for item in m4["freshness"]["sources"]))
+
+    def test_image_route_serves_fixture_bytes_without_a_tier_filter(self):
+        from src.dashboard.cast.catalog_library import image_bytes
+
+        found = image_bytes("img-testa")
+        self.assertIsNotNone(found)
+        body, content_type = found
+        self.assertEqual(content_type, "image/png")
+        self.assertTrue(body.startswith(b"\x89PNG"))
+        self.assertIsNone(image_bytes("img-missing"))
+        self.assertIsNone(image_bytes("../img-testa"))
+
+
+class CastRefHttp(ServerCase):
+    def test_cast_ref_route_is_read_only_and_has_no_tier_query(self):
+        self.start()
+        status, response, payload = self.call("GET", "/catalog/cast-refs/img-testa")
+        self.assertEqual(status, 200)
+        self.assertEqual(response.getheader("Content-Type"), "image/png")
+        self.assertIsNone(payload)
+        status, _, _ = self.call("GET", "/catalog/cast-refs/img-testa?safe=1")
+        self.assertEqual(status, 400)
+        status, _, missing = self.call("GET", "/catalog/cast-refs/img-missing")
+        self.assertEqual(status, 404)
+
+
+class PreferenceStoreClosed(unittest.TestCase):
+    def test_pairwise_pick_is_not_persisted(self):
+        from src.dashboard.cast import preference_store
+
+        root = Path(__file__).resolve().parents[1] / "src/dashboard/cast"
+        before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+        with self.assertRaises(preference_store.StoreNotAccepted):
+            preference_store.persist_pick("ch-testa", "ch-probe-b", "ch-testa")
+        with self.assertRaises(preference_store.StoreNotAccepted):
+            preference_store.persist_score("ch-testa", "fixture", 0.5)
+        with self.assertRaises(preference_store.StoreNotAccepted):
+            preference_store.persist_reason("ch-testa", "weak_image", "blur")
+        after = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+        self.assertEqual(before, after)
+        store = preference_store.empty_store()
+        self.assertFalse(store["accepted"])
+        self.assertEqual(store["pairwise"], [])
+
+    def test_aggregates_do_not_write_a_card(self):
+        from src.dashboard.cast import catalog_library
+        from src.dashboard.cast.parser import Record
+        from src.dashboard.cast.schema import Field, SchemaInfo
+
+        card = Path(__file__).resolve().parent / "fixtures/cast/valid/alder.md"
+        before = card.read_bytes() if card.is_file() else b""
+        schema = SchemaInfo("fixture", [
+            Field("stats.height_class", "enum", ("short", "tall")),
+            Field("stats.build", "enum", ("slim", "athletic")),
+            Field("stats.bust", "enum", ("small", "medium")),
+        ])
+        records = [Record("alder", "alder", "Alder", "Alder", "playable",
+                          {"stats": {"height_class": "tall", "build": "slim", "bust": "small"}},
+                          "alder.md")]
+        catalog_library.aggregates(records, schema)
+        if card.is_file():
+            self.assertEqual(card.read_bytes(), before)

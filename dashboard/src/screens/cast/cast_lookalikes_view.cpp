@@ -8,6 +8,7 @@
 
 #include "screens/cast/cast_charts.hpp"
 #include "screens/cast/cast_model.hpp"
+#include "screens/cast/cast_radar.hpp"
 #include "screens/cast/cast_widgets.hpp"
 #include "ui/frame/layout_store.hpp"
 
@@ -48,6 +49,15 @@ LookalikesView::LookalikesView(QWidget* parent) : ViewBase(parent) {
   matrix_layout->addWidget(key_);  // outside the scroll area, so it is always on screen
   matrix_layout->addWidget(scroll_page(matrix_, matrix_page), 1);
   tabs_->addTab(matrix_page, QStringLiteral("Similarity matrix"));
+  auto* radar_page = new QWidget(tabs_);
+  auto* radar_layout = new QVBoxLayout(radar_page);
+  radar_ = new RadarChart(radar_page);
+  radar_note_ = muted_label(QStringLiteral("Select a character to overlay her nearest look-alikes."),
+                            radar_page);
+  radar_note_->setWordWrap(true);
+  radar_layout->addWidget(radar_, 1);
+  radar_layout->addWidget(radar_note_);
+  tabs_->addTab(radar_page, QStringLiteral("Radar"));
   splitter_->addWidget(tabs_);
 
   QVBoxLayout* body = nullptr;
@@ -69,6 +79,22 @@ LookalikesView::LookalikesView(QWidget* parent) : ViewBase(parent) {
     connect(chart, &Chart::character_opened, this, &ViewBase::character_opened);
   }
   wire_selection(pairs_, this);
+  connect(radar_, &RadarChart::region_picked, this, &LookalikesView::radar_region_picked);
+}
+
+void LookalikesView::set_radar(const Radar& radar) {
+  radar_->set_radar(radar);
+  if (radar.subject.id.isEmpty()) {
+    radar_note_->setText(QStringLiteral("Select a character to overlay her nearest look-alikes."));
+    return;
+  }
+  QStringList names;
+  for (const RadarSeries& row : radar.neighbours) names << row.label;
+  radar_note_->setText(
+      QStringLiteral("%1 over %2. %3")
+          .arg(radar.subject.label, names.isEmpty() ? QStringLiteral("no look-alike")
+                                                    : names.join(QStringLiteral(", ")),
+               radar.note));
 }
 
 void LookalikesView::reset_layout() { splitter_->setSizes({460, 540}); }
@@ -142,6 +168,7 @@ void LookalikesView::set_selected(const QString& id) {
   map_->set_selected(id);
   matrix_->set_selected(id);
   highlight_rows(pairs_, id);
+  radar_->set_selected(id);
 }
 
 }  // namespace rp::dashboard::cast

@@ -83,8 +83,22 @@ def check(records: list[Record], repo: Path, cards_dir: Path, expressions: tuple
                          "tier": art.get("tier"), "locks": locks, "expressions": listed,
                          "expressions_missing": [e for e in expressions if e not in listed]})
     issues.sort(key=lambda i: (i["severity"] != "error", i["id"], i["code"]))
+    from . import catalog_library, studio_stats
+    from .schema import load_schema
+
+    schema = load_schema(cards_dir / "_card.schema.json")
+    library = catalog_library.aggregates(records, schema, repo)
     return {"issues": issues, "errors": sum(1 for i in issues if i["severity"] == "error"),
             "warnings": sum(1 for i in issues if i["severity"] == "warning"),
             "art": art_rows, "expressions": list(expressions),
             "locks": sum(len(a["locks"]) for a in art_rows),
-            "locks_ok": sum(1 for a in art_rows for lock in a["locks"] if lock["state"] == "ok")}
+            "locks_ok": sum(1 for a in art_rows for lock in a["locks"] if lock["state"] == "ok"),
+            "drift": studio_stats.card_drift(records, repo, cards_dir),
+            "library": {
+                "live_catalog_opened": library["live_catalog_opened"],
+                "gauges": library["gauges"],
+                "coverage": library["coverage"],
+                "migration": library["migration"],
+                "counts": library["counts"],
+                "m4": library.get("m4") or {},
+            }}

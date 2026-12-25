@@ -167,6 +167,167 @@ struct Listing {  // a pairing listed on one card only, or naming a card that do
   QString gate;
 };
 
+struct TraitPossible {
+  QString id;
+  QString label;
+  QStringList settle;
+};
+
+struct TraitCell {
+  QString x;
+  QString y;
+  int count = 0;
+  QStringList ids;
+};
+
+struct TraitRing {
+  QString x;
+  QString y;
+  int possible_count = 0;
+  QStringList settle;
+  std::vector<TraitPossible> possible;
+};
+
+struct TraitMap {
+  QString x_field;
+  QString y_field;
+  QStringList xs;
+  QStringList ys;
+  std::vector<TraitCell> cells;
+  std::vector<TraitRing> rings;
+  QStringList unknown_ids;
+  QStringList na_ids;
+  QString note;
+
+  const TraitCell* cell(const QString& x, const QString& y) const;
+  const TraitRing* ring(const QString& x, const QString& y) const;
+};
+
+struct RepresentationRow {
+  QString value;
+  int count = 0;
+  double share = 0.0;
+  double target = 0.0;
+  double delta = 0.0;
+  QStringList ids;
+};
+
+struct RepresentationField {
+  QString path;
+  int decided = 0;
+  std::vector<RepresentationRow> values;
+};
+
+struct Representation {
+  QString mix;    // "even_spread" until a custom mix is set
+  QString label;  // says which mix the bars use
+  std::vector<RepresentationField> fields;
+};
+
+struct RadarAxis {
+  QString path;
+  QString label;
+  QString value;
+  std::optional<double> score;
+};
+
+struct RadarSeries {
+  QString id;
+  QString label;
+  std::optional<double> score;
+  std::vector<RadarAxis> axes;
+};
+
+struct Radar {
+  RadarSeries subject;
+  std::vector<RadarSeries> neighbours;
+  std::vector<RadarAxis> neighbour_mean;
+  QString note;
+};
+
+struct DriftAsset {
+  QString kind;
+  QString path;
+  QString made;
+  QStringList fields_changed;
+};
+
+struct DriftRow {
+  QString id;
+  QString label;
+  QString category;
+  QString card;
+  QString card_current_since;
+  std::vector<DriftAsset> assets;
+};
+
+struct Drift {
+  int count = 0;
+  QString note;
+  std::vector<DriftRow> characters;
+};
+
+struct LibraryCell {
+  QString x;
+  QString y;
+  int game = 0;
+  int references = 0;
+  int archived = 0;
+  int concepts = 0;
+};
+
+struct CoverageRow {
+  QString id;     // card id only
+  QString group;  // Staff, Enemies, Playable, or other
+  bool refs = false;
+  bool has_concept = false;
+  bool model = false;
+};
+
+struct MatchCard {
+  QString id;
+  QString kind;
+  QString status;
+  QStringList matched;
+  QStringList missed;
+  QStringList unknown;
+  bool no_cell = false;
+};
+
+enum class CellEmphasis { Card, Neutral, ExploitLit, ExploreDim, ExploreLit };
+
+struct LibraryView {
+  bool live_catalog_opened = false;
+  QString note;
+  int listings = 0;
+  int sources = 0;
+  int games = 0;
+  int concepts = 0;
+  int references = 0;
+  int archived = 0;
+  int dropped = 0;
+  double coverage = 0.0;
+  double exploration_ratio = 0.0;
+  int concepts_waiting = 0;
+  QStringList no_cell;
+  QStringList unused_concepts;
+  QStringList active_review;
+  QStringList exploit_ids;
+  QStringList explore_ids;
+  std::vector<LibraryCell> cells;
+  std::vector<CoverageRow> coverage_rows;
+  std::vector<MatchCard> exploit;
+  std::vector<MatchCard> explore;
+  bool migration_applied = false;
+  bool store_accepted = false;
+  QString pairwise_left;
+  QString pairwise_right;
+  QString pairwise_note;
+  QStringList m4_lines;
+
+  const LibraryCell* cell(const QString& x, const QString& y) const;
+};
+
 struct View {
   int n = 0;
   QMap<QString, int> by_category;
@@ -199,6 +360,12 @@ struct View {
 
   const Record* record(const QString& id) const;
   QString label(const QString& id) const;  // the id itself when it is not in this view
+
+  TraitMap trait_map;
+  Representation representation;
+  QMap<QString, TraitMap> trait_map_windows;
+  LibraryView library;
+  int accepted_measurements = 0;
 };
 
 struct ArtLock {
@@ -265,6 +432,7 @@ struct Profile {
   std::optional<ArtRow> art;
   std::vector<Issue> issues;
   std::vector<Pairing> pairs;
+  Radar radar;
 };
 
 struct Health {
@@ -275,6 +443,8 @@ struct Health {
   int locks_ok = 0;
   std::vector<ArtRow> art;
   QStringList expressions;
+  Drift drift;
+  LibraryView library;
 };
 
 struct Held {
