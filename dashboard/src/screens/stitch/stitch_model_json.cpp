@@ -129,6 +129,40 @@ bool StitchJobRecord::is_terminal() const {
     return s == "succeeded" || s == "failed" || s == "cancelled" || s == "interrupted";
 }
 
+TriageStrip TriageStrip::from_json(const JsonValue& v) {
+    TriageStrip strip;
+    const JsonValue* src = &v;
+    if (const auto* nested = v.find("triage_strip"); nested && nested->is_object()) src = nested;
+    if (const auto* f = src->find("graph_path")) strip.graph_path = f->as_string();
+    if (const auto* f = src->find("image_written"); f && f->is_bool()) strip.image_written = f->as_bool(false);
+    if (const auto* comps = src->find("components"); comps && comps->is_array()) {
+        for (const auto& group : *comps->as_array()) {
+            std::vector<int> frames;
+            if (group.is_array()) {
+                for (const auto& item : *group.as_array()) frames.push_back(static_cast<int>(item.as_int(0)));
+            }
+            strip.components.push_back(std::move(frames));
+        }
+    }
+    if (const auto* rows = src->find("high_residual"); rows && rows->is_array()) {
+        for (const auto& row : *rows->as_array()) {
+            TriageResidual flag;
+            if (const auto* f = row.find("src_index")) flag.src_index = static_cast<int>(f->as_int(0));
+            if (const auto* f = row.find("dst_index")) flag.dst_index = static_cast<int>(f->as_int(0));
+            if (const auto* f = row.find("residual_px"); f && f->is_number()) flag.residual_px = f->as_double(0.0);
+            if (const auto* f = row.find("valid"); f && f->is_bool()) flag.valid = f->as_bool(true);
+            strip.high_residual.push_back(flag);
+        }
+    }
+    if (const auto* rows = src->find("dropped_frames"); rows && rows->is_array()) {
+        for (const auto& item : *rows->as_array()) strip.dropped_frames.push_back(static_cast<int>(item.as_int(0)));
+    }
+    if (const auto* rows = src->find("cuts"); rows && rows->is_array()) {
+        for (const auto& item : *rows->as_array()) strip.cuts.push_back(static_cast<int>(item.as_int(0)));
+    }
+    return strip;
+}
+
 StitchJobRecord StitchJobRecord::from_json(const JsonValue& v) {
     StitchJobRecord rec;
     if (const auto* f = v.find("id")) rec.id = f->as_string();
@@ -142,12 +176,17 @@ StitchJobRecord StitchJobRecord::from_json(const JsonValue& v) {
     if (const auto* f = v.find("status_text")) rec.status_text = f->as_string();
     if (const auto* res = v.find("result"); res && res->is_object()) {
         StitchResult sr = StitchResult::from_json(*res);
-        if (!sr.output_path.empty()) rec.result = std::move(sr);
+        TriageStrip strip = TriageStrip::from_json(*res);
+        if (strip.graph_path.empty()) {
+            if (const auto* f = res->find("graph_path")) strip.graph_path = f->as_string();
+        }
+        if (!strip.empty()) rec.triage = std::move(strip);
+        if (!sr.output_path.empty() || rec.triage.has_value()) rec.result = std::move(sr);
     }
     return rec;
 }
 
-JsonValue build_stitch_job_body(const StitchFormState& state) {
+JsonValue build_stitch_job_body(const StitchFormState& state, bool triage_only) {
     JsonObject payload;
     JsonArray inputs;
     JsonArray frame_metadata;
@@ -179,6 +218,7 @@ JsonValue build_stitch_job_body(const StitchFormState& state) {
     payload["stem"] = sanitize_stem(state.stem);
     payload["catalog"] = state.catalog;
     payload["content_tier"] = to_string(state.content_tier);
+    if (triage_only) payload["triage_only"] = true;
 
     if (state.mode == StitchMode::Grid) {
         if (state.grid_rows.has_value() && *state.grid_rows > 0) {
@@ -193,6 +233,31 @@ JsonValue build_stitch_job_body(const StitchFormState& state) {
     body["kind"] = "stitch";
     body["payload"] = JsonValue(std::move(payload));
     return JsonValue(std::move(body));
+}
+
+JsonValue build_triage_action_body(const StitchFormState& state,
+                                   const std::string& graph_path,
+                                   const std::string& action,
+                                   int frame_index,
+                                   int pin_a,
+                                   int pin_b) {
+    JsonValue body = build_stitch_job_body(state, false);
+    const auto* payload = body.find("payload");
+    if (!payload) return body;
+    JsonObject obj = payload->is_object() ? *payload->as_object() : JsonObject{};
+    obj["triage_action"] = action;
+    obj["graph_path"] = graph_path;
+    obj["catalog"] = false;
+    if (frame_index >= 0) {
+        obj["frame_index"] = frame_index;
+        obj["cut_after"] = frame_index;
+    }
+    if (pin_a >= 0) obj["pin_a"] = pin_a;
+    if (pin_b >= 0) obj["pin_b"] = pin_b;
+    JsonObject wrapped;
+    wrapped["kind"] = "stitch";
+    wrapped["payload"] = JsonValue(std::move(obj));
+    return JsonValue(std::move(wrapped));
 }
 
 }  // namespace rp::dashboard::stitch

@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListWidgetItem>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
@@ -185,6 +186,28 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
 
     left_layout->addWidget(form_box);
 
+    auto* triage_box = new QGroupBox("Pre-composite triage", left_panel);
+    auto* triage_layout = new QVBoxLayout(triage_box);
+    triage_label_ = new QLabel("Preview components before writing a panorama.", triage_box);
+    triage_label_->setObjectName(QStringLiteral("stitchTriageLabel"));
+    triage_label_->setWordWrap(true);
+    triage_list_ = new QListWidget(triage_box);
+    triage_list_->setObjectName(QStringLiteral("stitchTriageStrip"));
+    triage_list_->setMinimumHeight(90);
+    triage_btn_ = new QPushButton("Preview Components", triage_box);
+    drop_btn_ = new QPushButton("Drop Frame", triage_box);
+    split_btn_ = new QPushButton("Split Cut", triage_box);
+    pin_btn_ = new QPushButton("Pin Region", triage_box);
+    auto* triage_actions = new QHBoxLayout();
+    triage_actions->addWidget(triage_btn_);
+    triage_actions->addWidget(drop_btn_);
+    triage_actions->addWidget(split_btn_);
+    triage_actions->addWidget(pin_btn_);
+    triage_layout->addWidget(triage_label_);
+    triage_layout->addWidget(triage_list_);
+    triage_layout->addLayout(triage_actions);
+    left_layout->addWidget(triage_box);
+
     // --- Actions ---
     auto* act_row = new QHBoxLayout();
     submit_btn_ = new QPushButton("Start Stitch", left_panel);
@@ -279,6 +302,11 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     connect(catalog_check_, &QCheckBox::toggled, this, &StitchWidget::on_control_changed);
 
     connect(submit_btn_, &QPushButton::clicked, this, &StitchWidget::on_submit);
+    connect(triage_btn_, &QPushButton::clicked, this, &StitchWidget::on_preview_triage);
+    connect(drop_btn_, &QPushButton::clicked, this, &StitchWidget::on_drop_frame);
+    connect(split_btn_, &QPushButton::clicked, this, &StitchWidget::on_split_cut);
+    connect(pin_btn_, &QPushButton::clicked, this, &StitchWidget::on_pin_region);
+    connect(triage_list_, &QListWidget::itemClicked, this, [this](QListWidgetItem*) { on_triage_row_clicked(); });
     connect(cancel_btn_, &QPushButton::clicked, this, &StitchWidget::on_cancel);
     connect(workspace_btn_, &QPushButton::clicked, this, &StitchWidget::on_open_workspace);
     connect(inspect_btn_, &QPushButton::clicked, this, &StitchWidget::on_open_inspect);
@@ -388,6 +416,7 @@ void StitchWidget::apply_job_json(const std::string& json_text) {
         poll_timer_.stop();
     }
     refresh_ui();
+    rebuild_triage_strip();
     update_preview_pixmap();
 }
 
