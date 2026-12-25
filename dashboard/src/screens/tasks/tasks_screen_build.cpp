@@ -1,5 +1,6 @@
 #include "tasks_screen.hpp"
 
+#include <QCoreApplication>
 #include <QScrollBar>
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -68,6 +69,7 @@ void NoteReaderWidget::update_footer() {
 // ===========================================================================
 
 TasksWidget::TasksWidget(QWidget* parent) : QWidget(parent), images_(new TaskImageLoader(this)) {
+  setObjectName(QStringLiteral("tasksWidget"));
   build_ui();
   rebuild_cards();
 }
@@ -174,6 +176,8 @@ void TasksWidget::build_ui() {
   // QScrollArea has placed the cards at the new viewport width.
   connect(scroll_->verticalScrollBar(), &QScrollBar::rangeChanged, this,
           &TasksWidget::restore_place, Qt::QueuedConnection);
+  connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this,
+          [this](int) { request_images(true); });
 
   auto* reload_sc = new QShortcut(QKeySequence(Qt::Key_F5), this);
   reload_sc->setContext(Qt::WidgetWithChildrenShortcut);
@@ -225,6 +229,20 @@ void TasksWidget::restore_place() {
   expected_scroll_ = bar->value();
 }
 
+void TasksWidget::request_images(bool visible_only) {
+  if (!cards_host_ || !scroll_) return;
+  const QRect view = scroll_->viewport()->rect().adjusted(0, -480, 0, 480);
+  for (auto* label : cards_host_->findChildren<QLabel*>()) {
+    auto* image = dynamic_cast<TaskImage*>(label);
+    if (!image || !image->waiting()) continue;
+    if (visible_only && isVisible()) {
+      const QRect mapped(image->mapTo(scroll_->viewport(), QPoint(0, 0)), image->size());
+      if (!view.intersects(mapped)) continue;
+    }
+    image->start_load();
+  }
+}
+
 void TasksWidget::set_navigate_callback(std::function<void(const std::string&)> cb) {
   navigate_cb_ = std::move(cb);
 }
@@ -251,6 +269,106 @@ void TasksWidget::set_task_list(const TaskList& list) {
 NoteReaderWidget* TasksWidget::open_note_reader(const std::string& task_id) const {
   auto it = note_readers_.find(task_id);
   return it != note_readers_.end() ? it->second : nullptr;
+}
+
+void TasksWidget::toggle_note(const std::string& task_id) {
+  const Task* found = nullptr;
+  for (const Task& task : list_.tasks) {
+    if (task.id == task_id) {
+      found = &task;
+      break;
+    }
+  }
+  if (!found || !found->doc.has_value()) return;
+  const bool opening = !is_note_open(*found);
+  open_notes_[task_id] = opening;
+  if (opening && found->is_unread()) patch_task(*found, std::nullopt, "", true);
+
+  auto* bar = scroll_ ? scroll_->verticalScrollBar() : nullptr;
+  const int place = bar ? bar->value() : 0;
+  QWidget* card = nullptr;
+  for (const Card& item : cards_) {
+    if (item.id == task_id) {
+      card = item.widget;
+      break;
+    }
+  }
+  if (!card) {
+    rebuild_cards();
+    return;
+  }
+  auto* toggle = card->findChild<QPushButton*>(QStringLiteral("taskNoteToggle"));
+  const bool answered = found->answers.has_value() && found->answers->submitted_at.has_value();
+  if (toggle) {
+    toggle->setText(opening ? QStringLiteral("Hide note")
+                            : (answered ? QStringLiteral("Read note / edit answers")
+                                        : QStringLiteral("Read note and answer")));
+  }
+  if (opening) {
+    if (!note_readers_.count(task_id)) {
+      auto* reader = new NoteReaderWidget(*found, api_.client(), card, images_);
+      reader->setObjectName(QStringLiteral("taskNoteReader"));
+      note_readers_[task_id] = reader;
+      connect(reader, &NoteReaderWidget::answers_submitted, this, [this](const QString&) {
+        if (status_cb_) status_cb_("Task answers submitted.");
+        reload();
+      });
+      auto* layout = qobject_cast<QVBoxLayout*>(card->layout());
+      auto* draft = card->findChild<QLineEdit*>(QStringLiteral("taskNoteDraft"));
+      const int at = layout && draft ? layout->indexOf(draft) : -1;
+      if (layout && at >= 0) layout->insertWidget(at, reader);
+      else if (layout) layout->addWidget(reader);
+    }
+  } else if (auto it = note_readers_.find(task_id); it != note_readers_.end()) {
+    if (it->second) {
+      it->second->hide();
+      it->second->deleteLater();
+    }
+    note_readers_.erase(it);
+    // The note image must stop counting as wanted before its decode finishes.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  }
+  if (cards_layout_) cards_layout_->activate();
+  request_images(true);
+  if (bar) bar->setValue(place);
+}
+
+void TasksWidget::apply_read(const std::string& task_id) {
+  bool changed = false;
+  for (Task& task : list_.tasks) {
+    if (task.id != task_id || !task.is_unread()) continue;
+    task.read_at = std::string("read");
+    changed = true;
+    break;
+  }
+  if (!changed) return;
+  if (list_.unread > 0) --list_.unread;
+  if (summary_badge_) {
+    summary_badge_->setText(QString("%1 pending · %2 open · %3 unread")
+                                .arg(list_.pending)
+                                .arg(list_.open)
+                                .arg(list_.unread));
+  }
+  if (mark_all_read_btn_) mark_all_read_btn_->setVisible(list_.unread > 0);
+  if (unread_only_check_ && unread_only_check_->isChecked()) {
+    rebuild_cards();
+    return;
+  }
+  for (const Card& item : cards_) {
+    if (item.id != task_id || !item.widget) continue;
+    for (auto* label : item.widget->findChildren<QLabel*>()) {
+      if (label->text() == QLatin1String("Unread")) {
+        label->hide();
+        label->deleteLater();
+      }
+    }
+    for (auto* button : item.widget->findChildren<QPushButton*>()) {
+      if (button->text() == QLatin1String("Mark read")) {
+        button->hide();
+        button->deleteLater();
+      }
+    }
+  }
 }
 
 bool TasksWidget::is_note_open(const Task& task) const {
@@ -307,11 +425,15 @@ void TasksWidget::patch_task(const Task& task,
   request.body = QByteArray::fromStdString(payload);
   request.content_type = "application/json";
   const std::string tid = task.id;
-  api_.send(request, [this, tid](const rp::dashboard::ApiResponse& reply) {
+  const bool read_only = read.has_value() && !status.has_value() && note.empty();
+  api_.send(request, [this, tid, read_only](const rp::dashboard::ApiResponse& reply) {
     if (reply.ok) {
       note_drafts_.erase(tid);
       if (status_cb_) status_cb_("Task updated.");
-      reload();
+      // A read receipt does not move the card. Reloading the whole queue
+      // rebuilt every thumbnail and threw the scroll position away.
+      if (read_only) apply_read(tid);
+      else reload();
     } else {
       const QString msg = reply.error;
       error_label_->setText(msg);

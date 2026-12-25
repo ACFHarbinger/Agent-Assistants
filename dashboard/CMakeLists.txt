@@ -406,6 +406,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME hub_charts_test COMMAND hub_charts_test)
     set_tests_properties(hub_charts_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(middle_autoscroll_gui_test test/ui/middle_autoscroll_gui_test.cpp)
+    target_link_libraries(middle_autoscroll_gui_test PRIVATE screen_common_qt Qt6::Widgets Qt6::Test)
+    target_include_directories(middle_autoscroll_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(middle_autoscroll_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    set_target_properties(middle_autoscroll_gui_test PROPERTIES AUTOMOC ON)
+    add_test(NAME middle_autoscroll_gui_test COMMAND middle_autoscroll_gui_test)
+    set_tests_properties(middle_autoscroll_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Lane 29: start/attach/stop/crash-restart of the control server child
     # process against a fake `src.main` (skips when python3 is absent).
     add_executable(dashboard_server_launcher_test test/app/server_launcher_test.cpp)

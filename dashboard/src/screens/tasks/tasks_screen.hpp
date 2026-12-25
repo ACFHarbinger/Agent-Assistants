@@ -119,6 +119,9 @@ class TasksWidget : public QWidget {
   void build_ui();
   void rebuild_cards(bool keep_place = true);
   void restore_place();
+  void request_images(bool visible_only);
+  void toggle_note(const std::string& task_id);
+  void apply_read(const std::string& task_id);
   QWidget* build_attachments(const Task& task, QWidget* card);
   void patch_task(const Task& task,
                   std::optional<TaskStatus> status,

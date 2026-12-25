@@ -83,7 +83,13 @@ QWidget* TasksWidget::build_attachments(const Task& task, QWidget* card) {
       more->setText(tr("Show more images (%1 remaining)").arg(total - next));
     };
     append();
-    connect(more, &QPushButton::clicked, box, append);
+    connect(more, &QPushButton::clicked, box, [this, append]() mutable {
+      auto* bar = scroll_ ? scroll_->verticalScrollBar() : nullptr;
+      const int place = bar ? bar->value() : 0;
+      append();
+      request_images(true);
+      if (bar) bar->setValue(place);
+    });
   }
 
   if (!others.isEmpty()) {
@@ -231,6 +237,7 @@ void TasksWidget::rebuild_cards(bool keep_place) {
         const QString toggle_text =
             shown ? "Hide note" : (answered ? "Read note / edit answers" : "Read note and answer");
         auto* toggle_btn = new QPushButton(toggle_text, card);
+        toggle_btn->setObjectName(QStringLiteral("taskNoteToggle"));
         const size_t qcount = task.doc->questions.size();
         const QString qbadge = QString("%1 question%2%3")
                                    .arg(qcount)
@@ -241,17 +248,12 @@ void TasksWidget::rebuild_cards(bool keep_place) {
         note_bar->addStretch(1);
         cl->addLayout(note_bar);
 
-        const Task task_copy = task;
-        connect(toggle_btn, &QPushButton::clicked, this, [this, task_copy, shown]() {
-          open_notes_[task_copy.id] = !shown;
-          if (!shown && task_copy.is_unread()) {
-            patch_task(task_copy, std::nullopt, "", true);
-          }
-          rebuild_cards();
-        });
+        const std::string note_id = task.id;
+        connect(toggle_btn, &QPushButton::clicked, this, [this, note_id]() { toggle_note(note_id); });
 
         if (shown) {
           auto* reader = new NoteReaderWidget(task, api_.client(), card, images_);
+          reader->setObjectName(QStringLiteral("taskNoteReader"));
           note_readers_[task.id] = reader;
           connect(reader, &NoteReaderWidget::answers_submitted, this, [this](const QString&) {
             if (status_cb_) status_cb_("Task answers submitted.");
@@ -281,6 +283,7 @@ void TasksWidget::rebuild_cards(bool keep_place) {
 
       // Per-task note draft input.
       auto* note_edit = new QLineEdit(card);
+      note_edit->setObjectName(QStringLiteral("taskNoteDraft"));
       note_edit->setPlaceholderText("Optional note for a status change");
       if (auto it = note_drafts_.find(task.id); it != note_drafts_.end()) {
         note_edit->setText(QString::fromStdString(it->second));
@@ -389,6 +392,8 @@ void TasksWidget::rebuild_cards(bool keep_place) {
     expected_scroll_ = bar->value();
     QTimer::singleShot(0, this, &TasksWidget::restore_place);
   }
+  request_images(true);
+  QTimer::singleShot(0, this, [this]() { request_images(true); });
 }
 
 void TasksWidget::reset_filters() {

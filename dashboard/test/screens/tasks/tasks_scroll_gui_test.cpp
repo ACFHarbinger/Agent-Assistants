@@ -98,11 +98,16 @@ class ScrollTest : public QObject {
     const int place = bar->value();
     QVERIFY(place > 1500);
     QTest::mouseClick(hit, Qt::LeftButton);
-    QTRY_COMPARE(loaded.size(), 1);
+    if (action == "Mark read") {
+      // A read receipt updates the card in place. It does not fetch the queue again.
+      QTRY_VERIFY(!tasks.task_list().tasks.at(24).is_unread());
+    } else {
+      QTRY_COMPARE(loaded.size(), 1);
+    }
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QApplication::processEvents();
     QCOMPARE(control.count("PATCH", "/tasks/24"), 1);
-    QCOMPARE(control.count("GET", "/tasks"), 1);
+    QCOMPARE(control.count("GET", "/tasks"), action == "Mark read" ? 0 : 1);
     if (action == "Reopen") {
       // The final group emptied. Stay near the end, not the new pending row.
       QVERIFY(bar->value() >= bar->maximum() - 200);
@@ -267,6 +272,57 @@ class ScrollTest : public QObject {
     tasks.set_task_list(list);
     QTRY_VERIFY(tasks.image_loader()->pending() == 0);
     QTRY_COMPARE(card(tasks, 30)->mapTo(area->viewport(), QPoint()).y(), -23);
+  }
+
+  void noteAndMoreImagesKeepTheCards() {
+    TasksWidget tasks;
+    tasks.image_loader()->set_decoder([](const QString&, const QSize&) {
+      QImage image(32, 32, QImage::Format_RGB32);
+      image.fill(Qt::blue);
+      return image;
+    });
+    populate(tasks, "pending");
+    auto list = tasks.task_list();
+    list.tasks[18].read_at = "today";
+    list.tasks[18].doc = NoteDoc{"A short note.", {}};
+    for (int i = 0; i < 20; ++i) {
+      list.tasks[18].attachments.push_back({"plate.png", "drawing.png", 0});
+    }
+    tasks.set_task_list(list);
+    QApplication::processEvents();
+    auto* area = tasks.findChild<QScrollArea*>();
+    auto* bar = area->verticalScrollBar();
+    auto* target = card(tasks, 18);
+    QVERIFY(target);
+    bar->setValue(target->mapTo(area->widget(), QPoint()).y() - 40);
+    const int place = bar->value();
+    QVERIFY(place > 200);
+
+    auto* more = target->findChild<QPushButton*>("taskMoreImages");
+    QVERIFY(more);
+    more->click();
+    QApplication::processEvents();
+    QCOMPARE(card(tasks, 18), target);
+    QVERIFY2(qAbs(bar->value() - place) < 8,
+             qPrintable(QString("show more moved %1 to %2").arg(place).arg(bar->value())));
+
+    auto* read = button(target, "Read note and answer");
+    QVERIFY(read);
+    read->click();
+    QApplication::processEvents();
+    QCOMPARE(card(tasks, 18), target);
+    QVERIFY(tasks.open_note_reader("18"));
+    QVERIFY2(qAbs(bar->value() - place) < 8,
+             qPrintable(QString("open note moved %1 to %2").arg(place).arg(bar->value())));
+
+    auto* hide = button(target, "Hide note");
+    QVERIFY(hide);
+    hide->click();
+    QApplication::processEvents();
+    QCOMPARE(card(tasks, 18), target);
+    QVERIFY(!tasks.open_note_reader("18"));
+    QVERIFY2(qAbs(bar->value() - place) < 8,
+             qPrintable(QString("hide note moved %1 to %2").arg(place).arg(bar->value())));
   }
 };
 

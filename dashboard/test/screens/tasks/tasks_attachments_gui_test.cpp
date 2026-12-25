@@ -15,11 +15,14 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <filesystem>
@@ -390,6 +393,11 @@ qint64 worst_stall_ms(TasksWidget& widget, const TaskList& list, int images, qin
     if (started >= 0) worst = std::max(worst, now - last);
     last = now;
     if (started < 0) return;
+    // Off-screen cards wait until they are scrolled into view.
+    if (auto* area = widget.findChild<QScrollArea*>()) {
+      auto* bar = area->verticalScrollBar();
+      if (bar->value() < bar->maximum()) bar->setValue(std::min(bar->maximum(), bar->value() + 480));
+    }
     if (finished < 0 && widget.image_loader()->delivered() >= images) finished = now;
     if (finished >= 0 && now - finished > 500) loop.quit();
   });

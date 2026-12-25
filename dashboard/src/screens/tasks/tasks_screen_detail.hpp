@@ -114,11 +114,23 @@ class TaskImage : public QLabel {
  public:
   TaskImage(const QString& path, const QString& label, const QSize& bound, TaskImageLoader* images,
             QWidget* parent)
-      : QLabel(parent), path_(path), label_(label) {
+      : QLabel(parent), path_(path), label_(label), bound_(bound), images_(images) {
     setTextFormat(Qt::PlainText);
     setText(QStringLiteral("Loading image…"));
     setProperty("image_path", path);
-    images->request(path, bound, this, [this, label](const QImage& image) {
+    // A hidden list still asks at once, so tests that never show the widget
+    // keep their decode order. A visible list waits until the card is near
+    // the viewport, otherwise opening Tasks decodes every attachment.
+    if (!tasks_list_is_visible(parent)) start_load();
+  }
+
+  bool waiting() const { return !started_; }
+
+  void start_load() {
+    if (started_ || !images_) return;
+    started_ = true;
+    const QString label = label_;
+    images_->request(path_, bound_, this, [this, label](const QImage& image) {
       if (image.isNull()) {
         setWordWrap(true);
         setText(QStringLiteral("Missing image: %1").arg(label.isEmpty() ? path_ : label));
@@ -160,8 +172,18 @@ class TaskImage : public QLabel {
     view->show();
   }
 
+  static bool tasks_list_is_visible(QWidget* parent) {
+    for (QWidget* walk = parent; walk; walk = walk->parentWidget()) {
+      if (walk->objectName() == QLatin1String("tasksWidget")) return walk->isVisible();
+    }
+    return false;
+  }
+
   QString path_;
   QString label_;
+  QSize bound_;
+  TaskImageLoader* images_ = nullptr;
+  bool started_ = false;
   bool loaded_ = false;
 };
 

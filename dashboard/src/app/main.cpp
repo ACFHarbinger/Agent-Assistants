@@ -23,6 +23,7 @@
 #include "app/image_limits.hpp"
 #include "app/local_login_window.hpp"
 #include "app/main_window.hpp"
+#include "ui/frame/middle_autoscroll.hpp"
 #include "app/session_state.hpp"
 #include "core/local_account.hpp"
 #include "app/server_launcher.hpp"
@@ -62,6 +63,7 @@ int main(int argc, char* argv[]) {
   install_qt_runtime_filters();
 
   QApplication app(argc, argv);
+  rp::dashboard::common::install_middle_autoscroll(app);
   rp::dashboard::allow_large_art_images();
   // libmpv and JSON formatting require C numeric locale after QApplication init.
   std::setlocale(LC_NUMERIC, "C");
