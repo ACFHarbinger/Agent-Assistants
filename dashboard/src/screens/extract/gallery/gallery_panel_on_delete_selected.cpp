@@ -78,7 +78,8 @@ void ExtractGalleryPanel::on_send_to_stitch() {
     const auto sel = selected_items();
     const auto& targets = sel.empty() ? visible_items_ : sel;
     if (targets.empty()) return;
-    const std::string manifest = build_selection_manifest_for_gallery(run_id_, targets);
+    const std::string manifest =
+        build_selection_manifest_for_gallery(run_id_, targets, "", nullptr, &triage_);
     if (!manifest.empty()) {
         emit send_existing_frames_manifest_requested(QString::fromStdString(manifest));
         return;

@@ -274,6 +274,8 @@ def run_frames(job_id: str) -> dict:
                     "t_ms": row.get("t_ms"),
                     "mode": row.get("mode"),
                     "episode": row.get("episode"),
+                    "shot_id": row.get("shot_id"),
+                    "cut_barrier": row.get("cut_barrier"),
                 }))
     if frames_only and job["state"] == "succeeded":
         frames.extend(_frames_only_rows(run_dir, job))

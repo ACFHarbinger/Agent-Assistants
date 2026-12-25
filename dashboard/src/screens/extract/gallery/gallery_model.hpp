@@ -23,6 +23,7 @@ struct GalleryItem {
     int64_t size_bytes{0};
     double mtime{0.0};
     std::string episode;
+    std::string shot_id{};
 
     std::string extension() const;
 };

@@ -2,9 +2,12 @@
 
 #include "gallery_model.hpp"
 
+#include "core/contact_sheet_triage.hpp"
+
 #include <QWidget>
 
 class QComboBox;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -39,6 +42,9 @@ class ExtractGalleryPanel : public QWidget {
 
     // Called after POST /extract/delete returns so the gallery updates and shows any partial-failure report.
     void apply_delete_response_json(const std::string& json_text);
+    rp::dashboard::ContactSheetTriage& triage() { return triage_; }
+    const rp::dashboard::ContactSheetTriage& triage() const { return triage_; }
+    bool apply_triage_key(QKeyEvent* event);
 
   signals:
     void jump_to_source_time_requested(int64_t t_ms);
@@ -73,11 +79,13 @@ class ExtractGalleryPanel : public QWidget {
   private:
     void sync_list_selection_from_state();
     void update_status_bar();
+    void sync_triage_from_items();
 
     std::vector<GalleryItem> all_items_;
     std::vector<GalleryItem> visible_items_;
     std::string run_id_;
     GallerySelectionState selection_;
+    rp::dashboard::ContactSheetTriage triage_;
     int thumb_size_px_{160};
     bool sort_ascending_{true};
 

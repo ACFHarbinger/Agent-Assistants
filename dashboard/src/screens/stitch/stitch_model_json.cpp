@@ -150,11 +150,21 @@ StitchJobRecord StitchJobRecord::from_json(const JsonValue& v) {
 JsonValue build_stitch_job_body(const StitchFormState& state) {
     JsonObject payload;
     JsonArray inputs;
+    JsonArray frame_metadata;
     for (const auto& item : state.inputs) {
         const std::string clean = trim(item.path);
-        if (!clean.empty()) inputs.emplace_back(clean);
+        if (clean.empty() || !item.role_registration) continue;
+        inputs.emplace_back(clean);
+        JsonObject meta;
+        meta["path"] = clean;
+        meta["shot_id"] = item.shot_id;
+        meta["registration"] = item.role_registration;
+        meta["composite"] = item.role_composite;
+        meta["bridge"] = item.role_registration && !item.role_composite;
+        frame_metadata.emplace_back(JsonValue(std::move(meta)));
     }
     payload["inputs"] = JsonValue(std::move(inputs));
+    payload["frame_metadata"] = JsonValue(std::move(frame_metadata));
     payload["mode"] = to_string(state.mode);
     payload["spacing"] = std::max(0, state.spacing);
     payload["alignment"] = to_string(state.alignment);

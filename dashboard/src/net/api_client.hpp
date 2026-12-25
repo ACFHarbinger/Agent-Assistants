@@ -81,6 +81,10 @@ class ApiClient : public QObject {
 
   void get_json(const QString& path, ApiCallback callback);
   void post_json(const QString& path, const QJsonObject& payload, ApiCallback callback);
+  // Same calls with an owner: the callback is dropped if `owner` is destroyed first.
+  void get_json(const QString& path, QObject* owner, ApiCallback callback);
+  void post_json(const QString& path, const QJsonObject& payload, QObject* owner,
+                 ApiCallback callback);
   void put_json(const QString& path, const QJsonObject& payload, ApiCallback callback);
   void patch_json(const QString& path, const QJsonObject& payload, ApiCallback callback);
   void delete_json(const QString& path, ApiCallback callback);

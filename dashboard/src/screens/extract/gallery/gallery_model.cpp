@@ -84,6 +84,9 @@ std::vector<GalleryItem> parse_run_frames_response(const json_util::JsonValue& v
         if (const auto* f = row.find("t_ms"); f && f->is_number()) item.t_ms = f->as_int(0);
         if (const auto* f = row.find("mode")) item.mode = f->as_string();
         if (const auto* f = row.find("episode")) item.episode = f->as_string();
+        if (const auto* f = row.find("shot_id")) {
+            item.shot_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+        }
         item.kind = "image";
         if (item.extension() == "gif") item.kind = "gif";
         else if (item.extension() == "mp4" || item.extension() == "mkv" || item.extension() == "webm") item.kind = "video";
@@ -113,6 +116,9 @@ std::vector<GalleryItem> parse_outputs_response(const json_util::JsonValue& v) {
         if (const auto* f = row.find("size"); f && f->is_number()) item.size_bytes = f->as_int(0);
         if (const auto* f = row.find("mtime"); f && f->is_number()) item.mtime = f->as_double(0.0);
         if (const auto* f = row.find("kind")) item.kind = f->as_string();
+        if (const auto* f = row.find("shot_id")) {
+            item.shot_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+        }
         if (!item.path.empty()) out.push_back(std::move(item));
     }
     return out;

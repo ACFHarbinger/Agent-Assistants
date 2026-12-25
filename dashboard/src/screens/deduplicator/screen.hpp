@@ -6,10 +6,13 @@
 #include <functional>
 #include <string>
 
+#include "core/contact_sheet_triage.hpp"
 #include "core/screen.h"
 #include "model.hpp"
 
 class QComboBox;
+class QEvent;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -40,6 +43,11 @@ class DeduplicatorWidget final : public QWidget {
   // Builds a canonical rp.selection_manifest.v1 payload from unique keeper paths (#599).
   std::string build_keepers_manifest_json(std::string* error = nullptr) const;
   bool send_keepers_to(const std::string& target_screen);
+  rp::dashboard::ContactSheetTriage& triage() { return triage_; }
+
+ protected:
+  void keyPressEvent(QKeyEvent* event) override;
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
   QLineEdit* folderRow(QVBoxLayout* layout, const char* name, const QString& hint, bool extra);
@@ -67,6 +75,7 @@ class DeduplicatorWidget final : public QWidget {
   QListWidget* pairs_;
   Comparison* comparison_;
   Review review_;
+  rp::dashboard::ContactSheetTriage triage_;
   std::function<void(const std::string&)> status_cb_;
   std::function<void(const std::string&, const std::string&)> handoff_cb_;
   bool modal_, moving_ = false, cancelled_ = false;
@@ -88,6 +97,7 @@ class DeduplicatorScreen final : public Screen {
   void attach(const ScreenContext& ctx) override;
   void on_activated(const NavigationRequest& request) override;
   bool can_close() override { return !widget_->moving(); }
+  std::vector<ShortcutHint> shortcuts() const override;
 
  private:
   DeduplicatorWidget* widget_;

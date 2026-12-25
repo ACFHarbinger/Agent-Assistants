@@ -583,6 +583,13 @@ std::vector<ShortcutHint> ExtractScreen::shortcuts() const {
       {"Enter / Space", "Open selected gallery frame in the preview window", "Gallery"},
       {"Esc", "Exit preview fullscreen, then close the preview window", "Preview"},
       {"F / F11", "Toggle preview-window fullscreen", "Preview"},
+      {"K", "Keep the focused or selected gallery frames", "Gallery triage"},
+      {"H", "Hide the focused or selected gallery frames (recoverable)", "Gallery triage"},
+      {"U", "Mark the focused or selected gallery frames Uncertain", "Gallery triage"},
+      {"B", "Mark Bridge: registration only, no composite pixels", "Gallery triage"},
+      {"Z / Ctrl+Z", "Undo the last gallery triage action (20 steps)", "Gallery triage"},
+      {"[ / ]", "Move to the previous / next gallery shot", "Gallery triage"},
+      {"Shift+H", "Show or hide hidden gallery rows", "Gallery triage"},
   };
 }
 

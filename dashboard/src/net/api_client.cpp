@@ -128,12 +128,21 @@ AuthResolution ApiClient::refresh_auth() {
 }
 
 void ApiClient::get_json(const QString& path, ApiCallback callback) {
-  send_request("GET", path, {}, {}, true, std::move(callback));
+  get_json(path, nullptr, std::move(callback));
+}
+
+void ApiClient::get_json(const QString& path, QObject* owner, ApiCallback callback) {
+  send_request("GET", path, {}, {}, true, std::move(callback), {}, nullptr, owner);
 }
 
 void ApiClient::post_json(const QString& path, const QJsonObject& payload, ApiCallback callback) {
+  post_json(path, payload, nullptr, std::move(callback));
+}
+
+void ApiClient::post_json(const QString& path, const QJsonObject& payload, QObject* owner,
+                          ApiCallback callback) {
   send_request("POST", path, QJsonDocument(payload).toJson(QJsonDocument::Compact),
-               "application/json", true, std::move(callback));
+               "application/json", true, std::move(callback), {}, nullptr, owner);
 }
 
 void ApiClient::put_json(const QString& path, const QJsonObject& payload, ApiCallback callback) {

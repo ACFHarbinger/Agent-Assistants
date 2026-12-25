@@ -1,6 +1,10 @@
 #include "screen.hpp"
 
+#include "ui/frame/contact_sheet_keys.hpp"
+
 #include <QComboBox>
+#include <QEvent>
+#include <QKeyEvent>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
@@ -50,6 +54,7 @@ QLabel* textLabel(const QString& text, QWidget* parent) {
 DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
     : QWidget(parent), modal_(modal) {
   setObjectName("deduplicator");
+  setFocusPolicy(Qt::StrongFocus);
   auto* layout = new QVBoxLayout(this);
   auto* folders = new QGroupBox(tr("Folders"), this);
   auto* row = new QHBoxLayout(folders);
@@ -109,11 +114,16 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   pairs_->setAccessibleName(tr("Proposed copies grouped by keeper"));
   pairs_->setObjectName("dedupPairs");
   pairs_->setSpacing(2);
+  pairs_->installEventFilter(this);
+  pairs_->setFocusPolicy(Qt::StrongFocus);
   connect(groups_, &QComboBox::currentIndexChanged, this, [this](int group) {
     if (group < 0) return;
     int first = -1;
     for (int i = 0; i < pairs_->count(); ++i) {
-      const bool visible = group == 0 || review_.pairs()[i].group == std::size_t(group);
+      const auto index = pairs_->item(i)->data(Qt::UserRole).toString().toULongLong();
+      const bool visible =
+          index < review_.pairs().size() &&
+          (group == 0 || review_.pairs()[index].group == std::size_t(group));
       pairs_->item(i)->setHidden(!visible);
       if (visible && first < 0) first = i;
     }
@@ -164,12 +174,16 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   connect(send_dataset_, &QPushButton::clicked, this, [this] { send_keepers_to("dataset"); });
   connect(all_, &QPushButton::clicked, this, [this] { chooseAll(true); });
   connect(clear_, &QPushButton::clicked, this, [this] { chooseAll(false); });
-  connect(pairs_, &QListWidget::currentRowChanged, this, [this](int index) {
-    comparison_->display(index >= 0 && std::size_t(index) < review_.pairs().size()
-                             ? &review_.pairs()[index] : nullptr);
+  connect(pairs_, &QListWidget::currentRowChanged, this, [this](int row) {
+    std::size_t index = review_.pairs().size();
+    if (row >= 0 && pairs_->item(row))
+      index = pairs_->item(row)->data(Qt::UserRole).toString().toULongLong();
+    comparison_->display(index < review_.pairs().size() ? &review_.pairs()[index] : nullptr);
+    if (index < review_.pairs().size()) triage_.focus_id(std::to_string(index));
   });
   connect(pairs_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
-    review_.choose(pairs_->row(item), item->checkState() == Qt::Checked);
+    const auto index = item->data(Qt::UserRole).toString().toULongLong();
+    review_.choose(index, item->checkState() == Qt::Checked);
     updateButtons();
   });
   connect(&worker_, &QProcess::started, this, [this] {
@@ -269,27 +283,66 @@ void DeduplicatorWidget::clearReview() {
   groups_->setEnabled(false);
   pairs_->clear();
   review_ = {};
+  triage_.set_rows({});
+  triage_.clear_history();
   comparison_->display(nullptr);
   updateButtons();
   status_->setText(tr("Scan to review copies. Files stay in place until confirmation."));
 }
 
+bool DeduplicatorWidget::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == pairs_ && event->type() == QEvent::KeyPress) {
+    keyPressEvent(static_cast<QKeyEvent*>(event));
+    if (event->isAccepted()) return true;
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
+void DeduplicatorWidget::keyPressEvent(QKeyEvent* event) {
+  std::vector<std::string> selected;
+  if (pairs_ && pairs_->currentItem())
+    selected.push_back(pairs_->currentItem()->data(Qt::UserRole).toString().toStdString());
+  if (rp::dashboard::apply_contact_sheet_key(triage_, event, selected)) {
+    populate();
+    event->accept();
+    return;
+  }
+  QWidget::keyPressEvent(event);
+}
+
 void DeduplicatorWidget::populate() {
   const QSignalBlocker block(groups_);
+  groups_->clear();
+  pairs_->clear();
+  std::vector<rp::dashboard::TriageRow> rows;
+  for (std::size_t i = 0; i < review_.pairs().size(); ++i) {
+    const auto& pair = review_.pairs()[i];
+    rows.push_back({std::to_string(i), "group-" + std::to_string(pair.group),
+                    triage_.mark_of(std::to_string(i))});
+  }
+  triage_.set_rows(std::move(rows));
   groups_->addItem(tr("All groups"));
   for (const auto& pair : review_.pairs()) {
     if (pair.group == std::size_t(groups_->count())) {
       const auto keeper = QFileInfo(QString::fromStdString(pair.keep.path)).fileName();
       groups_->addItem(tr("Group %1 · %2").arg(pair.group).arg(keeper));
     }
+  }
+  for (const auto& row : triage_.visible_rows()) {
+    const auto index = static_cast<std::size_t>(std::stoul(row.id));
+    if (index >= review_.pairs().size()) continue;
+    const auto& pair = review_.pairs()[index];
     const auto path = QString::fromStdString(pair.copy.path);
     auto label = tr("Group %1 · %2").arg(pair.group).arg(
         pair.copy.hash == pair.keep.hash ? tr("Exact") : tr("Near · review"));
     if (pair.locked) label += tr(" · Locked");
+    if (row.mark != rp::dashboard::TriageMark::Unmarked)
+      label += QString(" · %1").arg(rp::dashboard::triage_mark_label(row.mark));
     auto* item = new QListWidgetItem(label + "\n" + QFileInfo(path).fileName());
+    item->setData(Qt::UserRole, QString::fromStdString(row.id));
     item->setToolTip((QString::fromStdString(pair.copy.reason) + "\n" + path).toHtmlEscaped());
     if (pair.locked) item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-    else item->setCheckState(Qt::Unchecked);
+    else item->setCheckState(review_.selected(index) ? Qt::Checked : Qt::Unchecked);
     pairs_->addItem(item);
   }
   groups_->setCurrentIndex(0);
@@ -300,9 +353,11 @@ void DeduplicatorWidget::populate() {
 
 void DeduplicatorWidget::chooseAll(bool enabled) {
   const QSignalBlocker block(pairs_);
-  for (int i = 0; i < pairs_->count(); ++i)
-    if (review_.choose(i, enabled))
+  for (int i = 0; i < pairs_->count(); ++i) {
+    const auto index = pairs_->item(i)->data(Qt::UserRole).toString().toULongLong();
+    if (review_.choose(index, enabled))
       pairs_->item(i)->setCheckState(enabled ? Qt::Checked : Qt::Unchecked);
+  }
   updateButtons();
 }
 
@@ -370,6 +425,10 @@ void DeduplicatorScreen::attach(const ScreenContext& ctx) {
         if (target_screen == "stitch") req.params["mode"] = "panorama";
         ctx_.navigate(req);
       });
+}
+
+std::vector<ShortcutHint> DeduplicatorScreen::shortcuts() const {
+  return rp::dashboard::contact_sheet_shortcuts("Deduplicator");
 }
 
 void DeduplicatorScreen::on_activated(const NavigationRequest& request) {

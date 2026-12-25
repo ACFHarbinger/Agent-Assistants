@@ -2,6 +2,7 @@
 
 // Builds canonical rp.selection_manifest.v1 JSON payloads for Extract -> Stitch handoffs (#597).
 
+#include "core/contact_sheet_triage.hpp"
 #include "core/selection_manifest.hpp"
 #include "gallery_model.hpp"
 
@@ -26,10 +27,10 @@ inline bool is_extract_stitch_image(const std::string& path) {
            ext == "bmp" || ext == "tif" || ext == "tiff";
 }
 
-inline std::string build_selection_manifest_for_gallery(const std::string& run_id,
-                                                        const std::vector<GalleryItem>& items,
-                                                        const std::string& shot_id = "",
-                                                        std::string* out_error = nullptr) {
+inline std::string build_selection_manifest_for_gallery(
+    const std::string& run_id, const std::vector<GalleryItem>& items, const std::string& shot_id = "",
+    std::string* out_error = nullptr,
+    const rp::dashboard::ContactSheetTriage* triage = nullptr) {
     QList<selection::Member> members;
     std::set<std::string> seen;
     int idx = 0;
@@ -39,6 +40,8 @@ inline std::string build_selection_manifest_for_gallery(const std::string& run_i
     for (const auto& item : items) {
         if (item.path.empty() || !is_extract_stitch_image(item.path)) continue;
         if (!seen.insert(item.path).second) continue;
+        const auto mark = triage ? triage->mark_of(item.id) : rp::dashboard::TriageMark::Unmarked;
+        if (mark == rp::dashboard::TriageMark::Hide) continue;
         const QFileInfo fi(QString::fromStdString(item.path));
         if (!fi.isFile()) continue;
         try {
@@ -46,11 +49,15 @@ inline std::string build_selection_manifest_for_gallery(const std::string& run_i
             const QByteArray sha = selection::digest(fi.dir(), fi.fileName(), mid);
             const QString frame_id = QString::fromStdString(
                 item.id.empty() ? fi.fileName().toStdString() : item.id);
+            const std::optional<QString> item_shot =
+                !item.shot_id.empty() ? std::optional<QString>(QString::fromStdString(item.shot_id))
+                                      : qshot;
             members.append(selection::Member{
                 mid, fi.absoluteFilePath(), sha,
                 QStringLiteral("extract"), qrun, frame_id,
-                qshot, std::nullopt, false,
-                selection::Roles{true, true, true, false},
+                item_shot, std::nullopt, false,
+                selection::Roles{true, rp::dashboard::ContactSheetTriage::registration_role(mark),
+                                 rp::dashboard::ContactSheetTriage::composite_role(mark), false},
                 item.t_ms.has_value() ? std::optional<qint64>(*item.t_ms) : std::nullopt,
                 {}});
         } catch (const std::exception&) {

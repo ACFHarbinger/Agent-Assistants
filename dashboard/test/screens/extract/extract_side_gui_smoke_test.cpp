@@ -88,6 +88,18 @@ int main(int argc, char** argv) {
     gallery_panel.select_indices({0, 1});
     gallery_panel.trigger_compare_selected();
     assert(cmp_a == "/tmp/frame_01.png" && cmp_b == "/tmp/frame_02.png");
+    gallery_panel.select_indices({0});
+    gallery_panel.setFocus();
+    QKeyEvent keep(QEvent::KeyPress, Qt::Key_K, Qt::NoModifier);
+    gallery_panel.apply_triage_key(&keep);
+    assert(gallery_panel.triage().mark_of("0") == rp::dashboard::TriageMark::Keep);
+    QKeyEvent hide(QEvent::KeyPress, Qt::Key_H, Qt::NoModifier);
+    gallery_panel.apply_triage_key(&hide);
+    assert(gallery_panel.visible_items().size() == 1);
+    assert(gallery_panel.triage().hidden_ledger().size() == 1);
+    QKeyEvent undo(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+    gallery_panel.apply_triage_key(&undo);
+    assert(gallery_panel.visible_items().size() == 2);
 
     lightbox.open_items(items, 0);
     assert(lightbox.state().total_count == 2);

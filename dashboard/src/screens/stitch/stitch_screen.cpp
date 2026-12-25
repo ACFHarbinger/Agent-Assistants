@@ -1,6 +1,9 @@
 #include "stitch_screen.hpp"
 
 #include "workspace_model.hpp"
+#include "ui/frame/contact_sheet_keys.hpp"
+
+#include <QKeyEvent>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -31,6 +34,7 @@ namespace rp::dashboard::stitch {
 
 
 StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
+    setFocusPolicy(Qt::StrongFocus);
     auto* root = new QVBoxLayout(this);
     status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
     root->addWidget(status_strip_);
@@ -66,6 +70,8 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
 
     inputs_list_ = new QListWidget(in_box);
     inputs_list_->setMinimumHeight(130);
+    inputs_list_->installEventFilter(this);
+    inputs_list_->setFocusPolicy(Qt::StrongFocus);
     inputs_list_->setTextElideMode(Qt::ElideMiddle);
     inputs_list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     in_layout->addWidget(inputs_list_, 1);

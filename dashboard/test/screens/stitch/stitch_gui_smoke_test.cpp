@@ -4,6 +4,7 @@
 #include "screens/stitch/repair_compare.hpp"
 
 #include <QApplication>
+#include <QKeyEvent>
 #include <QTabWidget>
 #include <QCryptographicHash>
 #include <QFile>
@@ -32,6 +33,14 @@ int main(int argc, char** argv) {
     stitch.apply_inputs_param("#/stitch?inputs=/tmp/a.png,/tmp/b.png&mode=panorama");
     assert(stitch.form_state().inputs.size() == 2);
     assert(stitch.form_state().mode == StitchMode::Panorama);
+    stitch.setFocus();
+    QKeyEvent bridge(QEvent::KeyPress, Qt::Key_B, Qt::NoModifier);
+    QApplication::sendEvent(&stitch, &bridge);
+    assert(stitch.triage().mark_of("/tmp/a.png") == rp::dashboard::TriageMark::Bridge ||
+           stitch.triage().mark_of(stitch.form_state().inputs.front().member_id) ==
+               rp::dashboard::TriageMark::Bridge);
+    assert(!stitch.form_state().inputs.front().role_composite);
+    assert(stitch.form_state().inputs.front().role_registration);
 
     // A finished job that could not use every frame says which, under the output line.
     stitch.apply_job_json(R"({"id":"job-1","kind":"stitch","state":"succeeded",

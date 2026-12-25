@@ -2,6 +2,10 @@
 
 #include "stitch_screen_handoff.hpp"
 #include "workspace_model.hpp"
+#include "ui/frame/contact_sheet_keys.hpp"
+
+#include <QEvent>
+#include <QKeyEvent>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -212,11 +216,56 @@ void StitchWidget::on_recent_job_selected() {
 }
 
 void StitchWidget::rebuild_inputs_list() {
-    inputs_list_->clear();
+    std::vector<rp::dashboard::TriageRow> rows;
+    rows.reserve(state_.inputs.size());
     for (size_t i = 0; i < state_.inputs.size(); ++i) {
-        inputs_list_->addItem(handoff::format_input_row(i, state_.inputs[i]));
+        const auto& item = state_.inputs[i];
+        const std::string id = item.member_id.empty() ? item.path : item.member_id;
+        rows.push_back({id, item.shot_id, triage_.mark_of(id)});
+    }
+    triage_.set_rows(std::move(rows));
+    inputs_list_->clear();
+    for (const auto& row : triage_.visible_rows()) {
+        size_t index = state_.inputs.size();
+        for (size_t i = 0; i < state_.inputs.size(); ++i) {
+            const auto& item = state_.inputs[i];
+            const std::string id = item.member_id.empty() ? item.path : item.member_id;
+            if (id == row.id) {
+                index = i;
+                break;
+            }
+        }
+        if (index >= state_.inputs.size()) continue;
+        auto& item = state_.inputs[index];
+        item.role_registration = rp::dashboard::ContactSheetTriage::registration_role(row.mark);
+        item.role_composite = rp::dashboard::ContactSheetTriage::composite_role(row.mark);
+        QString label = handoff::format_input_row(index, item);
+        if (row.mark != rp::dashboard::TriageMark::Unmarked)
+            label += QString(" · %1").arg(rp::dashboard::triage_mark_label(row.mark));
+        auto* lw = new QListWidgetItem(label, inputs_list_);
+        lw->setData(Qt::UserRole, QString::fromStdString(row.id));
     }
     update_member_preview_banner();
+}
+
+bool StitchWidget::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == inputs_list_ && event->type() == QEvent::KeyPress) {
+        keyPressEvent(static_cast<QKeyEvent*>(event));
+        if (event->isAccepted()) return true;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void StitchWidget::keyPressEvent(QKeyEvent* event) {
+    std::vector<std::string> selected;
+    if (inputs_list_ && inputs_list_->currentItem())
+        selected.push_back(inputs_list_->currentItem()->data(Qt::UserRole).toString().toStdString());
+    if (rp::dashboard::apply_contact_sheet_key(triage_, event, selected)) {
+        rebuild_inputs_list();
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
 }
 
 QString StitchWidget::member_preview_banner_text() const {
@@ -481,6 +530,10 @@ std::vector<rp::dashboard::ScreenCommand> StitchScreen::commands() {
          "run merge panorama layout gif",
          [this]() { if (widget_) widget_->submit_current_job(); }},
     };
+}
+
+std::vector<rp::dashboard::ShortcutHint> StitchScreen::shortcuts() const {
+    return rp::dashboard::contact_sheet_shortcuts("Stitch");
 }
 
 }  // namespace rp::dashboard::stitch

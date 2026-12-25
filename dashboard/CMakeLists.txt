@@ -36,6 +36,7 @@ add_library(dashboard_core STATIC
   src/core/auth.cpp
   src/core/ca_control.cpp
   src/core/command_palette.cpp
+  src/core/contact_sheet_triage.cpp
   src/core/global_shortcuts.cpp
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
@@ -138,6 +139,11 @@ if(BUILD_TESTING)
   target_compile_options(workflow_recipes_test PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME workflow_recipes_test COMMAND workflow_recipes_test)
 
+  add_executable(contact_sheet_triage_test test/core/contact_sheet_triage_test.cpp)
+  target_link_libraries(contact_sheet_triage_test PRIVATE dashboard_core)
+  target_compile_options(contact_sheet_triage_test PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME contact_sheet_triage_test COMMAND contact_sheet_triage_test)
+
   # Every verbatim file under dashboard/ still matches Rogue Play at the pin (UPSTREAM.md).
   # Prints "skipped" and passes when the RP repo or the pinned commit is not available.
   find_package(Python3 COMPONENTS Interpreter)
@@ -186,6 +192,11 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_executable(private_cache_test test/app/private_cache_test.cpp)
     target_link_libraries(private_cache_test PRIVATE dashboard_api)
     add_test(NAME private_cache_test COMMAND private_cache_test)
+    add_executable(api_client_owner_test test/app/api_client_owner_test.cpp)
+    target_link_libraries(api_client_owner_test PRIVATE dashboard_api Qt6::Core)
+    target_include_directories(api_client_owner_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test)
+    target_compile_options(api_client_owner_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME api_client_owner_test COMMAND api_client_owner_test)
   endif()
 endif()
 

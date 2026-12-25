@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
+#include <QKeyEvent>
 
 #include "core/nav_registry.hpp"
 #include "core/server_config.hpp"
@@ -206,6 +207,14 @@ class DeduplicatorTest final : public QObject {
     groups->setCurrentIndex(0);
     QVERIFY(!pairs->item(1)->isHidden());
     QVERIFY(!QDir(folder + "/_dupes").exists());
+    pairs->setFocus();
+    pairs->setCurrentRow(0);
+    QTest::keyClick(view, Qt::Key_K);
+    QVERIFY(pairs->item(0)->text().contains("Keep"));
+    QTest::keyClick(view, Qt::Key_H);
+    QVERIFY(pairs->count() == 3);
+    QTest::keyClick(view, Qt::Key_Z);
+    QCOMPARE(pairs->count(), 4);
     const auto selected = pairs->findItems("01 sunset.png", Qt::MatchContains);
     QCOMPARE(selected.size(), 1);
     pairs->setCurrentItem(selected.front());

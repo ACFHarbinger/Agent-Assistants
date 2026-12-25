@@ -11,12 +11,15 @@
 #include <string>
 #include <vector>
 
+#include "core/contact_sheet_triage.hpp"
 #include "core/screen.h"
 
 #include "net/api_link.hpp"
 
 class QCheckBox;
 class QComboBox;
+class QEvent;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -47,6 +50,7 @@ class StitchWidget : public QWidget {
     void apply_recent_jobs_json(const std::string& json_text);
     void refresh_recent_jobs();
     void submit_current_job();
+    rp::dashboard::ContactSheetTriage& triage() { return triage_; }
 
     const std::optional<StitchJobRecord>& active_job() const { return active_job_; }
     const std::vector<StitchJobRecord>& recent_jobs() const { return recent_jobs_; }
@@ -58,6 +62,10 @@ class StitchWidget : public QWidget {
     void open_workspace_requested(const QString& output_path);
     void open_inspect_requested(const QString& target_uri);
     void status_message(const QString& msg);
+
+  protected:
+    void keyPressEvent(QKeyEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
   private slots:
     void on_add_images();
@@ -103,6 +111,7 @@ class StitchWidget : public QWidget {
     rp::dashboard::ApiLink api_{this};
 
     StitchFormState state_;
+    rp::dashboard::ContactSheetTriage triage_;
     std::vector<std::string> known_outputs_;
     std::optional<StitchJobRecord> active_job_;
     std::vector<StitchJobRecord> recent_jobs_;
@@ -148,6 +157,7 @@ class StitchScreen : public rp::dashboard::Screen {
     void on_activated(const rp::dashboard::NavigationRequest& req) override;
     void on_deactivated() override;
     std::vector<rp::dashboard::ScreenCommand> commands() override;
+    std::vector<rp::dashboard::ShortcutHint> shortcuts() const override;
 
   private:
     StitchWidget* widget_{nullptr};

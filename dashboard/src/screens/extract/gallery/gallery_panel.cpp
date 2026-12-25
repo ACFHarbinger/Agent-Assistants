@@ -2,6 +2,7 @@
 
 #include "lightbox_dialog.hpp"
 #include "screens/extract/options/options_model.hpp"
+#include "ui/frame/contact_sheet_keys.hpp"
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -23,6 +24,7 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <algorithm>
+#include <map>
 
 
 
@@ -31,6 +33,7 @@
 namespace rp::dashboard::extract {
 
 ExtractGalleryPanel::ExtractGalleryPanel(QWidget* parent) : QWidget(parent) {
+    setFocusPolicy(Qt::StrongFocus);
     auto* root = new QVBoxLayout(this);
 
     // Row 1: Search + Sort toolbar
@@ -95,6 +98,8 @@ ExtractGalleryPanel::ExtractGalleryPanel(QWidget* parent) : QWidget(parent) {
     grid_view_->setSpacing(8);
     grid_view_->setContextMenuPolicy(Qt::CustomContextMenu);
     grid_view_->viewport()->installEventFilter(this);
+    grid_view_->installEventFilter(this);
+    grid_view_->setFocusPolicy(Qt::StrongFocus);
     rubber_band_ = new QRubberBand(QRubberBand::Rectangle, grid_view_->viewport());
     root->addWidget(grid_view_, 1);
 
@@ -130,6 +135,8 @@ void ExtractGalleryPanel::set_items(const std::vector<GalleryItem>& items, const
     all_items_ = items;
     run_id_ = run_id;
     selection_.clear();
+    triage_.clear_history();
+    sync_triage_from_items();
     rebuild_view();
 }
 
@@ -138,6 +145,7 @@ void ExtractGalleryPanel::append_item(const GalleryItem& item) {
         if (existing.path == item.path) return;
     }
     all_items_.push_back(item);
+    sync_triage_from_items();
     rebuild_view();
 }
 
@@ -181,7 +189,19 @@ void ExtractGalleryPanel::apply_delete_response_json(const std::string& json_tex
     }
 }
 
+bool ExtractGalleryPanel::apply_triage_key(QKeyEvent* event) {
+    std::vector<std::string> selected(selection_.selected_ids.begin(), selection_.selected_ids.end());
+    if (!rp::dashboard::apply_contact_sheet_key(triage_, event, selected)) return false;
+    if (!triage_.focused_id().empty()) selection_.focused_id = triage_.focused_id();
+    rebuild_view();
+    return true;
+}
+
 bool ExtractGalleryPanel::eventFilter(QObject* watched, QEvent* event) {
+    if ((watched == grid_view_ || watched == grid_view_->viewport()) &&
+        event->type() == QEvent::KeyPress) {
+        if (apply_triage_key(static_cast<QKeyEvent*>(event))) return true;
+    }
     if (watched == grid_view_->viewport()) {
         if (event->type() == QEvent::Wheel) {
             auto* we = static_cast<QWheelEvent*>(event);
@@ -236,6 +256,7 @@ bool ExtractGalleryPanel::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void ExtractGalleryPanel::keyPressEvent(QKeyEvent* event) {
+    if (apply_triage_key(event)) return;
     const bool ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
     const bool shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     if (event->key() == Qt::Key_F2) {
@@ -285,21 +306,58 @@ void ExtractGalleryPanel::keyPressEvent(QKeyEvent* event) {
     QWidget::keyPressEvent(event);
 }
 
+void ExtractGalleryPanel::sync_triage_from_items() {
+    std::vector<rp::dashboard::TriageRow> rows;
+    rows.reserve(all_items_.size());
+    for (const auto& item : all_items_) {
+        std::string shot = item.shot_id;
+        if (shot.empty()) shot = item.episode;
+        rows.push_back({item.id, shot, triage_.mark_of(item.id)});
+    }
+    triage_.set_rows(std::move(rows));
+}
+
 void ExtractGalleryPanel::rebuild_view() {
     const auto field = static_cast<GallerySortField>(sort_combo_->currentData().toInt());
-    visible_items_ = filter_and_sort_gallery(
+    auto filtered = filter_and_sort_gallery(
         all_items_, search_edit_->text().toStdString(), field, sort_ascending_);
+    visible_items_.clear();
+    std::map<std::string, GalleryItem> by_id;
+    for (const auto& item : filtered) by_id[item.id] = item;
+    for (const auto& row : triage_.visible_rows()) {
+        const auto it = by_id.find(row.id);
+        if (it != by_id.end()) visible_items_.push_back(it->second);
+    }
+    for (const auto& item : filtered) {
+        if (by_id.count(item.id) &&
+            std::none_of(visible_items_.begin(), visible_items_.end(),
+                         [&](const GalleryItem& seen) { return seen.id == item.id; }) &&
+            triage_.mark_of(item.id) != rp::dashboard::TriageMark::Hide) {
+            visible_items_.push_back(item);
+        }
+    }
 
     grid_view_->clear();
+    std::string last_shot;
     for (const auto& item : visible_items_) {
+        const std::string shot = item.shot_id.empty() ? item.episode : item.shot_id;
         QString label = QString::fromStdString(item.name);
+        if (!shot.empty() && shot != last_shot) {
+            label = QString("Shot %1\n").arg(QString::fromStdString(shot)) + label;
+            last_shot = shot;
+        }
         if (item.t_ms.has_value()) {
             label += "\n" + QString::fromStdString(format_time_ms(*item.t_ms));
+        }
+        const auto mark = triage_.mark_of(item.id);
+        if (mark != rp::dashboard::TriageMark::Unmarked) {
+            label += QString("\n[%1]").arg(rp::dashboard::triage_mark_label(mark));
         }
         auto* lw = new QListWidgetItem(QIcon(QString::fromStdString(item.path)), label, grid_view_);
         lw->setData(Qt::UserRole, QString::fromStdString(item.id));
         lw->setToolTip(QString::fromStdString(item.path));
     }
+    if (!triage_.focused_id().empty()) selection_.focused_id = triage_.focused_id();
     sync_list_selection_from_state();
 }
 
@@ -319,10 +377,11 @@ void ExtractGalleryPanel::sync_list_selection_from_state() {
 
 void ExtractGalleryPanel::update_status_bar() {
     status_label_->setText(
-        QString("Showing %1 of %2 · Selected: %3 · Thumb: %4 px")
+        QString("Showing %1 of %2 · Selected: %3 · Hidden: %4 · Thumb: %5 px")
             .arg(visible_items_.size())
             .arg(all_items_.size())
             .arg(selection_.selected_ids.size())
+            .arg(triage_.hidden_ledger().size())
             .arg(thumb_size_px_));
 }
 
