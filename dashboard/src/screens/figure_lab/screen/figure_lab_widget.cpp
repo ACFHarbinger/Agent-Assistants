@@ -29,6 +29,7 @@
 #include "screens/figure_lab/core/honest.hpp"
 #include "screens/figure_lab/core/m3.hpp"
 #include "screens/figure_lab/screen/figure_lab_m3.hpp"
+#include "screens/figure_lab/screen/figure_lab_m4.hpp"
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
@@ -70,6 +71,8 @@ FigureLabWidget::FigureLabWidget(QWidget* parent) : QWidget(parent) {
   tabs_->addTab(build_traitmap(), QStringLiteral("Trait map"));
   m3_ = new M3Panel(this);
   tabs_->addTab(m3_, QStringLiteral("M3"));
+  m4_ = new M4Panel(this);
+  tabs_->addTab(m4_, QStringLiteral("M4"));
   connect(m3_, &M3Panel::profileEdited, this, &FigureLabWidget::apply_m3_profile);
   connect(m3_, &M3Panel::stationCopied, this, [this](double station) {
     lineup_station_ = station;
@@ -77,6 +80,7 @@ FigureLabWidget::FigureLabWidget(QWidget* parent) : QWidget(parent) {
       pane2d_->setBandFractions({station + 0.10, station, station - 0.10});
     }
     refresh_m3();
+    refresh_m4();
   });
   connect(m3_, &M3Panel::focalChanged, this, [this](int preset) {
     const FocalPreset p = preset == 2 ? FocalPreset::Portrait85
@@ -90,6 +94,20 @@ FigureLabWidget::FigureLabWidget(QWidget* parent) : QWidget(parent) {
     pane3d_->setViewIndex(0);
     if (view_box_) view_box_->setCurrentIndex(0);
     refresh_readings();
+  });
+  connect(m4_, &M4Panel::profileEdited, this, &FigureLabWidget::apply_m4_profile);
+  connect(m4_, &M4Panel::lightChanged, this, [this](int preset) {
+    if (pane3d_) pane3d_->setLightPreset(preset);
+  });
+  connect(m4_, &M4Panel::yawChanged, this, [this](double yaw) {
+    if (pane3d_) pane3d_->setYawDegrees(yaw);
+  });
+  connect(m4_, &M4Panel::wireChanged, this, [this](bool on) {
+    if (pane3d_) pane3d_->setWire(on);
+  });
+  connect(m4_, &M4Panel::saveHandoffProposal, this, [this](const QString& note) {
+    if (note_edit()) note_edit()->setText(note);
+    save_proposal();
   });
   layout->addWidget(tabs_, 1);
   status_ = new QLabel(QStringLiteral("Draft tool: nothing here changes a card."), this);
@@ -450,6 +468,7 @@ QWidget* FigureLabWidget::build_traitmap() {
           [this](const QStringList& ids, const QString& x, const QString& y) {
             if (ids.isEmpty()) {
               set_status(QStringLiteral("%1 x %2 is empty: no character card has that pair.").arg(x, y));
+              if (m4_) m4_->setEmptyCell(x, y);
               return;
             }
             select_subjects(ids);
@@ -813,6 +832,7 @@ void FigureLabWidget::refresh_readings() {
   honest_->setText(honest.isEmpty() ? QStringLiteral("Honest numbers: pick a subject.")
                                     : honest.join(QStringLiteral(" · ")));
   refresh_m3();
+  refresh_m4();
 
   // A15: each band is tinted from that band's own measured 2D and 3D span. No invented
   // card centimetre target. A band with no measurement stays untinted.
@@ -918,6 +938,41 @@ void FigureLabWidget::refresh_m3() {
   }
   m3_->setLive(live);
 }
+
+void FigureLabWidget::refresh_m4() {
+  if (!m4_) return;
+  M4Live live;
+  live.id = current_id();
+  if (const Subject* s = current_subject()) live.targets = s->targets;
+  live.profile = shared_;
+  live.read2d = pane2d_ ? pane2d_->readings() : ViewReadings{};
+  live.read3d = pane3d_ ? pane3d_->readings() : ViewReadings{};
+  live.concept_image = pane2d_ ? pane2d_->sourceImage() : QImage();
+  live.preview = pane2d_ ? pane2d_->previewImage() : QImage();
+  live.has_model = pane3d_ && pane3d_->hasModel();
+  if (live.has_model) {
+    live.model = pane3d_->renderImage(QSize(180, 260));
+    live.model_height = pane3d_->modelHeight();
+    for (int i = 0; i < 5; ++i) {
+      const int keep = pane3d_->viewIndex();
+      pane3d_->setViewIndex(i);
+      live.turnaround.push_back(pane3d_->renderImage(QSize(90, 130)));
+      pane3d_->setViewIndex(keep);
+    }
+  }
+  for (const Subject& s : subjects_) live.subjects.push_back(s);
+  live.has_side = pane2d_ && pane2d_->side();
+  live.line_layer = false;
+  live.pose2d = pane2d_ && pane2d_->side() ? QStringLiteral("side") : QStringLiteral("front");
+  if (const Subject* s = current_subject(); s && concept_ >= 0 && concept_ < s->concepts.size()) {
+    live.form = s->concepts[concept_].form;
+  }
+  live.empty_x = m4_->live().empty_x;
+  live.empty_y = m4_->live().empty_y;
+  m4_->setLive(live);
+}
+
+void FigureLabWidget::apply_m4_profile(FigureProfile profile) { apply_m3_profile(profile); }
 
 void FigureLabWidget::apply_m3_profile(FigureProfile profile) {
   if (!height_) return;

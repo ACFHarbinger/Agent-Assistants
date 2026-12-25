@@ -47,12 +47,16 @@ struct RasterFrame {
 RasterFrame fit_frame(int width, int height, const FigureMesh& original, double yaw_deg,
                       double headroom = 1.15, int margin_px = 20, int left_px = 64, int right_px = 0);
 
+enum class LightPreset { Default = 0, NeutralFlat = 1, TopDown = 2, Rim = 3, Cel = 4 };
+
 struct RenderOptions {
   std::uint32_t background = 0xff1b1d22;  // ARGB
   bool ghost = true;
   double ghost_opacity = 0.35;
   std::uint32_t ghost_colour = 0xff58c4f0;
   std::array<float, 3> tint{0.88f, 0.80f, 0.72f};  // clay, multiplied with base colours
+  LightPreset light = LightPreset::Default;
+  bool wire = false;  // A23: geometry span without texture shading
 };
 
 struct FigureImage {

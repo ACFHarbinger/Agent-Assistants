@@ -92,6 +92,8 @@ QImage FigureView3D::compose(const QSize& size, double yaw_deg, FigureView label
   RenderOptions options;
   options.ghost = ghost_;
   options.ghost_opacity = ghost_opacity_;
+  options.light = light_;
+  options.wire = wire_;
   const std::vector<std::uint8_t>* mask = ghost_ ? &ghostMask(frame) : nullptr;
   const FigureImage img = render_figure(&shownMesh(), mask, frame, options);
   for (int y = 0; y < h; ++y) {

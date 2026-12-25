@@ -6,6 +6,7 @@ add_screen(figure_lab_view3d DIR view3d
   CORE figure_mesh.cpp figure_mesh.hpp figure_slice.cpp figure_slice.hpp
     figure_measure.cpp figure_measure.hpp figure_raster.cpp figure_raster.hpp
     figure_stations.cpp figure_stations.hpp figure_bench.cpp figure_bench.hpp
+    figure_proxy.cpp figure_proxy.hpp
   CORE_LINK figure_lab_core atlas_buildings_core
   QT figure_view3d.cpp figure_view3d_paint.cpp figure_view3d.hpp
   QT_LINK figure_lab_view3d_core screen_common_qt Qt6::Widgets)
@@ -40,6 +41,8 @@ add_screen_program(figure_lab_slice_probe DIR view3d
 add_screen_test(NAME figure_lab_view3d_core_tests DIR view3d SOURCES figure_view3d_core_test.cpp
   LINK figure_lab_view3d_core)
 add_screen_test(NAME figure_lab_m2_mesh_tests DIR view3d SOURCES figure_m2_mesh_test.cpp
+  LINK figure_lab_view3d_core)
+add_screen_test(NAME figure_lab_m4_proxy_tests DIR view3d SOURCES figure_m4_proxy_test.cpp
   LINK figure_lab_view3d_core)
 add_screen_test(NAME figure_lab_slice_probe_test DIR view3d SOURCES figure_slice_probe_cli_test.cpp
   DEFINES FIGLAB_SLICE_PROBE_BIN="$<TARGET_FILE:figure_lab_slice_probe>")

@@ -37,6 +37,7 @@
 #include "screens/figure_lab/core/m3.hpp"
 #include "screens/figure_lab/screen/figure_lab_api.hpp"
 #include "screens/figure_lab/screen/figure_lab_m3.hpp"
+#include "screens/figure_lab/screen/figure_lab_m4.hpp"
 
 class QCheckBox;
 class QComboBox;
@@ -125,6 +126,9 @@ class FigureLabWidget : public QWidget {
   void refresh_m3();
   void apply_m3_profile(FigureProfile profile);
   M3Panel* m3_panel() const { return m3_; }
+  void refresh_m4();
+  void apply_m4_profile(FigureProfile profile);
+  M4Panel* m4_panel() const { return m4_; }
 
   // Parts, for tests and screenshots.
   Pane2D* pane2d() const { return pane2d_; }
@@ -271,6 +275,7 @@ class FigureLabWidget : public QWidget {
   QListWidget* empty_list_ = nullptr;
   QLabel* traitmap_status_ = nullptr;
   M3Panel* m3_ = nullptr;
+  M4Panel* m4_ = nullptr;
   double lineup_station_ = 0.62;
 };
 

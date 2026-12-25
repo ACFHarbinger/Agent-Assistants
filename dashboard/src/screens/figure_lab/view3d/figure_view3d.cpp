@@ -139,6 +139,22 @@ void FigureView3D::setCameraDistance(double distance) {
   scheduleUpdate(false);
 }
 
+void FigureView3D::setLightPreset(LightPreset light) {
+  light_ = light;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setYawDegrees(double yaw_deg) {
+  yaw_deg_ = yaw_deg;
+  ghost_valid_ = false;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setWire(bool on) {
+  wire_ = on;
+  scheduleUpdate(false);
+}
+
 bool FigureView3D::cameraLocked() const {
   if (!hasModel() || turntable_ || camera_distance_ > 0) return false;
   return camera_on_preset(yaw_deg_, view_yaw_degrees(view_));

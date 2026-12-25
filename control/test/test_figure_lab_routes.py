@@ -418,6 +418,14 @@ class ProposalTests(StoreCase):
         stored = self.data / "studio/proposals/testa/20261216T183005Z-1.json"
         self.assertEqual(json.loads(stored.read_text()), body)
 
+    def test_a_handoff_note_is_a_proposal_and_does_not_write_the_card(self):
+        card = self.repo / routes.CARDS_REL / "playable/testa-probe.md"
+        before = card.read_bytes()
+        body = self.create(note="handoff proposal: hips width 1.00 -> 1.04; card is not written")
+        self.assertEqual(body["state"], "draft")
+        self.assertIn("card is not written", body["note"])
+        self.assertEqual(card.read_bytes(), before)
+
     def test_two_in_one_second_get_their_own_files_and_are_listed_in_order(self):
         first, second = self.create(note="one"), self.create(note="two")
         self.assertEqual((first["proposal"], second["proposal"]), ("20261216T183005Z-1", "20261216T183005Z-2"))

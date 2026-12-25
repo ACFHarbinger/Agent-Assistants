@@ -4,8 +4,8 @@ VIZ-STUDIO's measurement and proportion studio. It checks a character's concept 
 against her card and previews other proportions in both. The name keeps it apart from the
 Asset Studio screen (`screens/studio/`, routes `/studio/*`).
 
-Status: M1 first slice, M2 Track A, and an M3 Track A cut, a draft for Overseer Cross. Nothing
-here writes a card, the card schema, the catalog or a status.
+Status: M1 first slice, M2 Track A, M3 Track A, and an M4 Track A cut, a draft for Overseer Cross.
+Nothing here writes a card, the card schema, the catalog or a status.
 
 ## Parts
 
@@ -193,3 +193,26 @@ The M3 tab reads the same live 2D and 3D measurements. Missing marks stay missin
   the lineup table is edited), stand-next-to, one station copied as a height fraction.
 - Versions: onion drift inside one form, forms strip, angle strip, gauges, loops, stature
   ruler (missing chain marks are named), clothing allowance (single outline without parts).
+
+## M4 proxy, blend, look and plates (Track A cut)
+
+The M4 tab reads the same live 2D and 3D measurements. Missing marks and unmeasured
+references stay missing. No centimetre target is invented.
+
+- A36: a hand-made procedural proxy from measured height and band spans. Unmeasured bands
+  are named. Fit residual is shown. Blender Surface Deform is not run; a CPU cage can carry
+  the proxy change onto a mesh.
+- A17 v2: the CPU bench runs on the proxy in stand, hip-shift and arms-out poses.
+- A37: capture up to three live measurements, blend them on a triangle, match this reference.
+  An unmeasured reference is named and not filled in.
+- A27: match this reference copies measured span ratios onto the sliders.
+- A38: handoff card is a proposal (JSON deltas and plain instructions). The card is not written.
+- A46: held-out three-quarter stays closed until that span is measured.
+- A47: light presets on the 3D view (neutral flat, top-down, rim, cel) and a 2D value posterize.
+- A22: pose-corrected ghost draws only from a stored chain; missing marks are named.
+- A23: wire versus texture span on the mesh; 2D needs a line layer.
+- A50: one yaw drives the loaded model; other models that were not loaded are named.
+- A51: uncommitted height edit is injected into the lineup; nothing is written.
+- A52: an empty trait-map cell places a mannequin; an empty cell has no card height.
+- A57: four-view plates write under `temp/renders/figure-lab/`, not as committed art.
+- A35: the height divider waits for a knee mark.

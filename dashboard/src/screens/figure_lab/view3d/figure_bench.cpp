@@ -74,6 +74,24 @@ BenchReport run_measure_bench(const FigureMesh& figure) {
   return report;
 }
 
+BenchReport run_measure_bench_v2(const FigureMesh& proxy_stand, const FigureMesh& proxy_hip,
+                                 const FigureMesh& proxy_arms) {
+  BenchReport report;
+  auto add = [&](const FigureMesh& mesh, const char* pose) {
+    if (mesh.empty()) return;
+    BenchReport one = run_measure_bench(mesh);
+    for (BenchRow& row : one.rows) {
+      row.condition = std::string(pose) + "/" + row.condition;
+      report.max_abs_error = std::max(report.max_abs_error, std::abs(row.error));
+      report.rows.push_back(row);
+    }
+  };
+  add(proxy_stand, "stand");
+  add(proxy_hip, "hip-shift");
+  add(proxy_arms, "arms-out");
+  return report;
+}
+
 std::string bench_table(const BenchReport& report) {
   std::ostringstream os;
   os.setf(std::ios::fixed);

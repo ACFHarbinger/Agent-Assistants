@@ -210,8 +210,21 @@ FigureImage render_figure(const FigureMesh* figure, const std::vector<std::uint8
     std::vector<float> depth(n, -std::numeric_limits<float>::infinity());
     const Projector proj(frame);
     // Light from the upper left, slightly toward the camera (view space: x right, y up,
-    // z toward the camera).
-    const double lx = -0.45, ly = 0.55, lz = 0.70;
+    // z toward the camera). A47 presets change the direction; Default keeps the M1 light.
+    double lx = -0.45, ly = 0.55, lz = 0.70;
+    if (options.light == LightPreset::NeutralFlat) {
+      lx = 0.0;
+      ly = 0.15;
+      lz = 1.0;
+    } else if (options.light == LightPreset::TopDown) {
+      lx = 0.0;
+      ly = 1.0;
+      lz = 0.15;
+    } else if (options.light == LightPreset::Rim) {
+      lx = 0.85;
+      ly = 0.20;
+      lz = -0.45;
+    }
     const double ll = std::sqrt(lx * lx + ly * ly + lz * lz);
     const std::size_t tris = figure->positions.size() / 9;
     for (std::size_t t = 0; t < tris; ++t) {
@@ -228,7 +241,10 @@ FigureImage render_figure(const FigureMesh* figure, const std::vector<std::uint8
       nz /= nl;
       const double vx = nx * proj.cs - nz * proj.sn, vz = nx * proj.sn + nz * proj.cs;
       const double lambert = std::abs(vx * lx + ny * ly + vz * lz) / ll;
-      const double k = 0.22 + 0.78 * lambert;
+      double k = 0.22 + 0.78 * lambert;
+      if (options.light == LightPreset::NeutralFlat) k = 0.92;
+      if (options.light == LightPreset::Cel) k = lambert > 0.45 ? 0.95 : 0.38;
+      if (options.wire) k = 1.0;
       const std::size_t mi = t < figure->tri_material.size() ? figure->tri_material[t] : 0;
       const std::array<float, 3> base = mi < figure->colours.size() ? figure->colours[mi]
                                                                     : std::array<float, 3>{0.8f, 0.8f, 0.8f};

@@ -77,6 +77,12 @@ QStringList Pane3D::viewNames() {
 void Pane3D::setGhost(bool on, double opacity) { view_->setGhost(on, opacity); }
 void Pane3D::setOverlay(bool on) { view_->setOverlay(on); }
 void Pane3D::setTurntable(bool on) { view_->setTurntable(on); }
+void Pane3D::setLightPreset(int light) {
+  const int clamped = light < 0 ? 0 : (light > 4 ? 4 : light);
+  view_->setLightPreset(static_cast<LightPreset>(clamped));
+}
+void Pane3D::setYawDegrees(double yaw_deg) { view_->setYawDegrees(yaw_deg); }
+void Pane3D::setWire(bool on) { view_->setWire(on); }
 void Pane3D::beginEdit() { view_->beginProfileEdit(); }
 void Pane3D::endEdit() { view_->endProfileEdit(); }
 bool Pane3D::editing() const { return view_->profileEditActive(); }

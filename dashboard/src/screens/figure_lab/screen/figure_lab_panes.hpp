@@ -118,6 +118,9 @@ class Pane3D : public QObject {
   void setBandFraction(Band band, double at);
   void setCameraDistance(double distance);
   double cameraDistance() const;
+  void setLightPreset(int light);  // 0 default, 1 flat, 2 top-down, 3 rim, 4 cel
+  void setYawDegrees(double yaw_deg);
+  void setWire(bool on);
   std::optional<double> bandWidth(Band band, bool adjusted) const;
   std::optional<double> bandDepth(Band band, bool adjusted) const;
   std::optional<double> bandPerimeter(Band band) const;
