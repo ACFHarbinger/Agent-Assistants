@@ -6,6 +6,9 @@
 #include <locale>
 #include <sstream>
 
+#include "screens/figure_lab/core/honest.hpp"
+#include "screens/figure_lab/view3d/figure_stations.hpp"
+
 namespace rp::dashboard::figure_lab {
 
 namespace {
@@ -74,13 +77,23 @@ MeshBandReadings measure_bands(const FigureMesh& figure, const FigureProfile& pr
   MeshBandReadings out{};
   const double ref = reference_height > 0 ? reference_height : figure.height;
   const std::optional<double> facing = figure_facing(figure, ref);
+  const MeshStations derived = derive_stations(figure);
   for (Band b : kBands) {
     const int i = static_cast<int>(b);
     MeshBandReading& r = out[static_cast<std::size_t>(i)];
     r.band = b;
-    r.at = profile.band_at[static_cast<std::size_t>(i)];
-    r.y_units = r.at * figure.height;
     r.placed = placed[static_cast<std::size_t>(i)];
+    if (r.placed) {
+      r.at = profile.band_at[static_cast<std::size_t>(i)];
+      r.station_source = "marked";
+    } else if (derived.found[static_cast<std::size_t>(i)]) {
+      r.at = derived.band_at[static_cast<std::size_t>(i)];
+      r.station_source = "derived";
+    } else {
+      r.at = profile.band_at[static_cast<std::size_t>(i)];
+      r.station_source = "proxy";
+    }
+    r.y_units = r.at * figure.height;
     r.target = band_target(b, targets);
     Measurement& m = r.m;
     m.band = b;
@@ -97,6 +110,7 @@ MeshBandReadings measure_bands(const FigureMesh& figure, const FigureProfile& pr
     r.spans = s.spans;
     r.behind = s.behind;
     r.facing_deg = facing;
+    r.perimeter_units = slice_perimeter(s);
     if (s.empty()) {
       lower(m.confidence, Confidence::Unreliable);
       m.reasons.push_back("nothing at this height");
@@ -108,6 +122,9 @@ MeshBandReadings measure_bands(const FigureMesh& figure, const FigureProfile& pr
       r.body_max_x = s.max_x;
       r.body_min_z = s.min_z;
       r.body_max_z = s.max_z;
+      const HalfSpans hs = half_spans(s.min_x, s.max_x);
+      r.half_left = hs.left;
+      r.half_right = hs.right;
       lower(m.confidence, Confidence::Unreliable);
       m.reasons.push_back("no body at the centre line; the whole cut is measured");
     } else {
@@ -118,6 +135,9 @@ MeshBandReadings measure_bands(const FigureMesh& figure, const FigureProfile& pr
       r.body_max_x = body.max_x;
       r.body_min_z = body.min_z;
       r.body_max_z = body.max_z;
+      const HalfSpans hs = half_spans(body.min_x, body.max_x);
+      r.half_left = hs.left;
+      r.half_right = hs.right;
       if (s.beside > 0) {
         lower(m.confidence, Confidence::Low);
         m.reasons.push_back("arms inside the slice (" + std::to_string(s.spans) +

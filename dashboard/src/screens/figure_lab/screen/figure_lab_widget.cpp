@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "screens/figure_lab/core/honest.hpp"
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
@@ -183,6 +184,9 @@ QWidget* FigureLabWidget::build_studio() {
   budget_->setObjectName(QStringLiteral("figureLabBudget"));
   budget_->setWordWrap(true);
   lb->addWidget(budget_);
+  honest_ = wrapping_label(QStringLiteral("Honest numbers: nothing loaded."), bottom);
+  honest_->setObjectName(QStringLiteral("figureLabHonest"));
+  lb->addWidget(honest_);
   readings_ = new QTableWidget(3, kColumns, bottom);
   readings_->setObjectName(QStringLiteral("figureLabReadings"));
   readings_->setHorizontalHeaderLabels({QStringLiteral("Band"), QStringLiteral("2D concept"),
@@ -300,6 +304,12 @@ QWidget* FigureLabWidget::build_sliders() {
   lf->addRow(ghost_);
   lf->addRow(QStringLiteral("Ghost opacity"), ghost_opacity_);
   lf->addRow(overlay_);
+  heels_ = new QCheckBox(QStringLiteral("Heels on"), look);
+  heels_->setObjectName(QStringLiteral("figureLabHeels"));
+  heels_->setChecked(true);
+  heels_->setToolTip(QStringLiteral("Off subtracts the heel offset from stature. Display only."));
+  lf->addRow(heels_);
+  connect(heels_, &QCheckBox::toggled, this, [this](bool) { readings_timer_.start(); });
   auto apply_ghost = [this]() {
     const double opacity = ghost_opacity_->value() / 100.0;
     pane2d_->setGhost(ghost_->isChecked(), opacity);
@@ -656,6 +666,71 @@ void FigureLabWidget::refresh_readings() {
   if (pane2d_->editing() || pane3d_->editing()) budget << QStringLiteral("ruler frozen while editing");
   budget_->setText(budget.isEmpty() ? QStringLiteral("1 px = ? mm (nothing loaded)")
                                     : budget.join(QStringLiteral("   |   ")));
+
+  QStringList honest;
+  const Subject* sub = current_subject();
+  if (sub) {
+    std::vector<AssetTag> tags;
+    if (concept_ >= 0 && concept_ < sub->concepts.size()) {
+      tags.push_back({sub->id.toStdString(), sub->concepts[concept_].form.toStdString(),
+                      pane2d_->side() ? "side" : "front"});
+    }
+    if (model_ >= 0 && model_ < sub->models.size()) {
+      tags.push_back({sub->id.toStdString() + "-model", "base", "front"});
+    }
+    const std::string banner = ranking_banner(tags);
+    if (!banner.empty()) honest << QString::fromStdString(banner);
+    const auto drop = disclose_dropouts(
+        {{"2d", r2.bands[1].present ? std::optional<double>(1.0) : std::nullopt,
+          r2.bands[1].present ? "" : "no 2D waist span"},
+         {"3d", r3.bands[1].present ? std::optional<double>(1.0) : std::nullopt,
+          r3.bands[1].present ? "" : "no 3D waist span"}});
+    if (!drop.dropped.empty()) {
+      honest << QStringLiteral("dropped: %1").arg(QString::fromStdString(drop.dropped.front()));
+    }
+    if (r2.available && r3.available && r2.bands[1].present && r3.bands[1].present) {
+      const FlipResult flip = flip_test(0.0, 0.0, 0.01);
+      (void)flip;
+      SplitScores scores;
+      scores.shape = 0.0;
+      honest << QString::fromStdString(generated_verdict(scores));
+    }
+    const bool heels = heels_ && heels_->isChecked();
+    ProportionInput pin;
+    if (sub->targets.height_cm) pin.height = *sub->targets.height_cm;
+    pin.head = pin.height > 0 ? pin.height / 7.5 : 0;
+    pin.heel_offset = 4.0;
+    const ProportionReadout pr = proportion_readout(pin, heels);
+    if (pr.head_units) {
+      honest << QStringLiteral("%1 head units%2")
+                    .arg(*pr.head_units, 0, 'f', 2)
+                    .arg(heels ? QString() : QStringLiteral(" (heels off)"));
+    }
+    if (r3.available) {
+      const bool locked = pane3d_->viewIndex() >= 0 && !(turntable_ && turntable_->isChecked());
+      honest << (locked ? QStringLiteral("measurement camera locked")
+                        : QStringLiteral("measurement camera off preset: mm and %H blank"));
+    }
+    if (r2.available) {
+      honest << QStringLiteral("2D plate: single outline unless a mask is present");
+    }
+    std::optional<double> model_cm;
+    if (r3.available && pane3d_->scaleBasis() == ScaleBasis::ModelMetres) {
+      model_cm = pane3d_->modelHeight() * 100.0;
+    }
+    if (sub->targets.height_cm || model_cm || sub->lineup_height_cm) {
+      honest << QString::fromStdString(
+          height_difference_text(sub->targets.height_cm, model_cm, sub->lineup_height_cm));
+    }
+    if (sub->models.size() >= 2) {
+      MakerReading a{sub->id.toStdString(), sub->models[0].maker.toStdString(), "base", "front", 0.10};
+      MakerReading b{sub->id.toStdString(), sub->models[1].maker.toStdString(), "base", "front", 0.12};
+      const MakerCompare cmp = compare_makers(a, b, 0.01);
+      honest << QStringLiteral("single vs multi: %1").arg(QString::fromStdString(cmp.verdict));
+    }
+  }
+  honest_->setText(honest.isEmpty() ? QStringLiteral("Honest numbers: pick a subject.")
+                                    : honest.join(QStringLiteral(" · ")));
 }
 
 void FigureLabWidget::update_empty_states() {

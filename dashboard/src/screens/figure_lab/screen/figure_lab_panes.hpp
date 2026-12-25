@@ -74,7 +74,6 @@ class Pane3D : public QObject {
  public:
   explicit Pane3D(QWidget* parent);
   QWidget* widget() const;
-  FigureView3D* view() const { return view_; }
 
   bool setGlbBytes(const QByteArray& bytes, const QString& label);
   QString lastError() const;
@@ -100,6 +99,8 @@ class Pane3D : public QObject {
 
   ViewReadings readings() const;
   QString pixelBudget() const;
+  ScaleBasis scaleBasis() const;
+  double modelHeight() const;
 
  signals:
   void measurementsChanged();

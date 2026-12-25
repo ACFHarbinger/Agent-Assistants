@@ -128,6 +128,7 @@ class FigureLabWidget : public QWidget {
   QLabel* reply_label() const { return reply_; }
   QLabel* status_label() const { return status_; }
   QLabel* budget_label() const { return budget_; }
+  QLabel* honest_label() const { return honest_; }
   QLabel* empty2d_label() const { return empty2d_; }
   QLabel* empty3d_label() const { return empty3d_; }
   bool showing_canvas() const;
@@ -226,6 +227,8 @@ class FigureLabWidget : public QWidget {
   Pane3D* pane3d_ = nullptr;
   QTableWidget* readings_ = nullptr;
   QLabel* budget_ = nullptr;
+  QLabel* honest_ = nullptr;
+  QCheckBox* heels_ = nullptr;
 
   QSlider* height_ = nullptr;
   std::array<QSlider*, 3> width_{};

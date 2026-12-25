@@ -4,14 +4,14 @@ VIZ-STUDIO's measurement and proportion studio. It checks a character's concept 
 against her card and previews other proportions in both. The name keeps it apart from the
 Asset Studio screen (`screens/studio/`, routes `/studio/*`).
 
-Status: first slice, a draft for Overseer Cross. Nothing here writes a card, the card schema,
-the catalog or a status.
+Status: M1 first slice plus an M2 Track A first cut, a draft for Overseer Cross. Nothing here
+writes a card, the card schema, the catalog or a status.
 
 ## Parts
 
 | Folder | Target | What it is |
 |---|---|---|
-| `core/` | `figure_lab_core` | `FigureProfile`: the one proportion model (height scale plus width and depth at the bust, waist and hip bands, fading smoothly between them). Also `Measurement`, `CardTargets`, `Confidence` and `ScaleBasis`. Qt-free. |
+| `core/` | `figure_lab_core` | `FigureProfile`: the one proportion model (height scale plus width and depth at the bust, waist and hip bands, fading smoothly between them). Also `Measurement`, `CardTargets`, `Confidence` and `ScaleBasis`. M2 honest-number rules live in `honest.hpp`. Qt-free. |
 | `canvas2d/` | `figure_lab_canvas2d_qt` | Concept art with landmark lines, the warp preview over a ghost of the original, and readings. |
 | `view3d/` | `figure_lab_view3d_qt` | A character GLB drawn on the CPU from the front, side or three-quarter view, with the same warp over a ghost, and slice readings. |
 | `screen/` | `figure_lab_qt` | The screen: subject picker, sliders, the 2D and 3D views side by side, and the trait map. |
@@ -108,6 +108,11 @@ is `$ROGUE_PLAY_DATA/studio` when that variable is set. Writes are atomic: a tem
 rename. The store is outside the repo, so it holds working data and no card values. GET on a
 missing file returns 404.
 
+M2 landmark records may also carry `sha256`, `source` (path relative to a declared `root`),
+`image_size`, `form`, `pose`, `yaw`, `heel_offset`, `station_source` (`marked`, `derived`,
+`proxy`) and `confidence`. GET may take `sha256`, `width` and `height`; a mismatch adds
+`"stale": true` and `"stale_reason"` with the words "stale marks". Stale marks are not reused.
+
 ### `GET /figure-lab/proposals?id=` and `POST /figure-lab/proposals`
 
 A proposal records a previewed adjustment for Cross to judge. It is never applied to a card.
@@ -133,6 +138,10 @@ and `state: "draft"`.
 by hand or through a later route that is not yet built. Accepting a proposal does not change
 the card. These states are listed in `docs/planning/lifecycles.json`.
 
+M2 proposals may carry a `shot`: `camera_preset`, `station_fractions`, `excluded_spans`,
+`crop`, `image_sha256` and `mesh_sha256`. If the art or mesh hash has changed, the shot
+cannot be replayed; the stored picture is still shown.
+
 ### `GET /figure-lab/traitmap?x=height_class&y=build&split=bust`
 
 Counts game characters per cell, from the cards only. Catalog and reference counts come later
@@ -152,3 +161,19 @@ is listed in the code.
 
 **Unknown cards.** A card with null or TBD on either axis counts under `unknown`. It is never
 placed in a guessed cell.
+
+## M2 honest numbers (first cut)
+
+The screen prints an "Honest numbers" line under the readings. It is a display rule:
+
+- mixed pose or form groups print "scores are not a ranking";
+- dropped spans are named;
+- the measurement camera reports locked or off-preset;
+- a 2D plate without a mask stays "single outline";
+- head units and the heels toggle are ratios, so they need no scale;
+- card, model and lineup-table heights are shown as a difference; neither side is edited;
+- two makers on one subject are compared with the flip test.
+
+3D stations that were not placed are derived from the mesh (bust = largest depth, waist =
+smallest width, hips = largest width below the waist). A truncated mesh stays `unreliable`.
+The CPU bench (`run_measure_bench`) compares orthographic silhouettes with slice truth.

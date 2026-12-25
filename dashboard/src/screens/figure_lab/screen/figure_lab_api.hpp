@@ -72,6 +72,7 @@ struct Subject {
   CardTargets targets;  // grades are the card's words; empty / nullopt for null or TBD
   QVector<ConceptRef> concepts;
   QVector<ModelRef> models;
+  std::optional<double> lineup_height_cm;  // from the lineup table, when present
 };
 
 QVector<Subject> parse_subjects(const QJsonObject& reply);

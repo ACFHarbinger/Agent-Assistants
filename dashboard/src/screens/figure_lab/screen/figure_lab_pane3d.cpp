@@ -115,6 +115,12 @@ ViewReadings Pane3D::readings() const {
   return out;
 }
 
+ScaleBasis Pane3D::scaleBasis() const {
+  return view_->hasModel() ? view_->readings().scale.basis : ScaleBasis::None;
+}
+
+double Pane3D::modelHeight() const { return view_->hasModel() ? view_->originalMesh().height : 0; }
+
 QString Pane3D::pixelBudget() const {
   if (!view_->hasModel()) return {};
   const auto& scale = view_->readings().scale;
