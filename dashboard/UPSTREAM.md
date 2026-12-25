@@ -540,20 +540,22 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_charts.hpp` | verbatim | |
 | `src/screens/cast/cast_designer_view.cpp` | verbatim | |
 | `src/screens/cast/cast_designer_view.hpp` | verbatim | |
-| `src/screens/cast/cast_detail_parse.cpp` | verbatim | |
+| `src/screens/cast/cast_detail_parse.cpp` | adapted | Reads radar and card-change drift from `/cast` replies. |
 | `src/screens/cast/cast_fetch.cpp` | adapted | Requests for the Card Editor tab (list, document, diff, save). |
-| `src/screens/cast/cast_health_view.cpp` | verbatim | |
-| `src/screens/cast/cast_health_view.hpp` | verbatim | |
-| `src/screens/cast/cast_lookalikes_view.cpp` | verbatim | |
-| `src/screens/cast/cast_lookalikes_view.hpp` | verbatim | |
+| `src/screens/cast/cast_health_view.cpp` | adapted | Card-change drift table. |
+| `src/screens/cast/cast_health_view.hpp` | adapted | Card-change drift table. |
+| `src/screens/cast/cast_lookalikes_view.cpp` | adapted | Radar overlay tab. |
+| `src/screens/cast/cast_lookalikes_view.hpp` | adapted | Radar overlay tab. |
 | `src/screens/cast/cast_matrix_chart.cpp` | verbatim | |
 | `src/screens/cast/cast_model.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
-| `src/screens/cast/cast_model.hpp` | verbatim | |
+| `src/screens/cast/cast_model.hpp` | adapted | Parsers for trait map, representation, radar and drift. |
 | `src/screens/cast/cast_overview_view.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_overview_view.hpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_parse_common.hpp` | verbatim | |
 | `src/screens/cast/cast_profile_panel.cpp` | adapted | Opens the profile's character in Figure Lab. |
 | `src/screens/cast/cast_profile_panel.hpp` | adapted | Opens the profile's character in Figure Lab. |
+| `src/screens/cast/cast_radar.cpp` | ca-only | Cast radar overlay of a character and her look-alikes. |
+| `src/screens/cast/cast_radar.hpp` | ca-only | |
 | `src/screens/cast/cast_relations_view.cpp` | verbatim | |
 | `src/screens/cast/cast_relations_view.hpp` | verbatim | |
 | `src/screens/cast/cast_reply.cpp` | verbatim | |
@@ -565,6 +567,8 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_squads_view.hpp` | verbatim | |
 | `src/screens/cast/cast_theme.cpp` | verbatim | |
 | `src/screens/cast/cast_theme.hpp` | verbatim | |
+| `src/screens/cast/cast_trait_map.cpp` | ca-only | Trait map with hollow rings for partial cards. |
+| `src/screens/cast/cast_trait_map.hpp` | ca-only | |
 | `src/screens/cast/cast_types.hpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
 | `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
@@ -1233,7 +1237,7 @@ did not are verbatim at the new pin.
 | `test/screens/ca_topology/ca_topology_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_topology/topology_core_test.cpp` | ca-only |  |
 | `test/screens/cast/cast_card_editor_gui_test.cpp` | ca-only | |
-| `test/screens/cast/cast_core_test.cpp` | verbatim | |
+| `test/screens/cast/cast_core_test.cpp` | adapted | Parses the M2 trait map, representation, radar and drift payloads. |
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
 | `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Opens the profile's character in Figure Lab. |

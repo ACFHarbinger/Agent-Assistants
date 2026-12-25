@@ -140,7 +140,7 @@ def _art(ctx: _Context, request: dict) -> dict:
 
 
 def _profile(ctx: _Context, request: dict) -> dict:
-    from . import compute, explore, health, relations
+    from . import compute, explore, health, relations, studio_stats
 
     record = _record(ctx, request)
     base = [r for r in ctx.records if not r.is_form]
@@ -161,7 +161,8 @@ def _profile(ctx: _Context, request: dict) -> dict:
             "neighbours": neighbours, "rarity": rarity,
             "undecided": tbd["characters"][0] if tbd["characters"] else None,
             "art": next((a for a in checked["art"] if a["id"] == record.base_id), None),
-            "issues": [i for i in checked["issues"] if i["id"] == record.base_id]}
+            "issues": [i for i in checked["issues"] if i["id"] == record.base_id],
+            "radar": studio_stats.radar_overlay(record, cast, ctx.schema, neighbours)}
 
 
 def _traits(request: dict, key: str = "traits") -> dict:

@@ -15,6 +15,7 @@
 #include "screens/cast/cast_characters_view.hpp"
 #include "screens/cast/cast_designer_view.hpp"
 #include "screens/cast/cast_health_view.hpp"
+#include "screens/cast/cast_lookalikes_view.hpp"
 #include "screens/cast/cast_model.hpp"
 #include "screens/cast/cast_profile_panel.hpp"
 #include "screens/cast/cast_squads_view.hpp"
@@ -105,6 +106,7 @@ void CastWidget::reload() {
   cards_loaded_ = false;
   art_cache_.clear();
   profile_requested_.clear();
+  radar_requested_.clear();
   // Drop the shown art at once: Safe Share may have changed since it was fetched.
   if (!characters_->profile()->profile_id().isEmpty()) {  // otherwise keep its placeholder
     characters_->profile()->show_message(QStringLiteral("Loading the profile..."));
@@ -175,25 +177,36 @@ void CastWidget::fetch_composition() {
   });
 }
 
-// Profiles are fetched only while they are on screen.
+// Profiles are fetched only while they are on screen. The radar overlay uses the
+// same reply, and may ask while Look-alikes is showing.
 void CastWidget::fetch_profile() {
-  if (!meta_ || current_tab() != Tab::Characters || selected_.isEmpty() ||
-      selected_ == profile_requested_ || !known_character(selected_)) {
-    return;
-  }
+  if (!meta_ || selected_.isEmpty() || !known_character(selected_)) return;
+  const bool want_profile = current_tab() == Tab::Characters && selected_ != profile_requested_;
+  const bool want_radar = current_tab() == Tab::Lookalikes && selected_ != radar_requested_;
+  if (!want_profile && !want_radar) return;
   const quint64 generation = ++profile_generation_;
   const QString id = selected_;
-  profile_requested_ = id;
-  characters_->profile()->show_message(QStringLiteral("Loading the profile..."));
-  request("GET", profile_path(id), nullptr, [this, generation, id](const Reply& reply) {
+  if (want_profile) {
+    profile_requested_ = id;
+    characters_->profile()->show_message(QStringLiteral("Loading the profile..."));
+  }
+  if (want_radar) radar_requested_ = id;
+  request("GET", profile_path(id), nullptr, [this, generation, id, want_profile](const Reply& reply) {
     if (generation != profile_generation_ || !meta_) return;
     if (!reply.ok()) {
-      profile_requested_.clear();
-      characters_->profile()->show_message(reply.title, reply.message);
+      if (want_profile) {
+        profile_requested_.clear();
+        characters_->profile()->show_message(reply.title, reply.message);
+      }
+      radar_requested_.clear();
       return;
     }
-    characters_->profile()->show_profile(parse_profile(reply.data), *meta_);
-    characters_->profile()->set_selected(selected_);
+    const Profile profile = parse_profile(reply.data);
+    if (want_profile) {
+      characters_->profile()->show_profile(profile, *meta_);
+      characters_->profile()->set_selected(selected_);
+    }
+    lookalikes_->set_radar(profile.radar);
   });
 }
 

@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <functional>
@@ -72,6 +73,12 @@ class CastWidget : public QWidget {
   void select_character(const QString& id);  // highlight everywhere
   void open_character(const QString& id);    // and show the profile
   QString selected_id() const { return selected_; }
+  // Figure Lab can call this when its selection changes. The Figure Lab screen
+  // does not yet emit that signal; Cast still accepts the id.
+  void apply_lab_selection(const QString& id);
+  void pin_selection();
+  QStringList pinned_ids() const { return pinned_; }
+  QStringList neighbour_ids() const;
 
   void open_html_explorer();
 
@@ -94,6 +101,7 @@ class CastWidget : public QWidget {
 
  signals:
   void figure_requested(const QString& id);  // open this character in Figure Lab
+  void studio_filter_requested(const QStringList& ids);  // filter Figure Lab lineup
 
  protected:
   void changeEvent(QEvent* event) override;
@@ -137,8 +145,10 @@ class CastWidget : public QWidget {
   QString category_ = QStringLiteral("all");
   bool forms_ = false;
   QString selected_;
+  QStringList pinned_;         // survive navigation; several become a comparison set
   QString pending_character_;  // from a deep link, until the cast is known
   QString profile_requested_;  // id whose profile is loaded or on its way
+  QString radar_requested_;    // id whose radar overlay is loaded or on its way
   Failure failure_ = Failure::None;
   bool failure_announced_ = false;  // the footer still shows it
 

@@ -58,6 +58,7 @@ void test_view() {
   CHECK(!view.clashes.empty() && view.clashes.front().shared_named.contains("jet black"));
   CHECK(view.tbd_total > 0 && !view.take.empty() && !view.avoid.empty());
   CHECK(view.rarity.contains("dune"));
+  CHECK(view.trait_map.rings.empty());  // older fixtures omit the M2 keys
 
   const View forms = parse_view(data("view_forms"));
   CHECK(forms.n == 7 && forms.record("alder/storm") && forms.record("alder/storm")->base_id ==
@@ -119,6 +120,53 @@ void test_designer_replies() {
   CHECK(suggestions.sketches.front().score.has_value());
   CHECK(suggestions.sketches.front().traits.value("stats.hair_colour").toString() == "silver");
   CHECK(data("stub").value("markdown").toString().startsWith("---\n"));
+}
+
+QJsonObject json_object(const char* text) {
+  return QJsonDocument::fromJson(QByteArray(text)).object();
+}
+
+void test_studio_payloads() {
+  const TraitMap parsed = parse_trait_map(json_object(R"({
+    "x": {"field": "stats.height_class", "values": ["short", "tall"]},
+    "y": {"field": "stats.build", "values": ["slim"]},
+    "cells": [],
+    "rings": [{"x": "tall", "y": "slim", "possible_count": 1,
+               "settle": ["stats.height_class"],
+               "possible": [{"id": "probe-b", "label": "Probe B",
+                             "settle": ["stats.height_class"]}]}],
+    "unknown": {"ids": ["probe-b"]},
+    "na": {"ids": []},
+    "note": "Possible matches on hollow rings are listed per cell and are not summed."
+  })"));
+  CHECK(parsed.ring("tall", "slim") && parsed.ring("tall", "slim")->possible_count == 1);
+  CHECK(parsed.unknown_ids == QStringList{"probe-b"});
+
+  const Representation bars = parse_representation(json_object(R"({
+    "mix": "even_spread",
+    "label": "Compared against an even spread. No custom mix is set.",
+    "fields": [{"path": "stats.build", "decided": 2,
+                "values": [{"value": "slim", "count": 2, "share": 1.0, "target": 0.5,
+                            "delta": 0.5, "ids": ["testa", "probe-b"]}]}]
+  })"));
+  CHECK(bars.mix == "even_spread" && bars.label.contains("even spread"));
+  CHECK(bars.fields.size() == 1 && bars.fields.front().values.front().delta == 0.5);
+
+  CHECK(parse_radar(json_object(R"({
+    "subject": {"id": "testa", "label": "Testa",
+                "axes": [{"path": "stats.build", "label": "build", "value": "slim", "score": 0.2}]},
+    "neighbours": [], "neighbour_mean": [], "note": "Cards only."
+  })")).subject.id == "testa");
+
+  const Drift drift_parsed = parse_drift(json_object(R"({
+    "count": 1, "note": "Cards are not written.",
+    "characters": [{"id": "testa", "label": "Testa", "category": "staff", "card": "testa.md",
+                    "card_current_since": "2026-12-01T00:00:00+00:00",
+                    "assets": [{"kind": "model", "path": "game/art/models/characters/testa/a.glb",
+                                "made": "2026-11-01T00:00:00+00:00",
+                                "fields_changed": ["stats.build"]}]}]
+  })"));
+  CHECK(drift_parsed.count == 1 && drift_parsed.characters.front().assets.front().kind == "model");
 }
 
 void test_failures() {
@@ -191,6 +239,7 @@ void test_traits_the_stub_leaves_out() {
 int main() {
   test_meta();
   test_view();
+  test_studio_payloads();
   test_profile();
   test_health_and_composition();
   test_designer_replies();

@@ -92,6 +92,54 @@ Profile parse_profile(const QJsonObject& data) {
   for (const auto& p : objects(obj(out.card, "romance"), "pairs")) {
     out.pairs.push_back({str(p, "with"), str(p, "gate"), str(p, "status")});
   }
+  out.radar = parse_radar(obj(data, "radar"));
+  return out;
+}
+
+RadarAxis radar_axis(const QJsonObject& a) {
+  RadarAxis out;
+  out.path = str(a, "path");
+  out.label = str(a, "label");
+  out.value = value_text(a.value(QStringLiteral("value")));
+  out.score = maybe_number(a, "score");
+  return out;
+}
+
+RadarSeries radar_series(const QJsonObject& s) {
+  RadarSeries out;
+  out.id = str(s, "id");
+  out.label = str(s, "label");
+  out.score = maybe_number(s, "score");
+  for (const auto& a : objects(s, "axes")) out.axes.push_back(radar_axis(a));
+  return out;
+}
+
+Radar parse_radar(const QJsonObject& data) {
+  Radar out;
+  out.subject = radar_series(obj(data, "subject"));
+  for (const auto& n : objects(data, "neighbours")) out.neighbours.push_back(radar_series(n));
+  for (const auto& a : objects(data, "neighbour_mean")) out.neighbour_mean.push_back(radar_axis(a));
+  out.note = str(data, "note");
+  return out;
+}
+
+Drift parse_drift(const QJsonObject& data) {
+  Drift out;
+  out.count = integer(data, "count");
+  out.note = str(data, "note");
+  for (const auto& row : objects(data, "characters")) {
+    DriftRow item;
+    item.id = str(row, "id");
+    item.label = str(row, "label");
+    item.category = str(row, "category");
+    item.card = str(row, "card");
+    item.card_current_since = str(row, "card_current_since");
+    for (const auto& a : objects(row, "assets")) {
+      item.assets.push_back({str(a, "kind"), str(a, "path"), str(a, "made"),
+                             strings(a.value(QStringLiteral("fields_changed")))});
+    }
+    out.characters.push_back(std::move(item));
+  }
   return out;
 }
 
@@ -104,6 +152,7 @@ Health parse_health(const QJsonObject& data) {
   out.locks_ok = integer(data, "locks_ok");
   for (const auto& a : objects(data, "art")) out.art.push_back(art_row(a));
   out.expressions = strings(data.value(QStringLiteral("expressions")));
+  out.drift = parse_drift(obj(data, "drift"));
   return out;
 }
 

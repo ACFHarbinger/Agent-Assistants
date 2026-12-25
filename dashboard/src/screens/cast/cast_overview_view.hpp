@@ -3,6 +3,7 @@
 // Counts, age bands, gaps and crowding, diversity, and what to design next.
 
 #include <QJsonValue>
+#include <QStringList>
 
 #include "screens/cast/cast_types.hpp"
 #include "screens/cast/cast_view_base.hpp"
@@ -15,6 +16,7 @@ namespace rp::dashboard::cast {
 
 class BarChart;
 class Legend;
+class TraitMapGrid;
 
 class OverviewView : public ViewBase {
   Q_OBJECT
@@ -37,6 +39,8 @@ class OverviewView : public ViewBase {
   void fill_gaps();
   void fill_diversity();
   void fill_next();
+  void fill_trait_map();
+  void fill_representation();
 
   Meta meta_;
   View view_;
@@ -53,6 +57,14 @@ class OverviewView : public ViewBase {
   QTableWidget* take_ = nullptr;
   QTableWidget* avoid_ = nullptr;
   QLabel* next_note_ = nullptr;
+  TraitMapGrid* trait_map_ = nullptr;
+  QLabel* trait_note_ = nullptr;
+  QComboBox* representation_field_ = nullptr;
+  BarChart* representation_ = nullptr;
+  QLabel* representation_note_ = nullptr;
+
+ signals:
+  void studio_ids_requested(const QStringList& ids);
 };
 
 }  // namespace rp::dashboard::cast

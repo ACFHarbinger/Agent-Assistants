@@ -23,6 +23,13 @@ void CastScreen::attach(const rp::dashboard::ScreenContext& ctx) {
                    [navigate = ctx.navigate](const QString& id) {
                      if (navigate) navigate({"figure_lab", {{"id", id.toStdString()}}});
                    });
+  QObject::connect(widget_, &CastWidget::studio_filter_requested, widget_,
+                   [navigate = ctx.navigate](const QStringList& ids) {
+                     if (!navigate || ids.isEmpty()) return;
+                     navigate({"figure_lab",
+                               {{"id", ids.front().toStdString()},
+                                {"ids", ids.join(QLatin1Char(',')).toStdString()}}});
+                   });
 }
 
 void CastScreen::on_activated(const rp::dashboard::NavigationRequest& request) {

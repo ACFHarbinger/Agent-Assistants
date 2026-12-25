@@ -130,12 +130,25 @@ void CastWidget::build_ui() {
             show_tab(Tab::Designer);
             designer_->set_trait(path, value);
           });
+  connect(overview_, &OverviewView::studio_ids_requested, this,
+          [this](const QStringList& ids) {
+            if (!ids.isEmpty()) select_character(ids.front());
+            emit studio_filter_requested(ids);
+            if (!ids.isEmpty()) emit figure_requested(ids.front());
+          });
+  connect(lookalikes_, &LookalikesView::radar_region_picked, this,
+          [this](const QString& id, const QString&) {
+            select_character(id);
+            emit studio_filter_requested(QStringList{id});
+            emit figure_requested(id);
+          });
   connect_designer();
   connect_card_editor();
   connect(tabs_, &QTabWidget::currentChanged, this, [this]() {
     LayoutStore::save_filter_string("cast", "tab",
                                     QString::fromLatin1(tab_key(current_tab())));
     fetch_profile();
+    if (current_tab() == Tab::Lookalikes) fetch_profile();
     if (current_tab() == Tab::CardEditor && !cards_loaded_) {
       fetch_card_list();
     }
@@ -348,6 +361,26 @@ void CastWidget::select_character(const QString& id) {
   fetch_profile();
 }
 
+void CastWidget::apply_lab_selection(const QString& id) {
+  if (id.isEmpty()) return;
+  select_character(id);
+}
+
+void CastWidget::pin_selection() {
+  if (selected_.isEmpty() || pinned_.contains(selected_)) return;
+  pinned_ << selected_;
+}
+
+QStringList CastWidget::neighbour_ids() const {
+  QStringList out;
+  if (!view_ || selected_.isEmpty()) return out;
+  for (const LookPair& pair : view_->closest) {
+    if (pair.a == selected_ || base_id_of(pair.a) == base_id_of(selected_)) out << pair.b;
+    else if (pair.b == selected_ || base_id_of(pair.b) == base_id_of(selected_)) out << pair.a;
+  }
+  return out;
+}
+
 void CastWidget::open_character(const QString& id) {
   select_character(id);
   show_tab(Tab::Characters);
@@ -371,7 +404,8 @@ void CastWidget::apply_navigation(const NavigationRequest& request) {
     return it == request.params.end() ? QString() : QString::fromStdString(it->second);
   };
   if (const auto tab = tab_from_key(param("tab"))) show_tab(*tab);
-  const QString who = param("who");
+  QString who = param("who");
+  if (who.isEmpty()) who = param("id");  // Figure Lab deep links use id
   if (!who.isEmpty()) {
     pending_character_ = who;
     show_tab(Tab::Characters);
@@ -387,6 +421,7 @@ void CastWidget::resolve_pending_character() {
   if (!known_character(id)) {  // stays pending: the next reload may bring the card
     selected_.clear();
     profile_requested_.clear();
+    radar_requested_.clear();
     ++profile_generation_;
     apply_selection();
     characters_->profile()->show_message(

@@ -83,7 +83,7 @@ echo '{"op": "health"}' | PYTHONPATH=control uv run --frozen --package rogue-pla
 | `meta` | | categories, fields and allowed values, swatches, character list |
 | `view` | `category`, `forms` | every number for one filter, and the records behind it |
 | `profile` | `id` | one character: card, nearest look-alikes, undecided fields, art locks, issues |
-| `health` | | locked art that is missing or changed, wing disagreements, expression coverage |
+| `health` | | locked art that is missing or changed, wing disagreements, expression coverage, and card-change drift |
 | `composition` | | combat role, element and weapon cover per squad; who staffs each wing |
 | `whatif` | `traits`, `category`, `forms` | a sketch scored against the cast |
 | `suggest` | `fixed`, `count`, `seed` | trait sheets that fill gaps and look unlike everyone; the same seed gives the same sheets |
@@ -125,6 +125,6 @@ T2, or that a card locks under `art.tier: T2` or for a form with `tier: T2`.
 ## Layout
 
 `schema.py` reads the schema, `parser.py` validates and normalises, `compute.py`,
-`relations.py`, `explore.py`, `health.py`, `composition.py` and `design.py` do the numbers, `build.py` assembles the views, `summary.py`
+`relations.py`, `explore.py`, `health.py`, `composition.py`, `design.py` and `studio_stats.py` do the numbers, `build.py` assembles the views, `summary.py`
 writes the Markdown, `report.py` inlines `assets/` into the HTML, and `routes.py` is the HTTP side. Tests are
 `control/test/test_cast_*.py`; their made-up fixture cards are in `control/test/fixtures/cast/`.

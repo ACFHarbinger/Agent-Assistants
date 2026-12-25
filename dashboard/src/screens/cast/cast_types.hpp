@@ -167,6 +167,106 @@ struct Listing {  // a pairing listed on one card only, or naming a card that do
   QString gate;
 };
 
+struct TraitPossible {
+  QString id;
+  QString label;
+  QStringList settle;
+};
+
+struct TraitCell {
+  QString x;
+  QString y;
+  int count = 0;
+  QStringList ids;
+};
+
+struct TraitRing {
+  QString x;
+  QString y;
+  int possible_count = 0;
+  QStringList settle;
+  std::vector<TraitPossible> possible;
+};
+
+struct TraitMap {
+  QString x_field;
+  QString y_field;
+  QStringList xs;
+  QStringList ys;
+  std::vector<TraitCell> cells;
+  std::vector<TraitRing> rings;
+  QStringList unknown_ids;
+  QStringList na_ids;
+  QString note;
+
+  const TraitCell* cell(const QString& x, const QString& y) const;
+  const TraitRing* ring(const QString& x, const QString& y) const;
+};
+
+struct RepresentationRow {
+  QString value;
+  int count = 0;
+  double share = 0.0;
+  double target = 0.0;
+  double delta = 0.0;
+  QStringList ids;
+};
+
+struct RepresentationField {
+  QString path;
+  int decided = 0;
+  std::vector<RepresentationRow> values;
+};
+
+struct Representation {
+  QString mix;    // "even_spread" until a custom mix is set
+  QString label;  // says which mix the bars use
+  std::vector<RepresentationField> fields;
+};
+
+struct RadarAxis {
+  QString path;
+  QString label;
+  QString value;
+  std::optional<double> score;
+};
+
+struct RadarSeries {
+  QString id;
+  QString label;
+  std::optional<double> score;
+  std::vector<RadarAxis> axes;
+};
+
+struct Radar {
+  RadarSeries subject;
+  std::vector<RadarSeries> neighbours;
+  std::vector<RadarAxis> neighbour_mean;
+  QString note;
+};
+
+struct DriftAsset {
+  QString kind;
+  QString path;
+  QString made;
+  QStringList fields_changed;
+};
+
+struct DriftRow {
+  QString id;
+  QString label;
+  QString category;
+  QString card;
+  QString card_current_since;
+  std::vector<DriftAsset> assets;
+};
+
+struct Drift {
+  int count = 0;
+  QString note;
+  std::vector<DriftRow> characters;
+};
+
 struct View {
   int n = 0;
   QMap<QString, int> by_category;
@@ -199,6 +299,9 @@ struct View {
 
   const Record* record(const QString& id) const;
   QString label(const QString& id) const;  // the id itself when it is not in this view
+
+  TraitMap trait_map;
+  Representation representation;
 };
 
 struct ArtLock {
@@ -265,6 +368,7 @@ struct Profile {
   std::optional<ArtRow> art;
   std::vector<Issue> issues;
   std::vector<Pairing> pairs;
+  Radar radar;
 };
 
 struct Health {
@@ -275,6 +379,7 @@ struct Health {
   int locks_ok = 0;
   std::vector<ArtRow> art;
   QStringList expressions;
+  Drift drift;
 };
 
 struct Held {
