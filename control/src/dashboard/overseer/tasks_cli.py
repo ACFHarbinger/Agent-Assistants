@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,47 @@ from src.shared.errors import JobError
 
 def _print(payload: Any) -> int:
     print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _clip(text: str, width: int) -> str:
+    if len(text) <= width:
+        return text
+    if width <= 1:
+        return text[:width]
+    return text[: width - 1] + "…"
+
+
+def _print_table(payload: dict[str, Any]) -> int:
+    rows = payload.get("tasks") or []
+    headers = ("STATUS", "BY", "TITLE", "ID")
+    body: list[tuple[str, str, str, str]] = []
+    for row in rows:
+        body.append(
+            (
+                str(row.get("status") or ""),
+                str(row.get("created_by") or ""),
+                str(row.get("title") or ""),
+                str(row.get("id") or ""),
+            )
+        )
+    widths = [len(h) for h in headers]
+    for line in body:
+        for i, cell in enumerate(line):
+            widths[i] = max(widths[i], len(cell))
+    widths[2] = min(widths[2], 48)
+    fmt = "  ".join(f"{{:{w}}}" for w in widths)
+    print(fmt.format(*headers))
+    print(fmt.format(*("-" * w for w in widths)))
+    if not body:
+        print("(no tasks)")
+    for status, created_by, title, ident in body:
+        print(fmt.format(status, created_by, _clip(title, widths[2]), ident))
+    print(
+        f"pending {payload.get('pending', 0)}  "
+        f"unread {payload.get('unread', 0)}  "
+        f"open {payload.get('open', 0)}"
+    )
     return 0
 
 
@@ -50,6 +92,12 @@ def add_cli_parsers(sub: argparse._SubParsersAction) -> None:
     listed = task_sub.add_parser("list", help="List tasks, newest first")
     listed.add_argument("--status", default="", help="pending, in_progress, done, rejected (comma-separated)")
     listed.add_argument("--open", action="store_true", help="Only pending and in-progress tasks")
+    listed.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Print JSON even when stdout is a terminal",
+    )
     update_p = task_sub.add_parser("update", help="Change status, add a note, or mark read")
     update_p.add_argument("id")
     update_p.add_argument("--status", choices=tasks.STATUSES, default=None)
@@ -87,6 +135,9 @@ def run_cli(args: argparse.Namespace) -> int:
             )
         )
     if command == "list":
-        return _print(tasks.list_tasks(args.status or None, open_only=bool(args.open)))
+        payload = tasks.list_tasks(args.status or None, open_only=bool(args.open))
+        if args.as_json or not sys.stdout.isatty():
+            return _print(payload)
+        return _print_table(payload)
     read = True if args.read else False if args.unread else None
     return _print(tasks.update(args.id, status=args.status, note=args.note, read=read))

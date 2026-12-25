@@ -16,4 +16,4 @@ pub use control::{Control, ControlConfig, ControlError, HttpControl};
 pub use harness::HarnessId;
 pub use model::HubReadModel;
 pub use options::TuiOptions;
-pub use theme::{Theme, ThemeName};
+pub use theme::{Theme, ThemeName, THEME_STORE_FILE};
