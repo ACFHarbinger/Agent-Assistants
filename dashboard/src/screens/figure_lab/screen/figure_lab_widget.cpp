@@ -785,26 +785,30 @@ void FigureLabWidget::refresh_readings() {
   honest_->setText(honest.isEmpty() ? QStringLiteral("Honest numbers: pick a subject.")
                                     : honest.join(QStringLiteral(" · ")));
 
-  // A15: corridor tint from measured 2D vs 3D waist %H. No invented card target.
+  // A15: each band is tinted from that band's own measured 2D and 3D span. No invented
+  // card centimetre target. A band with no measurement stays untinted.
   if (readings_) {
     const double h2 = pane2d_->hasImage() ? pane2d_->frameHeightPx() : 0;
-    const auto w2 = span_pct(r2.bands[1], h2);
-    const auto w3 = pane3d_->waistPercentH();
+    const double h3 = pane3d_->hasModel() ? pane3d_->modelHeight() : 0;
     for (int row = 0; row < 3; ++row) {
-      QTableWidgetItem* cell = readings_->item(row, 1);
-      if (!cell) continue;
-      if (!w2 || !w3) {
-        cell->setBackground(QColor(0, 0, 0, 0));
-        continue;
-      }
-      const Confidence conf = r2.bands[static_cast<std::size_t>(row)].confidence == QStringLiteral("good")
-                                  ? Confidence::Good
-                                  : Confidence::Low;
-      const Corridor c = tolerance_corridor(*w2 / 100.0, *w3 / 100.0, kDefaultToleranceH, conf);
-      if (c == Corridor::Within) cell->setBackground(QColor(0x2a, 0x5a, 0x32, 90));
-      else if (c == Corridor::Borderline) cell->setBackground(QColor(0x6a, 0x52, 0x18, 90));
-      else if (c == Corridor::Drift) cell->setBackground(QColor(0x6a, 0x28, 0x28, 90));
-      else cell->setBackground(QColor(0x40, 0x40, 0x40, 90));
+      const auto s2 = span_pct(r2.bands[static_cast<std::size_t>(row)], h2);
+      const auto s3 = span_pct(r3.bands[static_cast<std::size_t>(row)], h3);
+      auto tint = [&](int col, const QString& confidence) {
+        QTableWidgetItem* cell = readings_->item(row, col);
+        if (!cell) return;
+        if (!s2 || !s3) {
+          cell->setBackground(QColor(0, 0, 0, 0));
+          return;
+        }
+        const Confidence conf = confidence == QStringLiteral("good") ? Confidence::Good : Confidence::Low;
+        const Corridor c = tolerance_corridor(*s2 / 100.0, *s3 / 100.0, kDefaultToleranceH, conf);
+        if (c == Corridor::Within) cell->setBackground(QColor(0x2a, 0x5a, 0x32, 90));
+        else if (c == Corridor::Borderline) cell->setBackground(QColor(0x6a, 0x52, 0x18, 90));
+        else if (c == Corridor::Drift) cell->setBackground(QColor(0x6a, 0x28, 0x28, 90));
+        else cell->setBackground(QColor(0x40, 0x40, 0x40, 90));
+      };
+      tint(1, r2.bands[static_cast<std::size_t>(row)].confidence);
+      tint(2, r3.bands[static_cast<std::size_t>(row)].confidence);
     }
   }
 
