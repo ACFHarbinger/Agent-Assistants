@@ -59,7 +59,15 @@ bool fit_facade(const SceneCamera& cam, const std::vector<Vec3>& pts, double vw,
     out = face;
     return true;
   }
-  return false;
+  // Gardens and quays extend the box on all four sides. Use the same
+  // minimum pitch as the orbit control to fit a wide plot with its margin.
+  face.pitch_deg = 5.0;
+  if (!fit_corners(cam, pts, vw, vh, face, kFrameMinDistanceM, kLastStreetDistanceM,
+                   kFrameMarginFrac * 0.5)) {
+    return false;
+  }
+  out = face;
+  return true;
 }
 
 }  // namespace

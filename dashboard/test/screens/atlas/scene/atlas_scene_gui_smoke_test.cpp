@@ -686,7 +686,11 @@ void add_region_dirs(const std::filesystem::path& root, std::vector<std::string>
 // run), not only prints: in view, props clear, drawn 1:1 inside the footprint, Walk eye
 // outside every footprint, no overlaps across all regions.
 void capture_real_data(const QString& dir) {
+#ifdef RP_ATLAS_REPO_ROOT
+  const std::filesystem::path repo = RP_ATLAS_REPO_ROOT;
+#else
   const auto repo = std::filesystem::path(__FILE__).parent_path() / "../../../../..";
+#endif
   const auto wm = repo / "game" / "data" / "world_map" / "world_map.json";
   const auto data = ab::resolve_default_data_root();
   const auto override_root = ab::resolve_models_override_root();
@@ -714,6 +718,7 @@ void capture_real_data(const QString& dir) {
   };
   auto make_viewport = [&](AtlasSceneViewport& vp, int w, int h) {
     vp.resize(w, h);
+    vp.set_repo_root(repo);
     vp.set_world_map_path(wm);
     vp.set_data_root(data);
     vp.set_models_override_root(override_root);
@@ -1430,13 +1435,14 @@ void test_repo_plots(const char* capture_dir) {
   vp.set_world_map_path(wm);
   vp.enter_location("iron_conservatory", "Iron Conservatory", halls->world_u, halls->world_v, 7.5);
   std::size_t hi = 0;
-  int ok = 0;
+  std::size_t ok = 0;
   for (std::size_t i = 0; i < vp.sites().size(); ++i) {
     if (vp.sites()[i].id == "academy_halls") hi = i;
     if (vp.site_plots()[i].ok) ++ok;
     for (const auto& w : vp.site_plots()[i].warnings) std::cout << "plots:   " << w << "\n";
   }
-  check(ok == 3, "plots: all three iron_conservatory plots fit and keep their ground");
+  check(sites.size() >= 3 && vp.sites().size() == sites.size() && ok == sites.size(),
+        "plots: every iron_conservatory plot fits and keeps its ground");
   check(vp.overlaps().empty(), "plots: landmark footprints still clear");
   for (const auto& p : vp.surroundings()) {
     for (std::size_t i = 0; i < vp.site_plots().size(); ++i) {
@@ -1495,21 +1501,32 @@ void test_repo_plots(const char* capture_dir) {
   check(vp.current_plot_tiers()[hi] == PlotTier::Landmark, "plots: Street caps at the landmark");
   shot("street_close");
   vp.set_detail_level(AtlasZoomLevel::Scene);
-  // All three in reach: at most kMaxStreamedPlots full plots, the farthest demoted.
+  // At most kMaxStreamedPlots full plots in reach, the farthest demoted.
   cam.target = {s.east_m, 10.0, s.south_m + 30.0};
   cam.distance = 75.0;
   shot("streaming");
 
-  // Fallback: velvet salon pushed 32 m east of the courtyard. The landmarks stay clear, the
-  // plot grounds would overlap, so the salon draws its bare landmark.
+  // Put the salon wall just beyond the courtyard garden, with its own
+  // garden reaching into the court's. Use the actual model and plot widths.
   BuildingSite court, salon;
-  for (const auto& x : sites) {
-    if (x.id == "academy_courtyard") court = x;
-    if (x.id == "velvet_salon") salon = x;
+  double court_edge = 0.0;
+  double salon_edge = 0.0;
+  for (std::size_t i = 0; i < vp.sites().size(); ++i) {
+    const auto& measured = vp.sites()[i];
+    const auto& ground = vp.site_plots()[i].ground;
+    if (measured.id == "academy_courtyard") {
+      court = measured;
+      court_edge = ground.max_x - measured.east_m;
+    } else if (measured.id == "velvet_salon") {
+      salon = measured;
+      salon_edge = measured.east_m - 0.5 * (ground.min_x + site_aabb(measured).min_x);
+    }
   }
+  check(court_edge > 0.0 && salon_edge > 0.0, "fallback: both plot widths known");
+  const double separation = court_edge + kOverlapPaddingM + salon_edge;
   court.world_u = 0.5;
   court.world_v = 0.5;
-  salon.world_u = 0.5 + 32.0 / kStreetMetersPerUv;
+  salon.world_u = 0.5 + separation / kStreetMetersPerUv;
   salon.world_v = 0.5;
   court.footprint = {};
   salon.footprint = {};
@@ -1528,7 +1545,7 @@ void test_repo_plots(const char* capture_dir) {
         "fallback: the salon falls back to its bare landmark");
   auto& fc = fv.mutable_camera();
   fc.mode = CameraMode::Orbit;
-  fc.target = {16.0, 6.0, 0.0};
+  fc.target = {0.5 * separation, 6.0, 0.0};
   fc.distance = 62.0;
   fc.yaw_deg = 20.0;
   fc.pitch_deg = 30.0;

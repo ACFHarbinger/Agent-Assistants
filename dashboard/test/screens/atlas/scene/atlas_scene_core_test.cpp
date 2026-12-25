@@ -947,7 +947,7 @@ int main() {
     // A gate may run across either axis. Neither entering nor cycling should
     // send the eye to the street corner with the landmark out of frame.
     for (const auto& fp : {Footprint{144.0, 16.62, 38.04}, Footprint{16.62, 144.0, 38.04},
-                           Footprint{52.0, 56.13, 41.78}}) {
+                           Footprint{147.58, 20.46, 38.54}, Footprint{52.0, 56.13, 41.78}}) {
       std::vector<BuildingSite> site{make_site("gate", "ruins", 0.0, 0.0, fp)};
       const auto home = frame_scene(site, build_surroundings(site), 55.0, 1.6);
       const auto focus = frame_site(site.front(), 55.0, 1.6);
