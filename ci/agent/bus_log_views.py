@@ -151,6 +151,8 @@ def project_state(
     # The board covers the whole host, even for a worker pinned to one GPU.
     # Claim conflict checks run under flock and only need posted slots.
     all_slots = {int(slot) for slot in gpu_lock.visible_devices({})} if inventory else set()
+    if inventory:
+        all_slots.update(bus_log.LOCAL_GPU_SLOTS)
     claim_rows: list[dict[str, Any]] = []
     stale_rows: list[dict[str, Any]] = []
     slot_holders: dict[int, dict[str, Any]] = {}

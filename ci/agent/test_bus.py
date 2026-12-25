@@ -231,7 +231,10 @@ class AnalyzeTest(unittest.TestCase):
                 "### 2026-12-02 09:00 · claude · RELEASE GPU slot 0\nx\n")
         result = bp.analyze(bp.parse_posts(text), NOW)
         self.assertEqual(result["open_claims"], [])
-        self.assertEqual({s["slot"]: s["state"] for s in result["gpu_slots"]}, {0: "free", 1: "free"})
+        slots = {s["slot"]: s["state"] for s in result["gpu_slots"]}
+        self.assertEqual(slots[0], "free")
+        self.assertEqual(slots[1], "free")
+        self.assertEqual(set(slots), set(range(7)))
 
     @mock.patch.object(bp.gpu_lock, "visible_devices", return_value=("0", "1"))
     def test_partial_slot_release_keeps_claim(self, _inventory) -> None:
@@ -239,7 +242,10 @@ class AnalyzeTest(unittest.TestCase):
                 "## main · Rogue Play Cross — 2026-12-02 08:30 — RELEASE: GPU slot 0, run\n")
         result = bp.analyze(bp.parse_posts(text), NOW)
         self.assertEqual([c["gpu_slots"] for c in result["open_claims"]], [[1]])
-        self.assertEqual({s["slot"]: s["state"] for s in result["gpu_slots"]}, {0: "free", 1: "held"})
+        slots = {s["slot"]: s["state"] for s in result["gpu_slots"]}
+        self.assertEqual(slots[0], "free")
+        self.assertEqual(slots[1], "held")
+        self.assertEqual(set(slots), set(range(7)))
         self.assertTrue(result["open_claims"][0]["stale"])
 
     def test_stale_threshold_is_two_hours(self) -> None:

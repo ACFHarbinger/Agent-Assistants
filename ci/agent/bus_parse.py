@@ -227,6 +227,7 @@ def analyze(posts: list[Post], now: datetime, stale_after: timedelta = STALE_AFT
     open_claims: list[tuple[Post, set[int]]] = []
     held: dict[int, Post] = {}
     seen_slots = {int(slot) for slot in gpu_lock.visible_devices({})}
+    seen_slots.update(range(7))
     counts: dict[str, int] = {}
 
     for post in posts:
