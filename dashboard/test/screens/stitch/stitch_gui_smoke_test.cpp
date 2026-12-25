@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <cassert>
@@ -51,6 +52,23 @@ int main(int argc, char** argv) {
         said |= label->text().contains("Output: /tmp/pan.png") &&
                 label->text().contains("left out 1 of 27 frames");
     assert(said);
+
+    stitch.apply_job_json(R"json({"id":"job-triage","kind":"stitch","state":"succeeded","progress":0.8,"status_text":"Registered pair 47/47","result":{"output_path":null,"graph_path":"/tmp/triage_graph.json","image_written":false,"triage_strip":{"graph_path":"/tmp/triage_graph.json","image_written":false,"components":[[0,1,2],[3,4,5]],"high_residual":[{"src_index":2,"dst_index":3,"valid":false}]}}})json");
+    auto* strip = stitch.findChild<QListWidget*>("stitchTriageStrip");
+    assert(strip);
+    bool saw_a = false, saw_b = false;
+    for (int i = 0; i < strip->count(); ++i) {
+        saw_a |= strip->item(i)->text().contains("Component 1");
+        saw_b |= strip->item(i)->text().contains("Component 2");
+    }
+    assert(saw_a && saw_b);
+    QPushButton* pin = nullptr;
+    for (auto* btn : stitch.findChildren<QPushButton*>())
+        if (btn->text() == "Pin Region") pin = btn;
+    assert(pin);
+    pin->click();
+    auto* label = stitch.findChild<QLabel*>("stitchTriageLabel");
+    assert(label && label->text().contains("Pin Region"));
 
     StitchWorkspaceWidget ws;
     ws.set_api_client(&api);

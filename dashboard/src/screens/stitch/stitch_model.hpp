@@ -95,6 +95,25 @@ struct StitchResult {
     static StitchResult from_json(const JsonValue& v);
 };
 
+struct TriageResidual {
+    int src_index{0};
+    int dst_index{0};
+    double residual_px{0.0};
+    bool valid{true};
+};
+
+struct TriageStrip {
+    std::vector<std::vector<int>> components;
+    std::vector<TriageResidual> high_residual;
+    std::vector<int> dropped_frames;
+    std::vector<int> cuts;
+    std::string graph_path;
+    bool image_written{false};
+
+    bool empty() const { return components.empty() && graph_path.empty(); }
+    static TriageStrip from_json(const JsonValue& v);
+};
+
 struct StitchJobRecord {
     std::string id;
     std::string kind;
@@ -106,6 +125,7 @@ struct StitchJobRecord {
     double progress{-1.0};
     std::string status_text;
     std::optional<StitchResult> result;
+    std::optional<TriageStrip> triage;
 
     bool is_terminal() const;
     static StitchJobRecord from_json(const JsonValue& v);
@@ -183,6 +203,12 @@ bool move_stitch_input(std::vector<StitchInputItem>& items, size_t index, int de
 bool can_open_in_workspace(const std::optional<StitchResult>& result);
 
 // Builds POST /jobs/pipeline body: {"kind": "stitch", "payload": {...}} with out_dir=null when default.
-JsonValue build_stitch_job_body(const StitchFormState& state);
+JsonValue build_stitch_job_body(const StitchFormState& state, bool triage_only = false);
+JsonValue build_triage_action_body(const StitchFormState& state,
+                                   const std::string& graph_path,
+                                   const std::string& action,
+                                   int frame_index = -1,
+                                   int pin_a = -1,
+                                   int pin_b = -1);
 
 }  // namespace rp::dashboard::stitch

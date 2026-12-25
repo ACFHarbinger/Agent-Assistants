@@ -102,6 +102,43 @@ void test_handoff_parsing_and_workspace_gate() {
     assert(payload->find("out_dir")->is_null());
     assert(payload->find("grid_rows")->as_int() == 2);
     assert(payload->find("grid_cols")->as_int() == 3);
+
+    const JsonValue triage_body = build_stitch_job_body(form, true);
+    assert(triage_body.find("payload")->find("triage_only")->as_bool(false));
+}
+
+void test_triage_strip_lists_two_components() {
+    JsonValue parsed;
+    assert(rp::dashboard::json_util::json_parse(
+        R"json({"id":"job-triage","kind":"stitch","state":"succeeded","progress":1.0,
+            "result":{"output_path":null,"graph_path":"/tmp/triage_graph.json","image_written":false,
+              "triage_strip":{"graph_path":"/tmp/triage_graph.json","image_written":false,
+                "components":[[0,1,2],[3,4,5]],
+                "high_residual":[{"src_index":2,"dst_index":3,"residual_px":null,"valid":false}]}}})json",
+        parsed));
+    const StitchJobRecord rec = StitchJobRecord::from_json(parsed);
+    assert(rec.triage.has_value());
+    assert(rec.triage->components.size() == 2);
+    assert(rec.triage->components[0] == std::vector<int>({0, 1, 2}));
+    assert(rec.triage->components[1] == std::vector<int>({3, 4, 5}));
+    assert(rec.triage->high_residual.size() == 1);
+    assert(!rec.triage->image_written);
+    assert(rec.result.has_value());
+    assert(rec.result->output_path.empty());
+
+    JsonValue gui;
+    const bool gui_ok = rp::dashboard::json_util::json_parse(
+        R"json({"id":"job-triage","kind":"stitch","state":"succeeded","progress":0.8,
+      "status_text":"Registered pair 47/47 (0.4s)",
+      "result":{"output_path":null,"graph_path":"/tmp/triage_graph.json","image_written":false,
+        "triage_strip":{"graph_path":"/tmp/triage_graph.json","image_written":false,
+          "components":[[0,1,2],[3,4,5]],
+          "high_residual":[{"src_index":2,"dst_index":3,"valid":false}]}}})json",
+        gui);
+    assert(gui_ok);
+    const StitchJobRecord gui_rec = StitchJobRecord::from_json(gui);
+    assert(gui_rec.triage.has_value());
+    assert(gui_rec.triage->components.size() == 2);
 }
 
 void test_workspace_graph_geometry_and_validation() {
@@ -206,6 +243,7 @@ int main() {
     test_stitch_modes_naming_and_validation();
     test_handoff_parsing_and_workspace_gate();
     test_workspace_graph_geometry_and_validation();
+    test_triage_strip_lists_two_components();
     std::cout << "stitch_core_tests: ALL PASSED\n";
     return 0;
 }

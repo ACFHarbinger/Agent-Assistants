@@ -21,6 +21,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListWidgetItem>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
@@ -453,8 +454,17 @@ void StitchWidget::refresh_ui() {
 
     submit_btn_->setEnabled(static_cast<int>(state_.inputs.size()) >= state_.min_inputs() && err.empty());
     cancel_btn_->setEnabled(active_job_.has_value() && !active_job_->is_terminal());
+    const bool can_triage = state_.mode == StitchMode::Panorama &&
+                            static_cast<int>(state_.inputs.size()) >= 2 && err.empty();
+    if (triage_btn_) triage_btn_->setEnabled(can_triage);
+    const bool has_graph = active_job_.has_value() && active_job_->triage.has_value() &&
+                           !active_job_->triage->graph_path.empty();
+    if (drop_btn_) drop_btn_->setEnabled(has_graph);
+    if (split_btn_) split_btn_->setEnabled(has_graph);
+    if (pin_btn_) pin_btn_->setEnabled(has_graph);
 
-    const bool has_res = active_job_.has_value() && active_job_->result.has_value();
+    const bool has_res = active_job_.has_value() && active_job_->result.has_value() &&
+                         !active_job_->result->output_path.empty();
     copy_out_btn_->setEnabled(has_res);
     inspect_btn_->setEnabled(has_res);
     workspace_btn_->setEnabled(active_job_.has_value() && can_open_in_workspace(active_job_->result));
@@ -480,6 +490,105 @@ void StitchWidget::refresh_ui() {
                          QString::fromStdString(active_job_->state),
                          QString::fromStdString(active_job_->error.empty() ? active_job_->status_text : active_job_->error)));
         }
+        if (active_job_->progress >= 0.50 && active_job_->progress <= 0.80 && triage_label_) {
+            triage_label_->setText(QString::fromStdString(active_job_->status_text));
+        }
+    }
+}
+
+void StitchWidget::rebuild_triage_strip() {
+    if (!triage_list_ || !triage_label_) return;
+    triage_list_->clear();
+    if (!active_job_.has_value() || !active_job_->triage.has_value()) {
+        if (active_job_.has_value() && active_job_->progress >= 0.50 && active_job_->progress <= 0.80 &&
+            !active_job_->status_text.empty()) {
+            triage_label_->setText(QString::fromStdString(active_job_->status_text));
+        } else {
+            triage_label_->setText("Preview components before writing a panorama.");
+        }
+        return;
+    }
+    const auto& strip = *active_job_->triage;
+    triage_label_->setText(QString("Components: %1    High-residual pairs: %2")
+                               .arg(strip.components.size())
+                               .arg(strip.high_residual.size()));
+    for (size_t i = 0; i < strip.components.size(); ++i) {
+        QStringList frames;
+        for (int idx : strip.components[i]) frames << QString::number(idx);
+        auto* item = new QListWidgetItem(
+            QString("Component %1: frames %2").arg(i + 1).arg(frames.join(", ")));
+        item->setData(Qt::UserRole, strip.components[i].empty() ? -1 : strip.components[i].front());
+        triage_list_->addItem(item);
+        for (int idx : strip.components[i]) {
+            auto* frame_item = new QListWidgetItem(QString("  Frame %1").arg(idx));
+            frame_item->setData(Qt::UserRole, idx);
+            triage_list_->addItem(frame_item);
+        }
+    }
+    for (const auto& flag : strip.high_residual) {
+        auto* item = new QListWidgetItem(
+            QString("High residual %1→%2%3")
+                .arg(flag.src_index)
+                .arg(flag.dst_index)
+                .arg(flag.valid ? QString(" (%1 px)").arg(flag.residual_px, 0, 'f', 2)
+                                : QString(" (unlinked)")));
+        item->setData(Qt::UserRole, flag.src_index);
+        triage_list_->addItem(item);
+    }
+}
+
+int StitchWidget::selected_triage_frame() const {
+    if (!triage_list_ || !triage_list_->currentItem()) return -1;
+    return triage_list_->currentItem()->data(Qt::UserRole).toInt();
+}
+
+void StitchWidget::submit_triage_body(const JsonValue& body) {
+    const std::string body_str = rp::dashboard::json_util::json_stringify(body);
+    emit submit_stitch_job_requested(QString::fromStdString(body_str));
+    submit_stitch_job_http(body_str);
+}
+
+void StitchWidget::on_preview_triage() {
+    if (static_cast<int>(state_.inputs.size()) < 2) return;
+    submit_triage_body(build_stitch_job_body(state_, true));
+}
+
+void StitchWidget::on_drop_frame() {
+    if (!active_job_ || !active_job_->triage) return;
+    const int frame = selected_triage_frame();
+    if (frame < 0) return;
+    submit_triage_body(build_triage_action_body(state_, active_job_->triage->graph_path,
+                                                "drop_frame", frame));
+}
+
+void StitchWidget::on_split_cut() {
+    if (!active_job_ || !active_job_->triage) return;
+    const int frame = selected_triage_frame();
+    if (frame < 0) return;
+    submit_triage_body(build_triage_action_body(state_, active_job_->triage->graph_path,
+                                                "split_cut", frame));
+}
+
+void StitchWidget::on_pin_region() {
+    pin_first_frame_ = -2;  // armed: next two strip clicks are the bridge
+    if (triage_label_) triage_label_->setText("Pin Region: click the first frame, then the second.");
+}
+
+void StitchWidget::on_triage_row_clicked() {
+    const int frame = selected_triage_frame();
+    if (frame < 0) return;
+    if (pin_first_frame_ == -2) {
+        pin_first_frame_ = frame;
+        if (triage_label_) {
+            triage_label_->setText(QString("Pin Region: first frame %1; click the second frame.").arg(frame));
+        }
+        return;
+    }
+    if (pin_first_frame_ >= 0 && active_job_ && active_job_->triage) {
+        const int first = pin_first_frame_;
+        pin_first_frame_ = -1;
+        submit_triage_body(build_triage_action_body(state_, active_job_->triage->graph_path,
+                                                    "pin_region", -1, first, frame));
     }
 }
 

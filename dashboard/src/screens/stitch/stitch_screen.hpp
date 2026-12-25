@@ -84,10 +84,18 @@ class StitchWidget : public QWidget {
     void on_open_inspect();
     void on_recent_job_selected();
     void on_poll_active_job();
+    void on_preview_triage();
+    void on_drop_frame();
+    void on_split_cut();
+    void on_pin_region();
+    void on_triage_row_clicked();
 
   private:
     void rebuild_inputs_list();
     void rebuild_recent_jobs_list();
+    void rebuild_triage_strip();
+    void submit_triage_body(const JsonValue& body);
+    int selected_triage_frame() const;
     void update_preview_pixmap();
     void refresh_ui();
     void update_member_preview_banner();
@@ -147,6 +155,13 @@ class StitchWidget : public QWidget {
     QPushButton* workspace_btn_{nullptr};
     QPushButton* inspect_btn_{nullptr};
     QPushButton* copy_out_btn_{nullptr};
+    QListWidget* triage_list_{nullptr};
+    QLabel* triage_label_{nullptr};
+    QPushButton* triage_btn_{nullptr};
+    QPushButton* drop_btn_{nullptr};
+    QPushButton* split_btn_{nullptr};
+    QPushButton* pin_btn_{nullptr};
+    int pin_first_frame_{-1};
 };
 
 class StitchScreen : public rp::dashboard::Screen {
