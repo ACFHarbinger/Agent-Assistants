@@ -52,12 +52,15 @@ inline std::string build_selection_manifest_for_gallery(
             const std::optional<QString> item_shot =
                 !item.shot_id.empty() ? std::optional<QString>(QString::fromStdString(item.shot_id))
                                       : qshot;
+            const std::optional<QString> item_hold =
+                !item.hold_id.empty() ? std::optional<QString>(QString::fromStdString(item.hold_id))
+                                      : std::nullopt;
             members.append(selection::Member{
                 mid, fi.absoluteFilePath(), sha,
                 QStringLiteral("extract"), qrun, frame_id,
-                item_shot, std::nullopt, false,
+                item_shot, item_hold, item.cut_barrier,
                 selection::Roles{true, rp::dashboard::ContactSheetTriage::registration_role(mark),
-                                 rp::dashboard::ContactSheetTriage::composite_role(mark), false},
+                                 rp::dashboard::ContactSheetTriage::composite_role(mark), item.cut_barrier},
                 item.t_ms.has_value() ? std::optional<qint64>(*item.t_ms) : std::nullopt,
                 {}});
         } catch (const std::exception&) {

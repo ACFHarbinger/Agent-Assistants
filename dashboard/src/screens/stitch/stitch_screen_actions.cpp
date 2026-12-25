@@ -80,7 +80,7 @@ void StitchWidget::on_add_images() {
     std::vector<StitchInputItem> incoming;
     std::vector<std::string> raw_paths;
     for (const auto& f : files) {
-        incoming.push_back({f.toStdString(), std::nullopt, "", std::nullopt, "", "", true, true});
+        incoming.push_back({f.toStdString(), std::nullopt, "", std::nullopt, "", "", true, true, "", false});
         raw_paths.push_back(f.toStdString());
     }
     state_.inputs = merge_stitch_inputs(state_.inputs, incoming);
@@ -379,7 +379,7 @@ void StitchWidget::apply_navigation_request(const rp::dashboard::NavigationReque
     }
     if (!parsed.direct_paths.empty()) {
         std::vector<StitchInputItem> incoming;
-        for (const auto& p : parsed.direct_paths) incoming.push_back({p, std::nullopt, "", std::nullopt, "", "", true, true});
+        for (const auto& p : parsed.direct_paths) incoming.push_back({p, std::nullopt, "", std::nullopt, "", "", true, true, "", false});
         apply_direct_items(std::move(incoming), append_mode);
     }
 }

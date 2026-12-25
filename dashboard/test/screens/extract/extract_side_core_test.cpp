@@ -287,6 +287,18 @@ void test_frames_of_two_runs_keep_their_own_identity() {
     assert(a[0].id != b[0].id);
 }
 
+void test_run_frames_keep_shot_hold_and_cut_barrier() {
+    JsonValue v;
+    assert(json_parse(
+        R"({"frames":[{"index":0,"path":"/tmp/out/run/frames/frame_000001.png","shot_id":2,"hold_id":9,"cut_barrier":true}]})",
+        v));
+    const auto frames = parse_run_frames_response(v);
+    assert(frames.size() == 1);
+    assert(frames[0].shot_id == "2");
+    assert(frames[0].hold_id == "9");
+    assert(frames[0].cut_barrier);
+}
+
 void test_finished_job_reports_a_reused_run() {
     const auto reused = [](const std::string& result) {
         JsonValue v;
@@ -770,6 +782,7 @@ int main() {
     test_export_payloads_and_confirmations();
     test_each_extraction_gets_its_own_run_folder();
     test_frames_of_two_runs_keep_their_own_identity();
+    test_run_frames_keep_shot_hold_and_cut_barrier();
     test_finished_job_reports_a_reused_run();
     test_queue_hold_retarget_and_server_jobs();
     test_frozen_hold_roundtrip();

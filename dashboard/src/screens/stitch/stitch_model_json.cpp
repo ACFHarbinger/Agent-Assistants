@@ -197,6 +197,8 @@ JsonValue build_stitch_job_body(const StitchFormState& state, bool triage_only) 
         JsonObject meta;
         meta["path"] = clean;
         meta["shot_id"] = item.shot_id;
+        meta["hold_id"] = item.hold_id;
+        meta["cut_barrier"] = item.cut_barrier;
         meta["registration"] = item.role_registration;
         meta["composite"] = item.role_composite;
         meta["bridge"] = item.role_registration && !item.role_composite;

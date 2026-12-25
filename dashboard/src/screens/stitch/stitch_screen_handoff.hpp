@@ -69,6 +69,8 @@ inline bool parse_manifest_items(const QByteArray& bytes,
             item.path = resolved.toStdString();
             if (m.timestampMs.has_value()) item.t_ms = *m.timestampMs;
             item.shot_id = m.shot.value_or(QString()).toStdString();
+            item.hold_id = m.hold.value_or(QString()).toStdString();
+            item.cut_barrier = m.cutBarrier;
             item.member_id = m.id.toStdString();
             item.role_registration = m.roles.registration;
             item.role_composite = m.roles.composite;

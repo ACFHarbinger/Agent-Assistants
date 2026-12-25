@@ -185,7 +185,8 @@ class ExtractRouteTests(unittest.TestCase):
         run_dir.mkdir(parents=True)
         (run_dir / "frames.jsonl").write_text(
             json.dumps({"index": 0, "blob_path": str(run_dir / "frames/frame_000001.png"),
-                        "t_ms": 0.0, "mode": "interval", "keep": True}) + "\n"
+                        "t_ms": 0.0, "mode": "interval", "keep": True,
+                        "shot_id": 2, "hold_id": 9, "cut_barrier": True}) + "\n"
             + json.dumps({"index": 1, "blob_path": str(run_dir / "frames/frame_000002.png"),
                           "t_ms": 41.7, "mode": "interval", "keep": False}) + "\n",
             encoding="utf-8",
@@ -196,6 +197,9 @@ class ExtractRouteTests(unittest.TestCase):
         self.assertEqual(payload["job_id"], job["id"])
         self.assertEqual(len(payload["frames"]), 1)  # keep=False row filtered out
         self.assertEqual(payload["frames"][0]["t_ms"], 0.0)
+        self.assertEqual(payload["frames"][0]["shot_id"], 2)
+        self.assertEqual(payload["frames"][0]["hold_id"], 9)
+        self.assertTrue(payload["frames"][0]["cut_barrier"])
         # Unknown id -> 404; non-extract job -> 404.
         self.assertEqual(self.call("GET", "/extract/runs/" + "0" * 32 + "/frames", token=self.overseer)[0], 404)
         other = self.supervisor.enqueue("crawl", {})

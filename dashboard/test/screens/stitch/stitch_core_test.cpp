@@ -61,14 +61,27 @@ void test_handoff_parsing_and_workspace_gate() {
     assert(p1.mode == StitchMode::Panorama);
 
     std::vector<ExtractFrameRef> refs = {
-        {"", 0, "frame_000.png", "/tmp/frame_000.png", 100, "v0"},
-        {"", 1, "frame_001.png", "/tmp/frame_001.png", 200, "v0"},
-        {"", 2, "frame_002.png", "/tmp/frame_002.png", 300, "v0"},
+        {"", 0, "frame_000.png", "/tmp/frame_000.png", 100, "v0", "", "", false},
+        {"", 1, "frame_001.png", "/tmp/frame_001.png", 200, "v0", "", "", false},
+        {"", 2, "frame_002.png", "/tmp/frame_002.png", 300, "v0", "", "", false},
     };
     auto sel = select_frames_by_ids(refs, p1.frame_ids);
     assert(sel.size() == 2);
     assert(sel[0].path == "/tmp/frame_000.png");
     assert(sel[1].path == "/tmp/frame_001.png");
+
+    JsonValue extract_frames;
+    assert(rp::dashboard::json_util::json_parse(
+        R"({"frames":[{"index":0,"path":"/tmp/frame_000.png","shot_id":7,"hold_id":3,"cut_barrier":false},{"index":1,"path":"/tmp/frame_001.png","shot_id":8,"hold_id":4,"cut_barrier":true}]})",
+        extract_frames));
+    const auto meta_refs = parse_extract_run_frames(extract_frames);
+    assert(meta_refs.size() == 2);
+    assert(meta_refs[0].shot_id == "7" && meta_refs[0].hold_id == "3" && !meta_refs[0].cut_barrier);
+    assert(meta_refs[1].shot_id == "8" && meta_refs[1].hold_id == "4" && meta_refs[1].cut_barrier);
+    const auto meta_sel = select_frames_by_ids(meta_refs, {});
+    assert(meta_sel.size() == 2);
+    assert(meta_sel[0].shot_id == "7" && meta_sel[0].hold_id == "3" && !meta_sel[0].cut_barrier);
+    assert(meta_sel[1].shot_id == "8" && meta_sel[1].hold_id == "4" && meta_sel[1].cut_barrier);
 
     // Direct comma paths handoff
     auto p2 = parse_stitch_inputs_param("#/stitch?inputs=/a.png,/b.png");
@@ -91,7 +104,8 @@ void test_handoff_parsing_and_workspace_gate() {
 
     // Payload builder: out_dir is null when blank; grid rows/cols emitted only in grid mode
     StitchFormState form;
-    form.inputs = {{"/a.png", std::nullopt, "", std::nullopt, "", "", true, true}, {"/b.png", std::nullopt, "", std::nullopt, "", "", true, true}};
+    form.inputs = {{"/a.png", std::nullopt, "", std::nullopt, "shot-a", "", true, true, "hold-a", false},
+                   {"/b.png", std::nullopt, "", std::nullopt, "shot-b", "", true, true, "hold-b", true}};
     form.mode = StitchMode::Grid;
     form.grid_rows = 2;
     form.grid_cols = 3;
@@ -102,6 +116,16 @@ void test_handoff_parsing_and_workspace_gate() {
     assert(payload->find("out_dir")->is_null());
     assert(payload->find("grid_rows")->as_int() == 2);
     assert(payload->find("grid_cols")->as_int() == 3);
+    const auto* frame_metadata = payload->find("frame_metadata");
+    assert(frame_metadata && frame_metadata->is_array() && frame_metadata->as_array()->size() == 2);
+    const auto& meta0 = (*frame_metadata->as_array())[0];
+    const auto& meta1 = (*frame_metadata->as_array())[1];
+    assert(meta0.find("shot_id")->as_string() == "shot-a");
+    assert(meta0.find("hold_id")->as_string() == "hold-a");
+    assert(meta0.find("cut_barrier")->as_bool() == false);
+    assert(meta1.find("shot_id")->as_string() == "shot-b");
+    assert(meta1.find("hold_id")->as_string() == "hold-b");
+    assert(meta1.find("cut_barrier")->as_bool() == true);
 
     const JsonValue triage_body = build_stitch_job_body(form, true);
     assert(triage_body.find("payload")->find("triage_only")->as_bool(false));
