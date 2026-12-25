@@ -1077,6 +1077,8 @@ did not are verbatim at the new pin.
 | `src/ui/data/query_desk.hpp` | verbatim | |
 | `src/ui/frame/inspector_drawer.cpp` | ca-only | Slide-out inspector for the active workspace. |
 | `src/ui/frame/inspector_drawer.hpp` | ca-only |  |
+| `src/ui/frame/middle_autoscroll.cpp` | ca-only | Middle-button autoscroll for ordinary scroll areas. |
+| `src/ui/frame/middle_autoscroll.hpp` | ca-only | |
 | `src/ui/frame/layout_store.cpp` | adapted | QSettings organisation and application names come from `ca_control.hpp` so the dashboard never shares an RP dashboard's settings. Filter loads consult the default provider before their fallback. |
 | `src/ui/frame/layout_store.hpp` | adapted | A default provider: a screen with no saved filter falls back to the person's `screen_defaults.*` preference. |
 | `src/ui/frame/screen_status_strip.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
@@ -1103,6 +1105,7 @@ did not are verbatim at the new pin.
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/library_dedup_test.cpp` | ca-only | Synthetic duplicate review. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
+| `test/ui/middle_autoscroll_gui_test.cpp` | ca-only | Middle-button autoscroll starts, moves the bar, and stops. |
 | `test/ui/hub_charts_test.cpp` | ca-only | Hub chart rendering and empty states. |
 | `test/ui/hybrid_chrome_test.cpp` | ca-only | Workspace frame, inspector and theme controls. |
 | `tools/test_run_catalog_pilot.py` | ca-only | Checks personal storage, key resolution, overrides and disposable launcher sessions. |
