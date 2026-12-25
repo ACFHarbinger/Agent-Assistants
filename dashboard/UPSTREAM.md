@@ -538,8 +538,8 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_chart.cpp` | verbatim | |
 | `src/screens/cast/cast_chart.hpp` | verbatim | |
 | `src/screens/cast/cast_charts.hpp` | verbatim | |
-| `src/screens/cast/cast_designer_view.cpp` | verbatim | |
-| `src/screens/cast/cast_designer_view.hpp` | verbatim | |
+| `src/screens/cast/cast_designer_view.cpp` | adapted | Brief matcher lists from catalog counts. |
+| `src/screens/cast/cast_designer_view.hpp` | adapted | Brief matcher lists from catalog counts. |
 | `src/screens/cast/cast_detail_parse.cpp` | adapted | Reads radar and card-change drift from `/cast` replies. |
 | `src/screens/cast/cast_fetch.cpp` | adapted | Requests for the Card Editor tab (list, document, diff, save). |
 | `src/screens/cast/cast_health_view.cpp` | adapted | Card-change drift table. |
@@ -549,8 +549,8 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_matrix_chart.cpp` | verbatim | |
 | `src/screens/cast/cast_model.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
 | `src/screens/cast/cast_model.hpp` | adapted | Parsers for trait map, representation, radar and drift. |
-| `src/screens/cast/cast_overview_view.cpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
-| `src/screens/cast/cast_overview_view.hpp` | adapted | Apparent-age and true-age views, taken from RP dd4a8cef0 (after the pin) unchanged. |
+| `src/screens/cast/cast_overview_view.cpp` | adapted | Trait map date control, explore dial, and catalog count note. |
+| `src/screens/cast/cast_overview_view.hpp` | adapted | Trait map date control, explore dial, and catalog count note. |
 | `src/screens/cast/cast_parse_common.hpp` | verbatim | |
 | `src/screens/cast/cast_profile_panel.cpp` | adapted | Opens the profile's character in Figure Lab. |
 | `src/screens/cast/cast_profile_panel.hpp` | adapted | Opens the profile's character in Figure Lab. |
@@ -1237,7 +1237,7 @@ did not are verbatim at the new pin.
 | `test/screens/ca_topology/ca_topology_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_topology/topology_core_test.cpp` | ca-only |  |
 | `test/screens/cast/cast_card_editor_gui_test.cpp` | ca-only | |
-| `test/screens/cast/cast_core_test.cpp` | adapted | Parses the M2 trait map, representation, radar and drift payloads. |
+| `test/screens/cast/cast_core_test.cpp` | adapted | Parses the M2 trait map, representation, radar and drift payloads, and M3 library counts. |
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
 | `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Opens the profile's character in Figure Lab. |

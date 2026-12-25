@@ -267,6 +267,26 @@ struct Drift {
   std::vector<DriftRow> characters;
 };
 
+struct LibraryView {
+  bool live_catalog_opened = false;
+  QString note;
+  int listings = 0;
+  int sources = 0;
+  int games = 0;
+  int concepts = 0;
+  int references = 0;
+  int archived = 0;
+  int dropped = 0;
+  double coverage = 0.0;
+  double exploration_ratio = 0.0;
+  int concepts_waiting = 0;
+  QStringList no_cell;
+  QStringList active_review;
+  QStringList exploit_ids;
+  QStringList explore_ids;
+  bool migration_applied = false;
+};
+
 struct View {
   int n = 0;
   QMap<QString, int> by_category;
@@ -302,6 +322,9 @@ struct View {
 
   TraitMap trait_map;
   Representation representation;
+  QMap<QString, TraitMap> trait_map_windows;
+  LibraryView library;
+  int accepted_measurements = 0;
 };
 
 struct ArtLock {
@@ -380,6 +403,7 @@ struct Health {
   std::vector<ArtRow> art;
   QStringList expressions;
   Drift drift;
+  LibraryView library;
 };
 
 struct Held {

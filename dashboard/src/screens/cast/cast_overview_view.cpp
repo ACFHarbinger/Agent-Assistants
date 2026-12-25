@@ -5,6 +5,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -130,11 +131,28 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   layout->addWidget(gap_box);
 
   auto* trait_box = section(QStringLiteral("Trait map"), page, &body);
+  auto* map_tools = new QHBoxLayout;
+  map_window_ = new PickerBox(trait_box);
+  map_window_->setAccessibleName(QStringLiteral("Trait map date"));
+  for (const QString& window : {QStringLiteral("ALL"), QStringLiteral("1Y"), QStringLiteral("3M"),
+                                QStringLiteral("1M"), QStringLiteral("1W")}) {
+    map_window_->addItem(window, window);
+  }
+  explore_dial_ = new QSlider(Qt::Horizontal, trait_box);
+  explore_dial_->setRange(0, 100);
+  explore_dial_->setValue(50);
+  explore_dial_->setAccessibleName(QStringLiteral("Explore or exploit"));
+  map_tools->addWidget(map_window_);
+  map_tools->addWidget(explore_dial_, 1);
+  body->addLayout(map_tools);
   trait_map_ = new TraitMapGrid(trait_box);
   trait_note_ = muted_label(QString(), trait_box);
   trait_note_->setWordWrap(true);
+  library_note_ = muted_label(QString(), trait_box);
+  library_note_->setWordWrap(true);
   body->addWidget(trait_map_);
   body->addWidget(trait_note_);
+  body->addWidget(library_note_);
   layout->addWidget(trait_box);
 
   auto* repr_box = section(QStringLiteral("Representation"), page, &body);
@@ -181,6 +199,8 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   connect(count_field_, &QComboBox::currentIndexChanged, this, [this]() { fill_counts(); });
   connect(representation_field_, &QComboBox::currentIndexChanged, this,
           [this]() { fill_representation(); });
+  connect(map_window_, &QComboBox::currentIndexChanged, this, [this]() { fill_trait_map(); });
+  connect(explore_dial_, &QSlider::valueChanged, this, [this]() { fill_trait_map(); });
   connect(trait_map_, &TraitMapGrid::cell_picked, this,
           [this](const QStringList& ids, const QString&, const QString&) {
             if (!ids.isEmpty()) emit character_picked(ids.front());
@@ -266,19 +286,47 @@ void OverviewView::set_data(const Meta& meta, const View& view) {
 }
 
 void OverviewView::fill_trait_map() {
-  trait_map_->set_map(view_.trait_map);
-  QString note = view_.trait_map.note;
+  const QString window = map_window_ ? map_window_->currentData().toString() : QStringLiteral("ALL");
+  const TraitMap& mapped = view_.trait_map_windows.contains(window)
+                               ? view_.trait_map_windows.value(window)
+                               : view_.trait_map;
+  trait_map_->set_map(mapped);
+  QString note = mapped.note;
   if (note.isEmpty()) {
     note = QStringLiteral("Empty cells are hatched. A hollow ring means partial cards could fill "
                           "the cell. Possible matches are not summed across cells.");
   }
-  if (!view_.trait_map.unknown_ids.isEmpty()) {
-    note += QStringLiteral(" Unknown on an axis: %1.").arg(view_.trait_map.unknown_ids.size());
+  if (!mapped.unknown_ids.isEmpty()) {
+    note += QStringLiteral(" Unknown on an axis: %1.").arg(mapped.unknown_ids.size());
   }
-  if (!view_.trait_map.na_ids.isEmpty()) {
-    note += QStringLiteral(" Explicit n/a kept apart: %1.").arg(view_.trait_map.na_ids.size());
+  if (!mapped.na_ids.isEmpty()) {
+    note += QStringLiteral(" Explicit n/a kept apart: %1.").arg(mapped.na_ids.size());
   }
   trait_note_->setText(note);
+  if (!library_note_) return;
+  const int dial = explore_dial_ ? explore_dial_->value() : 50;
+  QString library = view_.library.note;
+  if (library.isEmpty()) {
+    library = QStringLiteral("Catalog counts stay in this session. The live catalog was not opened.");
+  }
+  library += QStringLiteral(" Listings %1, sources %2, games %3. Concept %4, Reference %5, "
+                            "Archived %6, Dropped %7. Coverage %8. Exploration ratio %9. "
+                            "Explore dial %10. References with no cell: %11. "
+                            "Migration applied: %12. Accepted measurements: %13.")
+                 .arg(view_.library.listings)
+                 .arg(view_.library.sources)
+                 .arg(view_.library.games)
+                 .arg(view_.library.concepts)
+                 .arg(view_.library.references)
+                 .arg(view_.library.archived)
+                 .arg(view_.library.dropped)
+                 .arg(view_.library.coverage, 0, 'f', 2)
+                 .arg(view_.library.exploration_ratio, 0, 'f', 2)
+                 .arg(dial)
+                 .arg(view_.library.no_cell.size())
+                 .arg(view_.library.migration_applied ? QStringLiteral("yes") : QStringLiteral("no"))
+                 .arg(view_.accepted_measurements);
+  library_note_->setText(library);
 }
 
 void OverviewView::fill_representation() {

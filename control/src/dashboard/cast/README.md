@@ -81,9 +81,9 @@ echo '{"op": "health"}' | PYTHONPATH=control uv run --frozen --package rogue-pla
 | `op` | Extra keys | Answer |
 |---|---|---|
 | `meta` | | categories, fields and allowed values, swatches, character list |
-| `view` | `category`, `forms` | every number for one filter, and the records behind it |
+| `view` | `category`, `forms` | every number for one filter, and the records behind it, plus the trait map at a date, synthetic catalog counts, and accepted measurements |
 | `profile` | `id` | one character: card, nearest look-alikes, undecided fields, art locks, issues |
-| `health` | | locked art that is missing or changed, wing disagreements, expression coverage, and card-change drift |
+| `health` | | locked art that is missing or changed, wing disagreements, expression coverage, card-change drift, and library gauges |
 | `composition` | | combat role, element and weapon cover per squad; who staffs each wing |
 | `whatif` | `traits`, `category`, `forms` | a sketch scored against the cast |
 | `suggest` | `fixed`, `count`, `seed` | trait sheets that fill gaps and look unlike everyone; the same seed gives the same sheets |
@@ -110,6 +110,7 @@ bands under `design_next.min_age` are counted but not proposed.
 | `POST /cast/stub` `{traits, category}` | `stub` |
 | `POST /cast/html` `{}` | `html` |
 | `GET /cast/art?id=<id>&index=<n>` | the bytes of the n-th lock the profile lists; `safe=1` masks anything not registered as T0 |
+| `GET /catalog/cast-refs/<id>` | a synthetic catalog image by opaque id; no tier filter; `/cast/art` is unchanged |
 
 Status: 200; 400 `bad_request`; 404 for an unknown character, lock or route; 422 `invalid_cards`;
 503 `missing_dependency`; 500 for anything else. Errors that the server itself finds (lock, route) have
@@ -125,6 +126,20 @@ T2, or that a card locks under `art.tier: T2` or for a form with `tier: T2`.
 ## Layout
 
 `schema.py` reads the schema, `parser.py` validates and normalises, `compute.py`,
-`relations.py`, `explore.py`, `health.py`, `composition.py`, `design.py` and `studio_stats.py` do the numbers, `build.py` assembles the views, `summary.py`
+`relations.py`, `explore.py`, `health.py`, `composition.py`, `design.py`, `studio_stats.py` and `catalog_library.py` do the numbers, `build.py` assembles the views, `summary.py`
 writes the Markdown, `report.py` inlines `assets/` into the HTML, and `routes.py` is the HTTP side. Tests are
 `control/test/test_cast_*.py`; their made-up fixture cards are in `control/test/fixtures/cast/`.
+
+## Catalog counts (M3)
+
+The live encrypted catalog is not opened from this suite. Aggregate counts come from
+`library_fixture.json`, with invented ids only. A listing gets a trait cell only through an
+existing `game_inspirations` link to a game character whose card has height class and build.
+A listing with no such link is reported as having no cell.
+
+Q2 Option B is keep, link and hide. Game characters keep Active, Concept and Archived.
+Applying that move would rewrite catalog rows, so this cut only lists review ids
+(`ch-active-d`, archived listings, References with no link). Nothing is migrated.
+
+`GET /catalog/cast-refs/<id>` serves a fixture image. It adds no tier filter and does not
+change `/cast/art`.

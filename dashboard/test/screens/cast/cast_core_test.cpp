@@ -167,6 +167,20 @@ void test_studio_payloads() {
                                 "fields_changed": ["stats.build"]}]}]
   })"));
   CHECK(drift_parsed.count == 1 && drift_parsed.characters.front().assets.front().kind == "model");
+
+  const LibraryView library = parse_library(json_object(R"({
+    "live_catalog_opened": false,
+    "note": "synthetic",
+    "counts": {"listings": 5, "sources": 3, "games": 1,
+               "status": {"Concept": 1, "Reference": 2, "Archived": 1, "Dropped": 0}},
+    "gauges": {"coverage": 0.25, "exploration_ratio": 0.2, "concepts_waiting": 1},
+    "no_cell": [{"listing": "ch-ref-e"}],
+    "migration": {"applied": false, "active_to_review": ["ch-active-d"]},
+    "matcher": {"exploit": [{"id": "ch-testa"}], "explore": [{"id": "ch-concept-c"}]}
+  })"));
+  CHECK(!library.live_catalog_opened && library.listings == 5);
+  CHECK(library.no_cell == QStringList{"ch-ref-e"});
+  CHECK(library.exploit_ids == QStringList{"ch-testa"});
 }
 
 void test_failures() {

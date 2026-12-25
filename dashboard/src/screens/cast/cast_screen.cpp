@@ -290,6 +290,7 @@ void CastWidget::apply_meta(Meta meta) {
 void CastWidget::apply_view(View view) {
   view_ = std::move(view);
   overview_->set_data(*meta_, *view_);
+  designer_->set_library(view_->library);
   characters_->set_data(*view_);
   lookalikes_->set_data(*meta_, *view_);
   relations_->set_data(*meta_, *view_);

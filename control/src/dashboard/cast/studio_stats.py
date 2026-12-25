@@ -1,14 +1,17 @@
-"""VIZ-STUDIO M2 Track B numbers from cards and files. Read-only.
+"""VIZ-STUDIO M2–M3 Track B numbers from cards and files. Read-only.
 
 B02 hollow rings for partial cards on the trait map.
 B03 assets made before the card's current values.
 B05 radar of a character against her nearest look-alikes.
 B06 representation bars against an even spread (until a custom mix is set).
+B07 trait map at a date, from card git history.
+B38 optional circumference fields, only from accepted proposals.
 
 Never writes a card. Never reads the catalog.
 """
 from __future__ import annotations
 
+import json
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -427,4 +430,126 @@ def card_drift(records: list[Record], repo: Path, cards_dir: Path) -> dict:
         "count": len(rows),
         "characters": rows,
         "note": "An asset is listed when it was made before the card's current values. Cards are not written.",
+    }
+
+
+WINDOW_DAYS = {"1W": 7, "1M": 30, "3M": 90, "1Y": 365, "ALL": None}
+CIRCUMFERENCE_KEYS = ("bust_cm", "waist_cm", "hips_cm", "underbust_cm")
+
+
+def _card_at(repo: Path, card_rel: str, when: datetime) -> dict:
+    log = _git(repo, "log", "--follow", "--format=%H%x09%cI", "--", card_rel)
+    if not log:
+        return {}
+    chosen = None
+    for line in log.splitlines():
+        if "\t" not in line:
+            continue
+        commit, stamp = line.split("\t", 1)
+        parsed = _parse_when(stamp)
+        if parsed is not None and parsed <= when:
+            chosen = commit
+            break
+    if chosen is None:
+        return {}
+    blob = _git(repo, "show", f"{chosen}:{card_rel}")
+    return _front_matter(blob) if blob else {}
+
+
+def _record_from_card(record: Record, data: dict) -> Record:
+    merged = dict(record.data)
+    if data:
+        merged.update({k: v for k, v in data.items() if k in {"stats", "id", "name", "category"}})
+        if isinstance(data.get("stats"), dict):
+            merged["stats"] = data["stats"]
+    return Record(record.id, record.base_id, record.name, record.label, record.category,
+                  merged, record.file, record.form_id, record.form_kind, record.form_tier)
+
+
+def trait_map_at(records: list[Record], schema: SchemaInfo, repo: Path, cards_dir: Path,
+                 when: datetime | None = None) -> dict:
+    """Trait map as the cards stood at ``when``. Read-only. ALL is the current cards."""
+    if when is None:
+        mapped = trait_map(records, schema)
+        mapped["at"] = "ALL"
+        mapped["note"] = (
+            (mapped.get("note") or "") + " Map at a date uses card git history. Read-only."
+        ).strip()
+        return mapped
+    dated = []
+    missing = []
+    for record in records:
+        if record.is_form:
+            continue
+        card_rel = _card_rel(cards_dir, repo, record)
+        data = _card_at(repo, card_rel, when)
+        if not data:
+            missing.append(record.id)
+            dated.append(_record_from_card(record, {"stats": {}}))
+            continue
+        dated.append(_record_from_card(record, data))
+    mapped = trait_map(dated, schema)
+    mapped["at"] = when.isoformat()
+    mapped["missing_history"] = missing
+    mapped["note"] = (
+        "Cells follow card git history at this date. A cell that was always empty "
+        "is distinct from one just filled. Cards are not written."
+    )
+    return mapped
+
+
+def trait_map_windows(records: list[Record], schema: SchemaInfo, repo: Path,
+                      cards_dir: Path, now: datetime | None = None) -> dict:
+    now = now or datetime.now(UTC)
+    windows = {}
+    for name, days in WINDOW_DAYS.items():
+        when = None if days is None else datetime.fromtimestamp(now.timestamp() - days * 86400, tz=UTC)
+        windows[name] = trait_map_at(records, schema, repo, cards_dir, when)
+    return {
+        "windows": windows,
+        "control": list(WINDOW_DAYS),
+        "note": "1W/1M/3M/1Y/ALL drives the map from card git history. Read-only.",
+    }
+
+
+def _studio_root() -> Path:
+    env = __import__("os").environ.get("ROGUE_PLAY_DATA")
+    if env:
+        return Path(env) / "studio"
+    return Path.home() / "RoguePlay-Data" / "studio"
+
+
+def accepted_measurements(records: list[Record], studio: Path | None = None) -> dict:
+    """B38: optional circumference fields, only from accepted proposals. Never writes a card."""
+    root = (studio or _studio_root()) / "proposals"
+    rows = []
+    if root.is_dir():
+        known = {r.id for r in records if not r.is_form}
+        for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+            if folder.name not in known:
+                continue
+            for path in sorted(folder.glob("*.json")):
+                try:
+                    payload = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if not isinstance(payload, dict) or payload.get("state") != "accepted":
+                    continue
+                after = payload.get("after") if isinstance(payload.get("after"), dict) else {}
+                found = {key: after[key] for key in CIRCUMFERENCE_KEYS if key in after}
+                rows.append({
+                    "id": folder.name,
+                    "proposal": path.name,
+                    "circumference": found,
+                    "has_circumference": bool(found),
+                })
+    return {
+        "accepted": rows,
+        "count": len(rows),
+        "fields": list(CIRCUMFERENCE_KEYS),
+        "note": (
+            "Optional circumference fields are read only from accepted proposals. "
+            "Cards and the schema are not changed. Width and depth on a proposal "
+            "are not treated as circumference."
+        ),
     }

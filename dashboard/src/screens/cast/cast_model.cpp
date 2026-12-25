@@ -212,6 +212,37 @@ View parse_view(const QJsonObject& data) {
   for (const auto& r : objects(view, "rarity")) out.rarity.insert(str(r, "id"), number(r, "bits"));
   out.trait_map = parse_trait_map(obj(view, "trait_map"));
   out.representation = parse_representation(obj(view, "representation"));
+  const QJsonObject windows = obj(obj(view, "trait_map_windows"), "windows");
+  for (auto it = windows.begin(); it != windows.end(); ++it) {
+    out.trait_map_windows.insert(it.key(), parse_trait_map(it.value().toObject()));
+  }
+  out.library = parse_library(obj(view, "library"));
+  out.accepted_measurements = integer(obj(view, "measurements"), "count");
+  return out;
+}
+
+LibraryView parse_library(const QJsonObject& data) {
+  LibraryView out;
+  out.live_catalog_opened = flag(data, "live_catalog_opened");
+  out.note = str(data, "note");
+  const QJsonObject counts = obj(data, "counts");
+  out.listings = integer(counts, "listings");
+  out.sources = integer(counts, "sources");
+  out.games = integer(counts, "games");
+  const QJsonObject status = obj(counts, "status");
+  out.concepts = integer(status, "Concept");
+  out.references = integer(status, "Reference");
+  out.archived = integer(status, "Archived");
+  out.dropped = integer(status, "Dropped");
+  const QJsonObject gauges = obj(data, "gauges");
+  out.coverage = number(gauges, "coverage");
+  out.exploration_ratio = number(gauges, "exploration_ratio");
+  out.concepts_waiting = integer(gauges, "concepts_waiting");
+  for (const auto& row : objects(data, "no_cell")) out.no_cell << str(row, "listing");
+  out.active_review = strings(obj(data, "migration").value(QStringLiteral("active_to_review")));
+  out.migration_applied = flag(obj(data, "migration"), "applied");
+  for (const auto& row : objects(obj(data, "matcher"), "exploit")) out.exploit_ids << str(row, "id");
+  for (const auto& row : objects(obj(data, "matcher"), "explore")) out.explore_ids << str(row, "id");
   return out;
 }
 

@@ -34,6 +34,7 @@ class DesignerView : public ViewBase {
   explicit DesignerView(QWidget* parent = nullptr);
 
   void set_meta(const Meta& meta);
+  void set_library(const LibraryView& library);
   void set_filter_category(const QString& category);  // seeds the stub's category
   void set_selected(const QString& id) override;
   void reset_layout();
@@ -93,6 +94,7 @@ class DesignerView : public ViewBase {
   QPushButton* copy_suggestion_ = nullptr;
   QLabel* suggest_note_ = nullptr;
   QLabel* status_ = nullptr;
+  QLabel* matcher_note_ = nullptr;
   std::vector<Sketch> sketches_;
   QString selected_;
 };

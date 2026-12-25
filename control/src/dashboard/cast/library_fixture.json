@@ -1,0 +1,44 @@
+{
+  "note": "Synthetic catalog fixture. Invented ids only. The live catalog is not opened.",
+  "sources": [
+    {"id": "sf-alpha", "kind": "source", "status": "Watching"},
+    {"id": "sf-beta", "kind": "source", "status": "Watching"},
+    {"id": "sf-unused", "kind": "source", "status": "Watching"}
+  ],
+  "listings": [
+    {"id": "ch-testa", "kind": "character", "status": "Reference", "source": "sf-alpha",
+     "tags": ["motif-cut-a", "motif-hair-a"], "images": ["img-testa"]},
+    {"id": "ch-probe-b", "kind": "character", "status": "Archived", "source": "sf-alpha",
+     "tags": ["motif-cut-b"], "images": ["img-probe-b"]},
+    {"id": "ch-concept-c", "kind": "character", "status": "Concept", "source": "sf-unused",
+     "tags": ["motif-cut-c"], "images": []},
+    {"id": "ch-active-d", "kind": "character", "status": "Active", "source": "sf-alpha",
+     "tags": [], "images": []},
+    {"id": "ch-ref-e", "kind": "character", "status": "Reference", "source": "sf-beta",
+     "tags": ["motif-palette-a"], "images": []}
+  ],
+  "games": [
+    {"id": "game-alder", "status": "Active", "card": "alder", "role": "Playable"}
+  ],
+  "assets": [
+    {"id": "asset-alder-concept", "game": "game-alder", "kind": "concept",
+     "version": 1, "state": "locked", "canonical": true},
+    {"id": "asset-alder-model", "game": "game-alder", "kind": "model",
+     "version": 2, "state": "draft", "canonical": false}
+  ],
+  "inspirations": [
+    {"game": "game-alder", "character": "ch-testa", "role": "body type"},
+    {"game": "game-alder", "ref": "img-testa", "role": "face"}
+  ],
+  "history": [
+    {"listing": "ch-testa", "previous": "Concept", "current": "Reference"},
+    {"listing": "ch-probe-b", "previous": "Reference", "current": "Archived"},
+    {"listing": "ch-concept-c", "previous": null, "current": "Concept"},
+    {"listing": "ch-active-d", "previous": "Concept", "current": "Active"},
+    {"listing": "ch-ref-e", "previous": "Concept", "current": "Reference"}
+  ],
+  "images": {
+    "img-testa": "library/img-testa.png",
+    "img-probe-b": "library/img-probe-b.png"
+  }
+}

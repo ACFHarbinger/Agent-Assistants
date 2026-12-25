@@ -35,6 +35,13 @@ HealthView::HealthView(QWidget* parent) : ViewBase(parent) {
   drift_ = make_table({"Character", "Asset", "Made", "Fields changed since"},
                       QStringLiteral("Card-change drift"), page);
   layout->addWidget(drift_);
+  layout->addWidget(heading(QStringLiteral("Library coverage"), page));
+  library_note_ = muted_label(QString(), page);
+  library_note_->setWordWrap(true);
+  layout->addWidget(library_note_);
+  coverage_ = make_table({"Character", "Group", "Refs", "Concept", "Model"},
+                         QStringLiteral("Library coverage"), page);
+  layout->addWidget(coverage_);
   layout->addStretch(1);
 
   auto* outer = new QVBoxLayout(this);
@@ -50,7 +57,7 @@ QString HealthView::summary() const { return summary_->text(); }
 
 void HealthView::show_message(const QString& text) {
   summary_->setText(text);
-  for (QTableWidget* table : {issues_, locks_, expressions_, drift_}) {
+  for (QTableWidget* table : {issues_, locks_, expressions_, drift_, coverage_}) {
     table->setRowCount(0);
     fit_rows(table, 1);
     note_empty(table, {});  // a failed load is not "no problems"
@@ -151,6 +158,21 @@ void HealthView::set_data(const Health& health, const QString& category) {
                            ? QStringLiteral("Lists locked concepts and models made before the card "
                                             "reached its current values.")
                            : health.drift.note);
+
+  if (coverage_) {
+    coverage_->setRowCount(0);
+    library_note_->setText(
+        QStringLiteral("Gauges: coverage %1, exploration ratio %2, concepts waiting %3. "
+                       "Active listings to review: %4. Live catalog opened: %5. "
+                       "UNIFIED-ASSET-DB already holds lineage, versions and coverage on References.")
+            .arg(health.library.coverage, 0, 'f', 2)
+            .arg(health.library.exploration_ratio, 0, 'f', 2)
+            .arg(health.library.concepts_waiting)
+            .arg(health.library.active_review.size())
+            .arg(health.library.live_catalog_opened ? QStringLiteral("yes") : QStringLiteral("no")));
+    fit_rows(coverage_, 4);
+    note_empty(coverage_, QStringLiteral("Coverage rows arrive with the catalog summary."));
+  }
 
   summary_->setText(QStringLiteral("%1 error(s), %2 warning(s). Art locks intact: %3 of %4.%5")
                         .arg(errors)

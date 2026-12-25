@@ -153,6 +153,7 @@ Health parse_health(const QJsonObject& data) {
   for (const auto& a : objects(data, "art")) out.art.push_back(art_row(a));
   out.expressions = strings(data.value(QStringLiteral("expressions")));
   out.drift = parse_drift(obj(data, "drift"));
+  out.library = parse_library(obj(data, "library"));
   return out;
 }
 

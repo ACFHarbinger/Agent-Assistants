@@ -10,6 +10,7 @@
 
 class QComboBox;
 class QLabel;
+class QSlider;
 class QTableWidget;
 
 namespace rp::dashboard::cast {
@@ -62,6 +63,9 @@ class OverviewView : public ViewBase {
   QComboBox* representation_field_ = nullptr;
   BarChart* representation_ = nullptr;
   QLabel* representation_note_ = nullptr;
+  QComboBox* map_window_ = nullptr;
+  QSlider* explore_dial_ = nullptr;
+  QLabel* library_note_ = nullptr;
 
  signals:
   void studio_ids_requested(const QStringList& ids);

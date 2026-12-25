@@ -58,6 +58,9 @@ DesignerView::DesignerView(QWidget* parent) : ViewBase(parent) {
   status_ = muted_label(QString(), this);
   status_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   layout->addWidget(status_);
+  matcher_note_ = muted_label(QStringLiteral("Brief matcher waits for catalog counts."), this);
+  matcher_note_->setWordWrap(true);
+  layout->addWidget(matcher_note_);
   common::LayoutStore::bind_splitter("cast", "designer", splitter_, {340, 660});
 }
 
@@ -160,6 +163,16 @@ QWidget* DesignerView::build_results(QWidget* parent) {
   connect(suggestions_, &QTreeWidget::currentItemChanged, this,
           [this]() { enable_suggestion_actions(); });
   return column;
+}
+
+void DesignerView::set_library(const LibraryView& library) {
+  if (!matcher_note_) return;
+  matcher_note_->setText(
+      QStringLiteral("Brief matcher: exploit %1, explore %2. Opaque ids only. "
+                     "Unknown traits stay apart from a miss. Live catalog opened: %3.")
+          .arg(library.exploit_ids.join(QStringLiteral(", ")),
+               library.explore_ids.join(QStringLiteral(", ")),
+               library.live_catalog_opened ? QStringLiteral("yes") : QStringLiteral("no")));
 }
 
 void DesignerView::reset_layout() { splitter_->setSizes({340, 660}); }

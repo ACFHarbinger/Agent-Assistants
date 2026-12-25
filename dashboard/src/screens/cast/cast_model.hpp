@@ -15,6 +15,7 @@ Meta parse_meta(const QJsonObject& data);
 View parse_view(const QJsonObject& data);
 TraitMap parse_trait_map(const QJsonObject& data);
 Representation parse_representation(const QJsonObject& data);
+LibraryView parse_library(const QJsonObject& data);
 Radar parse_radar(const QJsonObject& data);
 Drift parse_drift(const QJsonObject& data);
 Profile parse_profile(const QJsonObject& data);

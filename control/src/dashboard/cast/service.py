@@ -90,10 +90,16 @@ def _meta(ctx: _Context, request: dict) -> dict:
 
 
 def _view(ctx: _Context, request: dict) -> dict:
+    from . import catalog_library, studio_stats
     from .build import build_view
 
     records = ctx.select(request)
-    return {"view": build_view(records, ctx.schema, ctx.cfg), "records": _records_json(records, ctx.schema)}
+    view = build_view(records, ctx.schema, ctx.cfg)
+    view["trait_map_windows"] = studio_stats.trait_map_windows(
+        records, ctx.schema, ctx.repo, ctx.cards)
+    view["library"] = catalog_library.aggregates(records, ctx.schema, ctx.repo)
+    view["measurements"] = studio_stats.accepted_measurements(records)
+    return {"view": view, "records": _records_json(records, ctx.schema)}
 
 
 def _health(ctx: _Context, request: dict) -> dict:
