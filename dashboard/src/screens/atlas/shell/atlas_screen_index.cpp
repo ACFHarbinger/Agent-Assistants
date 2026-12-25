@@ -7,6 +7,7 @@
 #include <QJsonObject>
 
 #include "screens/atlas/buildings/atlas_building_model.hpp"
+#include "screens/atlas/scene/scene_models.hpp"
 #endif
 
 namespace rp::dashboard::atlas_shell {
@@ -22,6 +23,9 @@ std::string with_preview_sites(const std::filesystem::path& repo, const std::str
   std::error_code ec;
   if (repo.empty() || models.empty() ||
       !std::filesystem::equivalent(models, repo / "game/art/models/atlas", ec)) return raw;
+  // Use the street viewer's flat and nested lookup on this checkout alone.
+  atlas_scene::ModelRoots roots;
+  roots.override_root = models;
 
   QFile file(QString::fromStdString((repo / "game/data/world_map/world_map.json").string()));
   if (!file.open(QIODevice::ReadOnly)) return raw;
@@ -61,8 +65,8 @@ std::string with_preview_sites(const std::filesystem::path& repo, const std::str
       const auto uv = obj["world_uv"].toArray();
       if (uv.size() != 2 || uv[0].toDouble(-1) < 0 || uv[0].toDouble() > 1 ||
           uv[1].toDouble(-1) < 0 || uv[1].toDouble() > 1) continue;
-      const auto mesh = models / rid.toStdString() / (id.toStdString() + ".glb");
-      if (!std::filesystem::is_regular_file(mesh, ec)) continue;
+      const auto mesh = atlas_scene::first_model_file_on_disk(rid.toStdString(), id.toStdString(), roots);
+      if (mesh.file.empty()) continue;
       sites.append(site);
       seen.insert(id);
     }

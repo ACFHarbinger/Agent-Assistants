@@ -822,13 +822,15 @@ int main(int argc, char* argv[]) {
 
 #ifdef RP_ATLAS_HAS_BUILDING_VIEWER
   {
-    // The existing server still has one building. The preview has another
-    // building, the same old ID at a different location and one absent mesh.
+    // The server has one site. The preview mixes flat and nested models
+    // with an old ID at a different location, a bad pin and a missing mesh.
     const auto probe = tmp / "preview";
     const auto models = probe / "game/art/models/atlas";
     const auto maps = probe / "game/data/world_map";
     std::filesystem::create_directories(maps);
-    std::filesystem::create_directories(models / "iron_conservatory");
+    const auto nested = models / "iron_conservatory" / "college_hall";
+    std::filesystem::create_directories(nested);
+    std::ofstream(nested / "college_hall.glb") << "glTF";
     for (const auto* name : {"academy_courtyard", "bell_cloister", "broken_pin"}) {
       std::ofstream(models / "iron_conservatory" / (std::string(name) + ".glb")) << "glTF";
     }
@@ -837,6 +839,7 @@ int main(int argc, char* argv[]) {
       "plate_sha256":"0d3271d37000668d2325ae4ede69a70fe5898e4fc5c719748157a398db2ae4be",
       "plate_size":[1672,941],"regions":[{"id":"iron_conservatory","buildings":[
         {"id":"academy_courtyard","title":"Old title","world_uv":[0.9,0.8]},
+        {"id":"college_hall","title":"College hall","kind":"hall","world_uv":[0.6,0.35]},
         {"id":"bell_cloister","title":"Bell cloister","kind":"courtyard","world_uv":[0.5,0.4]},
         {"id":"missing_mesh","world_uv":[0.1,0.2]},
         {"id":"broken_pin","world_uv":[-2,0.7]}
@@ -853,7 +856,8 @@ int main(int argc, char* argv[]) {
         if (pin.id == "iron_conservatory") {
           return region && region->buildings.size() == count && pin.buildings.size() == count &&
                  pin.buildings.front().title == "Academy Courtyard" && pin.buildings.front().u == 0.594 &&
-                 (count == 1 || (pin.buildings.back().id == "bell_cloister" &&
+                 (count == 1 || (pin.buildings.at(1).id == "college_hall" &&
+                                  pin.buildings.back().id == "bell_cloister" &&
                                   pin.buildings.back().v == 0.4));
         }
       }
@@ -861,8 +865,8 @@ int main(int argc, char* argv[]) {
     };
     check(read_count(kFixtureJson, 1), "Ordinary Atlas follows the server alone");
     qputenv("RP_ATLAS_MODELS_DIR", QByteArray::fromStdString(models.string()));
-    check(read_count(kFixtureJson, 2), "Preview adds only valid extra sites to map and directory");
-    check(read_count(preview.index().raw_json, 2), "Reloading a preview preserves server coordinates");
+    check(read_count(kFixtureJson, 3), "Preview adds flat and nested sites to map and directory");
+    check(read_count(preview.index().raw_json, 3), "Reloading a preview preserves server coordinates");
     std::string stale(kFixtureJson);
     stale.at(stale.find("0d3271d3")) = '9';
     check(read_count(stale, 1), "Wrong map digest ignores the local building layer");
