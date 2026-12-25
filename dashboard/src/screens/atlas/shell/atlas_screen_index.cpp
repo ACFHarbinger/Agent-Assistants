@@ -1,6 +1,84 @@
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
+#ifdef RP_ATLAS_HAS_BUILDING_VIEWER
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include "screens/atlas/buildings/atlas_building_model.hpp"
+#endif
+
 namespace rp::dashboard::atlas_shell {
+
+#ifdef RP_ATLAS_HAS_BUILDING_VIEWER
+namespace {
+
+// A preview can use a checkout newer than the running control server. Only a
+// model override pointing at that checkout's own tree opts in. Keep server
+// content and coordinates intact, even when the preview has an older revision.
+std::string with_preview_sites(const std::filesystem::path& repo, const std::string& raw) {
+  const auto models = atlas_buildings::resolve_models_override_root();
+  std::error_code ec;
+  if (repo.empty() || models.empty() ||
+      !std::filesystem::equivalent(models, repo / "game/art/models/atlas", ec)) return raw;
+
+  QFile file(QString::fromStdString((repo / "game/data/world_map/world_map.json").string()));
+  if (!file.open(QIODevice::ReadOnly)) return raw;
+  const auto world = QJsonDocument::fromJson(file.readAll()).object()["continent"].toObject();
+  auto index = QJsonDocument::fromJson(QByteArray::fromStdString(raw)).object();
+  const auto plate = index["plate"].toObject();
+  const auto sha = plate["sha256"].toString();
+  if (sha.size() != 64 || sha != world["plate_sha256"].toString() ||
+      plate["size"].toArray().size() != 2 || plate["size"] != world["plate_size"]) return raw;
+
+  QHash<QString, QJsonArray> local;
+  for (const auto& region : world["regions"].toArray()) {
+    const auto row = region.toObject();
+    local.insert(row["id"].toString(), row["buildings"].toArray());
+  }
+  auto regions = index["regions"].toArray();
+  QSet<QString> seen;
+  for (const auto& region : std::as_const(regions)) {
+    for (const auto& entry : region.toObject()["buildings"].toArray())
+      seen.insert(entry.toObject()["id"].toString());
+  }
+  const auto single_name = [](const QString& name) {
+    return !name.isEmpty() && name != "." && name != ".." &&
+           !name.contains('/') && !name.contains('\\');
+  };
+  bool changed = false;
+  for (qsizetype i = 0; i < regions.size(); ++i) {
+    auto region = regions.at(i).toObject();
+    const auto rid = region["id"].toString();
+    if (!single_name(rid) || !local.contains(rid)) continue;
+    auto sites = region["buildings"].toArray();
+    const auto count = sites.size();
+    for (const auto& site : local.value(rid)) {
+      const auto obj = site.toObject();
+      const auto id = obj["id"].toString();
+      if (!single_name(id) || seen.contains(id)) continue;
+      const auto uv = obj["world_uv"].toArray();
+      if (uv.size() != 2 || uv[0].toDouble(-1) < 0 || uv[0].toDouble() > 1 ||
+          uv[1].toDouble(-1) < 0 || uv[1].toDouble() > 1) continue;
+      const auto mesh = models / rid.toStdString() / (id.toStdString() + ".glb");
+      if (!std::filesystem::is_regular_file(mesh, ec)) continue;
+      sites.append(site);
+      seen.insert(id);
+    }
+    if (sites.size() != count) {
+      region["buildings"] = sites;
+      regions[i] = region;
+      changed = true;
+    }
+  }
+  if (!changed) return raw;
+  index["regions"] = regions;
+  return QJsonDocument(index).toJson(QJsonDocument::Compact).toStdString();
+}
+
+}  // namespace
+#endif
 
 void AtlasWidget::refresh_entity_changes() {
   if (!api_) {
@@ -126,7 +204,12 @@ void AtlasWidget::simulate_fetch_error(int http_status, const QString& message) 
 
 bool AtlasWidget::load_index_json(const std::string& json_text, std::string* error_out) {
   AtlasIndex parsed;
-  if (!parse_lore_index_json(json_text, parsed, error_out)) {
+#ifdef RP_ATLAS_HAS_BUILDING_VIEWER
+  const auto snapshot = with_preview_sites(repo_root_, json_text);
+#else
+  const auto& snapshot = json_text;
+#endif
+  if (!parse_lore_index_json(snapshot, parsed, error_out)) {
     return false;
   }
   index_ = std::move(parsed);

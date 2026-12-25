@@ -820,6 +820,59 @@ int main(int argc, char* argv[]) {
   using StripState = rp::dashboard::common::ScreenStatusStrip::State;
   using PortraitState = rp::dashboard::atlas_shell::PortraitVisualState;
 
+#ifdef RP_ATLAS_HAS_BUILDING_VIEWER
+  {
+    // The existing server still has one building. The preview has another
+    // building, the same old ID at a different location and one absent mesh.
+    const auto probe = tmp / "preview";
+    const auto models = probe / "game/art/models/atlas";
+    const auto maps = probe / "game/data/world_map";
+    std::filesystem::create_directories(maps);
+    std::filesystem::create_directories(models / "iron_conservatory");
+    for (const auto* name : {"academy_courtyard", "bell_cloister", "broken_pin"}) {
+      std::ofstream(models / "iron_conservatory" / (std::string(name) + ".glb")) << "glTF";
+    }
+    const auto map_file = maps / "world_map.json";
+    std::ofstream(map_file) << R"json({"continent":{
+      "plate_sha256":"0d3271d37000668d2325ae4ede69a70fe5898e4fc5c719748157a398db2ae4be",
+      "plate_size":[1672,941],"regions":[{"id":"iron_conservatory","buildings":[
+        {"id":"academy_courtyard","title":"Old title","world_uv":[0.9,0.8]},
+        {"id":"bell_cloister","title":"Bell cloister","kind":"courtyard","world_uv":[0.5,0.4]},
+        {"id":"missing_mesh","world_uv":[0.1,0.2]},
+        {"id":"broken_pin","world_uv":[-2,0.7]}
+      ]}]}})json";
+    rp::dashboard::atlas_shell::AtlasWidget preview;
+    preview.set_repo_root(probe);
+    const auto previous_root = qgetenv("RP_ATLAS_MODELS_DIR");
+    qunsetenv("RP_ATLAS_MODELS_DIR");
+    auto read_count = [&](const std::string& raw, size_t count) {
+      if (!preview.load_index_json(raw)) return false;
+      const auto* region = rp::dashboard::atlas_shell::find_region(preview.index(), "iron_conservatory");
+      const auto& pins = preview.map_widget()->model().pins;
+      for (const auto& pin : pins) {
+        if (pin.id == "iron_conservatory") {
+          return region && region->buildings.size() == count && pin.buildings.size() == count &&
+                 pin.buildings.front().title == "Academy Courtyard" && pin.buildings.front().u == 0.594 &&
+                 (count == 1 || (pin.buildings.back().id == "bell_cloister" &&
+                                  pin.buildings.back().v == 0.4));
+        }
+      }
+      return false;
+    };
+    check(read_count(kFixtureJson, 1), "Ordinary Atlas follows the server alone");
+    qputenv("RP_ATLAS_MODELS_DIR", QByteArray::fromStdString(models.string()));
+    check(read_count(kFixtureJson, 2), "Preview adds only valid extra sites to map and directory");
+    check(read_count(preview.index().raw_json, 2), "Reloading a preview preserves server coordinates");
+    std::string stale(kFixtureJson);
+    stale.at(stale.find("0d3271d3")) = '9';
+    check(read_count(stale, 1), "Wrong map digest ignores the local building layer");
+    std::ofstream(map_file) << "{";
+    check(read_count(kFixtureJson, 1), "Partial map write leaves server content available");
+    if (previous_root.isNull()) qunsetenv("RP_ATLAS_MODELS_DIR");
+    else qputenv("RP_ATLAS_MODELS_DIR", previous_root);
+  }
+#endif
+
   MockLoreServer server;
   check(server.port() > 0, "mock loopback HTTP server started");
   server.start(
