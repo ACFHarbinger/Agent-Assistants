@@ -9,7 +9,7 @@ use super::views::HubViewMode;
 use crate::control::{Control, EffectiveSettings};
 use crate::model::HubReadModel;
 use crate::options::TuiOptions;
-use crate::theme::{Theme, ThemeName};
+use crate::theme::{self, Theme, ThemeName};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -135,6 +135,8 @@ impl AppState {
         let mut recovery = RecoveryModalState::default();
         recovery.check_load_status(&read_model.settings_load.status);
         let conflict = super::conflict_ops::ConflictState::new(&home_dir);
+        let theme_name = theme::load_theme_name(&home_dir);
+        let theme = Theme::resolve(theme_name, theme::no_color_requested());
 
         Self {
             active_tab: TabIndex::Orchestrate,
@@ -155,8 +157,8 @@ impl AppState {
             scroll_offset: 0,
             selected_index: 0,
             is_prefix_mode_active: false,
-            theme_name: ThemeName::Grok,
-            theme: Theme::from_name(ThemeName::Grok),
+            theme_name,
+            theme,
             tick: 0,
             composer: ComposerState::default(),
             session_switcher: SessionSwitcherState::default(),
@@ -176,9 +178,20 @@ impl AppState {
     /// Advances to the next color theme, wrapping around. Used by the `T`
     /// keybinding and the `theme` command palette entry.
     pub fn cycle_theme(&mut self) {
-        self.theme_name = self.theme_name.next();
-        self.theme = Theme::from_name(self.theme_name);
-        self.status_message = format!("Theme: {}", self.theme_name.label());
+        self.apply_theme(self.theme_name.next());
+    }
+
+    fn apply_theme(&mut self, name: ThemeName) {
+        self.theme_name = name;
+        self.theme = Theme::resolve(name, theme::no_color_requested());
+        match theme::save_theme_name(&self.home_dir, name) {
+            Ok(()) => {
+                self.status_message = format!("Theme: {}", name.label());
+            }
+            Err(err) => {
+                self.status_message = format!("Theme: {} (not saved: {err})", name.label());
+            }
+        }
     }
 
     pub fn open_composer(&mut self) {
@@ -340,9 +353,7 @@ impl AppState {
                 let requested = other["theme ".len()..].trim();
                 match ThemeName::from_label(requested) {
                     Some(name) => {
-                        self.theme_name = name;
-                        self.theme = Theme::from_name(name);
-                        self.status_message = format!("Theme: {}", name.label());
+                        self.apply_theme(name);
                     }
                     None => {
                         self.status_message = format!(

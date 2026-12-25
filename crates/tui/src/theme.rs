@@ -1,6 +1,7 @@
-//! Color themes for the Ratatui TUI client. Session-local (cycled with `T`
-//! or the `theme` command palette entry), not persisted to Settings — this
-//! is a display preference, not orchestration state.
+//! Color themes for the Ratatui TUI client. Cycled with `T` or the `theme`
+//! command palette entry, then written next to the data directory so the next
+//! launch restores the same palette. `NO_COLOR` strips colour without changing
+//! the stored name.
 
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -66,8 +67,52 @@ pub struct Theme {
     pub tab_inactive_fg: Color,
 }
 
+/// File name under the TUI data directory that stores the last theme label.
+pub const THEME_STORE_FILE: &str = "tui-theme";
+
+/// `NO_COLOR` is honoured when the variable is present and not empty
+/// (<https://no-color.org/>).
+pub fn no_color_requested() -> bool {
+    no_color_value(std::env::var_os("NO_COLOR").as_deref())
+}
+
+pub fn no_color_value(value: Option<&std::ffi::OsStr>) -> bool {
+    match value {
+        Some(v) => !v.is_empty(),
+        None => false,
+    }
+}
+
 impl Theme {
     pub fn from_name(name: ThemeName) -> Self {
+        Self::resolve(name, false)
+    }
+
+    /// Palette for `name`, with every colour reset when `no_color` is true.
+    pub fn resolve(name: ThemeName, no_color: bool) -> Self {
+        let theme = Self::palette(name);
+        if no_color {
+            theme.without_color()
+        } else {
+            theme
+        }
+    }
+
+    pub fn without_color(mut self) -> Self {
+        self.accent = Color::Reset;
+        self.accent2 = Color::Reset;
+        self.fg = Color::Reset;
+        self.muted = Color::Reset;
+        self.border = Color::Reset;
+        self.border_focus = Color::Reset;
+        self.success = Color::Reset;
+        self.warning = Color::Reset;
+        self.error = Color::Reset;
+        self.tab_inactive_fg = Color::Reset;
+        self
+    }
+
+    fn palette(name: ThemeName) -> Self {
         match name {
             // xAI Grok's product surfaces lean near-black with a single hot
             // accent rather than a rainbow of ANSI colors — bright cyan
@@ -129,6 +174,22 @@ impl Theme {
             },
         }
     }
+}
+
+/// Read a stored theme label from `dir/tui-theme`. Missing or unknown files
+/// fall back to Grok.
+pub fn load_theme_name(dir: &std::path::Path) -> ThemeName {
+    let path = dir.join(THEME_STORE_FILE);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return ThemeName::Grok;
+    };
+    ThemeName::from_label(text.trim()).unwrap_or(ThemeName::Grok)
+}
+
+/// Persist `name` as a single label line. Errors are returned to the caller.
+pub fn save_theme_name(dir: &std::path::Path, name: ThemeName) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(dir.join(THEME_STORE_FILE), format!("{}\n", name.label()))
 }
 
 /// A small gradient pixel-art mountain, in the spirit of the idle splash
@@ -323,6 +384,44 @@ mod tests {
             let theme = Theme::from_name(name);
             assert_eq!(theme.name, name);
         }
+    }
+
+    #[test]
+    fn no_color_value_requires_a_non_empty_variable() {
+        assert!(!no_color_value(None));
+        assert!(!no_color_value(Some(std::ffi::OsStr::new(""))));
+        assert!(no_color_value(Some(std::ffi::OsStr::new("1"))));
+        assert!(no_color_value(Some(std::ffi::OsStr::new("0"))));
+    }
+
+    #[test]
+    fn without_color_resets_every_palette_slot() {
+        let theme = Theme::from_name(ThemeName::Dracula).without_color();
+        assert_eq!(theme.name, ThemeName::Dracula);
+        for color in [
+            theme.accent,
+            theme.accent2,
+            theme.fg,
+            theme.muted,
+            theme.border,
+            theme.border_focus,
+            theme.success,
+            theme.warning,
+            theme.error,
+            theme.tab_inactive_fg,
+        ] {
+            assert_eq!(color, Color::Reset);
+        }
+    }
+
+    #[test]
+    fn theme_store_round_trips_and_falls_back_to_grok() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(load_theme_name(dir.path()), ThemeName::Grok);
+        save_theme_name(dir.path(), ThemeName::Solarized).unwrap();
+        assert_eq!(load_theme_name(dir.path()), ThemeName::Solarized);
+        std::fs::write(dir.path().join(THEME_STORE_FILE), "not-a-theme\n").unwrap();
+        assert_eq!(load_theme_name(dir.path()), ThemeName::Grok);
     }
 
     #[test]
