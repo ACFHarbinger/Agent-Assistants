@@ -51,6 +51,7 @@ HealthView::HealthView(QWidget* parent) : ViewBase(parent) {
   wire_selection(locks_, this);
   wire_selection(expressions_, this);
   wire_selection(drift_, this);
+  wire_selection(coverage_, this);
 }
 
 QString HealthView::summary() const { return summary_->text(); }
@@ -170,8 +171,18 @@ void HealthView::set_data(const Health& health, const QString& category) {
             .arg(health.library.concepts_waiting)
             .arg(health.library.active_review.size())
             .arg(health.library.live_catalog_opened ? QStringLiteral("yes") : QStringLiteral("no")));
-    fit_rows(coverage_, 4);
-    note_empty(coverage_, QStringLiteral("Coverage rows arrive with the catalog summary."));
+    for (const CoverageRow& row : health.library.coverage_rows) {
+      if (!everyone && !wanted.contains(row.id)) continue;
+      const int line = coverage_->rowCount();
+      coverage_->insertRow(line);
+      coverage_->setItem(line, 0, cell(row.id, row.id));
+      coverage_->setItem(line, 1, cell(row.group, row.id));
+      coverage_->setItem(line, 2, cell(row.refs ? QStringLiteral("yes") : QStringLiteral("-"), row.id));
+      coverage_->setItem(line, 3, cell(row.has_concept ? QStringLiteral("yes") : QStringLiteral("-"), row.id));
+      coverage_->setItem(line, 4, cell(row.model ? QStringLiteral("yes") : QStringLiteral("-"), row.id));
+    }
+    fit_rows(coverage_, 6);
+    note_empty(coverage_, QStringLiteral("No coverage rows in this reply."));
   }
 
   summary_->setText(QStringLiteral("%1 error(s), %2 warning(s). Art locks intact: %3 of %4.%5")
@@ -190,6 +201,7 @@ void HealthView::set_selected(const QString& id) {
   highlight_rows(locks_, id);
   highlight_rows(expressions_, id);
   highlight_rows(drift_, id);
+  highlight_rows(coverage_, id);
 }
 
 }  // namespace rp::dashboard::cast

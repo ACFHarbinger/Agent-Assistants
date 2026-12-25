@@ -175,12 +175,43 @@ void test_studio_payloads() {
                "status": {"Concept": 1, "Reference": 2, "Archived": 1, "Dropped": 0}},
     "gauges": {"coverage": 0.25, "exploration_ratio": 0.2, "concepts_waiting": 1},
     "no_cell": [{"listing": "ch-ref-e"}],
+    "unused_concepts": [{"listing": "ch-concept-c", "no_cell": true}],
+    "cells": [{"x": "tall", "y": "slim", "game": 1, "Reference": 1, "Archived": 0, "Concept": 0},
+              {"x": "short", "y": "athletic", "game": 0, "Reference": 0, "Archived": 1, "Concept": 0}],
+    "coverage": {"characters": [{"id": "alder", "group": "Playable",
+                                 "refs": true, "concept": true, "model": false}]},
     "migration": {"applied": false, "active_to_review": ["ch-active-d"]},
-    "matcher": {"exploit": [{"id": "ch-testa"}], "explore": [{"id": "ch-concept-c"}]}
+    "matcher": {"exploit": [{"id": "ch-testa", "matched": ["stats.build"],
+                             "missed": [], "unknown": ["stats.bust"], "no_cell": false}],
+                "explore": [{"id": "ch-concept-c", "matched": [], "missed": [],
+                             "unknown": ["stats.height_class"], "no_cell": true}]}
   })"));
   CHECK(!library.live_catalog_opened && library.listings == 5);
   CHECK(library.no_cell == QStringList{"ch-ref-e"});
   CHECK(library.exploit_ids == QStringList{"ch-testa"});
+  CHECK(library.cells.size() == 2);
+  CHECK(library.cell("tall", "slim") && library.cell("tall", "slim")->references == 1);
+  CHECK(library.cell("short", "athletic") && library.cell("short", "athletic")->archived == 1);
+  CHECK(library.coverage_rows.size() == 1 && library.coverage_rows.front().id == "alder");
+  CHECK(library.coverage_rows.front().group == "Playable" && library.coverage_rows.front().refs);
+  CHECK(library.coverage_rows.front().has_concept);
+  CHECK(library.exploit.front().unknown == QStringList{"stats.bust"});
+  CHECK(library.explore.front().no_cell);
+  CHECK(cell_emphasis(false, library.cell("tall", "slim"), 0) == CellEmphasis::Card);
+  CHECK(cell_emphasis(true, library.cell("tall", "slim"), 0) == CellEmphasis::ExploitLit);
+  CHECK(cell_emphasis(true, library.cell("tall", "slim"), 100) == CellEmphasis::ExploreDim);
+  LibraryCell empty_concept{"short", "slim", 0, 0, 0, 1};
+  CHECK(cell_emphasis(true, &empty_concept, 100) == CellEmphasis::ExploreLit);
+
+  const Health health = parse_health(json_object(R"({
+    "issues": [], "errors": 0, "warnings": 0, "locks": 0, "locks_ok": 0,
+    "art": [], "expressions": [],
+    "library": {"coverage": {"characters": [{"id": "birch", "group": "Staff",
+                                            "refs": false, "concept": false, "model": true}]}}
+  })"));
+  CHECK(health.library.coverage_rows.size() == 1);
+  CHECK(health.library.coverage_rows.front().id == "birch");
+  CHECK(health.library.coverage_rows.front().model);
 }
 
 void test_failures() {

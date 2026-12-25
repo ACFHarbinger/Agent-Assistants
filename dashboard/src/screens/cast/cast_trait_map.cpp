@@ -22,6 +22,12 @@ void TraitMapGrid::set_map(const TraitMap& map) {
   update();
 }
 
+void TraitMapGrid::set_overlay(const LibraryView& library, int dial) {
+  library_ = library;
+  dial_ = dial;
+  update();
+}
+
 void TraitMapGrid::set_selected(const QString& id) {
   selected_ = id;
   update();
@@ -80,11 +86,23 @@ void TraitMapGrid::paintEvent(QPaintEvent*) {
       const QRect cell = cell_rect(column, row);
       const TraitCell* held = map_.cell(x, y);
       const TraitRing* ring = map_.ring(x, y);
+      const LibraryCell* overlay = library_.cell(x, y);
+      const bool overlay_on = !library_.cells.empty();
+      const CellEmphasis light = cell_emphasis(overlay_on, overlay, dial_);
       if (held) {
         const double t = static_cast<double>(held->count) / max_count;
-        painter.fillRect(cell, ramp_color(colors, 0.25 + 0.75 * t));
+        QColor fill = ramp_color(colors, 0.25 + 0.75 * t);
+        if (light == CellEmphasis::ExploitLit) fill = colors.accent;
+        if (light == CellEmphasis::ExploreDim) fill = colors.raised;
+        painter.fillRect(cell, fill);
         painter.setPen(colors.text);
-        painter.drawText(cell, Qt::AlignCenter, QString::number(held->count));
+        QString label = QString::number(held->count);
+        if (overlay) {
+          label += QStringLiteral("\nR%1 A%2")
+                       .arg(overlay->references)
+                       .arg(overlay->archived);
+        }
+        painter.drawText(cell, Qt::AlignCenter, label);
         bool chosen = false;
         for (const QString& id : held->ids) {
           if (matches_selection(selected_, id)) chosen = true;
@@ -95,10 +113,20 @@ void TraitMapGrid::paintEvent(QPaintEvent*) {
           painter.drawRect(cell.adjusted(1, 1, -1, -1));
         }
       } else {
-        painter.fillRect(cell, colors.raised);
+        QColor fill = colors.raised;
+        if (light == CellEmphasis::ExploreLit) fill = colors.warn;
+        painter.fillRect(cell, fill);
         painter.setPen(QPen(colors.border, 1, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawRect(cell);
+        if (overlay && (overlay->references || overlay->archived || overlay->concepts)) {
+          painter.setPen(colors.text);
+          painter.drawText(cell, Qt::AlignCenter,
+                           QStringLiteral("R%1 A%2 C%3")
+                               .arg(overlay->references)
+                               .arg(overlay->archived)
+                               .arg(overlay->concepts));
+        }
         if (ring) {
           painter.setPen(QPen(colors.warn, 2));
           const int side = std::min(cell.width(), cell.height()) / 2;
@@ -126,6 +154,14 @@ void TraitMapGrid::mouseMoveEvent(QMouseEvent* event) {
                .arg(ring->settle.join(QStringLiteral(", ")));
   } else {
     tip += QStringLiteral("\nEmpty");
+  }
+  if (const LibraryCell* overlay = library_.cell(x, y)) {
+    tip += QStringLiteral("\nReference %1, Archived %2, Concept %3")
+               .arg(overlay->references)
+               .arg(overlay->archived)
+               .arg(overlay->concepts);
+  } else if (library_.cells.empty()) {
+    tip += QStringLiteral("\nNo catalog overlay; card counts only.");
   }
   QToolTip::showText(event->globalPosition().toPoint(), tip, this);
 }

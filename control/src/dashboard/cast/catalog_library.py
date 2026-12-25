@@ -466,6 +466,15 @@ def aggregates(records: list[Record], schema: SchemaInfo, repo: Path | None = No
             "Archived": extra.get("Archived", 0),
             "Concept": extra.get("Concept", 0),
         })
+    unused_concepts = []
+    for row in listings:
+        if row.get("status") != "Concept":
+            continue
+        unused_concepts.append({
+            "listing": row["id"],
+            "source": row.get("source") or "sf-unknown",
+            "no_cell": row["id"] not in inherited or not (inherited.get(row["id"]) or {}).get("cell"),
+        })
     status = _status_counts(listings)
     decided_cells = sum(1 for row in overlay if row["game"] or row["Reference"] or row["Archived"])
     total_cells = max(len(overlay), 1)
@@ -493,6 +502,7 @@ def aggregates(records: list[Record], schema: SchemaInfo, repo: Path | None = No
         "cells": overlay,
         "inherited": cells,
         "no_cell": no_cell,
+        "unused_concepts": unused_concepts,
         "flow": _flow(data, listings),
         "bubbles": _bubbles(data, listings),
         "lineage": _lineage(data),

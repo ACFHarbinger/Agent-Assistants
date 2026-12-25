@@ -16,6 +16,8 @@ View parse_view(const QJsonObject& data);
 TraitMap parse_trait_map(const QJsonObject& data);
 Representation parse_representation(const QJsonObject& data);
 LibraryView parse_library(const QJsonObject& data);
+// Dial 0 is exploit, 100 is explore. No overlay leaves the card map unchanged.
+CellEmphasis cell_emphasis(bool has_overlay, const LibraryCell* cell, int dial);
 Radar parse_radar(const QJsonObject& data);
 Drift parse_drift(const QJsonObject& data);
 Profile parse_profile(const QJsonObject& data);

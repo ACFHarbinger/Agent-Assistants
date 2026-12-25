@@ -35,6 +35,29 @@ const Record* View::record(const QString& id) const {
   return nullptr;
 }
 
+const LibraryCell* LibraryView::cell(const QString& x, const QString& y) const {
+  for (const LibraryCell& item : cells) {
+    if (item.x == x && item.y == y) return &item;
+  }
+  return nullptr;
+}
+
+CellEmphasis cell_emphasis(bool has_overlay, const LibraryCell* cell, int dial) {
+  if (!has_overlay) return CellEmphasis::Card;
+  const int stock = cell ? cell->references + cell->archived : 0;
+  const int concepts = cell ? cell->concepts : 0;
+  const int game = cell ? cell->game : 0;
+  if (dial <= 40) {
+    return stock > 0 ? CellEmphasis::ExploitLit : CellEmphasis::Neutral;
+  }
+  if (dial >= 60) {
+    if (game == 0 && concepts > 0) return CellEmphasis::ExploreLit;
+    if (game > 0) return CellEmphasis::ExploreDim;
+    return CellEmphasis::Neutral;
+  }
+  return CellEmphasis::Neutral;
+}
+
 const TraitCell* TraitMap::cell(const QString& x, const QString& y) const {
   for (const TraitCell& c : cells) {
     if (c.x == x && c.y == y) return &c;
@@ -239,10 +262,39 @@ LibraryView parse_library(const QJsonObject& data) {
   out.exploration_ratio = number(gauges, "exploration_ratio");
   out.concepts_waiting = integer(gauges, "concepts_waiting");
   for (const auto& row : objects(data, "no_cell")) out.no_cell << str(row, "listing");
+  for (const auto& row : objects(data, "unused_concepts")) {
+    out.unused_concepts << str(row, "listing");
+  }
+  for (const auto& row : objects(data, "cells")) {
+    out.cells.push_back({str(row, "x"), str(row, "y"), integer(row, "game"),
+                         integer(row, "Reference"), integer(row, "Archived"),
+                         integer(row, "Concept")});
+  }
+  for (const auto& row : objects(obj(data, "coverage"), "characters")) {
+    out.coverage_rows.push_back({str(row, "id"), str(row, "group"), flag(row, "refs"),
+                                 flag(row, "concept"), flag(row, "model")});
+  }
   out.active_review = strings(obj(data, "migration").value(QStringLiteral("active_to_review")));
   out.migration_applied = flag(obj(data, "migration"), "applied");
-  for (const auto& row : objects(obj(data, "matcher"), "exploit")) out.exploit_ids << str(row, "id");
-  for (const auto& row : objects(obj(data, "matcher"), "explore")) out.explore_ids << str(row, "id");
+  auto read_match = [](const QJsonObject& row) {
+    MatchCard card;
+    card.id = str(row, "id");
+    card.kind = str(row, "kind");
+    card.status = str(row, "status");
+    card.matched = strings(row.value(QStringLiteral("matched")));
+    card.missed = strings(row.value(QStringLiteral("missed")));
+    card.unknown = strings(row.value(QStringLiteral("unknown")));
+    card.no_cell = flag(row, "no_cell");
+    return card;
+  };
+  for (const auto& row : objects(obj(data, "matcher"), "exploit")) {
+    out.exploit.push_back(read_match(row));
+    out.exploit_ids << str(row, "id");
+  }
+  for (const auto& row : objects(obj(data, "matcher"), "explore")) {
+    out.explore.push_back(read_match(row));
+    out.explore_ids << str(row, "id");
+  }
   return out;
 }
 

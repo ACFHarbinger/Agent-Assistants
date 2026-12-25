@@ -22,9 +22,12 @@ class TraitMapGrid : public QWidget {
   explicit TraitMapGrid(QWidget* parent = nullptr);
 
   void set_map(const TraitMap& map);
+  void set_overlay(const LibraryView& library, int dial);
   const TraitMap& map() const { return map_; }
   void set_selected(const QString& id);
   QString selected_id() const { return selected_; }
+  int dial() const { return dial_; }
+  bool has_overlay() const { return !library_.cells.empty(); }
 
   QSize sizeHint() const override { return {520, 280}; }
   QSize minimumSizeHint() const override { return {280, 180}; }
@@ -45,6 +48,8 @@ class TraitMapGrid : public QWidget {
   std::optional<QPair<int, int>> cell_at(const QPoint& pos) const;
 
   TraitMap map_;
+  LibraryView library_;
+  int dial_ = 50;
   QString selected_;
   std::optional<QPair<int, int>> hover_;
 };

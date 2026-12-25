@@ -267,6 +267,35 @@ struct Drift {
   std::vector<DriftRow> characters;
 };
 
+struct LibraryCell {
+  QString x;
+  QString y;
+  int game = 0;
+  int references = 0;
+  int archived = 0;
+  int concepts = 0;
+};
+
+struct CoverageRow {
+  QString id;     // card id only
+  QString group;  // Staff, Enemies, Playable, or other
+  bool refs = false;
+  bool has_concept = false;
+  bool model = false;
+};
+
+struct MatchCard {
+  QString id;
+  QString kind;
+  QString status;
+  QStringList matched;
+  QStringList missed;
+  QStringList unknown;
+  bool no_cell = false;
+};
+
+enum class CellEmphasis { Card, Neutral, ExploitLit, ExploreDim, ExploreLit };
+
 struct LibraryView {
   bool live_catalog_opened = false;
   QString note;
@@ -281,10 +310,17 @@ struct LibraryView {
   double exploration_ratio = 0.0;
   int concepts_waiting = 0;
   QStringList no_cell;
+  QStringList unused_concepts;
   QStringList active_review;
   QStringList exploit_ids;
   QStringList explore_ids;
+  std::vector<LibraryCell> cells;
+  std::vector<CoverageRow> coverage_rows;
+  std::vector<MatchCard> exploit;
+  std::vector<MatchCard> explore;
   bool migration_applied = false;
+
+  const LibraryCell* cell(const QString& x, const QString& y) const;
 };
 
 struct View {

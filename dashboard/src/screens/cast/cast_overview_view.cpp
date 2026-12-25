@@ -291,6 +291,8 @@ void OverviewView::fill_trait_map() {
                                ? view_.trait_map_windows.value(window)
                                : view_.trait_map;
   trait_map_->set_map(mapped);
+  const int dial = explore_dial_ ? explore_dial_->value() : 50;
+  trait_map_->set_overlay(view_.library, dial);
   QString note = mapped.note;
   if (note.isEmpty()) {
     note = QStringLiteral("Empty cells are hatched. A hollow ring means partial cards could fill "
@@ -304,10 +306,15 @@ void OverviewView::fill_trait_map() {
   }
   trait_note_->setText(note);
   if (!library_note_) return;
-  const int dial = explore_dial_ ? explore_dial_->value() : 50;
   QString library = view_.library.note;
   if (library.isEmpty()) {
     library = QStringLiteral("Catalog counts stay in this session. The live catalog was not opened.");
+  }
+  if (view_.library.cells.empty()) {
+    library += QStringLiteral(" No catalog overlay; the card map is unchanged.");
+  } else if (dial >= 60 && view_.library.unused_concepts.size() > 0) {
+    library += QStringLiteral(" Unmined Concepts with no cell stay off the map: %1.")
+                   .arg(view_.library.unused_concepts.size());
   }
   library += QStringLiteral(" Listings %1, sources %2, games %3. Concept %4, Reference %5, "
                             "Archived %6, Dropped %7. Coverage %8. Exploration ratio %9. "

@@ -167,11 +167,28 @@ QWidget* DesignerView::build_results(QWidget* parent) {
 
 void DesignerView::set_library(const LibraryView& library) {
   if (!matcher_note_) return;
+  auto lines = [](const std::vector<MatchCard>& cards) {
+    QStringList out;
+    for (const MatchCard& card : cards) {
+      QString line = card.id;
+      if (!card.matched.isEmpty()) {
+        line += QStringLiteral(" matched ") + card.matched.join(QStringLiteral(", "));
+      }
+      if (!card.missed.isEmpty()) {
+        line += QStringLiteral(" missed ") + card.missed.join(QStringLiteral(", "));
+      }
+      if (!card.unknown.isEmpty()) {
+        line += QStringLiteral(" unknown ") + card.unknown.join(QStringLiteral(", "));
+      }
+      if (card.no_cell) line += QStringLiteral(" no cell");
+      out << line;
+    }
+    return out.join(QStringLiteral("; "));
+  };
   matcher_note_->setText(
-      QStringLiteral("Brief matcher: exploit %1, explore %2. Opaque ids only. "
+      QStringLiteral("Brief matcher. Exploit: %1. Explore: %2. "
                      "Unknown traits stay apart from a miss. Live catalog opened: %3.")
-          .arg(library.exploit_ids.join(QStringLiteral(", ")),
-               library.explore_ids.join(QStringLiteral(", ")),
+          .arg(lines(library.exploit), lines(library.explore),
                library.live_catalog_opened ? QStringLiteral("yes") : QStringLiteral("no")));
 }
 

@@ -284,6 +284,20 @@ class CastCatalogLibrary(unittest.TestCase):
         self.assertIn("ch-testa", inherited)
         no_cell = {row["listing"] for row in payload["no_cell"]}
         self.assertIn("ch-ref-e", no_cell)
+        overlay = {(row["x"], row["y"]): row for row in payload["cells"]}
+        held = overlay[("tall", "slim")]
+        self.assertEqual(held["Reference"], 1)
+        self.assertEqual(held["game"], 1)
+        self.assertNotIn("ch-ref-e", {row["listing"] for row in payload["inherited"]})
+        unused = {row["listing"]: row for row in payload["unused_concepts"]}
+        self.assertTrue(unused["ch-concept-c"]["no_cell"])
+        coverage = {row["id"]: row for row in payload["coverage"]["characters"]}
+        self.assertEqual(coverage["alder"]["group"], "Playable")
+        self.assertTrue(coverage["alder"]["refs"])
+        exploit = next(row for row in payload["matcher"]["exploit"] if row["id"] == "ch-testa")
+        self.assertIn("unknown", exploit)
+        self.assertIn("matched", exploit)
+        self.assertIn("missed", exploit)
         blob = json.dumps(payload)
         self.assertNotIn("Alder", blob)
         self.assertTrue(payload["matcher"]["explore"])
