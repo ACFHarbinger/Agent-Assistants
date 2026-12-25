@@ -39,6 +39,8 @@ ENV_TEST_NO_REAL_BUS = TEST_NO_REAL_BUS_ENV
 DEFAULT_QUESTION_TO: tuple[str, ...] = ("overseer",)
 _OVERSEER_HANDLES = frozenset({"overseer", "cross", "overseercross"})
 STALE_AFTER = timedelta(hours=2)
+# Local scheduler slots the bus always lists, even when fewer cards are installed.
+LOCAL_GPU_SLOTS: tuple[int, ...] = tuple(range(7))
 
 EVENT_TYPES = (
     "task",

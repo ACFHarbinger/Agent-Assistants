@@ -196,6 +196,28 @@ class BusLogTests(unittest.TestCase):
         self.assertTrue(after["questions"][0]["answered"])
         self.assertEqual(after["questions"][0]["answers"][0]["from"], "overseer")
 
+    def test_bus_lists_holders_for_local_slots_0_to_6(self) -> None:
+        empty = bus_log_views.project_state([])
+        listed = {row["slot"]: row["state"] for row in empty["gpu_slots"]}
+        self.assertEqual(set(listed), set(range(7)))
+        self.assertTrue(all(state == "free" for state in listed.values()))
+
+        bus_log.append_event(
+            self.log,
+            bus_log.make_event(
+                sender="grok",
+                ev_type="claim",
+                title="slot 6 hold",
+                refs={"gpu_slot": 6},
+                body="cpu listing",
+            ),
+        )
+        held = {row["slot"]: row for row in bus_log.analyze_log_file(self.log)["gpu_slots"]}
+        self.assertEqual(set(held), set(range(7)))
+        self.assertEqual(held[6]["state"], "held")
+        self.assertEqual(held[6]["holder"], "grok")
+        self.assertEqual(held[0]["state"], "free")
+
     def test_archive_old_months_gzips_closed_events_and_keeps_active_ones(self) -> None:
         nov = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
         dec = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
