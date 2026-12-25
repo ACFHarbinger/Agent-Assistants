@@ -71,6 +71,10 @@ QString landmarks_post_path() { return QStringLiteral("/figure-lab/landmarks"); 
 
 QString proposals_path() { return QStringLiteral("/figure-lab/proposals"); }
 
+QString proposals_get_path(const QString& id) {
+  return QStringLiteral("/figure-lab/proposals?id=%1").arg(encoded(id));
+}
+
 QString traitmap_path(const QString& x, const QString& y, const QString& split) {
   QString out = QStringLiteral("/figure-lab/traitmap?x=%1&y=%2").arg(encoded(x), encoded(y));
   if (!split.isEmpty()) out += QStringLiteral("&split=") + encoded(split);

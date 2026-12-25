@@ -30,4 +30,7 @@ std::optional<double> figure_facing_shoulders_hips(const FigureMesh& figure,
 // Body perimeter of a cut, from chained segments of the body part. 0 when empty.
 double slice_perimeter(const FigureSlice& slice);
 
+// Crown to the narrowest neck cut between 80 % and 92 % of height. nullopt when no neck is found.
+std::optional<double> measure_head_height(const FigureMesh& figure);
+
 }  // namespace rp::dashboard::figure_lab

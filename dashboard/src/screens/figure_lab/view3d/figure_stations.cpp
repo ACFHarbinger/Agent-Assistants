@@ -153,4 +153,25 @@ double slice_perimeter(const FigureSlice& slice) {
   return best;
 }
 
+std::optional<double> measure_head_height(const FigureMesh& figure) {
+  if (figure.height <= 0) return std::nullopt;
+  double best_at = 0;
+  double best_w = 0;
+  bool found = false;
+  for (int i = 0; i < 13; ++i) {
+    const double at = 0.80 + 0.12 * i / 12.0;
+    const FigureSlice s = slice_figure(figure, at * figure.height, figure.height);
+    if (s.empty()) continue;
+    const double w = s.has_body() ? s.body_width() : s.width();
+    if (w <= 0) continue;
+    if (!found || w < best_w) {
+      best_w = w;
+      best_at = at;
+      found = true;
+    }
+  }
+  if (!found || best_at <= 0 || best_at >= 1) return std::nullopt;
+  return figure.height * (1.0 - best_at);
+}
+
 }  // namespace rp::dashboard::figure_lab

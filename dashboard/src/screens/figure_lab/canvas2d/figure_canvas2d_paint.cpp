@@ -151,6 +151,15 @@ void FigureCanvas2D::paintOverlay(QPainter& p) const {
     const double row = band_row(f, landmarks_.bands[i]);
     const double y = hline(row, line_pen(colour, landmarks_.band_placed(b)));
     halo_text(p, QPointF(x0 + 4, y - 5), short_label(before_[i], side_), colour);
+    // A11: sample ring at the station. Dragging the band line moves where we measure.
+    {
+      const QPointF left = imageToWidget({displayedEdge(b, true), row});
+      const QPointF right = imageToWidget({displayedEdge(b, false), row});
+      const double rx = std::abs(right.x() - left.x()) * 0.5;
+      p.setPen(QPen(colour, 1.4));
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(QPointF(0.5 * (left.x() + right.x()), y), std::max(8.0, rx), 7.0);
+    }
 
     const EdgeHandles& e = edges_[i];
     const QPointF left = imageToWidget({displayedEdge(b, true), row});

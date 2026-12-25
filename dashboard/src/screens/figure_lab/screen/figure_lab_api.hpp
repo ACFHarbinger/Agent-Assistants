@@ -42,6 +42,7 @@ QString subjects_path();
 QString landmarks_get_path(const QString& id, const QString& asset);
 QString landmarks_post_path();
 QString proposals_path();
+QString proposals_get_path(const QString& id);
 // x and y default to height_class and build on the server; an empty split sends none.
 QString traitmap_path(const QString& x, const QString& y, const QString& split);
 // The concept's art_url as the subjects reply gives it, plus "&safe=1" when Safe Share is on

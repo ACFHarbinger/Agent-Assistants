@@ -1,9 +1,12 @@
 #include "screens/figure_lab/view3d/figure_view3d.hpp"
 
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QResizeEvent>
 #include <QTimer>
+
+#include "screens/figure_lab/core/honest.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +120,24 @@ void FigureView3D::setOverlay(bool on) {
   scheduleUpdate(false);
 }
 
+void FigureView3D::setMirrorOverlay(bool on) {
+  mirror_ = on;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setBandFraction(Band band, double at) {
+  if (at <= 0.05 || at >= 0.95) return;
+  profile_.band_at[static_cast<std::size_t>(band)] = at;
+  placed_[static_cast<std::size_t>(band)] = true;
+  readings_pending_ = true;
+  scheduleUpdate(false);
+}
+
+bool FigureView3D::cameraLocked() const {
+  if (!hasModel() || turntable_) return false;
+  return camera_on_preset(yaw_deg_, view_yaw_degrees(view_));
+}
+
 void FigureView3D::setTurntable(bool on) {
   turntable_ = on;
   if (on) {
@@ -223,5 +244,29 @@ void FigureView3D::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
   scheduleUpdate(false);
 }
+
+void FigureView3D::mousePressEvent(QMouseEvent* event) {
+  if (!hasModel() || !cameraLocked()) return;
+  const FigureReadings& r = readings_;
+  int best = -1;
+  double best_d = 12.0;
+  for (Band b : kBands) {
+    const double y = height() * (1.0 - r.original[static_cast<std::size_t>(b)].at) * 0.85 + height() * 0.08;
+    const double d = std::abs(event->position().y() - y);
+    if (d < best_d) {
+      best_d = d;
+      best = static_cast<int>(b);
+    }
+  }
+  drag_band_ = best;
+}
+
+void FigureView3D::mouseMoveEvent(QMouseEvent* event) {
+  if (drag_band_ < 0 || !hasModel()) return;
+  const double at = 1.0 - (event->position().y() / std::max(1, height()));
+  setBandFraction(static_cast<Band>(drag_band_), std::clamp(at, 0.08, 0.92));
+}
+
+void FigureView3D::mouseReleaseEvent(QMouseEvent*) { drag_band_ = -1; }
 
 }  // namespace rp::dashboard::figure_lab

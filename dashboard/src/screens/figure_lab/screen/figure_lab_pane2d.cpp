@@ -69,6 +69,19 @@ bool Pane2D::setLandmarksJson(const QJsonObject& json, QString* error) {
 void Pane2D::resetLandmarks() { canvas_->resetLandmarks(); }
 int Pane2D::autoFitEdges() { return canvas_->autoFitAllEdges(); }
 
+CanvasLandmarks Pane2D::landmarks() const { return canvas_->landmarks(); }
+
+double Pane2D::frameHeightPx() const {
+  const ImageFrame& f = canvas_->landmarks().frame;
+  return f.floor_y - f.crown_y;
+}
+
+void Pane2D::setBandFractions(const std::array<double, 3>& bands) {
+  CanvasLandmarks lm = canvas_->landmarks();
+  lm.bands = bands;
+  canvas_->setLandmarks(lm);
+}
+
 ViewReadings Pane2D::readings() const {
   ViewReadings out;
   out.available = canvas_->hasImage();

@@ -15,6 +15,10 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QColor>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QTableWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -187,6 +191,9 @@ QWidget* FigureLabWidget::build_studio() {
   honest_ = wrapping_label(QStringLiteral("Honest numbers: nothing loaded."), bottom);
   honest_->setObjectName(QStringLiteral("figureLabHonest"));
   lb->addWidget(honest_);
+  evidence_ = wrapping_label(QStringLiteral("Evidence: click a reading."), bottom);
+  evidence_->setObjectName(QStringLiteral("figureLabEvidence"));
+  lb->addWidget(evidence_);
   readings_ = new QTableWidget(3, kColumns, bottom);
   readings_->setObjectName(QStringLiteral("figureLabReadings"));
   readings_->setHorizontalHeaderLabels({QStringLiteral("Band"), QStringLiteral("2D concept"),
@@ -203,6 +210,7 @@ QWidget* FigureLabWidget::build_studio() {
                               3 * readings_->verticalHeader()->defaultSectionSize() +
                               2 * readings_->frameWidth() + 2);
   lb->addWidget(readings_);
+  connect(readings_, &QTableWidget::cellClicked, this, &FigureLabWidget::show_evidence);
 
   centre->setStretchFactor(0, 4);
   centre->setStretchFactor(1, 1);
@@ -310,6 +318,16 @@ QWidget* FigureLabWidget::build_sliders() {
   heels_->setToolTip(QStringLiteral("Off subtracts the heel offset from stature. Display only."));
   lf->addRow(heels_);
   connect(heels_, &QCheckBox::toggled, this, [this](bool) { readings_timer_.start(); });
+  mirror_ = new QCheckBox(QStringLiteral("Mesh mirror overlay"), look);
+  mirror_->setObjectName(QStringLiteral("figureLabMirror"));
+  lf->addRow(mirror_);
+  connect(mirror_, &QCheckBox::toggled, this, [this](bool on) { pane3d_->setMirrorOverlay(on); });
+  parts_ = new QCheckBox(QStringLiteral("Parts mesh"), look);
+  parts_->setObjectName(QStringLiteral("figureLabParts"));
+  parts_->setEnabled(false);
+  parts_->setToolTip(QStringLiteral("Shown only when a *_parts.glb exists. Otherwise the plate stays a single outline."));
+  lf->addRow(parts_);
+  connect(parts_, &QCheckBox::toggled, this, [this](bool) { load_model(model_); });
   auto apply_ghost = [this]() {
     const double opacity = ghost_opacity_->value() / 100.0;
     pane2d_->setGhost(ghost_->isChecked(), opacity);
@@ -344,6 +362,10 @@ QWidget* FigureLabWidget::build_sliders() {
   reply_->setObjectName(QStringLiteral("figureLabReply"));
   sv->addWidget(reply_);
   connect(save_, &QPushButton::clicked, this, &FigureLabWidget::save_proposal);
+  replay_ = new QPushButton(QStringLiteral("Replay last proposal"), save);
+  replay_->setObjectName(QStringLiteral("figureLabReplay"));
+  sv->addWidget(replay_);
+  connect(replay_, &QPushButton::clicked, this, &FigureLabWidget::replay_proposal);
   layout->addWidget(save);
   layout->addStretch(1);
   return panel;
@@ -667,6 +689,15 @@ void FigureLabWidget::refresh_readings() {
   budget_->setText(budget.isEmpty() ? QStringLiteral("1 px = ? mm (nothing loaded)")
                                     : budget.join(QStringLiteral("   |   ")));
 
+  auto span_pct = [](const ScreenReading& s, double height_units) -> std::optional<double> {
+    if (!s.present || height_units <= 0) return std::nullopt;
+    const QJsonValue w = s.before_json.value(QStringLiteral("width_units"));
+    const QJsonValue d = s.before_json.value(QStringLiteral("depth_units"));
+    const double units = w.isDouble() ? w.toDouble() : (d.isDouble() ? d.toDouble() : 0);
+    if (units <= 0) return std::nullopt;
+    return 100.0 * units / height_units;
+  };
+
   QStringList honest;
   const Subject* sub = current_subject();
   if (sub) {
@@ -680,36 +711,52 @@ void FigureLabWidget::refresh_readings() {
     }
     const std::string banner = ranking_banner(tags);
     if (!banner.empty()) honest << QString::fromStdString(banner);
+
+    const double h2 = pane2d_->hasImage() ? pane2d_->frameHeightPx() : 0;
+    const auto w2 = span_pct(r2.bands[1], h2);
+    const auto w3 = r3.bands[1].present ? pane3d_->waistPercentH() : std::nullopt;
     const auto drop = disclose_dropouts(
-        {{"2d", r2.bands[1].present ? std::optional<double>(1.0) : std::nullopt,
-          r2.bands[1].present ? "" : "no 2D waist span"},
-         {"3d", r3.bands[1].present ? std::optional<double>(1.0) : std::nullopt,
-          r3.bands[1].present ? "" : "no 3D waist span"}});
+        {{"2d", w2, w2 ? "" : "no 2D waist span"}, {"3d", w3, w3 ? "" : "no 3D waist span"}});
     if (!drop.dropped.empty()) {
       honest << QStringLiteral("dropped: %1").arg(QString::fromStdString(drop.dropped.front()));
     }
-    if (r2.available && r3.available && r2.bands[1].present && r3.bands[1].present) {
-      const FlipResult flip = flip_test(0.0, 0.0, 0.01);
-      (void)flip;
-      SplitScores scores;
-      scores.shape = 0.0;
-      honest << QString::fromStdString(generated_verdict(scores));
+
+    SplitScores scores;
+    if (w2 && w3) {
+      scores.shape = std::abs(*w2 - *w3) / 100.0;
+      const double nudge = h2 > 0 ? 1.0 / h2 : 0.01;
+      const FlipResult flip = flip_test(*w2, *w3, nudge * 100.0);
+      honest << (flip.tie ? QStringLiteral("flip test: tie")
+                          : QStringLiteral("flip test: %1").arg(QString::fromStdString(flip.winner)));
+    } else {
+      honest << QStringLiteral("flip test: not measured");
     }
+    honest << QString::fromStdString(generated_verdict(scores));
+
     const bool heels = heels_ && heels_->isChecked();
     ProportionInput pin;
-    if (sub->targets.height_cm) pin.height = *sub->targets.height_cm;
-    pin.head = pin.height > 0 ? pin.height / 7.5 : 0;
-    pin.heel_offset = 4.0;
-    const ProportionReadout pr = proportion_readout(pin, heels);
-    if (pr.head_units) {
-      honest << QStringLiteral("%1 head units%2")
-                    .arg(*pr.head_units, 0, 'f', 2)
-                    .arg(heels ? QString() : QStringLiteral(" (heels off)"));
+    if (pane3d_->hasModel()) pin.height = pane3d_->modelHeight();
+    else if (h2 > 0) pin.height = h2;
+    if (const auto head = pane3d_->measuredHeadHeight()) pin.head = *head;
+    if (heel_offset_) pin.heel_offset = *heel_offset_;
+    if (pin.head > 0 && pin.height > 0) {
+      if (!heels && !heel_offset_) {
+        honest << QStringLiteral("heels off: no stored heel offset");
+      } else {
+        const ProportionReadout pr = proportion_readout(pin, heels);
+        if (pr.head_units) {
+          honest << QStringLiteral("%1 head units%2")
+                        .arg(*pr.head_units, 0, 'f', 2)
+                        .arg(heels ? QString() : QStringLiteral(" (heels off)"));
+        }
+      }
+    } else {
+      honest << QStringLiteral("head units: no measured head height");
     }
+
     if (r3.available) {
-      const bool locked = pane3d_->viewIndex() >= 0 && !(turntable_ && turntable_->isChecked());
-      honest << (locked ? QStringLiteral("measurement camera locked")
-                        : QStringLiteral("measurement camera off preset: mm and %H blank"));
+      honest << (pane3d_->cameraLocked() ? QStringLiteral("measurement camera locked")
+                                         : QStringLiteral("measurement camera off preset: mm and %H blank"));
     }
     if (r2.available) {
       honest << QStringLiteral("2D plate: single outline unless a mask is present");
@@ -723,14 +770,52 @@ void FigureLabWidget::refresh_readings() {
           height_difference_text(sub->targets.height_cm, model_cm, sub->lineup_height_cm));
     }
     if (sub->models.size() >= 2) {
-      MakerReading a{sub->id.toStdString(), sub->models[0].maker.toStdString(), "base", "front", 0.10};
-      MakerReading b{sub->id.toStdString(), sub->models[1].maker.toStdString(), "base", "front", 0.12};
-      const MakerCompare cmp = compare_makers(a, b, 0.01);
-      honest << QStringLiteral("single vs multi: %1").arg(QString::fromStdString(cmp.verdict));
+      if (maker_score_a_ && maker_score_b_) {
+        MakerReading a{sub->id.toStdString(), sub->models[0].maker.toStdString(), "base", "front",
+                       *maker_score_a_};
+        MakerReading b{sub->id.toStdString(), sub->models[1].maker.toStdString(), "base", "front",
+                       *maker_score_b_};
+        const MakerCompare cmp = compare_makers(a, b, 0.5);
+        honest << QStringLiteral("maker compare: %1").arg(QString::fromStdString(cmp.verdict));
+      } else {
+        honest << QStringLiteral("maker compare: not measured");
+      }
     }
   }
   honest_->setText(honest.isEmpty() ? QStringLiteral("Honest numbers: pick a subject.")
                                     : honest.join(QStringLiteral(" · ")));
+
+  // A15: corridor tint from measured 2D vs 3D waist %H. No invented card target.
+  if (readings_) {
+    const double h2 = pane2d_->hasImage() ? pane2d_->frameHeightPx() : 0;
+    const auto w2 = span_pct(r2.bands[1], h2);
+    const auto w3 = pane3d_->waistPercentH();
+    for (int row = 0; row < 3; ++row) {
+      QTableWidgetItem* cell = readings_->item(row, 1);
+      if (!cell) continue;
+      if (!w2 || !w3) {
+        cell->setBackground(QColor(0, 0, 0, 0));
+        continue;
+      }
+      const Confidence conf = r2.bands[static_cast<std::size_t>(row)].confidence == QStringLiteral("good")
+                                  ? Confidence::Good
+                                  : Confidence::Low;
+      const Corridor c = tolerance_corridor(*w2 / 100.0, *w3 / 100.0, kDefaultToleranceH, conf);
+      if (c == Corridor::Within) cell->setBackground(QColor(0x2a, 0x5a, 0x32, 90));
+      else if (c == Corridor::Borderline) cell->setBackground(QColor(0x6a, 0x52, 0x18, 90));
+      else if (c == Corridor::Drift) cell->setBackground(QColor(0x6a, 0x28, 0x28, 90));
+      else cell->setBackground(QColor(0x40, 0x40, 0x40, 90));
+    }
+  }
+
+  // A17: bench error beside the 2D waist number when the bench has a front waist row.
+  if (readings_ && pane3d_->hasModel()) {
+    if (const auto err = pane3d_->benchFrontWaistError()) {
+      if (QTableWidgetItem* cell = readings_->item(1, 1)) {
+        cell->setText(cell->text() + QStringLiteral("  bench ±%1 u").arg(std::abs(*err), 0, 'f', 3));
+      }
+    }
+  }
 }
 
 void FigureLabWidget::update_empty_states() {
@@ -749,6 +834,13 @@ void FigureLabWidget::update_empty_states() {
   }
   stack2d_->setCurrentWidget(pane2d_->hasImage() ? pane2d_->widget() : static_cast<QWidget*>(empty2d_));
   stack3d_->setCurrentWidget(pane3d_->hasModel() ? pane3d_->widget() : static_cast<QWidget*>(empty3d_));
+  bool has_parts = false;
+  if (s) {
+    for (const ModelRef& m : s->models) {
+      if (m.file.endsWith(QStringLiteral("_parts.glb"))) has_parts = true;
+    }
+  }
+  if (parts_) parts_->setEnabled(has_parts);
   concept_box_->setEnabled(s && !s->concepts.isEmpty());
   side_box_->setEnabled(pane2d_->hasImage());
   fit_edges_->setEnabled(pane2d_->hasImage());

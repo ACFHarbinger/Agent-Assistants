@@ -16,6 +16,7 @@
 #include <array>
 #include <optional>
 
+#include "screens/figure_lab/canvas2d/canvas2d_model.hpp"
 #include "screens/figure_lab/core/figure_profile.hpp"
 #include "screens/figure_lab/screen/figure_lab_api.hpp"
 
@@ -56,6 +57,9 @@ class Pane2D : public QObject {
   bool setLandmarksJson(const QJsonObject& json, QString* error);
   void resetLandmarks();
   int autoFitEdges();  // bands fitted from the alpha outline
+  CanvasLandmarks landmarks() const;
+  double frameHeightPx() const;
+  void setBandFractions(const std::array<double, 3>& bands);
 
   ViewReadings readings() const;
   QString pixelBudget() const;
@@ -101,6 +105,15 @@ class Pane3D : public QObject {
   QString pixelBudget() const;
   ScaleBasis scaleBasis() const;
   double modelHeight() const;
+  double yawDegrees() const;
+  bool turntable() const;
+  bool cameraLocked() const;
+  std::optional<double> measuredHeadHeight() const;
+  std::optional<double> waistPercentH() const;
+  std::optional<double> benchFrontWaistError() const;
+  std::optional<double> measureWaistPercentH(const QByteArray& bytes) const;
+  void setMirrorOverlay(bool on);
+  void setBandFraction(Band band, double at);
 
  signals:
   void measurementsChanged();

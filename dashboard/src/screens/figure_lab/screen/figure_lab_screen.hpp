@@ -116,6 +116,9 @@ class FigureLabWidget : public QWidget {
   QString model_asset() const { return model_asset_; }
 
   void refresh_readings();
+  void replay_proposal();
+  void show_evidence(int row, int column);
+  void measure_makers();
 
   // Parts, for tests and screenshots.
   Pane2D* pane2d() const { return pane2d_; }
@@ -129,6 +132,7 @@ class FigureLabWidget : public QWidget {
   QLabel* status_label() const { return status_; }
   QLabel* budget_label() const { return budget_; }
   QLabel* honest_label() const { return honest_; }
+  QLabel* evidence_label() const { return evidence_; }
   QLabel* empty2d_label() const { return empty2d_; }
   QLabel* empty3d_label() const { return empty3d_; }
   bool showing_canvas() const;
@@ -228,7 +232,15 @@ class FigureLabWidget : public QWidget {
   QTableWidget* readings_ = nullptr;
   QLabel* budget_ = nullptr;
   QLabel* honest_ = nullptr;
+  QLabel* evidence_ = nullptr;
   QCheckBox* heels_ = nullptr;
+  QCheckBox* mirror_ = nullptr;
+  QCheckBox* parts_ = nullptr;
+  QPushButton* replay_ = nullptr;
+  std::optional<double> heel_offset_;
+  std::optional<double> maker_score_a_;
+  std::optional<double> maker_score_b_;
+  std::array<double, 3> shared_bands_{0.72, 0.62, 0.52};
 
   QSlider* height_ = nullptr;
   std::array<QSlider*, 3> width_{};

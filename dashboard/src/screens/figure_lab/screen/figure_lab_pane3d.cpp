@@ -3,7 +3,15 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <cstdint>
+#include <vector>
+
+#include "screens/figure_lab/core/honest.hpp"
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
+#include "screens/figure_lab/view3d/figure_bench.hpp"
+#include "screens/figure_lab/view3d/figure_stations.hpp"
+#include "screens/figure_lab/view3d/figure_measure.hpp"
+#include "screens/figure_lab/view3d/figure_mesh.hpp"
 #include "screens/figure_lab/view3d/figure_view3d.hpp"
 
 namespace rp::dashboard::figure_lab {
@@ -120,6 +128,52 @@ ScaleBasis Pane3D::scaleBasis() const {
 }
 
 double Pane3D::modelHeight() const { return view_->hasModel() ? view_->originalMesh().height : 0; }
+
+double Pane3D::yawDegrees() const { return view_->yawDegrees(); }
+bool Pane3D::turntable() const { return view_->turntable(); }
+
+bool Pane3D::cameraLocked() const {
+  if (!view_->hasModel() || view_->turntable()) return false;
+  return camera_on_preset(view_->yawDegrees(), view_yaw_degrees(view_->view()));
+}
+
+std::optional<double> Pane3D::measuredHeadHeight() const {
+  if (!view_->hasModel()) return std::nullopt;
+  return measure_head_height(view_->originalMesh());
+}
+
+std::optional<double> Pane3D::waistPercentH() const {
+  if (!view_->hasModel()) return std::nullopt;
+  const double h = view_->originalMesh().height;
+  const double w = view_->readings().original[static_cast<std::size_t>(Band::Waist)].m.width_units;
+  if (h <= 0 || w <= 0) return std::nullopt;
+  return 100.0 * w / h;
+}
+
+std::optional<double> Pane3D::benchFrontWaistError() const {
+  if (!view_->hasModel()) return std::nullopt;
+  const BenchReport bench = run_measure_bench(view_->originalMesh());
+  for (const BenchRow& row : bench.rows) {
+    if (row.measurement == "waist_width" && row.condition == "front") return row.error;
+  }
+  return std::nullopt;
+}
+
+std::optional<double> Pane3D::measureWaistPercentH(const QByteArray& bytes) const {
+  std::vector<std::uint8_t> data(reinterpret_cast<const std::uint8_t*>(bytes.constData()),
+                                 reinterpret_cast<const std::uint8_t*>(bytes.constData()) + bytes.size());
+  FigureMesh mesh;
+  if (!parse_figure_glb(data, mesh)) return std::nullopt;
+  const FigureReadings r = measure_figure(mesh, mesh, FigureProfile{}, CardTargets{}, {false, false, false});
+  const double h = mesh.height;
+  const double w = r.original[static_cast<std::size_t>(Band::Waist)].m.width_units;
+  if (h <= 0 || w <= 0) return std::nullopt;
+  return 100.0 * w / h;
+}
+
+void Pane3D::setMirrorOverlay(bool on) { view_->setMirrorOverlay(on); }
+
+void Pane3D::setBandFraction(Band band, double at) { view_->setBandFraction(band, at); }
 
 QString Pane3D::pixelBudget() const {
   if (!view_->hasModel()) return {};

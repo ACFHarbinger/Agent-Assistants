@@ -71,6 +71,8 @@ int main() {
     expect(r.original[1].station_source == "derived", "unplaced waist is derived from the mesh");
     expect(r.original[1].perimeter_units > 0, "waist perimeter is reported");
     expect(r.original[1].half_left > 0 && r.original[1].half_right > 0, "half-spans reported");
+    const auto head = measure_head_height(man);
+    expect(head && *head > 0.05 * H && *head < 0.30 * H, "mannequin head height is measured from the neck");
     FigureMesh cut = man;
     cut.truncated = true;
     const FigureReadings rc =
