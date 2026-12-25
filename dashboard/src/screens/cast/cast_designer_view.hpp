@@ -95,6 +95,12 @@ class DesignerView : public ViewBase {
   QLabel* suggest_note_ = nullptr;
   QLabel* status_ = nullptr;
   QLabel* matcher_note_ = nullptr;
+  QLabel* pairwise_note_ = nullptr;
+  QLabel* m4_note_ = nullptr;
+  QPushButton* pick_left_ = nullptr;
+  QPushButton* pick_right_ = nullptr;
+  QString pairwise_left_;
+  QString pairwise_right_;
   std::vector<Sketch> sketches_;
   QString selected_;
 };

@@ -37,6 +37,7 @@ class HealthView : public ViewBase {
   QLabel* drift_note_ = nullptr;
   QTableWidget* coverage_ = nullptr;
   QLabel* library_note_ = nullptr;
+  QLabel* m4_note_ = nullptr;
   QString selected_;
 };
 

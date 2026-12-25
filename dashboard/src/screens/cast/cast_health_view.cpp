@@ -42,6 +42,10 @@ HealthView::HealthView(QWidget* parent) : ViewBase(parent) {
   coverage_ = make_table({"Character", "Group", "Refs", "Concept", "Model"},
                          QStringLiteral("Library coverage"), page);
   layout->addWidget(coverage_);
+  layout->addWidget(heading(QStringLiteral("M4 stats and references"), page));
+  m4_note_ = muted_label(QString(), page);
+  m4_note_->setWordWrap(true);
+  layout->addWidget(m4_note_);
   layout->addStretch(1);
 
   auto* outer = new QVBoxLayout(this);
@@ -183,6 +187,11 @@ void HealthView::set_data(const Health& health, const QString& category) {
     }
     fit_rows(coverage_, 6);
     note_empty(coverage_, QStringLiteral("No coverage rows in this reply."));
+  }
+  if (m4_note_) {
+    m4_note_->setText(health.library.m4_lines.isEmpty()
+                          ? QStringLiteral("M4 views wait for catalog counts. The preference store is not accepted yet.")
+                          : health.library.m4_lines.join(QStringLiteral(" ")));
   }
 
   summary_->setText(QStringLiteral("%1 error(s), %2 warning(s). Art locks intact: %3 of %4.%5")

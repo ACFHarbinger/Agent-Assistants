@@ -518,4 +518,39 @@ def aggregates(records: list[Record], schema: SchemaInfo, repo: Path | None = No
         "matcher": _brief_match(records, schema, data, inherited, traits),
         "gauges": gauges,
         "images": sorted((data.get("images") or {}).keys()),
+        "m4": _m4(records, schema, data, inherited, repo),
     }
+
+
+def _m4(records: list[Record], schema: SchemaInfo, data: dict,
+        inherited: dict[str, dict], repo: Path | None) -> dict:
+    from . import m4_stats, studio_stats
+
+    payload = m4_stats.bundle(records, schema, data, inherited, repo)
+    if repo is not None:
+        payload["trajectories"] = studio_stats.trajectories(
+            records, schema, repo, repo / "docs/design/characters")
+    else:
+        payload["trajectories"] = {
+            "characters": [],
+            "missing_history": [r.id for r in records if not r.is_form],
+            "note": "Card git history is missing, so trajectories are not drawn.",
+        }
+    payload["lines"] = [
+        payload["near_miss"]["note"],
+        payload["pairwise"]["note"],
+        payload["constellation"]["note"],
+        payload["calibration"]["note"],
+        payload["reasons"]["note"],
+        payload["set_completion"]["note"],
+        payload["contrasts"]["note"],
+        payload["recipe"]["note"],
+        payload["source_loss"]["note"],
+        payload["freshness"]["note"],
+        payload["scenario"]["note"],
+        payload["trajectories"]["note"],
+        payload["measured_refs"]["note"],
+        payload["shape_lookalikes"]["note"],
+        payload["stylisation"]["note"],
+    ]
+    return payload

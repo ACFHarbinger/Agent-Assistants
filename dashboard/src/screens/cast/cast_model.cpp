@@ -295,6 +295,13 @@ LibraryView parse_library(const QJsonObject& data) {
     out.explore.push_back(read_match(row));
     out.explore_ids << str(row, "id");
   }
+  const QJsonObject m4 = obj(data, "m4");
+  out.store_accepted = flag(obj(m4, "store"), "accepted");
+  const QJsonObject pairwise = obj(m4, "pairwise");
+  out.pairwise_left = str(pairwise, "left");
+  out.pairwise_right = str(pairwise, "right");
+  out.pairwise_note = str(pairwise, "note");
+  out.m4_lines = strings(m4.value(QStringLiteral("lines")));
   return out;
 }
 

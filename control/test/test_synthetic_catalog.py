@@ -9,6 +9,7 @@ import os
 import threading
 import time
 import unittest
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
 from unittest.mock import patch
@@ -302,6 +303,27 @@ class CastCatalogLibrary(unittest.TestCase):
         self.assertNotIn("Alder", blob)
         self.assertTrue(payload["matcher"]["explore"])
         self.assertTrue(payload["donors"]["roles"])
+        m4 = payload["m4"]
+        self.assertFalse(m4["store"]["accepted"])
+        self.assertTrue(m4["near_miss"]["empty"])
+        self.assertFalse(m4["pairwise"]["persisted"])
+        self.assertIsNone(m4["pairwise"]["winner"])
+        self.assertEqual(m4["pairwise"]["left"], "ch-testa")
+        self.assertFalse(m4["constellation"]["drawn"])
+        self.assertFalse(m4["calibration"]["plotted"])
+        self.assertTrue(m4["reasons"]["empty"])
+        self.assertIn("wrong_for_this_character", m4["reasons"]["kinds"])
+        self.assertIn("weak_image", m4["reasons"]["kinds"])
+        completion = {row["id"]: row for row in m4["set_completion"]["candidates"]}
+        self.assertIn("unknown", completion["ch-ref-e"])
+        self.assertTrue(completion["ch-ref-e"]["no_cell"])
+        self.assertFalse(m4["scenario"]["saved"])
+        self.assertTrue(m4["scenario"]["temporary"])
+        self.assertEqual(m4["measured_refs"]["measured"], [])
+        self.assertIsNone(m4["measured_refs"]["sidecar"])
+        self.assertFalse(m4["stylisation"]["used"])
+        self.assertTrue(m4["freshness"]["sources"])
+        self.assertTrue(all(item.startswith("sf-") for item in m4["freshness"]["sources"]))
 
     def test_image_route_serves_fixture_bytes_without_a_tier_filter(self):
         from src.dashboard.cast.catalog_library import image_bytes
@@ -326,3 +348,41 @@ class CastRefHttp(ServerCase):
         self.assertEqual(status, 400)
         status, _, missing = self.call("GET", "/catalog/cast-refs/img-missing")
         self.assertEqual(status, 404)
+
+
+class PreferenceStoreClosed(unittest.TestCase):
+    def test_pairwise_pick_is_not_persisted(self):
+        from src.dashboard.cast import preference_store
+
+        root = Path(__file__).resolve().parents[1] / "src/dashboard/cast"
+        before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+        with self.assertRaises(preference_store.StoreNotAccepted):
+            preference_store.persist_pick("ch-testa", "ch-probe-b", "ch-testa")
+        with self.assertRaises(preference_store.StoreNotAccepted):
+            preference_store.persist_score("ch-testa", "fixture", 0.5)
+        with self.assertRaises(preference_store.StoreNotAccepted):
+            preference_store.persist_reason("ch-testa", "weak_image", "blur")
+        after = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+        self.assertEqual(before, after)
+        store = preference_store.empty_store()
+        self.assertFalse(store["accepted"])
+        self.assertEqual(store["pairwise"], [])
+
+    def test_aggregates_do_not_write_a_card(self):
+        from src.dashboard.cast import catalog_library
+        from src.dashboard.cast.parser import Record
+        from src.dashboard.cast.schema import Field, SchemaInfo
+
+        card = Path(__file__).resolve().parent / "fixtures/cast/valid/alder.md"
+        before = card.read_bytes() if card.is_file() else b""
+        schema = SchemaInfo("fixture", [
+            Field("stats.height_class", "enum", ("short", "tall")),
+            Field("stats.build", "enum", ("slim", "athletic")),
+            Field("stats.bust", "enum", ("small", "medium")),
+        ])
+        records = [Record("alder", "alder", "Alder", "Alder", "playable",
+                          {"stats": {"height_class": "tall", "build": "slim", "bust": "small"}},
+                          "alder.md")]
+        catalog_library.aggregates(records, schema)
+        if card.is_file():
+            self.assertEqual(card.read_bytes(), before)

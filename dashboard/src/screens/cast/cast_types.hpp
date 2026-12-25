@@ -319,6 +319,11 @@ struct LibraryView {
   std::vector<MatchCard> exploit;
   std::vector<MatchCard> explore;
   bool migration_applied = false;
+  bool store_accepted = false;
+  QString pairwise_left;
+  QString pairwise_right;
+  QString pairwise_note;
+  QStringList m4_lines;
 
   const LibraryCell* cell(const QString& x, const QString& y) const;
 };

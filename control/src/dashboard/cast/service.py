@@ -168,7 +168,20 @@ def _profile(ctx: _Context, request: dict) -> dict:
             "undecided": tbd["characters"][0] if tbd["characters"] else None,
             "art": next((a for a in checked["art"] if a["id"] == record.base_id), None),
             "issues": [i for i in checked["issues"] if i["id"] == record.base_id],
-            "radar": studio_stats.radar_overlay(record, cast, ctx.schema, neighbours)}
+            "radar": _radar_with_refs(record, cast, ctx, neighbours)}
+
+
+def _radar_with_refs(record, cast, ctx: _Context, neighbours: list[dict]) -> dict:
+    from . import catalog_library, m4_stats, studio_stats
+
+    radar = studio_stats.radar_overlay(record, cast, ctx.schema, neighbours)
+    data = catalog_library.load_fixture()
+    inherited = catalog_library._inherit_cells(data, ctx.records)
+    refs = m4_stats.radar_refs(record, inherited, data)
+    radar["refs"] = refs["refs"]
+    radar["refs_note"] = refs["note"]
+    radar["note"] = refs["note"] if refs["on_radar"] else radar.get("note")
+    return radar
 
 
 def _traits(request: dict, key: str = "traits") -> dict:

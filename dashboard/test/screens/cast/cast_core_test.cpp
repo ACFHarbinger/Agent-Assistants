@@ -197,6 +197,15 @@ void test_studio_payloads() {
   CHECK(library.coverage_rows.front().has_concept);
   CHECK(library.exploit.front().unknown == QStringList{"stats.bust"});
   CHECK(library.explore.front().no_cell);
+  const LibraryView m4 = parse_library(json_object(R"({
+    "m4": {"store": {"accepted": false},
+           "pairwise": {"left": "ch-testa", "right": "ch-probe-b",
+                        "note": "The pick is not persisted."},
+           "lines": ["Near-miss shelf is empty until a score store exists."]}
+  })"));
+  CHECK(!m4.store_accepted);
+  CHECK(m4.pairwise_left == "ch-testa" && m4.pairwise_right == "ch-probe-b");
+  CHECK(m4.m4_lines.size() == 1);
   CHECK(cell_emphasis(false, library.cell("tall", "slim"), 0) == CellEmphasis::Card);
   CHECK(cell_emphasis(true, library.cell("tall", "slim"), 0) == CellEmphasis::ExploitLit);
   CHECK(cell_emphasis(true, library.cell("tall", "slim"), 100) == CellEmphasis::ExploreDim);

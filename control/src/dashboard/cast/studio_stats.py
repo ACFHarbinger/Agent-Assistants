@@ -1,10 +1,11 @@
-"""VIZ-STUDIO M2–M3 Track B numbers from cards and files. Read-only.
+"""VIZ-STUDIO M2–M4 Track B numbers from cards and files. Read-only.
 
 B02 hollow rings for partial cards on the trait map.
 B03 assets made before the card's current values.
 B05 radar of a character against her nearest look-alikes.
 B06 representation bars against an even spread (until a custom mix is set).
 B07 trait map at a date, from card git history.
+B31 design-space trajectories from card git history.
 B38 optional circumference fields, only from accepted proposals.
 
 Never writes a card. Never reads the catalog.
@@ -236,7 +237,8 @@ def radar_overlay(record: Record, records: list[Record], schema: SchemaInfo, nei
         "subject": subject,
         "neighbours": picked,
         "neighbour_mean": mean_axes,
-        "note": "Cards only. Reference overlays wait for measured references.",
+        "refs": [],
+        "note": "Cards only. Reference overlays wait for measured or inherited data.",
     }
 
 
@@ -328,6 +330,10 @@ def _card_rel(cards_dir: Path, repo: Path, record: Record) -> str:
         except ValueError:
             return path.name
     candidate = cards_dir / record.file
+    if not candidate.is_file():
+        matches = [found for found in cards_dir.rglob(path.name) if found.is_file()]
+        if len(matches) == 1:
+            candidate = matches[0]
     try:
         return candidate.resolve().relative_to(repo.resolve()).as_posix()
     except ValueError:
@@ -551,5 +557,59 @@ def accepted_measurements(records: list[Record], studio: Path | None = None) -> 
             "Optional circumference fields are read only from accepted proposals. "
             "Cards and the schema are not changed. Width and depth on a proposal "
             "are not treated as circumference."
+        ),
+    }
+
+
+def trajectories(records: list[Record], schema: SchemaInfo, repo: Path, cards_dir: Path) -> dict:
+    """B31: each card's height-class × build path from git history. Read-only."""
+    rows = []
+    missing = []
+    for record in records:
+        if record.is_form:
+            continue
+        card_rel = _card_rel(cards_dir, repo, record)
+        log = _git(repo, "log", "--follow", "--format=%H%x09%cI", "--", card_rel)
+        if not log:
+            missing.append(record.id)
+            continue
+        path = []
+        last = None
+        commits = []
+        for line in log.splitlines():
+            if "\t" not in line:
+                continue
+            commit, stamp = line.split("\t", 1)
+            commits.append((commit, stamp.strip()))
+        commits.reverse()
+        for commit, stamp in commits:
+            blob = _git(repo, "show", f"{commit}:{card_rel}")
+            if blob is None:
+                continue
+            stats = (_front_matter(blob).get("stats") or {})
+            if not isinstance(stats, dict):
+                continue
+            cell = {
+                "x": stats.get("height_class"),
+                "y": stats.get("build"),
+                "split": stats.get("bust"),
+            }
+            key = (cell["x"], cell["y"], cell["split"])
+            if key == last:
+                continue
+            last = key
+            path.append({"commit": commit[:12], "at": stamp, "cell": cell})
+        if not path:
+            missing.append(record.id)
+            continue
+        rows.append({"id": record.id, "path": path, "steps": len(path)})
+    return {
+        "characters": rows,
+        "missing_history": missing,
+        "note": (
+            "Trajectories follow card git history. A card with no history is listed "
+            "as missing. Cards are not written."
+            if rows or missing else
+            "Card git history is missing, so trajectories are not drawn."
         ),
     }

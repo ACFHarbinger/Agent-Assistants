@@ -100,4 +100,5 @@ def check(records: list[Record], repo: Path, cards_dir: Path, expressions: tuple
                 "coverage": library["coverage"],
                 "migration": library["migration"],
                 "counts": library["counts"],
+                "m4": library.get("m4") or {},
             }}

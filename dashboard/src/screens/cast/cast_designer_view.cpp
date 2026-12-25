@@ -61,6 +61,29 @@ DesignerView::DesignerView(QWidget* parent) : ViewBase(parent) {
   matcher_note_ = muted_label(QStringLiteral("Brief matcher waits for catalog counts."), this);
   matcher_note_->setWordWrap(true);
   layout->addWidget(matcher_note_);
+  auto* pair_row = new QHBoxLayout;
+  pick_left_ = new QPushButton(QStringLiteral("Pick left"), this);
+  pick_left_->setObjectName(QStringLiteral("cast_pick_left"));
+  pick_right_ = new QPushButton(QStringLiteral("Pick right"), this);
+  pick_right_->setObjectName(QStringLiteral("cast_pick_right"));
+  pair_row->addWidget(pick_left_);
+  pair_row->addWidget(pick_right_);
+  pair_row->addStretch(1);
+  layout->addLayout(pair_row);
+  pairwise_note_ = muted_label(QStringLiteral("Pairwise picks are not stored."), this);
+  pairwise_note_->setWordWrap(true);
+  layout->addWidget(pairwise_note_);
+  m4_note_ = muted_label(QString(), this);
+  m4_note_->setWordWrap(true);
+  layout->addWidget(m4_note_);
+  connect(pick_left_, &QPushButton::clicked, this, [this]() {
+    pairwise_note_->setText(
+        QStringLiteral("Session winner: %1. The pick is not persisted.").arg(pairwise_left_));
+  });
+  connect(pick_right_, &QPushButton::clicked, this, [this]() {
+    pairwise_note_->setText(
+        QStringLiteral("Session winner: %1. The pick is not persisted.").arg(pairwise_right_));
+  });
   common::LayoutStore::bind_splitter("cast", "designer", splitter_, {340, 660});
 }
 
@@ -190,6 +213,28 @@ void DesignerView::set_library(const LibraryView& library) {
                      "Unknown traits stay apart from a miss. Live catalog opened: %3.")
           .arg(lines(library.exploit), lines(library.explore),
                library.live_catalog_opened ? QStringLiteral("yes") : QStringLiteral("no")));
+  pairwise_left_ = library.pairwise_left;
+  pairwise_right_ = library.pairwise_right;
+  if (pick_left_) {
+    pick_left_->setText(pairwise_left_.isEmpty() ? QStringLiteral("Pick left")
+                                                 : QStringLiteral("Pick %1").arg(pairwise_left_));
+    pick_left_->setEnabled(!pairwise_left_.isEmpty());
+  }
+  if (pick_right_) {
+    pick_right_->setText(pairwise_right_.isEmpty() ? QStringLiteral("Pick right")
+                                                   : QStringLiteral("Pick %1").arg(pairwise_right_));
+    pick_right_->setEnabled(!pairwise_right_.isEmpty());
+  }
+  if (pairwise_note_) {
+    pairwise_note_->setText(
+        library.pairwise_note.isEmpty()
+            ? QStringLiteral("Pair %1 vs %2. A winner stays in this session. The pick is not persisted.")
+                  .arg(pairwise_left_, pairwise_right_)
+            : library.pairwise_note);
+  }
+  if (m4_note_) {
+    m4_note_->setText(library.m4_lines.join(QStringLiteral(" ")));
+  }
 }
 
 void DesignerView::reset_layout() { splitter_->setSizes({340, 660}); }
