@@ -294,7 +294,8 @@ std::vector<SurroundingPiece> build_surroundings(const std::vector<BuildingSite>
 // When the group cannot fit before kFrameMaxDistanceM, the buildings farthest from the
 // origin are dropped one by one; if even the pad and the nearest building cannot share a
 // view (an entry 50-110 m from it), that building is framed alone, whole; a building too
-// big for any view leaves the pad alone. So whatever is framed is whole on screen;
+// wide for that diagonal gets a head-on view with up to 109 m of clearance.
+// If neither fits, only the pad is shown. Whatever is framed is whole on screen;
 // framed_ids lists the buildings kept.
 inline constexpr double kFrameNearM = 25.0;
 inline constexpr double kFrameReachM = 120.0;
@@ -316,7 +317,7 @@ SceneFraming frame_scene(const std::vector<BuildingSite>& sites,
                          double fov_y_deg = 55.0, double aspect = 1.6);
 
 // Orbit framing focused on a single placed building, keeping its whole footprint box inside
-// the view with kFrameMarginFrac margin (up to kFrameMaxDistanceM).
+// the view. Oversized landmarks have the same head-on fallback as the street.
 SceneFraming frame_site(const BuildingSite& site, double fov_y_deg = 55.0, double aspect = 1.6,
                         double yaw_deg = 32.0, double pitch_deg = 22.0);
 

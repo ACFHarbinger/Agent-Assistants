@@ -12,6 +12,56 @@ namespace {
 
 using namespace detail_placement;
 
+// Use one projection test for both entering the street and cycling landmarks.
+bool fit_corners(SceneCamera cam, const std::vector<Vec3>& pts, double vw, double vh,
+                 SceneFraming& out, double near_d, double far_d, double margin) {
+  cam.yaw_deg = out.yaw_deg;
+  cam.pitch_deg = out.pitch_deg;
+  auto fits = [&](double distance) {
+    cam.distance = distance;
+    for (const Vec3& q : pts) {
+      const auto p = cam.project(q, vw, vh);
+      if (!p.visible || p.x < margin * vw || p.x > (1.0 - margin) * vw ||
+          p.y < margin * vh || p.y > (1.0 - margin) * vh) {
+        return false;
+      }
+    }
+    return true;
+  };
+  out.distance = far_d;
+  if (!fits(far_d)) return false;
+  if (fits(near_d)) {
+    out.distance = near_d;
+    return true;
+  }
+  for (int i = 0; i < 40; ++i) {
+    const double mid = 0.5 * (near_d + far_d);
+    (fits(mid) ? far_d : near_d) = mid;
+  }
+  out.distance = far_d;
+  return true;
+}
+
+// The diagonal view of a long wall magnifies its nearer end. Face its long
+// side squarely before giving up on the building. Keep the extra clearance
+// below the 110 m wheel-out transition, even for the widest landmarks.
+bool fit_facade(const SceneCamera& cam, const std::vector<Vec3>& pts, double vw, double vh,
+                SceneFraming& out) {
+  if (pts.empty()) return false;
+  const double width = pts.back().x - pts.front().x;
+  const double depth = pts.back().z - pts.front().z;
+  SceneFraming face = out;
+  face.pitch_deg = 12.0;
+  face.yaw_deg = width >= depth ? 0.0 : 90.0;
+  constexpr double kLastStreetDistanceM = 109.0;
+  if (fit_corners(cam, pts, vw, vh, face, kFrameMinDistanceM, kFrameMaxDistanceM, kFrameMarginFrac) ||
+      fit_corners(cam, pts, vw, vh, face, kFrameMinDistanceM, kLastStreetDistanceM, kFrameMarginFrac * 0.5)) {
+    out = face;
+    return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 SceneFraming frame_scene(const std::vector<BuildingSite>& sites,
@@ -86,36 +136,10 @@ SceneFraming frame_scene(const std::vector<BuildingSite>& sites,
     out.target_z = 0.5 * (lo[2] + hi[2]);
     cam.target = {out.target_x, out.target_y, out.target_z};
 
-    // Closest Orbit distance at which every point projects inside the view, inset by
-    // kFrameMarginFrac on every side (points only move toward the centre as the camera
-    // backs off, so a bisection finds it).
-    auto fits = [&](double d) {
-      cam.distance = d;
-      for (const Vec3& q : pts) {
-        const ProjectedPoint p = cam.project(q, vw, vh);
-        if (!p.visible || p.x < kFrameMarginFrac * vw || p.x > (1.0 - kFrameMarginFrac) * vw ||
-            p.y < kFrameMarginFrac * vh || p.y > (1.0 - kFrameMarginFrac) * vh) {
-          return false;
-        }
-      }
-      return true;
-    };
-    double near_d = kFrameMinDistanceM;
-    double far_d = kFrameMaxDistanceM;
-    if (fits(near_d)) {
-      out.distance = near_d;
+    if (fit_corners(cam, pts, vw, vh, out, kFrameMinDistanceM, kFrameMaxDistanceM, kFrameMarginFrac)) {
       return true;
     }
-    if (!fits(far_d)) {
-      out.distance = far_d;  // too big to fit before the map-exit distance: widest view
-      return false;
-    }
-    for (int i = 0; i < 40; ++i) {
-      const double mid = 0.5 * (near_d + far_d);
-      (fits(mid) ? far_d : near_d) = mid;
-    }
-    out.distance = far_d;
-    return true;
+    return !with_pad && n == 1 && fit_facade(cam, pts, vw, vh, out);
   };
 
   // 1. The pad with every focus building, dropping the farthest until the group fits.
@@ -175,33 +199,9 @@ SceneFraming frame_site(const BuildingSite& site, double fov_y_deg, double aspec
       for (const double z : {b.min_z, b.max_z}) pts.push_back({x, y, z});
     }
   }
-  auto fits = [&](double d) {
-    cam.distance = d;
-    for (const Vec3& q : pts) {
-      const ProjectedPoint p = cam.project(q, vw, vh);
-      if (!p.visible || p.x < kFrameMarginFrac * vw || p.x > (1.0 - kFrameMarginFrac) * vw ||
-          p.y < kFrameMarginFrac * vh || p.y > (1.0 - kFrameMarginFrac) * vh) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  double near_d = 10.0;
-  double far_d = kFrameMaxDistanceM;
-  if (fits(near_d)) {
-    out.distance = near_d;
-    return out;
+  if (!fit_corners(cam, pts, vw, vh, out, 10.0, kFrameMaxDistanceM, kFrameMarginFrac)) {
+    fit_facade(cam, pts, vw, vh, out);
   }
-  if (!fits(far_d)) {
-    out.distance = far_d;
-    return out;
-  }
-  for (int i = 0; i < 40; ++i) {
-    const double mid = 0.5 * (near_d + far_d);
-    (fits(mid) ? far_d : near_d) = mid;
-  }
-  out.distance = far_d;
   return out;
 }
 
