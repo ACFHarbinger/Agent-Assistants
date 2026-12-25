@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/json/json_util.hpp"
+#include "pan_labeler_model.hpp"
 
 #include <map>
 #include <optional>

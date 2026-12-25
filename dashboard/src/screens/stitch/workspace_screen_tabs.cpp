@@ -419,6 +419,7 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     });
 
     tabs_->addTab(page, "5. Blind A/B");
+    build_pan_labeler_tab();
 }
 
 void StitchWorkspaceWidget::set_status(const QString& msg) {

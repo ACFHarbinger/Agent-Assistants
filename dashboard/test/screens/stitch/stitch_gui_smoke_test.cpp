@@ -72,7 +72,9 @@ int main(int argc, char** argv) {
 
     StitchWorkspaceWidget ws;
     ws.set_api_client(&api);
-    assert(ws.feature_tabs()->count() == 5);
+    assert(ws.feature_tabs()->count() == 6);
+    assert(ws.feature_tabs()->tabText(5) == "6. Pan & Cut Labeler");
+    assert(ws.pan_labeler() != nullptr);
     ws.apply_workspace_json(R"({
       "output_path": "/tmp/pan_stitch1.png",
       "adjustments": {

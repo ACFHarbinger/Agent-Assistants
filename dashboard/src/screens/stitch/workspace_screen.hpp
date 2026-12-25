@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workspace_model.hpp"
+#include "pan_labeler_model.hpp"
 #include "ui/frame/screen_status_strip.hpp"
 #include <QJsonObject>
 
@@ -21,6 +22,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -113,6 +115,57 @@ class ClusterPreviewWidget : public QWidget {
     int overlap_y_{0};
 };
 
+class PanLabelerWidget : public QWidget {
+    Q_OBJECT
+
+  public:
+    explicit PanLabelerWidget(QWidget* parent = nullptr);
+
+    const PanLabelSession& session() const { return session_; }
+    PanLabelSession& session() { return session_; }
+    void jump_to(int idx);
+    bool load_folder_path(const QString& folder, int start_idx = 0, int end_idx = -1);
+    bool save_to_dir(const QString& dir);
+    bool load_suggestions_path(const QString& path);
+
+  protected:
+    void keyPressEvent(QKeyEvent* event) override;
+
+  private:
+    void browse_folder();
+    void load_folder();
+    void load_suggestions();
+    void save_labels();
+    void load_labels();
+    void refresh_preview();
+    void refresh_lists();
+    void refresh_all();
+    void set_status(const QString& msg);
+    int selected_row() const;
+    void jump_from_row(int row);
+    void apply_inline_edit(int row);
+    void delete_selected();
+    int selected_suggestion_index() const;
+    void accept_selected_suggestion();
+    void trim_selected_suggestion();
+    void reject_selected_suggestion();
+
+    PanLabelSession session_;
+    bool syncing_table_{false};
+    int selected_cut_after_{-1};
+    int selected_pan_start_{-1};
+    int selected_pan_end_{-1};
+    QLineEdit* folder_edit_{nullptr};
+    QLineEdit* export_dir_edit_{nullptr};
+    QSpinBox* start_spin_{nullptr};
+    QSpinBox* end_spin_{nullptr};
+    QLabel* preview_{nullptr};
+    QLabel* status_{nullptr};
+    QTableWidget* marks_table_{nullptr};
+    QScrollArea* film_scroll_{nullptr};
+    QWidget* filmstrip_{nullptr};
+};
+
 class StitchWorkspaceWidget : public QWidget {
     Q_OBJECT
 
@@ -136,6 +189,7 @@ class StitchWorkspaceWidget : public QWidget {
     const std::vector<FramePairMotionSummary>& motion_summaries() const { return motion_summaries_; }
     const BlindAbSession& blind_ab() const { return blind_ab_; }
     QTabWidget* feature_tabs() { return tabs_; }
+    PanLabelerWidget* pan_labeler() { return pan_labeler_; }
     EditValidationResult current_validation() const;
 
     void set_frame_delta(int frame_index, double dtx, double dty, double dscale = 0.0,
@@ -200,6 +254,7 @@ class StitchWorkspaceWidget : public QWidget {
     void build_hitl_tab();
     void build_clusters_tab();
     void build_blind_ab_tab();
+    void build_pan_labeler_tab();
 
     void rebuild_graph();
     void rebuild_edge_table();
@@ -298,6 +353,9 @@ class StitchWorkspaceWidget : public QWidget {
     QPushButton* ab_reveal_btn_{nullptr};
     QPushButton* ab_inspect_btn_{nullptr};
     QLabel* ab_result_label_{nullptr};
+
+    // Tab 6: Pan & Cut Labeler
+    PanLabelerWidget* pan_labeler_{nullptr};
 };
 
 class StitchWorkspaceScreen : public rp::dashboard::Screen {
