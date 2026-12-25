@@ -347,7 +347,15 @@ void DeduplicatorWidget::populate() {
   }
   groups_->setCurrentIndex(0);
   groups_->setEnabled(groups_->count() > 2);
-  if (pairs_->count()) pairs_->setCurrentRow(0);
+  int restore = 0;
+  const std::string focused = triage_.focused_id();
+  for (int i = 0; i < pairs_->count(); ++i) {
+    if (pairs_->item(i)->data(Qt::UserRole).toString().toStdString() == focused) {
+      restore = i;
+      break;
+    }
+  }
+  if (pairs_->count()) pairs_->setCurrentRow(restore);
   updateButtons();
 }
 

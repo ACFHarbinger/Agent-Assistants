@@ -100,6 +100,16 @@ int main(int argc, char** argv) {
     QKeyEvent undo(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
     gallery_panel.apply_triage_key(&undo);
     assert(gallery_panel.visible_items().size() == 2);
+    items[0].shot_id = "shot-a";
+    items[1].shot_id = "shot-b";
+    gallery_panel.set_items(items, "run-smoke");
+    assert(gallery_panel.triage().focused_id() == "0");
+    QKeyEvent next_shot(QEvent::KeyPress, Qt::Key_BracketRight, Qt::NoModifier);
+    gallery_panel.apply_triage_key(&next_shot);
+    assert(gallery_panel.triage().focused_id() == "1");
+    QKeyEvent prev_shot(QEvent::KeyPress, Qt::Key_BracketLeft, Qt::NoModifier);
+    gallery_panel.apply_triage_key(&prev_shot);
+    assert(gallery_panel.triage().focused_id() == "0");
 
     lightbox.open_items(items, 0);
     assert(lightbox.state().total_count == 2);

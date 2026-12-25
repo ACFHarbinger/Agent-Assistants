@@ -29,6 +29,7 @@
 #include <QTimer>
 #include <QToolButton>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -649,6 +650,19 @@ int main(int argc, char** argv) {
     app.processEvents();
     expect(confirmed && fake.count("POST", "/jobs/pipeline") == 4,
            "declining a long extraction also blocks shortcut submission");
+  }
+
+  {
+    ExtractScreen screen;
+    const auto hints = screen.shortcuts();
+    const auto has_hint = [&](const char* key) {
+      return std::any_of(hints.begin(), hints.end(),
+                         [&](const ShortcutHint& hint) { return hint.keys == key; });
+    };
+    expect(has_hint("K") && has_hint("H") && has_hint("U") && has_hint("B"),
+           "Extract shortcut help lists Keep, Hide, Uncertain and Bridge");
+    expect(has_hint("Z / Ctrl+Z") && has_hint("[ / ]"),
+           "Extract shortcut help lists Undo and shot brackets");
   }
 
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";

@@ -217,34 +217,56 @@ void StitchWidget::on_recent_job_selected() {
 }
 
 void StitchWidget::rebuild_inputs_list() {
+    auto id_of = [](const StitchInputItem& item) {
+        return item.member_id.empty() ? item.path : item.member_id;
+    };
+    auto find_index = [&](const std::string& id) {
+        for (size_t i = 0; i < state_.inputs.size(); ++i) {
+            if (id_of(state_.inputs[i]) == id) return i;
+        }
+        return state_.inputs.size();
+    };
+
     std::vector<rp::dashboard::TriageRow> rows;
     rows.reserve(state_.inputs.size());
-    for (size_t i = 0; i < state_.inputs.size(); ++i) {
-        const auto& item = state_.inputs[i];
-        const std::string id = item.member_id.empty() ? item.path : item.member_id;
-        rows.push_back({id, item.shot_id, triage_.mark_of(id)});
+    for (const auto& item : state_.inputs) {
+        const std::string id = id_of(item);
+        auto mark = triage_.mark_of(id);
+        if (mark == rp::dashboard::TriageMark::Unmarked) {
+            if (!item.role_registration)
+                mark = rp::dashboard::TriageMark::Hide;
+            else if (!item.role_composite)
+                mark = rp::dashboard::TriageMark::Bridge;
+        }
+        rows.push_back({id, item.shot_id, mark});
     }
     triage_.set_rows(std::move(rows));
-    inputs_list_->clear();
-    for (const auto& row : triage_.visible_rows()) {
-        size_t index = state_.inputs.size();
-        for (size_t i = 0; i < state_.inputs.size(); ++i) {
-            const auto& item = state_.inputs[i];
-            const std::string id = item.member_id.empty() ? item.path : item.member_id;
-            if (id == row.id) {
-                index = i;
-                break;
-            }
-        }
+
+    for (const auto& row : triage_.rows()) {
+        const size_t index = find_index(row.id);
         if (index >= state_.inputs.size()) continue;
         auto& item = state_.inputs[index];
         item.role_registration = rp::dashboard::ContactSheetTriage::registration_role(row.mark);
         item.role_composite = rp::dashboard::ContactSheetTriage::composite_role(row.mark);
+    }
+
+    inputs_list_->clear();
+    for (const auto& row : triage_.visible_rows()) {
+        const size_t index = find_index(row.id);
+        if (index >= state_.inputs.size()) continue;
+        const auto& item = state_.inputs[index];
         QString label = handoff::format_input_row(index, item);
         if (row.mark != rp::dashboard::TriageMark::Unmarked)
             label += QString(" · %1").arg(rp::dashboard::triage_mark_label(row.mark));
         auto* lw = new QListWidgetItem(label, inputs_list_);
         lw->setData(Qt::UserRole, QString::fromStdString(row.id));
+    }
+    const std::string focused = triage_.focused_id();
+    for (int i = 0; i < inputs_list_->count(); ++i) {
+        if (inputs_list_->item(i)->data(Qt::UserRole).toString().toStdString() == focused) {
+            inputs_list_->setCurrentRow(i);
+            break;
+        }
     }
     update_member_preview_banner();
 }
