@@ -73,6 +73,8 @@ class FigureView3D : public QWidget {
   void setMirrorOverlay(bool on);
   bool mirrorOverlay() const { return mirror_; }
   void setBandFraction(Band band, double at);
+  void setCameraDistance(double distance);  // 0 = orthographic
+  double cameraDistance() const { return camera_distance_; }
   bool cameraLocked() const;
   // While true the scale basis and frame stay as they were when it was set (frozen ruler).
   void setEditing(bool editing);
@@ -131,6 +133,7 @@ class FigureView3D : public QWidget {
   bool overlay_ = true;
   bool turntable_ = false;
   bool mirror_ = false;
+  double camera_distance_ = 0;
   int drag_band_ = -1;
   bool editing_ = false;
   std::optional<ScaleInfo> frozen_scale_;

@@ -133,8 +133,14 @@ void FigureView3D::setBandFraction(Band band, double at) {
   scheduleUpdate(false);
 }
 
+void FigureView3D::setCameraDistance(double distance) {
+  camera_distance_ = distance > 0 ? distance : 0;
+  ghost_valid_ = false;
+  scheduleUpdate(false);
+}
+
 bool FigureView3D::cameraLocked() const {
-  if (!hasModel() || turntable_) return false;
+  if (!hasModel() || turntable_ || camera_distance_ > 0) return false;
   return camera_on_preset(yaw_deg_, view_yaw_degrees(view_));
 }
 
@@ -220,7 +226,8 @@ const std::vector<std::uint8_t>& FigureView3D::ghostMask(const RasterFrame& fram
   const RasterFrame& g = ghost_frame_;
   const bool same = ghost_valid_ && g.width == frame.width && g.height == frame.height &&
                     g.yaw_deg == frame.yaw_deg && g.px_per_unit == frame.px_per_unit &&
-                    g.floor_x == frame.floor_x && g.floor_y == frame.floor_y;
+                    g.floor_x == frame.floor_x && g.floor_y == frame.floor_y &&
+                    g.camera_distance == frame.camera_distance;
   if (!same) {
     ghost_mask_ = render_silhouette(original_, frame);
     ghost_frame_ = frame;

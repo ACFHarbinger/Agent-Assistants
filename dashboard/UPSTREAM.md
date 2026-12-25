@@ -710,10 +710,14 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/core/figure_profile.hpp` | ca-only | |
 | `src/screens/figure_lab/core/honest.cpp` | ca-only | M2 honest-number rules: groups, hashes, flip test, corridor, proportions. Qt-free. |
 | `src/screens/figure_lab/core/honest.hpp` | ca-only | |
+| `src/screens/figure_lab/core/m3.cpp` | ca-only | M3 adjust, compare, lineup, versions and readings. Qt-free. |
+| `src/screens/figure_lab/core/m3.hpp` | ca-only | |
 | `src/screens/figure_lab/screen.cmake` | ca-only | Target `figure_lab_qt` (the screen) and its tests. |
 | `src/screens/figure_lab/screen/figure_lab_api.cpp` | ca-only | Request paths, reply reading and request bodies for `/figure-lab/*`. |
 | `src/screens/figure_lab/screen/figure_lab_api.hpp` | ca-only | |
 | `src/screens/figure_lab/screen/figure_lab_fetch.cpp` | ca-only | Every request the screen makes. |
+| `src/screens/figure_lab/screen/figure_lab_m3.cpp` | ca-only | M3 panel: adjust, compare, lineup and versions. |
+| `src/screens/figure_lab/screen/figure_lab_m3.hpp` | ca-only | |
 | `src/screens/figure_lab/screen/figure_lab_pane2d.cpp` | ca-only | Adapter from the screen to the 2D canvas. |
 | `src/screens/figure_lab/screen/figure_lab_pane3d.cpp` | ca-only | Adapter from the screen to the 3D view. |
 | `src/screens/figure_lab/screen/figure_lab_panes.hpp` | ca-only | |
@@ -1286,6 +1290,7 @@ did not are verbatim at the new pin.
 | `test/screens/figure_lab/canvas2d/canvas2d_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the 2D canvas. |
 | `test/screens/figure_lab/core/figure_profile_test.cpp` | ca-only | Qt-free test of the proportion core. |
 | `test/screens/figure_lab/core/honest_test.cpp` | ca-only | Qt-free test of the M2 honest-number rules. |
+| `test/screens/figure_lab/core/m3_test.cpp` | ca-only | Qt-free test of the M3 adjust, compare, lineup and versions rules. |
 | `test/screens/figure_lab/screen/figure_lab_screen_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the screen against a fake transport. |
 | `test/screens/figure_lab/screen/figure_lab_screen_logic_test.cpp` | ca-only | Request paths, reply reading, body builders, ratio lock and trait map. |
 | `test/screens/figure_lab/view3d/figure_m2_mesh_test.cpp` | ca-only | Qt-free test of M2 mesh stations, perimeter and the CPU bench. |

@@ -10,8 +10,9 @@ published with a hard link, so two writers never share a name). The store holds 
 only, never a card value, and nothing here touches a card.
 
 A proposal is ``draft``, ``submitted``, ``accepted`` or ``rejected`` (``PROPOSAL_TRANSITIONS``).
-The route reaches only ``draft`` -> ``submitted``; Cross sets the other two by hand. Accepting a
-proposal does not change the card.
+The route reaches ``draft`` -> ``submitted`` for any account, and ``submitted`` -> ``accepted``
+or ``rejected`` only when the account role is overseer. Accepting a proposal returns a card
+diff for review and does not change the card.
 
 Every function raises :class:`Refused` with an HTTP status and plain words; stdlib only.
 """
@@ -37,8 +38,9 @@ PROPOSAL_TRANSITIONS: dict[str, frozenset[str]] = {
     "accepted": frozenset(),
     "rejected": frozenset(),
 }
-# The only edge POST /figure-lab/proposals may take.
+# Edges POST /figure-lab/proposals may take. Accept and reject need an overseer account.
 ROUTE_TRANSITIONS = frozenset({("draft", "submitted")})
+OVERSEER_TRANSITIONS = frozenset({("submitted", "accepted"), ("submitted", "rejected")})
 
 BANDS = ("bust", "waist", "hips")
 VIEWS = ("front", "side", "three-quarter", "back")
@@ -505,10 +507,58 @@ def submit_proposal(body: dict) -> dict:
     if not isinstance(current, str) or current not in PROPOSAL_TRANSITIONS:
         raise Refused(409, f"this proposal's state {current!r} is not one of {', '.join(STATES)}")
     if wanted in ("accepted", "rejected"):
-        raise Refused(403, "only Overseer Cross sets accepted or rejected, and not through this route")
+        raise Refused(403, "only Overseer Cross sets accepted or rejected")
     if (current, wanted) not in ROUTE_TRANSITIONS or wanted not in PROPOSAL_TRANSITIONS.get(current, ()):
         raise Refused(409, f"this proposal is {current!r}; only draft -> submitted is possible here")
     record["state"] = wanted
     record["submitted"] = _iso(now())
+    _write_atomic(path, record)
+    return record
+
+
+def _card_diff(record: dict) -> dict:
+    """Old and new profile values for Cross to review. Never a card write."""
+    profile = record.get("profile") if isinstance(record.get("profile"), dict) else {}
+    fields = []
+    identity = {"height_scale": 1.0}
+    for key, new in (("height_scale", profile.get("height_scale", 1.0)),):
+        if new != identity[key]:
+            fields.append({"field": key, "old": identity[key], "new": new})
+    bands = profile.get("bands") if isinstance(profile.get("bands"), dict) else {}
+    for band in BANDS:
+        row = bands.get(band) if isinstance(bands.get(band), dict) else {}
+        for axis in ("width", "depth"):
+            new = row.get(axis, 1.0)
+            if new != 1.0:
+                fields.append({"field": f"{band}.{axis}", "old": 1.0, "new": new})
+    return {"id": record.get("id"), "fields": fields, "wrote_card": False,
+            "note": "card diff for review; the card is not written"}
+
+
+def decide_proposal(body: dict, account: dict | None) -> dict:
+    """Overseer-only submitted -> accepted/rejected. Accept returns a card diff; no card write."""
+    _keys(body, "the body", ("id", "proposal", "state"), ("id", "proposal", "state"))
+    role = account.get("role") if isinstance(account, dict) else None
+    if role != "overseer":
+        raise Refused(403, "only Overseer Cross sets accepted or rejected")
+    cid = check_id(body["id"])
+    name = body["proposal"]
+    if not isinstance(name, str) or not PROPOSAL.fullmatch(name):
+        raise _bad("proposal must name a stored proposal, such as 20261216T183000Z-1")
+    wanted = _choice(body["state"], "state", STATES)
+    path = _inside(_proposal_dir(cid) / f"{name}.json")
+    if not path.is_file():
+        raise Refused(404, f"{cid} has no proposal {name}")
+    record = _read(path)
+    current = record.get("state")
+    if not isinstance(current, str) or current not in PROPOSAL_TRANSITIONS:
+        raise Refused(409, f"this proposal's state {current!r} is not one of {', '.join(STATES)}")
+    if (current, wanted) not in OVERSEER_TRANSITIONS:
+        raise Refused(409, f"this proposal is {current!r}; overseer moves are submitted -> accepted or rejected")
+    record["state"] = wanted
+    record["decided"] = _iso(now())
+    record["by"] = account.get("name") if isinstance(account.get("name"), str) else "overseer"
+    if wanted == "accepted":
+        record["card_diff"] = _card_diff(record)
     _write_atomic(path, record)
     return record

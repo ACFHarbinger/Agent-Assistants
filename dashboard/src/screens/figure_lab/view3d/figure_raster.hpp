@@ -32,9 +32,13 @@ struct RasterFrame {
   double floor_x = 0;  // screen position of the figure's floor centre (0, 0, 0)
   double floor_y = 0;
   double yaw_deg = 0;
+  double camera_distance = 0;  // 0: orthographic (A13 measuring). Else A43 focal length.
+  double look_y = 0;           // look-at height for perspective
 
+  double perspective(double x, double z) const;
   double screen_x(double x, double z) const;
-  double screen_y(double y) const { return floor_y - y * px_per_unit; }
+  double screen_y(double y) const { return screen_y(0, y, 0); }
+  double screen_y(double x, double y, double z) const;
 };
 
 // A frame that fits `original` with room for edits: `headroom` times its height, and its

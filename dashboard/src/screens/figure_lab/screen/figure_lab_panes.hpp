@@ -60,6 +60,8 @@ class Pane2D : public QObject {
   CanvasLandmarks landmarks() const;
   double frameHeightPx() const;
   void setBandFractions(const std::array<double, 3>& bands);
+  QImage sourceImage() const;
+  QImage previewImage() const;
 
   ViewReadings readings() const;
   QString pixelBudget() const;
@@ -114,6 +116,13 @@ class Pane3D : public QObject {
   std::optional<double> measureWaistPercentH(const QByteArray& bytes) const;
   void setMirrorOverlay(bool on);
   void setBandFraction(Band band, double at);
+  void setCameraDistance(double distance);
+  double cameraDistance() const;
+  std::optional<double> bandWidth(Band band, bool adjusted) const;
+  std::optional<double> bandDepth(Band band, bool adjusted) const;
+  std::optional<double> bandPerimeter(Band band) const;
+  std::optional<double> envelopeWidth(Band band) const;
+  std::optional<double> bodyWidth(Band band) const;
 
  signals:
   void measurementsChanged();

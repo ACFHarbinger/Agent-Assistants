@@ -85,7 +85,9 @@ QImage FigureView3D::compose(const QSize& size, double yaw_deg, FigureView label
                error_.isEmpty() ? QStringLiteral("No model loaded") : QStringLiteral("Model not read: ") + error_);
     return image;
   }
-  const RasterFrame frame = fit_frame(w, h, original_, yaw_deg, 1.15, 20, 64, labelColumnWidth(w));
+  RasterFrame frame = fit_frame(w, h, original_, yaw_deg, 1.15, 20, 64, labelColumnWidth(w));
+  frame.camera_distance = camera_distance_;
+  if (original_.height > 0) frame.look_y = 0.5 * original_.height;
   last_px_per_unit_ = frame.px_per_unit;
   RenderOptions options;
   options.ghost = ghost_;

@@ -4,8 +4,8 @@ VIZ-STUDIO's measurement and proportion studio. It checks a character's concept 
 against her card and previews other proportions in both. The name keeps it apart from the
 Asset Studio screen (`screens/studio/`, routes `/studio/*`).
 
-Status: M1 first slice plus an M2 Track A first cut, a draft for Overseer Cross. Nothing here
-writes a card, the card schema, the catalog or a status.
+Status: M1 first slice, M2 Track A, and an M3 Track A cut, a draft for Overseer Cross. Nothing
+here writes a card, the card schema, the catalog or a status.
 
 ## Parts
 
@@ -133,10 +133,10 @@ A proposal records a previewed adjustment for Cross to judge. It is never applie
 `~/RoguePlay-Data/studio/proposals/<id>/<UTC stamp>-<n>.json`. The server sets `created`
 and `state: "draft"`.
 
-**States.** A proposal is `draft`, `submitted`, `accepted` or `rejected`. Only `draft` →
-`submitted` is reachable through this route. Overseer Cross sets `accepted` and `rejected`,
-by hand or through a later route that is not yet built. Accepting a proposal does not change
-the card. These states are listed in `docs/planning/lifecycles.json`.
+**States.** A proposal is `draft`, `submitted`, `accepted` or `rejected`. Any account may move
+`draft` → `submitted`. Overseer Cross may then accept or reject through the same route; the
+account role must be `overseer`. Accepting returns a `card_diff` for review and does not
+change the card. These states are listed in `docs/planning/lifecycles.json`.
 
 M2 proposals may carry a `shot`: `camera_preset`, `station_fractions`, `excluded_spans`,
 `crop`, `image_sha256` and `mesh_sha256`. If the art or mesh hash has changed, the shot
@@ -177,3 +177,19 @@ The screen prints an "Honest numbers" line under the readings. It is a display r
 3D stations that were not placed are derived from the mesh (bust = largest depth, waist =
 smallest width, hips = largest width below the waist). A truncated mesh stays `unreliable`.
 The CPU bench (`run_measure_bench`) compares orthographic silhouettes with slice truth.
+
+## M3 adjust and compare (Track A cut)
+
+The M3 tab reads the same live 2D and 3D measurements. Missing marks stay missing.
+
+- Adjust: caliper pills, drag-pad request vs sampled result, silhouette and adjacent coupling,
+  deformation heat from `FigureProfile`, snapshots 1–4, squint silhouettes, turnaround frames
+  (a missing angle is a dashed empty frame), snap-to-grade (identity bust, card grade or
+  "no grade"; no centimetre target).
+- Compare: side-by-side wipe and contour, light table (a mismatched angle is left out),
+  crown/eye/floor/bust pegs, crop bookmarks, orthographic vs game/portrait focal length,
+  same-height vs real-height.
+- Lineup: card heights and grades, empty places, Q7 height differences (neither the card nor
+  the lineup table is edited), stand-next-to, one station copied as a height fraction.
+- Versions: onion drift inside one form, forms strip, angle strip, gauges, loops, stature
+  ruler (missing chain marks are named), clothing allowance (single outline without parts).

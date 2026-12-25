@@ -175,6 +175,46 @@ void Pane3D::setMirrorOverlay(bool on) { view_->setMirrorOverlay(on); }
 
 void Pane3D::setBandFraction(Band band, double at) { view_->setBandFraction(band, at); }
 
+void Pane3D::setCameraDistance(double distance) { view_->setCameraDistance(distance); }
+
+double Pane3D::cameraDistance() const { return view_->cameraDistance(); }
+
+namespace {
+const MeshBandReading* band_of(const FigureView3D* view, Band band, bool adjusted) {
+  if (!view || !view->hasModel()) return nullptr;
+  const auto i = static_cast<std::size_t>(band);
+  return adjusted ? &view->readings().adjusted[i] : &view->readings().original[i];
+}
+}  // namespace
+
+std::optional<double> Pane3D::bandWidth(Band band, bool adjusted) const {
+  const MeshBandReading* r = band_of(view_, band, adjusted);
+  if (!r || r->m.width_units <= 0) return std::nullopt;
+  return r->m.width_units;
+}
+
+std::optional<double> Pane3D::bandDepth(Band band, bool adjusted) const {
+  const MeshBandReading* r = band_of(view_, band, adjusted);
+  if (!r || r->m.depth_units <= 0) return std::nullopt;
+  return r->m.depth_units;
+}
+
+std::optional<double> Pane3D::bandPerimeter(Band band) const {
+  const MeshBandReading* r = band_of(view_, band, false);
+  if (!r || r->perimeter_units <= 0) return std::nullopt;
+  return r->perimeter_units;
+}
+
+std::optional<double> Pane3D::envelopeWidth(Band band) const {
+  const MeshBandReading* r = band_of(view_, band, false);
+  if (!r || r->envelope_width_units <= 0) return std::nullopt;
+  return r->envelope_width_units;
+}
+
+std::optional<double> Pane3D::bodyWidth(Band band) const {
+  return bandWidth(band, false);
+}
+
 QString Pane3D::pixelBudget() const {
   if (!view_->hasModel()) return {};
   const auto& scale = view_->readings().scale;

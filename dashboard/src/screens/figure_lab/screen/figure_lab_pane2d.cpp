@@ -1,5 +1,6 @@
 // The 2D adapter. Only the canvas2d header is included here (see figure_lab_panes.hpp).
 
+#include <QImage>
 #include <QJsonObject>
 #include <QWidget>
 
@@ -125,6 +126,13 @@ ViewReadings Pane2D::readings() const {
 
 QString Pane2D::pixelBudget() const {
   return canvas_->hasImage() ? canvas_->pixelBudgetText() : QString();
+}
+
+QImage Pane2D::sourceImage() const { return canvas_->image(); }
+
+QImage Pane2D::previewImage() const {
+  const QImage preview = canvas_->previewImage();
+  return preview.isNull() ? canvas_->image() : preview;
 }
 
 }  // namespace rp::dashboard::figure_lab

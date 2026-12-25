@@ -251,8 +251,14 @@ def proposals(query: dict[str, list[str]]) -> tuple[int, dict, str]:
 
 
 def post_proposal(body: dict | None, account: dict | None = None) -> tuple[int, dict, str]:
-    """A body with ``proposal`` asks to submit that draft; any other body is a new draft."""
+    """A body with ``proposal`` asks to submit that draft, or for Cross to accept or reject it.
+
+    Accepting returns a card diff for review. Nothing here writes a card.
+    """
     if isinstance(body, dict) and "proposal" in body:
+        state = body.get("state")
+        if state in ("accepted", "rejected"):
+            return _stored(lambda: (200, store.decide_proposal(body, account)))
         return _stored(lambda: (200, store.submit_proposal(body)))
     by = account.get("name") if isinstance(account, dict) else None
     return _stored(lambda: (201, store.create_proposal(body if isinstance(body, dict) else None,

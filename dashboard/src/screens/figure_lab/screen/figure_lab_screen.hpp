@@ -34,10 +34,13 @@
 #include "core/screen.h"
 #include "net/api_client.hpp"
 #include "screens/figure_lab/core/figure_profile.hpp"
+#include "screens/figure_lab/core/m3.hpp"
 #include "screens/figure_lab/screen/figure_lab_api.hpp"
+#include "screens/figure_lab/screen/figure_lab_m3.hpp"
 
 class QCheckBox;
 class QComboBox;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -119,6 +122,9 @@ class FigureLabWidget : public QWidget {
   void replay_proposal();
   void show_evidence(int row, int column);
   void measure_makers();
+  void refresh_m3();
+  void apply_m3_profile(FigureProfile profile);
+  M3Panel* m3_panel() const { return m3_; }
 
   // Parts, for tests and screenshots.
   Pane2D* pane2d() const { return pane2d_; }
@@ -151,6 +157,7 @@ class FigureLabWidget : public QWidget {
   QWidget* build_studio();
   QWidget* build_sliders();
   QWidget* build_traitmap();
+  void keyPressEvent(QKeyEvent* event) override;
   QSlider* make_slider(int lo, int hi);
   void connect_slider(QSlider* slider, QLabel* value);
 
@@ -263,6 +270,8 @@ class FigureLabWidget : public QWidget {
   QLabel* unknown_ = nullptr;
   QListWidget* empty_list_ = nullptr;
   QLabel* traitmap_status_ = nullptr;
+  M3Panel* m3_ = nullptr;
+  double lineup_station_ = 0.62;
 };
 
 class FigureLabScreen : public rp::dashboard::Screen {

@@ -66,6 +66,13 @@ struct ModelRef {
   qint64 bytes = 0;
 };
 
+struct FormRef {
+  QString id;
+  QString kind;
+  QString label;
+  CardTargets targets;
+};
+
 struct Subject {
   QString id;
   QString name;
@@ -73,6 +80,7 @@ struct Subject {
   CardTargets targets;  // grades are the card's words; empty / nullopt for null or TBD
   QVector<ConceptRef> concepts;
   QVector<ModelRef> models;
+  QVector<FormRef> forms;
   std::optional<double> lineup_height_cm;  // from the lineup table, when present
 };
 

@@ -139,6 +139,15 @@ QVector<Subject> parse_subjects(const QJsonObject& reply) {
     if (o.value(QStringLiteral("lineup_height_cm")).isDouble()) {
       s.lineup_height_cm = o.value(QStringLiteral("lineup_height_cm")).toDouble();
     }
+    for (const QJsonValue& f : o.value(QStringLiteral("forms")).toArray()) {
+      const QJsonObject fo = f.toObject();
+      FormRef form;
+      form.id = fo.value(QStringLiteral("id")).toString();
+      form.kind = fo.value(QStringLiteral("kind")).toString();
+      form.label = fo.value(QStringLiteral("label")).toString();
+      form.targets = parse_targets(fo.value(QStringLiteral("targets")).toObject(), form.id);
+      if (!form.id.isEmpty()) s.forms.push_back(form);
+    }
     out.push_back(s);
   }
   return out;

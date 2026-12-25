@@ -436,6 +436,9 @@ class ProposalTests(StoreCase):
         for state in ("accepted", "rejected"):
             self.refused(403, "POST", "/figure-lab/proposals",
                          body={"id": "testa", "proposal": name, "state": state})
+            self.refused(403, "POST", "/figure-lab/proposals",
+                         body={"id": "testa", "proposal": name, "state": state},
+                         account={"name": "probe-agent", "role": "partner"})
         self.refused(409, "POST", "/figure-lab/proposals",
                      body={"id": "testa", "proposal": name, "state": "draft"})
         submitted, _ = self.ok(200, "POST", "/figure-lab/proposals",
@@ -446,6 +449,12 @@ class ProposalTests(StoreCase):
         self.assertEqual(stored, submitted)
         self.refused(409, "POST", "/figure-lab/proposals",
                      body={"id": "testa", "proposal": name, "state": "submitted"})
+        accepted, _ = self.ok(200, "POST", "/figure-lab/proposals",
+                              body={"id": "testa", "proposal": name, "state": "accepted"},
+                              account={"name": "overseer", "role": "overseer"})
+        self.assertEqual(accepted["state"], "accepted")
+        self.assertFalse(accepted["card_diff"]["wrote_card"])
+        self.assertIn("not written", accepted["card_diff"]["note"])
         self.refused(404, "POST", "/figure-lab/proposals",
                      body={"id": "testa", "proposal": "20261216T183005Z-9", "state": "submitted"})
         for body in ({"id": "testa", "proposal": "../x", "state": "submitted"},

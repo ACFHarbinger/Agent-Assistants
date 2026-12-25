@@ -68,7 +68,7 @@ void raster_triangle(ScreenVertex a, ScreenVertex b, ScreenVertex c, int width, 
 }
 
 struct Projector {
-  double cs = 1, sn = 0, ppu = 1, fx = 0, fy = 0;
+  double cs = 1, sn = 0, ppu = 1, fx = 0, fy = 0, cam = 0, look = 0;
   explicit Projector(const RasterFrame& f) {
     const double r = f.yaw_deg * kPi / 180.0;
     cs = std::cos(r);
@@ -76,15 +76,21 @@ struct Projector {
     ppu = f.px_per_unit;
     fx = f.floor_x;
     fy = f.floor_y;
+    cam = f.camera_distance;
+    look = f.look_y;
   }
   ScreenVertex project(const float* v) const {
     const double x = v[0], y = v[1], z = v[2];
     ScreenVertex s;
-    const double sx = fx + (x * cs - z * sn) * ppu;
-    const double sy = fy - y * ppu;
+    const double xr = x * cs - z * sn;
+    const double depth = x * sn + z * cs;
+    double k = 1.0;
+    if (cam > 0) k = cam / std::max(0.05, cam - depth);
+    const double sx = fx + xr * ppu * k;
+    const double sy = fy - (look + (y - look) * k) * ppu;
     s.x = static_cast<std::int64_t>(std::llround(sx * kSub));
     s.y = static_cast<std::int64_t>(std::llround(sy * kSub));
-    s.depth = static_cast<float>(x * sn + z * cs);
+    s.depth = static_cast<float>(depth);
     return s;
   }
 };
@@ -129,9 +135,21 @@ const char* view_name(FigureView view) {
   return "?";
 }
 
+double RasterFrame::perspective(double x, double z) const {
+  if (camera_distance <= 0) return 1.0;
+  const double r = yaw_deg * kPi / 180.0;
+  const double depth = x * std::sin(r) + z * std::cos(r);
+  return camera_distance / std::max(0.05, camera_distance - depth);
+}
+
 double RasterFrame::screen_x(double x, double z) const {
   const double r = yaw_deg * kPi / 180.0;
-  return floor_x + (x * std::cos(r) - z * std::sin(r)) * px_per_unit;
+  return floor_x + (x * std::cos(r) - z * std::sin(r)) * px_per_unit * perspective(x, z);
+}
+
+double RasterFrame::screen_y(double x, double y, double z) const {
+  const double k = perspective(x, z);
+  return floor_y - (look_y + (y - look_y) * k) * px_per_unit;
 }
 
 RasterFrame fit_frame(int width, int height, const FigureMesh& original, double yaw_deg,
@@ -155,6 +173,7 @@ RasterFrame fit_frame(int width, int height, const FigureMesh& original, double 
   f.px_per_unit = std::min(usable_h / (h * headroom), usable_w / (2 * radius));
   f.floor_x = left_px + margin_px + usable_w / 2.0;
   f.floor_y = f.height - margin_px;
+  f.look_y = 0.5 * h;
   return f;
 }
 
