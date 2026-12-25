@@ -291,7 +291,8 @@ FigureSlice slice_figure(const FigureMesh& figure, double y, double reference_he
 std::optional<double> figure_facing(const FigureMesh& figure, double reference_height) {
   std::optional<double> best;
   double best_elongation = 0;
-  for (double at : {0.70, 0.74, 0.78}) {
+  // A04: facing from the shoulder and hip slice axes, not from the camera.
+  for (double at : {0.50, 0.52, 0.54, 0.70, 0.74, 0.78}) {
     const FigureSlice s = slice_figure(figure, at * figure.height, reference_height);
     if (s.facing_deg && s.elongation > best_elongation) {
       best = s.facing_deg;

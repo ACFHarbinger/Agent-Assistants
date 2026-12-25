@@ -355,6 +355,21 @@ class LandmarkTests(StoreCase):
         self.refused(400, "POST", "/figure-lab/landmarks", body=LANDMARKS)
         self.assertEqual(json.loads(secret.read_text(encoding="utf-8")), LANDMARKS)
 
+    def test_m2_landmark_fields_and_stale_hash(self):
+        body = {**LANDMARKS, "sha256": "a" * 64, "form": "base", "pose": "front",
+                "station_source": "marked", "confidence": "good", "root": "repo",
+                "source": "game/art/concepts/probe/testa.png"}
+        saved, _ = self.ok(200, "POST", "/figure-lab/landmarks", body=body)
+        self.assertEqual(saved["form"], "base")
+        self.assertEqual(saved["station_source"], "marked")
+        fresh, _ = self.ok(200, "GET", "/figure-lab/landmarks",
+                           query={"id": "testa", "asset": "concept:base:0:front", "sha256": "a" * 64})
+        self.assertNotIn("stale", fresh)
+        stale, _ = self.ok(200, "GET", "/figure-lab/landmarks",
+                           query={"id": "testa", "asset": "concept:base:0:front", "sha256": "b" * 64})
+        self.assertTrue(stale["stale"])
+        self.assertIn("stale marks", stale["stale_reason"])
+
     def test_landmark_fixture_round_trips(self):
         body = json.loads((FIXTURES / "landmarks.json").read_text(encoding="utf-8"))
         checked = store.check_landmarks(body)
@@ -382,6 +397,18 @@ class ProposalTests(StoreCase):
                               account={"name": "probe-agent", "role": "partner"})
         return body
 
+    def test_a_replay_shot_is_stored_and_checked(self):
+        shot = {"camera_preset": "front",
+                "station_fractions": {"bust": 0.72, "waist": 0.62, "hips": 0.52},
+                "excluded_spans": ["arms"], "crop": "full",
+                "image_sha256": "c" * 64, "mesh_sha256": "d" * 64}
+        body = self.create(shot=shot)
+        self.assertEqual(body["shot"]["camera_preset"], "front")
+        self.assertEqual(store.replay_proposal(body, "c" * 64, "d" * 64)["can_replay"], True)
+        lost = store.replay_proposal(body, "e" * 64, "d" * 64)
+        self.assertFalse(lost["can_replay"])
+        self.assertIn("cannot be replayed", lost["reason"])
+
     def test_the_server_sets_created_and_forces_draft(self):
         body = self.create(state="accepted", created="1999-01-01T00:00:00Z")
         self.assertEqual((body["state"], body["created"]), ("draft", "2026-12-16T18:30:05Z"))
@@ -390,6 +417,14 @@ class ProposalTests(StoreCase):
         self.assertEqual(body["profile"], PROFILE)
         stored = self.data / "studio/proposals/testa/20261216T183005Z-1.json"
         self.assertEqual(json.loads(stored.read_text()), body)
+
+    def test_a_handoff_note_is_a_proposal_and_does_not_write_the_card(self):
+        card = self.repo / routes.CARDS_REL / "playable/testa-probe.md"
+        before = card.read_bytes()
+        body = self.create(note="handoff proposal: hips width 1.00 -> 1.04; card is not written")
+        self.assertEqual(body["state"], "draft")
+        self.assertIn("card is not written", body["note"])
+        self.assertEqual(card.read_bytes(), before)
 
     def test_two_in_one_second_get_their_own_files_and_are_listed_in_order(self):
         first, second = self.create(note="one"), self.create(note="two")
@@ -409,6 +444,9 @@ class ProposalTests(StoreCase):
         for state in ("accepted", "rejected"):
             self.refused(403, "POST", "/figure-lab/proposals",
                          body={"id": "testa", "proposal": name, "state": state})
+            self.refused(403, "POST", "/figure-lab/proposals",
+                         body={"id": "testa", "proposal": name, "state": state},
+                         account={"name": "probe-agent", "role": "partner"})
         self.refused(409, "POST", "/figure-lab/proposals",
                      body={"id": "testa", "proposal": name, "state": "draft"})
         submitted, _ = self.ok(200, "POST", "/figure-lab/proposals",
@@ -419,6 +457,12 @@ class ProposalTests(StoreCase):
         self.assertEqual(stored, submitted)
         self.refused(409, "POST", "/figure-lab/proposals",
                      body={"id": "testa", "proposal": name, "state": "submitted"})
+        accepted, _ = self.ok(200, "POST", "/figure-lab/proposals",
+                              body={"id": "testa", "proposal": name, "state": "accepted"},
+                              account={"name": "overseer", "role": "overseer"})
+        self.assertEqual(accepted["state"], "accepted")
+        self.assertFalse(accepted["card_diff"]["wrote_card"])
+        self.assertIn("not written", accepted["card_diff"]["note"])
         self.refused(404, "POST", "/figure-lab/proposals",
                      body={"id": "testa", "proposal": "20261216T183005Z-9", "state": "submitted"})
         for body in ({"id": "testa", "proposal": "../x", "state": "submitted"},
@@ -664,6 +708,18 @@ class ReaderRouteTests(StoreCase):
         self.assertEqual([m["file"] for m in body["subjects"][0]["models"]],
                          ["testa-neutral.glb", "testa_tripo.glb"])
         self.assertEqual(body["subjects"][1]["models"], [])
+
+    def test_lineup_table_height_is_shown_beside_the_card(self):
+        manifest = {"characters": [{"character": "Testa Probe", "body_crown_m": 1.80}]}
+        path = self.repo / routes.LINEUP_REL
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        reader = {"subjects": [{"id": "testa", "name": "Testa Probe",
+                                "targets": {"height_cm": 172}, "concepts": []}]}
+        with patch.object(routes, "run", return_value=(200, reader)):
+            body, _ = self.ok(200, "GET", "/figure-lab/subjects")
+        testa = body["subjects"][0]
+        self.assertEqual(testa["lineup_height_cm"], 180.0)
+        self.assertEqual(testa["lineup_minus_card_cm"], 8.0)
 
     def test_traitmap_passes_its_axes_and_checks_their_names(self):
         asked = []

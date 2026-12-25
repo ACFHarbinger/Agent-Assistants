@@ -1,9 +1,12 @@
 #include "screens/figure_lab/view3d/figure_view3d.hpp"
 
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QResizeEvent>
 #include <QTimer>
+
+#include "screens/figure_lab/core/honest.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +120,46 @@ void FigureView3D::setOverlay(bool on) {
   scheduleUpdate(false);
 }
 
+void FigureView3D::setMirrorOverlay(bool on) {
+  mirror_ = on;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setBandFraction(Band band, double at) {
+  if (at <= 0.05 || at >= 0.95) return;
+  profile_.band_at[static_cast<std::size_t>(band)] = at;
+  placed_[static_cast<std::size_t>(band)] = true;
+  readings_pending_ = true;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setCameraDistance(double distance) {
+  camera_distance_ = distance > 0 ? distance : 0;
+  ghost_valid_ = false;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setLightPreset(LightPreset light) {
+  light_ = light;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setYawDegrees(double yaw_deg) {
+  yaw_deg_ = yaw_deg;
+  ghost_valid_ = false;
+  scheduleUpdate(false);
+}
+
+void FigureView3D::setWire(bool on) {
+  wire_ = on;
+  scheduleUpdate(false);
+}
+
+bool FigureView3D::cameraLocked() const {
+  if (!hasModel() || turntable_ || camera_distance_ > 0) return false;
+  return camera_on_preset(yaw_deg_, view_yaw_degrees(view_));
+}
+
 void FigureView3D::setTurntable(bool on) {
   turntable_ = on;
   if (on) {
@@ -199,7 +242,8 @@ const std::vector<std::uint8_t>& FigureView3D::ghostMask(const RasterFrame& fram
   const RasterFrame& g = ghost_frame_;
   const bool same = ghost_valid_ && g.width == frame.width && g.height == frame.height &&
                     g.yaw_deg == frame.yaw_deg && g.px_per_unit == frame.px_per_unit &&
-                    g.floor_x == frame.floor_x && g.floor_y == frame.floor_y;
+                    g.floor_x == frame.floor_x && g.floor_y == frame.floor_y &&
+                    g.camera_distance == frame.camera_distance;
   if (!same) {
     ghost_mask_ = render_silhouette(original_, frame);
     ghost_frame_ = frame;
@@ -223,5 +267,29 @@ void FigureView3D::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
   scheduleUpdate(false);
 }
+
+void FigureView3D::mousePressEvent(QMouseEvent* event) {
+  if (!hasModel() || !cameraLocked()) return;
+  const FigureReadings& r = readings_;
+  int best = -1;
+  double best_d = 12.0;
+  for (Band b : kBands) {
+    const double y = height() * (1.0 - r.original[static_cast<std::size_t>(b)].at) * 0.85 + height() * 0.08;
+    const double d = std::abs(event->position().y() - y);
+    if (d < best_d) {
+      best_d = d;
+      best = static_cast<int>(b);
+    }
+  }
+  drag_band_ = best;
+}
+
+void FigureView3D::mouseMoveEvent(QMouseEvent* event) {
+  if (drag_band_ < 0 || !hasModel()) return;
+  const double at = 1.0 - (event->position().y() / std::max(1, height()));
+  setBandFraction(static_cast<Band>(drag_band_), std::clamp(at, 0.08, 0.92));
+}
+
+void FigureView3D::mouseReleaseEvent(QMouseEvent*) { drag_band_ = -1; }
 
 }  // namespace rp::dashboard::figure_lab

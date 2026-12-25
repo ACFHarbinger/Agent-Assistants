@@ -30,6 +30,7 @@
 #include "screens/figure_lab/view3d/figure_mesh.hpp"
 #include "screens/figure_lab/view3d/figure_raster.hpp"
 
+class QMouseEvent;
 class QTimer;
 
 namespace rp::dashboard::figure_lab {
@@ -69,6 +70,17 @@ class FigureView3D : public QWidget {
   bool overlay() const { return overlay_; }
   void setTurntable(bool on);
   bool turntable() const { return turntable_; }
+  void setMirrorOverlay(bool on);
+  bool mirrorOverlay() const { return mirror_; }
+  void setBandFraction(Band band, double at);
+  void setCameraDistance(double distance);  // 0 = orthographic
+  double cameraDistance() const { return camera_distance_; }
+  void setLightPreset(LightPreset light);
+  LightPreset lightPreset() const { return light_; }
+  void setYawDegrees(double yaw_deg);
+  void setWire(bool on);
+  bool wire() const { return wire_; }
+  bool cameraLocked() const;
   // While true the scale basis and frame stay as they were when it was set (frozen ruler).
   void setEditing(bool editing);
   bool editing() const { return editing_; }
@@ -98,6 +110,9 @@ class FigureView3D : public QWidget {
  protected:
   void paintEvent(QPaintEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  void mouseMoveEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
 
  private:
   void scheduleUpdate(bool profile_changed);
@@ -122,6 +137,11 @@ class FigureView3D : public QWidget {
   double ghost_opacity_ = 0.35;
   bool overlay_ = true;
   bool turntable_ = false;
+  bool mirror_ = false;
+  double camera_distance_ = 0;
+  LightPreset light_ = LightPreset::Default;
+  bool wire_ = false;
+  int drag_band_ = -1;
   bool editing_ = false;
   std::optional<ScaleInfo> frozen_scale_;
   FigureReadings readings_;

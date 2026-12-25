@@ -708,10 +708,20 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/core.cmake` | ca-only | Target `figure_lab_core` and its test. |
 | `src/screens/figure_lab/core/figure_profile.cpp` | ca-only | `FigureProfile`: the proportion model both views apply. Qt-free. |
 | `src/screens/figure_lab/core/figure_profile.hpp` | ca-only | |
+| `src/screens/figure_lab/core/honest.cpp` | ca-only | M2 honest-number rules: groups, hashes, flip test, corridor, proportions. Qt-free. |
+| `src/screens/figure_lab/core/honest.hpp` | ca-only | |
+| `src/screens/figure_lab/core/m3.cpp` | ca-only | M3 adjust, compare, lineup, versions and readings. Qt-free. |
+| `src/screens/figure_lab/core/m3.hpp` | ca-only | |
+| `src/screens/figure_lab/core/m4.cpp` | ca-only | M4 proxy notes, blend, handoff, held-out angle, ghost, ripple and plates. Qt-free. |
+| `src/screens/figure_lab/core/m4.hpp` | ca-only | |
 | `src/screens/figure_lab/screen.cmake` | ca-only | Target `figure_lab_qt` (the screen) and its tests. |
 | `src/screens/figure_lab/screen/figure_lab_api.cpp` | ca-only | Request paths, reply reading and request bodies for `/figure-lab/*`. |
 | `src/screens/figure_lab/screen/figure_lab_api.hpp` | ca-only | |
 | `src/screens/figure_lab/screen/figure_lab_fetch.cpp` | ca-only | Every request the screen makes. |
+| `src/screens/figure_lab/screen/figure_lab_m3.cpp` | ca-only | M3 panel: adjust, compare, lineup and versions. |
+| `src/screens/figure_lab/screen/figure_lab_m3.hpp` | ca-only | |
+| `src/screens/figure_lab/screen/figure_lab_m4.cpp` | ca-only | M4 panel: proxy, blend, look, cast ripple and plate export. |
+| `src/screens/figure_lab/screen/figure_lab_m4.hpp` | ca-only | |
 | `src/screens/figure_lab/screen/figure_lab_pane2d.cpp` | ca-only | Adapter from the screen to the 2D canvas. |
 | `src/screens/figure_lab/screen/figure_lab_pane3d.cpp` | ca-only | Adapter from the screen to the 3D view. |
 | `src/screens/figure_lab/screen/figure_lab_panes.hpp` | ca-only | |
@@ -724,12 +734,18 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/view3d.cmake` | ca-only | Targets `figure_lab_view3d_core`, `figure_lab_view3d_qt` and their tests. |
 | `src/screens/figure_lab/view3d/figure_measure.cpp` | ca-only | 3D band readings, confidence and scale basis from mesh slices. Qt-free. |
 | `src/screens/figure_lab/view3d/figure_measure.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/figure_bench.cpp` | ca-only | M2 CPU measurement bench v1 from mesh ground truth. |
+| `src/screens/figure_lab/view3d/figure_bench.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/figure_proxy.cpp` | ca-only | M4 hand-made procedural proxy body and CPU cage. |
+| `src/screens/figure_lab/view3d/figure_proxy.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/figure_mesh.cpp` | ca-only | Character GLB placement for measuring, read through the Atlas GLB reader. |
 | `src/screens/figure_lab/view3d/figure_mesh.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/figure_raster.cpp` | ca-only | CPU rasteriser for the 3D view (no OpenGL). |
 | `src/screens/figure_lab/view3d/figure_raster.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/figure_slice.cpp` | ca-only | Horizontal mesh slices at the band heights. |
 | `src/screens/figure_lab/view3d/figure_slice.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/figure_stations.cpp` | ca-only | M2 mesh stations, perimeter and shoulder/hip facing. |
+| `src/screens/figure_lab/view3d/figure_stations.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/figure_view3d.cpp` | ca-only | `FigureView3D` widget: model, profile, readings and the frozen scale. |
 | `src/screens/figure_lab/view3d/figure_view3d.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/figure_view3d_paint.cpp` | ca-only | `FigureView3D` painting and overlay. |
@@ -1279,8 +1295,13 @@ did not are verbatim at the new pin.
 | `test/screens/figure_lab/canvas2d/canvas2d_core_test.cpp` | ca-only | Qt-free test of the 2D canvas core. |
 | `test/screens/figure_lab/canvas2d/canvas2d_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the 2D canvas. |
 | `test/screens/figure_lab/core/figure_profile_test.cpp` | ca-only | Qt-free test of the proportion core. |
+| `test/screens/figure_lab/core/honest_test.cpp` | ca-only | Qt-free test of the M2 honest-number rules. |
+| `test/screens/figure_lab/core/m3_test.cpp` | ca-only | Qt-free test of the M3 adjust, compare, lineup and versions rules. |
+| `test/screens/figure_lab/core/m4_test.cpp` | ca-only | Qt-free test of the M4 proxy, blend, handoff, ghost, ripple and plate rules. |
 | `test/screens/figure_lab/screen/figure_lab_screen_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the screen against a fake transport. |
 | `test/screens/figure_lab/screen/figure_lab_screen_logic_test.cpp` | ca-only | Request paths, reply reading, body builders, ratio lock and trait map. |
+| `test/screens/figure_lab/view3d/figure_m2_mesh_test.cpp` | ca-only | Qt-free test of M2 mesh stations, perimeter and the CPU bench. |
+| `test/screens/figure_lab/view3d/figure_m4_proxy_test.cpp` | ca-only | Qt-free test of the M4 proxy body, bench v2, lighting and wire span. |
 | `test/screens/figure_lab/view3d/figure_view3d_core_test.cpp` | ca-only | Qt-free test of the 3D core. |
 | `test/screens/figure_lab/view3d/figure_view3d_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the 3D view on a synthetic figure. |
 | `test/screens/figure_lab/view3d/figure_view3d_real_glb_test.cpp` | ca-only | Reads the host checkout's character GLBs in place; skips without them. |

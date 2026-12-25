@@ -34,10 +34,14 @@
 #include "core/screen.h"
 #include "net/api_client.hpp"
 #include "screens/figure_lab/core/figure_profile.hpp"
+#include "screens/figure_lab/core/m3.hpp"
 #include "screens/figure_lab/screen/figure_lab_api.hpp"
+#include "screens/figure_lab/screen/figure_lab_m3.hpp"
+#include "screens/figure_lab/screen/figure_lab_m4.hpp"
 
 class QCheckBox;
 class QComboBox;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -116,6 +120,15 @@ class FigureLabWidget : public QWidget {
   QString model_asset() const { return model_asset_; }
 
   void refresh_readings();
+  void replay_proposal();
+  void show_evidence(int row, int column);
+  void measure_makers();
+  void refresh_m3();
+  void apply_m3_profile(FigureProfile profile);
+  M3Panel* m3_panel() const { return m3_; }
+  void refresh_m4();
+  void apply_m4_profile(FigureProfile profile);
+  M4Panel* m4_panel() const { return m4_; }
 
   // Parts, for tests and screenshots.
   Pane2D* pane2d() const { return pane2d_; }
@@ -128,6 +141,8 @@ class FigureLabWidget : public QWidget {
   QLabel* reply_label() const { return reply_; }
   QLabel* status_label() const { return status_; }
   QLabel* budget_label() const { return budget_; }
+  QLabel* honest_label() const { return honest_; }
+  QLabel* evidence_label() const { return evidence_; }
   QLabel* empty2d_label() const { return empty2d_; }
   QLabel* empty3d_label() const { return empty3d_; }
   bool showing_canvas() const;
@@ -146,6 +161,7 @@ class FigureLabWidget : public QWidget {
   QWidget* build_studio();
   QWidget* build_sliders();
   QWidget* build_traitmap();
+  void keyPressEvent(QKeyEvent* event) override;
   QSlider* make_slider(int lo, int hi);
   void connect_slider(QSlider* slider, QLabel* value);
 
@@ -226,6 +242,16 @@ class FigureLabWidget : public QWidget {
   Pane3D* pane3d_ = nullptr;
   QTableWidget* readings_ = nullptr;
   QLabel* budget_ = nullptr;
+  QLabel* honest_ = nullptr;
+  QLabel* evidence_ = nullptr;
+  QCheckBox* heels_ = nullptr;
+  QCheckBox* mirror_ = nullptr;
+  QCheckBox* parts_ = nullptr;
+  QPushButton* replay_ = nullptr;
+  std::optional<double> heel_offset_;
+  std::optional<double> maker_score_a_;
+  std::optional<double> maker_score_b_;
+  std::array<double, 3> shared_bands_{0.72, 0.62, 0.52};
 
   QSlider* height_ = nullptr;
   std::array<QSlider*, 3> width_{};
@@ -248,6 +274,9 @@ class FigureLabWidget : public QWidget {
   QLabel* unknown_ = nullptr;
   QListWidget* empty_list_ = nullptr;
   QLabel* traitmap_status_ = nullptr;
+  M3Panel* m3_ = nullptr;
+  M4Panel* m4_ = nullptr;
+  double lineup_station_ = 0.62;
 };
 
 class FigureLabScreen : public rp::dashboard::Screen {

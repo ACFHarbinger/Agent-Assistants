@@ -16,6 +16,7 @@
 #include <array>
 #include <optional>
 
+#include "screens/figure_lab/canvas2d/canvas2d_model.hpp"
 #include "screens/figure_lab/core/figure_profile.hpp"
 #include "screens/figure_lab/screen/figure_lab_api.hpp"
 
@@ -56,6 +57,11 @@ class Pane2D : public QObject {
   bool setLandmarksJson(const QJsonObject& json, QString* error);
   void resetLandmarks();
   int autoFitEdges();  // bands fitted from the alpha outline
+  CanvasLandmarks landmarks() const;
+  double frameHeightPx() const;
+  void setBandFractions(const std::array<double, 3>& bands);
+  QImage sourceImage() const;
+  QImage previewImage() const;
 
   ViewReadings readings() const;
   QString pixelBudget() const;
@@ -74,7 +80,6 @@ class Pane3D : public QObject {
  public:
   explicit Pane3D(QWidget* parent);
   QWidget* widget() const;
-  FigureView3D* view() const { return view_; }
 
   bool setGlbBytes(const QByteArray& bytes, const QString& label);
   QString lastError() const;
@@ -100,6 +105,27 @@ class Pane3D : public QObject {
 
   ViewReadings readings() const;
   QString pixelBudget() const;
+  ScaleBasis scaleBasis() const;
+  double modelHeight() const;
+  double yawDegrees() const;
+  bool turntable() const;
+  bool cameraLocked() const;
+  std::optional<double> measuredHeadHeight() const;
+  std::optional<double> waistPercentH() const;
+  std::optional<double> benchFrontWaistError() const;
+  std::optional<double> measureWaistPercentH(const QByteArray& bytes) const;
+  void setMirrorOverlay(bool on);
+  void setBandFraction(Band band, double at);
+  void setCameraDistance(double distance);
+  double cameraDistance() const;
+  void setLightPreset(int light);  // 0 default, 1 flat, 2 top-down, 3 rim, 4 cel
+  void setYawDegrees(double yaw_deg);
+  void setWire(bool on);
+  std::optional<double> bandWidth(Band band, bool adjusted) const;
+  std::optional<double> bandDepth(Band band, bool adjusted) const;
+  std::optional<double> bandPerimeter(Band band) const;
+  std::optional<double> envelopeWidth(Band band) const;
+  std::optional<double> bodyWidth(Band band) const;
 
  signals:
   void measurementsChanged();

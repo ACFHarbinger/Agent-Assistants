@@ -10,8 +10,9 @@ published with a hard link, so two writers never share a name). The store holds 
 only, never a card value, and nothing here touches a card.
 
 A proposal is ``draft``, ``submitted``, ``accepted`` or ``rejected`` (``PROPOSAL_TRANSITIONS``).
-The route reaches only ``draft`` -> ``submitted``; Cross sets the other two by hand. Accepting a
-proposal does not change the card.
+The route reaches ``draft`` -> ``submitted`` for any account, and ``submitted`` -> ``accepted``
+or ``rejected`` only when the account role is overseer. Accepting a proposal returns a card
+diff for review and does not change the card.
 
 Every function raises :class:`Refused` with an HTTP status and plain words; stdlib only.
 """
@@ -37,8 +38,9 @@ PROPOSAL_TRANSITIONS: dict[str, frozenset[str]] = {
     "accepted": frozenset(),
     "rejected": frozenset(),
 }
-# The only edge POST /figure-lab/proposals may take.
+# Edges POST /figure-lab/proposals may take. Accept and reject need an overseer account.
 ROUTE_TRANSITIONS = frozenset({("draft", "submitted")})
+OVERSEER_TRANSITIONS = frozenset({("submitted", "accepted"), ("submitted", "rejected")})
 
 BANDS = ("bust", "waist", "hips")
 VIEWS = ("front", "side", "three-quarter", "back")
@@ -197,8 +199,8 @@ def _read(path: Path) -> dict:
 
 LANDMARK_KEYS = ("id", "asset", "view", "frame", "bands", "placed", "updated",
                  # Optional, for staleness and the measuring pitfalls (Codex review F7, F8).
-                 "sha256", "image_size", "source", "tool_version", "heel_offset", "yaw", "pose",
-                 "notes")
+                 "sha256", "image_size", "source", "root", "tool_version", "heel_offset", "yaw",
+                 "pose", "form", "station_source", "confidence", "notes")
 
 
 def landmark_path(cid: str, asset: str) -> Path:
@@ -207,13 +209,30 @@ def landmark_path(cid: str, asset: str) -> Path:
     return _inside(root() / "landmarks" / cid / (asset.replace(":", "__") + ".json"))
 
 
-def get_landmarks(cid, asset) -> dict:
+def landmark_stale(record: dict, sha256: str | None, width=None, height=None) -> str:
+    """Plain words when stored marks must not be reused; empty when they may."""
+    why = []
+    stored = record.get("sha256")
+    if isinstance(stored, str) and isinstance(sha256, str) and sha256 and stored != sha256:
+        why.append("stale marks: the stored sha256 does not match this asset")
+    size = record.get("image_size")
+    if isinstance(size, dict) and width and height:
+        if size.get("width") != width or size.get("height") != height:
+            why.append("stale marks: the stored image size does not match")
+    return "; ".join(why)
+
+
+def get_landmarks(cid, asset, sha256=None, width=None, height=None) -> dict:
     if cid is None or asset is None:
         raise _bad("id and asset are required")
     path = landmark_path(check_id(cid), check_asset(asset).group(0))
     if not path.is_file():
         raise Refused(404, f"no landmarks are stored for {cid} {asset}")
-    return _read(path)
+    record = _read(path)
+    reason = landmark_stale(record, sha256, width, height)
+    if reason:
+        record = {**record, "stale": True, "stale_reason": reason}
+    return record
 
 
 def check_landmarks(body: dict) -> dict:
@@ -251,8 +270,12 @@ def check_landmarks(body: dict) -> dict:
     if "source" in body:
         source = body["source"]
         if not isinstance(source, str) or not SOURCE.fullmatch(source) or ".." in source.split("/"):
-            raise _bad("source must be a path relative to the repo, without ..")
+            raise _bad("source must be a path relative to the declared root, without ..")
         record["source"] = source
+    if "root" in body:
+        if not isinstance(body["root"], str) or not TOKEN.fullmatch(body["root"]):
+            raise _bad("root must be a short declared root such as repo or studio")
+        record["root"] = body["root"]
     if "tool_version" in body:
         record["tool_version"] = _text(body["tool_version"], "tool_version", 64)
     if "heel_offset" in body:
@@ -263,6 +286,14 @@ def check_landmarks(body: dict) -> dict:
         if not isinstance(body["pose"], str) or not TOKEN.fullmatch(body["pose"]):
             raise _bad("pose must be a short name such as front-neutral")
         record["pose"] = body["pose"]
+    if "form" in body:
+        if not isinstance(body["form"], str) or not TOKEN.fullmatch(body["form"]):
+            raise _bad("form must be a short name such as base")
+        record["form"] = body["form"]
+    if "station_source" in body:
+        record["station_source"] = _choice(body["station_source"], "station_source", STATION_SOURCES)
+    if "confidence" in body:
+        record["confidence"] = _choice(body["confidence"], "confidence", CONFIDENCES)
     if "notes" in body:
         record["notes"] = _text(body["notes"], "notes", NOTE_MAX)
     return record
@@ -281,8 +312,13 @@ def save_landmarks(body: dict, known_ids: Callable[[], set[str]]) -> dict:
 # --- proposals ----------------------------------------------------------------------------
 
 PROPOSAL_KEYS = ("id", "asset", "note", "profile", "before", "after",
+                 # M2 replay shot: camera, stations, excluded spans, crop, asset hashes.
+                 "shot",
                  # Set by the server whatever the body says.
                  "state", "created")
+SHOT_KEYS = ("camera_preset", "station_fractions", "excluded_spans", "crop",
+             "image_sha256", "mesh_sha256")
+CAMERA_PRESETS = ("front", "side", "back", "three-quarter-left", "three-quarter-right")
 PROFILE_KEYS = ("height_scale", "falloff", "band_at", "bands")
 READING_KEYS = ("width_cm", "depth_cm", "width_units", "depth_units", "confidence", "reasons",
                 "scale_basis", "station_source")
@@ -349,14 +385,54 @@ def _readings(value, name: str) -> dict:
     return out
 
 
+def _shot(value) -> dict:
+    _keys(value, "shot", SHOT_KEYS)
+    out: dict = {}
+    if "camera_preset" in value:
+        out["camera_preset"] = _choice(value["camera_preset"], "shot.camera_preset", CAMERA_PRESETS)
+    if "station_fractions" in value:
+        out["station_fractions"] = _fractions(value["station_fractions"], "shot.station_fractions",
+                                              required=True)
+    if "excluded_spans" in value:
+        spans = value["excluded_spans"]
+        if not isinstance(spans, list) or len(spans) > 16 or not all(
+                isinstance(s, str) and TOKEN.fullmatch(s) for s in spans):
+            raise _bad("shot.excluded_spans must be a list of short names")
+        out["excluded_spans"] = list(spans)
+    if "crop" in value:
+        out["crop"] = _text(value["crop"], "shot.crop", 64)
+    for key in ("image_sha256", "mesh_sha256"):
+        if key in value:
+            if not isinstance(value[key], str) or not SHA256.fullmatch(value[key]):
+                raise _bad(f"shot.{key} must be 64 lower-case hex digits")
+            out[key] = value[key]
+    return out
+
+
+def replay_proposal(record: dict, image_sha256: str | None = None,
+                    mesh_sha256: str | None = None) -> dict:
+    """Whether a stored proposal's shot can be replayed against the current hashes."""
+    shot = record.get("shot") if isinstance(record.get("shot"), dict) else {}
+    if shot.get("image_sha256") and image_sha256 and shot["image_sha256"] != image_sha256:
+        return {"can_replay": False,
+                "reason": "the art has changed since this proposal; the shot cannot be replayed"}
+    if shot.get("mesh_sha256") and mesh_sha256 and shot["mesh_sha256"] != mesh_sha256:
+        return {"can_replay": False,
+                "reason": "the mesh has changed since this proposal; the shot cannot be replayed"}
+    return {"can_replay": True, "reason": ""}
+
+
 def check_proposal(body: dict) -> dict:
     """The proposal as it will be stored, without the fields the server sets; raises Refused(400)."""
     _keys(body, "the body", PROPOSAL_KEYS, ("id", "asset", "profile"))
-    return {"id": check_id(body["id"]), "asset": check_asset(body["asset"]).group(0),
-            "note": _text(body.get("note", ""), "note", NOTE_MAX),
-            "profile": _profile(body["profile"]),
-            "before": _readings(body.get("before", {}), "before"),
-            "after": _readings(body.get("after", {}), "after")}
+    record = {"id": check_id(body["id"]), "asset": check_asset(body["asset"]).group(0),
+              "note": _text(body.get("note", ""), "note", NOTE_MAX),
+              "profile": _profile(body["profile"]),
+              "before": _readings(body.get("before", {}), "before"),
+              "after": _readings(body.get("after", {}), "after")}
+    if "shot" in body:
+        record["shot"] = _shot(body["shot"])
+    return record
 
 
 def _proposal_dir(cid: str) -> Path:
@@ -431,10 +507,58 @@ def submit_proposal(body: dict) -> dict:
     if not isinstance(current, str) or current not in PROPOSAL_TRANSITIONS:
         raise Refused(409, f"this proposal's state {current!r} is not one of {', '.join(STATES)}")
     if wanted in ("accepted", "rejected"):
-        raise Refused(403, "only Overseer Cross sets accepted or rejected, and not through this route")
+        raise Refused(403, "only Overseer Cross sets accepted or rejected")
     if (current, wanted) not in ROUTE_TRANSITIONS or wanted not in PROPOSAL_TRANSITIONS.get(current, ()):
         raise Refused(409, f"this proposal is {current!r}; only draft -> submitted is possible here")
     record["state"] = wanted
     record["submitted"] = _iso(now())
+    _write_atomic(path, record)
+    return record
+
+
+def _card_diff(record: dict) -> dict:
+    """Old and new profile values for Cross to review. Never a card write."""
+    profile = record.get("profile") if isinstance(record.get("profile"), dict) else {}
+    fields = []
+    identity = {"height_scale": 1.0}
+    for key, new in (("height_scale", profile.get("height_scale", 1.0)),):
+        if new != identity[key]:
+            fields.append({"field": key, "old": identity[key], "new": new})
+    bands = profile.get("bands") if isinstance(profile.get("bands"), dict) else {}
+    for band in BANDS:
+        row = bands.get(band) if isinstance(bands.get(band), dict) else {}
+        for axis in ("width", "depth"):
+            new = row.get(axis, 1.0)
+            if new != 1.0:
+                fields.append({"field": f"{band}.{axis}", "old": 1.0, "new": new})
+    return {"id": record.get("id"), "fields": fields, "wrote_card": False,
+            "note": "card diff for review; the card is not written"}
+
+
+def decide_proposal(body: dict, account: dict | None) -> dict:
+    """Overseer-only submitted -> accepted/rejected. Accept returns a card diff; no card write."""
+    _keys(body, "the body", ("id", "proposal", "state"), ("id", "proposal", "state"))
+    role = account.get("role") if isinstance(account, dict) else None
+    if role != "overseer":
+        raise Refused(403, "only Overseer Cross sets accepted or rejected")
+    cid = check_id(body["id"])
+    name = body["proposal"]
+    if not isinstance(name, str) or not PROPOSAL.fullmatch(name):
+        raise _bad("proposal must name a stored proposal, such as 20261216T183000Z-1")
+    wanted = _choice(body["state"], "state", STATES)
+    path = _inside(_proposal_dir(cid) / f"{name}.json")
+    if not path.is_file():
+        raise Refused(404, f"{cid} has no proposal {name}")
+    record = _read(path)
+    current = record.get("state")
+    if not isinstance(current, str) or current not in PROPOSAL_TRANSITIONS:
+        raise Refused(409, f"this proposal's state {current!r} is not one of {', '.join(STATES)}")
+    if (current, wanted) not in OVERSEER_TRANSITIONS:
+        raise Refused(409, f"this proposal is {current!r}; overseer moves are submitted -> accepted or rejected")
+    record["state"] = wanted
+    record["decided"] = _iso(now())
+    record["by"] = account.get("name") if isinstance(account.get("name"), str) else "overseer"
+    if wanted == "accepted":
+        record["card_diff"] = _card_diff(record)
     _write_atomic(path, record)
     return record

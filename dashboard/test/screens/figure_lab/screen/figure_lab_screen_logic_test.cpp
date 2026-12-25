@@ -171,7 +171,8 @@ void test_bodies() {
   waist.after_json = reading_json(m, ScaleBasis::CardHeight, true, false, true);
   r.ratios_before.insert("waist_to_hips", 0.74);
   const QJsonObject body = proposal_body("testa", "concept:base:0:front", "softer hips", p, r);
-  CHECK(keys_within(body, {"id", "asset", "note", "profile", "before", "after"}));
+  CHECK(keys_within(body, {"id", "asset", "note", "profile", "before", "after", "shot"}));
+  CHECK(body.value("shot").toObject().value("camera_preset").toString() == "front");
   const QJsonObject profile = body.value("profile").toObject();
   CHECK(keys_within(profile, {"height_scale", "falloff", "band_at", "bands"}));
   CHECK(near(profile.value("height_scale").toDouble(), 1.02));
@@ -191,7 +192,9 @@ void test_bodies() {
                            {"edges", "not a contract field"}};
   const QString sha(64, QLatin1Char('a'));
   const QJsonObject lm = landmarks_body("testa", "concept:base:0:front", "front", canvas, QSize(200, 400), sha);
-  CHECK(keys_within(lm, {"id", "asset", "view", "frame", "bands", "placed", "image_size", "sha256", "tool_version"}));
+  CHECK(keys_within(lm, {"id", "asset", "view", "frame", "bands", "placed", "image_size", "sha256",
+                         "tool_version", "root", "station_source", "confidence", "form", "pose"}));
+  CHECK(lm.value("form").toString() == "base" && lm.value("pose").toString() == "front");
   CHECK(lm.value("view").toString() == "front" && lm.value("sha256").toString() == sha);
   CHECK(lm.value("image_size").toObject().value("width").toInt() == 200);
   const QJsonObject no_sha = landmarks_body("testa", "concept:base:0:front", "front", canvas, QSize(), "xyz");

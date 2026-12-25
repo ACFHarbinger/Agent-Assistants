@@ -46,10 +46,14 @@ struct MeshBandReading {
   double envelope_depth_units = 0;
   int spans = 0;                    // solid spans along x
   int behind = 0;                   // parts behind or in front of the body
-  // The figure's facing from its chest-to-shoulder cuts (figure_facing; F8: facing from the
+  // The figure's facing from its shoulder and hip cuts (figure_facing; F8: facing from the
   // slice axes, not the camera). The same for every band.
   std::optional<double> facing_deg;
   std::string target;               // the card's grade, or "no target"
+  double perimeter_units = 0;       // body outer loop of the cut
+  double half_left = 0;             // body half-span left of the centre line
+  double half_right = 0;
+  std::string station_source = "proxy";  // marked, derived, proxy
 };
 
 using MeshBandReadings = std::array<MeshBandReading, 3>;

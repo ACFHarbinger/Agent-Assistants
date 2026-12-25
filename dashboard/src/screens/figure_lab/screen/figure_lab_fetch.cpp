@@ -10,8 +10,12 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSlider>
 #include <QTreeWidget>
 
+#include <cmath>
+
+#include "screens/figure_lab/core/honest.hpp"
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
@@ -300,6 +304,9 @@ void FigureLabWidget::load_concept_landmarks() {
               return;
             }
             last_landmarks_ = pane2d_->landmarksJson();
+            if (reply.json.value(QStringLiteral("heel_offset")).isDouble()) {
+              heel_offset_ = reply.json.value(QStringLiteral("heel_offset")).toDouble();
+            }
             push_profile();
             const QStringList placed = reply.json.value(QStringLiteral("placed")).toVariant().toStringList();
             set_status(noted(QStringLiteral("Loaded the landmarks of %1 (placed: %2)%3.")
@@ -365,15 +372,102 @@ void FigureLabWidget::set_side(bool side) {
   const Subject* s = current_subject();
   if (!s || concept_ < 0 || !pane2d_->hasImage() || pane2d_->side() == side) return;
   flush_landmarks();
-  // Front and side marks are separate landmark sets (separate asset keys).
+  // A03: front and side keep the shared band row. Marks stay per asset key.
+  shared_bands_ = pane2d_->landmarks().bands;
   applying_ = true;
   pane2d_->setSide(side);
   pane2d_->resetLandmarks();
+  pane2d_->setBandFractions(shared_bands_);
   applying_ = false;
   concept_asset_ = concept_asset_key(s->concepts[concept_], side);
   last_landmarks_ = pane2d_->landmarksJson();
   push_profile();
   load_concept_landmarks();
+}
+
+void FigureLabWidget::show_evidence(int row, int column) {
+  if (!evidence_ || row < 0 || row > 2) return;
+  const ViewReadings r2 = pane2d_->readings();
+  const ViewReadings r3 = pane3d_->readings();
+  const ScreenReading& a = r2.bands[static_cast<std::size_t>(row)];
+  const ScreenReading& c = r3.bands[static_cast<std::size_t>(row)];
+  const ScreenReading& s = column == 2 ? c : a;
+  QStringList lines;
+  lines << QStringLiteral("band %1").arg(QString::fromLatin1(band_name(static_cast<Band>(row))));
+  lines << QStringLiteral("reading: %1").arg(s.before_text.isEmpty() ? QStringLiteral("missing") : s.before_text);
+  lines << QStringLiteral("layer: %1").arg(column == 2 ? QStringLiteral("3D body slice")
+                                                       : QStringLiteral("2D single outline"));
+  lines << QStringLiteral("scale: %1").arg(s.basis.isEmpty() ? QStringLiteral("none") : s.basis);
+  lines << QStringLiteral("target: %1").arg(s.target.isEmpty() ? QStringLiteral("no target") : s.target);
+  lines << QStringLiteral("confidence: %1").arg(s.confidence.isEmpty() ? QStringLiteral("none") : s.confidence);
+  if (pane2d_->hasImage()) {
+    const CanvasLandmarks lm = pane2d_->landmarks();
+    lines << QStringLiteral("landmarks: crown %1 floor %2 placed %3")
+                 .arg(lm.frame.crown_y, 0, 'f', 1)
+                 .arg(lm.frame.floor_y, 0, 'f', 1)
+                 .arg(lm.placed.size());
+  }
+  evidence_->setText(QStringLiteral("Evidence: ") + lines.join(QStringLiteral(" · ")));
+}
+
+void FigureLabWidget::replay_proposal() {
+  const Subject* s = current_subject();
+  if (!s) return;
+  request("GET", proposals_get_path(s->id), nullptr, true, kTimeoutMs,
+          [this](const LabReply& reply) {
+            if (!reply.ok) {
+              set_status(reply.error);
+              return;
+            }
+            const QJsonArray list = reply.json.value(QStringLiteral("proposals")).toArray();
+            if (list.isEmpty()) {
+              set_status(QStringLiteral("No stored proposal to replay."));
+              return;
+            }
+            const QJsonObject last = list.last().toObject();
+            const QJsonObject shot = last.value(QStringLiteral("shot")).toObject();
+            ProposalShot stored;
+            stored.image_sha256 = shot.value(QStringLiteral("image_sha256")).toString().toStdString();
+            stored.mesh_sha256 = shot.value(QStringLiteral("mesh_sha256")).toString().toStdString();
+            const ReplayCheck check = replay_shot(stored, image_sha_.toStdString(), "");
+            if (!check.can_replay && !stored.image_sha256.empty()) {
+              set_status(QString::fromStdString(check.reason) +
+                         QStringLiteral(" The stored picture is still shown."));
+              return;
+            }
+            const QJsonObject profile = last.value(QStringLiteral("profile")).toObject();
+            if (profile.contains(QStringLiteral("height_scale"))) {
+              height_->setValue(static_cast<int>(std::lround(
+                  profile.value(QStringLiteral("height_scale")).toDouble(1.0) * 1000.0)));
+            }
+            set_status(QStringLiteral("Replayed proposal %1.")
+                           .arg(last.value(QStringLiteral("proposal")).toString()));
+          },
+          QStringLiteral("Replay"));
+}
+
+void FigureLabWidget::measure_makers() {
+  maker_score_a_.reset();
+  maker_score_b_.reset();
+  const Subject* s = current_subject();
+  if (!s || s->models.size() < 2) return;
+  const quint64 generation = model_gen_;
+  auto load_one = [this, generation](int index, bool first) {
+    const Subject* sub = current_subject();
+    if (!sub || index >= sub->models.size()) return;
+    request("GET", sub->models[index].url, nullptr, false, kModelTimeoutMs,
+            [this, generation, first](const LabReply& reply) {
+              if (generation != model_gen_ || !reply.ok) return;
+              if (const auto score = pane3d_->measureWaistPercentH(reply.bytes)) {
+                if (first) maker_score_a_ = *score;
+                else maker_score_b_ = *score;
+                readings_timer_.start();
+              }
+            },
+            QStringLiteral("Maker measure"));
+  };
+  load_one(0, true);
+  load_one(1, false);
 }
 
 // ---- model and its landmarks -----------------------------------------------------------------
@@ -387,7 +481,15 @@ void FigureLabWidget::load_model(int index) {
     model_box_->setCurrentIndex(index);
   }
   const quint64 generation = ++model_gen_;
-  const ModelRef model = s->models[index];
+  ModelRef model = s->models[index];
+  if (parts_ && parts_->isChecked()) {
+    for (const ModelRef& m : s->models) {
+      if (m.file.endsWith(QStringLiteral("_parts.glb"))) {
+        model = m;
+        break;
+      }
+    }
+  }
   model_asset_ = model_asset_key(model);
   model_bands_.reset();
   model_placed_ = {false, false, false};
@@ -410,6 +512,7 @@ void FigureLabWidget::load_model(int index) {
             update_empty_states();
             push_profile();
             load_model_landmarks();
+            measure_makers();
           },
           QStringLiteral("Model"));
 }

@@ -35,6 +35,7 @@ CONTROL = Path(__file__).resolve().parents[3]
 MODULE = "src.dashboard.figure_lab.service"
 TIMEOUT = 60
 MODELS_REL = "game/art/models/characters"
+LINEUP_REL = "game/art/models/characters/lineup_manifest.json"
 CARDS_REL = "docs/design/characters"
 
 _JSON = "application/json; charset=utf-8"
@@ -169,13 +170,41 @@ def model(query: dict[str, list[str]]) -> tuple[int, dict | bytes, str]:
 # --- cards: subjects and the trait map ----------------------------------------------------
 
 
+def lineup_heights(repo: Path) -> dict[str, float]:
+    """Lineup-table stature in cm, keyed by lower-case character name. Missing file: empty."""
+    path = repo / LINEUP_REL
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, float] = {}
+    for row in data.get("characters") or []:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("character")
+        crown = row.get("body_crown_m")
+        if isinstance(name, str) and isinstance(crown, (int, float)) and not isinstance(crown, bool):
+            out[name.strip().lower()] = float(crown) * 100.0
+    return out
+
+
 def subjects(query: dict[str, list[str]]) -> tuple[int, dict, str]:
     status, answer = run({"op": "subjects"})
     if status != 200:
         return status, answer, _JSON
     repo = repo_root()
+    lineup = lineup_heights(repo)
     for subject in answer.get("subjects", []):
         subject["models"] = list_models(repo, subject["id"])
+        name = subject.get("name")
+        card_h = (subject.get("targets") or {}).get("height_cm")
+        lineup_h = lineup.get(name.strip().lower()) if isinstance(name, str) else None
+        if lineup_h is not None:
+            subject["lineup_height_cm"] = lineup_h
+        if isinstance(card_h, (int, float)) and lineup_h is not None:
+            subject["lineup_minus_card_cm"] = lineup_h - float(card_h)
     return 200, answer, _JSON
 
 
@@ -204,7 +233,12 @@ def _stored(call, *args) -> tuple[int, dict, str]:
 
 
 def landmarks(query: dict[str, list[str]]) -> tuple[int, dict, str]:
-    return _stored(lambda: (200, store.get_landmarks(_first(query, "id"), _first(query, "asset"))))
+    width = _first(query, "width")
+    height = _first(query, "height")
+    w = int(width) if isinstance(width, str) and width.isdigit() else None
+    h = int(height) if isinstance(height, str) and height.isdigit() else None
+    return _stored(lambda: (200, store.get_landmarks(_first(query, "id"), _first(query, "asset"),
+                                                     _first(query, "sha256"), w, h)))
 
 
 def save_landmarks(body: dict | None) -> tuple[int, dict, str]:
@@ -217,8 +251,14 @@ def proposals(query: dict[str, list[str]]) -> tuple[int, dict, str]:
 
 
 def post_proposal(body: dict | None, account: dict | None = None) -> tuple[int, dict, str]:
-    """A body with ``proposal`` asks to submit that draft; any other body is a new draft."""
+    """A body with ``proposal`` asks to submit that draft, or for Cross to accept or reject it.
+
+    Accepting returns a card diff for review. Nothing here writes a card.
+    """
     if isinstance(body, dict) and "proposal" in body:
+        state = body.get("state")
+        if state in ("accepted", "rejected"):
+            return _stored(lambda: (200, store.decide_proposal(body, account)))
         return _stored(lambda: (200, store.submit_proposal(body)))
     by = account.get("name") if isinstance(account, dict) else None
     return _stored(lambda: (201, store.create_proposal(body if isinstance(body, dict) else None,

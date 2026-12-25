@@ -508,7 +508,12 @@ int main(int argc, char** argv) {
   CHECK(server.count("POST", "/figure-lab/proposals") == 2);
   QJsonObject prop = server.last_body("/figure-lab/proposals");
   dump("proposal_2d.json", prop);
-  CHECK(keys_within(prop, {"id", "asset", "note", "profile", "before", "after"}));
+  CHECK(keys_within(prop, {"id", "asset", "note", "profile", "before", "after", "shot"}));
+  CHECK(lab.honest_label() && lab.honest_label()->text().contains("Honest numbers") == false);
+  CHECK(!lab.honest_label()->text().contains(QStringLiteral("7.5")));
+  CHECK(!lab.honest_label()->text().contains(QStringLiteral("0.10")));
+  CHECK(lab.honest_label()->text().contains(QStringLiteral("flip test")));
+  CHECK(lab.evidence_label() != nullptr);
   CHECK(prop.value("id").toString() == "testa" && prop.value("asset").toString() == "concept:base:0:front");
   CHECK(prop.value("note").toString() == "softer hips, synthetic test");
   const QJsonObject prof = prop.value("profile").toObject();

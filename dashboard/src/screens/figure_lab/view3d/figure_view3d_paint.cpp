@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "screens/figure_lab/core/honest.hpp"
 #include "screens/figure_lab/view3d/figure_view3d.hpp"
 
 namespace rp::dashboard::figure_lab {
@@ -84,16 +85,26 @@ QImage FigureView3D::compose(const QSize& size, double yaw_deg, FigureView label
                error_.isEmpty() ? QStringLiteral("No model loaded") : QStringLiteral("Model not read: ") + error_);
     return image;
   }
-  const RasterFrame frame = fit_frame(w, h, original_, yaw_deg, 1.15, 20, 64, labelColumnWidth(w));
+  RasterFrame frame = fit_frame(w, h, original_, yaw_deg, 1.15, 20, 64, labelColumnWidth(w));
+  frame.camera_distance = camera_distance_;
+  if (original_.height > 0) frame.look_y = 0.5 * original_.height;
   last_px_per_unit_ = frame.px_per_unit;
   RenderOptions options;
   options.ghost = ghost_;
   options.ghost_opacity = ghost_opacity_;
+  options.light = light_;
+  options.wire = wire_;
   const std::vector<std::uint8_t>* mask = ghost_ ? &ghostMask(frame) : nullptr;
   const FigureImage img = render_figure(&shownMesh(), mask, frame, options);
   for (int y = 0; y < h; ++y) {
     std::memcpy(image.scanLine(y), img.argb.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(w),
                 static_cast<std::size_t>(w) * sizeof(std::uint32_t));
+  }
+  if (mirror_) {
+    QImage mirrored = image.flipped(Qt::Horizontal);
+    QPainter mp(&image);
+    mp.setOpacity(0.35);
+    mp.drawImage(0, 0, mirrored);
   }
   if (overlay_) paintOverlay(image, frame, label_view);
   return image;
@@ -110,6 +121,7 @@ void FigureView3D::paintOverlay(QImage& image, const RasterFrame& frame, FigureV
   const double H = original_.height;
   const double yaw = frame.yaw_deg;
   const bool turning = std::abs(yaw - view_yaw_degrees(label_view)) > 1e-6;
+  const bool locked = cameraLocked();
 
   // ---- header: view, model, scale basis, pixel budget ---------------------------------------
   {
@@ -124,7 +136,9 @@ void FigureView3D::paintOverlay(QImage& image, const RasterFrame& frame, FigureV
     lines << QStringLiteral("scale: %1 · %2")
                  .arg(QString::fromLatin1(scale_basis_name(scale.basis)), QString::fromStdString(scale.note));
     colours << (scale.basis == ScaleBasis::None ? kLow : kDim);
-    if (const auto mm = mm_per_pixel(scale, frame.px_per_unit)) {
+    if (!locked) {
+      lines << QStringLiteral("measurement camera off preset: mm and %H blank");
+    } else if (const auto mm = mm_per_pixel(scale, frame.px_per_unit)) {
       lines << QStringLiteral("1 px = %1 mm").arg(num(*mm, 1));
     } else {
       lines << QStringLiteral("1 px = %1 %H (no scale: ratios only)").arg(num(100.0 / (H * frame.px_per_unit), 2));
@@ -158,7 +172,9 @@ void FigureView3D::paintOverlay(QImage& image, const RasterFrame& frame, FigureV
     // Ticks run to the taller of the original and the shown figure, so a stretched figure
     // can be read against the frozen ruler; the axis line marks the original's crown.
     const double top = std::max(H, shownMesh().height);
-    if (scale.cm_per_unit) {
+    if (!locked) {
+      p.drawText(QPointF(2, y1 - 6), QStringLiteral("—"));
+    } else if (scale.cm_per_unit) {
       const double total_cm = top * *scale.cm_per_unit;
       for (int cm = 0; cm <= static_cast<int>(total_cm) + 1; cm += 10) {
         const double y = frame.screen_y(cm / *scale.cm_per_unit);
@@ -175,7 +191,7 @@ void FigureView3D::paintOverlay(QImage& image, const RasterFrame& frame, FigureV
         p.drawLine(QPointF(x, yc), QPointF(x + 18, yc));
         p.drawText(QPointF(x + 20, yc + 4), QStringLiteral("card %1").arg(num(*scale.card_height_cm, 0)));
       }
-    } else {
+    } else if (locked) {
       for (int pct = 0; pct <= static_cast<int>(top / H * 100.0 + 1e-9); pct += 10) {
         const double y = frame.screen_y(H * pct / 100.0);
         p.drawLine(QPointF(x - (pct % 50 == 0 ? 8 : 4), y), QPointF(x, y));
@@ -203,6 +219,14 @@ void FigureView3D::paintOverlay(QImage& image, const RasterFrame& frame, FigureV
     const MeshBandReading& was = readings_.original[static_cast<std::size_t>(b)];
     const QColor colour = confidence_colour(now.m.confidence);
     const double y = frame.screen_y(now.y_units);
+    // A11: sample ring at the station. Dragging the ring moves where we measure.
+    if (front_like || side_like) {
+      const double rx = 0.5 * (front_like ? now.m.width_units : now.m.depth_units) * frame.px_per_unit;
+      const double ry = std::max(4.0, 0.012 * H * frame.px_per_unit);
+      p.setPen(QPen(colour, 1.6));
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(QPointF(frame.floor_x, y), std::max(6.0, rx), ry);
+    }
     // The band line across the figure to its label, dashed when the reading is unreliable.
     p.setPen(QPen(colour, 1.0, now.m.confidence == Confidence::Unreliable ? Qt::DashLine : Qt::SolidLine));
     p.drawLine(QPointF(fig_left, y), QPointF(std::max(fig_right, static_cast<double>(label_x) - 4), y));
@@ -229,8 +253,8 @@ void FigureView3D::paintOverlay(QImage& image, const RasterFrame& frame, FigureV
     }
 
     // Label: reading, what it was, confidence and target, then the reasons one per line.
-    const QString w_now = length_text(now.m.width_units, now.m.width_cm, H);
-    const QString d_now = length_text(now.m.depth_units, now.m.depth_cm, H);
+    const QString w_now = locked ? length_text(now.m.width_units, now.m.width_cm, H) : QStringLiteral("—");
+    const QString d_now = locked ? length_text(now.m.depth_units, now.m.depth_cm, H) : QStringLiteral("—");
     const QString name = QString::fromLatin1(band_name(b)).toUpper();
     QStringList lines;
     QList<QColor> colours;

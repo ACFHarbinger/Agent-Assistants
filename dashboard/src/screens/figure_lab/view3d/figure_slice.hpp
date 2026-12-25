@@ -61,9 +61,9 @@ struct FigureSlice {
 // size floor for parts; 0 uses the figure's own height.
 FigureSlice slice_figure(const FigureMesh& figure, double y, double reference_height = 0);
 
-// Which way the figure faces, from its chest-to-shoulder cuts (70, 74 and 78 % of height,
-// under the head even with tall hair or ears): the facing of the most elongated of them.
-// nullopt when none is clearly longer one way. 0 = faces front or back.
+// Which way the figure faces, from its shoulder and hip cuts (50-54 % and 70-78 % of
+// height): the facing of the most elongated of them. nullopt when none is clearly longer
+// one way. 0 = faces front or back.
 std::optional<double> figure_facing(const FigureMesh& figure, double reference_height = 0);
 
 }  // namespace rp::dashboard::figure_lab

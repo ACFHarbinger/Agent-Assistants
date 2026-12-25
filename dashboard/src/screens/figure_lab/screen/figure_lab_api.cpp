@@ -71,6 +71,10 @@ QString landmarks_post_path() { return QStringLiteral("/figure-lab/landmarks"); 
 
 QString proposals_path() { return QStringLiteral("/figure-lab/proposals"); }
 
+QString proposals_get_path(const QString& id) {
+  return QStringLiteral("/figure-lab/proposals?id=%1").arg(encoded(id));
+}
+
 QString traitmap_path(const QString& x, const QString& y, const QString& split) {
   QString out = QStringLiteral("/figure-lab/traitmap?x=%1&y=%2").arg(encoded(x), encoded(y));
   if (!split.isEmpty()) out += QStringLiteral("&split=") + encoded(split);
@@ -131,6 +135,18 @@ QVector<Subject> parse_subjects(const QJsonObject& reply) {
       ref.url = mo.value(QStringLiteral("url")).toString();
       ref.bytes = static_cast<qint64>(mo.value(QStringLiteral("bytes")).toDouble(0));
       if (!ref.url.isEmpty()) s.models.push_back(ref);
+    }
+    if (o.value(QStringLiteral("lineup_height_cm")).isDouble()) {
+      s.lineup_height_cm = o.value(QStringLiteral("lineup_height_cm")).toDouble();
+    }
+    for (const QJsonValue& f : o.value(QStringLiteral("forms")).toArray()) {
+      const QJsonObject fo = f.toObject();
+      FormRef form;
+      form.id = fo.value(QStringLiteral("id")).toString();
+      form.kind = fo.value(QStringLiteral("kind")).toString();
+      form.label = fo.value(QStringLiteral("label")).toString();
+      form.targets = parse_targets(fo.value(QStringLiteral("targets")).toObject(), form.id);
+      if (!form.id.isEmpty()) s.forms.push_back(form);
     }
     out.push_back(s);
   }
@@ -235,12 +251,18 @@ QJsonObject proposal_body(const QString& id, const QString& asset, const QString
   after.insert(QStringLiteral("scale_basis"), basis);
   if (!readings.ratios_before.isEmpty()) before.insert(QStringLiteral("ratios"), readings.ratios_before);
   if (!readings.ratios_after.isEmpty()) after.insert(QStringLiteral("ratios"), readings.ratios_after);
+  QJsonObject shot{{QStringLiteral("camera_preset"), QStringLiteral("front")},
+                   {QStringLiteral("station_fractions"),
+                    QJsonObject{{QStringLiteral("bust"), rounded(profile.band_at[0])},
+                                {QStringLiteral("waist"), rounded(profile.band_at[1])},
+                                {QStringLiteral("hips"), rounded(profile.band_at[2])}}}};
   return {{QStringLiteral("id"), id},
           {QStringLiteral("asset"), asset},
           {QStringLiteral("note"), note.left(2000)},
           {QStringLiteral("profile"), profile_json(profile)},
           {QStringLiteral("before"), before},
-          {QStringLiteral("after"), after}};
+          {QStringLiteral("after"), after},
+          {QStringLiteral("shot"), shot}};
 }
 
 QJsonObject landmarks_body(const QString& id, const QString& asset, const QString& view,
@@ -263,6 +285,18 @@ QJsonObject landmarks_body(const QString& id, const QString& asset, const QStrin
   static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{64}$"));
   if (hex.match(sha256).hasMatch()) out.insert(QStringLiteral("sha256"), sha256);
   out.insert(QStringLiteral("tool_version"), QStringLiteral("figure-lab-screen 1"));
+  out.insert(QStringLiteral("root"), QStringLiteral("repo"));
+  out.insert(QStringLiteral("station_source"), QStringLiteral("marked"));
+  out.insert(QStringLiteral("confidence"), QStringLiteral("good"));
+  if (asset.startsWith(QStringLiteral("concept:"))) {
+    const QStringList parts = asset.split(QLatin1Char(':'));
+    if (parts.size() >= 2) out.insert(QStringLiteral("form"), parts[1]);
+    out.insert(QStringLiteral("pose"), view == QStringLiteral("side") ? QStringLiteral("side")
+                                                                      : QStringLiteral("front"));
+  } else {
+    out.insert(QStringLiteral("form"), QStringLiteral("base"));
+    out.insert(QStringLiteral("pose"), QStringLiteral("front"));
+  }
   return out;
 }
 
