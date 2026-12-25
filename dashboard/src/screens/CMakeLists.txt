@@ -38,14 +38,18 @@ add_subdirectory(extract)
 # ---- stitch ------------------------------------------------------------------
 add_screen(stitch
   CORE stitch_model.cpp stitch_model_json.cpp workspace_model.cpp
+    pan_labeler_model.cpp pan_labeler_model.hpp
   CORE_LINK dashboard_core
   QT stitch_screen.cpp stitch_screen_actions.cpp stitch_screen.hpp
     workspace_screen.cpp workspace_screen_tabs.cpp workspace_screen_apply.cpp
-    workspace_screen_hitl.cpp workspace_screen_blind_ab.cpp workspace_screen.hpp)
+    workspace_screen_hitl.cpp workspace_screen_blind_ab.cpp workspace_screen.hpp
+    workspace_screen_pan_labeler.cpp)
 add_screen_test(NAME stitch_core_tests DIR stitch SOURCES stitch_core_test.cpp LINK stitch_core)
+add_screen_test(NAME pan_labeler_core_tests DIR stitch SOURCES pan_labeler_core_test.cpp LINK stitch_core)
 # Driven by hand against a running control server.
 add_screen_program(stitch_live_test DIR stitch SOURCES stitch_live_test.cpp LINK stitch_core)
 add_screen_test(NAME stitch_gui_smoke_test DIR stitch SOURCES stitch_gui_smoke_test.cpp LINK stitch_qt GUI)
+add_screen_test(NAME pan_labeler_gui_smoke_test DIR stitch SOURCES pan_labeler_gui_smoke_test.cpp LINK stitch_qt GUI)
 
 # ---- review ------------------------------------------------------------------
 # Embedded clip playback reuses the Extract player when it is built.

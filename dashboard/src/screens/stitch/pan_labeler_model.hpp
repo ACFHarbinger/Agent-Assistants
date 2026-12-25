@@ -1,0 +1,85 @@
+#pragma once
+
+#include "core/json/json_util.hpp"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace rp::dashboard::stitch {
+
+struct PanLabelFrame {
+    int kept_idx{0};
+    std::string filename;
+    std::string path;
+    std::string sha256;
+};
+
+struct PanCutMark {
+    int after_idx{0};
+};
+
+struct PanSpanMark {
+    int start_idx{0};
+    int end_idx{0};
+    std::string axis;
+    bool confirmed{true};
+};
+
+struct PanLabelExport {
+    int schema_version{1};
+    std::string folder_hash;
+    int frame_range_start{0};
+    int frame_range_end{0};
+    std::vector<PanCutMark> cuts;
+    std::vector<PanSpanMark> pans;
+};
+
+struct PanLabelSession {
+    std::string folder_hash;
+    int slice_start{0};
+    int slice_end{0};
+    int current_idx{0};
+    std::optional<int> pan_start;
+    std::optional<int> pan_end;
+    std::vector<PanLabelFrame> frames;
+    std::vector<PanCutMark> cuts;
+    std::vector<PanSpanMark> pans;
+    std::vector<PanSpanMark> suggestions;
+    std::string last_warning;
+};
+
+std::string pan_labeler_folder_hash(const std::string& folder_name);
+std::string pan_labeler_sha256_file(const std::string& path);
+std::string pan_labeler_default_dir();
+std::string pan_labeler_default_path(const std::string& folder_hash);
+
+bool pan_labeler_load_folder(PanLabelSession& session, const std::string& folder,
+                             std::optional<int> start_idx, std::optional<int> end_idx,
+                             std::string* error);
+
+bool pan_labeler_toggle_cut(PanLabelSession& session, int after_idx);
+bool pan_labeler_span_crosses_cut(const PanLabelSession& session, int start_idx, int end_idx);
+bool pan_labeler_commit_span(PanLabelSession& session, const std::string& axis);
+bool pan_labeler_remove_cut(PanLabelSession& session, int after_idx);
+bool pan_labeler_remove_pan(PanLabelSession& session, int start_idx, int end_idx);
+bool pan_labeler_edit_pan(PanLabelSession& session, int old_start, int old_end, int new_start,
+                          int new_end, const std::string& axis);
+
+bool pan_labeler_load_suggestions(PanLabelSession& session, const std::string& path,
+                                  std::string* error);
+bool pan_labeler_accept_suggestion(PanLabelSession& session, int index);
+bool pan_labeler_reject_suggestion(PanLabelSession& session, int index);
+bool pan_labeler_trim_suggestion(PanLabelSession& session, int index);
+
+std::string pan_labeler_to_json(const PanLabelSession& session);
+bool pan_labeler_from_json(PanLabelSession& session, const std::string& json_text,
+                           std::string* error);
+bool pan_labeler_save_json(const PanLabelSession& session, const std::string& path,
+                           std::string* error);
+bool pan_labeler_load_json(PanLabelSession& session, const std::string& path, std::string* error);
+
+bool pan_labeler_json_leaks_identity(const std::string& json_text,
+                                     const std::vector<std::string>& forbidden);
+
+}  // namespace rp::dashboard::stitch
