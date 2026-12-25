@@ -254,7 +254,7 @@ std::vector<ExtractFrameRef> parse_extract_run_frames(const JsonValue& response)
         if (elem.is_string()) {
             const std::string p = trim(elem.as_string());
             if (!p.empty()) {
-                out.push_back({"", static_cast<int>(i), basename_of(p), p, std::nullopt, ""});
+                out.push_back({"", static_cast<int>(i), basename_of(p), p, std::nullopt, "", "", "", false});
             }
         } else if (elem.is_object()) {
             ExtractFrameRef ref;
@@ -266,6 +266,15 @@ std::vector<ExtractFrameRef> parse_extract_run_frames(const JsonValue& response)
             else ref.name = basename_of(ref.path);
             if (const auto* f = elem.find("t_ms"); f && f->is_number()) ref.t_ms = f->as_int();
             if (const auto* f = elem.find("mode")) ref.mode = f->as_string();
+            if (const auto* f = elem.find("shot_id")) {
+                ref.shot_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+            }
+            if (const auto* f = elem.find("hold_id")) {
+                ref.hold_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+            }
+            if (const auto* f = elem.find("cut_barrier")) {
+                ref.cut_barrier = f->is_bool() ? f->as_bool() : f->as_int(0) != 0;
+            }
             if (!ref.path.empty()) out.push_back(std::move(ref));
         }
     }
@@ -275,7 +284,7 @@ std::vector<ExtractFrameRef> parse_extract_run_frames(const JsonValue& response)
 std::vector<StitchInputItem> select_frames_by_ids(const std::vector<ExtractFrameRef>& frames,
                                                   const std::vector<std::string>& frame_ids) {
     auto to_item = [](const ExtractFrameRef& r) {
-        return StitchInputItem{r.path, r.t_ms, r.mode, r.index, "", "", true, true};
+        return StitchInputItem{r.path, r.t_ms, r.mode, r.index, r.shot_id, "", true, true, r.hold_id, r.cut_barrier};
     };
     if (frame_ids.empty()) {
         std::vector<StitchInputItem> all;
@@ -371,7 +380,7 @@ StitchFormState StitchFormState::from_json(const JsonValue& v) {
     if (const auto* arr = v.find("inputs"); arr && arr->is_array()) {
         for (const auto& elem : *arr->as_array()) {
             if (elem.is_string() && !elem.as_string().empty()) {
-                s.inputs.push_back({elem.as_string(), std::nullopt, "", std::nullopt, "", "", true, true});
+                s.inputs.push_back({elem.as_string(), std::nullopt, "", std::nullopt, "", "", true, true, "", false});
             }
         }
     }

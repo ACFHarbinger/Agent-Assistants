@@ -57,6 +57,8 @@ struct StitchInputItem {
     std::string member_id;
     bool role_registration{true};
     bool role_composite{true};
+    std::string hold_id{};
+    bool cut_barrier{false};
 };
 
 struct StitchFormState {
@@ -129,6 +131,9 @@ struct ExtractFrameRef {
     std::string path;
     std::optional<int64_t> t_ms;
     std::string mode;
+    std::string shot_id{};
+    std::string hold_id{};
+    bool cut_barrier{false};
 };
 
 std::string to_string(StitchMode mode);

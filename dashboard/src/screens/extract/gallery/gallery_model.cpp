@@ -87,6 +87,12 @@ std::vector<GalleryItem> parse_run_frames_response(const json_util::JsonValue& v
         if (const auto* f = row.find("shot_id")) {
             item.shot_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
         }
+        if (const auto* f = row.find("hold_id")) {
+            item.hold_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+        }
+        if (const auto* f = row.find("cut_barrier")) {
+            item.cut_barrier = f->is_bool() ? f->as_bool() : f->as_int(0) != 0;
+        }
         item.kind = "image";
         if (item.extension() == "gif") item.kind = "gif";
         else if (item.extension() == "mp4" || item.extension() == "mkv" || item.extension() == "webm") item.kind = "video";
@@ -118,6 +124,12 @@ std::vector<GalleryItem> parse_outputs_response(const json_util::JsonValue& v) {
         if (const auto* f = row.find("kind")) item.kind = f->as_string();
         if (const auto* f = row.find("shot_id")) {
             item.shot_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+        }
+        if (const auto* f = row.find("hold_id")) {
+            item.hold_id = f->is_string() ? f->as_string() : std::to_string(f->as_int(0));
+        }
+        if (const auto* f = row.find("cut_barrier")) {
+            item.cut_barrier = f->is_bool() ? f->as_bool() : f->as_int(0) != 0;
         }
         if (!item.path.empty()) out.push_back(std::move(item));
     }

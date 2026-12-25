@@ -24,6 +24,8 @@ struct GalleryItem {
     double mtime{0.0};
     std::string episode;
     std::string shot_id{};
+    std::string hold_id{};
+    bool cut_barrier{false};
 
     std::string extension() const;
 };
