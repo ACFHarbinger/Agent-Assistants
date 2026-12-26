@@ -214,6 +214,17 @@ const char* qss_shell() {
         margin: -6px 0; border-radius: 8px;
       }
       QSlider::handle:horizontal:hover { background: @accent_hover; }
+
+      /* Text roles, key caps and the command palette */
+      QLabel[textRole="title"] { font-size: @fs_title; font-weight: 700; }
+      QLabel[textRole="section"] { font-weight: 700; }
+      QLabel[onSurface="true"] { background: transparent; }
+      QLabel[keycap="true"] {
+        background: @surface_alt; color: @text; border: 1px solid @border_strong;
+        border-radius: @radius_xs; padding: @space_xs @space_md;
+        font-family: monospace; font-size: @fs_small; font-weight: 700;
+      }
+      QLineEdit#paletteSearch { font-size: @fs_title; padding: @space_md @space_lg; }
     )";
 }
 

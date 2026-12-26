@@ -11,11 +11,15 @@
 #include <QPushButton>
 #include <QRect>
 #include <QShowEvent>
+#include <QStyle>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
+
+#include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard {
 
@@ -25,92 +29,60 @@ constexpr int kRoleCategory = Qt::UserRole + 1;
 constexpr int kRoleShortcut = Qt::UserRole + 2;
 constexpr int kRoleKind = Qt::UserRole + 3;
 
-struct PaletteColors {
-  QColor bg;
-  QColor surface;
-  QColor border;
-  QColor text;
-  QColor muted;
-  QColor accent;
-  QColor accent_text;
-  QColor badge_bg;
-  QColor badge_border;
-  QColor action_tint;
-};
+int px(const QWidget* widget, const char* name) { return ui::theme_px(widget, QString::fromLatin1(name)); }
 
-PaletteColors colors_for_theme(const std::string& theme_id) {
-  if (theme_id == "parchment") {
-    return {
-        QColor("#f4ece0"),
-        QColor("#fcf8f2"),
-        QColor("#d4c3aa"),
-        QColor("#261911"),
-        QColor("#6e5b49"),
-        QColor("#b33b2e"),
-        QColor("#fcf8f2"),
-        QColor("#eadcc8"),
-        QColor("#c7b296"),
-        QColor("#8c2d23"),
-    };
-  }
-  if (theme_id == "obsidian") {
-    return {
-        QColor("#0d1017"),
-        QColor("#171d2b"),
-        QColor("#2d374d"),
-        QColor("#edf2fa"),
-        QColor("#8f9bb3"),
-        QColor("#c06cf5"),
-        QColor("#0d1017"),
-        QColor("#232c40"),
-        QColor("#3c4966"),
-        QColor("#d89bff"),
-    };
-  }
-  // Default: velvet
-  return {
-      QColor("#140d0a"),
-      QColor("#221711"),
-      QColor("#463022"),
-      QColor("#f0e2d0"),
-      QColor("#a68f7d"),
-      QColor("#d15648"),
-      QColor("#180f0a"),
-      QColor("#2f2018"),
-      QColor("#5c3f2e"),
-      QColor("#f0a46b"),
-  };
+QColor colour(const QWidget* widget, const char* token) {
+  return ui::theme_color(widget, QString::fromLatin1(token));
 }
 
+// A category chip or a key cap: on a selected row a wash of the row's text colour, elsewhere a
+// raised plate.
+void plate(QPainter* painter, const QWidget* widget, const QRect& rect, bool selected, bool outlined) {
+  const int radius = px(widget, "radius_xs");
+  if (selected) {
+    QColor wash = colour(widget, "selection_text");
+    painter->setPen(outlined ? QPen(wash, 1.0) : QPen(Qt::NoPen));
+    wash.setAlpha(42);
+    painter->setBrush(wash);
+  } else {
+    painter->setBrush(colour(widget, "surface"));
+    painter->setPen(QPen(colour(widget, "border_strong"), 1.0));
+  }
+  painter->drawRoundedRect(rect, radius, radius);
+}
+
+// One row: [category] label ........ [key cap]. The row's own fill (idle, hover, selected) is
+// the list rule of the theme stylesheet, as in any list. Every colour and size is read from
+// the theme when the row is measured or painted, so a theme change needs no rebuild.
 class PaletteItemDelegate final : public QStyledItemDelegate {
  public:
-  explicit PaletteItemDelegate(PaletteColors colors, QObject* parent = nullptr)
-      : QStyledItemDelegate(parent), colors_(colors) {}
+  using QStyledItemDelegate::QStyledItemDelegate;
 
   QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    const QWidget* w = option.widget;
     QSize s = QStyledItemDelegate::sizeHint(option, index);
-    s.setHeight(std::max(36, s.height() + 12));
+    const int text = QFontMetrics(ui::theme_font(w, QStringLiteral("fs_body"))).height();
+    s.setHeight(std::max(px(w, "row_height") + px(w, "space_xl"), text + 2 * px(w, "space_md")));
     return s;
   }
 
   void paint(QPainter* painter,
              const QStyleOptionViewItem& option,
              const QModelIndex& index) const override {
+    const QWidget* w = option.widget;
+    QStyleOptionViewItem row = option;
+    initStyleOption(&row, index);
+    row.text.clear();
+    row.state &= ~QStyle::State_HasFocus;
+    (w ? w->style() : QApplication::style())->drawControl(QStyle::CE_ItemViewItem, &row, painter, w);
+
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
 
     const bool selected = (option.state & QStyle::State_Selected) != 0;
-    const QRect r = option.rect.adjusted(4, 2, -4, -2);
-
-    if (selected) {
-      painter->setBrush(colors_.accent);
-      painter->setPen(Qt::NoPen);
-      painter->drawRoundedRect(r, 6, 6);
-    } else if (option.state & QStyle::State_MouseOver) {
-      painter->setBrush(colors_.badge_bg);
-      painter->setPen(Qt::NoPen);
-      painter->drawRoundedRect(r, 6, 6);
-    }
+    const QColor text = colour(w, selected ? "selection_text" : "text");
+    const QRect r = option.rect.adjusted(px(w, "space_md"), 0, -px(w, "space_md"), 0);
+    const int gap = px(w, "space_lg");
 
     const QString label = index.data(Qt::DisplayRole).toString();
     const QString category = index.data(kRoleCategory).toString();
@@ -118,147 +90,83 @@ class PaletteItemDelegate final : public QStyledItemDelegate {
     const int kind_int = index.data(kRoleKind).toInt();
     const bool is_screen_action = (kind_int == static_cast<int>(PaletteKind::ScreenAction));
 
-    int left = r.left() + 10;
-    int right = r.right() - 10;
+    int left = r.left();
+    int right = r.right();
 
-    // Right-aligned shortcut keycap pill.
+    // The shortcut, as a key cap at the right edge.
     if (!shortcut.isEmpty()) {
-      QFont mono = option.font;
+      QFont mono = ui::theme_font(w, QStringLiteral("fs_small"));
       mono.setFamily("Monospace");
       mono.setStyleHint(QFont::Monospace);
-      mono.setPointSize(std::max(8, option.font.pointSize() - 1));
-      QFontMetrics fm(mono);
-      const int pill_w = fm.horizontalAdvance(shortcut) + 14;
-      const int pill_h = std::min(r.height() - 8, fm.height() + 6);
-      const QRect pill(right - pill_w, r.center().y() - pill_h / 2, pill_w, pill_h);
-
+      mono.setBold(true);
+      const QFontMetrics fm(mono);
+      const int cap_w = fm.horizontalAdvance(shortcut) + 2 * px(w, "space_md");
+      const int cap_h = std::min(r.height() - px(w, "space_md"), fm.height() + 2 * px(w, "space_xs"));
+      const QRect cap(right - cap_w, r.center().y() - cap_h / 2, cap_w, cap_h);
+      plate(painter, w, cap, selected, true);
       painter->setFont(mono);
-      if (selected) {
-        QColor sel_pill = colors_.accent_text;
-        sel_pill.setAlpha(45);
-        painter->setBrush(sel_pill);
-        painter->setPen(QPen(colors_.accent_text, 1.0));
-      } else {
-        painter->setBrush(colors_.badge_bg);
-        painter->setPen(QPen(colors_.badge_border, 1.0));
-      }
-      painter->drawRoundedRect(pill, 4, 4);
-      painter->setPen(selected ? colors_.accent_text : colors_.text);
-      painter->drawText(pill, Qt::AlignCenter, shortcut);
-      right = pill.left() - 10;
+      painter->setPen(text);
+      painter->drawText(cap, Qt::AlignCenter, shortcut);
+      right = cap.left() - gap;
     }
 
-    // Left category chip.
+    // The category, as a chip at the left. The open screen's own commands are set in bold.
     if (!category.isEmpty()) {
-      QFont cat_font = option.font;
-      cat_font.setPointSize(std::max(8, option.font.pointSize() - 1));
+      QFont cat_font = ui::theme_font(w, QStringLiteral("fs_caption"));
       cat_font.setBold(is_screen_action);
-      QFontMetrics cfm(cat_font);
-      const int chip_w = std::min(150, cfm.horizontalAdvance(category) + 14);
-      const int chip_h = std::min(r.height() - 10, cfm.height() + 4);
+      const QFontMetrics cfm(cat_font);
+      const int pad = px(w, "space_sm");
+      const int chip_w = std::min(std::max(40, r.width() / 3), cfm.horizontalAdvance(category) + 2 * pad + 2);
+      const int chip_h = std::min(r.height() - gap, cfm.height() + px(w, "space_xs"));
       const QRect chip(left, r.center().y() - chip_h / 2, chip_w, chip_h);
-
+      plate(painter, w, chip, selected, false);
       painter->setFont(cat_font);
-      if (selected) {
-        QColor sel_chip = colors_.accent_text;
-        sel_chip.setAlpha(38);
-        painter->setBrush(sel_chip);
-        painter->setPen(Qt::NoPen);
-      } else {
-        painter->setBrush(colors_.badge_bg);
-        painter->setPen(QPen(colors_.badge_border, 1.0));
-      }
-      painter->drawRoundedRect(chip, 4, 4);
-      painter->setPen(selected ? colors_.accent_text
-                               : (is_screen_action ? colors_.action_tint : colors_.muted));
-      painter->drawText(chip.adjusted(5, 0, -5, 0), Qt::AlignCenter,
-                        cfm.elidedText(category, Qt::ElideRight, chip_w - 10));
-      left = chip.right() + 10;
+      painter->setPen(selected ? text : colour(w, is_screen_action ? "text_secondary" : "muted"));
+      painter->drawText(chip.adjusted(pad, 0, -pad, 0), Qt::AlignCenter,
+                        cfm.elidedText(category, Qt::ElideRight, chip_w - 2 * pad));
+      left = chip.right() + gap;
     }
 
-    // Main command label.
-    QFont label_font = option.font;
+    // The command itself.
+    QFont label_font = ui::theme_font(w, QStringLiteral("fs_body"));
     label_font.setBold(selected || is_screen_action);
     painter->setFont(label_font);
-    painter->setPen(selected ? colors_.accent_text : colors_.text);
+    painter->setPen(text);
     const QRect label_rect(left, r.top(), std::max(40, right - left), r.height());
-    QFontMetrics lfm(label_font);
+    const QFontMetrics lfm(label_font);
     painter->drawText(label_rect, Qt::AlignVCenter | Qt::AlignLeft,
                       lfm.elidedText(label, Qt::ElideRight, label_rect.width()));
 
     painter->restore();
   }
-
- private:
-  PaletteColors colors_;
 };
 
 }  // namespace
 
 CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
                                            ExecuteCallback on_execute,
-                                           const std::string& theme_id,
                                            QWidget* parent)
-    : QDialog(parent),
-      all_entries_(std::move(entries)),
-      on_execute_(std::move(on_execute)),
-      theme_id_(theme_id) {
+    : QDialog(parent), all_entries_(std::move(entries)), on_execute_(std::move(on_execute)) {
   setWindowTitle("Command Palette");
   setObjectName("commandPaletteDialog");
   setWindowFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
   setMinimumSize(580, 380);
-  resize(650, 440);
+  resize(ui::theme_scaled_size(this, QSize(650, 440)));
 
-  const PaletteColors c = colors_for_theme(theme_id_);
-  setStyleSheet(QString(R"(
-    QDialog#commandPaletteDialog {
-      background: %1;
-      color: %2;
-      border: 1px solid %3;
-    }
-    QLineEdit#paletteSearch {
-      background: %4;
-      color: %2;
-      border: 2px solid %5;
-      border-radius: 6px;
-      padding: 8px 28px 8px 10px;
-      font-size: 14px;
-    }
-    QLabel#paletteEmpty {
-      background: %4;
-      color: %6;
-      border: 1px solid %3;
-      border-radius: 6px;
-      padding: 24px;
-      font-size: 14px;
-    }
-    QListWidget#paletteList {
-      background: %4;
-      color: %2;
-      border: 1px solid %3;
-      border-radius: 6px;
-      outline: 0;
-      padding: 4px;
-    }
-  )")
-                    .arg(c.bg.name(), c.text.name(), c.border.name(), c.surface.name(),
-                         c.accent.name(), c.muted.name()));
-
+  // Colours and text sizes come from the theme stylesheet of the window this belongs to.
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(14, 12, 14, 12);
-  root->setSpacing(10);
+  root->setContentsMargins(px(this, "space_xxl"), px(this, "space_xl"), px(this, "space_xxl"), px(this, "space_xl"));
+  root->setSpacing(px(this, "space_lg"));
 
   auto* head = new QHBoxLayout();
   auto* title = new QLabel("Command Palette", this);
-  QFont tf = title->font();
-  tf.setBold(true);
-  tf.setPointSize(tf.pointSize() + 2);
-  title->setFont(tf);
+  title->setObjectName("paletteTitle");
+  ui::set_text_role(title, "title");
   head->addWidget(title);
   head->addStretch(1);
 
   auto* hint = new QLabel("↑/↓ select · Enter run · Esc close", this);
-  hint->setStyleSheet(QString("color: %1;").arg(c.muted.name()));
+  ui::set_label_tone(hint, "muted");
   head->addWidget(hint);
   root->addLayout(head);
 
@@ -276,7 +184,7 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
   list_->setSelectionMode(QAbstractItemView::SingleSelection);
   list_->setMouseTracking(true);
   list_->setUniformItemSizes(true);
-  list_->setItemDelegate(new PaletteItemDelegate(c, list_));
+  list_->setItemDelegate(new PaletteItemDelegate(list_));
   connect(list_, &QListWidget::itemActivated, this, [this](QListWidgetItem*) { execute_selected(); });
   connect(list_, &QListWidget::itemDoubleClicked, this,
           [this](QListWidgetItem*) { execute_selected(); });
@@ -284,6 +192,7 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
 
   empty_label_ = new QLabel(QStringLiteral("No matching screens or commands."), this);
   empty_label_->setObjectName(QStringLiteral("paletteEmpty"));
+  ui::set_boxed_tone(empty_label_, "muted");
   empty_label_->setAlignment(Qt::AlignCenter);
   empty_label_->setWordWrap(true);
   empty_label_->hide();
@@ -291,7 +200,7 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
 
   auto* foot = new QHBoxLayout();
   count_label_ = new QLabel(this);
-  count_label_->setStyleSheet(QString("color: %1;").arg(c.muted.name()));
+  ui::set_label_tone(count_label_, "muted");
   foot->addWidget(count_label_, 1);
 
   auto* run_btn = new QPushButton("Run", this);

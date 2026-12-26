@@ -21,9 +21,9 @@ class ShortcutHelpDialog : public QDialog {
   Q_OBJECT
 
  public:
+  // Painted in the theme of the window `parent` is in.
   ShortcutHelpDialog(const std::string& active_screen_label,
                      std::vector<ShortcutGroup> groups,
-                     const std::string& theme_id = "velvet",
                      QWidget* parent = nullptr);
 
   void set_filter(const QString& query);
@@ -46,7 +46,6 @@ class ShortcutHelpDialog : public QDialog {
   std::string active_screen_label_;
   std::vector<ShortcutGroup> all_groups_;
   std::vector<ShortcutGroup> visible_groups_;
-  std::string theme_id_;
 
   QLineEdit* filter_edit_ = nullptr;
   QScrollArea* scroll_ = nullptr;

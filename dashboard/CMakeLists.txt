@@ -429,6 +429,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME navigation_contract_gui_test COMMAND navigation_contract_gui_test)
     set_tests_properties(navigation_contract_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The command palette and the shortcut help follow the window's theme (#546, #562).
+    add_executable(shell_dialogs_theme_gui_test test/app/shell_dialogs_theme_gui_test.cpp)
+    target_link_libraries(shell_dialogs_theme_gui_test PRIVATE dashboard_shell)
+    target_include_directories(shell_dialogs_theme_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(shell_dialogs_theme_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME shell_dialogs_theme_gui_test COMMAND shell_dialogs_theme_gui_test)
+    set_tests_properties(shell_dialogs_theme_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Pictures of every screen for a before-and-after comparison. Run by hand, not a test.
     add_executable(screen_capture test/app/screen_capture.cpp)
     target_link_libraries(screen_capture PRIVATE dashboard_shell)

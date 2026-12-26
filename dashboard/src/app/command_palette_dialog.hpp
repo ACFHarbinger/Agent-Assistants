@@ -23,9 +23,9 @@ class CommandPaletteDialog : public QDialog {
  public:
   using ExecuteCallback = std::function<void(const PaletteEntry&)>;
 
+  // Painted in the theme of the window `parent` is in.
   CommandPaletteDialog(std::vector<PaletteEntry> entries,
                        ExecuteCallback on_execute,
-                       const std::string& theme_id = "velvet",
                        QWidget* parent = nullptr);
 
   void set_query(const QString& query);
@@ -49,7 +49,6 @@ class CommandPaletteDialog : public QDialog {
   std::vector<PaletteEntry> all_entries_;
   std::vector<RankedPaletteEntry> filtered_;
   ExecuteCallback on_execute_;
-  std::string theme_id_;
 
   QLineEdit* search_edit_ = nullptr;
   QListWidget* list_ = nullptr;

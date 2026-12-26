@@ -1,0 +1,322 @@
+// The command palette and the shortcut help take every colour and size from the theme of the
+// window they belong to: a person's own colours reach them, a theme change repaints them while
+// they are open, and the text scale reaches their text. Colours are read off the painted
+// pixels, in places that are a flat fill.
+#include <QApplication>
+#include <QFontMetrics>
+#include <QFrame>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPixmap>
+#include <QWidget>
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "app/command_palette_dialog.hpp"
+#include "app/shortcut_help_dialog.hpp"
+#include "core/theme.hpp"
+#include "core/theme_metrics.hpp"
+#include "support/isolated_settings.hpp"
+#include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
+
+using namespace rp::dashboard;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+int g_size_warnings = 0;
+
+void check(bool cond, const std::string& label) {
+  ++g_checks;
+  if (!cond) {
+    std::cerr << "FAIL: " << label << "\n";
+    ++g_failures;
+  }
+}
+
+void count_size_warnings(QtMsgType, const QMessageLogContext&, const QString& message) {
+  if (message.contains(QStringLiteral("theme_px"))) ++g_size_warnings;
+}
+
+// What MainWindow::apply_theme_options does to its window.
+void apply(QWidget* window, const ThemeOptions& options) {
+  window->setProperty("theme_id", QString::fromStdString(options.theme_id));
+  window->setProperty(ui::kThemeColorsProperty, ui::theme_colors_map(options));
+  window->setProperty(ui::kThemeMetricsProperty, ui::theme_metrics_map(options));
+  window->setStyleSheet(QString::fromStdString(stylesheet_for_theme(options)));
+  QApplication::processEvents();
+}
+
+ThemeOptions own_colours(const char* theme, const char* accent, const char* window, const char* surface,
+                         const char* input) {
+  ThemeOptions o;
+  o.theme_id = theme;
+  o.colors[theme] = {{"accent", accent}, {"window_bg", window}, {"surface", surface}, {"surface_alt", input}};
+  return o;
+}
+
+QColor token(const ThemeOptions& options, const char* name) {
+  return QColor(QString::fromStdString(resolved_palette(options).at(name)));
+}
+
+// The pixel of `top` under a point of one of its children.
+QColor pixel(QWidget* top, const QWidget* child, QPoint in_child) {
+  const QImage image = top->grab().toImage();
+  const QPoint at = child->mapTo(top, in_child);
+  return image.rect().contains(at) ? image.pixelColor(at) : QColor();
+}
+
+std::string name_of(const QColor& c) { return c.isValid() ? c.name().toStdString() : "none"; }
+
+int distance(const QColor& a, const QColor& b) {
+  return std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue());
+}
+
+// The colour text is written in: of the pixels in `area` of a child, the one furthest from
+// the fill it stands on.
+QColor ink(QWidget* top, const QWidget* child, QRect area, const QColor& fill) {
+  const QImage image = top->grab().toImage();
+  area.translate(child->mapTo(top, QPoint(0, 0)));
+  QColor best = fill;
+  for (int y = area.top(); y <= area.bottom(); ++y) {
+    for (int x = area.left(); x <= area.right(); ++x) {
+      if (!image.rect().contains(x, y)) continue;
+      const QColor at = image.pixelColor(x, y);
+      if (distance(at, fill) > distance(best, fill)) best = at;
+    }
+  }
+  return best;
+}
+
+void expect_ink(QWidget* top, const QWidget* child, QRect area, const QColor& fill, const QColor& want,
+                const std::string& label) {
+  const QColor got = ink(top, child, area, fill);
+  check(distance(got, want) <= 36, label + ": wanted about " + name_of(want) + ", written in " + name_of(got));
+}
+
+void expect_pixel(QWidget* top, const QWidget* child, QPoint in_child, const QColor& want,
+                  const std::string& label) {
+  const QColor got = pixel(top, child, in_child);
+  check(got == want, label + ": wanted " + name_of(want) + ", painted " + name_of(got));
+}
+
+std::vector<PaletteEntry> entries() {
+  PaletteEntry plain;
+  plain.id = "one";
+  plain.label = "Alpha";
+  PaletteEntry keyed;
+  keyed.id = "two";
+  keyed.label = "Beta";
+  keyed.category = "Screens";
+  keyed.shortcut = "Ctrl+B";
+  PaletteEntry last;
+  last.id = "three";
+  last.label = "Gamma";
+  return {plain, keyed, last};
+}
+
+void test_command_palette(QWidget* window) {
+  // Selected text is the plain text colour unless a person chooses another; here they did, so
+  // the two can be told apart.
+  ThemeOptions first = own_colours("velvet", "#11aa77", "#101418", "#18202a", "#202c3a");
+  first.colors["velvet"]["selection_text"] = "#ffe14d";
+  check(token(first, "accent") == QColor("#11aa77") && token(first, "bg") == QColor("#101418") &&
+            token(first, "selection_text") == QColor("#ffe14d"),
+        "the chosen colours are in the resolved palette");
+  apply(window, first);
+
+  CommandPaletteDialog dialog(entries(), [](const PaletteEntry&) {}, window);
+  dialog.show();
+  QApplication::processEvents();
+  auto* list = dialog.findChild<QListWidget*>(QStringLiteral("paletteList"));
+  auto* search = dialog.findChild<QLineEdit*>(QStringLiteral("paletteSearch"));
+  check(list != nullptr && search != nullptr && list->count() == 3, "the palette lists its three entries");
+  if (!list || !search || list->count() != 3) return;
+  check(dialog.selected_entry_id() == "one", "the first entry is selected");
+
+  // Right of the label and clear of any key cap: nothing but the row's own fill.
+  const auto row_point = [list](int row) {
+    const QRect r = list->visualItemRect(list->item(row));
+    return QPoint(r.right() - 40, r.center().y());
+  };
+  // The left part of a row with no category: the label and nothing else.
+  const auto label_area = [list](int row) {
+    const QRect r = list->visualItemRect(list->item(row));
+    return QRect(r.left() + 4, r.top() + 4, 120, r.height() - 8);
+  };
+  const auto look = [&](const ThemeOptions& options, const std::string& when) {
+    expect_pixel(&dialog, &dialog, QPoint(3, 3), token(options, "bg"), "palette ground " + when);
+    expect_pixel(&dialog, list->viewport(), row_point(0), token(options, "selection_bg"),
+                 "the selected row is filled like a selected row anywhere " + when);
+    expect_pixel(&dialog, list->viewport(), row_point(2), token(options, "surface_alt"),
+                 "an idle row shows the list's input colour " + when);
+    expect_ink(&dialog, list->viewport(), label_area(0), token(options, "selection_bg"),
+               token(options, "selection_text"), "the selected label " + when);
+    expect_ink(&dialog, list->viewport(), label_area(2), token(options, "surface_alt"), token(options, "text"),
+               "an idle label " + when);
+    // The middle row has a category at the left and a key at the right, each on a raised plate.
+    // Inside a plate's padding, clear of its text and its border:
+    const QRect keyed = list->visualItemRect(list->item(1));
+    const int inset = resolved_metrics(options).at("space_md");
+    expect_pixel(&dialog, list->viewport(), QPoint(keyed.right() - inset - 4, keyed.center().y()),
+                 token(options, "surface"), "a key cap is a raised plate " + when);
+    expect_pixel(&dialog, list->viewport(), QPoint(keyed.left() + inset + 3, keyed.center().y()),
+                 token(options, "surface"), "and so is a category " + when);
+  };
+  look(first, "with a person's own colours");
+
+  // A theme change while the palette is open.
+  ThemeOptions second = own_colours("parchment", "#0a7d4c", "#f1f4ee", "#fbfdf8", "#e6ecdf");
+  second.colors["parchment"]["selection_text"] = "#7a0030";
+  apply(window, second);
+  look(second, "after a theme change");
+
+  // The text scale reaches the query, the most read text in the dialog, and the title.
+  auto* title = dialog.findChild<QLabel*>(QStringLiteral("paletteTitle"));
+  check(title && title->property("textRole").toString() == QStringLiteral("title") &&
+            title->font().pixelSize() == 16 && title->font().bold(),
+        "the title is 16 px bold");
+  check(search->font().pixelSize() == resolved_metrics(second).at("fs_title"),
+        "the query is set in the title size (" + std::to_string(search->font().pixelSize()) + ")");
+  const int normal = list->visualItemRect(list->item(0)).height();
+  check(normal == resolved_metrics(second).at("row_height") + resolved_metrics(second).at("space_xl"),
+        "a row is the density's row height and a gap (" + std::to_string(normal) + ")");
+  ThemeOptions large = second;
+  large.font_scale = 2.0;
+  apply(window, large);
+  check(search->font().pixelSize() == 32 && title->font().pixelSize() == 32,
+        "at 200% the query and the title are 32 px (" + std::to_string(search->font().pixelSize()) + ")");
+  const int tall = list->visualItemRect(list->item(0)).height();
+  QFont body = list->font();
+  body.setPixelSize(26);
+  check(tall > normal && tall >= QFontMetrics(body).height() + 16,
+        "rows grow so 26 px text keeps its room (" + std::to_string(tall) + ")");
+  ThemeOptions compact = second;
+  compact.density = UiDensity::Compact;
+  apply(window, compact);
+  check(list->visualItemRect(list->item(0)).height() == 26 + 12, "and follow the density");
+  apply(window, second);
+  check(list->visualItemRect(list->item(0)).height() == normal, "back at 100%, rows are as before");
+
+  // A palette opened at 200% starts larger, so the same words fit, but inside its window.
+  check(dialog.size() == QSize(650, 440), "at 100% the palette opens at 650 by 440");
+  apply(window, large);
+  CommandPaletteDialog big(entries(), [](const PaletteEntry&) {}, window);
+  check(big.width() == window->width() * 9 / 10 && big.height() == window->height() * 9 / 10,
+        "at 200% it opens at nine tenths of a 1100 by 760 window (" + std::to_string(big.width()) + " by " +
+            std::to_string(big.height()) + ")");
+  ThemeOptions half_again = second;
+  half_again.font_scale = 1.5;
+  apply(window, half_again);
+  CommandPaletteDialog medium(entries(), [](const PaletteEntry&) {}, window);
+  // 20 px text is 20/13 of the plain size: 1000 by 677, and the width stops at nine tenths of 1100.
+  check(medium.size() == QSize(990, 677), "at 150% it opens at 990 by 677 (" + std::to_string(medium.width()) +
+                                              " by " + std::to_string(medium.height()) + ")");
+  apply(window, second);
+}
+
+void test_shortcut_help(QWidget* window) {
+  const ThemeOptions first = own_colours("obsidian", "#ff8800", "#0b0f14", "#141b24", "#1d2733");
+  apply(window, first);
+  std::vector<ShortcutGroup> groups(2);
+  groups[0].title = "Global";
+  groups[0].items = {{"Ctrl+K", "Open the command palette", ""}, {"F1", "Show this list", ""}};
+  groups[1].title = "Review";
+  groups[1].items = {{"K", "Keep the open image", ""}};
+
+  ShortcutHelpDialog dialog("Review", groups, window);
+  dialog.show();
+  QApplication::processEvents();
+
+  std::vector<QLabel*> keycaps;
+  std::vector<QLabel*> titles;
+  std::vector<QLabel*> descriptions;
+  for (QLabel* label : dialog.findChildren<QLabel*>()) {
+    if (label->property("keycap").toBool()) keycaps.push_back(label);
+    else if (label->property("textRole").toString() == QStringLiteral("section")) titles.push_back(label);
+    else if (label->property("onSurface").toBool()) descriptions.push_back(label);
+  }
+  std::vector<QFrame*> cards;
+  for (QFrame* frame : dialog.findChildren<QFrame*>()) {
+    if (frame->property("card").toBool()) cards.push_back(frame);
+  }
+  check(keycaps.size() == 3, "three key caps (" + std::to_string(keycaps.size()) + ")");
+  check(cards.size() == 2 && titles.size() == 2, "two cards, each with a section title");
+  check(descriptions.size() == 3, "three descriptions (" + std::to_string(descriptions.size()) + ")");
+  if (keycaps.size() != 3 || cards.size() != 2 || titles.size() != 2 || descriptions.size() != 3) return;
+
+  auto* filter = dialog.findChild<QLineEdit*>(QStringLiteral("shortcutFilter"));
+  const auto look = [&](const ThemeOptions& options, const std::string& when) {
+    expect_pixel(&dialog, &dialog, QPoint(3, 3), token(options, "bg"), "help ground " + when);
+    expect_pixel(&dialog, cards[0], QPoint(cards[0]->width() / 2, 4), token(options, "surface"),
+                 "a card is the surface colour " + when);
+    expect_pixel(&dialog, keycaps[0], QPoint(4, keycaps[0]->height() / 2), token(options, "surface_alt"),
+                 "a key cap is the input colour " + when);
+    // Text on a card shows the card: the corner of a label, where no letter reaches.
+    expect_pixel(&dialog, descriptions[0], QPoint(descriptions[0]->width() - 2, 1), token(options, "surface"),
+                 "a description has no fill of its own " + when);
+    expect_pixel(&dialog, titles[0], QPoint(titles[0]->width() - 2, 1), token(options, "surface"),
+                 "nor has a section title " + when);
+    expect_ink(&dialog, keycaps[0], keycaps[0]->rect().adjusted(3, 3, -3, -3), token(options, "surface_alt"),
+               token(options, "text"), "a key's name " + when);
+    expect_ink(&dialog, titles[0], titles[0]->rect(), token(options, "surface"), token(options, "text_secondary"),
+               "a section title " + when);
+    if (filter) {
+      expect_pixel(&dialog, filter, QPoint(5, filter->height() / 2), token(options, "surface_alt"),
+                   "the filter is an input like any other " + when);
+    }
+  };
+  look(first, "with a person's own colours");
+  const ThemeOptions second = own_colours("velvet", "#22c3a6", "#15121a", "#1f1b27", "#2a2434");
+  apply(window, second);
+  look(second, "after a theme change");
+
+  // Headings are told apart by weight and tone, not by the colour that marks what can be clicked.
+  check(titles[0]->font().bold() && titles[0]->property("tone").toString() == QStringLiteral("secondary"),
+        "a section title is bold secondary text");
+  auto* title = dialog.findChild<QLabel*>(QStringLiteral("shortcutTitle"));
+  check(title && title->font().pixelSize() == 16 && title->font().bold(), "the title is 16 px bold");
+  check(keycaps[0]->font().pixelSize() == 12 && keycaps[0]->font().bold(), "key caps are 12 px bold");
+  ThemeOptions large = second;
+  large.font_scale = 2.0;
+  apply(window, large);
+  check(title && title->font().pixelSize() == 32 && keycaps[0]->font().pixelSize() == 24,
+        "at 200% the title is 32 px and a key cap 24 px");
+  // The cards are rebuilt on every keystroke in the filter; the new ones follow the theme too.
+  dialog.set_filter(QStringLiteral("keep"));
+  QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // the old cards go, as in the app
+  QApplication::processEvents();
+  std::vector<QLabel*> rebuilt;
+  for (QLabel* label : dialog.findChildren<QLabel*>()) {
+    if (label->property("keycap").toBool()) rebuilt.push_back(label);
+  }
+  check(dialog.visible_shortcut_count() == 1 && rebuilt.size() == 1 && rebuilt[0]->font().pixelSize() == 24,
+        "a card built after the change has the new sizes");
+  ShortcutHelpDialog big("Review", groups, window);
+  check(dialog.size() == QSize(720, 540) && big.width() == window->width() * 9 / 10,
+        "the help opens at 720 by 540, and wider at 200% (" + std::to_string(big.width()) + ")");
+  apply(window, second);
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  rp::dashboard::test::IsolatedSettings isolated_settings;
+  QApplication app(argc, argv);
+  qInstallMessageHandler(count_size_warnings);
+  QWidget window;
+  window.resize(1100, 760);
+  window.show();
+  test_command_palette(&window);
+  test_shortcut_help(&window);
+  check(g_size_warnings == 0, "neither dialog asked for a size that does not exist");
+  std::cout << "shell_dialogs_theme_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
+  return g_failures == 0 ? 0 : 1;
+}

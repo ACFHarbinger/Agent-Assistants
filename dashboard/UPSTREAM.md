@@ -32,8 +32,8 @@ did not are verbatim at the new pin.
 | `src/app/account_badge.hpp` | ca-only | |
 | `src/app/account_session.cpp` | ca-only | Sign-in gate, switch, log out, rejected token, and what is cleared between accounts. |
 | `src/app/account_session.hpp` | ca-only | |
-| `src/app/command_palette_dialog.cpp` | verbatim | |
-| `src/app/command_palette_dialog.hpp` | verbatim | |
+| `src/app/command_palette_dialog.cpp` | adapted | Takes every colour and size from the theme of its window (the global stylesheet, `ui::theme_color`, `ui::theme_px`) in place of its own table for the old Velvet; the row delegate reads them when it paints, and the style draws the row. No theme name in the constructor. Opens larger at a larger text scale. |
+| `src/app/command_palette_dialog.hpp` | adapted | The constructor takes no theme name. |
 | `src/app/launcher_server_control.cpp` | verbatim | |
 | `src/app/launcher_server_control.hpp` | verbatim | |
 | `src/app/login_dialog.cpp` | ca-only | The account chooser. |
@@ -68,8 +68,8 @@ did not are verbatim at the new pin.
 | `src/app/main_window_ui.cpp` | ca-only | Definitions split out of `main_window.cpp`. Places `PipelineStatusStrip` above persistent status bar (#600). |
 | `src/app/main_window.hpp` | adapted | The window constructor accepts the art data directory so the first screen receives it during construction (replaces main's `set_screen_data_root()`). `apply_theme` and `set_font_scale` take a `persist` flag. Application Settings hooks: theme preview and revert, settings batches, the background canvas, rebindable shortcuts and relaunch. Wires global `PipelineStatusStrip` accessor and member (#600). |
 | `src/app/server_launcher.hpp` | merged | Default port 8878; comment describes the control server and its attach rule. |
-| `src/app/shortcut_help_dialog.cpp` | verbatim | |
-| `src/app/shortcut_help_dialog.hpp` | verbatim | |
+| `src/app/shortcut_help_dialog.cpp` | adapted | Takes every colour and size from the theme of its window in place of its own table for the old Velvet: cards, key caps and headings are rules of the global stylesheet. No theme name in the constructor. Opens larger at a larger text scale. |
+| `src/app/shortcut_help_dialog.hpp` | adapted | The constructor takes no theme name. |
 | `src/app/single_instance.cpp` | adapted | Socket prefix `ca-dashboard-` so it never collides with an RP dashboard. |
 | `src/app/single_instance.hpp` | verbatim | |
 | `src/app/task_tray_widget.cpp` | adapted | Initializes panel child visibility from `collapsed_` and clamps `reposition()` top offset (UI-UPGRADE Phase 1). |
@@ -1198,6 +1198,7 @@ did not are verbatim at the new pin.
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
 | `test/app/navigation_contract_gui_test.cpp` | ca-only | Pins the sidebar (id, label, group, order, no shared label) and where each alias and link form lands, ahead of the workspace change. `NAV_CONTRACT_DUMP=1` prints the table. |
 | `test/app/screen_capture.cpp` | ca-only | Hand-run: saves a picture of every screen and of the two shell dialogs, offscreen, with no server and an empty data folder, for a before-and-after comparison. Refuses an output folder inside a git checkout. |
+| `test/app/shell_dialogs_theme_gui_test.cpp` | ca-only | The command palette and the shortcut help take their colours and sizes from the theme of their window, also when it changes while they are open. |
 | `test/app/theme_sizes_gui_test.cpp` | ca-only | The main window hands its theme's sizes to the widgets in it and keeps them current. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |

@@ -220,7 +220,7 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
           (*callbacks)[chosen.action_index]();
         }
       },
-      current_theme_, this);
+      this);
   dlg->setWindowModality(Qt::WindowModal);
   dlg->setAttribute(Qt::WA_DeleteOnClose);
   palette_dialog_ = dlg;
@@ -247,7 +247,7 @@ ShortcutHelpDialog* MainWindow::open_shortcut_help() {
     if (!active_desc.label.empty()) active_label = active_desc.label;
   }
 
-  auto* dlg = new ShortcutHelpDialog(active_label, collect_shortcut_groups(), current_theme_, this);
+  auto* dlg = new ShortcutHelpDialog(active_label, collect_shortcut_groups(), this);
   dlg->setWindowModality(Qt::WindowModal);
   dlg->setAttribute(Qt::WA_DeleteOnClose);
   shortcut_help_dialog_ = dlg;

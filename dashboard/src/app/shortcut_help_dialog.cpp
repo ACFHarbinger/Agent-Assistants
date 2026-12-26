@@ -1,6 +1,5 @@
 #include "app/shortcut_help_dialog.hpp"
 
-#include <QColor>
 #include <QEvent>
 #include <QFont>
 #include <QFrame>
@@ -13,69 +12,21 @@
 #include <algorithm>
 #include <utility>
 
+#include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard {
 
 namespace {
 
-struct HelpColors {
-  QColor bg;
-  QColor card_bg;
-  QColor border;
-  QColor text;
-  QColor muted;
-  QColor accent;
-  QColor key_bg;
-  QColor key_border;
-};
-
-HelpColors help_colors_for_theme(const std::string& theme_id) {
-  if (theme_id == "parchment") {
-    return {
-        QColor("#f4ece0"),
-        QColor("#fcf8f2"),
-        QColor("#d4c3aa"),
-        QColor("#261911"),
-        QColor("#6e5b49"),
-        QColor("#b33b2e"),
-        QColor("#eadcc8"),
-        QColor("#c7b296"),
-    };
-  }
-  if (theme_id == "obsidian") {
-    return {
-        QColor("#0d1017"),
-        QColor("#171d2b"),
-        QColor("#2d374d"),
-        QColor("#edf2fa"),
-        QColor("#8f9bb3"),
-        QColor("#c06cf5"),
-        QColor("#232c40"),
-        QColor("#435273"),
-    };
-  }
-  // Default: velvet
-  return {
-      QColor("#140d0a"),
-      QColor("#221711"),
-      QColor("#463022"),
-      QColor("#f0e2d0"),
-      QColor("#a68f7d"),
-      QColor("#d15648"),
-      QColor("#2f2018"),
-      QColor("#634432"),
-  };
-}
+int px(const QWidget* widget, const char* name) { return ui::theme_px(widget, QString::fromLatin1(name)); }
 
 }  // namespace
 
 ShortcutHelpDialog::ShortcutHelpDialog(const std::string& active_screen_label,
                                        std::vector<ShortcutGroup> groups,
-                                       const std::string& theme_id,
                                        QWidget* parent)
-    : QDialog(parent),
-      active_screen_label_(active_screen_label),
-      all_groups_(std::move(groups)),
-      theme_id_(theme_id) {
+    : QDialog(parent), active_screen_label_(active_screen_label), all_groups_(std::move(groups)) {
   setWindowTitle(QString("Keyboard Shortcuts — %1")
                      .arg(QString::fromStdString(active_screen_label_.empty()
                                                      ? "Dashboard"
@@ -83,61 +34,28 @@ ShortcutHelpDialog::ShortcutHelpDialog(const std::string& active_screen_label,
   setObjectName("shortcutHelpDialog");
   setWindowFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
   setMinimumSize(620, 440);
-  resize(720, 540);
+  resize(ui::theme_scaled_size(this, QSize(720, 540)));
 
-  const HelpColors c = help_colors_for_theme(theme_id_);
-  setStyleSheet(QString(R"(
-    QDialog#shortcutHelpDialog {
-      background: %1;
-      color: %2;
-      border: 1px solid %3;
-    }
-    QLineEdit#shortcutFilter {
-      background: %4;
-      color: %2;
-      border: 1px solid %3;
-      border-radius: 5px;
-      padding: 6px 28px 6px 10px;
-      font-size: 13px;
-    }
-    QFrame#shortcutCard {
-      background: %4;
-      border: 1px solid %3;
-      border-radius: 7px;
-    }
-    QLabel#keycapBadge {
-      background: %5;
-      color: %2;
-      border: 1px solid %6;
-      border-radius: 4px;
-      padding: 3px 8px;
-      font-family: monospace;
-      font-weight: bold;
-    }
-  )")
-                    .arg(c.bg.name(), c.text.name(), c.border.name(), c.card_bg.name(),
-                         c.key_bg.name(), c.key_border.name()));
-
+  // Colours and text sizes come from the theme stylesheet of the window this belongs to.
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(16, 14, 16, 14);
-  root->setSpacing(10);
+  root->setContentsMargins(px(this, "space_xxl"), px(this, "space_xl"), px(this, "space_xxl"), px(this, "space_xl"));
+  root->setSpacing(px(this, "space_lg"));
 
   auto* head = new QHBoxLayout();
   auto* title_col = new QVBoxLayout();
-  title_col->setSpacing(2);
+  title_col->setSpacing(px(this, "space_xxs"));
   auto* title = new QLabel(
       QString("Keyboard Shortcuts — %1")
           .arg(QString::fromStdString(active_screen_label_.empty() ? "Dashboard"
                                                                    : active_screen_label_)),
       this);
-  QFont tf = title->font();
-  tf.setBold(true);
-  tf.setPointSize(tf.pointSize() + 3);
-  title->setFont(tf);
+  title->setObjectName("shortcutTitle");
+  ui::set_text_role(title, "title");
   auto* subtitle = new QLabel(
       "Active screen shortcuts and global dashboard bindings. F1 closes. Esc clears the filter, then closes.",
       this);
-  subtitle->setStyleSheet(QString("color: %1;").arg(c.muted.name()));
+  ui::set_label_tone(subtitle, "muted");
+  subtitle->setWordWrap(true);
   title_col->addWidget(title);
   title_col->addWidget(subtitle);
   head->addLayout(title_col, 1);
@@ -156,14 +74,14 @@ ShortcutHelpDialog::ShortcutHelpDialog(const std::string& active_screen_label,
   scroll_->setFrameShape(QFrame::NoFrame);
   body_host_ = new QWidget(scroll_);
   body_layout_ = new QVBoxLayout(body_host_);
-  body_layout_->setContentsMargins(0, 0, 4, 0);
-  body_layout_->setSpacing(10);
+  body_layout_->setContentsMargins(0, 0, px(this, "space_xs"), 0);
+  body_layout_->setSpacing(px(this, "space_lg"));
   scroll_->setWidget(body_host_);
   root->addWidget(scroll_, 1);
 
   auto* foot = new QHBoxLayout();
   count_label_ = new QLabel(this);
-  count_label_->setStyleSheet(QString("color: %1;").arg(c.muted.name()));
+  ui::set_label_tone(count_label_, "muted");
   foot->addWidget(count_label_, 1);
 
   auto* close_btn = new QPushButton("Close (Esc)", this);
@@ -215,45 +133,41 @@ void ShortcutHelpDialog::rebuild_body() {
   const std::string q = filter_edit_ ? filter_edit_->text().toStdString() : "";
   visible_groups_ = filter_shortcut_groups(all_groups_, q);
 
-  const HelpColors c = help_colors_for_theme(theme_id_);
-
   if (visible_groups_.empty()) {
     auto* empty = new QLabel("No shortcuts match that filter.", body_host_);
-    empty->setStyleSheet(QString("color: %1; padding: 16px;").arg(c.muted.name()));
+    ui::set_boxed_tone(empty, "muted");
     empty->setAlignment(Qt::AlignCenter);
     body_layout_->addWidget(empty);
   } else {
     for (const auto& group : visible_groups_) {
+      // A card of the theme stylesheet, which also gives it its padding.
       auto* card = new QFrame(body_host_);
-      card->setObjectName("shortcutCard");
+      card->setProperty("card", true);
       auto* cl = new QVBoxLayout(card);
-      cl->setContentsMargins(12, 10, 12, 10);
-      cl->setSpacing(8);
+      cl->setContentsMargins(0, 0, 0, 0);
+      cl->setSpacing(px(this, "space_md"));
 
       auto* gtitle = new QLabel(QString::fromStdString(group.title), card);
-      QFont gf = gtitle->font();
-      gf.setBold(true);
-      gf.setPointSize(gf.pointSize() + 1);
-      gtitle->setFont(gf);
-      gtitle->setStyleSheet(
-          QString("background: transparent; border: none; color: %1;").arg(c.accent.name()));
+      ui::set_text_role(gtitle, "section");
+      ui::set_label_tone(gtitle, "secondary");
+      ui::set_on_surface(gtitle);
       cl->addWidget(gtitle);
 
       auto* grid = new QGridLayout();
-      grid->setHorizontalSpacing(14);
-      grid->setVerticalSpacing(6);
+      grid->setHorizontalSpacing(px(this, "space_xl"));
+      grid->setVerticalSpacing(px(this, "space_sm"));
       grid->setColumnStretch(0, 0);
       grid->setColumnStretch(1, 1);
 
       for (size_t i = 0; i < group.items.size(); ++i) {
         const auto& hint = group.items[i];
         auto* key_lbl = new QLabel(QString::fromStdString(hint.keys), card);
-        key_lbl->setObjectName("keycapBadge");
+        ui::set_keycap(key_lbl);
         key_lbl->setAlignment(Qt::AlignCenter);
         key_lbl->setMinimumWidth(110);
 
         auto* desc_lbl = new QLabel(QString::fromStdString(hint.description), card);
-        desc_lbl->setStyleSheet("background: transparent; border: none;");
+        ui::set_on_surface(desc_lbl);
         desc_lbl->setWordWrap(true);
 
         grid->addWidget(key_lbl, static_cast<int>(i), 0, Qt::AlignLeft | Qt::AlignVCenter);

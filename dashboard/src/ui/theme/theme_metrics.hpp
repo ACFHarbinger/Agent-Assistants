@@ -5,6 +5,7 @@
 //
 //   layout     layout->setSpacing(theme_px(this, "space_md"))
 //   painting   painter.setFont(theme_font(this, "fs_caption")) in paintEvent
+//   a dialog   resize(theme_scaled_size(this, {650, 440}))
 //   a rule     prefer one in the theme stylesheet (core/theme_qss_*.cpp) when a rule can say it
 //
 // MainWindow puts the resolved sizes on its window, beside the colours (theme_colors.hpp). A
@@ -15,6 +16,7 @@
 
 #include <QFont>
 #include <QSet>
+#include <QSize>
 #include <QString>
 #include <QVariantMap>
 #include <QWidget>
@@ -62,6 +64,16 @@ inline QFont theme_font(const QWidget* widget, const QString& name) {
   const int px = theme_px(widget, name);
   if (px > 0) font.setPixelSize(px);
   return font;
+}
+
+// A dialog's first size: the one designed for 100% text, grown with the text scale so the same
+// words fit, and kept inside the window it opens over.
+inline QSize theme_scaled_size(const QWidget* dialog, const QSize& at_100) {
+  const int body = theme_px(dialog, QStringLiteral("fs_body"));
+  const int plain = theme_px(nullptr, QStringLiteral("fs_body"));
+  QSize size = at_100 * (plain > 0 ? static_cast<double>(body) / plain : 1.0);
+  if (const QWidget* over = dialog ? dialog->parentWidget() : nullptr) size = size.boundedTo(over->size() * 0.9);
+  return size;
 }
 
 }  // namespace rp::dashboard::ui

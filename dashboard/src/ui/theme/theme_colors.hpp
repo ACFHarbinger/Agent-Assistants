@@ -4,6 +4,8 @@
 // resolved_palette() in core/theme.hpp ("ok", "warn", "muted", "surface_alt", ...).
 //
 //   label      set_label_tone(label, "warn")            a rule in the theme stylesheet
+//   heading    set_text_role(label, "title")            likewise, as are set_keycap and
+//                                                       set_on_surface
 //   rich text  set_themed_html(label, "<b style='color:@ok'>…")
 //   table row  set_item_tone / set_item_tint            repainted when the theme changes
 //   painting   theme_color(this, "muted") in paintEvent
@@ -133,6 +135,17 @@ inline void set_boxed_tone(QLabel* label, const char* tone) {
   label->setProperty("boxed", true);
   set_label_tone(label, tone);
 }
+
+// "title" for the heading of a dialog or page, "section" for a heading inside it.
+inline void set_text_role(QLabel* label, const char* role) {
+  set_style_property(label, "textRole", QString::fromLatin1(role));
+}
+
+// A label on a card or another filled surface: it shows that surface, not the window's colour.
+inline void set_on_surface(QLabel* label) { set_style_property(label, "onSurface", true); }
+
+// The name of a key, drawn as a key cap.
+inline void set_keycap(QLabel* label) { set_style_property(label, "keycap", true); }
 
 // A rounded status chip: "ok", "warn", "error", "info" or "muted".
 inline void set_chip_tone(QLabel* label, const char* tone) {
