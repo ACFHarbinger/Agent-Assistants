@@ -129,6 +129,11 @@ if(BUILD_TESTING)
     DASHBOARD_SCREENS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/screens")
   add_test(NAME theme_tests COMMAND theme_tests)
 
+  add_executable(theme_stylesheet_pin_tests test/core/theme_stylesheet_pin_test.cpp)
+  target_link_libraries(theme_stylesheet_pin_tests PRIVATE dashboard_core)
+  target_compile_options(theme_stylesheet_pin_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME theme_stylesheet_pin_tests COMMAND theme_stylesheet_pin_tests)
+
   add_executable(settings_parity_tests test/core/settings_parity_test.cpp)
   target_link_libraries(settings_parity_tests PRIVATE dashboard_core)
   target_compile_options(settings_parity_tests PRIVATE -Wall -Wextra -Wpedantic)
