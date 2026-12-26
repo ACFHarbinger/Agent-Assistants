@@ -54,6 +54,8 @@ FigureCanvas2D::~FigureCanvas2D() = default;
 // ---- inputs ---------------------------------------------------------------------------
 
 void FigureCanvas2D::setImage(const QImage& image) {
+  guides_ = {};
+  drag_ = {};
   source_ = image.isNull() ? QImage() : image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
   has_alpha_ = !source_.isNull() && image.hasAlphaChannel() && has_transparency(buffer_of(source_));
   landmarks_ = default_landmarks(source_.width(), source_.height(), profile_);
@@ -146,7 +148,38 @@ bool FigureCanvas2D::setLandmarksJson(const QJsonObject& json, QString* error) {
 }
 
 void FigureCanvas2D::resetLandmarks() {
+  guides_ = {};
+  emit guidesEdited();
   setLandmarks(default_landmarks(source_.width(), source_.height(), profile_));
+}
+
+void FigureCanvas2D::setArtTools(bool enabled) {
+  if (enabled == art_tools_) return;
+  art_tools_ = enabled;
+  if (fitted_) fitToView();
+  requestWarp();
+}
+
+void FigureCanvas2D::setArtGuides(const ArtGuides& guides) {
+  guides_ = guides;
+  update();
+}
+
+void FigureCanvas2D::setReference(double height_cm, double tolerance) {
+  reference_cm_ = height_cm;
+  tolerance_ = tolerance;
+  update();
+}
+
+void FigureCanvas2D::setSilhouette(const QImage& mask, const ImageFrame& frame) {
+  silhouette_ = mask;
+  silhouette_frame_ = frame;
+  update();
+}
+
+void FigureCanvas2D::setSilhouetteOpacity(double opacity) {
+  silhouette_opacity_ = std::clamp(opacity, 0.0, 1.0);
+  update();
 }
 
 void FigureCanvas2D::setBandEdges(const BandEdges& edges) {
@@ -272,11 +305,12 @@ void FigureCanvas2D::fitToView() {
     return;
   }
   const double margin = 12.0;
-  const double zx = (width() - 2 * margin) / source_.width();
-  const double zy = (height() - 2 * margin) / source_.height();
+  const double reserve = art_tools_ ? 0.10 : 0.;
+  const double zx = (width() - 2 * margin) / (source_.width() * (1 + reserve));
+  const double zy = (height() - 2 * margin) / (source_.height() * (1 + reserve));
   zoom_ = std::max(0.01, std::min(zx, zy));
   offset_ = QPointF((width() - source_.width() * zoom_) / 2.0,
-                    (height() - source_.height() * zoom_) / 2.0);
+                    (height() - source_.height() * zoom_ * (1 - reserve)) / 2.0);
   update();
 }
 
@@ -313,13 +347,20 @@ void FigureCanvas2D::renderPreview(bool fast) {
       size = size.scaled(kFastMaxSide, kFastMaxSide, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
     }
   }
+  // Keep the frame fixed as the preview grows beyond the original image bounds.
+  const int gutter = art_tools_ ? qCeil(size.width() * 0.15) : 0;
+  const int headroom = art_tools_ ? qCeil(size.height() * std::max(0., eff.height_scale - 1.)) : 0;
+  const double dx = gutter * double(source_.width()) / size.width();
+  const double dy = headroom * double(source_.height()) / size.height();
+  preview_bounds_ = QRectF(-dx, -dy, source_.width() + 2 * dx, source_.height() + dy);
+  size += QSize(2 * gutter, headroom);
   if (preview_.size() != size || preview_.format() != QImage::Format_ARGB32_Premultiplied) {
     preview_ = QImage(size, QImage::Format_ARGB32_Premultiplied);
   }
   warp_pixels(buffer_of(source_),
               MutablePixelBuffer{reinterpret_cast<std::uint32_t*>(preview_.bits()),
                                  preview_.width(), preview_.height(),
-                                 static_cast<int>(preview_.bytesPerLine() / 4)},
+                                 static_cast<int>(preview_.bytesPerLine() / 4), gutter, headroom},
               eff, landmarks_.frame, side_, fast ? Sampling::Nearest : Sampling::Bilinear);
   preview_full_ = !fast;
 }

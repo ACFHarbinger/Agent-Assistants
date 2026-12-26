@@ -65,7 +65,7 @@ ProfilePanel::ProfilePanel(QWidget* parent) : ViewBase(parent) {
   subtitle_ = muted_label(QString(), page);
   auto* title_row = new QHBoxLayout;
   title_row->addWidget(title_, 1);
-  auto* figure = new QPushButton(QStringLiteral("Open Figure Lab"), page);
+  auto* figure = new QPushButton(QStringLiteral("Measure in Studio"), page);
   figure->setObjectName(QStringLiteral("cast_figure_lab"));
   figure->setToolTip(QStringLiteral("Compare this character's locked concept with the model."));
   connect(figure, &QPushButton::clicked, this,

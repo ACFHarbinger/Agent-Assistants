@@ -360,6 +360,7 @@ void CastWidget::select_character(const QString& id) {
   selected_ = id;
   apply_selection();
   fetch_profile();
+  emit character_selected(id);
 }
 
 void CastWidget::apply_lab_selection(const QString& id) {

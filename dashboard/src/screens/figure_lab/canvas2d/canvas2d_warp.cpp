@@ -83,15 +83,17 @@ void warp_pixels(const PixelBuffer& src, const MutablePixelBuffer& dst,
       dst.height <= 0) {
     return;
   }
-  const double sx = static_cast<double>(dst.width) / src.width;
-  const double sy = static_cast<double>(dst.height) / src.height;
+  if (dst.gutter < 0 || dst.gutter > (dst.width - 1) / 2 ||
+      dst.headroom < 0 || dst.headroom >= dst.height) return;
+  const double sx = static_cast<double>(dst.width - 2 * dst.gutter) / src.width;
+  const double sy = static_cast<double>(dst.height - dst.headroom) / src.height;
   for (int y = 0; y < dst.height; ++y) {
     std::uint32_t* row =
         dst.pixels + static_cast<std::size_t>(y) * static_cast<std::size_t>(dst.stride);
-    const double dest_y = (y + 0.5) / sy;  // in source coordinates
+    const double dest_y = (y - dst.headroom + 0.5) / sy;
     const RowWarp rw = warp_row(profile, frame, dest_y, side);
     for (int x = 0; x < dst.width; ++x) {
-      const double dest_x = (x + 0.5) / sx;
+      const double dest_x = (x - dst.gutter + 0.5) / sx;
       const double src_x = frame.centre_x + (dest_x - frame.centre_x) * rw.inv_k;
       row[x] = sampling == Sampling::Nearest ? sample_nearest(src, src_x, rw.src_y)
                                              : sample_bilinear(src, src_x, rw.src_y);

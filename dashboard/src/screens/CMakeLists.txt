@@ -506,6 +506,14 @@ add_screen_test(NAME editor_gui_smoke_test DIR editor SOURCES editor_gui_smoke_t
 
 add_subdirectory(atlas)
 add_subdirectory(figure_lab)
+if(TARGET studio_qt)
+  find_package(Qt6 REQUIRED COMPONENTS Concurrent)
+  target_sources(studio_qt PRIVATE studio/studio_workspace.hpp studio/studio_workspace.cpp
+                 studio/art_lineup.hpp studio/art_lineup.cpp)
+  target_link_libraries(studio_qt PUBLIC figure_lab_qt cast_qt Qt6::Concurrent)
+  add_screen_test(NAME studio_workspace_gui_smoke DIR studio SOURCES studio_workspace_gui_smoke.cpp
+    LINK studio_qt screen_common_qt GUI)
+endif()
 if(TARGET private_catalog_qt AND TARGET atlas_buildings_qt)
   target_link_libraries(private_catalog_qt PUBLIC atlas_buildings_qt)
   target_compile_definitions(private_catalog_qt PRIVATE RP_GAME_GLB_VIEWER)

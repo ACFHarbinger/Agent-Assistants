@@ -39,6 +39,10 @@ QString noted(const QString& text, const QString& note) {
 }  // namespace
 
 void FigureLabWidget::set_api(ApiClient* api) { api_ = api; }
+void FigureLabWidget::fetch_art_data(const QString& path, bool json,
+                                     std::function<void(const LabReply&)> done) {
+  request("GET", path, nullptr, json, kTimeoutMs, std::move(done), QStringLiteral("Lineup"));
+}
 void FigureLabWidget::set_transport(Transport transport) { transport_ = std::move(transport); }
 void FigureLabWidget::set_status_callback(std::function<void(const std::string&)> callback) {
   status_callback_ = std::move(callback);
@@ -127,9 +131,11 @@ void FigureLabWidget::apply_subjects(const QVector<Subject>& subjects) {
   }
   update_empty_states();
   push_profile();
+  emit subjectsChanged();
 }
 
 void FigureLabWidget::reset_views() {
+  emit conceptReady({});
   ++subject_gen_;
   ++concept_gen_;
   ++model_gen_;
@@ -158,9 +164,11 @@ void FigureLabWidget::reset_views() {
 
 void FigureLabWidget::load_subject(int index) {
   if (index < 0 || index >= subjects_.size()) return;
+  if (current_subject()) emit leavingSubject();
   flush_landmarks();
   reset_views();
   current_ = index;
+  if (art_inspector_) reset_profile();
   const Subject& s = subjects_[index];
   applying_ = true;
   pane2d_->setTargets(s.targets);
@@ -184,16 +192,22 @@ void FigureLabWidget::load_subject(int index) {
   set_status(QStringLiteral("%1 (%2): card height %3; %4.")
                  .arg(s.name, s.id, height_text(s.targets), grades_text(s.targets)));
   if (!s.concepts.isEmpty()) load_concept(0);
-  if (!s.models.isEmpty()) load_model(0);
+  if (!art_mode_ && !s.models.isEmpty()) load_model(0);
+  emit subjectChanged(s.id);
 }
 
 // ---- concept image and its landmarks ---------------------------------------------------------
+
+void FigureLabWidget::choose_concept(int index) {
+  if (index != concept_) load_concept(index);
+}
 
 void FigureLabWidget::load_concept(int index) {
   const Subject* s = current_subject();
   if (!s || index < 0 || index >= s->concepts.size()) return;
   flush_landmarks();
   concept_ = index;
+  emit conceptReady({});
   {
     const QSignalBlocker block(concept_box_);
     concept_box_->setCurrentIndex(index);
@@ -206,6 +220,7 @@ void FigureLabWidget::load_concept(int index) {
   applying_ = true;
   pane2d_->clearImage();
   applying_ = false;
+  if (art_inspector_) reset_profile();
   empty2d_->setText(QStringLiteral("Loading the concept art..."));
   update_empty_states();
   // Safe Share (the Atlas setting) covers this art as it covers the Cast screen's.
@@ -252,6 +267,7 @@ void FigureLabWidget::apply_image(const QByteArray& bytes) {
   pane2d_->setSide(side);
   applying_ = false;
   concept_asset_ = concept_asset_key(s->concepts[concept_], side);
+  emit conceptReady(safe_image_ ? QString() : s->id + "/" + concept_asset_ + "/" + image_sha_);
   last_landmarks_ = pane2d_->landmarksJson();
   update_empty_states();
   push_profile();
@@ -270,7 +286,7 @@ void FigureLabWidget::load_concept_landmarks() {
   const quint64 generation = concept_gen_;
   const QString asset = concept_asset_;
   request("GET", landmarks_get_path(s->id, asset), nullptr, true, kTimeoutMs,
-          [this, generation, asset](const LabReply& reply) {
+          [this, generation, asset, initial_marks = pane2d_->landmarksJson()](const LabReply& reply) {
             if (generation != concept_gen_ || asset != concept_asset_) return;
             if (reply.status == 404) {
               set_status(noted(QStringLiteral("No landmarks stored for %1 yet: drag the crown, "
@@ -283,7 +299,8 @@ void FigureLabWidget::load_concept_landmarks() {
               set_status(reply.error);
               return;
             }
-            if (landmark_timer_.isActive()) return;  // the user already moved a line: keep it
+            // A fast edit can already have been flushed while this GET was in flight.
+            if (landmark_timer_.isActive() || pane2d_->landmarksJson() != initial_marks) return;
             // Codex F7: marks placed on another image (re-locked, replaced, resized, or a Safe
             // Share mask in place of the art) would build a wrong ruler. Leave the defaults.
             const QString stale = landmarks_mismatch(reply.json, image_sha_, pane2d_->imageSize());
@@ -370,16 +387,21 @@ void FigureLabWidget::set_side(bool side) {
     side_box_->setCurrentIndex(side ? 1 : 0);
   }
   const Subject* s = current_subject();
+  update_art_controls();
   if (!s || concept_ < 0 || !pane2d_->hasImage() || pane2d_->side() == side) return;
   flush_landmarks();
   // A03: front and side keep the shared band row. Marks stay per asset key.
   shared_bands_ = pane2d_->landmarks().bands;
+  // Detach the old guide key before resetting the view. A reset on the new
+  // side must never persist empty guides under the previous side's key.
+  emit conceptReady({});
   applying_ = true;
   pane2d_->setSide(side);
   pane2d_->resetLandmarks();
   pane2d_->setBandFractions(shared_bands_);
   applying_ = false;
   concept_asset_ = concept_asset_key(s->concepts[concept_], side);
+  emit conceptReady(safe_image_ ? QString() : s->id + "/" + concept_asset_ + "/" + image_sha_);
   last_landmarks_ = pane2d_->landmarksJson();
   push_profile();
   load_concept_landmarks();
@@ -472,6 +494,10 @@ void FigureLabWidget::measure_makers() {
 
 // ---- model and its landmarks -----------------------------------------------------------------
 
+void FigureLabWidget::ensure_art_model() {
+  if (model_ < 0 && model_box_->currentIndex() >= 0) load_model(model_box_->currentIndex());
+}
+
 void FigureLabWidget::load_model(int index) {
   const Subject* s = current_subject();
   if (!s || index < 0 || index >= s->models.size()) return;
@@ -496,23 +522,28 @@ void FigureLabWidget::load_model(int index) {
   pane3d_->clearModel();
   empty3d_->setText(QStringLiteral("Loading %1 (%2)...").arg(model.file, megabytes(model.bytes)));
   update_empty_states();
+  readings_timer_.start();
   request("GET", model.url, nullptr, false, kModelTimeoutMs,
           [this, generation, model](const LabReply& reply) {
             if (generation != model_gen_) return;
             if (!reply.ok) {
               empty3d_->setText(reply.error);
               update_empty_states();
+              readings_timer_.start();
               return;
             }
             if (!pane3d_->setGlbBytes(reply.bytes, QStringLiteral("%1/%2").arg(model.maker, model.file))) {
               empty3d_->setText(QStringLiteral("%1 could not be read: %2").arg(model.file, pane3d_->lastError()));
               update_empty_states();
+              readings_timer_.start();
               return;
             }
             update_empty_states();
             push_profile();
-            load_model_landmarks();
-            measure_makers();
+            if (!art_mode_) {
+              load_model_landmarks();
+              measure_makers();
+            }
           },
           QStringLiteral("Model"));
 }

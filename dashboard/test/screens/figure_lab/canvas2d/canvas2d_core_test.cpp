@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "screens/figure_lab/canvas2d/canvas2d_model.hpp"
+#include "screens/figure_lab/canvas2d/art_comparison.hpp"
 #include "screens/figure_lab/canvas2d/canvas2d_warp.hpp"
 
 using namespace rp::dashboard::figure_lab;
@@ -62,6 +63,45 @@ BandEdges edges_all(double half_bust, double half_waist, double half_hips, doubl
   e[2].left = cx - half_hips;
   e[2].right = cx + half_hips;
   return e;
+}
+
+void test_art_comparison() {
+  CanvasLandmarks lm;
+  lm.frame = {160, 900, 100};
+  CardTargets card;
+  card.height_cm = 180.;
+  ArtGuides guides;
+  expect(!guides.headUnits(lm), "unplaced chin never supplies a head unit");
+  expect(!compare_height(lm, card, 1.05, .03), "an unplaced frame is uncalibrated");
+  lm.mark_placed(kPlacedCrown);
+  lm.mark_placed(kPlacedFloor);
+  expect(guides.place(Guide::Chin, 200, lm.frame), "place chin");
+  expect(!guides.place(Guide::Eyes, 204, lm.frame), "eyes cannot cross placed chin");
+  expect(guides.place(Guide::Eyes, 155, lm.frame), "place eyes");
+  expect(guides.place(Guide::Knees, 690, lm.frame), "place knees");
+  expect(!guides.place(Guide::Knees, 910, lm.frame), "knees cannot cross the floor");
+  expect(near(guides.headUnits(lm).value_or(0), 8), "height divided by crown-to-chin");
+  auto comparison = compare_height(lm, card, 1.03, .03);
+  expect(comparison && comparison->within && near(comparison->difference_cm, 5.4),
+         "inclusive tolerance at the frozen scale");
+  comparison = compare_height(lm, card, .96, .03);
+  expect(comparison && !comparison->within && near(comparison->difference_cm, -7.2),
+         "signed difference outside corridor");
+  expect(!compare_height(lm, {}, 1., .03), "no fabricated target");
+  const auto a = lineup_placement(lm.frame, 180, 3, 250, 600);
+  const ImageFrame other{70, 450, 50};
+  const auto b = lineup_placement(other, 150, 3, 550, 600);
+  expect(a && b && near(a->top + 900 * a->scale, 600) && near(b->top + 450 * b->scale, 600),
+         "both feet on one common floor");
+  expect(a && b && near(a->top + 100 * a->scale, 60) && near(b->top + 50 * b->scale, 150),
+         "real height ratio independent of image size");
+  const auto overlay = align_frame(other, lm.frame);
+  expect(overlay && near(overlay->scale, 2.) && near(overlay->left + 70 * 2, 160) &&
+         near(overlay->top + 450 * 2, 900), "overlay centre and floor aligned");
+  expect(!align_frame({}, lm.frame) && !lineup_placement(other, 0, 1, 0, 0),
+         "invalid frame or height never scaled");
+  lm.frame.crown_y = 210;
+  expect(!guides.headUnits(lm), "invalidated chin does not give a gauge");
 }
 
 void test_landmarks() {
@@ -396,6 +436,7 @@ void test_frame_drag_bounds() {
 }  // namespace
 
 int main() {
+  test_art_comparison();
   test_landmarks();
   test_ruler();
   test_frozen_ruler();

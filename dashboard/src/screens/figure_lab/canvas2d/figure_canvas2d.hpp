@@ -29,7 +29,7 @@
 #include <array>
 #include <optional>
 
-#include "screens/figure_lab/canvas2d/canvas2d_model.hpp"
+#include "screens/figure_lab/canvas2d/art_comparison.hpp"
 
 class QPainter;
 
@@ -68,6 +68,13 @@ class FigureCanvas2D : public QWidget {
   double ghostOpacity() const { return ghost_opacity_; }
   void setOverlay(bool on);
   bool overlay() const { return overlay_; }
+  void setArtTools(bool enabled);
+  void setArtGuides(const ArtGuides& guides);
+  const ArtGuides& artGuides() const { return guides_; }
+  void setReference(double height_cm, double tolerance);
+  void setSilhouette(const QImage& mask, const ImageFrame& frame);
+  void setSilhouetteOpacity(double opacity);
+  bool hasSilhouette() const { return !silhouette_.isNull(); }
 
   // ---- frozen ruler -------------------------------------------------------------------
   void beginProfileEdit();
@@ -117,6 +124,7 @@ class FigureCanvas2D : public QWidget {
   QSize minimumSizeHint() const override { return {240, 320}; }
 
  signals:
+  void guidesEdited();
   void landmarksChanged();
   void measurementsChanged();
 
@@ -132,10 +140,11 @@ class FigureCanvas2D : public QWidget {
   void contextMenuEvent(QContextMenuEvent* event) override;
 
  private:
-  enum class Drag { None, Pan, Crown, Floor, Centre, Band, EdgeLeft, EdgeRight };
+  enum class Drag { None, Pan, Crown, Floor, Centre, Band, EdgeLeft, EdgeRight, GuideRow };
   struct Hit {
     Drag drag = Drag::None;
     Band band = Band::Waist;
+    Guide guide = Guide::Chin;
   };
 
   void recompute();        // also re-fits alpha edges to their band's current row
@@ -151,9 +160,20 @@ class FigureCanvas2D : public QWidget {
   void paintImage(QPainter& p) const;
   void paintOverlay(QPainter& p) const;
   void paintReadout(QPainter& p) const;
+  void paintArtGuides(QPainter& p) const;
+  void paintSilhouette(QPainter& p) const;
+
+  ArtGuides guides_;
+  bool art_tools_ = false;
+  double reference_cm_ = 0;
+  double tolerance_ = 0.03;
+  QImage silhouette_;
+  ImageFrame silhouette_frame_;
+  double silhouette_opacity_ = 0.55;
 
   QImage source_;   // ARGB32_Premultiplied
   QImage preview_;  // warped, possibly smaller than source_; null for the identity
+  QRectF preview_bounds_;
   bool preview_full_ = false;
   bool has_alpha_ = false;
   bool side_ = false;

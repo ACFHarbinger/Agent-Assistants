@@ -26,6 +26,7 @@ namespace rp::dashboard::figure_lab {
 
 class FigureCanvas2D;
 class FigureView3D;
+struct FigureMesh;
 
 class Pane2D : public QObject {
   Q_OBJECT
@@ -85,6 +86,7 @@ class Pane3D : public QObject {
   QString lastError() const;
   void clearModel();
   bool hasModel() const;
+  const FigureMesh& originalMesh() const;
   QString modelLabel() const;
   void setTargets(const CardTargets& targets);
   void setProfile(const FigureProfile& profile);

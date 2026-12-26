@@ -33,13 +33,16 @@ struct MutablePixelBuffer {
   int width = 0;
   int height = 0;
   int stride = 0;
+  // Extra destination pixels outside the source rectangle, in preview pixels.
+  int gutter = 0;  // on both sides
+  int headroom = 0;
 };
 
 enum class Sampling { Nearest, Bilinear };
 
 // Renders `src` warped through `profile` into `dst`. `dst` may be smaller than `src` (a
 // preview): its pixel (x, y) stands for source position ((x + 0.5) / scale - 0.5, ...) with
-// scale = dst.width / src.width. Samples outside the source are transparent (0). Bilinear
+// scale = unpadded destination width / src.width. Samples outside the source are transparent (0). Bilinear
 // interpolates each 8-bit channel separately, which is right for premultiplied pixels.
 void warp_pixels(const PixelBuffer& src, const MutablePixelBuffer& dst,
                  const FigureProfile& profile, const ImageFrame& frame, bool side,
