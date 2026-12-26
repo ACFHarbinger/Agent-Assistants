@@ -106,7 +106,10 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
     const std::string label = desk_label(desk);
     push_action("global.desk." + desk, (desk == kAllDesk ? "Sidebar: Show " : "Sidebar: Open ") + label, "Global",
                 "", "desk sidebar screens group workspace filter " + label, PaletteKind::GlobalAction,
-                [self, desk]() { self->set_nav_desk(desk); });
+                [self, desk]() {
+                  self->set_nav_desk(desk);
+                  self->announce_nav_desk();  // the sidebar may be hidden, or the keyboard elsewhere
+                });
   }
   push_action("global.nav.back", "Navigate Back", "Global", "Alt+Left",
               "back history previous route navigation", PaletteKind::GlobalAction,
@@ -216,9 +219,16 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
       [this, callbacks](const PaletteEntry& chosen) {
         if (chosen.kind == PaletteKind::ScreenJump) {
           if (!chosen.screen_id.empty()) {
+            const std::string desk_before = nav_desk_;
             if (navigate_to(NavigationRequest{chosen.screen_id, {}}) && footer_status_) {
-              footer_status_->setText(
-                  QString("Jumped to %1").arg(QString::fromStdString(chosen.label)));
+              // The entry reads "Go to Blind"; the line names the screen it went to.
+              const std::string screen = descriptor_for_id(active_screen_id_).label;
+              const std::string& name = screen.empty() ? chosen.label : screen;
+              QString said = QString("Jumped to %1").arg(QString::fromStdString(name));
+              if (nav_desk_ != desk_before) {
+                said += QStringLiteral(" · sidebar: %1").arg(QString::fromStdString(desk_label(nav_desk_)));
+              }
+              footer_status_->setText(said);
             }
           }
           return;

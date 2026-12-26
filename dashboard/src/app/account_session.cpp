@@ -49,6 +49,11 @@ constexpr const char* kWorkOwnerKey = "account-work/owner";
 // window (the sidebar hidden), so they are set aside with the rest of that person's work.
 constexpr const char* kAccountStoreKeys[] = {"ui.last_screen", "ui.sidebar_collapsed", "extract.last_browse_dir"};
 
+// ACCOUNT-scope keys of the same kind: the desk the sidebar shows. Without a machine profile
+// each account has a preference file of its own and the desk stays in it. Under a profile the
+// accounts of a control server share the profile's file, so there it is set aside as well.
+constexpr const char* kSharedFileKeys[] = {"ui.nav_desk"};
+
 // ACCOUNT-scope keys that hold work rather than taste. Each account has its own preference file.
 constexpr const char* kAccountFileWork[] = {"extract.screen_session_v1", "ca.board.workspace", "ca.terminals.workspace"};
 
@@ -85,10 +90,11 @@ void move_user_work(const std::string& name, bool aside) {
 }
 
 // The work of the data root in use. It is set aside inside that root's layout.ini.
-void move_root_work(const std::string& name, bool aside, SettingsStore& store) {
+// `shared_file`: the accounts share one preference file, because a machine profile is signed in.
+void move_root_work(const std::string& name, bool aside, SettingsStore& store, bool shared_file) {
   const auto layout = common::LayoutStore::make_settings();
   move_keys(*layout, name, aside);
-  for (const char* key : kAccountStoreKeys) {
+  const auto move_key = [&](const char* key) {
     const QString held = QStringLiteral("set-aside-store/") + tag_of(name) + QLatin1String(key);
     if (aside && store.contains(key)) {
       layout->setValue(held, QString::fromStdString(store.get_string(key)));
@@ -97,6 +103,10 @@ void move_root_work(const std::string& name, bool aside, SettingsStore& store) {
       store.set_string(key, layout->value(held).toString().toStdString());
       layout->remove(held);
     }
+  };
+  for (const char* key : kAccountStoreKeys) move_key(key);
+  if (shared_file) {
+    for (const char* key : kSharedFileKeys) move_key(key);
   }
   layout->sync();
   store.save();
@@ -127,10 +137,10 @@ void release_user_work() {
 }
 
 // This data root's owner leaves: its work is set aside and what it leaves behind is removed.
-void release_root_work(const std::filesystem::path& data_root, SettingsStore& settings) {
+void release_root_work(const std::filesystem::path& data_root, SettingsStore& settings, bool shared_file) {
   const std::string owner = root_owner();
   if (owner.empty()) return;
-  move_root_work(owner, true, settings);
+  move_root_work(owner, true, settings, shared_file);
   clear_account_state(data_root);
   const auto layout = common::LayoutStore::make_settings();
   layout->remove(QLatin1String(kWorkOwnerKey));
@@ -143,9 +153,10 @@ void release_root_work(const std::filesystem::path& data_root, SettingsStore& se
 AuthResolution signed_in(const AccountApp& app, SettingsStore& settings, const std::string& token,
                          const account::HealthIdentity& who) {
   if (user_owner() != who.name) release_user_work();
-  if (root_owner() != who.name) release_root_work(app.data_root, settings);
+  const bool shared_file = !app.local_profile.empty();
+  if (root_owner() != who.name) release_root_work(app.data_root, settings, shared_file);
   move_user_work(who.name, false);
-  move_root_work(who.name, false, settings);
+  move_root_work(who.name, false, settings, shared_file);
   record_owner(who.name);
 
   AuthResolution auth;
@@ -364,7 +375,7 @@ int run_account_app(const AccountApp& app, SettingsStore& settings, TokenStore& 
     // A window nobody was signed in to has no account's work: it stays where it is.
     if (!old.role.empty()) {
       release_user_work();
-      release_root_work(run.data_root, settings);
+      release_root_work(run.data_root, settings, !run.local_profile.empty());
     }
     if (run.local_profile.empty()) use_preferences(settings, SettingsStore::kLocalAccount);
 

@@ -2,6 +2,7 @@
 // shows, and the walk over the sidebar's screens that serves both of its shapes.
 #include "app/main_window_detail.hpp"
 
+#include <QAccessible>
 #include <QFrame>
 #include <QSignalBlocker>
 #include <QSize>
@@ -59,8 +60,8 @@ void MainWindow::fill_desk_tree() {
     if (d.id.empty()) continue;
     const bool own = std::find(pinned.begin(), pinned.end(), id) == pinned.end();
     if (own && !own_begun && nav_tree_->topLevelItemCount() > 0) {
-      desk_rule_ = new QTreeWidgetItem(nav_tree_);
-      desk_rule_->setFlags(Qt::NoItemFlags);  // the arrow keys step over it
+      auto* rule_row = new QTreeWidgetItem(nav_tree_);
+      rule_row->setFlags(Qt::NoItemFlags);  // the arrow keys step over it
       // Filled with the list's own colour, so that the row never shows the hover colour.
       auto* rule = new QFrame(nav_tree_);
       rule->setObjectName(QStringLiteral("navDeskRule"));
@@ -70,7 +71,7 @@ void MainWindow::fill_desk_tree() {
       line->setFixedHeight(1);
       box->addWidget(line);
       ui::theme_gaps(rule, box, nullptr, {"space_sm", "space_xs"});
-      nav_tree_->setItemWidget(desk_rule_, 0, rule);
+      nav_tree_->setItemWidget(rule_row, 0, rule);
     }
     own_begun = own_begun || own;
     auto* item = new QTreeWidgetItem(nav_tree_);
@@ -81,9 +82,27 @@ void MainWindow::fill_desk_tree() {
   size_desk_rule();
 }
 
-// The line's row is as tall as the line and the gap on each side of it, at any density.
+// The line's row is as tall as the line and the gap on each side of it, at any density. The
+// row is looked for each time: a pointer kept to it would outlive the list it was in.
 void MainWindow::size_desk_rule() {
-  if (desk_rule_) desk_rule_->setSizeHint(0, QSize(0, 2 * ui::theme_px(nav_tree_, "space_xs") + 1));
+  for (int i = 0; nav_tree_ && i < nav_tree_->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* row = nav_tree_->topLevelItem(i);
+    const QWidget* line = nav_tree_->itemWidget(row, 0);
+    if (line == nullptr || line->objectName() != QLatin1String("navDeskRule")) continue;
+    row->setSizeHint(0, QSize(0, 2 * ui::theme_px(nav_tree_, "space_xs") + 1));
+  }
+}
+
+// Says which desk the sidebar shows when something other than the selector changed it: on the
+// status line, and to a screen reader, which hears nothing when a list it is not on changes.
+// The status line is the source because it is on show even when the sidebar is hidden.
+void MainWindow::announce_nav_desk() {
+  const QString said = QStringLiteral("Sidebar: %1").arg(QString::fromStdString(desk_label(nav_desk_)));
+  if (footer_status_) footer_status_->setText(said);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)  // older Qt has no announcement; the status line still says it
+  QAccessibleAnnouncementEvent event(footer_status_ ? static_cast<QObject*>(footer_status_) : this, said);
+  QAccessible::updateAccessibility(&event);
+#endif
 }
 
 std::vector<QTreeWidgetItem*> MainWindow::nav_screen_items() const {

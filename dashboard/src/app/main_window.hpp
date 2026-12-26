@@ -268,6 +268,9 @@ class MainWindow : public QMainWindow {
   QComboBox* build_desk_box(QWidget* parent);
   void apply_nav_desk(const std::string& desk, bool persist);
   void fill_desk_tree();
+  void announce_nav_desk();
+  std::vector<std::string> folded_nav_groups() const;
+  void fold_nav_groups();
   void size_desk_rule();
   bool handle_escape_for_widget(QWidget* target);
   void update_tasks_nav_badge();
@@ -345,7 +348,10 @@ class MainWindow : public QMainWindow {
   int last_sidebar_width_ = 240;
   std::string nav_desk_ = "all";
   QComboBox* desk_box_ = nullptr;
-  QTreeWidgetItem* desk_rule_ = nullptr;  // the line under a desk's pinned screens
+  // The groups folded on All Screens, kept while a desk or a search shows another list.
+  std::vector<std::string> folded_groups_;
+  bool plain_groups_showing_ = false;
+  bool restoring_startup_ = false;  // reopening where the person was is not a jump of theirs
 
   // Tracks online state and avoids duplicate screen re-activation / overlapping polls.
   bool control_online_ = false;

@@ -1,10 +1,12 @@
 // The sidebar's desks in the window: what the selector offers, what a desk lists, that Tasks
 // and the bus keep their badges in it, where a jump lands, that the filter and next/previous
 // screen still reach every screen, and that the choice is saved and follows the setting.
+#include <QAccessible>
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -19,6 +21,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "app/command_palette_dialog.hpp"
 #include "app/main_window.hpp"
 #include "app/main_window_detail.hpp"
 #include "app/server_launcher.hpp"
@@ -95,6 +98,37 @@ bool run_command(MainWindow& window, const std::string& id) {
   return false;
 }
 
+// What a screen reader was asked to say, in order.
+std::vector<std::string> g_said;
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+void hear(QAccessibleEvent* event) {
+  if (event->type() != QAccessible::Announcement) return;
+  g_said.push_back(static_cast<QAccessibleAnnouncementEvent*>(event)->message().toStdString());
+}
+
+std::vector<std::string> said(const std::string& line) { return {line}; }
+#else
+void hear(QAccessibleEvent*) {}
+
+// Qt before 6.8 cannot announce: only the status line says it there.
+std::vector<std::string> said(const std::string&) { return {}; }
+#endif
+
+QLabel* status_label(const MainWindow& window) {
+  for (QLabel* label : window.findChildren<QLabel*>()) {
+    if (label->accessibleName() == "Status message") return label;
+  }
+  return nullptr;
+}
+
+std::string status_line(const MainWindow& window) {
+  const QLabel* label = status_label(window);
+  return label ? label->text().toStdString() : "(no status line)";
+}
+
+const int kMark = Qt::UserRole + 900;  // on a row, to see whether the sidebar was built again
+
 void press(QWidget* widget, int key) {
   QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier);
   QApplication::sendEvent(widget, &down);
@@ -153,6 +187,9 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
   check(rule && rule->flags() == Qt::NoItemFlags && id_of(rule).empty(),
         "the line is no screen and cannot be chosen");
   check(rule && rule->sizeHint(0).height() == 9, "the line's row is 4 + 1 + 4 px at Comfortable");
+  check(!window.nav_screen_items().front()->sizeHint(0).isValid() &&
+            !window.nav_screen_items().back()->sizeHint(0).isValid(),
+        "and only the line's row is given a height");
 
   // The pinned screens keep their badges in a desk.
   window.set_tasks_unread_count(3);
@@ -177,31 +214,73 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
     check(window.visible_nav_item_count() == static_cast<int>(3 + each.screens.size()),
           each.label + " counts its pinned and own screens");
   }
+  // A click on a row of a desk's list opens it: these rows have no group above them.
+  window.set_nav_desk("review");
+  for (QTreeWidgetItem* row : window.nav_screen_items()) {
+    if (id_of(row) == "blind") emit window.nav_tree()->itemClicked(row, 0);
+  }
+  check(window.active_screen_id() == "blind" && window.selected_nav_screen_id() == "blind",
+        "a click on a desk's row opens that screen (" + window.active_screen_id() + ")");
+
   window.set_nav_desk("nonsense");
   check(window.nav_desk() == "all" && settings.value("ui.nav_desk") == "all", "an unknown desk is All Screens");
 }
 
 void test_jumps(MainWindow& window, SettingsStore& settings) {
   window.set_nav_desk("review");
+  g_said.clear();
+  if (QLabel* line = status_label(window)) line->setText("as it was");
+  window.nav_screen_items().front()->setData(0, kMark, 1);
   check(window.navigate_to("blind") && window.nav_desk() == "review" && window.selected_nav_screen_id() == "blind",
         "a screen of the open desk opens, selected, on that desk");
+  check(window.nav_screen_items().front()->data(0, kMark).toInt() == 1,
+        "a jump that keeps the desk leaves the sidebar's rows as they are");
   check(window.navigate_to("tasks") && window.nav_desk() == "review" && window.selected_nav_screen_id() == "tasks",
         "a pinned screen opens on the open desk");
   check(window.navigate_to("jobs") && window.nav_desk() == "review", "Job Queue stays on Review Desk");
+  check(g_said.empty() && status_line(window) == "as it was",
+        "nothing is said while the desk stays (" + status_line(window) + ")");
   check(window.navigate_to("stats") && window.nav_desk() == "game" && window.selected_nav_screen_id() == "stats",
         "a screen of another desk opens that desk and is selected there");
   check(window.nav_desk_box()->currentText() == "Game Desk" && settings.value("ui.nav_desk") == "game",
         "the selector and the saved choice follow");
+  check(status_line(window) == "Sidebar: Game Desk", "the status line says which desk the jump opened (" +
+                                                         status_line(window) + ")");
+  check(g_said == said("Sidebar: Game Desk"), "and a screen reader is told, once");
   check(listed(window) == with_pinned(desk("game").screens), "the sidebar lists the new desk");
   check(window.navigate_to("cast") && window.nav_desk() == "game", "Cast stays on Game Desk");
+
+  // The palette's own line names the desk too when its jump opened another, and only then.
+  CommandPaletteDialog* palette = window.open_command_palette();
+  palette->set_query("go to blind");
+  QApplication::processEvents();
+  const bool to_blind = palette->selected_entry_id() == "screen.blind" && palette->execute_selected();
+  check(to_blind && window.nav_desk() == "review", "the palette jumps to Blind, on Review Desk");
+  check(status_line(window) == "Jumped to Blind · sidebar: Review Desk",
+        "and says so on the status line (" + status_line(window) + ")");
+  // The used palette goes when the event loop next turns; only then does a new one open.
+  QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  palette = window.open_command_palette();
+  palette->set_query("go to review");
+  QApplication::processEvents();
+  const bool jumped = palette->selected_entry_id() == "screen.review" && palette->execute_selected();
+  check(jumped && status_line(window) == "Jumped to Review",
+        "a palette jump that keeps the desk names only the screen (" + status_line(window) + ")");
+  QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  window.set_nav_desk("game");  // Cast is on two desks: back to the one this test was on
+  window.navigate_to("cast");
   check(window.navigate_to("jobs") && window.nav_desk() == "review",
         "Job Queue opened from a desk without it shows the first desk that lists it");
   // An alias lands on a screen; the desk is that screen's.
   check(window.navigate_to("agents") && window.active_screen_id() == "ca-home" && window.nav_desk() == "crew",
         "an alias opens the desk of the screen it lands on");
+  g_said.clear();
   window.set_nav_desk("all");
+  check(g_said.empty(), "a desk chosen in the selector is not announced: the selector says it");
+  window.nav_screen_items().front()->setData(0, kMark, 1);
   check(window.navigate_to("stats") && window.nav_desk() == "all" && window.selected_nav_screen_id() == "stats",
         "All Screens stays, whatever opens");
+  check(window.nav_screen_items().front()->data(0, kMark).toInt() == 1, "and its rows are left as they are");
 }
 
 void test_filter_and_keys(MainWindow& window, int every) {
@@ -214,9 +293,15 @@ void test_filter_and_keys(MainWindow& window, int every) {
             id_of(window.nav_tree()->topLevelItem(0)).empty(),
         "what it finds is under the groups");
   check(window.nav_desk() == "review", "searching does not change the desk");
+  // Another desk chosen while the filter holds text: the search stays, the desk waits under it.
+  window.set_nav_desk("crew");
+  check(!window.nav_item_text("stats").isEmpty() && window.nav_tree()->rootIsDecorated() &&
+            window.nav_filter()->text() == "stats",
+        "a desk chosen during a search leaves what was found on show");
   window.set_nav_filter("");
   QApplication::processEvents();
-  check(listed(window) == with_pinned(desk("review").screens), "an empty filter is the desk's list again");
+  check(listed(window) == with_pinned(desk("crew").screens), "an empty filter is then that desk's list");
+  window.set_nav_desk("review");
 
   window.set_nav_filter("stats");
   press(window.nav_filter(), Qt::Key_Return);
@@ -269,14 +354,24 @@ void test_setting_and_theme(MainWindow& window, SettingsStore& settings) {
   window.apply_theme_options(options, false);
   QApplication::processEvents();
   check(rule && rule->sizeHint(0).height() == 11, "and 5 + 1 + 5 px at Spacious");
+  // The line goes with its list: All Screens has none, and a density change there finds none.
+  window.set_nav_desk("all");
   options.density = UiDensity::Comfortable;
   window.apply_theme_options(options, false);
+  QApplication::processEvents();
+  window.set_nav_desk("game");
+  check(rule_of(window) && rule_of(window)->sizeHint(0).height() == 9,
+        "a desk opened after All Screens has its line at the density in force");
 
   // The palette's commands, with the sidebar hidden too.
   window.set_sidebar_collapsed(true);
+  g_said.clear();
   check(run_command(window, "global.desk.collect") && window.nav_desk() == "collect",
         "the palette opens a desk while the sidebar is hidden");
   check(window.is_sidebar_collapsed(), "and leaves it hidden");
+  check(status_line(window) == "Sidebar: Collect Desk" && g_said == said("Sidebar: Collect Desk"),
+        "with the sidebar out of sight, the status line and a screen reader say which desk (" +
+            status_line(window) + ")");
   window.set_sidebar_collapsed(false);
   check(listed(window) == with_pinned(desk("collect").screens), "shown again, the sidebar lists that desk");
   check(run_command(window, "global.desk.all") && window.nav_desk() == "all", "the palette shows All Screens");
@@ -314,6 +409,7 @@ int main(int argc, char* argv[]) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
+  QAccessible::installUpdateHandler(hear);
 
   const auto root = std::filesystem::temp_directory_path() / ("ca-nav-desks-" + std::to_string(::getpid()));
   std::error_code ec;

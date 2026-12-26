@@ -114,7 +114,12 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
     settings_->save();
   }
   // The sidebar follows: a screen the open desk does not list shows the desk that lists it.
-  apply_nav_desk(desk_after_opening(nav_desk_, resolved_id), true);
+  // Reopening where the person was at the last close is no such jump: their desk stays.
+  if (!restoring_startup_) {
+    const std::string desk_before = nav_desk_;
+    apply_nav_desk(desk_after_opening(nav_desk_, resolved_id), true);
+    if (nav_desk_ != desk_before) announce_nav_desk();
+  }
   sync_nav_selection(resolved_id);
   return true;
 }
@@ -240,9 +245,10 @@ QString MainWindow::nav_item_text(const std::string& screen_id) const {
 // With a desk open and no filter text the sidebar is that desk's list. Filter text searches
 // every screen, under the groups, from any desk.
 void MainWindow::rebuild_nav_tree(const QString& query) {
+  if (plain_groups_showing_) folded_groups_ = folded_nav_groups();
   nav_tree_->clear();
-  desk_rule_ = nullptr;
   const bool desk_list = nav_desk_ != kAllDesk && query.isEmpty();
+  plain_groups_showing_ = nav_desk_ == kAllDesk && query.isEmpty();
   nav_tree_->setRootIsDecorated(!desk_list);
   if (desk_list) {
     fill_desk_tree();
@@ -284,9 +290,28 @@ void MainWindow::rebuild_nav_tree(const QString& query) {
       group_item->setExpanded(true);
     }
   }
+  if (plain_groups_showing_) fold_nav_groups();  // what a search finds stays unfolded
   update_tasks_nav_badge();
   update_questions_nav_badge();
   sync_nav_selection(active_screen_id_);
+}
+
+// The folded groups of the list that is showing.
+std::vector<std::string> MainWindow::folded_nav_groups() const {
+  std::vector<std::string> out;
+  for (int i = 0; nav_tree_ && i < nav_tree_->topLevelItemCount(); ++i) {
+    const QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
+    if (!group->isExpanded()) out.push_back(group->text(0).toStdString());
+  }
+  return out;
+}
+
+void MainWindow::fold_nav_groups() {
+  for (int i = 0; nav_tree_ && i < nav_tree_->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
+    const std::string name = group->text(0).toStdString();
+    group->setExpanded(std::find(folded_groups_.begin(), folded_groups_.end(), name) == folded_groups_.end());
+  }
 }
 
 void MainWindow::sync_nav_selection(const std::string& screen_id) {

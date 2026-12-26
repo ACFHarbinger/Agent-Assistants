@@ -1,12 +1,12 @@
 #include "app/main_window.hpp"
 
 #include <QLineEdit>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
 #include <algorithm>
-#include <set>
 
 #include "ui/frame/inspector_drawer.hpp"
 #include "ui/frame/layout_store.hpp"
@@ -81,13 +81,9 @@ void MainWindow::init_session_restore() {
       rebuild_nav_tree(saved_filter);
     }
     if (nav_tree_ && !loaded_session_->collapsed_nav_groups.empty()) {
-      const std::set<std::string> collapsed(loaded_session_->collapsed_nav_groups.begin(),
-                                            loaded_session_->collapsed_nav_groups.end());
-      for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-        if (QTreeWidgetItem* group = nav_tree_->topLevelItem(i)) {
-          group->setExpanded(collapsed.count(group->text(0).toStdString()) == 0);
-        }
-      }
+      // Folded now if All Screens is showing, and when it next shows otherwise.
+      folded_groups_ = loaded_session_->collapsed_nav_groups;
+      if (plain_groups_showing_) fold_nav_groups();
     }
     if (inspector_drawer_) {
       const int tab_idx = std::clamp(loaded_session_->inspector_drawer_tab, 0,
@@ -105,6 +101,10 @@ void MainWindow::restore_startup_navigation(const std::optional<NavigationReques
     }
     return;
   }
+
+  // What follows reopens a screen for the person. It is not their jump, so the desk they chose
+  // stays even when it does not list that screen (navigate_to).
+  const QScopedValueRollback<bool> restoring(restoring_startup_, true);
 
   // ui.restore_last_screen (default on) reopens where the person was when session restore
   // is enabled; ui.startup_screen is the screen to start on otherwise, or when nothing was saved.
@@ -191,15 +191,8 @@ void MainWindow::save_shutdown_session() {
     snap.nav_history = nav_history_;
     snap.nav_history_index = nav_history_index_;
     snap.nav_filter = nav_filter_ ? nav_filter_->text().toStdString() : std::string{};
-    if (nav_tree_) {
-      for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-        if (QTreeWidgetItem* group = nav_tree_->topLevelItem(i)) {
-          if (!group->isExpanded()) {
-            snap.collapsed_nav_groups.push_back(group->text(0).toStdString());
-          }
-        }
-      }
-    }
+    // A desk's rows and what a search found are not groups: the folds of All Screens are kept.
+    snap.collapsed_nav_groups = plain_groups_showing_ ? folded_nav_groups() : folded_groups_;
     if (inspector_drawer_) {
       snap.inspector_drawer_expanded = inspector_drawer_->is_expanded();
       snap.inspector_drawer_tab = static_cast<int>(inspector_drawer_->active_tab());

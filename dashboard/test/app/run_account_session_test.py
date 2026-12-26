@@ -25,8 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-MODES = ("full", "override", "saved", "open", "unreachable", "handover", "bootstrap", "remote", "late", "hang",
-         "owned", "moved", "override-down", "override-remote", "roots", "autostart")
+MODES = ("full", "profile", "override", "saved", "open", "unreachable", "handover", "bootstrap", "remote", "late",
+         "hang", "owned", "moved", "override-down", "override-remote", "roots", "autostart")
 MARK = "AA-TEST-EVENT"
 # Modes that start with no accounts, and modes whose server this script does not run itself.
 NO_ACCOUNTS = ("open", "bootstrap", "hang", "override-down", "autostart")

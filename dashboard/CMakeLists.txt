@@ -454,6 +454,13 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME nav_desks_gui_test COMMAND nav_desks_gui_test)
     set_tests_properties(nav_desks_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(nav_desks_restart_gui_test test/app/nav_desks_restart_gui_test.cpp)
+    target_link_libraries(nav_desks_restart_gui_test PRIVATE dashboard_shell)
+    target_include_directories(nav_desks_restart_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(nav_desks_restart_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME nav_desks_restart_gui_test COMMAND nav_desks_restart_gui_test)
+    set_tests_properties(nav_desks_restart_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The list behind the job strip, on its own and in the window (#636).
     add_executable(job_list_gui_test test/app/job_list_gui_test.cpp)
     target_link_libraries(job_list_gui_test PRIVATE dashboard_shell)

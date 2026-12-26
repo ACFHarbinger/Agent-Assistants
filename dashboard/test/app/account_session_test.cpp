@@ -58,6 +58,7 @@ struct Context {
   qint64 first_window_ms = -1;
   int windows = 0;
   int chooser_quits = 0;
+  std::string local_profile;  // the machine profile that is signed in, as in a normal launch
 
   void add(const char* what, std::function<bool()> run) { steps.push_back({what, std::move(run)}); }
 };
@@ -555,6 +556,42 @@ void override_script(Context& c) {
   quit_from_chooser(c);
 }
 
+// The program as it is launched: a machine profile owns the preferences, and the accounts of
+// the control server share them. What each of them had open in the sidebar is still its own.
+void profile_script(Context& c) {
+  sign_in_as(c, "lead", "AA_LEAD_TOKEN", "lead · overseer");
+  c.add("lead hides the sidebar on Crew Desk", [&c] {
+    require(c.settings->account() == "operator", "the profile's preferences, not " + c.settings->account());
+    window()->set_nav_desk("crew");
+    window()->set_sidebar_collapsed(true);
+    choose_menu("accountSwitch");
+    return true;
+  });
+  sign_in_as(c, "partner1", "AA_PARTNER_TOKEN", "partner1 · partner");
+  c.add("the partner starts on All Screens with the sidebar shown", [&c] {
+    require(c.settings->account() == "operator", "still the profile's preferences");
+    require(window()->nav_desk() == "all", "lead's desk stayed behind, not " + window()->nav_desk());
+    require(!window()->is_sidebar_collapsed(), "lead's hidden sidebar stayed behind");
+    window()->set_nav_desk("review");
+    choose_menu("accountSwitch");
+    return true;
+  });
+  sign_in_as(c, "lead", nullptr, "lead · overseer");  // blank: the saved token
+  c.add("lead's desk and hidden sidebar are back", [] {
+    require(window()->nav_desk() == "crew", "lead's desk, not " + window()->nav_desk());
+    require(window()->is_sidebar_collapsed(), "lead's sidebar is hidden again");
+    choose_menu("accountSwitch");
+    return true;
+  });
+  sign_in_as(c, "partner1", nullptr, "partner1 · partner");
+  c.add("the partner's desk is back too", [] {
+    require(window()->nav_desk() == "review", "the partner's desk, not " + window()->nav_desk());
+    require(!window()->is_sidebar_collapsed(), "the partner's sidebar is shown");
+    window()->close();
+    return true;
+  });
+}
+
 // The next start of the program: the saved token signs in, a refused one is dropped.
 void saved_script(Context& c) {
   c.add("the saved token signs in", [] {
@@ -863,6 +900,7 @@ void run_once(Context& c, const std::function<void(Context&)>& script) {
   AccountApp app;
   app.data_root = c.data_root;
   app.control_url = c.url.toStdString();
+  app.local_profile = c.local_profile;
   app.make_window = [&c](ApiClient& api) -> std::unique_ptr<QMainWindow> {
     c.api = &api;
     ++c.windows;
@@ -968,6 +1006,10 @@ int main(int argc, char** argv) {
 
   if (mode == "full") {
     run_once(c, full_script);
+  } else if (mode == "profile") {
+    require(c.settings->set_account("operator"), "the machine profile's preferences are in use");
+    c.local_profile = "operator";
+    run_once(c, profile_script);
   } else if (mode == "override") {
     run_once(c, override_script);
   } else if (mode == "saved") {
