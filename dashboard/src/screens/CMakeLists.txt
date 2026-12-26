@@ -16,6 +16,7 @@ endif()
 # Shared screen widgets and the QSettings layout helper.
 add_screen(screen_common DIR ../ui/frame ANY_QT
   QT layout_store.cpp layout_store.hpp
+     background_job.cpp background_job.hpp
      screen_status_strip.cpp screen_status_strip.hpp
      workspace_accent_rail.cpp workspace_accent_rail.hpp
      inspector_drawer.cpp inspector_drawer.hpp
@@ -303,7 +304,7 @@ add_screen(private_catalog
      private_catalog_controls.hpp
      private_catalog_discovery.cpp private_catalog_discovery.hpp
      private_catalog_workspace.cpp private_catalog_workspace.hpp
-  QT_LINK dashboard_api Qt6::Widgets deduplicator_qt)
+  QT_LINK dashboard_api screen_common_qt Qt6::Widgets deduplicator_qt)
 add_screen_test(NAME library_dedup_test DIR private_catalog SOURCES library_dedup_test.cpp
   LINK private_catalog_qt Qt6::Test GUI AUTOMOC)
 add_screen_test(NAME private_catalog_gui_test DIR private_catalog SOURCES private_catalog_gui_test.cpp

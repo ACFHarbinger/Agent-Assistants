@@ -6,6 +6,7 @@
 #include <QEvent>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -26,6 +27,21 @@
 #include <cctype>
 
 namespace rp::dashboard::media {
+namespace {
+
+struct Preview {
+    QImage image;  // at the size shown
+    std::string sha256;
+};
+
+Preview decode_preview(const QByteArray& bytes) {
+    const auto image = QImage::fromData(bytes);
+    if (image.isNull()) return {};
+    return {image.scaled(480, 480, Qt::KeepAspectRatio, Qt::SmoothTransformation),
+            QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().toStdString()};
+}
+
+}  // namespace
 
 void MediaWidget::rebuild_file_list() {
     const QString kdata = kind_combo_->currentData().toString();
@@ -95,6 +111,7 @@ void MediaWidget::rebuild_file_list() {
         files_list_->setCurrentRow(0);  // currentRowChanged loads the preview
     } else {
         ++preview_generation_;
+        preview_job_.cancel();
         displayed_sha256_.clear();
         preview_label_->setPixmap(QPixmap());
         preview_label_->setText(empty.isEmpty() ? QStringLiteral("Select a media file") : empty);
@@ -110,6 +127,7 @@ std::optional<MediaFileEntry> MediaWidget::selected_file() const {
 
 void MediaWidget::fetch_file_preview_and_info(const MediaFileEntry& entry) {
     const auto generation = ++preview_generation_;
+    preview_job_.cancel();
     const QPointer<MediaWidget> guard(this);
     displayed_sha256_.clear();
     note_edit_->clear();
@@ -125,19 +143,24 @@ void MediaWidget::fetch_file_preview_and_info(const MediaFileEntry& entry) {
         get_raw(media_file_url(entry.root, entry.rel_path, entry.worktree),
                 [this, guard, generation, expected = entry.sha256](bool ok, const QByteArray& bytes, const QString&) {
                     if (!guard || generation != preview_generation_) return;
-                    QPixmap px;
-                    if (ok && px.loadFromData(bytes)) {
-                        const auto digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256)
-                                                .toHex().toStdString();
-                        if (!expected.empty() && expected != digest) {
-                            preview_label_->setText(QStringLiteral("Image changed. Refresh the listing to review it."));
-                            return;
-                        }
-                        displayed_sha256_ = digest;
-                        preview_label_->setPixmap(px.scaled(480, 480, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                    } else {
+                    if (!ok) {
                         preview_label_->setText(QStringLiteral("Could not load image."));
+                        return;
                     }
+                    preview_job_.start(
+                        [bytes](const auto&) { return decode_preview(bytes); },
+                        [this, expected](const Preview& shown) {
+                            if (shown.image.isNull()) {
+                                preview_label_->setText(QStringLiteral("Could not load image."));
+                                return;
+                            }
+                            if (!expected.empty() && expected != shown.sha256) {
+                                preview_label_->setText(QStringLiteral("Image changed. Refresh the listing to review it."));
+                                return;
+                            }
+                            displayed_sha256_ = shown.sha256;
+                            preview_label_->setPixmap(QPixmap::fromImage(shown.image));
+                        });
                 });
     } else {
         preview_label_->setPixmap(QPixmap());

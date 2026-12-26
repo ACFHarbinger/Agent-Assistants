@@ -45,7 +45,7 @@ add_screen(extract_side DIR .
     image_cutter/image_cutter_model.cpp extract_screen_session.cpp
   CORE_LINK dashboard_core
   QT options/options_panel.cpp options/options_panel.hpp export/export_panel.cpp export/export_panel.hpp
-    export/frame_picker_dialog.cpp export/frame_picker_dialog.hpp queue/queue_panel.cpp queue/queue_panel.hpp
+    export/frame_picker_dialog.cpp export/frame_picker_dialog.hpp export/ffmpeg_job.hpp queue/queue_panel.cpp queue/queue_panel.hpp
     recents/recents_panel.cpp recents/recents_panel.hpp gallery/gallery_panel.cpp gallery/gallery_panel_on_delete_selected.cpp gallery/gallery_panel.hpp
     gallery/gallery_panel_thumbs.cpp gallery/gallery_thumb_loader.cpp gallery/gallery_thumb_loader.hpp
     gallery/lightbox_dialog.cpp gallery/lightbox_dialog.hpp folder/folder_media_grid.cpp
@@ -63,5 +63,7 @@ add_screen_program(extract_side_live_test DIR . SOURCES extract_side_live_test.c
   LINK extract_side_core)
 add_screen_test(NAME extract_side_gui_smoke_test DIR . SOURCES extract_side_gui_smoke_test.cpp
   LINK extract_side_qt GUI)
+add_screen_test(NAME extract_freeze_gui_test DIR . SOURCES extract_freeze_gui_test.cpp
+  LINK extract_side_qt screen_common_qt GUI)
 add_screen_test(NAME extract_screen_gui_test DIR . SOURCES extract_screen_gui_test.cpp
   LINK extract_side_qt screen_common_qt GUI)

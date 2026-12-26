@@ -331,6 +331,8 @@ void GalleryWidget::rebuild_views() {
         browser_.open_index(0);
         fetch_current_image();
     } else {
+        ++image_request_;
+        image_job_.cancel();
         viewer_label_->setPixmap(QPixmap());
         viewer_label_->setText(empty.isEmpty() ? QStringLiteral("Select an image") : empty);
         viewer_meta_->clear();
@@ -349,15 +351,18 @@ void GalleryWidget::fetch_current_image() {
     viewer_meta_->setText(QString::fromStdString(img->rel_path));
     const std::string url = gallery_image_url(img->rel_path, img->worktree);
 
-    QPointer<GalleryWidget> guard(this);
-    api_.get_bytes(QString::fromStdString(url), [guard](const rp::dashboard::ApiResponse& r) {
-        if (!guard || !r.ok) return;
-        QPixmap px;
-        if (px.loadFromData(r.raw_body)) {
-            guard->viewer_label_->setPixmap(
-                px.scaled(guard->viewer_label_->size().boundedTo(QSize(720, 720)),
-                          Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        }
+    image_job_.cancel();
+    api_.get_bytes(QString::fromStdString(url), [this, guard = QPointer<GalleryWidget>(this),
+                                                 request = ++image_request_](const auto& r) {
+        if (!guard || request != image_request_ || !r.ok) return;
+        image_job_.start(
+            [bytes = r.raw_body, box = viewer_label_->size().boundedTo(QSize(720, 720))](const auto&) {
+                const auto image = QImage::fromData(bytes);
+                return image.isNull() ? image : image.scaled(box, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            },
+            [this](const QImage& image) {
+                if (!image.isNull()) viewer_label_->setPixmap(QPixmap::fromImage(image));
+            });
     });
 }
 

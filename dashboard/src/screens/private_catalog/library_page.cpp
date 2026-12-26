@@ -16,7 +16,6 @@
 #include <QSet>
 #include <QSplitter>
 #include <QTabWidget>
-#include <QTimer>
 #include <QVBoxLayout>
 
 namespace rp::dashboard::private_catalog {
@@ -452,15 +451,19 @@ void LibraryPage::next() {
     }
     busy_ = true;
     fetch_("preview", {{"ref_id",request.id}}, [this, request](const ApiResponse& r) {
-      const auto image = r.ok ? preview_image(r.raw_body, {360,360}) : QImage{};
-      if (request.target && !image.isNull()) {
-        cache_.insert(request.id, new QPixmap(QPixmap::fromImage(image)));
-        if (request.target) pending_.prepend(request);
-      } else if (request.target && request.target->property("libraryRef") == request.id) {
-        request.target->setText(tr("Preview unavailable"));
-      }
-      busy_ = false;
-      QTimer::singleShot(0, this, &LibraryPage::next);
+      // One at a time: busy_ stays set until this one is decoded.
+      preview_job_.start(
+          [bytes = r.ok ? r.raw_body : QByteArray{}](const auto&) { return preview_image(bytes, {360,360}); },
+          [this, request](const QImage& image) {
+        if (request.target && !image.isNull()) {
+          cache_.insert(request.id, new QPixmap(QPixmap::fromImage(image)));
+          pending_.prepend(request);
+        } else if (request.target && request.target->property("libraryRef") == request.id) {
+          request.target->setText(tr("Preview unavailable"));
+        }
+        busy_ = false;
+        next();
+      });
     });
     return;
   }

@@ -1,11 +1,11 @@
 #pragma once
 
+#include "ui/frame/background_job.hpp"
+
 #include <QDialog>
 #include <QString>
 
-#include <atomic>
 #include <cstdint>
-#include <thread>
 
 class QLabel;
 class QPushButton;
@@ -27,7 +27,6 @@ class FramePickerDialog : public QDialog {
                       double fps,
                       int64_t initial_t_ms,
                       QWidget* parent = nullptr);
-    ~FramePickerDialog() override;
 
     int selected_frame_index() const;
     int64_t selected_time_ms() const;
@@ -36,7 +35,6 @@ class FramePickerDialog : public QDialog {
     void set_frame_index(int frame_idx);
 
   private:
-    void stop_worker();
     void schedule_preview();
     void render_preview_now();
     void update_meta_label();
@@ -55,8 +53,7 @@ class FramePickerDialog : public QDialog {
     QPushButton* select_btn_{nullptr};
     QTimer* debounce_timer_{nullptr};
 
-    std::atomic<uint64_t> generation_{0};
-    std::thread worker_;
+    common::BackgroundJob preview_job_{common::BackgroundJob::Kind::Process};
 };
 
 }  // namespace rp::dashboard::extract

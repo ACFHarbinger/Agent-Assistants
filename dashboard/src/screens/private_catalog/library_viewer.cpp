@@ -40,6 +40,14 @@ QImage full_image(const QByteArray& bytes) {
   return reader.read();
 }
 
+QImage scaled_image(QImage image, int rotation, const QSize& size) {
+  if (rotation) image = image.transformed(QTransform().rotate(rotation));
+  if (size != image.size()) image = image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+  // The format of a pixmap, so the GUI thread does not convert a large image.
+  return image.convertToFormat(image.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied
+                                                       : QImage::Format_RGB32);
+}
+
 }  // namespace
 
 LibraryViewer::LibraryViewer(CatalogWorkspace::Fetch fetch, QList<LibraryViewItem> items, int index,
@@ -101,6 +109,8 @@ LibraryViewer::LibraryViewer(CatalogWorkspace::Fetch fetch, QList<LibraryViewIte
 
 void LibraryViewer::load() {
   const auto serial = ++request_;
+  decode_job_.cancel();
+  scale_job_.cancel();
   image_ = {};
   rotation_ = 0;
   fit_ = Fit::Window;
@@ -117,26 +127,29 @@ void LibraryViewer::load() {
 }
 
 void LibraryViewer::show_bytes(const QByteArray& bytes) {
-  image_ = full_image(bytes);
-  if (image_.isNull()) canvas_->setText(tr("Preview unavailable"));
-  render();
+  decode_job_.start([bytes](const auto&) { return full_image(bytes); }, [this](const QImage& image) {
+    image_ = image;
+    if (image_.isNull()) canvas_->setText(tr("Preview unavailable"));
+    render();
+  });
 }
 
 void LibraryViewer::render() {
   if (items_.isEmpty()) return;
   QString title = items_.at(index_).label;
   if (!image_.isNull()) {
-    auto shown = rotation_ ? image_.transformed(QTransform().rotate(rotation_)) : image_;
+    const auto shown = rotation_ % 180 ? image_.size().transposed() : image_.size();
     const auto room = scroll_->viewport()->size();
     const double across = double(room.width()) / shown.width();
     const double down = double(room.height()) / shown.height();
     if (fit_ == Fit::Window) zoom_ = std::min({across, down, 1.0});
     else if (fit_ == Fit::Width) zoom_ = across;
     else if (fit_ == Fit::Height) zoom_ = down;
-    const auto size = (shown.size() * zoom_).expandedTo({1, 1});
-    if (size != shown.size())
-      shown = shown.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    canvas_->setPixmap(QPixmap::fromImage(shown));
+    const auto size = (shown * zoom_).expandedTo({1, 1});
+    // The last picture stays up until the new one is ready; only the newest size is kept.
+    scale_job_.start(
+        [image = image_, rotation = rotation_, size](const auto&) { return scaled_image(image, rotation, size); },
+        [this](QImage scaled) { canvas_->setPixmap(QPixmap::fromImage(std::move(scaled))); });
     title += QStringLiteral(" [%1%]").arg(qRound(zoom_ * 100));
   }
   if (items_.size() > 1) title += QStringLiteral(" (%1/%2)").arg(index_ + 1).arg(items_.size());

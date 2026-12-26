@@ -636,8 +636,9 @@ did not are verbatim at the new pin.
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
 | `src/screens/extract/export/export_panel.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): handlers are public slots, enable getters and `actions_refreshed` feed the action strip under the player; the instant button reads "Quick Snapshot". |
 | `src/screens/extract/export/export_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `export_panel.cpp`. |
-| `src/screens/extract/export/frame_picker_dialog.cpp` | verbatim | |
-| `src/screens/extract/export/frame_picker_dialog.hpp` | verbatim | |
+| `src/screens/extract/export/frame_picker_dialog.cpp` | adapted | The preview runs as a background job, so moving the slider or closing never waits for ffmpeg. |
+| `src/screens/extract/export/frame_picker_dialog.hpp` | adapted | See `frame_picker_dialog.cpp`. |
+| `src/screens/extract/export/ffmpeg_job.hpp` | ca-only | ffmpeg for a background job, killed when the job is cancelled. |
 | `src/screens/extract/extract_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, full-width output gallery pane, action strip, one Extraction Settings tab, Video/Image subtab names; opening a video keeps the scanned folder. Wires `send_existing_frames_manifest_requested` and `run_and_stitch_requested` (#597). |
 | `src/screens/extract/extract_screen_detail.hpp` | ca-only | Helpers and private types split out of `extract_screen.cpp`. |
 | `src/screens/extract/extract_screen_layout.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): Output folder row, action strip, Extraction Settings page and their wiring. Adds player-direct `Stitch this pan` button in action strip (#597). |
@@ -647,7 +648,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/extract_screen.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): accessors and members for the output row, action strip, run status and recents combo. Declares `Stitch this pan` button/slot and `send_stitch_manifest_requested` (#597). |
 | `src/screens/extract/extract_screen_session.cpp` | adapted | Extract tab fixes (2026-12-17): the loaded folder is saved separately from the source. |
 | `src/screens/extract/extract_screen_session.hpp` | adapted | Extract tab fixes (2026-12-17): the loaded folder is saved separately from the source. |
-| `src/screens/extract/folder/folder_media_grid.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): tiles of videos open in a tab get a border; the context menu shows Open Video or Close Video Tab. |
+| `src/screens/extract/folder/folder_media_grid.cpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): tiles of videos open in a tab get a border; the context menu shows Open Video or Close Video Tab. Cached thumbnails load, and new ones are made, in a background job that stops ffmpeg when the folder changes; decoded ones stay in memory. |
 | `src/screens/extract/folder/folder_media_grid.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): see `folder_media_grid.cpp`. |
 | `src/screens/extract/folder/folder_thumb_cache.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): `<stem>__*` run folders mark a video as extracted. |
 | `src/screens/extract/folder/folder_thumb_cache.hpp` | verbatim | |
@@ -768,8 +769,8 @@ did not are verbatim at the new pin.
 | `src/screens/gallery/README.md` | verbatim | |
 | `src/screens/gallery/gallery_core_model.cpp` | verbatim | |
 | `src/screens/gallery/gallery_core_model.hpp` | verbatim | |
-| `src/screens/gallery/gallery_screen.cpp` | adapted | Main buttons have object names. |
-| `src/screens/gallery/gallery_screen.hpp` | verbatim | |
+| `src/screens/gallery/gallery_screen.cpp` | adapted | Main buttons have object names. The open image is decoded off the GUI thread, and a late reply for another image is dropped. |
+| `src/screens/gallery/gallery_screen.hpp` | adapted | The open image is decoded off the GUI thread. |
 | `src/screens/gallery/register.cpp` | verbatim | |
 | `src/screens/gallery/register.hpp` | verbatim | |
 | `src/screens/hpo/hpo_model.cpp` | verbatim | |
@@ -810,7 +811,7 @@ did not are verbatim at the new pin.
 | `src/screens/media/media_core_model.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
 | `src/screens/media/media_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Main buttons have object names. |
 | `src/screens/media/media_screen_files.cpp` | ca-only | Definitions split out of `media_screen.cpp`. |
-| `src/screens/media/media_screen.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
+| `src/screens/media/media_screen.hpp` | adapted | Bind media review to the displayed bytes and separate character fit. The preview is decoded off the GUI thread. |
 | `src/screens/media/register.cpp` | verbatim | |
 | `src/screens/media/register.hpp` | verbatim | |
 | `src/screens/overview/README.md` | verbatim | |
@@ -985,7 +986,7 @@ did not are verbatim at the new pin.
 | `src/screens/review/review_screen_library.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
 | `src/screens/review/review_screen_origin.cpp` | ca-only | The graph that made the open image, and the way to its character in Figure Lab. |
 | `src/screens/review/review_screen_viewer.cpp` | ca-only | Definitions split out of `review_screen.cpp`. |
-| `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. |
+| `src/screens/review/review_screen.hpp` | adapted | Document the spaced review queue beside the RP media review controls. The open image is decoded off the GUI thread. |
 | `src/screens/review/review_thumb_provider.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/review/review_thumb_provider.hpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
@@ -1116,6 +1117,8 @@ did not are verbatim at the new pin.
 | `src/ui/data/png_graph.hpp` | ca-only | Read the ComfyUI graph stored in a PNG, for Review. |
 | `src/ui/data/query_chips.hpp` | verbatim | |
 | `src/ui/data/query_desk.hpp` | verbatim | |
+| `src/ui/frame/background_job.cpp` | ca-only | Work off the GUI thread for one widget: replaced on restart, cancelled on destruction, never waited for. |
+| `src/ui/frame/background_job.hpp` | ca-only | See `background_job.cpp`. |
 | `src/ui/frame/inspector_drawer.cpp` | ca-only | Slide-out inspector for the active workspace. |
 | `src/ui/frame/inspector_drawer.hpp` | ca-only |  |
 | `src/ui/frame/middle_autoscroll.cpp` | ca-only | Middle-button autoscroll for ordinary scroll areas. |
@@ -1146,6 +1149,8 @@ did not are verbatim at the new pin.
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/library_dedup_test.cpp` | ca-only | Synthetic duplicate review. |
 | `test/screens/private_catalog/private_catalog_gui_test.cpp` | ca-only | Relock, pending replies, session expiry and the receipt reader. |
+| `test/ui/background_job_test.cpp` | ca-only | Results arrive in order on the GUI thread and never after the job was dropped. |
+| `test/ui/image_viewers_async_test.cpp` | ca-only | Review, Media and Gallery while their image is still decoding. |
 | `test/ui/middle_autoscroll_gui_test.cpp` | ca-only | Middle-button autoscroll starts, moves the bar, and stops. |
 | `test/ui/hub_charts_test.cpp` | ca-only | Hub chart rendering and empty states. |
 | `test/ui/hybrid_chrome_test.cpp` | ca-only | Workspace frame, inspector and theme controls. |
@@ -1312,6 +1317,7 @@ did not are verbatim at the new pin.
 | `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
 | `test/screens/extract/extract_side_core_test.cpp` | adapted | Cases for allowed dataset folders and the protected Outfits and Provenance. |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. Exercises gallery Keep/Hide/Undo (#612). Checks that gallery thumbs and the lightbox decode off the GUI thread, and that destroying them mid-decode does not crash. |
+| `test/screens/extract/extract_freeze_gui_test.cpp` | ca-only | The Extract side panels never wait for a slow ffmpeg. |
 | `test/screens/extract/extract_screen_gui_test.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): offscreen test of the new layout, cut marks, output row, hold menu, queue toggle and tab clamp. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |
@@ -1460,6 +1466,8 @@ did not are verbatim at the new pin.
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
 | `test/support/host_repo.hpp` | ca-only | Skip helper for the Atlas tests that read the host repository's `game/data`, and a run-time lookup of one host file (the recorded runs the Training test reads). |
 | `test/support/isolated_settings.hpp` | verbatim | |
+| `test/support/hold_decodes.hpp` | ca-only | Keeps every decode thread busy, so a test sees a screen while its image decodes. |
+| `test/support/stall_meter.hpp` | ca-only | Longest time the GUI thread went without returning to its event loop. |
 | `test/support/no_live_control.cpp` | ca-only | Built into every test program: before `main()`, points `CA_CONTROL_URL` at a closed port of the process's own (or at the server a runner names in `CA_TEST_CONTROL_URL`), unsets `ROGUE_PLAY_CONTROL_URL` and refuses a live port named by `--port`, `--url` or `RP_*_LIVE_PORT`. |
 | `test/support/no_live_control.hpp` | ca-only | The closed port's number, for tests that assert where their clients aim. |
 | `test/support/no_live_control_test.cpp` | ca-only | The guard itself (ctests `no_live_control_*`). |

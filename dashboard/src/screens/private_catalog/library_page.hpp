@@ -1,6 +1,7 @@
 #pragma once
 
 #include "private_catalog_workspace.hpp"
+#include "ui/frame/background_job.hpp"
 
 #include <QCache>
 #include <QPixmap>
@@ -70,6 +71,7 @@ class LibraryPage final : public QStackedWidget {
   QCache<QString, QPixmap> cache_{96};
   int savedTab_ = -1;
   bool busy_ = false;
+  common::BackgroundJob preview_job_;
   bool basedOn_ = false;
 };
 }  // namespace rp::dashboard::private_catalog

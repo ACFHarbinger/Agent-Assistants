@@ -1,14 +1,13 @@
 #include "frame_picker_dialog.hpp"
 
+#include "screens/extract/export/ffmpeg_job.hpp"
 #include "screens/extract/options/options_model.hpp"
 
 #include <QByteArray>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
-#include <QMetaObject>
 #include <QPixmap>
-#include <QProcess>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
@@ -126,17 +125,6 @@ FramePickerDialog::FramePickerDialog(const QString& video_path,
     render_preview_now();
 }
 
-FramePickerDialog::~FramePickerDialog() {
-    stop_worker();
-}
-
-void FramePickerDialog::stop_worker() {
-    generation_.fetch_add(1);
-    if (worker_.joinable()) {
-        worker_.join();
-    }
-}
-
 int FramePickerDialog::selected_frame_index() const {
     return frame_spin_->value();
 }
@@ -171,46 +159,29 @@ void FramePickerDialog::schedule_preview() {
 
 void FramePickerDialog::render_preview_now() {
     if (video_path_.isEmpty()) return;
-    stop_worker();
-    const uint64_t gen = generation_.fetch_add(1) + 1;
-    const double sec = static_cast<double>(selected_time_ms()) / 1000.0;
-    const QString vpath = video_path_;
-
-    worker_ = std::thread([this, vpath, sec, gen]() {
-        QProcess proc;
-        QStringList args = {
-            "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-ss", QString::number(sec, 'f', 3),
-            "-i", vpath,
-            "-frames:v", "1",
-            "-vf", QString("scale=%1:-2:flags=lanczos").arg(kPreviewWidth),
-            "-f", "image2pipe",
-            "-vcodec", "png",
-            "-",
-        };
-        proc.start("ffmpeg", args);
-        if (!proc.waitForFinished(10000)) {
-            proc.kill();
-            proc.waitForFinished(1000);
-            return;
-        }
-        if (generation_.load() != gen || proc.exitCode() != 0) return;
-        const QByteArray bytes = proc.readAllStandardOutput();
-        QImage img;
-        if (!img.loadFromData(bytes, "PNG") || img.isNull()) return;
-        if (generation_.load() != gen) return;
-
-        QMetaObject::invokeMethod(
-            this,
-            [this, img, gen]() {
-                if (generation_.load() != gen) return;
-                const QPixmap pm = QPixmap::fromImage(img).scaled(
-                    preview_label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                preview_label_->setPixmap(pm);
-                has_preview_ = true;
-            },
-            Qt::QueuedConnection);
-    });
+    const QStringList args = {
+        "-nostdin", "-hide_banner", "-loglevel", "error",
+        "-ss", QString::number(static_cast<double>(selected_time_ms()) / 1000.0, 'f', 3),
+        "-i", video_path_,
+        "-frames:v", "1",
+        "-vf", QString("scale=%1:-2:flags=lanczos").arg(kPreviewWidth),
+        "-f", "image2pipe",
+        "-vcodec", "png",
+        "-",
+    };
+    preview_job_.start(
+        [args](const common::BackgroundJob::Handle& job) {
+            QByteArray png;
+            QImage frame;
+            if (!run_ffmpeg(job, args, 10000, &png) || !frame.loadFromData(png, "PNG")) return QImage();
+            return frame.scaled(kPreviewWidth, kPreviewHeight, Qt::KeepAspectRatio,
+                                Qt::SmoothTransformation);
+        },
+        [this](const QImage& frame) {
+            if (frame.isNull()) return;
+            preview_label_->setPixmap(QPixmap::fromImage(frame));
+            has_preview_ = true;
+        });
 }
 
 }  // namespace rp::dashboard::extract

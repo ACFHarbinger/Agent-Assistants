@@ -29,8 +29,7 @@ void ReviewWidget::add_notes_rows(QVBoxLayout* viewer_layout) {
   viewer_layout->addLayout(origin_row);
 }
 
-void ReviewWidget::show_graph(const QByteArray& image) {
-  const auto graph = png_graph::read({image.constData(), static_cast<std::size_t>(image.size())});
+void ReviewWidget::show_graph(const png_graph::Summary& graph) {
   const bool found = graph.state == png_graph::State::Graph;
   graph_view_->setPlainText(found ? graph_text(graph) : QString());
   graph_view_->setVisible(found);

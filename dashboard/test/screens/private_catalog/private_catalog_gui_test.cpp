@@ -9,6 +9,7 @@
 #include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/private_catalog/private_catalog_workspace.hpp"
 
+#include "support/hold_decodes.hpp"
 #include <QBuffer>
 #include <QContextMenuEvent>
 #include <QMenu>
@@ -1400,14 +1401,21 @@ class PrivateCatalogTest : public QObject {
     QCOMPARE(asked, (QStringList{"a", "c"}));
     pending[0](png(31));  // the reply for the image we left
     QVERIFY(shown->pixmap().isNull());
-    pending[1](png(47));
-    QCOMPARE(shown->pixmap().width(), 47);  // small images are not upscaled
+    {
+      rp::dashboard::test::HoldDecodes hold;
+      pending[1](png(47));
+      QVERIFY(shown->pixmap().isNull());  // decoded off the GUI thread
+      QCOMPARE(shown->text(), "Loading…");
+    }
+    QTRY_COMPARE(shown->pixmap().width(), 47);  // small images are not upscaled
     QVERIFY(viewer->windowTitle().startsWith("Third [100%]"));
     QVERIFY(viewer->windowTitle().endsWith("(3/3)"));
+    QTest::keyClick(viewer.data(), Qt::Key_R);
+    QTRY_COMPARE(shown->pixmap().size(), QSize(20, 47));  // rotated
     viewer->findChild<QPushButton*>("libraryViewerNext")->click();
     QCOMPARE(asked.last(), "a");
     pending[2](ApiResponse{});
-    QCOMPARE(shown->text(), "Preview unavailable");
+    QTRY_COMPARE(shown->text(), "Preview unavailable");
     delete viewer;
   }
 

@@ -10,6 +10,7 @@
 #include "ui/frame/screen_status_strip.hpp"
 #include "review_thumb_provider.hpp"
 #include "net/api_link.hpp"
+#include "ui/frame/background_job.hpp"
 
 #include <set>
 
@@ -35,6 +36,10 @@ class QTreeWidgetItem;
 class QVBoxLayout;
 
 #include "core/screen.h"
+
+namespace rp::dashboard::png_graph {
+struct Summary;
+}
 
 namespace rp::dashboard::review {
 
@@ -132,7 +137,7 @@ class ReviewWidget : public QWidget {
   void rebuild_grid();
   void rebuild_viewer();
   void rebuild_clip_area();       // embedded clip playback + blind compare (#224)
-  void show_graph(const QByteArray& image);  // what made it; empty bytes clear the panel
+  void show_graph(const png_graph::Summary& graph);  // what made it; NotPng clears the panel
   void open_figure_lab();  // the shown item's character, if the cards know them
   void apply_filter_and_rebuild();
   void open_item(const std::string& key);
@@ -245,6 +250,7 @@ class ReviewWidget : public QWidget {
   QCheckBox* wrong_check_ = nullptr;
   std::string displayed_sha256_;
   quint64 viewer_generation_ = 0;
+  common::BackgroundJob viewer_job_;
   QLabel* last_verdict_label_ = nullptr;
   QPlainTextEdit* record_view_ = nullptr;
   QLabel* graph_note_ = nullptr;          // why there is no graph (#483)

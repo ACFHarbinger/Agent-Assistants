@@ -1,13 +1,13 @@
 #pragma once
 
 #include "folder_thumb_cache.hpp"
+#include "ui/frame/background_job.hpp"
 
+#include <QImage>
 #include <QStringList>
 #include <QWidget>
 
-#include <atomic>
 #include <string>
-#include <thread>
 #include <vector>
 
 class QCheckBox;
@@ -30,7 +30,6 @@ class FolderMediaGridWidget : public QWidget {
 
   public:
     explicit FolderMediaGridWidget(QWidget* parent = nullptr);
-    ~FolderMediaGridWidget() override;
 
     void set_folder(const std::string& folder_path,
                     const std::string& out_root,
@@ -58,9 +57,9 @@ class FolderMediaGridWidget : public QWidget {
     void open_external_requested(const QString& path);
 
   private:
-    void stop_worker();
-    void start_thumb_worker(std::vector<FolderVideoEntry> jobs, uint64_t gen);
-    void apply_thumb_for_index(int index, const QString& thumb_path, uint64_t gen);
+    void load_thumbs();
+    void show_thumb(size_t index, const QImage& thumb);
+    void update_thumb_status();
     void apply_filter();
     void refresh_item_pixmap(int index);
     static QPixmap build_tile_pixmap(const QImage& src, int w, int h, bool extracted, bool active,
@@ -68,6 +67,7 @@ class FolderMediaGridWidget : public QWidget {
     bool is_open_tile(const std::string& path) const;
 
     std::vector<FolderVideoEntry> entries_;
+    std::vector<QImage> thumbs_;  // decoded, one per entry; null until loaded
     std::string thumb_cache_dir_;
     QString active_video_path_;
     QStringList open_video_paths_;
@@ -81,8 +81,7 @@ class FolderMediaGridWidget : public QWidget {
     QLabel* thumb_status_label_{nullptr};
     QListWidget* grid_{nullptr};
 
-    std::atomic<uint64_t> generation_{0};
-    std::thread worker_;
+    common::BackgroundJob thumb_job_{common::BackgroundJob::Kind::Process};
 };
 
 }  // namespace rp::dashboard::extract

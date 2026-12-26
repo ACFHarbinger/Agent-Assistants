@@ -9,6 +9,7 @@
 #include <functional>
 
 #include "private_catalog_workspace.hpp"
+#include "ui/frame/background_job.hpp"
 
 class QLabel;
 class QPushButton;
@@ -51,6 +52,7 @@ class LibraryViewer : public QDialog {
   double zoom_ = 1.0;
   Fit fit_ = Fit::Window;
   QImage image_;
+  common::BackgroundJob decode_job_, scale_job_;
   QLabel* canvas_;
   QScrollArea* scroll_;
   QPushButton *previous_, *next_;

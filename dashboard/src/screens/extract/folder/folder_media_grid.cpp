@@ -1,8 +1,11 @@
 #include "folder_media_grid.hpp"
 
+#include "screens/extract/export/ffmpeg_job.hpp"
+
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -11,15 +14,14 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
-#include <QMetaObject>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
-#include <QProcess>
 #include <QSizePolicy>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 
 namespace rp::dashboard::extract {
@@ -29,16 +31,22 @@ namespace {
 constexpr int kThumbW = 120;
 constexpr int kThumbH = 68;
 
-bool generate_video_thumb_jpeg(const std::string& video_path,
-                               const std::string& out_jpg) {
+// A name of its own, so the ffmpeg of a folder that was just left cannot touch this one's file.
+std::string unique_temp_path(const std::string& out_jpg) {
+    static std::atomic<unsigned> serial{0};
+    return out_jpg + "." + std::to_string(QCoreApplication::applicationPid()) + "-" +
+           std::to_string(++serial) + ".tmp.jpg";
+}
+
+bool generate_video_thumb_jpeg(const common::BackgroundJob::Handle& job,
+                               const std::string& video_path, const std::string& out_jpg) {
     namespace fs = std::filesystem;
     std::error_code ec;
     fs::create_directories(fs::path(out_jpg).parent_path(), ec);
-    const std::string tmp_jpg = out_jpg + ".tmp.jpg";
+    const std::string tmp_jpg = unique_temp_path(out_jpg);
 
-    auto run_ffmpeg = [&](const QString& ss_sec) -> bool {
-        QProcess proc;
-        QStringList args = {
+    auto grab_frame = [&](const QString& ss_sec) -> bool {
+        const QStringList args = {
             "-nostdin", "-hide_banner", "-loglevel", "error",
             "-ss", ss_sec,
             "-i", QString::fromStdString(video_path),
@@ -47,19 +55,11 @@ bool generate_video_thumb_jpeg(const std::string& video_path,
             "-q:v", "5",
             "-y", QString::fromStdString(tmp_jpg),
         };
-        proc.start("ffmpeg", args);
-        if (!proc.waitForFinished(12000)) {
-            proc.kill();
-            proc.waitForFinished(1000);
-            return false;
-        }
-        return proc.exitCode() == 0 && fs::exists(tmp_jpg, ec) && !ec &&
+        return run_ffmpeg(job, args, 12000) && fs::exists(tmp_jpg, ec) && !ec &&
                fs::file_size(tmp_jpg, ec) > 0;
     };
 
-    bool ok = run_ffmpeg("3");
-    if (!ok) ok = run_ffmpeg("0");
-    if (!ok) {
+    if (!grab_frame("3") && (job.cancelled() || !grab_frame("0"))) {
         fs::remove(tmp_jpg, ec);
         return false;
     }
@@ -152,17 +152,6 @@ FolderMediaGridWidget::FolderMediaGridWidget(QWidget* parent) : QWidget(parent) 
             emit open_external_requested(path);
         }
     });
-}
-
-FolderMediaGridWidget::~FolderMediaGridWidget() {
-    stop_worker();
-}
-
-void FolderMediaGridWidget::stop_worker() {
-    generation_.fetch_add(1);
-    if (worker_.joinable()) {
-        worker_.join();
-    }
 }
 
 QPixmap FolderMediaGridWidget::build_tile_pixmap(const QImage& src, int w, int h, bool extracted,
@@ -291,24 +280,17 @@ void FolderMediaGridWidget::refresh_item_pixmap(int index) {
     const int thumb_h = std::max(56, (thumb_w_ * 9) / 16);
     const bool is_active =
         !active_video_path_.isEmpty() && active_video_path_.toStdString() == e.path;
-    QImage img;
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    if (!e.thumb_cache_path.empty() && fs::exists(e.thumb_cache_path, ec) && !ec) {
-        img.load(QString::fromStdString(e.thumb_cache_path));
-    }
     grid_->item(index)->setIcon(QIcon(
-        build_tile_pixmap(img, thumb_w_, thumb_h, e.extracted, is_active, is_open_tile(e.path))));
+        build_tile_pixmap(thumbs_[static_cast<size_t>(index)], thumb_w_, thumb_h, e.extracted, is_active, is_open_tile(e.path))));
 }
 
 void FolderMediaGridWidget::set_folder(const std::string& folder_path,
                                        const std::string& out_root,
                                        const std::string& thumb_cache_dir) {
-    stop_worker();
-    const uint64_t gen = generation_.fetch_add(1) + 1;
-
+    thumb_job_.cancel();
     thumb_cache_dir_ = thumb_cache_dir;
     entries_ = scan_folder_videos(folder_path, out_root, thumb_cache_dir);
+    thumbs_.assign(entries_.size(), QImage());
     cached_count_ = 0;
     grid_->clear();
 
@@ -325,10 +307,6 @@ void FolderMediaGridWidget::set_folder(const std::string& folder_path,
         build_tile_pixmap(QImage(), thumb_w_, thumb_h, true, false);
     const QFontMetrics fm(grid_->font());
 
-    std::vector<FolderVideoEntry> pending;
-    namespace fs = std::filesystem;
-    std::error_code ec;
-
     for (size_t i = 0; i < entries_.size(); ++i) {
         const auto& e = entries_[i];
         const QString full_name = QString::fromStdString(e.filename);
@@ -338,23 +316,10 @@ void FolderMediaGridWidget::set_folder(const std::string& folder_path,
             !active_video_path_.isEmpty() && active_video_path_.toStdString() == e.path;
 
         const bool is_open = is_open_tile(e.path);
-        QPixmap tile = (is_active || is_open)
+        const QPixmap tile = (is_active || is_open)
                            ? build_tile_pixmap(QImage(), thumb_w_, thumb_h, e.extracted, is_active,
                                                is_open)
                            : (e.extracted ? placeholder_extracted : placeholder_normal);
-        bool has_cached = false;
-        if (!e.thumb_cache_path.empty() && fs::exists(e.thumb_cache_path, ec) && !ec) {
-            QImage img(QString::fromStdString(e.thumb_cache_path));
-            if (!img.isNull()) {
-                tile = build_tile_pixmap(img, thumb_w_, thumb_h, e.extracted, is_active, is_open);
-                has_cached = true;
-                ++cached_count_;
-            }
-        }
-        if (!has_cached && !e.thumb_cache_path.empty()) {
-            pending.push_back(e);
-        }
-
         auto* lw = new QListWidgetItem(QIcon(tile), elided, grid_);
         lw->setData(Qt::UserRole, QString::fromStdString(e.path));
         lw->setToolTip(QString::fromStdString(
@@ -364,69 +329,51 @@ void FolderMediaGridWidget::set_folder(const std::string& folder_path,
     header_label_->setText(QString("Available Media (%1 video%2 — click to open)")
                                .arg(entries_.size())
                                .arg(entries_.size() == 1 ? "" : "s"));
-    thumb_status_label_->setText(
-        QString("Thumbnails: %1/%2 cached").arg(cached_count_).arg(entries_.size()));
+    update_thumb_status();
     apply_filter();
     show();
-
-    if (!pending.empty()) {
-        start_thumb_worker(std::move(pending), gen);
-    }
+    load_thumbs();
 }
 
 void FolderMediaGridWidget::clear_folder() {
-    stop_worker();
+    thumb_job_.cancel();
     entries_.clear();
+    thumbs_.clear();
     cached_count_ = 0;
     grid_->clear();
     hide();
 }
 
-void FolderMediaGridWidget::start_thumb_worker(std::vector<FolderVideoEntry> jobs, uint64_t gen) {
-    // Cap initial background thumbnail pass to 48 videos so giant 300+ dirs stay snappy
-    // while still caching real thumbnails off the UI thread.
-    if (jobs.size() > 48) jobs.resize(48);
-
-    // Map path -> grid index for fast UI update
-    std::vector<std::pair<int, FolderVideoEntry>> indexed;
-    indexed.reserve(jobs.size());
-    for (const auto& j : jobs) {
-        for (size_t i = 0; i < entries_.size(); ++i) {
-            if (entries_[i].path == j.path) {
-                indexed.emplace_back(static_cast<int>(i), j);
-                break;
-            }
+void FolderMediaGridWidget::load_thumbs() {
+    thumb_job_.start([this, entries = entries_](const common::BackgroundJob::Handle& job) {
+        // `this` is only for the posted calls, which the job drops once the widget is gone.
+        const auto load = [&](size_t index) {
+            const QImage thumb(QString::fromStdString(entries[index].thumb_cache_path));
+            if (thumb.isNull()) return false;
+            job.post([this, index, thumb] { show_thumb(index, thumb); });
+            return true;
+        };
+        std::vector<size_t> missing;
+        for (size_t i = 0; i < entries.size() && !job.cancelled(); ++i) {
+            if (!entries[i].thumb_cache_path.empty() && !load(i)) missing.push_back(i);
         }
-    }
-
-    worker_ = std::thread([this, indexed = std::move(indexed), gen]() {
-        for (const auto& [idx, entry] : indexed) {
-            if (generation_.load() != gen) return;
-            if (generate_video_thumb_jpeg(entry.path, entry.thumb_cache_path)) {
-                if (generation_.load() != gen) return;
-                const QString qthumb = QString::fromStdString(entry.thumb_cache_path);
-                QMetaObject::invokeMethod(
-                    this,
-                    [this, idx, qthumb, gen]() { apply_thumb_for_index(idx, qthumb, gen); },
-                    Qt::QueuedConnection);
-            }
+        // Cap the generation pass so opening a folder of 300+ videos stays cheap.
+        if (missing.size() > 48) missing.resize(48);
+        for (const size_t i : missing) {
+            if (job.cancelled()) return;
+            if (generate_video_thumb_jpeg(job, entries[i].path, entries[i].thumb_cache_path)) load(i);
         }
     });
 }
 
-void FolderMediaGridWidget::apply_thumb_for_index(int index, const QString& thumb_path, uint64_t gen) {
-    if (generation_.load() != gen) return;
-    if (index < 0 || index >= grid_->count() || static_cast<size_t>(index) >= entries_.size()) return;
-    QImage img(thumb_path);
-    if (img.isNull()) return;
-    const auto& entry = entries_[static_cast<size_t>(index)];
-    const int thumb_h = std::max(56, (thumb_w_ * 9) / 16);
-    const bool is_active =
-        !active_video_path_.isEmpty() && active_video_path_.toStdString() == entry.path;
-    grid_->item(index)->setIcon(
-        QIcon(build_tile_pixmap(img, thumb_w_, thumb_h, entry.extracted, is_active,
-                                is_open_tile(entry.path))));
+void FolderMediaGridWidget::show_thumb(size_t index, const QImage& thumb) {
+    thumbs_[index] = thumb;
+    refresh_item_pixmap(static_cast<int>(index));
     ++cached_count_;
+    update_thumb_status();
+}
+
+void FolderMediaGridWidget::update_thumb_status() {
     thumb_status_label_->setText(
         QString("Thumbnails: %1/%2 cached").arg(cached_count_).arg(entries_.size()));
 }

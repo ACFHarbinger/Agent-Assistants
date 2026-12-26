@@ -18,6 +18,7 @@
 #include <QComboBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -53,6 +54,26 @@
 #include "review_screen_detail.hpp"
 
 namespace rp::dashboard::review {
+namespace {
+
+struct ViewerImage {
+  QImage image;  // at the size shown
+  std::string sha256;
+  png_graph::Summary graph;
+};
+
+ViewerImage decode_viewer_image(const QByteArray& bytes, bool with_graph, double zoom, int fit_width) {
+  ViewerImage shown;
+  const auto image = QImage::fromData(bytes);
+  if (image.isNull()) return shown;
+  shown.sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().toStdString();
+  if (with_graph) shown.graph = png_graph::read({bytes.constData(), static_cast<std::size_t>(bytes.size())});
+  const int width = zoom > 0 ? static_cast<int>(image.width() * zoom) : fit_width;
+  shown.image = image.scaledToWidth(std::max(64, width), Qt::SmoothTransformation);
+  return shown;
+}
+
+}  // namespace
 
 void ReviewWidget::close_item() {
   const bool was_open = !open_key_.empty();
@@ -138,11 +159,12 @@ void ReviewWidget::toggle_unreviewed_only() {
 void ReviewWidget::rebuild_viewer() {
   model_preview_->clear();
   const auto generation = ++viewer_generation_;
+  viewer_job_.cancel();
   displayed_sha256_.clear();
   figure_button_->hide();
   figure_note_->hide();
   figure_character_.clear();
-  show_graph({});
+  show_graph(png_graph::read({}));
   const GridItem* item = find_by_key(filtered_, open_key_);
   if (!item) item = find_by_key(items_, open_key_);
   if (!open_key_.empty() && item) {
@@ -170,30 +192,34 @@ void ReviewWidget::rebuild_viewer() {
                                  expected = prior ? prior->sha256 : std::string{}]
                                 (const rp::dashboard::ApiResponse& reply) {
         if (!guard || generation != viewer_generation_) return;
-        QPixmap pixmap;
-        if (reply.ok && pixmap.loadFromData(reply.raw_body)) {
-          const auto digest = QCryptographicHash::hash(reply.raw_body, QCryptographicHash::Sha256)
-                                  .toHex().toStdString();
-          if (!expected.empty() && expected != digest) {
-            viewer_image_->setText(QStringLiteral("Image changed. Refresh the listing to review it."));
-            return;
-          }
-          displayed_sha256_ = digest;
-          figure_button_->show();
-          if (pack) {
-            graph_note_->setText(QStringLiteral("Graph not shown: a pack may be judged blind"));
-            graph_note_->show();
-          } else {
-            show_graph(reply.raw_body);
-          }
-          const double factor = zoom_.value_or(0.0);  // 0 = fit width
-          const int target_w = factor > 0 ? static_cast<int>(pixmap.width() * factor)
-                                          : std::min(920, viewer_image_->width() - 12);
-          viewer_image_->setPixmap(pixmap.scaledToWidth(std::max(64, target_w),
-                                                        Qt::SmoothTransformation));
-        } else {
+        if (!reply.ok) {
           viewer_image_->setText(QStringLiteral("(could not decode image)"));
+          return;
         }
+        viewer_job_.start(
+            [bytes = reply.raw_body, pack, factor = zoom_.value_or(0.0),  // 0 = fit width
+             fit_width = std::min(920, viewer_image_->width() - 12)](const auto&) {
+              return decode_viewer_image(bytes, !pack, factor, fit_width);
+            },
+            [this, pack, expected](const ViewerImage& shown) {
+              if (shown.image.isNull()) {
+                viewer_image_->setText(QStringLiteral("(could not decode image)"));
+                return;
+              }
+              if (!expected.empty() && expected != shown.sha256) {
+                viewer_image_->setText(QStringLiteral("Image changed. Refresh the listing to review it."));
+                return;
+              }
+              displayed_sha256_ = shown.sha256;
+              figure_button_->show();
+              if (pack) {
+                graph_note_->setText(QStringLiteral("Graph not shown: a pack may be judged blind"));
+                graph_note_->show();
+              } else {
+                show_graph(shown.graph);
+              }
+              viewer_image_->setPixmap(QPixmap::fromImage(shown.image));
+            });
       });
     } else if (item->kind == Kind::Video) {
       meta_panel_->clear();

@@ -12,6 +12,7 @@
 #include "core/screen.h"
 
 #include "net/api_link.hpp"
+#include "ui/frame/background_job.hpp"
 
 class QComboBox;
 class QLabel;
@@ -82,6 +83,8 @@ class GalleryWidget : public QWidget {
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
     int in_flight_ = 0;
+    quint64 image_request_ = 0;  // the reply for an image we left is dropped
+    common::BackgroundJob image_job_;
 };
 
 class GalleryScreen : public rp::dashboard::Screen {

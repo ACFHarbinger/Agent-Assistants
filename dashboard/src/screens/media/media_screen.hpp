@@ -14,6 +14,7 @@
 #include "core/screen.h"
 
 #include "net/api_link.hpp"
+#include "ui/frame/background_job.hpp"
 
 class QCheckBox;
 class QComboBox;
@@ -110,6 +111,7 @@ class MediaWidget : public QWidget {
     QCheckBox* wrong_check_{nullptr};
     std::string displayed_sha256_;
     quint64 preview_generation_{0};
+    common::BackgroundJob preview_job_;
     QLineEdit* note_edit_{nullptr};
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
