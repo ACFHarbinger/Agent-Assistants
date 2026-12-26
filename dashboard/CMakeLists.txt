@@ -156,6 +156,9 @@ if(BUILD_TESTING)
              COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_upstream_drift.py)
     add_test(NAME catalog_pilot_tests
              COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_run_catalog_pilot.py)
+    # The census of style values written as literals (tools/style_literals.py), on small inputs.
+    add_test(NAME style_literals_selftest
+             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_style_literals.py)
   endif()
 endif()
 

@@ -1509,6 +1509,8 @@ did not are verbatim at the new pin.
 | `test/support/no_live_control_test.cpp` | ca-only | The guard itself (ctests `no_live_control_*`). |
 | `test/support/theme_switch.hpp` | ca-only | Changes the theme of an open screen in a test. |
 | `tools/check_upstream_drift.py` | ca-only | This drift check. |
+| `tools/style_literals.py` | ca-only | Counts colours, type sizes, spacing and radii written as literals outside the theme files, by lane, file or code; `--json` for a lint ratchet. Reports only. |
+| `tools/test_style_literals.py` | ca-only | The census on small pieces of C++ and a scratch tree (ctest `style_literals_selftest`). |
 | `tools/static-analysis/README.md` | verbatim | |
 | `tools/static-analysis/baseline.txt` | adapted | Paths of known findings follow code moved into split sibling files; no findings added or removed. |
 | `tools/static-analysis/excluded_units.txt` | verbatim | |
