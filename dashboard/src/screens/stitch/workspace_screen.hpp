@@ -8,6 +8,7 @@
 #include <QImage>
 #include <QWidget>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -25,11 +26,14 @@ class QDoubleSpinBox;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QProgressBar;
 class QPushButton;
 class QScrollArea;
+class QSlider;
 class QSpinBox;
 class QTabWidget;
 class QTableWidget;
+class QThreadPool;
 
 namespace rp::dashboard::stitch {
 
@@ -120,6 +124,7 @@ class PanLabelerWidget : public QWidget {
 
   public:
     explicit PanLabelerWidget(QWidget* parent = nullptr);
+    ~PanLabelerWidget() override;
 
     const PanLabelSession& session() const { return session_; }
     PanLabelSession& session() { return session_; }
@@ -127,6 +132,15 @@ class PanLabelerWidget : public QWidget {
     bool load_folder_path(const QString& folder, int start_idx = 0, int end_idx = -1);
     bool save_to_dir(const QString& dir);
     bool load_suggestions_path(const QString& path);
+    bool busy() const { return busy_; }
+    bool side_by_side() const { return side_by_side_; }
+    void set_side_by_side(bool on);
+    bool filmstrip_paged() const { return filmstrip_paged_; }
+    int filmstrip_page_size() const { return filmstrip_page_size_; }
+    void set_filmstrip_paged(bool paged);
+    void set_filmstrip_page_size(int page_size);
+    std::vector<int> filmstrip_painted_indices() const;
+    int filmstrip_decode_requests() const;
 
   protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -134,13 +148,17 @@ class PanLabelerWidget : public QWidget {
   private:
     void browse_folder();
     void load_folder();
+    void cancel_work();
     void load_suggestions();
     void save_labels();
     void load_labels();
     void refresh_preview();
     void refresh_lists();
     void refresh_all();
+    void refresh_scrubber();
     void set_status(const QString& msg);
+    void set_busy(bool busy, const QString& status);
+    void wait_until_idle();
     int selected_row() const;
     void jump_from_row(int row);
     void apply_inline_edit(int row);
@@ -149,21 +167,52 @@ class PanLabelerWidget : public QWidget {
     void accept_selected_suggestion();
     void trim_selected_suggestion();
     void reject_selected_suggestion();
+    void step_cut(int direction);
+    void toggle_cut();
+    void set_span_start();
+    void set_span_end();
+    void commit_axis(const std::string& axis);
+    void request_preview(int idx, const QSize& bound);
+    void apply_preview_image(int idx, const QImage& image, int generation);
+    void apply_filmstrip_settings();
+    void persist_filmstrip_settings();
+    void refresh_filmstrip_page_label();
+    void step_filmstrip_page(int direction);
 
     PanLabelSession session_;
     bool syncing_table_{false};
+    bool syncing_scrubber_{false};
+    bool busy_{false};
+    bool side_by_side_{true};
+    bool filmstrip_paged_{false};
+    int filmstrip_page_size_{64};
     int selected_cut_after_{-1};
     int selected_pan_start_{-1};
     int selected_pan_end_{-1};
+    std::atomic<int> work_generation_{0};
     QLineEdit* folder_edit_{nullptr};
     QLineEdit* export_dir_edit_{nullptr};
     QSpinBox* start_spin_{nullptr};
     QSpinBox* end_spin_{nullptr};
     QLabel* preview_{nullptr};
+    QLabel* preview_next_{nullptr};
     QLabel* status_{nullptr};
+    QLabel* frame_label_{nullptr};
+    QLabel* span_label_{nullptr};
     QTableWidget* marks_table_{nullptr};
-    QScrollArea* film_scroll_{nullptr};
     QWidget* filmstrip_{nullptr};
+    QSlider* scrubber_{nullptr};
+    QProgressBar* progress_{nullptr};
+    QPushButton* cancel_btn_{nullptr};
+    QCheckBox* side_by_side_chk_{nullptr};
+    QComboBox* film_mode_combo_{nullptr};
+    QSpinBox* film_page_spin_{nullptr};
+    QPushButton* film_prev_page_{nullptr};
+    QPushButton* film_next_page_{nullptr};
+    QLabel* film_page_label_{nullptr};
+    QThreadPool* pool_{nullptr};
+    QObject* preview_bank_{nullptr};
+    std::atomic<bool> cancel_{false};
 };
 
 class StitchWorkspaceWidget : public QWidget {
@@ -255,6 +304,7 @@ class StitchWorkspaceWidget : public QWidget {
     void build_clusters_tab();
     void build_blind_ab_tab();
     void build_pan_labeler_tab();
+    void sync_panorama_chrome();
 
     void rebuild_graph();
     void rebuild_edge_table();
@@ -293,6 +343,7 @@ class StitchWorkspaceWidget : public QWidget {
     bool syncing_edges_{false};
 
     // Shared header
+    QWidget* panorama_bar_{nullptr};
     QLineEdit* path_edit_{nullptr};
     QLabel* summary_label_{nullptr};
     QLabel* status_label_{nullptr};
