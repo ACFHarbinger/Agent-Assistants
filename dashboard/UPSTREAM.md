@@ -120,7 +120,10 @@ did not are verbatim at the new pin.
 | `src/core/taskbar_overflow.hpp` | ca-only |  |
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/theme_detail.hpp` | ca-only | Helpers and private types split out of `theme.cpp`. |
-| `src/core/theme_stylesheet.cpp` | ca-only | Definitions split out of `theme.cpp`. |
+| `src/core/theme_palette.cpp` | ca-only | `resolved_palette()`: a theme's colours after a person's choices. Split out of `theme_stylesheet.cpp`. |
+| `src/core/theme_qss_controls.cpp` | ca-only | First half of the application stylesheet's text. Split out of `theme_stylesheet.cpp`. |
+| `src/core/theme_qss_shell.cpp` | ca-only | Second half of the application stylesheet's text. Split out of `theme_stylesheet.cpp`. |
+| `src/core/theme_stylesheet.cpp` | ca-only | `stylesheet_for_theme()`: sizes, the two halves of the text and the rules for a person's own choices. Split out of `theme.cpp`. |
 | `src/core/theme_settings.cpp` | ca-only | ThemeOptions to and from the `ui.*` preference rows. |
 | `src/core/theme_settings.hpp` | ca-only | |
 | `src/core/theme.hpp` | adapted | Theme options include accent, density and contrast controls, per-theme colour overrides, corner radius, font family and a background image; the default theme is `velvet` (the catalog default). Also the strength of a status colour washed behind a table row. |

@@ -8,7 +8,17 @@
 #include <string_view>
 
 namespace rp::dashboard {
+
+struct ThemeOptions;
+
 namespace detail_theme {
+
+// A person's own colour for `token` in the open theme; empty while the theme's colour stands.
+std::string override_for(const ThemeOptions& opts, const char* token);
+
+// The application stylesheet's text, in two halves (theme_qss_controls.cpp, theme_qss_shell.cpp).
+const char* qss_controls();
+const char* qss_shell();
 
 struct Rgb {
   int r = 0;

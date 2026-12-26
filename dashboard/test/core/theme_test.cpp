@@ -541,7 +541,7 @@ void test_status_text_contrast() {
 
 // ---------------------------------------------------------------------------
 // Literal colours in screen sources. A screen takes its colours from the theme
-// (ui/theme/theme_colors.hpp, or a rule in core/theme_stylesheet.cpp), so a colour written in
+// (ui/theme/theme_colors.hpp, or a rule in core/theme_qss_*.cpp), so a colour written in
 // one of these folders fails here unless it is on the list below.
 // ---------------------------------------------------------------------------
 

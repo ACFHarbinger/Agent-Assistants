@@ -53,6 +53,9 @@ add_library(dashboard_core STATIC
   src/core/reminder_status.cpp
   src/core/taskbar_overflow.cpp
   src/core/theme.cpp
+  src/core/theme_palette.cpp
+  src/core/theme_qss_controls.cpp
+  src/core/theme_qss_shell.cpp
   src/core/theme_stylesheet.cpp
   src/core/theme_settings.cpp
   src/core/url_policy.cpp
