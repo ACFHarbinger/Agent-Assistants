@@ -185,6 +185,8 @@ const char* qss_shell() {
       QFrame#navDeskRule { background: @surface_alt; border: none; }
       QFrame#navDeskRuleLine { background: @border; border: none; }
       QMenu { background: @surface; color: @text; border: 1px solid @border_strong; }
+      QFrame#jobListPanel { background: @surface; border: 1px solid @border_strong; }
+      QFrame#jobListRow { background: transparent; border: none; }
       QMenu::item:selected { background: @selection_bg; color: @selection_text; }
       QToolTip { background: @surface; color: @text; border: 1px solid @border_strong; }
       QScrollBar:vertical { background: @canvas; width: 10px; margin: 0; }

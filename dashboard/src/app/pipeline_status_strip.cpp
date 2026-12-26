@@ -1,205 +1,180 @@
 #include "app/pipeline_status_strip.hpp"
 
-#include "core/json/json_util.hpp"
-#include "net/api_client.hpp"
-
-#include <QComboBox>
 #include <QHBoxLayout>
 #include <QJsonObject>
-#include <QLabel>
-#include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QSignalBlocker>
 
 #include <algorithm>
-#include <cctype>
+#include <cmath>
+
+#include "app/job_list_panel.hpp"
+#include "net/api_client.hpp"
+#include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard {
 
-namespace {
-
-std::string to_lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
-bool is_terminal_state(const std::string& state) {
-    const std::string low = to_lower(state);
-    return low == "succeeded" || low == "failed" || low == "cancelled" ||
-           low == "canceled" || low == "interrupted" || low == "done";
-}
-
-QString short_id(const std::string& id) {
-    return QString::fromStdString(id.substr(0, std::min<size_t>(10, id.size())));
-}
-
-}  // namespace
-
-std::vector<ActivePipelineJob> parse_active_pipeline_jobs(const std::string& raw_body) {
-    std::vector<ActivePipelineJob> out;
-    json_util::JsonValue root;
-    if (!json_util::json_parse(raw_body, root)) return out;
-    const json_util::JsonValue* arr = root.is_array() ? &root : root.find("jobs");
-    if (!arr || !arr->is_array()) return out;
-    for (const auto& item : *arr->as_array()) {
-        if (!item.is_object()) continue;
-        const auto* id_val = item.find("id");
-        const auto* state_val = item.find("state");
-        if (!id_val || !id_val->is_string() || id_val->as_string().empty()) continue;
-        const std::string state = state_val ? state_val->as_string() : "";
-        if (is_terminal_state(state)) continue;
-        ActivePipelineJob job;
-        job.id = id_val->as_string();
-        if (const auto* k = item.find("kind")) job.kind = k->as_string();
-        job.state = state.empty() ? "queued" : state;
-        if (const auto* p = item.find("progress"); p && p->is_number()) {
-            job.progress = std::clamp(p->as_double(-1.0), 0.0, 1.0);
-        }
-        if (const auto* st = item.find("status_text")) job.status_text = st->as_string();
-        out.push_back(std::move(job));
-    }
-    return out;
-}
-
 PipelineStatusStrip::PipelineStatusStrip(QWidget* parent) : QFrame(parent) {
-    setObjectName(QStringLiteral("pipelineStatusStrip"));
-    setAccessibleName(QStringLiteral("Active pipeline jobs strip"));
-    auto* lay = new QHBoxLayout(this);
-    lay->setContentsMargins(12, 3, 12, 3);
-    lay->setSpacing(8);
+  setObjectName(QStringLiteral("pipelineStatusStrip"));
+  setAccessibleName(tr("Jobs in progress"));
+  auto* lay = new QHBoxLayout(this);
+  ui::theme_gaps(this, lay, "space_md", {"space_xl", "space_xs"});
 
-    summary_label_ = new QLabel(this);
-    summary_label_->setObjectName(QStringLiteral("pipelineStripSummary"));
-    summary_label_->setTextFormat(Qt::PlainText);
-    lay->addWidget(summary_label_, 1);
+  summary_label_ = new ElidedLabel(this);
+  summary_label_->setObjectName(QStringLiteral("pipelineStripSummary"));
+  lay->addWidget(summary_label_, 1);
 
-    job_combo_ = new QComboBox(this);
-    job_combo_->setObjectName(QStringLiteral("pipelineStripJobCombo"));
-    job_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    job_combo_->setMinimumContentsLength(18);
-    job_combo_->hide();
-    lay->addWidget(job_combo_);
+  progress_bar_ = new QProgressBar(this);
+  progress_bar_->setObjectName(QStringLiteral("pipelineStripProgress"));
+  progress_bar_->setRange(0, 100);
+  progress_bar_->setTextVisible(false);
+  const auto size_bar = [this] {
+    progress_bar_->setFixedSize(ui::theme_px(this, QStringLiteral("row_height")) * 5,
+                                ui::theme_px(this, QStringLiteral("space_xl")));
+  };
+  size_bar();
+  ui::follow_theme(progress_bar_, QStringLiteral("stripBarWidth"), size_bar);
+  lay->addWidget(progress_bar_);
 
-    progress_bar_ = new QProgressBar(this);
-    progress_bar_->setObjectName(QStringLiteral("pipelineStripProgress"));
-    progress_bar_->setMaximumWidth(140);
-    progress_bar_->setMaximumHeight(14);
-    progress_bar_->setTextVisible(false);
-    lay->addWidget(progress_bar_);
+  stop_btn_ = new QPushButton(this);
+  stop_btn_->setObjectName(QStringLiteral("pipelineStripCancelBtn"));
+  lay->addWidget(stop_btn_);
 
-    cancel_btn_ = new QPushButton(QStringLiteral("Cancel"), this);
-    cancel_btn_->setObjectName(QStringLiteral("pipelineStripCancelBtn"));
-    cancel_btn_->setToolTip(QStringLiteral("Cancel the active /jobs/pipeline job"));
-    lay->addWidget(cancel_btn_);
+  list_btn_ = new QPushButton(this);
+  list_btn_->setObjectName(QStringLiteral("pipelineStripListBtn"));
+  list_btn_->setToolTip(tr("Every job and run in progress, and what waits for review"));
+  lay->addWidget(list_btn_);
 
-    connect(job_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
-            [this](int) { rebuild_ui(); });
-    connect(cancel_btn_, &QPushButton::clicked, this,
-            &PipelineStatusStrip::trigger_cancel_selected);
-
-    hide();
+  connect(stop_btn_, &QPushButton::clicked, this, [this] {
+    if (active_job_count(rows_) > 0) stop(QString::fromStdString(rows_.front().stop_path));
+  });
+  connect(list_btn_, &QPushButton::clicked, this, [this] { show_list(); });
+  hide();
 }
 
 void PipelineStatusStrip::refresh() {
-    if (!api_ || poll_in_flight_) return;
-    poll_in_flight_ = true;
-    QPointer<PipelineStatusStrip> self(this);
-    api_->get_json(QStringLiteral("/jobs/pipeline?limit=20&summary=1"),
-                   [self](const ApiResponse& res) {
-                       if (!self) return;
-                       self->poll_in_flight_ = false;
-                       if (!res.ok) return;
-                       self->apply_pipeline_jobs_json(res.raw_body.toStdString());
-                   });
+  if (!api_) return;
+  if (panel_ && panel_->isVisible()) ask_review_queue();
+  if (poll_in_flight_) return;
+  poll_in_flight_ = true;
+  api_->get_json(QStringLiteral("/jobs/pipeline?limit=20&summary=1"), this, [this](const ApiResponse& res) {
+    poll_in_flight_ = false;
+    if (res.ok) apply_pipeline_jobs_json(res.raw_body.toStdString());
+  });
+}
+
+// The generation jobs that wait for review. Asked for only while the list shows: nothing
+// else here needs them, and the reply holds every job.
+void PipelineStatusStrip::ask_review_queue() {
+  if (!api_ || queue_in_flight_) return;
+  queue_in_flight_ = true;
+  api_->get_json(QStringLiteral("/jobs"), this, [this](const ApiResponse& res) {
+    queue_in_flight_ = false;
+    if (res.ok) apply_generation_jobs_json(res.raw_body.toStdString());
+  });
 }
 
 void PipelineStatusStrip::apply_pipeline_jobs_json(const std::string& raw_body) {
-    active_jobs_ = parse_active_pipeline_jobs(raw_body);
-    const std::string prev_id = selected_job_id();
-    {
-        const QSignalBlocker block(job_combo_);
-        job_combo_->clear();
-        for (const auto& j : active_jobs_) {
-            const QString label = QStringLiteral("%1 · %2 (%3)")
-                                      .arg(QString::fromStdString(j.kind.empty() ? "job" : j.kind),
-                                           short_id(j.id),
-                                           QString::fromStdString(j.state));
-            job_combo_->addItem(label, QString::fromStdString(j.id));
-        }
-        const int idx = job_combo_->findData(QString::fromStdString(prev_id));
-        job_combo_->setCurrentIndex(idx >= 0 ? idx : (active_jobs_.empty() ? -1 : 0));
-    }
-    rebuild_ui();
-    emit jobs_changed(static_cast<int>(active_jobs_.size()));
+  pipeline_ = pipeline_job_rows(raw_body);
+  rebuild();
 }
 
-std::string PipelineStatusStrip::selected_job_id() const {
-    if (!job_combo_ || job_combo_->currentIndex() < 0) return {};
-    return job_combo_->currentData().toString().toStdString();
+void PipelineStatusStrip::apply_workbench_runs_json(const std::string& raw_body) {
+  workbench_ = workbench_run_rows(raw_body);
+  rebuild();
 }
 
-QString PipelineStatusStrip::summary_text() const {
-    return summary_label_ ? summary_label_->text() : QString();
+void PipelineStatusStrip::apply_generation_jobs_json(const std::string& raw_body) {
+  generation_ = generation_queue_rows(raw_body);
+  rebuild();
 }
 
-void PipelineStatusStrip::rebuild_ui() {
-    if (active_jobs_.empty()) {
-        summary_label_->clear();
-        cancel_btn_->setEnabled(false);
-        hide();
-        return;
-    }
-    const int idx = std::clamp(job_combo_->currentIndex(), 0, static_cast<int>(active_jobs_.size()) - 1);
-    const auto& job = active_jobs_[static_cast<size_t>(idx)];
-    const QString kind = QString::fromStdString(job.kind.empty() ? "pipeline" : job.kind);
-    QString text = QStringLiteral("Pipeline %1 [%2]: %3")
-                       .arg(kind, short_id(job.id), QString::fromStdString(job.state));
-    if (job.progress >= 0.0) {
-        const int pct = static_cast<int>(job.progress * 100.0 + 0.5);
-        text += QStringLiteral(" %1%").arg(pct);
-        progress_bar_->setRange(0, 100);
-        progress_bar_->setValue(pct);
-    } else {
-        progress_bar_->setRange(0, 0);
-    }
-    if (!job.status_text.empty()) {
-        text += QStringLiteral(" · %1").arg(QString::fromStdString(job.status_text));
-    }
-    if (active_jobs_.size() > 1) {
-        text += QStringLiteral(" (+%1 more)").arg(active_jobs_.size() - 1);
-    }
-    summary_label_->setText(text);
-    job_combo_->setVisible(active_jobs_.size() > 1);
-    const bool cancelling = to_lower(job.state) == "cancelling";
-    cancel_btn_->setEnabled(!cancelling);
-    cancel_btn_->setText(cancelling ? QStringLiteral("Cancelling…") : QStringLiteral("Cancel"));
-    show();
+QString PipelineStatusStrip::summary_text() const { return summary_label_->full_text(); }
+
+void PipelineStatusStrip::rebuild() {
+  rows_ = job_list_rows(pipeline_, workbench_, generation_);
+  // A stop asked for here shows at once; the server's list says so only when asked again.
+  std::set<std::string> still_asked;
+  for (JobListRow& row : rows_) {
+    if (stops_asked_.count(row.stop_path) == 0) continue;
+    still_asked.insert(row.stop_path);
+    row.stopping = true;
+  }
+  stops_asked_ = still_asked;  // a row that is gone has stopped
+
+  const int active = active_job_count(rows_);
+  setVisible(active > 0);
+  summary_label_->set_full_text(QString::fromStdString(job_strip_summary(rows_)));
+  if (active > 0) {
+    const JobListRow& first = rows_.front();  // work in progress comes before the review queue
+    progress_bar_->setVisible(first.progress >= 0.0);
+    progress_bar_->setValue(static_cast<int>(std::lround(std::max(first.progress, 0.0) * 100.0)));
+    stop_btn_->setText(QString::fromStdString(stop_button_text(first)));
+    stop_btn_->setEnabled(!first.stopping);
+    stop_btn_->setAccessibleName(QString::fromStdString(first.stop_label + " " + first.title));
+    // The caret says it opens upwards, as the header's task button says it opens.
+    list_btn_->setText(active == 1 ? tr("1 job ▴") : tr("%1 jobs ▴").arg(active));
+    list_btn_->setAccessibleName(active == 1 ? tr("1 job in progress: show the list")
+                                             : tr("%1 jobs in progress: show the list").arg(active));
+  }
+  if (panel_) {
+    // Built again, or a line that now needs more room: the list is put back where it hangs.
+    // Otherwise it stays as it is, so nothing moves under the pointer.
+    const bool rebuilt = panel_->set_rows(rows_);
+    if (panel_->isVisible() && (rebuilt || panel_->sizeHint().width() > panel_->width())) place_list();
+  }
+  emit jobs_changed(active);
 }
 
-void PipelineStatusStrip::trigger_cancel_selected() {
-    const std::string id = selected_job_id();
-    if (id.empty()) return;
-    emit cancel_requested(QString::fromStdString(id));
-    cancel_job_http(id);
+void PipelineStatusStrip::stop(const QString& stop_path) {
+  if (!api_ || stop_path.isEmpty()) return;
+  const std::string path = stop_path.toStdString();
+  stops_asked_.insert(path);
+  rebuild();
+  api_->post_json(stop_path, QJsonObject{}, this, [this, path](const ApiResponse& res) {
+    if (res.ok) {
+      refresh();
+      return;
+    }
+    stops_asked_.erase(path);  // refused: the button works again
+    rebuild();
+  });
 }
 
-void PipelineStatusStrip::cancel_job_http(const std::string& job_id) {
-    if (!api_) return;
-    cancel_btn_->setEnabled(false);
-    cancel_btn_->setText(QStringLiteral("Cancelling…"));
-    const QString path = QString::fromStdString(
-        "/jobs/pipeline/" + json_util::url_encode(job_id) + "/cancel");
-    QPointer<PipelineStatusStrip> self(this);
-    api_->post_json(path, QJsonObject{}, [self](const ApiResponse& res) {
-        if (!self) return;
-        if (!res.ok) {
-            self->cancel_btn_->setEnabled(true);
-            self->cancel_btn_->setText(QStringLiteral("Cancel"));
-            return;
-        }
-        self->refresh();
-    });
+void PipelineStatusStrip::show_list(QWidget* anchor) {
+  if (!panel_) {
+    panel_ = new JobListPanel(this);
+    connect(panel_, &JobListPanel::stop_requested, this, &PipelineStatusStrip::stop);
+    connect(panel_, &JobListPanel::open_requested, this, &PipelineStatusStrip::open_screen_requested);
+  }
+  anchor_ = anchor;
+  panel_->set_rows(rows_);
+  place_list();
+  panel_->show();
+  // Showing it is what gives its text the theme's fonts, and so its real size: once more.
+  place_list();
+  // The keyboard is on the list, not on a button: Tab goes to the first one, Esc closes, and
+  // a key meant for the window does not cancel a job.
+  panel_->setFocus(Qt::PopupFocusReason);
+  ask_review_queue();
+}
+
+// Above what it hangs from, right edges together, and never outside the window.
+void PipelineStatusStrip::place_list() {
+  const QWidget* top = window();
+  const QRect frame(top->mapToGlobal(QPoint(0, 0)), top->size());
+  const int gap = ui::theme_px(this, QStringLiteral("space_sm"));
+  const int widest = std::max(1, frame.width() - 2 * gap);
+  panel_->setMinimumWidth(std::min(widest, ui::theme_px(this, QStringLiteral("row_height")) * 16));
+  panel_->resize(panel_->sizeHint().boundedTo(QSize(widest, frame.height())));
+
+  const QWidget* from = anchor_ && anchor_->isVisible() ? anchor_.data() : (isVisible() ? list_btn_ : nullptr);
+  const QPoint corner = from ? from->mapToGlobal(QPoint(from->width(), 0)) : frame.bottomRight();
+  const int left = frame.left() + gap;
+  const int x = std::max(left, std::min(corner.x(), frame.right() - gap) - panel_->width());
+  const int y = std::max(frame.top() + gap, corner.y() - panel_->height() - gap);
+  panel_->move(x, y);
 }
 
 }  // namespace rp::dashboard

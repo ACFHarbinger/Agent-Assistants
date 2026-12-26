@@ -357,6 +357,8 @@ void MainWindow::refresh_status_bar() {
   api_->get_json("/workbench/runs", [this](const ApiResponse& res) {
     if (res.ok) {
       ingest_status_payloads("", res.raw_body.toStdString(), "");
+      // The same reply feeds the job strip: one request for the runs, not two.
+      if (pipeline_strip_) pipeline_strip_->apply_workbench_runs_json(res.raw_body.toStdString());
     }
   });
   api_->get_json("/bus/claims", [this](const ApiResponse& res) {

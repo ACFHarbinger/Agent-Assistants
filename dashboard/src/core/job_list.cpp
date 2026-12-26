@@ -160,12 +160,22 @@ int active_job_count(const std::vector<JobListRow>& rows) {
   return static_cast<int>(std::count_if(rows.begin(), rows.end(), in_progress));
 }
 
+std::string job_row_status(const JobListRow& row) {
+  std::string text = state_words(row.state);
+  if (row.progress >= 0.0) text += " " + std::to_string(std::lround(row.progress * 100.0)) + "%";
+  if (!row.detail.empty()) text += (text.empty() ? "" : " · ") + row.detail;
+  return text;
+}
+
+std::string stop_button_text(const JobListRow& row) {
+  if (!row.stopping) return row.stop_label;
+  return row.stop_label == "Cancel" ? "Cancelling…" : "Stopping…";
+}
+
 std::string job_strip_summary(const std::vector<JobListRow>& rows) {
   const auto first = std::find_if(rows.begin(), rows.end(), in_progress);
   if (first == rows.end()) return {};
-  std::string text = first->title + ": " + state_words(first->state);
-  if (first->progress >= 0.0) text += " " + std::to_string(std::lround(first->progress * 100.0)) + "%";
-  if (!first->detail.empty()) text += " · " + first->detail;
+  std::string text = first->title + ": " + job_row_status(*first);
   const int more = active_job_count(rows) - 1;
   if (more > 0) text += " (+" + std::to_string(more) + " more)";
   return text;

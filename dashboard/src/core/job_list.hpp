@@ -43,6 +43,13 @@ bool waits_to_run(const JobListRow& row);
 // How many rows are work in progress: pipeline jobs and workbench runs.
 int active_job_count(const std::vector<JobListRow>& rows);
 
+// What a row says after its title: its state, the percent when known, the server's line.
+std::string job_row_status(const JobListRow& row);
+
+// The text of a row's stop button: its label, or what is under way once a stop was asked for.
+// Empty for a row nothing stops.
+std::string stop_button_text(const JobListRow& row);
+
 // The strip's one line: the first row of work in progress and how many more there are.
 // Empty when nothing is in progress.
 std::string job_strip_summary(const std::vector<JobListRow>& rows);

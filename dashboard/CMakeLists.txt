@@ -280,6 +280,8 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/dashboard_logging.cpp
     src/app/dashboard_logging.hpp
     src/app/main_window.hpp
+    src/app/job_list_panel.cpp
+    src/app/job_list_panel.hpp
     src/app/pipeline_status_strip.cpp
     src/app/pipeline_status_strip.hpp
     src/app/server_launcher.cpp
@@ -363,7 +365,9 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
 
     add_executable(pipeline_strip_test test/app/pipeline_strip_test.cpp)
     target_link_libraries(pipeline_strip_test PRIVATE dashboard_api screen_common_qt Qt6::Widgets)
-    target_sources(pipeline_strip_test PRIVATE src/app/pipeline_status_strip.cpp src/app/pipeline_status_strip.hpp)
+    target_sources(pipeline_strip_test PRIVATE
+      src/app/job_list_panel.cpp src/app/job_list_panel.hpp
+      src/app/pipeline_status_strip.cpp src/app/pipeline_status_strip.hpp)
     set_target_properties(pipeline_strip_test PROPERTIES AUTOMOC ON)
     target_include_directories(pipeline_strip_test PRIVATE ${DASHBOARD_TEST_ROOT} ${DASHBOARD_INCLUDE_ROOT})
     target_compile_options(pipeline_strip_test PRIVATE -Wall -Wextra -Wpedantic)
@@ -449,6 +453,21 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     target_compile_options(nav_desks_gui_test PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME nav_desks_gui_test COMMAND nav_desks_gui_test)
     set_tests_properties(nav_desks_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The list behind the job strip, on its own and in the window (#636).
+    add_executable(job_list_gui_test test/app/job_list_gui_test.cpp)
+    target_link_libraries(job_list_gui_test PRIVATE dashboard_shell)
+    target_include_directories(job_list_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(job_list_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME job_list_gui_test COMMAND job_list_gui_test)
+    set_tests_properties(job_list_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(job_list_window_gui_test test/app/job_list_window_gui_test.cpp)
+    target_link_libraries(job_list_window_gui_test PRIVATE dashboard_shell)
+    target_include_directories(job_list_window_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(job_list_window_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME job_list_window_gui_test COMMAND job_list_window_gui_test)
+    set_tests_properties(job_list_window_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The command palette and the shortcut help follow the window's theme (#546, #562).
     add_executable(shell_dialogs_theme_gui_test test/app/shell_dialogs_theme_gui_test.cpp)

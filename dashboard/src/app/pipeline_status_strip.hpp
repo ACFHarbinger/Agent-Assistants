@@ -1,67 +1,84 @@
 #pragma once
 
-// Compact non-blocking global strip showing active /jobs/pipeline progress across tabs
-// and cancelling jobs via POST /jobs/pipeline/{id}/cancel on the existing supervisor (#600).
-// Leaves JobsScreen dedicated to /jobs.
+// The job strip: one line for the work in progress (pipeline jobs and workbench runs) with
+// its progress, a button that stops it, and a button that opens the list of every job
+// (app/job_list_panel.hpp). Hidden while nothing is in progress. The rows are
+// core/job_list.hpp's. Began as the /jobs/pipeline strip (#600), hence the name.
 
 #include <QFrame>
+#include <QPointer>
 #include <QString>
 
+#include <set>
 #include <string>
 #include <vector>
 
-class QComboBox;
-class QLabel;
+#include "core/job_list.hpp"
+
 class QProgressBar;
 class QPushButton;
 
 namespace rp::dashboard {
 
 class ApiClient;
-
-struct ActivePipelineJob {
-    std::string id;
-    std::string kind;
-    std::string state;
-    double progress{-1.0};  // 0..1 when known, <0 when indeterminate
-    std::string status_text;
-};
-
-// Pure parser for GET /jobs/pipeline JSON replies (extracts non-terminal jobs).
-std::vector<ActivePipelineJob> parse_active_pipeline_jobs(const std::string& raw_body);
+class ElidedLabel;
+class JobListPanel;
 
 class PipelineStatusStrip : public QFrame {
-    Q_OBJECT
+  Q_OBJECT
 
-  public:
-    explicit PipelineStatusStrip(QWidget* parent = nullptr);
+ public:
+  explicit PipelineStatusStrip(QWidget* parent = nullptr);
 
-    void set_api_client(ApiClient* api) { api_ = api; }
-    void refresh();
-    void apply_pipeline_jobs_json(const std::string& raw_body);
+  void set_api_client(ApiClient* api) { api_ = api; }
+  // Asks the server for the pipeline jobs and, while the list is open, for the review queue.
+  void refresh();
 
-    const std::vector<ActivePipelineJob>& active_jobs() const { return active_jobs_; }
-    QString summary_text() const;
-    std::string selected_job_id() const;
-    QPushButton* cancel_button() const { return cancel_btn_; }
-    void trigger_cancel_selected();
+  // A reply's body, from refresh() or from whoever asked: the window asks for the workbench
+  // runs anyway, for its Jobs pill.
+  void apply_pipeline_jobs_json(const std::string& raw_body);
+  void apply_workbench_runs_json(const std::string& raw_body);
+  void apply_generation_jobs_json(const std::string& raw_body);
 
-  signals:
-    void cancel_requested(const QString& job_id);
-    void jobs_changed(int active_count);
+  // The whole list, in order: work in progress, then the review queue.
+  const std::vector<JobListRow>& rows() const { return rows_; }
+  QString summary_text() const;
+  // Stops the job the strip shows.
+  QPushButton* stop_button() const { return stop_btn_; }
+  QPushButton* list_button() const { return list_btn_; }
+  // Null until the list was opened once.
+  JobListPanel* list_panel() const { return panel_; }
+  // Opens the list above `anchor`, its right edge on the anchor's. With no anchor that is
+  // the strip's own list button, or the window's bottom corner while the strip is hidden:
+  // the review queue can be reached from the Jobs pill when no job is going.
+  void show_list(QWidget* anchor = nullptr);
 
-  private:
-    void rebuild_ui();
-    void cancel_job_http(const std::string& job_id);
+ signals:
+  void open_screen_requested(const QString& screen_id);
+  void jobs_changed(int active_count);
 
-    ApiClient* api_{nullptr};
-    std::vector<ActivePipelineJob> active_jobs_;
-    bool poll_in_flight_{false};
+ private:
+  void rebuild();
+  void stop(const QString& stop_path);
+  void ask_review_queue();
+  void place_list();
 
-    QLabel* summary_label_{nullptr};
-    QComboBox* job_combo_{nullptr};
-    QProgressBar* progress_bar_{nullptr};
-    QPushButton* cancel_btn_{nullptr};
+  ApiClient* api_ = nullptr;
+  std::vector<JobListRow> pipeline_;
+  std::vector<JobListRow> workbench_;
+  std::vector<JobListRow> generation_;
+  std::vector<JobListRow> rows_;
+  // Stops asked for here that the server's list does not show yet.
+  std::set<std::string> stops_asked_;
+  bool poll_in_flight_ = false;
+  bool queue_in_flight_ = false;
+
+  ElidedLabel* summary_label_ = nullptr;
+  QProgressBar* progress_bar_ = nullptr;
+  QPushButton* stop_btn_ = nullptr;
+  QPushButton* list_btn_ = nullptr;
+  JobListPanel* panel_ = nullptr;
+  QPointer<QWidget> anchor_;
 };
 
 }  // namespace rp::dashboard

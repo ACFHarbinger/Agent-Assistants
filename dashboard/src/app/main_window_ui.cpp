@@ -380,6 +380,8 @@ void MainWindow::build_ui() {
   // Global non-blocking /jobs/pipeline status & cancel strip (#600).
   pipeline_strip_ = new PipelineStatusStrip(central);
   pipeline_strip_->set_api_client(api_);
+  QObject::connect(pipeline_strip_, &PipelineStatusStrip::open_screen_requested, this,
+                   [this](const QString& screen) { navigate_to(screen.toStdString()); });
   root_layout->addWidget(pipeline_strip_);
 
   // Lane 28: Persistent status bar (server, GPU slots, running jobs, bus activity, font scale).

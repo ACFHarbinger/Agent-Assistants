@@ -96,7 +96,8 @@ void test_workbench_rows() {
   check(rows[0].stop_path == "/workbench/runs/wb-1/stop" && rows[0].stop_label == "Stop",
         "a run is stopped (" + rows[0].stop_path + ", " + rows[0].stop_label + ")");
   check(!rows[0].stopping, "a running run is not being stopped");
-  check(rows[1].title == "wb-2" && rows[1].progress < 0.0, "a run with no name shows its id, and no progress");
+  check(rows[1].title == "wb-2" && rows[1].progress < 0.0,
+        "a run with no name shows its id, and no progress");
   check(rows[2].title == "wb-3" && rows[2].stopping && rows[2].state == "stopping",
         "a run being stopped says so");
   check(ids(workbench_run_rows(R"({"jobs":[{"id":"wb-9","status":"running"}]})")) == "wb-9",
@@ -122,7 +123,8 @@ void test_generation_row() {
   const auto one = generation_queue_rows(R"({"jobs":[{"id":"g1","status":"pending"}]})");
   check(one.size() == 1 && one[0].detail == "1 waiting for review", "one job waits");
   check(generation_queue_rows(R"({"jobs":[{"id":"g2","status":"kept"}]})").empty(), "no row when none waits");
-  check(generation_queue_rows("{}").empty() && generation_queue_rows("x").empty(), "no row from a reply with no jobs");
+  check(generation_queue_rows("{}").empty() && generation_queue_rows("x").empty(),
+        "no row from a reply with no jobs");
 }
 
 JobListRow row(JobSource source, const std::string& id, const std::string& state) {
@@ -181,6 +183,30 @@ void test_summary() {
   check(job_strip_summary({extract}).find("running 0%") != std::string::npos, "zero is a percent, not unknown");
 }
 
+void test_row_words() {
+  JobListRow extract = row(JobSource::kPipeline, "aa11", "running");
+  extract.progress = 0.42;
+  extract.detail = "frame 42/100";
+  extract.stop_label = "Cancel";
+  check(job_row_status(extract) == "running 42% · frame 42/100", "a row says its state, percent and detail");
+  check(stop_button_text(extract) == "Cancel", "the stop button reads its label");
+  extract.stopping = true;
+  check(stop_button_text(extract) == "Cancelling…",
+        "and what is under way once asked (" + stop_button_text(extract) + ")");
+
+  JobListRow run = row(JobSource::kWorkbench, "wb-1", "queued");
+  run.stop_label = "Stop";
+  check(job_row_status(run) == "queued", "a row with no percent and no detail says its state alone");
+  run.stopping = true;
+  check(stop_button_text(run) == "Stopping…", "a run is stopping (" + stop_button_text(run) + ")");
+
+  const auto queue =
+      generation_queue_rows(R"({"jobs":[{"id":"g1","status":"pending"},{"id":"g2","status":"pending"}]})");
+  check(queue.size() == 1 && job_row_status(queue[0]) == "2 waiting for review",
+        "the review queue says how many wait, with no dot before it");
+  check(queue.size() == 1 && stop_button_text(queue[0]).empty(), "and has no stop button text");
+}
+
 void test_screens() {
   check(screen_for_pipeline_kind("crawl") == "crawl" && screen_for_pipeline_kind("extract") == "extract" &&
             screen_for_pipeline_kind("frames") == "extract" && screen_for_pipeline_kind("stitch") == "stitch",
@@ -199,6 +225,7 @@ int main() {
   test_generation_row();
   test_order_and_count();
   test_summary();
+  test_row_words();
   test_screens();
   std::cout << "job_list_tests: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
   return g_failures == 0 ? 0 : 1;

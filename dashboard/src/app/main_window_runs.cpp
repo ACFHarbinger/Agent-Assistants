@@ -48,6 +48,11 @@ void MainWindow::populate_jobs_menu() {
   auto* menu = status_jobs_pill_->menu();
   menu->clear();
   menu->addAction(tr("Open Job Queue"), this, [this] { navigate_to("jobs"); });
+  // Every job and run in progress, and the review queue: also there when the strip is hidden.
+  auto* in_progress = menu->addAction(tr("Jobs in progress…"), this, [this] {
+    if (pipeline_strip_) pipeline_strip_->show_list(status_jobs_pill_);
+  });
+  in_progress->setObjectName(QStringLiteral("jobsInProgressAction"));
   menu->addAction(tr("Browse recorded runs…"), this, [this] { records::browse(this); });
   auto* runs = menu->addMenu(tr("Open or pin a run"));
   auto ids = job_names_.keys();

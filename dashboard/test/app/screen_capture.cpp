@@ -4,14 +4,15 @@
 //   build/debug/screen_capture --out ~/RoguePlay-Data/screenshots/<name>/ui-overhaul --label before
 //       [--screens tasks,jobs | none]  [--themes velvet,obsidian,parchment]  [--scales 1.0,2.0]
 //       [--densities compact,comfortable,spacious]  [--sizes 1280x800]  [--dialogs]
-//       [--desks review,game | every]  [--settle-ms 1500]
+//       [--desks review,game | every]  [--jobs]  [--settle-ms 1500]
 //
 // Without --screens it takes every registered screen; "none" with --dialogs takes the command
 // palette and the shortcut help alone. Without --densities it takes Comfortable, and only the
 // other two add their name to a picture's file name, so older sets still pair up. --desks adds
 // one picture of Overview with each named sidebar desk open (desk-review__...); the screens
 // themselves are always taken with every screen listed. The manifest's `sidebar` column is the
-// sidebar's place in a picture, for a comparison that leaves it out.
+// sidebar's place in a picture, for a comparison that leaves it out. --jobs adds the job strip
+// with made-up jobs in it (jobs-strip__...) and the list it opens (jobs-list__...).
 //
 // The app runs offscreen with no server (the closed port every test program gets), an empty
 // data folder and a home of its own, so the pictures show empty states and no project file.
@@ -54,7 +55,9 @@
 #include <vector>
 
 #include "app/command_palette_dialog.hpp"
+#include "app/job_list_panel.hpp"
 #include "app/main_window.hpp"
+#include "app/pipeline_status_strip.hpp"
 #include "app/shortcut_help_dialog.hpp"
 #include "core/command_palette.hpp"
 #include "core/nav_desks.hpp"
@@ -78,6 +81,7 @@ struct Options {
   QStringList sizes{QStringLiteral("1280x800")};
   QStringList desks;  // sidebar desks to take a picture of
   bool dialogs = false;
+  bool jobs = false;  // the job strip and its list, with made-up jobs
   int settle_ms = 1500;
 };
 
@@ -104,8 +108,8 @@ Options parse(const QStringList& args) {
   Options o;
   for (int i = 1; i < args.size(); ++i) {
     const QString& a = args[i];
-    if (a == QStringLiteral("--dialogs")) {
-      o.dialogs = true;
+    if (a == QStringLiteral("--dialogs") || a == QStringLiteral("--jobs")) {
+      (a == QStringLiteral("--jobs") ? o.jobs : o.dialogs) = true;
       continue;
     }
     if (i + 1 >= args.size()) stop(a + QStringLiteral(" needs a value"));
@@ -396,6 +400,28 @@ int main(int argc, char* argv[]) {
               save(&window, QStringLiteral("desk-") + desk, theme, scale, size, opened);
             }
             if (!o.desks.isEmpty()) window.set_nav_desk(kAllDesk);
+            if (o.jobs) {
+              // No server answers here, so what is put in the strip stays until it is taken out.
+              const bool opened = window.navigate_to("overview");
+              PipelineStatusStrip* strip = window.pipeline_strip();
+              strip->apply_pipeline_jobs_json(R"({"jobs":[
+                {"id":"a1","kind":"extract","state":"running","progress":0.42,"status_text":"frame 42/100"},
+                {"id":"a2","kind":"train","state":"running","progress":0.08,"status_text":"epoch 1 of 12"},
+                {"id":"a3","kind":"stitch","state":"queued"}]})");
+              strip->apply_workbench_runs_json(
+                  R"({"runs":[{"id":"b1","name":"night sweep","status":"waiting_gpu"}]})");
+              strip->apply_generation_jobs_json(
+                  R"({"jobs":[{"id":"c1","status":"pending"},{"id":"c2","status":"pending"},
+                              {"id":"c3","status":"pending"}]})");
+              save(&window, QStringLiteral("jobs-strip"), theme, scale, size, opened);
+              strip->show_list();
+              save(strip->list_panel(), QStringLiteral("jobs-list"), theme, scale, size, opened);
+              strip->list_panel()->close();
+              strip->apply_pipeline_jobs_json("{}");
+              strip->apply_workbench_runs_json("{}");
+              strip->apply_generation_jobs_json("{}");
+              QApplication::processEvents();
+            }
           }
         }
       }

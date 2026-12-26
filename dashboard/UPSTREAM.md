@@ -1203,6 +1203,9 @@ did not are verbatim at the new pin.
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
+| `test/app/job_list_gui_test.cpp` | ca-only | The list behind the job strip: rows and buttons, in-place updates, keyboard, theme and placement (#636). |
+| `test/app/job_list_stage.hpp` | ca-only | What the job list's tests share: a counted check, an event pump and a themed host with the strip at its bottom edge (#636). |
+| `test/app/job_list_window_gui_test.cpp` | ca-only | The job list in the window: fed by the window's request for the runs, Open goes to the screen, the Jobs pill's menu opens it (#636). |
 | `test/app/nav_desks_gui_test.cpp` | ca-only | The sidebar's desks in the window: selector, each desk's list and line, badges, jumps, filter, keys, next screen, the saved choice and the settings row. |
 | `test/app/navigation_contract_gui_test.cpp` | ca-only | Pins the sidebar (id, label, group, order, no shared label) and where each alias and link form lands, ahead of the workspace change. `NAV_CONTRACT_DUMP=1` prints the table. |
 | `test/app/screen_capture.cpp` | ca-only | Hand-run: saves a picture of every screen and of the two shell dialogs, offscreen, with no server and an empty data folder, for a before-and-after comparison. Refuses an output folder inside a git checkout. |
@@ -1546,8 +1549,10 @@ did not are verbatim at the new pin.
 | `src/ui/data/run_record.hpp` | ca-only | Read comparable local run records, with the format and status the host's projector gives them. |
 | `test/screens/figure_lab/view3d/figure_slice_probe_cli_test.cpp` | ca-only | Exercise the Figure Lab section probe from a native command. |
 | `test/screens/private_catalog/library_relations_wheel_gui_test.cpp` | ca-only | Cover link navigation on the relations wheel. |
-| `src/app/pipeline_status_strip.cpp` | ca-only | Global non-blocking `/jobs/pipeline` progress and cancel strip (#600). |
-| `src/app/pipeline_status_strip.hpp` | ca-only | Global non-blocking `/jobs/pipeline` progress and cancel strip (#600). |
+| `src/app/job_list_panel.cpp` | ca-only | The list behind the job strip: a row per pipeline job, workbench run and review queue, with stop and open-the-screen buttons; rows update in place while the same jobs are listed (#636). |
+| `src/app/job_list_panel.hpp` | ca-only | `JobListPanel` and `ElidedLabel`, the one-line label that is cut short instead of widening its window (#636). |
+| `src/app/pipeline_status_strip.cpp` | ca-only | The job strip: one line for the pipeline jobs and workbench runs in progress, a stop button and the button that opens the job list (#600, #636). |
+| `src/app/pipeline_status_strip.hpp` | ca-only | The job strip: one line for the pipeline jobs and workbench runs in progress, a stop button and the button that opens the job list (#600, #636). |
 | `src/core/workflow_recipes.cpp` | ca-only | Qt-free settings-only `WorkflowRecipeStore` CRUD and atomic JSON persistence (#600). |
 | `src/core/workflow_recipes.hpp` | ca-only | Qt-free settings-only `WorkflowRecipeStore` declarations (#600). |
 | `src/screens/deduplicator/screen_handoff.hpp` | ca-only | Builds canonical `rp.selection_manifest.v1` from Deduplicator keepers (#599). |
@@ -1556,7 +1561,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/image_cutter/auto_panels.hpp` | ca-only | Deterministic comic/manga `Auto Panels` detector declarations (#594). |
 | `src/screens/extract/image_cutter/image_cutter_auto.cpp` | ca-only | `SheetOverlayCanvas` polygon/handle rendering and drag isolation (#594). |
 | `src/screens/stitch/stitch_screen_handoff.hpp` | ca-only | Header-only `SelectionManifest` and ordered member preview banner helpers for `StitchWidget` (#597). |
-| `test/app/pipeline_strip_test.cpp` | ca-only | Offscreen test for `PipelineStatusStrip` active/cancel/idle states (#600). |
+| `test/app/pipeline_strip_test.cpp` | ca-only | Offscreen test for the job strip against a canned control server: its line, when it shows, what its stop button asks (#600, #636). |
 | `test/core/workflow_recipes_test.cpp` | ca-only | Qt-free unit test for `WorkflowRecipeStore` CRUD, sanitization, and persistence (#600). |
 | `test/screens/dataset/dataset_race_test.cpp` | ca-only | Regression test verifying reverse-order stale dataset completion rejection (#599). |
 | `test/screens/deduplicator/handoff_test.cpp` | ca-only | Offscreen test for `DeduplicatorScreen` `attach`/`on_activated` and keeper manifest handoff (#599). |
