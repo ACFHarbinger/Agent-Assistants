@@ -2,6 +2,7 @@
 #include "screens/extract/export/frame_picker_dialog.hpp"
 #include "screens/extract/folder/folder_media_grid.hpp"
 #include "screens/extract/gallery/gallery_panel.hpp"
+#include "screens/extract/gallery/gallery_thumb_loader.hpp"
 #include "screens/extract/gallery/lightbox_dialog.hpp"
 #include "screens/extract/image_cutter/image_cutter_panel.hpp"
 #include "screens/extract/options/options_panel.hpp"
@@ -10,10 +11,14 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QPixmap>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -122,6 +127,87 @@ int main(int argc, char** argv) {
       QKeyEvent esc_press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
       QCoreApplication::sendEvent(&lightbox, &esc_press);
       assert(!lightbox.state().fullscreen);
+    }
+
+    // Gallery thumbs and the lightbox decode off the GUI thread. A 1920x1080
+    // PNG must not be fully decoded while set_items / open_items returns.
+    {
+        namespace fs = std::filesystem;
+        const fs::path thumb_tmp = fs::temp_directory_path() /
+            ("rp_extract_gallery_thumb_smoke_" + std::to_string(QCoreApplication::applicationPid()));
+        std::error_code thumb_ec;
+        fs::remove_all(thumb_tmp, thumb_ec);
+        fs::create_directories(thumb_tmp);
+        std::vector<GalleryItem> framed;
+        for (int i = 0; i < 4; ++i) {
+            const fs::path png = thumb_tmp / ("frame_0" + std::to_string(i) + ".png");
+            QImage frame(1920, 1080, QImage::Format_RGB32);
+            frame.fill(qRgb(20 * i, 80, 160));
+            assert(frame.save(QString::fromStdString(png.string()), "PNG"));
+            framed.push_back({std::to_string(i), i, png.filename().string(), png.string(), "", "",
+                              1000 * i, "v0", "image", 123, 1.0, ""});
+        }
+        gallery_panel.set_items(framed, "run-thumb-smoke");
+        auto* grid = gallery_panel.findChild<QListWidget*>();
+        assert(grid && grid->count() == 4);
+        const QList<QSize> placeholder_sizes = grid->item(0)->icon().availableSizes();
+        assert(!placeholder_sizes.isEmpty());
+        assert(placeholder_sizes.front().width() == placeholder_sizes.front().height());
+
+        QElapsedTimer wait;
+        wait.start();
+        bool thumb_ready = false;
+        while (wait.elapsed() < 5000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            const QList<QSize> sizes = grid->item(0)->icon().availableSizes();
+            if (!sizes.isEmpty() && sizes.front().width() != sizes.front().height()) {
+                thumb_ready = true;
+                break;
+            }
+        }
+        assert(thumb_ready);
+
+        LightboxDialog decoded;
+        decoded.open_items(framed, 0);
+        wait.restart();
+        bool lightbox_ready = false;
+        while (wait.elapsed() < 5000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            for (auto* label : decoded.findChildren<QLabel*>()) {
+                const QPixmap pm = label->pixmap();
+                if (!pm.isNull() && pm.width() > 0) {
+                    lightbox_ready = true;
+                    break;
+                }
+            }
+            if (lightbox_ready) break;
+        }
+        assert(lightbox_ready);
+
+        // Destroying a loader or lightbox while a decode is in flight must not
+        // crash when the queued delivery later runs.
+        {
+            auto* loader = new GalleryThumbLoader;
+            loader->set_size(160);
+            loader->request(QString::fromStdString(framed.front().path));
+            delete loader;
+            QElapsedTimer drain;
+            drain.start();
+            while (drain.elapsed() < 250) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+        }
+        {
+            auto* dying = new LightboxDialog;
+            dying->open_items(framed, 0);
+            delete dying;
+            QElapsedTimer drain;
+            drain.start();
+            while (drain.elapsed() < 250) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+        }
+        fs::remove_all(thumb_tmp, thumb_ec);
     }
 
     // Frame picker dialog smoke (row 60)

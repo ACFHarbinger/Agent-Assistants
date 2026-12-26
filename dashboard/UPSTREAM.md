@@ -630,7 +630,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
-| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. Adds `image_cutter/auto_panels.{hpp,cpp}` and `image_cutter/image_cutter_auto.cpp` (#594). |
+| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. Adds `image_cutter/auto_panels.{hpp,cpp}` and `image_cutter/image_cutter_auto.cpp` (#594). Adds Extract gallery off-thread thumbnail sources. |
 | `src/screens/extract/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/extract/export/export_model.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): each extract job gets its own folder keyed by its payload. |
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
@@ -655,11 +655,14 @@ did not are verbatim at the new pin.
 | `src/screens/extract/gallery/gallery_model_detail.hpp` | ca-only | Helpers and private types split out of `gallery_model.cpp`. |
 | `src/screens/extract/gallery/gallery_model_open.cpp` | ca-only | Definitions split out of `gallery_model.cpp`. |
 | `src/screens/extract/gallery/gallery_model.hpp` | adapted | Adds `shot_id` so the gallery can group frames by shot (#612). |
-| `src/screens/extract/gallery/gallery_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Exposes explicit `Send existing frames` and `Run current settings → Stitch` verbs (#597). Keyboard triage groups rows by shot (#612). |
+| `src/screens/extract/gallery/gallery_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Exposes explicit `Send existing frames` and `Run current settings → Stitch` verbs (#597). Keyboard triage groups rows by shot (#612). Gallery cells start as placeholders; scaled thumbs decode off the GUI thread. |
 | `src/screens/extract/gallery/gallery_panel_on_delete_selected.cpp` | ca-only | Definitions split out of `gallery_panel.cpp`. Extract-tab parity with Image-Toolkit (2026-12-16): `append_items`. Emits `rp.selection_manifest.v1` for existing frames and `run_and_stitch_requested` (#597). |
-| `src/screens/extract/gallery/gallery_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): `append_items` adds new outputs without a reload. Adds `send_existing_frames_manifest_requested` and `run_and_stitch_requested` (#597). Holds the shared contact-sheet triage state (#612). |
-| `src/screens/extract/gallery/lightbox_dialog.cpp` | verbatim | |
-| `src/screens/extract/gallery/lightbox_dialog.hpp` | verbatim | |
+| `src/screens/extract/gallery/gallery_panel.hpp` | adapted | Extract-tab parity with Image-Toolkit (2026-12-16): `append_items` adds new outputs without a reload. Adds `send_existing_frames_manifest_requested` and `run_and_stitch_requested` (#597). Holds the shared contact-sheet triage state (#612). Owns the gallery thumbnail loader. |
+| `src/screens/extract/gallery/gallery_panel_thumbs.cpp` | ca-only | Visible-cell thumbnail requests and placeholder application for the Extract gallery. |
+| `src/screens/extract/gallery/gallery_thumb_loader.cpp` | ca-only | Off-GUI-thread scaled decode and a 32 MiB memory cache for Extract gallery frames. Queued delivery checks an alive flag so a destroyed loader is not touched. |
+| `src/screens/extract/gallery/gallery_thumb_loader.hpp` | ca-only | |
+| `src/screens/extract/gallery/lightbox_dialog.cpp` | adapted | Frame decode runs on a worker; the dialog shows a loading placeholder until the pixmap arrives. Queued delivery checks an alive flag so a destroyed dialog is not touched. |
+| `src/screens/extract/gallery/lightbox_dialog.hpp` | adapted | Holds the lightbox decode pool and generation token. |
 | `src/screens/extract/image_cutter/image_cutter_model.cpp` | adapted | Adds `AutoPanels` arrangement and `reading_order` serialization (#594). |
 | `src/screens/extract/image_cutter/image_cutter_model.hpp` | adapted | Adds `SheetArrangement::AutoPanels` and `reading_order` field (#594). |
 | `src/screens/extract/image_cutter/image_cutter_panel.cpp` | adapted | Wires `Auto Panels`, `LTR`/`RTL` combo, polygon overlay cutting, and `Batch Folder` button (#594). |
@@ -1308,7 +1311,7 @@ did not are verbatim at the new pin.
 | `test/screens/editor/editor_core_test.cpp` | adapted | Check note payloads, wiki links, math spans and vault paths. |
 | `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
 | `test/screens/extract/extract_side_core_test.cpp` | adapted | Cases for allowed dataset folders and the protected Outfits and Provenance. |
-| `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. Exercises gallery Keep/Hide/Undo (#612). |
+| `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. Exercises gallery Keep/Hide/Undo (#612). Checks that gallery thumbs and the lightbox decode off the GUI thread, and that destroying them mid-decode does not crash. |
 | `test/screens/extract/extract_screen_gui_test.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): offscreen test of the new layout, cut marks, output row, hold menu, queue toggle and tab clamp. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |

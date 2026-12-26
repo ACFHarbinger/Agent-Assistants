@@ -3,7 +3,13 @@
 #include "gallery_model.hpp"
 
 #include <QDialog>
+#include <QImage>
 #include <QPixmap>
+#include <QPointer>
+#include <QThreadPool>
+
+#include <atomic>
+#include <memory>
 
 class QLabel;
 class QMovie;
@@ -16,6 +22,7 @@ class LightboxDialog : public QDialog {
 
   public:
     explicit LightboxDialog(QWidget* parent = nullptr);
+    ~LightboxDialog() override;
 
     void open_items(const std::vector<GalleryItem>& items, size_t start_index);
     const LightboxState& state() const { return state_; }
@@ -35,6 +42,7 @@ class LightboxDialog : public QDialog {
 
   private:
     void load_current();
+    void apply_decoded(quint64 generation, const QImage& image);
     void render_pixmap();
     void copy_current_image();
     void copy_current_path();
@@ -43,6 +51,10 @@ class LightboxDialog : public QDialog {
     LightboxState state_;
     QPixmap source_pixmap_;
     QMovie* movie_{nullptr};
+    quint64 load_generation_{0};
+    bool loading_{false};
+    QThreadPool decode_pool_;
+    std::shared_ptr<std::atomic<bool>> alive_{std::make_shared<std::atomic<bool>>(true)};
 
     QScrollArea* scroll_area_{nullptr};
     QLabel* image_label_{nullptr};

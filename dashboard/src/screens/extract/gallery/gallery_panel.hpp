@@ -6,6 +6,9 @@
 
 #include <QWidget>
 
+#include <QImage>
+#include <QString>
+
 class QComboBox;
 class QKeyEvent;
 class QLabel;
@@ -18,6 +21,7 @@ class QTimer;
 
 namespace rp::dashboard::extract {
 
+class GalleryThumbLoader;
 class LightboxDialog;
 
 class ExtractGalleryPanel : public QWidget {
@@ -25,6 +29,7 @@ class ExtractGalleryPanel : public QWidget {
 
   public:
     explicit ExtractGalleryPanel(QWidget* parent = nullptr);
+    ~ExtractGalleryPanel() override;
 
     void set_items(const std::vector<GalleryItem>& items, const std::string& run_id = "");
     void append_item(const GalleryItem& item);
@@ -80,6 +85,9 @@ class ExtractGalleryPanel : public QWidget {
     void sync_list_selection_from_state();
     void update_status_bar();
     void sync_triage_from_items();
+    void request_visible_thumbs();
+    void schedule_visible_thumbs();
+    void on_thumb_ready(const QString& path, const QImage& image, quint64 generation);
 
     std::vector<GalleryItem> all_items_;
     std::vector<GalleryItem> visible_items_;
@@ -100,6 +108,7 @@ class ExtractGalleryPanel : public QWidget {
     QPoint rubber_origin_;
     bool dragging_marquee_{false};
     LightboxDialog* lightbox_{nullptr};
+    GalleryThumbLoader* thumbs_{nullptr};
 };
 
 }  // namespace rp::dashboard::extract
