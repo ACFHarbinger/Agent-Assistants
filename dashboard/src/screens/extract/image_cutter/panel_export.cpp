@@ -14,8 +14,10 @@
 #include <QMap>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSaveFile>
 #include <QSet>
 
+#include <memory>
 #include <tuple>
 
 namespace rp::dashboard::extract {
@@ -94,9 +96,9 @@ QJsonObject load_json(const QString& path) {
 }
 
 void write_json(const QString& path, const QJsonObject& obj) {
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    QSaveFile f(path);
+    if (f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact)) > 0)
+        f.commit();
 }
 
 QJsonArray poly_json(const QPolygon& poly) {
@@ -206,6 +208,10 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
     for (const QString& entry : in_dir.entryList(QDir::Files | QDir::Readable, QDir::Name)) {
         if (is_panel_image_file(entry)) entries.append(entry);
     }
+    if (entries.isEmpty()) {
+        res.error = "There are no images in the input folder.";
+        return res;
+    }
     QMap<QString, int> stem_counts;
     for (const QString& entry : entries) {
         stem_counts[QString::fromStdString(stem_from_path(in_dir.filePath(entry).toStdString()))] += 1;
@@ -214,7 +220,7 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
     QMap<QString, PageExportRecord> prior;
     for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray()) {
         // Checking earlier crops can take a while too. Nothing has changed yet, so just stop.
-        if (keep_going && !entries.isEmpty() && !keep_going(0, int(entries.size()))) {
+        if (keep_going && !keep_going(0, int(entries.size()))) {
             res.cancelled = true;
             return res;
         }
@@ -229,17 +235,28 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
         edited.source_path.empty() ? QString() : canon_path(QString::fromStdString(edited.source_path));
     const QString manifest_path = out_root.filePath("selection_manifest.json");
     std::vector<PageExportRecord> pages;
-    QJsonArray completed_json;
+    // Records the pages done so far and, from page `next` on, what an earlier run finished. Written
+    // after every page, so a run that is stopped or killed can be continued.
+    const auto save_state = [&](int next) {
+        QJsonArray provenance, names;
+        const auto add = [&](const PageExportRecord& page) {
+            provenance.append(page_to_json(page));
+            names.append(page.entry);
+        };
+        for (const auto& page : pages) add(page);
+        for (int i = next; i < entries.size(); ++i)
+            if (completed.contains(entries[i]) && prior.contains(entries[i])) add(prior[entries[i]]);
+        write_json(out_root.filePath(kProvenanceName),
+                   QJsonObject{{"schema", "rp.auto_panels_provenance.v1"}, {"pages", provenance}});
+        write_json(out_root.filePath(kProgressName), QJsonObject{{"completed", names}});
+    };
     for (int i = 0; i < entries.size(); ++i) {
         const QString& entry = entries[i];
-        if (!res.cancelled && keep_going && !keep_going(i, int(entries.size()))) res.cancelled = true;
-        if (res.cancelled) {
-            // Keep what an earlier run finished; the next run checks it against its source.
-            if (completed.contains(entry) && prior.contains(entry)) {
-                pages.push_back(prior[entry]);
-                completed_json.append(entry);
-            }
-            continue;
+        if (keep_going && !keep_going(i, int(entries.size()))) {
+            // An earlier manifest is still right if no page was cut, and is gone otherwise.
+            res.cancelled = true;
+            save_state(i);
+            return res;
         }
         const QString src_path = in_dir.filePath(entry);
         const QByteArray src_sha = compute_source_sha256_hex(src_path.toStdString());
@@ -256,7 +273,6 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
             pages.push_back(prior[entry]);
             res.panels_exported += static_cast<int>(prior[entry].panels.size());
             ++res.pages_processed;
-            completed_json.append(entry);
             continue;
         }
 
@@ -271,45 +287,45 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
         if (panels.empty()) panels = detect_comic_panels(img, stem, params);
         PageExportRecord page{entry, src_path, page_dir, src_sha, {}};
         out_root.mkpath(page_dir);
-        // An earlier manifest describes the crops this page is about to replace.
-        QFile::remove(manifest_path);
+        // Replace the page's crops only when all the new ones are written.
+        std::vector<std::pair<std::unique_ptr<QSaveFile>, DetectedPanel>> crops;
         for (const auto& panel : panels) {
             const QImage crop = crop_panel_polygon(img, panel.polygon);
-            const QString rel = page_dir + "/" + QString::fromStdString(panel.filename);
-            const QString abs = out_root.filePath(rel);
-            if (crop.isNull() || !crop.save(abs, "PNG")) continue;
-            const QByteArray crop_sha = compute_source_sha256_hex(abs.toStdString());
-            if (crop_sha.isEmpty()) continue;
-            page.panels.emplace_back(src_path.toStdString(), rel.toStdString(), crop_sha, panel);
+            if (crop.isNull()) continue;
+            const QString path = out_root.filePath(page_dir + "/" + QString::fromStdString(panel.filename));
+            auto file = std::make_unique<QSaveFile>(path);
+            if (!file->open(QIODevice::WriteOnly) || !crop.save(file.get(), "PNG") || !file->flush()) {
+                res.error = ("Could not write " + path).toStdString();
+                save_state(i);
+                return res;
+            }
+            crops.emplace_back(std::move(file), panel);
+        }
+        if (crops.empty()) continue;
+        QFile::remove(manifest_path);  // it describes the crops replaced here
+        for (auto& [file, panel] : crops) {
+            const std::string rel = (page_dir + "/" + QString::fromStdString(panel.filename)).toStdString();
+            const std::string path = file->fileName().toStdString();
+            const QByteArray crop_sha = file->commit() ? compute_source_sha256_hex(path) : QByteArray{};
+            if (crop_sha.isEmpty()) {
+                res.error = "Could not write " + path;
+                save_state(i + 1);
+                return res;
+            }
+            page.panels.emplace_back(src_path.toStdString(), rel, crop_sha, panel);
             ++res.panels_exported;
         }
-        if (page.panels.empty()) continue;
         pages.push_back(std::move(page));
         ++res.pages_processed;
-        completed_json.append(entry);
-        write_json(out_root.filePath(kProgressName), QJsonObject{{"completed", completed_json}});
+        save_state(i + 1);
     }
+    save_state(int(entries.size()));
 
     std::vector<PanelRecord> records;
-    QJsonArray provenance_pages;
-    for (const auto& page : pages) {
-        records.insert(records.end(), page.panels.begin(), page.panels.end());
-        provenance_pages.append(page_to_json(page));
-    }
-    const auto write_state = [&] {
-        write_json(out_root.filePath(kProvenanceName),
-                   QJsonObject{{"schema", "rp.auto_panels_provenance.v1"}, {"pages", provenance_pages}});
-        write_json(out_root.filePath(kProgressName), QJsonObject{{"completed", completed_json}});
-    };
-    if (res.cancelled) {
-        // No manifest: it would list part of the folder as if it were all of it.
-        write_state();
-        return res;
-    }
+    for (const auto& page : pages) records.insert(records.end(), page.panels.begin(), page.panels.end());
     try {
         const auto sel = build_panel_selection_manifest("auto-panels-batch", records);
         sel.write_file(manifest_path);
-        write_state();
         res.manifest_path = manifest_path.toStdString();
         res.ok = true;
     } catch (const std::exception& ex) {

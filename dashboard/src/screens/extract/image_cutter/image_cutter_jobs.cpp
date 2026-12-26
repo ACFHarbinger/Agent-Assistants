@@ -250,7 +250,8 @@ void ImageCutterPanel::export_batch_folder(const QString& folder_path, const QSt
                                     .arg(res.panels_exported)
                                     .arg(QString::fromStdString(res.manifest_path))
                        : res.cancelled
-                           ? QStringLiteral("Batch export stopped after %1 page(s). Run it again to continue.")
+                           ? QStringLiteral("Batch export stopped after %1 page(s). Run it again with the same "
+                                            "output folder to continue.")
                                  .arg(res.pages_processed)
                            : QStringLiteral("Batch export failed: %1").arg(QString::fromStdString(res.error)));
             emit batch_finished(res);

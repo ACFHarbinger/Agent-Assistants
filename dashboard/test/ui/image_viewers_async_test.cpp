@@ -102,7 +102,7 @@ void test_screen(const Screen& screen) {
     hold.release();
     QThread::msleep(20);
     widget.reset();
-    meter.pump_for(50);
+    meter.pump_for(400);  // until the decode is over
     check(true, screen.name, "closing the screen while an image decodes is safe");
   }
 }

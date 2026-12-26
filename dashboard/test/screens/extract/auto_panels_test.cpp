@@ -17,6 +17,8 @@
 #include <QPainter>
 #include <QTemporaryDir>
 
+#include <unistd.h>
+
 #include <cassert>
 #include <iostream>
 
@@ -316,7 +318,7 @@ int main(int argc, char* argv[]) {
     assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params).ok);
     assert(first_x() >= 0 && first_x() < rtl_x);
 
-    // Corners the user moved survive that, although another page is open by then.
+    // Corners the user moved survive that when the page is no longer the open one.
     const auto page_panels = [&] {
         std::vector<QPolygon> polygons;
         for (const auto& page : read_json(stop_root.filePath("panel_provenance.json")).value("pages").toArray()) {
@@ -343,14 +345,35 @@ int main(int argc, char* argv[]) {
     assert(page_panels().size() == 4 && page_panels()[1] == moved_panel);
     selection::Selection::read_file(QString::fromStdString(reordered.manifest_path)).verify(stop_root);
 
-    // An empty folder chosen by mistake: progress is never asked about zero pages.
+    // A crop that cannot be written stops the export, and nothing that was finished is lost.
+    const QFileInfo locked(stop_root.filePath("page_png"));
+    const auto writable = locked.permissions();
+    assert(QFile::setPermissions(locked.filePath(), QFile::ReadOwner | QFile::ExeOwner));
+    const auto refused = export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params);
+    assert(QFile::setPermissions(locked.filePath(), writable));
+    if (::geteuid() != 0) {  // root can write anywhere
+        assert(!refused.ok && !refused.cancelled && !refused.error.empty());
+        assert(recorded("auto_panels_progress.json", "completed") == 5);
+    }
+    // The same goes for a run that is killed: what is on disk after each page is enough to continue.
+    const auto all_recorded = [&](int done, int) {
+        for (const char* name : {"panel_provenance.json", "auto_panels_progress.json"}) {
+            const auto seen = read_json(stop_root.filePath(name));
+            assert(seen.value(QLatin1String(name[0] == 'p' ? "pages" : "completed")).toArray().size() == 5);
+        }
+        return done < 5;
+    };
+    assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params, {}, all_recorded).ok);
+    assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params, {}, all_recorded).ok);
+    assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
+
+    // An empty folder chosen by mistake is refused and leaves the earlier export alone.
     const QString empty_in = replay.filePath("empty");
     assert(QDir().mkpath(empty_in));
-    export_batch_panel_folder(empty_in.toStdString(), stop_out.toStdString(), rtl_params, {},
-                              [](int, int total) {
-                                  assert(total > 0);
-                                  return true;
-                              });
+    const auto empty = export_batch_panel_folder(empty_in.toStdString(), stop_out.toStdString(), ltr_params, {},
+                                                 [](int, int) { return true; });
+    assert(!empty.ok && !empty.error.empty());
+    assert(recorded("panel_provenance.json", "pages") == 5 && stop_root.exists("selection_manifest.json"));
 
     // A search nobody wants any more stops.
     int asked = 0;
