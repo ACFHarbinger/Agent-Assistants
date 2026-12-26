@@ -45,9 +45,9 @@ QString key_for(const AccountApp& app, const ParsedControlUrl& url, const std::s
 // user, while layout.ini, native_settings.json and the browser pane belong to one data root.
 constexpr const char* kWorkOwnerKey = "account-work/owner";
 
-// DEVICE-scope SettingsStore keys that hold what a person was doing, so they are set aside
-// with the rest of that person's work.
-constexpr const char* kAccountStoreKeys[] = {"ui.last_screen", "extract.last_browse_dir"};
+// DEVICE-scope SettingsStore keys that hold what a person was doing or how they left the
+// window (the sidebar hidden), so they are set aside with the rest of that person's work.
+constexpr const char* kAccountStoreKeys[] = {"ui.last_screen", "ui.sidebar_collapsed", "extract.last_browse_dir"};
 
 // ACCOUNT-scope keys that hold work rather than taste. Each account has its own preference file.
 constexpr const char* kAccountFileWork[] = {"extract.screen_session_v1", "ca.board.workspace", "ca.terminals.workspace"};

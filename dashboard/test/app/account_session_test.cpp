@@ -372,7 +372,12 @@ void full_script(Context& c) {
     c.settings->set_string("ui.theme", "parchment");
     c.settings->set_string("ui.font_scale", "1.25");
     c.settings->set_string("ca.board.workspace", "AA-TEST-EVENT lead's workspace");
+    // How lead keeps the sidebar: hidden, on the Crew Desk.
+    c.settings->set_string("ui.nav_desk", "crew");
+    c.settings->set_string("ui.sidebar_collapsed", "true");
     c.settings->save();
+    QApplication::processEvents();
+    require(window()->is_sidebar_collapsed() && window()->nav_desk() == "crew", "lead's window follows both");
     return true;
   });
   c.add("switch account", [old_window, pane] {
@@ -406,6 +411,10 @@ void full_script(Context& c) {
     require(c.settings->get_string("ui.theme", "velvet") != "parchment", "lead's theme stayed behind");
     require(c.settings->get_string("ui.font_scale", "1") != "1.25", "lead's text size stayed behind");
     require(c.settings->get_string("ca.board.workspace", "").empty(), "lead's workspace stayed behind");
+    require(!c.settings->get_bool("ui.sidebar_collapsed", false) && !window()->is_sidebar_collapsed(),
+            "lead's hidden sidebar stayed behind: the partner's is shown");
+    require(c.settings->get_string("ui.nav_desk", "all") == "all" && window()->nav_desk() == "all",
+            "lead's desk stayed behind: the partner sees every screen");
     c.settings->set_string("ui.theme", "obsidian");
     c.settings->save();
     return true;
@@ -470,6 +479,10 @@ void full_script(Context& c) {
     require(c.settings->account() == "lead", "preferences follow lead");
     require(c.settings->get_string("ui.theme", "") == "parchment", "lead's theme");
     require(c.settings->get_string("ca.board.workspace", "") == "AA-TEST-EVENT lead's workspace", "lead's workspace");
+    require(c.settings->get_bool("ui.sidebar_collapsed", false) && window()->is_sidebar_collapsed(),
+            "lead's sidebar is hidden again");
+    require(c.settings->get_string("ui.nav_desk", "all") == "crew" && window()->nav_desk() == "crew",
+            "lead's desk is open again");
     return true;
   });
   c.add("lead's unsaved work is back", [] {
