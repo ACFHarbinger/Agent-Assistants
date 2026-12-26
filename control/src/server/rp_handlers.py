@@ -82,7 +82,8 @@ dataset_stats, gpu_usage = _from("src.dashboard.research", "dataset_stats", "gpu
 (network_plans,) = _from("src.dashboard.research.networks", "network_plans")
 (t1_batch,) = _from("src.dashboard.research.runs", "t1_batch")
 (training_plan,) = _from("src.dashboard.research.training_plan", "training_plan")
-extract, stitch_ws = _from("src.dashboard.review", "extract", "stitch_ws")
+caption_review, extract, stitch_ws = _from(
+    "src.dashboard.review", "caption_review", "extract", "stitch_ws")
 (media_store,) = _from("src.dashboard.review", "media")
 (media_meta,) = _from("src.dashboard.review", "meta")
 (best_of_four,) = _from("src.dashboard.review.blind", "best_of_four")

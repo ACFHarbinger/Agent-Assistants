@@ -87,6 +87,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Compare image copies and quarantine selected duplicates beside their originals"},
       {"dataset", "Dataset", "Dataset & Models",
        "Catalog stats histograms and dataset gate pass rate"},
+      {"caption_review", "Caption Review", "Dataset & Models",
+       "Inspect training images, edit captions and review adapter briefs"},
       {"server", "Server", "Command & Telemetry",
        "Start, stop and attach the control server: health, PID, uptime, live log"},
       {"ca-home", "Agents Home", "Agents",

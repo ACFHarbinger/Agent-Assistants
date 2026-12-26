@@ -80,6 +80,18 @@ the pin, so they cannot be rows of the table above.
   `test/_research_util.py`, `test/test_research_review.py`.
 - RP `0491dfdc8`: `test/test_bus_claims.py` skips the real-bus test when the bus has no posts.
 
+## Native caption review
+
+The app adds `src/dashboard/review/caption_bundles.py` and
+`src/dashboard/review/caption_review.py` after the pin. The bindings in
+`src/server/rp_handlers.py` and `src/server/rp_table.py` expose three private
+reads and one audited write under `/caption-review/`. The save in
+`src/server/rp_handler.py` uses the 1 MiB annotation limit. The host supplies
+the tag checks, caption scan and image decoder through
+`host.src.review.caption_review`. The control routes remain discoverable
+on a standalone installation. `test/test_caption_review.py` and
+`test/fixtures/route_golden.json` cover the routes and their access levels.
+
 ## Rogue Play harness integration
 
 Rogue Play owns the tests of its `harness/` that drive this app:

@@ -36,6 +36,7 @@ from src.server.rp_handlers import (
     best_of_four,
     bible,
     blind_bt,
+    caption_review,
     cast,
     catalog,
     check_workflows,
@@ -240,6 +241,13 @@ _LORE = (
     ("GET", "/lore/decisions", ANY, lore.decisions),
     ("GET", "/lore/open-questions", ANY, lore.open_questions, 200, FROM_CALL),
     ("GET", "/lore/portrait/{portrait}", ANY, lore.portrait, 200, FROM_CALL),
+)
+
+_CAPTIONS = (
+    ("GET", "/caption-review/bundles", OVERSEER_READ, caption_review.discover),
+    ("GET", "/caption-review/load", OVERSEER_READ, caption_review.load),
+    ("GET", "/caption-review/image", OVERSEER_READ, caption_review.image, 200, FROM_CALL),
+    ("POST", "/caption-review/save", OVERSEER, caption_review.save),
 )
 
 _BLIND = (
@@ -478,7 +486,7 @@ _FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, 
 
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
-    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _BLIND, _STUDIO, _SETS, _FILES,
+    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BLIND, _STUDIO, _SETS, _FILES,
                   _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST, _FIGURE_LAB)
     for row in group
 )

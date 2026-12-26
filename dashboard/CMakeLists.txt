@@ -281,6 +281,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     library_qt
     curate_qt
     dataset_qt
+    caption_review_qt
     inspect_qt
     gallery_qt
     media_qt

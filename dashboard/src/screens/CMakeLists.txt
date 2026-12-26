@@ -194,6 +194,18 @@ add_screen_test(NAME dataset_core_tests DIR dataset SOURCES dataset_core_test.cp
 add_screen_test(NAME dataset_gui_smoke_test DIR dataset SOURCES dataset_gui_smoke_test.cpp
   LINK dataset_qt GUI)
 
+# ---- caption review ----------------------------------------------------------
+add_screen(caption_review
+  CORE caption_review_model.cpp
+  CORE_LINK dashboard_core
+  QT caption_review_screen.cpp caption_review_screen.hpp caption_review_editor.cpp
+     member_gallery.cpp member_gallery.hpp
+     register.cpp register.hpp)
+add_screen_test(NAME caption_review_core_tests DIR caption_review
+  SOURCES caption_review_core_test.cpp LINK caption_review_core)
+add_screen_test(NAME caption_review_gui_smoke_test DIR caption_review
+  SOURCES caption_review_gui_smoke_test.cpp LINK caption_review_qt screen_common_qt Qt6::Test GUI)
+
 # ---- inspect -----------------------------------------------------------------
 add_screen(inspect
   CORE inspect_model.cpp inspect_model_metrics.cpp

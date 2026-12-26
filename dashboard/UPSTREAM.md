@@ -530,6 +530,15 @@ did not are verbatim at the new pin.
 | `src/screens/ca_topology/topology_core_detail.hpp` | ca-only | Helpers and private types split out of `topology_core.cpp`. |
 | `src/screens/ca_topology/topology_core_graph.cpp` | ca-only | Definitions split out of `topology_core.cpp`. |
 | `src/screens/ca_topology/topology_core.hpp` | ca-only |  |
+| `src/screens/caption_review/caption_review_editor.cpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/caption_review_model.cpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/caption_review_model.hpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/caption_review_screen.cpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/caption_review_screen.hpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/member_gallery.cpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/member_gallery.hpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/register.cpp` | ca-only | Native caption review. |
+| `src/screens/caption_review/register.hpp` | ca-only | Native caption review. |
 | `src/screens/cast/cast_bar_chart.cpp` | verbatim | |
 | `src/screens/cast/cast_card_editor_view.cpp` | ca-only | Card Editor tab: schema-driven form over one character card. |
 | `src/screens/cast/cast_card_editor_view.hpp` | ca-only | |
@@ -1259,6 +1268,8 @@ did not are verbatim at the new pin.
 | `test/screens/ca_terminals/scratch_dir.hpp` | ca-only | RAII temp dir for the ca_terminals test programs. |
 | `test/screens/ca_topology/ca_topology_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_topology/topology_core_test.cpp` | ca-only |  |
+| `test/screens/caption_review/caption_review_core_test.cpp` | ca-only | Native caption review. |
+| `test/screens/caption_review/caption_review_gui_smoke_test.cpp` | ca-only | Native caption review. |
 | `test/screens/cast/cast_card_editor_gui_test.cpp` | ca-only | |
 | `test/screens/cast/cast_core_test.cpp` | adapted | Parses the M2 trait map, representation, radar and drift payloads, M3 library counts, and M4 notes. |
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |

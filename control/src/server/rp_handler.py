@@ -160,7 +160,11 @@ class RPHandlerMixin:
             if method == "POST" and path.endswith("/image"):
                 raw = self._read_bytes()
             elif method in {"POST", "PUT", "PATCH"}:
-                limit = _ANNOTATIONS_LIMIT if (method == "PUT" and path.startswith("/research/bench/runs/") and path.endswith("/annotations")) else _JSON_LIMIT
+                annotations = (
+                    method == "PUT" and path.startswith("/research/bench/runs/")
+                    and path.endswith("/annotations")
+                ) or (method == "POST" and path == "/caption-review/save")
+                limit = _ANNOTATIONS_LIMIT if annotations else _JSON_LIMIT
                 body = self._read_json(limit)
             dashboard = routes.handle(method, path, query, body, raw, image_name, account=self.account)
             if dashboard is None:

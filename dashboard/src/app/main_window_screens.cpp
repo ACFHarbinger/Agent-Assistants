@@ -39,6 +39,7 @@
 #include "screens/deduplicator/screen.hpp"
 #include "screens/curate/register.hpp"
 #include "screens/dataset/register.hpp"
+#include "screens/caption_review/register.hpp"
 #include "screens/drafts/drafts_screen.hpp"
 #include "screens/economy/economy_screen.hpp"
 #include "screens/playtests/playtests_screen.hpp"
@@ -271,6 +272,9 @@ void MainWindow::register_default_screens() {
       [this]() { return std::make_unique<deduplicator::DeduplicatorScreen>(stack_); });
   reg(desc_or("dataset", "Dataset", "Dataset & Models", "Catalog statistics and pass-rate health"),
       [this]() { return dataset::create_dataset_screen(stack_); });
+  reg(desc_or("caption_review", "Caption Review", "Dataset & Models",
+              "Inspect training images, edit captions and review adapter briefs"),
+      [this]() { return caption_review::create_caption_review_screen(stack_); });
 
   defer_nav_rebuild_ = false;
   rebuild_nav_tree(nav_filter_ ? nav_filter_->text() : QString());
