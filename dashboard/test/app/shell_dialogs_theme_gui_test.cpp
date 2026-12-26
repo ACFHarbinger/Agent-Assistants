@@ -5,11 +5,14 @@
 #include <QApplication>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QGridLayout>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMargins>
 #include <QPixmap>
+#include <QVBoxLayout>
 #include <QWidget>
 
 #include <cstdlib>
@@ -42,7 +45,9 @@ void check(bool cond, const std::string& label) {
 }
 
 void count_size_warnings(QtMsgType, const QMessageLogContext&, const QString& message) {
-  if (message.contains(QStringLiteral("theme_px"))) ++g_size_warnings;
+  if (message.contains(QStringLiteral("theme_px")) || message.contains(QStringLiteral("theme_gaps"))) {
+    ++g_size_warnings;
+  }
 }
 
 // What MainWindow::apply_theme_options does to its window.
@@ -201,9 +206,14 @@ void test_command_palette(QWidget* window) {
   ThemeOptions compact = second;
   compact.density = UiDensity::Compact;
   apply(window, compact);
-  check(list->visualItemRect(list->item(0)).height() == 26 + 12, "and follow the density");
+  check(list->visualItemRect(list->item(0)).height() == 26 + 9, "and follow the density");
+  // The palette was open through that change: its own margins moved with it.
+  check(dialog.layout()->contentsMargins() == QMargins(12, 9, 12, 9) && dialog.layout()->spacing() == 8,
+        "at Compact the open palette's margins and gaps are Compact's");
   apply(window, second);
   check(list->visualItemRect(list->item(0)).height() == normal, "back at 100%, rows are as before");
+  check(dialog.layout()->contentsMargins() == QMargins(16, 12, 16, 12) && dialog.layout()->spacing() == 10,
+        "and so are its margins and gaps");
 
   // A palette opened at 200% starts larger, so the same words fit, but inside its window.
   check(dialog.size() == QSize(650, 440), "at 100% the palette opens at 650 by 440");
@@ -284,6 +294,40 @@ void test_shortcut_help(QWidget* window) {
   auto* title = dialog.findChild<QLabel*>(QStringLiteral("shortcutTitle"));
   check(title && title->font().pixelSize() == 16 && title->font().bold(), "the title is 16 px bold");
   check(keycaps[0]->font().pixelSize() == 12 && keycaps[0]->font().bold(), "key caps are 12 px bold");
+  // The density reaches the gaps of a dialog that is open, down to the cards already built.
+  const auto cards_have = [&cards](int between_columns, int between_rows, int under_title) {
+    for (const QFrame* card : cards) {
+      const auto* grid = card->findChild<QGridLayout*>();
+      if (!grid || grid->horizontalSpacing() != between_columns || grid->verticalSpacing() != between_rows ||
+          card->layout()->spacing() != under_title || card->layout()->contentsMargins() != QMargins()) {
+        return false;
+      }
+    }
+    return !cards.empty();
+  };
+  const QLayout* list = cards[0]->parentWidget()->layout();  // the cards, one under the other
+  const QLayout* heading = nullptr;                          // the title over its subtitle
+  for (const QVBoxLayout* column : dialog.findChildren<QVBoxLayout*>()) {
+    if (column->indexOf(title) >= 0) heading = column;
+  }
+  check(heading != nullptr, "the title sits in a column of its own");
+  check(dialog.layout()->contentsMargins() == QMargins(16, 12, 16, 12) && dialog.layout()->spacing() == 10 &&
+            cards_have(12, 6, 8) && list->contentsMargins() == QMargins(0, 0, 4, 0) && list->spacing() == 10 &&
+            heading && heading->spacing() == 2,
+        "at Comfortable the help has the gaps it was drawn with");
+  ThemeOptions spacious = second;
+  spacious.density = UiDensity::Spacious;
+  apply(window, spacious);
+  check(dialog.layout()->contentsMargins() == QMargins(20, 15, 20, 15) && dialog.layout()->spacing() == 13,
+        "at Spacious the open help's margins are Spacious's");
+  check(cards_have(15, 8, 10), "and so are the gaps of the cards already built");
+  check(list->contentsMargins() == QMargins(0, 0, 5, 0) && list->spacing() == 13 && heading &&
+            heading->spacing() == 3,
+        "and those between the cards and under the title");
+  apply(window, second);
+  check(dialog.layout()->contentsMargins() == QMargins(16, 12, 16, 12) && cards_have(12, 6, 8) &&
+            list->spacing() == 10,
+        "and back at Comfortable they are as before");
   ThemeOptions large = second;
   large.font_scale = 2.0;
   apply(window, large);

@@ -17,12 +17,6 @@
 
 namespace rp::dashboard {
 
-namespace {
-
-int px(const QWidget* widget, const char* name) { return ui::theme_px(widget, QString::fromLatin1(name)); }
-
-}  // namespace
-
 ShortcutHelpDialog::ShortcutHelpDialog(const std::string& active_screen_label,
                                        std::vector<ShortcutGroup> groups,
                                        QWidget* parent)
@@ -38,12 +32,11 @@ ShortcutHelpDialog::ShortcutHelpDialog(const std::string& active_screen_label,
 
   // Colours and text sizes come from the theme stylesheet of the window this belongs to.
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(px(this, "space_xxl"), px(this, "space_xl"), px(this, "space_xxl"), px(this, "space_xl"));
-  root->setSpacing(px(this, "space_lg"));
+  ui::theme_gaps(this, root, "space_lg", {"space_xxl", "space_xl"});
 
   auto* head = new QHBoxLayout();
   auto* title_col = new QVBoxLayout();
-  title_col->setSpacing(px(this, "space_xxs"));
+  ui::theme_gaps(this, title_col, "space_xxs");
   auto* title = new QLabel(
       QString("Keyboard Shortcuts — %1")
           .arg(QString::fromStdString(active_screen_label_.empty() ? "Dashboard"
@@ -74,8 +67,7 @@ ShortcutHelpDialog::ShortcutHelpDialog(const std::string& active_screen_label,
   scroll_->setFrameShape(QFrame::NoFrame);
   body_host_ = new QWidget(scroll_);
   body_layout_ = new QVBoxLayout(body_host_);
-  body_layout_->setContentsMargins(0, 0, px(this, "space_xs"), 0);
-  body_layout_->setSpacing(px(this, "space_lg"));
+  ui::theme_gaps(body_host_, body_layout_, "space_lg", {"0", "0", "space_xs", "0"});
   scroll_->setWidget(body_host_);
   root->addWidget(scroll_, 1);
 
@@ -144,8 +136,7 @@ void ShortcutHelpDialog::rebuild_body() {
       auto* card = new QFrame(body_host_);
       card->setProperty("card", true);
       auto* cl = new QVBoxLayout(card);
-      cl->setContentsMargins(0, 0, 0, 0);
-      cl->setSpacing(px(this, "space_md"));
+      ui::theme_gaps(card, cl, "space_md", {"0"});
 
       auto* gtitle = new QLabel(QString::fromStdString(group.title), card);
       ui::set_text_role(gtitle, "section");
@@ -154,8 +145,7 @@ void ShortcutHelpDialog::rebuild_body() {
       cl->addWidget(gtitle);
 
       auto* grid = new QGridLayout();
-      grid->setHorizontalSpacing(px(this, "space_xl"));
-      grid->setVerticalSpacing(px(this, "space_sm"));
+      ui::theme_grid_gaps(card, grid, "space_xl", "space_sm");
       grid->setColumnStretch(0, 0);
       grid->setColumnStretch(1, 1);
 

@@ -1,5 +1,5 @@
-// The sizes a theme hands out: text follows the text scale, control padding and row height
-// follow the density, corners follow the corner choice, and the stylesheet says the same.
+// The sizes a theme hands out: text follows the text scale; control padding, row height and
+// layout gaps follow the density; corners follow the corner choice; the stylesheet says the same.
 #include <iostream>
 #include <map>
 #include <string>
@@ -82,12 +82,39 @@ void test_density() {
           {"input_pad_h", 6}, {"card_pad", 10}, {"radius_md", 6}, {"radius_sm", 4},
           {"radius_xs", 2}, {"fs_body", 13}},
          "Compact");
+  expect(resolved_metrics(o),
+         {{"space_xxs", 2}, {"space_xs", 3}, {"space_sm", 4}, {"space_md", 6},
+          {"space_lg", 8}, {"space_xl", 9}, {"space_xxl", 12}, {"space_xxxl", 18}},
+         "gaps at Compact");
   o.density = UiDensity::Spacious;
   expect(resolved_metrics(o),
          {{"row_height", 42}, {"btn_pad_v", 9}, {"btn_pad_h", 16}, {"input_pad_v", 8},
           {"input_pad_h", 13}, {"card_pad", 18}, {"radius_md", 10}, {"radius_sm", 8},
           {"radius_xs", 6}},
          "Spacious");
+  expect(resolved_metrics(o),
+         {{"space_xxs", 3}, {"space_xs", 5}, {"space_sm", 8}, {"space_md", 10},
+          {"space_lg", 13}, {"space_xl", 15}, {"space_xxl", 20}, {"space_xxxl", 30}},
+         "gaps at Spacious");
+
+  // Whatever the numbers become: a larger name is a larger gap at every density, so two
+  // steps never collapse into one, and a roomier density never makes a gap smaller.
+  const char* const steps[] = {"space_xxs", "space_xs", "space_sm", "space_md",
+                               "space_lg",  "space_xl", "space_xxl", "space_xxxl"};
+  Metrics tighter;
+  for (const UiDensity density : {UiDensity::Compact, UiDensity::Comfortable, UiDensity::Spacious}) {
+    o.density = density;
+    const Metrics m = resolved_metrics(o);
+    for (size_t i = 1; i < std::size(steps); ++i) {
+      check(m.at(steps[i]) > m.at(steps[i - 1]),
+            std::string(steps[i]) + " is larger than " + steps[i - 1] + " at " + density_id(density));
+    }
+    for (const char* step : steps) {
+      check(tighter.empty() || m.at(step) >= tighter.at(step),
+            std::string(step) + " does not shrink at " + density_id(density));
+    }
+    tighter = m;
+  }
 }
 
 void test_corner_choice() {

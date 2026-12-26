@@ -1,7 +1,11 @@
 // A widget can ask its window for the theme's sizes (ui/theme/theme_metrics.hpp): the real
 // main window hands them out and keeps them current, and a widget outside one gets the
-// defaults.
+// defaults. A layout set with theme_gaps() keeps the theme's gaps through a change of density.
 #include <QApplication>
+#include <QEvent>
+#include <QGridLayout>
+#include <QMargins>
+#include <QVBoxLayout>
 #include <QWidget>
 
 #include <clocale>
@@ -35,7 +39,9 @@ void check(bool cond, const std::string& label) {
 }
 
 void count_size_warnings(QtMsgType, const QMessageLogContext&, const QString& message) {
-  if (message.contains(QStringLiteral("theme_px"))) ++g_size_warnings;
+  if (message.contains(QStringLiteral("theme_px")) || message.contains(QStringLiteral("theme_gaps"))) {
+    ++g_size_warnings;
+  }
 }
 
 int px(const QWidget* widget, const char* name) { return ui::theme_px(widget, QString::fromLatin1(name)); }
@@ -76,6 +82,90 @@ void test_plain_window() {
         "a misspelt text size leaves the widget's own font alone");
 }
 
+// What a theme change is to the widgets of a window: new sizes on the window, then a restyle.
+void restyle(QWidget& window, UiDensity density, std::initializer_list<QWidget*> widgets) {
+  ThemeOptions options;
+  options.density = density;
+  window.setProperty(ui::kThemeMetricsProperty, ui::theme_metrics_map(options));
+  for (QWidget* widget : widgets) {
+    QEvent change(QEvent::StyleChange);
+    QApplication::sendEvent(widget, &change);
+  }
+}
+
+int followers(const QWidget& owner) {
+  int count = 0;
+  for (const QObject* child : owner.children()) {
+    if (child->objectName().startsWith(QStringLiteral("themeG"))) ++count;
+  }
+  return count;
+}
+
+void test_layout_gaps() {
+  const int warnings_before = g_size_warnings;
+  QWidget window;
+  QWidget panel(&window);
+  auto* column = new QVBoxLayout(&panel);
+  auto* inner = new QVBoxLayout();  // not on a widget yet, as a nested layout is while a screen is built
+  column->addLayout(inner);
+  auto* grid = new QGridLayout();
+  column->addLayout(grid);
+  grid->setHorizontalSpacing(1);
+  grid->setVerticalSpacing(1);
+  inner->setContentsMargins(7, 7, 7, 7);
+  inner->setSpacing(7);
+
+  ui::theme_gaps(&panel, column, "space_lg", {"space_xxl", "space_xl"});
+  ui::theme_gaps(&panel, inner, "space_xxs");
+  ui::theme_grid_gaps(&panel, grid, "space_xl", "space_sm");
+  ui::theme_gaps(&panel, grid, nullptr, {"space_xs"});  // a grid's margins, beside its two gaps
+  check(column->spacing() == 10 && column->contentsMargins() == QMargins(16, 12, 16, 12),
+        "a layout gets its spacing, and two margin names are (left and right, top and bottom)");
+  check(inner->spacing() == 2 && inner->contentsMargins() == QMargins(7, 7, 7, 7),
+        "with no margin names the margins stay as they were");
+  check(grid->horizontalSpacing() == 12 && grid->verticalSpacing() == 6 &&
+            grid->contentsMargins() == QMargins(4, 4, 4, 4),
+        "a grid's columns and rows are set apart separately, and its margins beside them");
+  check(followers(panel) == 4, "one follower per layout, and one more for the grid's margins");
+
+  restyle(window, UiDensity::Compact, {&panel});
+  check(column->spacing() == 8 && column->contentsMargins() == QMargins(12, 9, 12, 9) && inner->spacing() == 2 &&
+            grid->horizontalSpacing() == 9 && grid->verticalSpacing() == 4 &&
+            grid->contentsMargins() == QMargins(3, 3, 3, 3),
+        "a change to Compact moves every gap of an open screen");
+  restyle(window, UiDensity::Spacious, {&panel});
+  check(column->spacing() == 13 && column->contentsMargins() == QMargins(20, 15, 20, 15) &&
+            inner->spacing() == 3 && grid->horizontalSpacing() == 15 && grid->verticalSpacing() == 8,
+        "and one to Spacious");
+
+  // One name is all four sides, four are left, top, right, bottom, and "0" is no margin.
+  ui::theme_gaps(&panel, inner, nullptr, {"space_md"});
+  check(inner->contentsMargins() == QMargins(10, 10, 10, 10) && inner->spacing() == 3,
+        "one margin name is all four sides, and no spacing name leaves the spacing alone");
+  ui::theme_gaps(&panel, inner, "space_sm", {"0", "space_xs", "space_lg", "0"});
+  check(inner->contentsMargins() == QMargins(0, 5, 13, 0) && inner->spacing() == 8,
+        "four names are left, top, right and bottom, and \"0\" is none");
+  check(followers(panel) == 4, "setting a layout again replaces what it follows");
+  restyle(window, UiDensity::Comfortable, {&panel});
+  check(inner->contentsMargins() == QMargins(0, 4, 10, 0) && inner->spacing() == 6,
+        "and the theme change applies the last setting only");
+
+  check(g_size_warnings == warnings_before, "nothing was misspelt so far");
+  inner->setContentsMargins(1, 2, 3, 4);
+  ui::theme_gaps(&panel, inner, "space_md", {"space_md", "space_md", "space_md"});
+  check(inner->contentsMargins() == QMargins(1, 2, 3, 4) && inner->spacing() == 8 &&
+            g_size_warnings == warnings_before + 1,
+        "three margin names are refused and named in the log: the margins stay, the spacing is set");
+
+  // A layout that goes away takes its follower with it, and a later theme change is harmless.
+  delete column->takeAt(column->indexOf(grid));
+  delete column->takeAt(column->indexOf(inner));
+  restyle(window, UiDensity::Compact, {&panel});
+  check(column->spacing() == 8, "a theme change after two layouts were deleted still moves the third");
+  QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  check(followers(panel) == 1, "the deleted layouts' followers are gone");
+}
+
 void test_main_window(MainWindow& window) {
   QWidget* inside = window.centralWidget();
   check(inside != nullptr, "the window has a central widget");
@@ -109,6 +199,7 @@ int main(int argc, char* argv[]) {
   std::setlocale(LC_NUMERIC, "C");
   qInstallMessageHandler(count_size_warnings);
   test_plain_window();
+  test_layout_gaps();
 
   const auto root = std::filesystem::temp_directory_path() / ("ca-theme-sizes-" + std::to_string(::getpid()));
   std::error_code ec;

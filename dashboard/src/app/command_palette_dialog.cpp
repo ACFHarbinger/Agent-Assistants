@@ -155,8 +155,7 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
 
   // Colours and text sizes come from the theme stylesheet of the window this belongs to.
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(px(this, "space_xxl"), px(this, "space_xl"), px(this, "space_xxl"), px(this, "space_xl"));
-  root->setSpacing(px(this, "space_lg"));
+  ui::theme_gaps(this, root, "space_lg", {"space_xxl", "space_xl"});
 
   auto* head = new QHBoxLayout();
   auto* title = new QLabel("Command Palette", this);

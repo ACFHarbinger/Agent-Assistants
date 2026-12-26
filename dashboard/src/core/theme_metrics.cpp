@@ -18,11 +18,19 @@ constexpr Step kType[] = {
     {"fs_body", 13},  {"fs_title", 16},   {"fs_display", 22},
 };
 
-// Layout gaps and margins. The same at every density for now: nine in ten of the gaps written
-// in the screens today are one of these values.
-constexpr Step kSpace[] = {
-    {"space_xxs", 2}, {"space_xs", 4},  {"space_sm", 6},   {"space_md", 8},
-    {"space_lg", 10}, {"space_xl", 12}, {"space_xxl", 16}, {"space_xxxl", 24},
+// Layout gaps and margins, by density. Comfortable is the scale the screens were drawn with:
+// nine in ten of the gaps written in them are one of its values. Compact is three quarters of
+// it and Spacious five quarters, to a pixel that keeps every step apart from the next.
+struct Gap {
+  const char* name;
+  int compact;
+  int comfortable;
+  int spacious;
+};
+
+constexpr Gap kSpace[] = {
+    {"space_xxs", 2, 2, 3},  {"space_xs", 3, 4, 5},  {"space_sm", 4, 6, 8},     {"space_md", 6, 8, 10},
+    {"space_lg", 8, 10, 13}, {"space_xl", 9, 12, 15}, {"space_xxl", 12, 16, 20}, {"space_xxxl", 18, 24, 30},
 };
 
 constexpr int kSmallestText = 8;
@@ -37,7 +45,11 @@ std::map<std::string, int> resolved_metrics(const ThemeOptions& raw_options) {
   for (const Step& step : kType) {
     m[step.name] = std::max(kSmallestText, static_cast<int>(std::llround(step.px * opts.font_scale)));
   }
-  for (const Step& step : kSpace) m[step.name] = step.px;
+  for (const Gap& gap : kSpace) {
+    m[gap.name] = opts.density == UiDensity::Compact    ? gap.compact
+                  : opts.density == UiDensity::Spacious ? gap.spacious
+                                                        : gap.comfortable;
+  }
 
   m["row_height"] = dm.row_height;
   m["btn_pad_v"] = dm.btn_pad_v;
@@ -60,7 +72,7 @@ const std::vector<std::string>& metric_names() {
   static const std::vector<std::string> kNames = [] {
     std::vector<std::string> names;
     for (const Step& step : kType) names.emplace_back(step.name);
-    for (const Step& step : kSpace) names.emplace_back(step.name);
+    for (const Gap& gap : kSpace) names.emplace_back(gap.name);
     for (const char* name : {"row_height", "btn_pad_v", "btn_pad_h", "input_pad_v", "input_pad_h",
                              "card_pad", "radius_xs", "radius_sm", "radius_md", "focus_width"}) {
       names.emplace_back(name);
