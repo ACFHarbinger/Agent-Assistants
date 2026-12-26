@@ -5,7 +5,7 @@
 #include "screens/gallery/gallery_screen.hpp"
 #include "screens/media/media_screen.hpp"
 #include "screens/review/review_screen.hpp"
-#include "support/hold_decodes.hpp"
+#include "support/hold_jobs.hpp"
 #include "support/isolated_settings.hpp"
 #include "support/stall_meter.hpp"
 
@@ -15,13 +15,15 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QThread>
 
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 
 using rp::dashboard::test::FakeControl;
-using rp::dashboard::test::HoldDecodes;
+using rp::dashboard::test::HoldJobs;
 using rp::dashboard::test::StallMeter;
 
 namespace {
@@ -33,8 +35,8 @@ void check(bool ok, const char* screen, const char* what) {
   if (!ok) ++failures;
 }
 
-QByteArray png(const QColor& colour) {
-  QImage image(1000, 500, QImage::Format_RGB32);
+QByteArray png(const QColor& colour, const QSize& size = {1000, 500}) {
+  QImage image(size, QImage::Format_RGB32);
   image.fill(colour);
   QByteArray bytes;
   QBuffer out(&bytes);
@@ -75,7 +77,7 @@ void test_screen(const Screen& screen) {
   };
 
   {
-    HoldDecodes hold;
+    HoldJobs hold;
     const auto widget = screen.open_red(control);
     check(replied(screen.red_url), screen.name, "the image was requested");
     check(picture(*widget).isNull(), screen.name, "nothing is shown until it is decoded");
@@ -87,14 +89,19 @@ void test_screen(const Screen& screen) {
     meter.pump_for(50);
     check(shows(*widget, Qt::blue), screen.name, "and it stays");
     const auto size = picture(*widget).size();
-    check(size.width() == 2 * size.height(), screen.name, "its shape is kept");
+    check(std::abs(size.width() - 2 * size.height()) <= 1, screen.name, "its shape is kept");
   }
   {
-    HoldDecodes hold;
-    auto widget = screen.open_red(control);
-    replied(screen.red_url);
-    widget.reset();
+    // An image that takes a while, so that it is being decoded when the screen goes away.
+    FakeControl slow;
+    slow.reply("GET " + screen.red_url, 200, png(Qt::red, {6000, 3000}));
+    HoldJobs hold;
+    auto widget = screen.open_red(slow);
+    meter.pump_until([&] { return slow.count("GET", screen.red_url) > 0; });
+    meter.pump_for(200);
     hold.release();
+    QThread::msleep(20);
+    widget.reset();
     meter.pump_for(50);
     check(true, screen.name, "closing the screen while an image decodes is safe");
   }

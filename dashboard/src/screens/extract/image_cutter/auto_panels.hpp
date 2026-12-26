@@ -41,10 +41,12 @@ struct DetectedPanel {
     std::string filename;  // "{stem}_p{NNN}.png"
 };
 
-// Detects ordered panel polygons from an image without modifying the image.
+// Detects ordered panel polygons from an image without modifying the image. A large page takes
+// seconds, so `stop` is asked often; once it returns true the result is empty.
 std::vector<DetectedPanel> detect_comic_panels(const QImage& image,
                                                const std::string& stem,
-                                               const AutoPanelParams& params = {});
+                                               const AutoPanelParams& params = {},
+                                               const std::function<bool()>& stop = {});
 
 // Sorts panel polygons into reading order (rows top-to-bottom; LTR or RTL within rows).
 void sort_panels_reading_order(std::vector<DetectedPanel>& panels,

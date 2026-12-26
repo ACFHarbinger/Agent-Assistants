@@ -222,6 +222,7 @@ void ImageCutterPanel::set_config(const ImageCutterConfig& raw_cfg) {
     load_job_.cancel();
     source_image_ = {};
     canvas_->set_image({});
+    summary_label_->setText("No image loaded.");
     refresh_overlay();
     load_image_file(QString::fromStdString(cfg.source_path));
 }

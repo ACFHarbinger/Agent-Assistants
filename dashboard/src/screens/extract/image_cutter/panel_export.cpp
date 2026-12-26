@@ -86,7 +86,6 @@ QString canon_path(const QString& path) {
     return c.isEmpty() ? QFileInfo(path).absoluteFilePath() : c;
 }
 
-
 QJsonObject load_json(const QString& path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return {};
@@ -163,6 +162,21 @@ bool page_from_json(const QJsonObject& obj, const QDir& out_root, PageExportReco
     return true;
 }
 
+// True if the page was numbered in the other reading order. Corners the user moved can put panels
+// in neither order; such a page is left as it is.
+bool numbered_in_other_order(const PageExportRecord& page, ReadingOrder wanted) {
+    const auto matches = [&](ReadingOrder order) {
+        std::vector<DetectedPanel> sorted;
+        for (const auto& rec : page.panels) sorted.push_back(std::get<3>(rec));
+        sort_panels_reading_order(sorted, order, {});
+        for (size_t i = 0; i < sorted.size(); ++i)
+            if (sorted[i].polygon != std::get<3>(page.panels[i]).polygon) return false;
+        return true;
+    };
+    return !matches(wanted) &&
+           matches(wanted == ReadingOrder::Rtl ? ReadingOrder::Ltr : ReadingOrder::Rtl);
+}
+
 }  // namespace
 
 BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
@@ -193,6 +207,11 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
 
     QMap<QString, PageExportRecord> prior;
     for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray()) {
+        // Checking earlier crops can take a while too. Nothing has changed yet, so just stop.
+        if (keep_going && !keep_going(0, int(entries.size()))) {
+            res.cancelled = true;
+            return res;
+        }
         PageExportRecord page;
         if (page_from_json(item.toObject(), out_root, &page)) prior.insert(page.entry, page);
     }
@@ -202,6 +221,7 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
 
     const QString edited_canon =
         edited.source_path.empty() ? QString() : canon_path(QString::fromStdString(edited.source_path));
+    const QString manifest_path = out_root.filePath("selection_manifest.json");
     std::vector<PageExportRecord> pages;
     QJsonArray completed_json;
     for (int i = 0; i < entries.size(); ++i) {
@@ -221,7 +241,7 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
         const bool edited_page = !edited.panels.empty() && !edited_canon.isEmpty() &&
                                  canon_path(src_path) == edited_canon;
         if (!edited_page && completed.contains(entry) && prior.contains(entry) &&
-            prior[entry].source_sha == src_sha) {
+            prior[entry].source_sha == src_sha && !numbered_in_other_order(prior[entry], params.order)) {
             pages.push_back(prior[entry]);
             res.panels_exported += static_cast<int>(prior[entry].panels.size());
             ++res.pages_processed;
@@ -242,6 +262,8 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
             edited_page ? edited.panels : detect_comic_panels(img, stem, params);
         PageExportRecord page{entry, src_path, page_dir, src_sha, {}};
         out_root.mkpath(page_dir);
+        // An earlier manifest describes the crops this page is about to replace.
+        QFile::remove(manifest_path);
         for (const auto& panel : panels) {
             const QImage crop = crop_panel_polygon(img, panel.polygon);
             const QString rel = page_dir + "/" + QString::fromStdString(panel.filename);
@@ -277,10 +299,9 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
     }
     try {
         const auto sel = build_panel_selection_manifest("auto-panels-batch", records);
-        const QString mp = out_root.filePath("selection_manifest.json");
-        sel.write_file(mp);
+        sel.write_file(manifest_path);
         write_state();
-        res.manifest_path = mp.toStdString();
+        res.manifest_path = manifest_path.toStdString();
         res.ok = true;
     } catch (const std::exception& ex) {
         res.error = ex.what();

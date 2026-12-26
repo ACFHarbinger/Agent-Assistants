@@ -281,8 +281,9 @@ int main(int argc, char* argv[]) {
     assert(!stop_root.exists("selection_manifest.json"));
     assert(recorded("panel_provenance.json", "pages") == 2);
     assert(recorded("auto_panels_progress.json", "completed") == 2);
-    // Stopping again before those two pages does not forget them.
+    // Stopping again, before those two pages or between them, does not forget them.
     assert(stop_after(0).cancelled);
+    assert(stop_after(1).cancelled);
     assert(recorded("panel_provenance.json", "pages") == 2);
     assert(recorded("auto_panels_progress.json", "completed") == 2);
     const QFileInfo first_crop(stop_root.filePath("balloon/balloon_p001.png"));
@@ -292,6 +293,32 @@ int main(int argc, char* argv[]) {
     assert(continued.ok && !continued.cancelled && continued.pages_processed == 5);
     assert(QFileInfo(first_crop.filePath()).lastModified() == written);  // not cut again
     selection::Selection::read_file(QString::fromStdString(continued.manifest_path)).verify(stop_root);
+
+    // Stopping while a page is cut again leaves no manifest that still describes the old crops.
+    EditedPage edited;
+    edited.source_path = QDir(replay_in).filePath("balloon.png").toStdString();
+    edited.panels = {DetectedPanel{1, QPolygon(QRect(30, 30, 90, 90), true), "balloon_p001.png"}};
+    const auto recut = export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params, edited,
+                                                 [](int done, int) { return done < 1; });
+    assert(recut.cancelled && recut.pages_processed == 1);
+    assert(!stop_root.exists("selection_manifest.json"));
+    assert(stop_after(5).ok);
+
+    // A page finished in one reading order is cut again for the other, so one export never mixes them.
+    const auto first_x = [&] {
+        for (const auto& page : read_json(stop_root.filePath("panel_provenance.json")).value("pages").toArray())
+            if (page.toObject().value("entry").toString() == "page.png")
+                return page.toObject().value("panels").toArray().at(0).toObject()
+                    .value("transform").toObject().value("bbox_x").toInt();
+        return -1;
+    };
+    const int rtl_x = first_x();
+    assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params).ok);
+    assert(first_x() >= 0 && first_x() < rtl_x);
+
+    // A search nobody wants any more stops.
+    int asked = 0;
+    assert(detect_comic_panels(make_grid_page(), "page", {}, [&] { return ++asked > 1; }).empty());
 
     std::cout << "auto_panels_test: ALL PASSED\n";
     return 0;

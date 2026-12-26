@@ -147,7 +147,8 @@ class ImageCutterPanel : public QWidget {
     bool updating_ui_{false};
     // Set by Cancel. The run still finishes its file and reports, unlike a cancelled job.
     std::shared_ptr<std::atomic<bool>> stop_;
-    common::BackgroundJob load_job_, find_job_;
+    common::BackgroundJob load_job_;
+    common::BackgroundJob find_job_{common::BackgroundJob::Kind::Process};
     common::BackgroundJob run_job_{common::BackgroundJob::Kind::Process};
 };
 

@@ -4,7 +4,7 @@
 #include "screens/extract/export/frame_picker_dialog.hpp"
 #include "screens/extract/folder/folder_media_grid.hpp"
 #include "screens/extract/image_cutter/image_cutter_panel.hpp"
-#include "support/hold_decodes.hpp"
+#include "support/hold_jobs.hpp"
 #include "support/isolated_settings.hpp"
 #include "support/stall_meter.hpp"
 
@@ -13,16 +13,22 @@
 #include <QFile>
 #include <QImage>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTemporaryDir>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cstdio>
 #include <memory>
 
 using namespace rp::dashboard::extract;
+using rp::dashboard::test::HoldJobs;
 using rp::dashboard::test::StallMeter;
 
 namespace {
@@ -48,10 +54,13 @@ void write_file(const QString& path, const QByteArray& bytes) {
     qFatal("cannot write %s", qPrintable(path));
 }
 
-// Notes each start in `log`, so a test can wait until ffmpeg is really running.
+// Leaves a half-written picture and notes each start in `log`, so a test can wait until ffmpeg
+// is really running.
 void install_slow_ffmpeg(const QDir& dir, const QString& log) {
   const QString program = dir.filePath("ffmpeg");
-  write_file(program, "#!/bin/sh\necho start >> '" + log.toUtf8() + "'\nexec sleep 3\n");
+  write_file(program, "#!/bin/sh\nfor out; do :; done\n"
+                      "case \"$out\" in *.jpg) echo half > \"$out\";; esac\n"
+                      "echo start >> '" + log.toUtf8() + "'\nexec sleep 3\n");
   QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
   qputenv("PATH", dir.path().toUtf8() + ":" + qgetenv("PATH"));
 }
@@ -89,13 +98,12 @@ void folder_grid_does_not_wait_for_ffmpeg(const QDir& root, const QString& log) 
   grid->set_folder(videos, out, thumbs);
   check_stall(meter, "folder grid: opening a folder while thumbnails are made");
   check(meter.pump_until([&] { return starts(log) > before + 1; }), "the second folder started");
+  const auto half_made = [&] { return QDir(root.filePath("thumbs")).entryList({"*.tmp.jpg"}, QDir::Files).size(); };
+  check(half_made() > 0, "folder grid: a thumbnail is half made");
   StallMeter closing;
   grid.reset();
   check_stall(closing, "folder grid: closing while thumbnails are made");
-  // The stopped ffmpeg's half-written files are removed.
-  check(meter.pump_until([&] {
-    return QDir(root.filePath("thumbs")).entryList({"*.tmp.jpg"}, QDir::Files).isEmpty();
-  }), "folder grid: no half-made thumbnail is left behind");
+  check(meter.pump_until([&] { return half_made() == 0; }), "folder grid: no half-made thumbnail is left behind");
 }
 
 void folder_grid_shows_cached_thumbnails(const QDir& root) {
@@ -121,6 +129,31 @@ void folder_grid_shows_cached_thumbnails(const QDir& root) {
   grid.set_active_video_path(root.filePath("videos/a.mp4"));
   check(centre().red() > 200 && centre().green() < 50, "folder grid: redrawing reads no file");
 }
+
+// A file that blocks whoever writes it until open(), so a cut can be caught in the middle.
+class BlockedFile {
+ public:
+  explicit BlockedFile(const QString& path) : path_(QFile::encodeName(path)) {
+    if (mkfifo(path_.constData(), 0600) != 0) qFatal("mkfifo failed");
+  }
+  ~BlockedFile() {
+    if (fd_ >= 0) ::close(fd_);
+    ::unlink(path_.constData());
+  }
+  void open() { fd_ = ::open(path_.constData(), O_RDONLY | O_NONBLOCK); }
+  // Reads what is there. True once the writer has written something and closed it.
+  bool drained() {
+    char buffer[65536];
+    ssize_t n;
+    while ((n = ::read(fd_, buffer, sizeof buffer)) > 0) written_ = true;
+    return written_ && n == 0;
+  }
+
+ private:
+  QByteArray path_;
+  int fd_ = -1;
+  bool written_ = false;
+};
 
 // A comic page of noise with white gutters.
 QImage page(int columns, int rows) {
@@ -157,32 +190,71 @@ void image_cutter_works_in_the_background(const QDir& root) {
   };
   StallMeter meter;
   {
-    rp::dashboard::test::HoldDecodes hold;
-    panel->set_config(config);
-    check(says("Loading page.png") && !cut->isEnabled(), "cutter: says it is loading and cannot cut yet");
+    HoldJobs finding(HoldJobs::Kind::Process);
+    {
+      HoldJobs loading;
+      panel->set_config(config);
+      check(says("Loading page.png") && !cut->isEnabled(), "cutter: says it is loading and cannot cut yet");
+    }
+    check(meter.pump_until([&] { return says("Finding panels"); }) && !cut->isEnabled(),
+          "cutter: the page loads, and its panels are looked for in the background");
   }
-  check(meter.pump_until([&] { return cut->isEnabled(); }), "cutter: the page loads and its panels are found");
+  check(meter.pump_until([&] { return cut->isEnabled(); }), "cutter: the search finishes");
   check(panel->detected_panels().size() == 12, "cutter: every panel is found");
 
-  // Cancel reports exactly the files that were written.
   size_t reported = 0;
   QObject::connect(panel.get(), &ImageCutterPanel::cut_completed,
                    [&](const std::vector<GalleryItem>& items) { reported = items.size(); });
   const auto files = [&] { return QDir(root.filePath("cuts")).entryList(QDir::Files).size(); };
   auto* bar = panel->findChild<QProgressBar*>();
-  panel->start_cut_now();
-  check(meter.pump_until([&] { return bar->value() > 0; }), "cutter: progress moves");
-  panel->cancel_cut();
-  check(meter.pump_until([&] { return !panel->is_running(); }), "cutter: Cancel stops the cut");
-  check(reported > 0 && qsizetype(reported) == files(), "cutter: Cancel reports the files that exist");
+  const auto two_are_done = [&] { return bar->value() >= 2 * 100 / 12; };
+  root.mkpath("cuts");
+  const auto third = root.filePath("cuts/page_p003.png");
+  {
+    BlockedFile blocked(third);
+    panel->start_cut_now();
+    check(meter.pump_until(two_are_done), "cutter: progress moves");
+    panel->cancel_cut();
+    check(panel->is_running() && says("Stopping"), "cutter: Cancel lets the file being written finish");
+    blocked.open();
+    check(meter.pump_until([&] { return blocked.drained() && !panel->is_running(); }), "cutter: then the cut stops");
+    check(reported == 3 && files() == 2, "cutter: Cancel reports what was written and writes no more");
+  }
   panel->start_cut_now();
   check(meter.pump_until([&] { return !panel->is_running(); }), "cutter: the cut finishes");
   check(reported == 12 && files() == 12, "cutter: every panel is saved");
 
+  // A path typed while another page loads is kept, and settings without a page clear the message.
+  auto* source = panel->findChild<QLineEdit*>();
+  {
+    HoldJobs loading;
+    panel->set_config(config);
+    source->setText("/another/page.png");
+  }
+  check(meter.pump_until([&] { return cut->isEnabled(); }), "cutter: the page loads again");
+  check(source->text() == "/another/page.png", "cutter: a path typed meanwhile is kept");
+  {
+    HoldJobs loading;
+    panel->set_config(config);
+    panel->set_config({});
+    check(says("No image loaded") && !says("Loading"), "cutter: settings without a page stop the loading");
+  }
+  panel->set_config(config);
+  check(meter.pump_until([&] { return cut->isEnabled(); }), "cutter: and the page can be opened again");
+
   // Closing in the middle of a cut.
-  panel->start_cut_now();
-  meter.pump_for(5);
-  panel.reset();
+  QDir(root.filePath("cuts")).removeRecursively();
+  root.mkpath("cuts");
+  {
+    BlockedFile blocked(third);
+    panel->start_cut_now();
+    check(meter.pump_until(two_are_done), "cutter: another cut is under way");
+    panel.reset();
+    blocked.open();
+    check(meter.pump_until([&] { return blocked.drained(); }), "cutter: closing does not wait for it");
+    meter.pump_for(50);
+    check(files() == 2, "cutter: closing stops it");
+  }
   check_stall(meter, "cutter: loading, cutting, cancelling and closing");
 }
 

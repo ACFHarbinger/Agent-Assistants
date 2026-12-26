@@ -1468,7 +1468,7 @@ did not are verbatim at the new pin.
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
 | `test/support/host_repo.hpp` | ca-only | Skip helper for the Atlas tests that read the host repository's `game/data`, and a run-time lookup of one host file (the recorded runs the Training test reads). |
 | `test/support/isolated_settings.hpp` | verbatim | |
-| `test/support/hold_decodes.hpp` | ca-only | Keeps every decode thread busy, so a test sees a screen while its image decodes. |
+| `test/support/hold_jobs.hpp` | ca-only | Keeps every background thread busy, so a test sees a screen while its work waits. |
 | `test/support/stall_meter.hpp` | ca-only | Longest time the GUI thread went without returning to its event loop. |
 | `test/support/no_live_control.cpp` | ca-only | Built into every test program: before `main()`, points `CA_CONTROL_URL` at a closed port of the process's own (or at the server a runner names in `CA_TEST_CONTROL_URL`), unsets `ROGUE_PLAY_CONTROL_URL` and refuses a live port named by `--port`, `--url` or `RP_*_LIVE_PORT`. |
 | `test/support/no_live_control.hpp` | ca-only | The closed port's number, for tests that assert where their clients aim. |

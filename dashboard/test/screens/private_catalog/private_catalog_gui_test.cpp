@@ -9,7 +9,7 @@
 #include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/private_catalog/private_catalog_workspace.hpp"
 
-#include "support/hold_decodes.hpp"
+#include "support/hold_jobs.hpp"
 #include <QBuffer>
 #include <QContextMenuEvent>
 #include <QMenu>
@@ -1400,9 +1400,10 @@ class PrivateCatalogTest : public QObject {
     viewer->findChild<QPushButton*>("libraryViewerPrevious")->click();  // wraps to the last
     QCOMPARE(asked, (QStringList{"a", "c"}));
     pending[0](png(31));  // the reply for the image we left
+    QTest::qWait(100);    // time to decode it, if it were taken
     QVERIFY(shown->pixmap().isNull());
     {
-      rp::dashboard::test::HoldDecodes hold;
+      rp::dashboard::test::HoldJobs hold;
       pending[1](png(47));
       QVERIFY(shown->pixmap().isNull());  // decoded off the GUI thread
       QCOMPARE(shown->text(), "Loading…");

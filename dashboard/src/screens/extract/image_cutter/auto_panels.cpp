@@ -307,7 +307,9 @@ void split_recursive(const GrayPage& page,
                      const PolyF& poly,
                      const AutoPanelParams& params,
                      int depth,
+                     const std::function<bool()>& stop,
                      std::vector<PolyF>& out_leaves) {
+    if (stop && stop()) return;
     if (depth >= 12 || out_leaves.size() >= 64) {
         out_leaves.push_back(poly);
         return;
@@ -321,6 +323,7 @@ void split_recursive(const GrayPage& page,
     if (!best.valid && params.max_slant_deg > 0.0 && params.slant_step_deg > 0.0) {
         for (double delta = params.slant_step_deg; delta <= params.max_slant_deg + 1e-6;
              delta += params.slant_step_deg) {
+            if (stop && stop()) return;
             for (double base : {0.0, 90.0}) {
                 for (double sgn : {-1.0, 1.0}) {
                     CutCandidate cand =
@@ -337,8 +340,8 @@ void split_recursive(const GrayPage& page,
         out_leaves.push_back(poly);
         return;
     }
-    split_recursive(page, best.side_a, params, depth + 1, out_leaves);
-    split_recursive(page, best.side_b, params, depth + 1, out_leaves);
+    split_recursive(page, best.side_a, params, depth + 1, stop, out_leaves);
+    split_recursive(page, best.side_b, params, depth + 1, stop, out_leaves);
 }
 
 QPolygon to_qpolygon(const PolyF& poly, int max_w, int max_h) {
@@ -415,7 +418,8 @@ void sort_panels_reading_order(std::vector<DetectedPanel>& panels,
 
 std::vector<DetectedPanel> detect_comic_panels(const QImage& image,
                                                const std::string& stem,
-                                               const AutoPanelParams& params) {
+                                               const AutoPanelParams& params,
+                                               const std::function<bool()>& stop) {
     std::vector<DetectedPanel> result;
     if (image.isNull() || image.width() < params.min_panel_px ||
         image.height() < params.min_panel_px) {
@@ -424,7 +428,8 @@ std::vector<DetectedPanel> detect_comic_panels(const QImage& image,
     const GrayPage page = build_gray_page(image, params);
     const PolyF outer = trim_border_rect(page, params);
     std::vector<PolyF> leaves;
-    split_recursive(page, outer, params, 0, leaves);
+    split_recursive(page, outer, params, 0, stop, leaves);
+    if (stop && stop()) return result;
     result.reserve(leaves.size());
     for (const auto& leaf : leaves) {
         QPolygon poly = to_qpolygon(leaf, image.width(), image.height());

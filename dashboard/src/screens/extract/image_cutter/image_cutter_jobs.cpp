@@ -54,7 +54,8 @@ void ImageCutterPanel::load_image_file(const QString& path) {
     if (clean.isEmpty()) return;
     summary_label_->setText(QStringLiteral("Loading %1…").arg(QFileInfo(clean).fileName()));
     cut_btn_->setEnabled(false);
-    load_job_.start([clean](const auto&) { return QImage(clean); }, [this, clean](const QImage& image) {
+    load_job_.start([clean](const auto&) { return QImage(clean); },
+                    [this, clean, before = source_edit_->text()](const QImage& image) {
         if (image.isNull()) {
             refresh_overlay();  // the image before this one, if any, can still be cut
             summary_label_->setText("Failed to load image: " + clean);
@@ -65,7 +66,8 @@ void ImageCutterPanel::load_image_file(const QString& path) {
         source_image_ = image;
         config_.source_path = clean.toStdString();
         updating_ui_ = true;
-        source_edit_->setText(clean);
+        // Another path may have been typed while this one loaded.
+        if (source_edit_->text() == before) source_edit_->setText(clean);
         updating_ui_ = false;
         canvas_->set_image(source_image_);
         canvas_->set_fit_mode(true, scroll_area_->viewport()->size());
@@ -92,8 +94,8 @@ void ImageCutterPanel::find_panels() {
     AutoPanelParams params;
     params.order = parse_reading_order(config_.reading_order);
     find_job_.start(
-        [image = source_image_, stem = stem_from_path(config_.source_path), params](const auto&) {
-            return detect_comic_panels(image, stem, params);
+        [image = source_image_, stem = stem_from_path(config_.source_path), params](const auto& job) {
+            return detect_comic_panels(image, stem, params, [&] { return job.cancelled(); });
         },
         [this](std::vector<DetectedPanel> panels) {
             finding_ = false;

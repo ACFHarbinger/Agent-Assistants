@@ -1,7 +1,7 @@
 #pragma once
 
-// Occupies every decode thread until released, so a test can look at a screen while its image
-// is certain to be still decoding.
+// Occupies every thread of one kind of BackgroundJob until released, so a test can look at a
+// screen while its work is certain not to be done.
 
 #include "ui/frame/background_job.hpp"
 
@@ -12,30 +12,32 @@
 
 namespace rp::dashboard::test {
 
-class HoldDecodes {
+class HoldJobs {
  public:
-  HoldDecodes() {
-    for (int i = 0; i < kThreads; ++i) {
-      jobs_.push_back(std::make_unique<common::BackgroundJob>());
+  using Kind = common::BackgroundJob::Kind;
+
+  explicit HoldJobs(Kind kind = Kind::Decode) : threads_(kind == Kind::Decode ? 4 : 8) {
+    for (int i = 0; i < threads_; ++i) {
+      jobs_.push_back(std::make_unique<common::BackgroundJob>(kind));
       jobs_.back()->start([gate = gate_](const common::BackgroundJob::Handle&) {
         gate->entered.release();
         gate->open.acquire();
       });
     }
-    gate_->entered.acquire(kThreads);
+    gate_->entered.acquire(threads_);
   }
-  ~HoldDecodes() { release(); }
+  ~HoldJobs() { release(); }
 
   void release() {
-    if (!released_) gate_->open.release(kThreads);
+    if (!released_) gate_->open.release(threads_);
     released_ = true;
   }
 
  private:
-  static constexpr int kThreads = 4;
   struct Gate {
     QSemaphore entered, open;
   };
+  const int threads_;
   std::shared_ptr<Gate> gate_ = std::make_shared<Gate>();
   std::vector<std::unique_ptr<common::BackgroundJob>> jobs_;
   bool released_ = false;
