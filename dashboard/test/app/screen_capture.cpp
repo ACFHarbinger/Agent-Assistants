@@ -3,10 +3,12 @@
 //
 //   build/debug/screen_capture --out ~/RoguePlay-Data/screenshots/<name>/ui-overhaul --label before
 //       [--screens tasks,jobs | none]  [--themes velvet,obsidian,parchment]  [--scales 1.0,2.0]
-//       [--sizes 1280x800]  [--dialogs]  [--settle-ms 1500]
+//       [--densities compact,comfortable,spacious]  [--sizes 1280x800]  [--dialogs]
+//       [--settle-ms 1500]
 //
 // Without --screens it takes every registered screen; "none" with --dialogs takes the command
-// palette and the shortcut help alone.
+// palette and the shortcut help alone. Without --densities it takes Comfortable, and only the
+// other two add their name to a picture's file name, so older sets still pair up.
 //
 // The app runs offscreen with no server (the closed port every test program gets), an empty
 // data folder and a home of its own, so the pictures show empty states and no project file.
@@ -65,6 +67,7 @@ struct Options {
   QStringList screens;
   QStringList themes{QStringLiteral("velvet")};
   QStringList scales{QStringLiteral("1.0")};
+  QStringList densities{QStringLiteral("comfortable")};
   QStringList sizes{QStringLiteral("1280x800")};
   bool dialogs = false;
   int settle_ms = 1500;
@@ -95,6 +98,7 @@ Options parse(const QStringList& args) {
     else if (a == QStringLiteral("--screens")) o.screens = list;
     else if (a == QStringLiteral("--themes")) o.themes = list;
     else if (a == QStringLiteral("--scales")) o.scales = list;
+    else if (a == QStringLiteral("--densities")) o.densities = list;
     else if (a == QStringLiteral("--sizes")) o.sizes = list;
     else if (a == QStringLiteral("--settle-ms")) o.settle_ms = value.toInt();
     else stop(QStringLiteral("unknown option ") + a);
@@ -102,6 +106,12 @@ Options parse(const QStringList& args) {
   static const QRegularExpression size(QStringLiteral("^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$"));
   for (const QString& s : o.sizes) {
     if (!size.match(s).hasMatch()) stop(QStringLiteral("a size is written 1280x800, not ") + s);
+  }
+  for (const QString& d : o.densities) {
+    // parse_density() reads an unknown word as Comfortable; a typo must not pass as one.
+    if (density_id(parse_density(d.toStdString())) != d.toStdString()) {
+      stop(QStringLiteral("a density is compact, comfortable or spacious, not ") + d);
+    }
   }
   return o;
 }
@@ -268,7 +278,7 @@ int main(int argc, char* argv[]) {
   QFile manifest_file(folder.filePath(QStringLiteral("manifest.tsv")));
   if (!manifest_file.open(QIODevice::WriteOnly | QIODevice::Text)) stop(QStringLiteral("cannot write the manifest"));
   QTextStream manifest(&manifest_file);
-  manifest << "file\tasked\ttheme\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\tmoving\n";
+  manifest << "file\tasked\ttheme\tdensity\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\tmoving\n";
 
   int saved = 0;
   {
@@ -299,15 +309,18 @@ int main(int argc, char* argv[]) {
     }
 
     const std::vector<const QObject*> owners{&window, &api};
+    QString density;  // of the pictures being taken
     const auto save = [&](QWidget* what, const QString& name, const QString& theme, const QString& scale,
                           const QString& size, bool opened) {
       const Rested rested = rest(what, owners, o.settle_ms);
-      const QString file = QStringLiteral("%1__%2__%3__s%4.png")
+      const QString suffix = density == QStringLiteral("comfortable") ? QString() : QStringLiteral("__") + density;
+      const QString file = QStringLiteral("%1__%2__%3__s%4%5.png")
                                .arg(QString(name).replace(QLatin1Char('/'), QLatin1Char('_')), theme, size)
-                               .arg(qRound(scale.toDouble() * 100));
+                               .arg(qRound(scale.toDouble() * 100))
+                               .arg(suffix);
       if (!rested.picture.save(folder.filePath(file))) stop(QStringLiteral("cannot write ") + file);
       const QRect m = rested.moving;
-      manifest << file << '\t' << name << '\t' << theme << '\t' << scale << '\t' << size << '\t'
+      manifest << file << '\t' << name << '\t' << theme << '\t' << density << '\t' << scale << '\t' << size << '\t'
                << rested.picture.width() << 'x' << rested.picture.height() << '\t' << (opened ? "yes" : "NO") << '\t'
                << QString::fromStdString(window.active_screen_id()) << '\t' << rested.waited_ms << '\t'
                << (m.isEmpty() ? QStringLiteral("-")
@@ -318,26 +331,32 @@ int main(int argc, char* argv[]) {
 
     for (const QString& theme : o.themes) {
       window.apply_theme(theme.toStdString(), false);
-      for (const QString& scale : o.scales) {
-        window.set_font_scale(scale.toDouble(), false);
-        for (const QString& size : o.sizes) {
-          const QStringList wh = size.split(QLatin1Char('x'));
-          window.resize(wh[0].toInt(), wh[1].toInt());
-          for (const QString& screen : screens) {
-            const bool opened = window.navigate_to(screen.toStdString());
-            window.dismiss_notification();
-            save(&window, screen, theme, scale, size, opened);
-          }
-          if (o.dialogs) {
-            if (QDialog* palette = window.open_command_palette()) {
-              save(palette, QStringLiteral("dialog-command-palette"), theme, scale, size, true);
-              palette->close();
+      for (const QString& each : o.densities) {
+        density = each;
+        ThemeOptions with = window.current_theme_options();
+        with.density = parse_density(density.toStdString());
+        window.apply_theme_options(with, false);
+        for (const QString& scale : o.scales) {
+          window.set_font_scale(scale.toDouble(), false);
+          for (const QString& size : o.sizes) {
+            const QStringList wh = size.split(QLatin1Char('x'));
+            window.resize(wh[0].toInt(), wh[1].toInt());
+            for (const QString& screen : screens) {
+              const bool opened = window.navigate_to(screen.toStdString());
+              window.dismiss_notification();
+              save(&window, screen, theme, scale, size, opened);
             }
-            if (QDialog* help = window.open_shortcut_help()) {
-              save(help, QStringLiteral("dialog-shortcut-help"), theme, scale, size, true);
-              help->close();
+            if (o.dialogs) {
+              if (QDialog* palette = window.open_command_palette()) {
+                save(palette, QStringLiteral("dialog-command-palette"), theme, scale, size, true);
+                palette->close();
+              }
+              if (QDialog* help = window.open_shortcut_help()) {
+                save(help, QStringLiteral("dialog-shortcut-help"), theme, scale, size, true);
+                help->close();
+              }
+              QApplication::processEvents();
             }
-            QApplication::processEvents();
           }
         }
       }
