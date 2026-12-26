@@ -3,7 +3,7 @@
 //
 //   build/debug/screen_capture --out ~/RoguePlay-Data/screenshots/<name>/ui-overhaul --label before
 //       [--screens tasks,jobs | none]  [--themes velvet,obsidian,parchment]  [--scales 1.0,2.0]
-//       [--sizes 1280x800]  [--dialogs]  [--settle-ms 400]
+//       [--sizes 1280x800]  [--dialogs]  [--settle-ms 1500]
 //
 // Without --screens it takes every registered screen; "none" with --dialogs takes the command
 // palette and the shortcut help alone.
@@ -14,13 +14,18 @@
 // every git checkout. Each run writes <out>/<label>/manifest.tsv: one row per picture with
 // what navigate_to() answered, so a refused screen is not read as the screen.
 //
-// Two runs of one build give the same pictures, but for a screen that prints the time
-// (Agents > Overview's "Updated 19:22:10"). Compare two runs with `just harness::shots-diff`.
+// A picture is taken once the screen is at rest: no status strip says Loading, every request
+// has been answered, and three grabs in a row are the same. A screen that never rests (a
+// pulsing dot) is taken after --settle-ms, and the manifest's `moving` column says where it
+// moved, so `just harness::shots-diff` leaves that area out. Two runs of one build then give the same
+// pictures, but for a screen that prints the time (Agents > Overview's "Updated 19:22:10").
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
+#include <QNetworkReply>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QTextStream>
@@ -32,6 +37,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 
+#include <algorithm>
 #include <clocale>
 #include <cstdio>
 #include <filesystem>
@@ -61,7 +67,7 @@ struct Options {
   QStringList scales{QStringLiteral("1.0")};
   QStringList sizes{QStringLiteral("1280x800")};
   bool dialogs = false;
-  int settle_ms = 400;
+  int settle_ms = 1500;
 };
 
 fs::path g_world;  // the throwaway home and data folder, once made
@@ -153,17 +159,93 @@ void use_fixed_closed_port() {
   qputenv("CA_CONTROL_URL", "http://127.0.0.1:1");
 }
 
-// Waits until no status strip under `widget` says Loading, or `limit_ms` has passed.
-int settle(QWidget* widget, int limit_ms) {
+// The box around the pixels that differ; empty when the pictures are the same.
+QRect difference(const QImage& a, const QImage& b) {
+  if (a.size() != b.size()) return a.rect() | b.rect();
+  int left = a.width(), right = -1, top = -1, bottom = -1;
+  for (int y = 0; y < a.height(); ++y) {
+    const auto* row_a = reinterpret_cast<const QRgb*>(a.constScanLine(y));
+    const auto* row_b = reinterpret_cast<const QRgb*>(b.constScanLine(y));
+    if (std::equal(row_a, row_a + a.width(), row_b)) continue;
+    if (top < 0) top = y;
+    bottom = y;
+    for (int x = 0; x < a.width(); ++x) {
+      if (row_a[x] != row_b[x]) {
+        left = std::min(left, x);
+        right = std::max(right, x);
+      }
+    }
+  }
+  return top < 0 ? QRect() : QRect(QPoint(left, top), QPoint(right, bottom));
+}
+
+// A status strip says Loading, or a request has not been answered yet.
+bool busy(const std::vector<const QObject*>& owners) {
+  for (const QObject* owner : owners) {
+    for (const auto* strip : owner->findChildren<common::ScreenStatusStrip*>()) {
+      if (strip->state() == common::ScreenStatusStrip::State::Loading) return true;
+    }
+    for (const auto* reply : owner->findChildren<QNetworkReply*>()) {
+      if (reply->isRunning()) return true;
+    }
+  }
+  return false;
+}
+
+void pump(int ms) {
   QElapsedTimer clock;
   clock.start();
+  while (clock.elapsed() < ms) QApplication::processEvents(QEventLoop::AllEvents, 10);
+}
+
+struct Rested {
+  QImage picture;
+  int waited_ms = 0;
+  QRect moving;  // where it was still changing when the wait ran out
+};
+
+long area(const QRect& r) { return static_cast<long>(r.width()) * r.height(); }
+
+// Waits for `what` to come to rest and returns the picture of it. A screen starts its requests
+// up to 200 ms after it opens, so nothing is judged before that. At rest means three grabs in a
+// row are the same: together they span more than one tick of the animations in the app (120 ms).
+//
+// A screen with an animation never rests. Once `limit_ms` has passed it is taken at the next
+// grab where only the animation moved: a change no larger than four times the smallest seen,
+// which leaves out a page that reloads itself (Command Telemetry, every 2 s). A second later
+// it is taken whatever it shows, and the whole of what moved is recorded.
+Rested rest(QWidget* what, const std::vector<const QObject*>& owners, int limit_ms) {
+  QElapsedTimer clock;
+  clock.start();
+  pump(220);
+  QImage last = what->grab().toImage().convertToFormat(QImage::Format_RGB32);
+  std::vector<QRect> changes;
+  int quiet = 0;
   for (;;) {
-    QApplication::processEvents(QEventLoop::AllEvents, 20);
-    bool loading = false;
-    for (const auto* strip : widget->findChildren<common::ScreenStatusStrip*>()) {
-      loading = loading || strip->state() == common::ScreenStatusStrip::State::Loading;
+    pump(110);
+    QImage now = what->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const QRect changed = difference(last, now);
+    changes.push_back(changed);
+    last = std::move(now);
+    const bool idle = !busy(owners);
+    quiet = changed.isEmpty() && idle ? quiet + 1 : 0;
+    const int waited = static_cast<int>(clock.elapsed());
+    if (quiet >= 2) return {last, waited, QRect()};
+    if (waited < limit_ms) continue;
+
+    const size_t from = changes.size() > 8 ? changes.size() - 8 : 0;
+    long smallest = 0;
+    for (size_t i = from; i < changes.size(); ++i) {
+      if (!changes[i].isEmpty() && (smallest == 0 || area(changes[i]) < smallest)) smallest = area(changes[i]);
     }
-    if ((!loading && clock.elapsed() >= 60) || clock.elapsed() >= limit_ms) return static_cast<int>(clock.elapsed());
+    const auto steady = [smallest](const QRect& r) { return r.isEmpty() || area(r) <= 4 * smallest; };
+    const bool give_up = waited >= limit_ms + 1000;
+    if (!give_up && !(idle && steady(changed))) continue;
+    QRect moving;
+    for (size_t i = from; i < changes.size(); ++i) {
+      if (give_up || steady(changes[i])) moving |= changes[i];
+    }
+    return {last, waited, moving};
   }
 }
 
@@ -186,7 +268,7 @@ int main(int argc, char* argv[]) {
   QFile manifest_file(folder.filePath(QStringLiteral("manifest.tsv")));
   if (!manifest_file.open(QIODevice::WriteOnly | QIODevice::Text)) stop(QStringLiteral("cannot write the manifest"));
   QTextStream manifest(&manifest_file);
-  manifest << "file\tasked\ttheme\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\n";
+  manifest << "file\tasked\ttheme\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\tmoving\n";
 
   int saved = 0;
   {
@@ -216,16 +298,21 @@ int main(int argc, char* argv[]) {
       screens.removeDuplicates();
     }
 
+    const std::vector<const QObject*> owners{&window, &api};
     const auto save = [&](QWidget* what, const QString& name, const QString& theme, const QString& scale,
-                          const QString& size, bool opened, int waited) {
-      const QPixmap picture = what->grab();
+                          const QString& size, bool opened) {
+      const Rested rested = rest(what, owners, o.settle_ms);
       const QString file = QStringLiteral("%1__%2__%3__s%4.png")
                                .arg(QString(name).replace(QLatin1Char('/'), QLatin1Char('_')), theme, size)
                                .arg(qRound(scale.toDouble() * 100));
-      if (!picture.save(folder.filePath(file))) stop(QStringLiteral("cannot write ") + file);
-      manifest << file << '\t' << name << '\t' << theme << '\t' << scale << '\t' << size << '\t' << picture.width()
-               << 'x' << picture.height() << '\t' << (opened ? "yes" : "NO") << '\t'
-               << QString::fromStdString(window.active_screen_id()) << '\t' << waited << '\n';
+      if (!rested.picture.save(folder.filePath(file))) stop(QStringLiteral("cannot write ") + file);
+      const QRect m = rested.moving;
+      manifest << file << '\t' << name << '\t' << theme << '\t' << scale << '\t' << size << '\t'
+               << rested.picture.width() << 'x' << rested.picture.height() << '\t' << (opened ? "yes" : "NO") << '\t'
+               << QString::fromStdString(window.active_screen_id()) << '\t' << rested.waited_ms << '\t'
+               << (m.isEmpty() ? QStringLiteral("-")
+                               : QStringLiteral("%1,%2,%3,%4").arg(m.x()).arg(m.y()).arg(m.width()).arg(m.height()))
+               << '\n';
       ++saved;
     };
 
@@ -239,18 +326,15 @@ int main(int argc, char* argv[]) {
           for (const QString& screen : screens) {
             const bool opened = window.navigate_to(screen.toStdString());
             window.dismiss_notification();
-            const int waited = settle(&window, o.settle_ms);
-            save(&window, screen, theme, scale, size, opened, waited);
+            save(&window, screen, theme, scale, size, opened);
           }
           if (o.dialogs) {
             if (QDialog* palette = window.open_command_palette()) {
-              const int waited = settle(palette, 120);
-              save(palette, QStringLiteral("dialog-command-palette"), theme, scale, size, true, waited);
+              save(palette, QStringLiteral("dialog-command-palette"), theme, scale, size, true);
               palette->close();
             }
             if (QDialog* help = window.open_shortcut_help()) {
-              const int waited = settle(help, 120);
-              save(help, QStringLiteral("dialog-shortcut-help"), theme, scale, size, true, waited);
+              save(help, QStringLiteral("dialog-shortcut-help"), theme, scale, size, true);
               help->close();
             }
             QApplication::processEvents();
