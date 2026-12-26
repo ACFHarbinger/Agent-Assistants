@@ -217,14 +217,15 @@ std::vector<DetectedPanel> recorded_panels(const std::string& out_dir, const std
     return {};
 }
 
-void record_cut_page(const std::string& out_dir, const EditedPage& cut) {
+std::string record_cut_page(const std::string& out_dir, const EditedPage& cut) {
     const QDir out_root(QString::fromStdString(out_dir));
     const QFileInfo source(QString::fromStdString(cut.source_path));
     PageExportRecord page{source.fileName(), source.filePath(), {}, compute_source_sha256_hex(cut.source_path), {}};
-    if (page.source_sha.isEmpty() || source.lastModified() != cut.modified) return;
+    if (page.source_sha.isEmpty() || source.lastModified() != cut.modified)
+        return "the image file has changed since it was opened";
     for (const auto& panel : cut.panels) {
         const QByteArray sha = compute_source_sha256_hex((out_dir + "/").append(panel.filename));
-        if (sha.isEmpty()) return;
+        if (sha.isEmpty()) return "a frame could not be read back";
         page.panels.emplace_back(cut.source_path, panel.filename, sha, panel);
     }
     QJsonArray pages, completed;
@@ -234,16 +235,21 @@ void record_cut_page(const std::string& out_dir, const EditedPage& cut) {
             pages.append(item);
             continue;
         }
-        // Records go by file name. Another folder's page of this name keeps its record.
-        if (other.value("source_sha256").toString().toLatin1() != page.source_sha &&
-            canon_path(other.value("source_path").toString()) != canon_path(page.source_path))
-            return;
+        // Records go by file name. A page that a batch export put here has its crops in its own
+        // folder, which this cut did not touch: it keeps its record while it is another image, from
+        // another place, that still exists. In every other case the record follows the crops.
+        const QString from = other.value("source_path").toString();
+        if (!other.value("page_dir").toString().isEmpty() &&
+            other.value("source_sha256").toString().toLatin1() != page.source_sha &&
+            canon_path(from) != canon_path(page.source_path) && QFileInfo::exists(from))
+            return "the folder holds another page named " + page.entry.toStdString();
     }
     pages.append(page_to_json(page));
     // Not completed: a batch export still has to put it in the page's own folder.
     for (const auto& item : load_json(out_root.filePath(kProgressName)).value("completed").toArray())
         if (item.toString() != page.entry) completed.append(item);
     write_records(out_root, pages, completed);
+    return {};
 }
 
 BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,

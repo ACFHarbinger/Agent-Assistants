@@ -422,7 +422,7 @@ int main(int argc, char* argv[]) {
     for (const auto& panel : cut.panels)
         assert(crop_panel_polygon(page_image, panel.polygon)
                    .save(QDir(single_out).filePath(QString::fromStdString(panel.filename))));
-    record_cut_page(single_out.toStdString(), cut);
+    assert(record_cut_page(single_out.toStdString(), cut).empty());
     const auto cut_recorded = recorded_panels(single_out.toStdString(), grid_page, ReadingOrder::Ltr);
     assert(cut_recorded.size() == 4 && cut_recorded[0].polygon == moved_panel);
     assert(export_batch_panel_folder(replay_in.toStdString(), single_out.toStdString(), ltr_params).ok);
@@ -435,7 +435,7 @@ int main(int argc, char* argv[]) {
         assert(QFile::copy(QDir(single_out).filePath(QString::fromStdString(panel.filename)),
                            QDir(stale_out).filePath(QString::fromStdString(panel.filename))));
     cut.modified = cut.modified.addSecs(-60);
-    record_cut_page(stale_out.toStdString(), cut);
+    assert(!record_cut_page(stale_out.toStdString(), cut).empty());
     assert(recorded_panels(stale_out.toStdString(), grid_page, ReadingOrder::Ltr).empty());
 
     // A page cut on its own does not take the place of another folder's page of the same name.
@@ -450,7 +450,7 @@ int main(int argc, char* argv[]) {
     for (const auto& panel : twin.panels)
         assert(crop_panel_polygon(twin_image, panel.polygon)
                    .save(stop_root.filePath(QString::fromStdString(panel.filename))));
-    record_cut_page(stop_out.toStdString(), twin);
+    assert(!record_cut_page(stop_out.toStdString(), twin).empty());
     assert(recorded("auto_panels_progress.json", "completed") == 6);
     assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
     assert(recorded_panels(stop_out.toStdString(), twin.source_path, ReadingOrder::Ltr).empty());

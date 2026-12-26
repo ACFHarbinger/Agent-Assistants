@@ -304,6 +304,59 @@ void another_page_never_gets_these_panels(const QDir& root) {
   again.meter.pump_until([&] { return again.cut()->isEnabled(); });
   check(again.export_folder(root.filePath("replaced"), kept) && !exported(kept, "page.png", kFirst),
         "nor is a replaced image cut with the panels of the old one");
+
+  Cutter late(root.filePath("pages/001.png"), root.filePath("no records"));
+  late.ready();
+  {
+    HoldJobs hold(HoldJobs::Kind::Process);
+    late.write_to(out);  // the folder records this page, and reading that has to wait
+    late.arrange(SheetArrangement::Grid);
+    late.open(root.filePath("pages/002.png"));
+  }
+  { HoldJobs ended(HoldJobs::Kind::Process); }  // whatever was waiting has run by now
+  QCoreApplication::processEvents();
+  check(late.export_folder(pages, out) && !exported(out, "002.png", kFirst),
+        "nor do recorded panels that were still being read land on the next page");
+}
+
+// Records go by file name, so two pages of one name cannot both be recorded in a folder.
+void a_page_of_the_same_name(const QDir& root) {
+  for (const char* folder : {"first", "second", "third"}) root.mkpath(folder);
+  const auto first = root.filePath("first/page.png"), second = root.filePath("second/page.png");
+  const auto third = root.filePath("third/page.png");
+  const auto kept = root.filePath("twin kept"), copied = root.filePath("twin copied"), gone = root.filePath("twin gone");
+  save(page(Qt::darkBlue), first);
+  save(page(Qt::darkMagenta, 150), second);
+  QFile::copy(first, third);
+  {
+    Cutter cutter(first, kept);
+    cutter.ready();
+    cutter.move_corner(kFirst);
+    for (const auto& out : {kept, copied, gone}) cutter.export_folder(root.filePath("first"), out);
+  }
+  const auto cut_moved = [&](const QString& path, const QString& out, const QPoint& corner = kSecond) {
+    Cutter cutter(path, out);
+    cutter.ready();
+    cutter.move_corner(corner);
+    return cutter.cut_page() && !cutter.says("not recorded") && exported(out, "page.png", corner);
+  };
+  {
+    Cutter cutter(second, kept);
+    check(cutter.ready() && !cutter.has(kFirst), "a page of the same name in another folder has its own panels");
+    cutter.move_corner(kSecond);
+    check(cutter.cut_page() && cutter.says("another page named page.png"),
+          "cutting it says that its panels are not recorded");
+    check(exported(kept, "page.png", kFirst) && !exported(kept, "page.png", kSecond),
+          "and the exported page keeps its record");
+  }
+  const auto flat = root.filePath("twin flat");
+  check(cut_moved(first, flat, kFirst) && cut_moved(second, flat) && !exported(flat, "page.png", kFirst),
+        "of two pages cut on their own, the one cut last is recorded");
+  check(cut_moved(third, copied), "the same image from another folder is recorded");
+  save(page(Qt::darkGreen, 150), first);
+  check(cut_moved(first, kept), "so is the exported page itself once its image has changed");
+  QFile::remove(first);
+  check(cut_moved(second, gone), "and a page whose namesake no longer exists");
 }
 
 void a_changed_image_starts_over(const QDir& root) {
@@ -345,6 +398,7 @@ int main(int argc, char** argv) {
   cut_frames_remembers_the_page(root);
   find_again_drops_the_corners(root);
   another_page_never_gets_these_panels(root);
+  a_page_of_the_same_name(root);
   a_changed_image_starts_over(root);
   return failures ? 1 : 0;
 }

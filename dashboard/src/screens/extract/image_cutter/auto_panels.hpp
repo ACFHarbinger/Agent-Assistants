@@ -89,10 +89,12 @@ struct EditedPage {
 std::vector<DetectedPanel> recorded_panels(const std::string& out_dir, const std::string& source_path,
                                            ReadingOrder order);
 
-// Records a page cut on its own into `out_dir`, for recorded_panels and the next batch export.
-// `page.modified` must be set. Nothing is recorded when the image has changed since, when a crop is
-// missing, or when the folder holds a record of another image with the same file name.
-void record_cut_page(const std::string& out_dir, const EditedPage& page);
+// Records a page cut on its own into `out_dir`, for recorded_panels and the next batch export, and
+// returns an empty string. `page.modified` must be set. Otherwise nothing is recorded and the reason
+// is returned, in words for the user: the image has changed since, a crop is missing, or a batch
+// export put another image of this file name there (from another path that still exists).
+// A batch export, by contrast, replaces a same-named page of another folder, crops and record.
+std::string record_cut_page(const std::string& out_dir, const EditedPage& page);
 
 // `keep_going(done, total)` is asked before each page, with `total` above 0; false stops there.
 // Running the export again picks up where it stopped. A page that was recorded before and has not

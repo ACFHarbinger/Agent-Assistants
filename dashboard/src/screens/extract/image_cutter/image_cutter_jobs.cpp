@@ -28,6 +28,7 @@ struct Cut {
 struct CutResult {
     std::vector<GalleryItem> items;
     bool stopped = false;
+    std::string unrecorded{};  // why the page's panels were not recorded, if they were not
 };
 
 bool save_cut(const QImage& source, const Cut& cut, const std::string& out_dir, GalleryItem& item) {
@@ -300,15 +301,19 @@ void ImageCutterPanel::start_cut_now() {
                     result.items.push_back(std::move(item));
                 job.post([this, percent = (i + 1) * 100 / total] { progress_bar_->setValue(percent); });
             }
-            if (panels && static_cast<int>(result.items.size()) == total) record_cut_page(out_dir, page);
+            if (panels && static_cast<int>(result.items.size()) == total)
+                result.unrecorded = record_cut_page(out_dir, page);
             return result;
         },
         [this, total, out_dir](const CutResult& result) {
-            finish_run(result.stopped
-                           ? QString("Cancelled after %1 / %2 frame(s).").arg(result.items.size()).arg(total)
-                           : QString("Cut %1 frame(s) into %2")
-                                 .arg(result.items.size())
-                                 .arg(QString::fromStdString(out_dir)));
+            QString summary = result.stopped
+                                  ? QString("Cancelled after %1 / %2 frame(s).").arg(result.items.size()).arg(total)
+                                  : QString("Cut %1 frame(s) into %2")
+                                        .arg(result.items.size())
+                                        .arg(QString::fromStdString(out_dir));
+            if (!result.unrecorded.empty())
+                summary += QString(". Panels not recorded: %1.").arg(QString::fromStdString(result.unrecorded));
+            finish_run(summary);
             if (!result.items.empty()) emit cut_completed(result.items);
         });
 }
