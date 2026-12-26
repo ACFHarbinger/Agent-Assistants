@@ -429,6 +429,12 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME navigation_contract_gui_test COMMAND navigation_contract_gui_test)
     set_tests_properties(navigation_contract_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Pictures of every screen for a before-and-after comparison. Run by hand, not a test.
+    add_executable(screen_capture test/app/screen_capture.cpp)
+    target_link_libraries(screen_capture PRIVATE dashboard_shell)
+    target_include_directories(screen_capture PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(screen_capture PRIVATE -Wall -Wextra -Wpedantic)
+
     # A widget can ask its window for the theme's sizes (#546).
     add_executable(theme_sizes_gui_test test/app/theme_sizes_gui_test.cpp)
     target_link_libraries(theme_sizes_gui_test PRIVATE dashboard_shell)
