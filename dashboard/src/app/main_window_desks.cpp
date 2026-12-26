@@ -26,8 +26,8 @@ QComboBox* MainWindow::build_desk_box(QWidget* parent) {
   for (const std::string& id : desk_choices()) {
     desk_box_->addItem(QString::fromStdString(desk_label(id)), QString::fromStdString(id));
   }
-  desk_box_->setCurrentIndex(desk_box_->findData(QString::fromStdString(nav_desk_)));
-  // activated(): the person's choice only, not a selection made from here.
+  // The window shows the desk in force once it is built (apply_nav_desk), with or without a
+  // settings store. activated(): the person's choice only, not a selection made from here.
   QObject::connect(desk_box_, &QComboBox::activated, this,
                    [this](int index) { set_nav_desk(desk_box_->itemData(index).toString().toStdString()); });
   return desk_box_;

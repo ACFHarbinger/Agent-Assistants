@@ -123,9 +123,16 @@ void test_selector(MainWindow& window, int every) {
   check(window.nav_tree()->rootIsDecorated() && rule_of(window) == nullptr &&
             window.visible_nav_item_count() == every,
         "All Screens is the grouped sidebar, with no line");
+
+  // What a person does: a key on the selector, here from the last choice to the one above it.
+  press(box, Qt::Key_Up);
+  check(window.nav_desk() == "crew" && listed(window) == with_pinned(desk("crew").screens),
+        "a key on the selector opens that desk (" + window.nav_desk() + ")");
+  window.set_nav_desk("all");
 }
 
 void test_desk_list(MainWindow& window, SettingsStore& settings) {
+  window.navigate_to("tasks");  // pinned, so every desk lists it
   const std::string was_open = window.active_screen_id();
   window.set_nav_desk("review");
   QApplication::processEvents();
@@ -138,6 +145,8 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
 
   const QTreeWidget* tree = window.nav_tree();
   QTreeWidgetItem* rule = rule_of(window);
+  check(tree->currentItem() && id_of(tree->currentItem()) == "tasks" && tree->currentItem()->isSelected(),
+        "the open screen is the selected row of the desk's list");
   check(!tree->rootIsDecorated(), "a desk's list has no room for group arrows");
   check(tree->topLevelItemCount() == 11, "ten screens and one line, with no group above them");
   check(rule && tree->indexOfTopLevelItem(rule) == 3, "the line is under the three pinned screens");
@@ -152,6 +161,12 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
   check(window.nav_item_text("tasks") == "Tasks (3)", "and keeps it when another desk opens");
   window.set_tasks_unread_count(0);
   check(window.nav_item_text("tasks") == "Tasks", "and loses it when nothing is unread");
+  window.set_questions_waiting_count(2);
+  check(window.nav_item_text("bus") == "Agent Bus & Questions (2)", "the bus shows its count in a desk");
+  window.set_nav_desk("train");
+  check(window.nav_item_text("bus") == "Agent Bus & Questions (2)", "and keeps it when another desk opens");
+  window.set_questions_waiting_count(0);
+  window.set_nav_desk("game");
   check(window.nav_item_text("bus") == "Agent Bus & Questions", "the bus is listed by its label");
   check(listed(window) == with_pinned(desk("game").screens), "Game Desk lists its own: " + joined(listed(window)));
   check(window.nav_item_text("review").isEmpty(), "a screen of another desk is not listed");
@@ -282,7 +297,9 @@ void test_settings_dialog(MainWindow& window, SettingsStore& settings) {
   auto* dialog = window.findChild<QDialog*>("applicationSettings");
   auto* box = dialog ? dialog->findChild<QComboBox*>("ui.nav_desk") : nullptr;
   check(box && box->count() == 7 && box->currentData().toString() == "all", "Application Settings offers the desk");
-  if (!box) return;
+  // Without its choices the rest would leave the dialog unsaved, and closing it asks a question
+  // that nobody here answers.
+  if (!box || box->count() != 7) return;
   box->setCurrentIndex(box->findData("crew"));
   check(window.nav_desk() == "all", "a choice there waits for Update");
   dialog->findChild<QPushButton*>("settingsUpdate")->click();
@@ -325,6 +342,31 @@ int main(int argc, char* argv[]) {
     check(again.nav_desk() == "crew" && again.nav_desk_box()->currentText() == "Crew Desk",
           "a new window opens on the saved desk (" + again.nav_desk() + ", at " + again.active_screen_id() + ")");
     check(listed(again) == with_pinned(desk("crew").screens), "and lists it");
+
+    // With the sidebar hidden, typing must not start in the filter nobody can see.
+    again.set_sidebar_collapsed(true);
+    {
+      MainWindow hidden_bar(&api, &settings, &launcher, root.string(), root.string());
+      hidden_bar.show();
+      hidden_bar.activateWindow();
+      for (int i = 0; i < 20 && !QApplication::focusWidget(); ++i) {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+      }
+      const QWidget* typing = QApplication::focusWidget();
+      check(hidden_bar.is_sidebar_collapsed(), "a new window keeps the sidebar hidden");
+      check(typing && typing->isVisible() && !hidden_bar.sidebar_widget()->isAncestorOf(typing),
+            std::string("with the sidebar hidden, the keyboard starts on a control that shows (") +
+                (typing ? typing->metaObject()->className() : "nothing") + ")");
+    }
+    again.set_sidebar_collapsed(false);
+
+    // No settings store: nothing is saved, and the selector still says what the sidebar shows.
+    MainWindow bare(&api, nullptr, &launcher, root.string(), root.string());
+    check(bare.nav_desk() == "all" && bare.nav_desk_box()->currentText() == "All Screens",
+          "a window with no settings store shows All Screens (" +
+              bare.nav_desk_box()->currentText().toStdString() + ")");
+    bare.set_nav_desk("game");
+    check(bare.nav_desk() == "game" && listed(bare) == with_pinned(desk("game").screens), "and still opens a desk");
   }
   std::filesystem::remove_all(root, ec);
   std::cout << "nav_desks_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
