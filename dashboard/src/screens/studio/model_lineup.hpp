@@ -30,6 +30,7 @@ struct ModelPose {
 
 struct ModelMember {
   figure_lab::Subject subject;
+  QString sourceHash;
   int variant = 0;
   ModelPose pose;
   std::optional<ModelPose> before;
@@ -87,12 +88,14 @@ class ModelLineup final : public QWidget {
   void populate();
   void activate(const QStringList& ids = {});
   void follow(const QString& id);
+  void calibrate(const QString& id, int variant);
   void include(const QStringList& ids, bool replace = false);
   Member member(const QString& id) const { return members_.value(id); }
   QStringList members() const { return order_; }
 
  signals:
   void inspect(const QString& id);
+  void measured(const QString& id);
 
  protected:
   void showEvent(QShowEvent*) override;

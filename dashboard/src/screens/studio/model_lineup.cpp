@@ -15,6 +15,7 @@
 #include <cmath>
 
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
+#include "screens/studio/studio_glb.hpp"
 #include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::studio {
@@ -24,6 +25,7 @@ struct Result {
   std::shared_ptr<const fl::FigureMesh> mesh;
   fl::Anatomy report;
   QString error;
+  QString hash;
 };
 
 Result analyse(QByteArray bytes, std::shared_ptr<const fl::FigureMesh> mesh,
@@ -32,10 +34,10 @@ Result analyse(QByteArray bytes, std::shared_ptr<const fl::FigureMesh> mesh,
     auto parsed = std::make_shared<fl::FigureMesh>();
     std::string err;
     if (!fl::parse_figure_glb({bytes.begin(), bytes.end()}, *parsed, &err, fl::kStudyTriangleLimit))
-      return {{}, {}, QString::fromStdString(err)};
+      return {{}, {}, QString::fromStdString(err), {}};
     mesh = std::move(parsed);
   }
-  return {mesh, fl::measure_anatomy(*mesh, card, marks), {}};
+  return {mesh, fl::measure_anatomy(*mesh, card, marks), {}, bytes.isEmpty() ? QString{} : sha256(bytes)};
 }
 
 QString mode(const ModelPose& pose) {
@@ -83,6 +85,11 @@ void ModelLineup::follow(const QString& id) {
   if (!order_.contains(id)) include({id});
   select(id);
   stage_->centreOn(id);
+}
+
+void ModelLineup::calibrate(const QString& id, int variant) {
+  follow(id);
+  if (current_ == id && variant >= 0 && variant < variant_->count()) variant_->setCurrentIndex(variant);
 }
 
 void ModelLineup::include(const QStringList& ids, bool replace) {
@@ -189,6 +196,7 @@ void ModelLineup::process(const Member& row, QByteArray bytes) {
     watcher->deleteLater();
     if (generation == row->generation && member(row->subject.id) == row) {
       row->pose.mesh = result.mesh;
+      if (!result.hash.isEmpty()) row->sourceHash = result.hash;
       row->pose.report = result.report;
       row->pose.serial = ++serial_;
       row->status = result.error.isEmpty() ? QString::fromStdString(result.report.warning) : result.error;
@@ -204,6 +212,8 @@ void ModelLineup::finish(const Member& row) {
   row->busy = false;
   --active_;
   refresh();
+  if (!row->pending && row->pose.mesh && member(row->subject.id) == row)
+    emit measured(row->subject.id);
   QTimer::singleShot(0, this, &ModelLineup::loadNext);
 }
 

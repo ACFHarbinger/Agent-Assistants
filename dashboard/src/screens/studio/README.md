@@ -2,7 +2,57 @@
 
 Open **Creation & Pipeline → Art & 3D Studio** or use `#/studio?id=<card-id>`.
 The picker follows the active character across Measure 2D, Lineup, Asset
-boards, Cast, Figure Lab and 3D lineup. **Alt+1** through **Alt+6** select these views.
+boards, Cast, Figure Lab, 3D lineup and Edit 3D. **Alt+1** through **Alt+7** select these views.
+
+## Edit and export a copy
+
+1. Choose **Edit 3D** or open `#/studio?tab=edit&id=<card-id>`. Choose a
+   version, then **Set ruler in lineup** to check the ground, heels and
+   crown. Return with **Alt+7**. Studio uses that ruler only when the
+   version and the SHA-256 of the model match. **Open GLB** instead
+   loads a detached local draft, with glTF metres as the unit.
+2. Compare the edited figure against a ghost or alongside the original.
+   Adjust height, then width, depth and station height at the bust, waist
+   and hips. **Copy Figure Lab** brings in the current measurement profile.
+   The controls use the unmasked stature. The heel lift stays fixed and
+   headwear moves with the crown. Where separate contours identify the
+   torso, the effect fades laterally. Inspect sleeves and fused parts from
+   several angles. Drafts stay in memory, keyed by source and digest.
+3. **Export GLB** writes to a new path. Studio bakes static triangle meshes
+   in world coordinates, keeps node transforms, indices, materials and UVs,
+   updates normals and tangents, then reads back and checks the geometry.
+   An unchanged export keeps the original bytes. Use Blender for skinning,
+   animations, morphs, shared instances and compressed geometry. Return
+   self-contained GLB files with unpacked triangles for inspection.
+
+### Blender
+
+Select **Sculpt**, **Split fused prop** or **Rig & weights**, then **Send
+to Blender**. The chosen folder gets a fresh subfolder with `sent.glb`,
+its digest and task instructions in `README.md`. Import the GLB in Blender,
+keep its origin and units and export `return.glb` beside it. **Import return**
+checks the sent file against this session's digest and opens the returned
+geometry as a detached draft. Use **Open GLB** to inspect a file independently
+after a restart. Neither path replaces a model or links a return to a card.
+
+### Review card targets
+
+**Review card** is available for a linked cast version. A confirmed ruler
+allows height in whole centimetres. Select build, bust and height class
+explicitly from the card schema. Widths and depths stay in the model.
+**Preview exact changes** shows the Cast service's unified diff, current and
+proposed card digests, source model digest and art locks. Missing or changed
+lock hashes block approval. Safe Share can also prevent verification.
+
+The cast freeze (#491) remains in force until UI-OVERHAUL-03 sign-off.
+A signed-in Overseer must confirm sign-off and approve the displayed change.
+Studio rechecks the account, model, art locks and diff before submitting.
+The Cast service checks the expected card SHA-256 on save. Model export
+and card approval are independent actions.
+
+The offscreen tests use synthetic files and an in-memory Cast transport.
+Set `STUDIO_TEST_BLENDER` to a Blender executable for a headless import
+and export in `studio_edit_gui_smoke`.
 
 ## Compare models in millimetres
 

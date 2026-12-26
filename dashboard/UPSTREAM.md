@@ -756,6 +756,8 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/view3d/figure_measure.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/anatomy.cpp` | ca-only | Anatomical stations, masked scale and millimetre differences. |
 | `src/screens/figure_lab/view3d/anatomy.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/proportion_edit.cpp` | ca-only | Shared deformation in figure and GLB world coordinates, with fixed sole and crown offsets. |
+| `src/screens/figure_lab/view3d/proportion_edit.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/section_contours.cpp` | ca-only | Trace closed torso sections and identify unreliable cuts. |
 | `src/screens/figure_lab/view3d/figure_bench.cpp` | ca-only | M2 CPU measurement bench v1 from mesh ground truth. |
 | `src/screens/figure_lab/view3d/figure_bench.hpp` | ca-only | |
@@ -1048,6 +1050,14 @@ did not are verbatim at the new pin.
 | `src/screens/studio/art_lineup.cpp` | ca-only | Load visible concept locks and align them on a common floor. |
 | `src/screens/studio/art_lineup.hpp` | ca-only | |
 | `src/screens/studio/model_lineup.hpp` | ca-only | |
+| `src/screens/studio/model_editor.cpp` | ca-only | Draft lifecycle, asynchronous preview and export. |
+| `src/screens/studio/model_editor.hpp` | ca-only | |
+| `src/screens/studio/model_editor_controls.cpp` | ca-only | Interactive height, width, depth and station controls. |
+| `src/screens/studio/studio_glb.cpp` | ca-only | Preserve GLB scenes and verify baked vertices. |
+| `src/screens/studio/studio_glb.hpp` | ca-only | |
+| `src/screens/studio/blender_transfer.cpp` | ca-only | New-file exports, Blender instructions and return validation. |
+| `src/screens/studio/card_review.cpp` | ca-only | Exact target preview, source locks and overseer approval through Cast. |
+| `src/screens/studio/card_review.hpp` | ca-only | |
 | `src/screens/studio/model_lineup.cpp` | ca-only | Bounded model loading, character selection and measurement table. |
 | `src/screens/studio/model_stage.cpp` | ca-only | Shared orthographic camera, millimetre grid and overlay tiles. |
 | `src/screens/studio/model_controls.cpp` | ca-only | 3D lineup camera and landmark controls. |
@@ -1342,6 +1352,7 @@ did not are verbatim at the new pin.
 | `test/screens/figure_lab/screen/figure_lab_screen_logic_test.cpp` | ca-only | Request paths, reply reading, body builders, ratio lock and trait map. |
 | `test/screens/figure_lab/view3d/figure_m2_mesh_test.cpp` | ca-only | Qt-free test of M2 mesh stations, perimeter and the CPU bench. |
 | `test/screens/figure_lab/view3d/anatomy_test.cpp` | ca-only | Analytic section checks and optional read-only cast survey. |
+| `test/screens/figure_lab/view3d/proportion_edit_test.cpp` | ca-only | Fixed-ruler and world-coordinate deformation checks. |
 | `test/screens/figure_lab/view3d/figure_m4_proxy_test.cpp` | ca-only | Qt-free test of the M4 proxy body, bench v2, lighting and wire span. |
 | `test/screens/figure_lab/view3d/figure_view3d_core_test.cpp` | ca-only | Qt-free test of the 3D core. |
 | `test/screens/figure_lab/view3d/figure_view3d_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the 3D view on a synthetic figure. |
@@ -1459,6 +1470,9 @@ did not are verbatim at the new pin.
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/studio/studio_workspace_gui_smoke.cpp` | ca-only | Exercise the Studio workspace with synthetic locks and an in-memory mesh. |
 | `test/screens/studio/studio_models_gui_smoke.cpp` | ca-only | Interactive lineup, masking, station and variant checks. |
+| `test/screens/studio/studio_edit_gui_smoke.cpp` | ca-only | Edit, export and re-import a synthetic mannequin, with optional Blender round trip. |
+| `test/screens/studio/studio_card_gui_smoke.cpp` | ca-only | Target selection, stale replies, exact diffs, roles, hash checks and conflicts. |
+| `test/screens/studio/studio_glb_tests.cpp` | ca-only | Transformed, indexed, interleaved geometry and pass-through checks. |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_attachments_gui_test.cpp` | ca-only | Attachment thumbnails, stale-decode drops and the 4K UI-thread stall limit. |
 | `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |
