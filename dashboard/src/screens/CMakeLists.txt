@@ -464,8 +464,9 @@ add_screen(crawl ANY_QT API_CLIENT
   CORE_LINK search_core  # the preview reply is parsed there
   QT register.cpp register.hpp crawl_screen.cpp crawl_screen_preview.cpp crawl_screen.hpp)
 add_screen_test(NAME crawl_core_tests DIR crawl SOURCES crawl_core_test.cpp LINK crawl_core)
+# The HTTP smoke test creates an ApiClient and needs the full dashboard API.
 add_screen_test(NAME crawl_gui_smoke_test DIR crawl SOURCES crawl_gui_smoke_test.cpp
-  LINK crawl_qt GUI ANY_QT)
+  LINK crawl_qt GUI)
 
 add_screen(blind ANY_QT API_CLIENT
   CORE blind_model.cpp blind_model.hpp best_of_four_model.cpp best_of_four_model.hpp

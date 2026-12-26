@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
 
     namespace fs = std::filesystem;
     std::vector<StitchInputItem> inputs;
-    for (const auto& f : frames) inputs.push_back({f, std::nullopt, "", std::nullopt});
+    for (const auto& f : frames) inputs.push_back({f, std::nullopt, "", std::nullopt, {}, {}});
 
     // 1. Horizontal merge
     {

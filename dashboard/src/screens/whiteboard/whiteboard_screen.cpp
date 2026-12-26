@@ -32,11 +32,12 @@ NoteRecord board_from_summary(const NoteSummary& summary) {
   note.supertags = summary.supertags;
   return note;
 }
-#endif
+#else
 
 QJsonObject json_object(const std::string& text) {
   return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object();
 }
+#endif
 
 }  // namespace
 

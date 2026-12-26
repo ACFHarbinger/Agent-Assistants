@@ -1424,7 +1424,7 @@ did not are verbatim at the new pin.
 | `test/screens/stitch/pan_labeler_gui_smoke_test.cpp` | ca-only | Offscreen keyboard labelling and anonymized save on synthetic PNGs. |
 | `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. Updates `StitchInputItem` aggregate initializers for zero `-Wmissing-field-initializers` (#597). |
 | `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Bridge marks a registration-only input (#612). Expects the pan labeler tab. |
-| `test/screens/stitch/stitch_live_test.cpp` | verbatim | |
+| `test/screens/stitch/stitch_live_test.cpp` | adapted | Initialize both optional input identifiers for warning-clean builds. |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |

@@ -175,7 +175,7 @@ void EditorWidget::build_ui() {
   // The combo displays the set's name but carries its slug as item data: the
   // /sets/<key> routes (detail/edit/undo) all key by slug, and a display name
   // with spaces or capitals does not even match the route pattern (#256).
-  connect(set_box_, &QComboBox::currentIndexChanged, this, [this](int index) {
+  connect(set_box_, &QComboBox::currentIndexChanged, this, [this]([[maybe_unused]] int index) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
     const auto epoch = ++detail_epoch_;
     image_name_edit_->clear();
