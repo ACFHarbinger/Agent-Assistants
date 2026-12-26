@@ -5,6 +5,7 @@
 #include <QEvent>
 #include <QGridLayout>
 #include <QMargins>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -17,6 +18,7 @@
 #include "app/main_window.hpp"
 #include "app/server_launcher.hpp"
 #include "core/settings_store.hpp"
+#include "core/theme.hpp"
 #include "core/theme_metrics.hpp"
 #include "net/api_client.hpp"
 #include "support/isolated_settings.hpp"
@@ -166,6 +168,33 @@ void test_layout_gaps() {
   check(followers(panel) == 1, "the deleted layouts' followers are gone");
 }
 
+// Most screens are built first and put in the window afterwards. Their gaps must be the
+// window's once they are in it, with no theme change in between.
+void test_gaps_of_a_screen_built_first() {
+  ThemeOptions compact;
+  compact.density = UiDensity::Compact;
+  QWidget window;
+  window.setProperty(ui::kThemeMetricsProperty, ui::theme_metrics_map(compact));
+  window.setStyleSheet(QString::fromStdString(stylesheet_for_theme(compact)));
+  auto* stack = new QStackedWidget(&window);
+
+  auto* screen = new QWidget();  // no window yet
+  auto* outer = new QVBoxLayout(screen);
+  auto* panel = new QWidget(screen);
+  outer->addWidget(panel);
+  auto* inner = new QVBoxLayout(panel);
+  ui::theme_gaps(screen, outer, "space_lg", {"space_xxl"});
+  ui::theme_gaps(panel, inner, "space_md");
+  check(outer->spacing() == 10 && outer->contentsMargins() == QMargins(16, 16, 16, 16) && inner->spacing() == 8,
+        "a screen built outside a window has the default gaps");
+  stack->addWidget(screen);
+  QApplication::processEvents();
+  check(outer->spacing() == 8 && outer->contentsMargins() == QMargins(12, 12, 12, 12),
+        "put in a Compact window, its layout has Compact's gaps (" + std::to_string(outer->spacing()) + ")");
+  check(inner->spacing() == 6,
+        "and so has the layout of a panel inside it (" + std::to_string(inner->spacing()) + ")");
+}
+
 void test_main_window(MainWindow& window) {
   QWidget* inside = window.centralWidget();
   check(inside != nullptr, "the window has a central widget");
@@ -200,6 +229,7 @@ int main(int argc, char* argv[]) {
   qInstallMessageHandler(count_size_warnings);
   test_plain_window();
   test_layout_gaps();
+  test_gaps_of_a_screen_built_first();
 
   const auto root = std::filesystem::temp_directory_path() / ("ca-theme-sizes-" + std::to_string(::getpid()));
   std::error_code ec;

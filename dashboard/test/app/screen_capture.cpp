@@ -21,6 +21,9 @@
 // pulsing dot) is taken after --settle-ms, and the manifest's `moving` column says where it
 // moved, so `just harness::shots-diff` leaves that area out. Two runs of one build then give the same
 // pictures, but for a screen that prints the time (Agents > Overview's "Updated 19:22:10").
+//
+// A screen that asks the theme for a size by a misspelt name gets 0, which a picture shows as
+// a missing gap at best. Every such name is printed at the end and the run exits 1.
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
@@ -74,6 +77,16 @@ struct Options {
 };
 
 fs::path g_world;  // the throwaway home and data folder, once made
+
+QStringList g_misspelt;  // what theme_px() and theme_gaps() said about a name they do not know
+QtMessageHandler g_other_messages = nullptr;
+
+void note_misspelt_sizes(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+  if (message.startsWith(QStringLiteral("theme_px:")) || message.startsWith(QStringLiteral("theme_gaps:"))) {
+    if (!g_misspelt.contains(message)) g_misspelt << message;
+  }
+  if (g_other_messages) g_other_messages(type, context, message);
+}
 
 [[noreturn]] void stop(const QString& why) {
   std::fprintf(stderr, "screen_capture: %s\n", qPrintable(why));
@@ -273,6 +286,7 @@ int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
   QApplication::setCursorFlashTime(0);  // a blinking caret would make two runs differ
+  g_other_messages = qInstallMessageHandler(note_misspelt_sizes);
   const QDir folder(QDir(o.out).filePath(o.label));
   if (!folder.mkpath(QStringLiteral("."))) stop(QStringLiteral("cannot create ") + folder.path());
   QFile manifest_file(folder.filePath(QStringLiteral("manifest.tsv")));
@@ -367,5 +381,6 @@ int main(int argc, char* argv[]) {
   fs::current_path(fs::temp_directory_path(), ec);
   fs::remove_all(root, ec);
   std::printf("screen_capture: %d pictures in %s\n", saved, qPrintable(folder.path()));
-  return 0;
+  for (const QString& line : g_misspelt) std::fprintf(stderr, "screen_capture: %s\n", qPrintable(line));
+  return g_misspelt.isEmpty() ? 0 : 1;
 }
