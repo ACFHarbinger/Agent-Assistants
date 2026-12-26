@@ -97,6 +97,8 @@ did not are verbatim at the new pin.
 | `src/core/local_account_catalog.cpp` | ca-only | Definitions split out of `local_account.cpp`. |
 | `src/core/local_account_detail.hpp` | ca-only | Helpers and private types split out of `local_account.cpp`. |
 | `src/core/local_account.hpp` | ca-only | |
+| `src/core/job_list.cpp` | ca-only | Rows for pipeline jobs, workbench runs and the generation queue, their order and the strip's one line. |
+| `src/core/job_list.hpp` | ca-only | The list behind the job strip: what a row says, how it is stopped and which screen it opens. |
 | `src/core/nav_desks.cpp` | ca-only | The six desks, the three screens pinned on top of each, and which desk shows after a screen is opened. |
 | `src/core/nav_desks.hpp` | ca-only | The sidebar's desks: the screens one kind of work needs, in working order. |
 | `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. Adds the `figure_lab` descriptor (Figure Lab). |
@@ -1177,6 +1179,7 @@ did not are verbatim at the new pin.
 | `test/app/image_limits_test.cpp` | ca-only | An image past 256 MB decoded fails at Qt's default and loads after the raise. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
+| `test/core/job_list_test.cpp` | ca-only | Which jobs and runs get a row, what it says, its stop path and screen, the order of the list and the strip's line. |
 | `test/core/nav_desks_test.cpp` | ca-only | Each desk's screens in order, the pinned three, the two screens on two desks, and which desk shows after a screen is opened. |
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |

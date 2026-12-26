@@ -21,6 +21,8 @@ std::string to_lower_ascii(std::string_view s) {
   return out;
 }
 
+}  // namespace
+
 bool is_running_status(std::string_view status) {
   const std::string s = to_lower_ascii(status);
   return s == "running" || s == "scoring" || s == "stopping";
@@ -30,6 +32,8 @@ bool is_queued_status(std::string_view status) {
   const std::string s = to_lower_ascii(status);
   return s == "queued" || s == "waiting_gpu" || s == "pending";
 }
+
+namespace {
 
 bool is_active_status(std::string_view status) {
   return is_running_status(status) || is_queued_status(status);

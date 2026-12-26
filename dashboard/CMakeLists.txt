@@ -38,6 +38,7 @@ add_library(dashboard_core STATIC
   src/core/command_palette.cpp
   src/core/contact_sheet_triage.cpp
   src/core/global_shortcuts.cpp
+  src/core/job_list.cpp
   src/core/json/json_util.cpp
   src/core/layout_keys.cpp
   src/core/local_account.cpp
@@ -143,6 +144,11 @@ if(BUILD_TESTING)
   target_link_libraries(nav_desks_tests PRIVATE dashboard_core)
   target_compile_options(nav_desks_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME nav_desks_tests COMMAND nav_desks_tests)
+
+  add_executable(job_list_tests test/core/job_list_test.cpp)
+  target_link_libraries(job_list_tests PRIVATE dashboard_core)
+  target_compile_options(job_list_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME job_list_tests COMMAND job_list_tests)
 
   add_executable(theme_metrics_tests test/core/theme_metrics_test.cpp)
   target_link_libraries(theme_metrics_tests PRIVATE dashboard_core)

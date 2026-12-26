@@ -36,6 +36,11 @@ struct StatusBarState {
   int bus_stale_claims = 0;
 };
 
+// The state words of a job or a run: running now, or waiting to run. The Jobs pill counts by
+// them and the job list (core/job_list.hpp) gives a row by them.
+bool is_running_status(std::string_view status);
+bool is_queued_status(std::string_view status);
+
 // Defensive JSON parsers for existing read-only control endpoints (zero back-end changes).
 bool parse_gpu_lock_summary(std::string_view json, StatusBarState& state);
 bool parse_jobs_summary(std::string_view json, int& running_out, int& queued_out);
