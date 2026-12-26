@@ -456,6 +456,26 @@ void test_glb_mesh_reader(const std::filesystem::path& tmp_root) {
   EXPECT(std::abs(tri.bounds_min.x - 10.0) < 1e-6 && std::abs(tri.bounds_max.x - 12.0) < 1e-6);
   EXPECT(std::abs(tri.bounds_max.y - 2.0) < 1e-6);
   EXPECT(tri.tri_material[0] == 0 && tri.materials.size() == 1);  // default material only
+
+  // Quantized GLB positions are normalized before applying the node scale.
+  js = json;
+  js.replace(js.find("5126"), 4, "5122,\"normalized\":true");
+  js.insert(js.find("\"byteOffset\":0"), "\"byteStride\":8,");
+  while (js.size() % 4) js.push_back(' ');
+  glb.clear();
+  u32(0x46546C67u);
+  u32(2);
+  u32(static_cast<std::uint32_t>(12 + 8 + js.size() + 8 + 36));
+  u32(static_cast<std::uint32_t>(js.size()));
+  u32(0x4E4F534Au);
+  glb.insert(glb.end(), js.begin(), js.end());
+  u32(36);
+  u32(0x004E4942u);
+  for (auto v : {0x8000u, 0u, 0x7fffu, 0u, 0x7fff0000u, 0u, 0u, 0u, 0u}) u32(v);
+  EXPECT(parse_glb_mesh(glb, tri, &err));
+  EXPECT(tri.triangle_count() == 1);
+  EXPECT(std::abs(tri.bounds_min.x - 8.0) < 1e-6 && std::abs(tri.bounds_max.x - 12.0) < 1e-6);
+  EXPECT(std::abs(tri.bounds_max.y - 2.0) < 1e-6);
 }
 
 void test_lod_choice() {

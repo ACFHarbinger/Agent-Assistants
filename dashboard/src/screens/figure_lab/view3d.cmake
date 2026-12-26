@@ -5,6 +5,7 @@
 add_screen(figure_lab_view3d DIR view3d
   CORE figure_mesh.cpp figure_mesh.hpp figure_slice.cpp figure_slice.hpp
     figure_measure.cpp figure_measure.hpp figure_raster.cpp figure_raster.hpp
+    anatomy.cpp anatomy.hpp section_contours.cpp
     figure_stations.cpp figure_stations.hpp figure_bench.cpp figure_bench.hpp
     figure_proxy.cpp figure_proxy.hpp
   CORE_LINK figure_lab_core atlas_buildings_core
@@ -42,6 +43,8 @@ add_screen_test(NAME figure_lab_view3d_core_tests DIR view3d SOURCES figure_view
   LINK figure_lab_view3d_core)
 add_screen_test(NAME figure_lab_m2_mesh_tests DIR view3d SOURCES figure_m2_mesh_test.cpp
   LINK figure_lab_view3d_core)
+add_screen_test(NAME studio_anatomy_core_tests DIR view3d SOURCES anatomy_test.cpp
+  LINK figure_lab_view3d_core DEFINES ${figlab_view3d_define})
 add_screen_test(NAME figure_lab_m4_proxy_tests DIR view3d SOURCES figure_m4_proxy_test.cpp
   LINK figure_lab_view3d_core)
 add_screen_test(NAME figure_lab_slice_probe_test DIR view3d SOURCES figure_slice_probe_cli_test.cpp

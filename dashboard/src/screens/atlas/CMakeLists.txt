@@ -271,6 +271,17 @@ add_screen(atlas_buildings DIR buildings
     atlas_building_model_test_glb.cpp atlas_building_model.hpp
     atlas_building_mesh.cpp atlas_building_mesh_info.cpp atlas_building_mesh.hpp)
 
+# Some cast variants use EXT_meshopt_compression. Resolve the local decoder
+# lazily so removing an optional DCC installation cannot break app startup.
+if(UNIX)
+  file(GLOB meshopt_hints "$ENV{HOME}/Downloads/Apps/blender-*-linux-*/lib")
+  find_library(RP_MESHOPT_LIBRARY NAMES meshoptimizer PATHS ${meshopt_hints})
+  if(RP_MESHOPT_LIBRARY)
+    target_compile_definitions(atlas_buildings_core PRIVATE RP_MESHOPT_LIBRARY="${RP_MESHOPT_LIBRARY}")
+    target_link_libraries(atlas_buildings_core PRIVATE ${CMAKE_DL_LIBS})
+  endif()
+endif()
+
 add_screen_test(NAME atlas_building_core_tests DIR buildings SOURCES atlas_building_core_test.cpp
   LINK atlas_buildings_core atlas_scene_core DEFINES RP_BUILDING_TEST_HAS_SCENE=1 ${atlas_repo_define})
 if(RP_DASHBOARD_HAS_QT_QUICK3D)
