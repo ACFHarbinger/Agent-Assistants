@@ -1,5 +1,6 @@
 #include "lightbox_dialog.hpp"
 
+#include "gallery_thumb_loader.hpp"
 #include "screens/extract/options/options_model.hpp"
 
 #include <QApplication>
@@ -7,6 +8,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMetaObject>
 #include <QMovie>
 #include <QPushButton>
 #include <QScrollArea>
@@ -17,6 +19,7 @@
 namespace rp::dashboard::extract {
 
 LightboxDialog::LightboxDialog(QWidget* parent) : QDialog(parent) {
+    decode_pool_.setMaxThreadCount(1);
     // Image-Toolkit's ImagePreviewWindow is a real top-level Window (minimize /
     // maximize / close), not a modal dialog that traps the Extract tab.
     setWindowFlags(Qt::Window | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint |
@@ -82,6 +85,12 @@ LightboxDialog::LightboxDialog(QWidget* parent) : QDialog(parent) {
             emit delete_item_requested(QString::fromStdString(items_[state_.current_index].path));
         }
     });
+}
+
+LightboxDialog::~LightboxDialog() {
+    ++load_generation_;
+    decode_pool_.clear();
+    decode_pool_.waitForDone();
 }
 
 void LightboxDialog::open_items(const std::vector<GalleryItem>& items, size_t start_index) {
@@ -187,27 +196,46 @@ void LightboxDialog::load_current() {
     }
     const auto& item = items_[state_.current_index];
     const QString qpath = QString::fromStdString(item.path);
-    source_pixmap_.load(qpath);
+    const quint64 generation = ++load_generation_;
+    loading_ = true;
+    source_pixmap_ = QPixmap();
     setWindowTitle(QString("Frame Lightbox — %1 (%2/%3)")
                        .arg(QString::fromStdString(item.name), QString::number(state_.current_index + 1),
                             QString::number(items_.size())));
+    image_label_->setPixmap(QPixmap());
+    image_label_->setText(QStringLiteral("Loading frame…"));
+    info_label_->setText(QString("%1 / %2 · %3 · loading")
+                             .arg(state_.current_index + 1)
+                             .arg(items_.size())
+                             .arg(QString::fromStdString(item.name)));
     if (item.extension() == "gif") {
         movie_ = new QMovie(qpath, QByteArray(), this);
         if (movie_->isValid()) {
+            loading_ = false;
             image_label_->setMovie(movie_);
             movie_->start();
-            image_label_->resize(source_pixmap_.isNull() ? QSize(480, 360) : source_pixmap_.size());
+            image_label_->resize(QSize(480, 360));
             info_label_->setText(
-                QString("%1 / %2 · %3 · GIF animation (%4x%5)")
+                QString("%1 / %2 · %3 · GIF animation")
                     .arg(state_.current_index + 1)
                     .arg(items_.size())
-                    .arg(QString::fromStdString(item.name), QString::number(source_pixmap_.width()),
-                         QString::number(source_pixmap_.height())));
+                    .arg(QString::fromStdString(item.name)));
             return;
         }
         delete movie_;
         movie_ = nullptr;
     }
+    decode_pool_.start([this, qpath, generation] {
+        const QImage image = decode_extract_image(qpath);
+        QMetaObject::invokeMethod(
+            this, [this, generation, image] { apply_decoded(generation, image); }, Qt::QueuedConnection);
+    });
+}
+
+void LightboxDialog::apply_decoded(quint64 generation, const QImage& image) {
+    if (generation != load_generation_) return;
+    loading_ = false;
+    source_pixmap_ = image.isNull() ? QPixmap() : QPixmap::fromImage(image);
     render_pixmap();
 }
 
@@ -215,7 +243,10 @@ void LightboxDialog::render_pixmap() {
     if (items_.empty() || state_.current_index >= items_.size()) return;
     const auto& item = items_[state_.current_index];
 
-    if (source_pixmap_.isNull()) {
+    if (loading_) {
+        image_label_->setPixmap(QPixmap());
+        image_label_->setText(QStringLiteral("Loading frame…"));
+    } else if (source_pixmap_.isNull()) {
         image_label_->setPixmap(QPixmap());
         image_label_->setText("Unable to load: " + QString::fromStdString(item.path));
     } else {

@@ -47,6 +47,7 @@ add_screen(extract_side DIR .
   QT options/options_panel.cpp options/options_panel.hpp export/export_panel.cpp export/export_panel.hpp
     export/frame_picker_dialog.cpp export/frame_picker_dialog.hpp queue/queue_panel.cpp queue/queue_panel.hpp
     recents/recents_panel.cpp recents/recents_panel.hpp gallery/gallery_panel.cpp gallery/gallery_panel_on_delete_selected.cpp gallery/gallery_panel.hpp
+    gallery/gallery_panel_thumbs.cpp gallery/gallery_thumb_loader.cpp gallery/gallery_thumb_loader.hpp
     gallery/lightbox_dialog.cpp gallery/lightbox_dialog.hpp folder/folder_media_grid.cpp
     folder/folder_media_grid.hpp image_cutter/auto_panels.cpp image_cutter/auto_panels.hpp
     image_cutter/image_cutter_auto.cpp image_cutter/image_cutter_panel.cpp image_cutter/image_cutter_panel.hpp

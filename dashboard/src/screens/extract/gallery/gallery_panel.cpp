@@ -1,5 +1,6 @@
 #include "gallery_panel.hpp"
 
+#include "gallery_thumb_loader.hpp"
 #include "lightbox_dialog.hpp"
 #include "screens/extract/options/options_model.hpp"
 #include "ui/frame/contact_sheet_keys.hpp"
@@ -17,8 +18,10 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPixmap>
 #include <QPushButton>
 #include <QRubberBand>
+#include <QScrollBar>
 #include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -128,6 +131,14 @@ ExtractGalleryPanel::ExtractGalleryPanel(QWidget* parent) : QWidget(parent) {
     connect(grid_view_, &QListWidget::customContextMenuRequested, this, &ExtractGalleryPanel::on_context_menu);
     connect(grid_view_, &QListWidget::itemDoubleClicked, this, &ExtractGalleryPanel::on_open_lightbox);
 
+    thumbs_ = new GalleryThumbLoader(this);
+    thumbs_->set_size(thumb_size_px_);
+    connect(thumbs_, &GalleryThumbLoader::thumb_ready, this, &ExtractGalleryPanel::on_thumb_ready);
+    connect(grid_view_->verticalScrollBar(), &QScrollBar::valueChanged, this,
+            [this](int) { request_visible_thumbs(); });
+    connect(grid_view_->horizontalScrollBar(), &QScrollBar::valueChanged, this,
+            [this](int) { request_visible_thumbs(); });
+
     set_thumbnail_size(thumb_size_px_);
 }
 
@@ -158,6 +169,14 @@ void ExtractGalleryPanel::set_thumbnail_size(int px) {
     }
     grid_view_->setIconSize(QSize(thumb_size_px_, thumb_size_px_));
     grid_view_->setGridSize(QSize(thumb_size_px_ + 24, thumb_size_px_ + 44));
+    if (thumbs_) {
+        thumbs_->set_size(thumb_size_px_);
+        const QIcon placeholder(QPixmap::fromImage(thumbs_->placeholder()));
+        for (int i = 0; i < grid_view_->count(); ++i) {
+            if (auto* item = grid_view_->item(i)) item->setIcon(placeholder);
+        }
+        schedule_visible_thumbs();
+    }
     emit thumbnail_size_changed(thumb_size_px_);
     update_status_bar();
 }
@@ -353,10 +372,15 @@ void ExtractGalleryPanel::rebuild_view() {
         if (mark != rp::dashboard::TriageMark::Unmarked) {
             label += QString("\n[%1]").arg(rp::dashboard::triage_mark_label(mark));
         }
-        auto* lw = new QListWidgetItem(QIcon(QString::fromStdString(item.path)), label, grid_view_);
+        const QIcon placeholder =
+            thumbs_ ? QIcon(QPixmap::fromImage(thumbs_->placeholder())) : QIcon();
+        auto* lw = new QListWidgetItem(placeholder, label, grid_view_);
         lw->setData(Qt::UserRole, QString::fromStdString(item.id));
+        lw->setData(Qt::UserRole + 1, QString::fromStdString(item.path));
         lw->setToolTip(QString::fromStdString(item.path));
     }
+    if (thumbs_) thumbs_->bump_generation();
+    schedule_visible_thumbs();
     if (!triage_.focused_id().empty()) selection_.focused_id = triage_.focused_id();
     sync_list_selection_from_state();
 }
