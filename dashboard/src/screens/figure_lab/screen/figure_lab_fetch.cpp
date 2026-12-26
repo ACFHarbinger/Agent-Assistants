@@ -41,7 +41,9 @@ QString noted(const QString& text, const QString& note) {
 void FigureLabWidget::set_api(ApiClient* api) { api_ = api; }
 void FigureLabWidget::fetch_art_data(const QString& path, bool json,
                                      std::function<void(const LabReply&)> done) {
-  request("GET", path, nullptr, json, kTimeoutMs, std::move(done), QStringLiteral("Lineup"));
+  const bool model = path.startsWith(QStringLiteral("/figure-lab/model?"));
+  request("GET", path, nullptr, json, model ? kModelTimeoutMs : kTimeoutMs,
+          std::move(done), QStringLiteral("Lineup"));
 }
 void FigureLabWidget::set_transport(Transport transport) { transport_ = std::move(transport); }
 void FigureLabWidget::set_status_callback(std::function<void(const std::string&)> callback) {

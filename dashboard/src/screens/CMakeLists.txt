@@ -509,10 +509,23 @@ add_subdirectory(figure_lab)
 if(TARGET studio_qt)
   find_package(Qt6 REQUIRED COMPONENTS Concurrent)
   target_sources(studio_qt PRIVATE studio/studio_workspace.hpp studio/studio_workspace.cpp
-                 studio/art_lineup.hpp studio/art_lineup.cpp)
+                 studio/art_lineup.hpp studio/art_lineup.cpp
+                 studio/model_lineup.hpp studio/model_lineup.cpp
+                 studio/studio_glb.hpp studio/studio_glb.cpp
+                 studio/blender_transfer.cpp studio/card_review.cpp studio/card_review.hpp
+                 studio/model_editor.hpp studio/model_editor.cpp studio/model_editor_controls.cpp
+                 studio/model_stage.cpp studio/model_controls.cpp)
   target_link_libraries(studio_qt PUBLIC figure_lab_qt cast_qt Qt6::Concurrent)
   add_screen_test(NAME studio_workspace_gui_smoke DIR studio SOURCES studio_workspace_gui_smoke.cpp
     LINK studio_qt screen_common_qt GUI)
+  add_screen_test(NAME studio_models_gui_smoke DIR studio SOURCES studio_models_gui_smoke.cpp
+    LINK studio_qt screen_common_qt GUI)
+  add_screen_test(NAME studio_edit_gui_smoke DIR studio SOURCES studio_edit_gui_smoke.cpp
+    LINK studio_qt screen_common_qt GUI)
+  add_screen_test(NAME studio_card_gui_smoke DIR studio SOURCES studio_card_gui_smoke.cpp
+    LINK studio_qt screen_common_qt GUI)
+  add_screen_test(NAME studio_glb_tests DIR studio SOURCES studio_glb_tests.cpp
+    LINK studio_qt)
 endif()
 if(TARGET private_catalog_qt AND TARGET atlas_buildings_qt)
   target_link_libraries(private_catalog_qt PUBLIC atlas_buildings_qt)

@@ -6,6 +6,9 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#ifdef RP_MESHOPT_LIBRARY
+#include <dlfcn.h>
+#endif
 
 #include "screens/atlas/common/atlas_json.hpp"
 
@@ -100,6 +103,42 @@ struct Reader {
   MeshData& out;
   int max_triangles = 0;
   std::string err;
+  std::map<int, std::vector<std::uint8_t>> decoded;
+  std::size_t decoded_bytes = 0;
+
+#ifdef RP_MESHOPT_LIBRARY
+  bool decompress(int key, const JsonValue& ext, double length, std::size_t stride) {
+    if (decoded.count(key)) return true;
+    const bool indices = ext.str_or("mode") == "TRIANGLES";
+    const int count = ext.int_or("count"), size = ext.int_or("byteLength");
+    const int offset = ext.int_or("byteOffset");
+    if (ext.int_or("buffer", -1) != 0 || count <= 0 || size <= 0 || offset < 0 ||
+        std::size_t(offset) + size > bin_size || ext.str_or("filter", "NONE") != "NONE" ||
+        ext.int_or("byteStride") != int(stride) || count * double(stride) != length ||
+        decoded_bytes + length > 256 * 1024 * 1024 ||
+        (indices ? (count % 3 || (stride != 2 && stride != 4)) :
+         (ext.str_or("mode") != "ATTRIBUTES" || stride % 4 || stride > 256))) {
+      err = "unsupported or invalid meshopt buffer";
+      return false;
+    }
+    using Decode = int (*)(void*, std::size_t, std::size_t, const unsigned char*, std::size_t);
+    static void* const library = dlopen(RP_MESHOPT_LIBRARY, RTLD_LOCAL | RTLD_LAZY);
+    const auto decode = library ? reinterpret_cast<Decode>(dlsym(library, indices ?
+        "meshopt_decodeIndexBuffer" : "meshopt_decodeVertexBuffer")) : nullptr;
+    if (!decode) {
+      err = "compressed model requires the meshoptimizer library";
+      return false;
+    }
+    auto& buffer = decoded[key];
+    buffer.resize(static_cast<std::size_t>(length));
+    decoded_bytes += buffer.size();
+    if (decode(buffer.data(), count, stride, bin + offset, size) != 0) {
+      err = "meshopt decode failed";
+      return false;
+    }
+    return true;
+  }
+#endif
 
   const JsonValue* array_item(const char* key, int index) const {
     const JsonValue* arr = root.get(key);
@@ -134,7 +173,9 @@ struct Reader {
     count = static_cast<std::size_t>(count_d);
     std::size_t comp_size = 0;
     switch (comp_type) {
+      case 5120:
       case 5121: comp_size = 1; break;
+      case 5122:
       case 5123: comp_size = 2; break;
       case 5125:
       case 5126: comp_size = 4; break;
@@ -155,16 +196,14 @@ struct Reader {
       err = "bufferView index out of range";
       return false;
     }
-    if (bv->int_or("buffer", 0) != 0) {
-      err = "only the GLB BIN buffer is supported";
-      return false;
-    }
+    const bool packed = bv->int_or("buffer", 0) != 0;
     const double bv_off = bv->dbl_or("byteOffset", 0.0);
     const double bv_len = bv->dbl_or("byteLength", -1.0);
     const double acc_off = acc->dbl_or("byteOffset", 0.0);
     const double bv_stride = bv->dbl_or("byteStride", 0.0);
-    if (bv_off < 0 || bv_len < 0 || acc_off < 0 || bv_stride < 0 ||
-        bv_off + bv_len > static_cast<double>(bin_size)) {
+    if (bv_off < 0 || bv_len < 0 || acc_off < 0 || acc_off > bv_len ||
+        bv_stride < 0 || bv_stride > 256 ||
+        (!packed && bv_off + bv_len > static_cast<double>(bin_size))) {
       err = "bufferView range outside BIN chunk";
       return false;
     }
@@ -181,7 +220,24 @@ struct Reader {
         return false;
       }
     }
-    base = bin + static_cast<std::size_t>(bv_off) + static_cast<std::size_t>(acc_off);
+    if (packed) {
+#ifdef RP_MESHOPT_LIBRARY
+      const auto* ext = bv->get("extensions");
+      const auto* codec = ext ? ext->get("EXT_meshopt_compression") : nullptr;
+      if (!codec) {
+        err = "model needs an external buffer";
+        return false;
+      }
+      const int key = bv_idx->as_int(-1);
+      if (!decompress(key, *codec, bv_len, stride)) return false;
+      base = decoded.at(key).data() + static_cast<std::size_t>(acc_off);
+#else
+      err = "external buffer or compressed mesh · meshoptimizer unavailable";
+      return false;
+#endif
+    } else {
+      base = bin + static_cast<std::size_t>(bv_off) + static_cast<std::size_t>(acc_off);
+    }
     return true;
   }
 
@@ -206,10 +262,23 @@ struct Reader {
     std::size_t pstride = 0, pcount = 0;
     int pcomp = 0;
     if (!accessor_span(pos_idx->as_int(-1), "VEC3", pbase, pstride, pcount, pcomp)) return false;
-    if (pcomp != 5126) {
-      err = "POSITION must be float32";
+    if (pcomp == 5125) {
+      err = "unsupported POSITION component";
       return false;
     }
+    const auto* norm = array_item("accessors", pos_idx->as_int(-1))->get("normalized");
+    const bool normalized = norm && norm->is_bool() && std::get<bool>(norm->data);
+    const auto position = [pcomp, normalized](const std::uint8_t* v, int axis) -> double {
+      if (pcomp == 5126) return rd_f32(v + 4 * axis);
+      const bool wide = pcomp == 5122 || pcomp == 5123;
+      const bool sign = pcomp == 5120 || pcomp == 5122;
+      const int range = wide ? 65536 : 256;
+      const auto* p = v + axis * (wide ? 2 : 1);
+      int value = p[0] + (wide ? p[1] * 256 : 0);
+      if (sign && value >= range / 2) value -= range;
+      if (!normalized) return value;
+      return std::max(-1., double(value) / ((sign ? range / 2 : range) - 1));
+    };
 
     const std::uint8_t* ibase = nullptr;
     std::size_t istride = 0, icount = pcount;
@@ -219,7 +288,7 @@ struct Reader {
     if (indexed && !accessor_span(ind->as_int(-1), "SCALAR", ibase, istride, icount, icomp)) {
       return false;
     }
-    if (indexed && icomp == 5126) {
+    if (indexed && icomp != 5121 && icomp != 5123 && icomp != 5125) {
       err = "indices must be unsigned integers";
       return false;
     }
@@ -233,7 +302,7 @@ struct Reader {
     auto vertex = [&](std::size_t vi, double* xyz) -> bool {
       if (vi >= pcount) return false;
       const std::uint8_t* p = pbase + vi * pstride;
-      const double x = rd_f32(p), y = rd_f32(p + 4), z = rd_f32(p + 8);
+      const double x = position(p, 0), y = position(p, 1), z = position(p, 2);
       xyz[0] = m[0] * x + m[4] * y + m[8] * z + m[12];
       xyz[1] = m[1] * x + m[5] * y + m[9] * z + m[13];
       xyz[2] = m[2] * x + m[6] * y + m[10] * z + m[14];
@@ -258,7 +327,10 @@ struct Reader {
       const std::size_t a = index_at(t);
       const std::size_t b = index_at(t + (flip ? 2 : 1));
       const std::size_t c = index_at(t + (flip ? 1 : 2));
-      if (!vertex(a, v[0]) || !vertex(b, v[1]) || !vertex(c, v[2])) continue;
+      if (!vertex(a, v[0]) || !vertex(b, v[1]) || !vertex(c, v[2])) {
+        out.truncated = true;
+        continue;
+      }
       for (int k = 0; k < 3; ++k) {
         for (int j = 0; j < 3; ++j) out.positions.push_back(static_cast<float>(v[k][j]));
         out.bounds_min.x = std::min(out.bounds_min.x, v[k][0]);
@@ -388,7 +460,7 @@ bool parse_glb_mesh(const std::vector<std::uint8_t>& bytes, MeshData& out, std::
   out.bounds_min = {kInf, kInf, kInf};
   out.bounds_max = {-kInf, -kInf, -kInf};
 
-  Reader rd{root, bin, bin_len, out, std::max(1, max_triangles), {}};
+  Reader rd{root, bin, bin_len, out, std::max(1, max_triangles), {}, {}};
 
   // Root nodes: the default scene's list, else every node no other node lists as a child.
   std::vector<int> roots;

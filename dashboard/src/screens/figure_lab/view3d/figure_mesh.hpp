@@ -35,6 +35,7 @@ struct FigureMesh {
   double min_x = 0, max_x = 0, min_z = 0, max_z = 0;
   double radius = 0;                         // furthest vertex from the centre line (x, z)
   bool truncated = false;                    // the reader hit its triangle cap
+  Point3 origin{};                           // figure-space zero in the original GLB scene
 
   int triangle_count() const { return static_cast<int>(tri_material.size()); }
   bool empty() const { return tri_material.empty() || height <= 0; }

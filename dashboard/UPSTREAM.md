@@ -143,7 +143,7 @@ did not are verbatim at the new pin.
 | `src/screens/agents/register.hpp` | ca-only |  |
 | `src/screens/atlas/CMakeLists.txt` | adapted | Finds the host repository holding `game/data` (`-DRP_ATLAS_REPO_ROOT`, `$ROGUE_PLAY_HOST_ROOT`, or a parent directory) instead of assuming it is the parent of `dashboard/`; the tests that read it skip (77) when it is missing. Adds scene_plots to atlas_scene_core, atlas_scene_plots_core_tests, and the repo define for the scene GUI smoke test. Supplies the host path to the Atlas shell map test. The lore index fixture comes from this repository's `control/`, not the host's. Lists the sibling sources of files split to stay at 500 lines or fewer. Adds `scene_lod` to atlas_scene_core and links the scene viewport to atlas_shell_core for `host_repo_root`. |
 | `src/screens/atlas/buildings/README.md` | adapted | Adds the Plots section. Takes RP `4e26919ed`'s note on the six procedural landmarks. The LOD section describes the rule shared with the game. |
-| `src/screens/atlas/buildings/atlas_building_mesh.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/buildings/atlas_building_mesh.cpp` | adapted | Reads quantized positions and optionally decodes compressed cast meshes with the local meshoptimizer library. |
 | `src/screens/atlas/buildings/atlas_building_mesh_info.cpp` | ca-only | Definitions split out of `atlas_building_mesh.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_mesh.hpp` | adapted | Declares `lod_start_distances`, the switch distances as numbers. |
 | `src/screens/atlas/buildings/atlas_building_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
@@ -757,6 +757,11 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/view3d.cmake` | ca-only | Targets `figure_lab_view3d_core`, `figure_lab_view3d_qt` and their tests. |
 | `src/screens/figure_lab/view3d/figure_measure.cpp` | ca-only | 3D band readings, confidence and scale basis from mesh slices. Qt-free. |
 | `src/screens/figure_lab/view3d/figure_measure.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/anatomy.cpp` | ca-only | Anatomical stations, masked scale and millimetre differences. |
+| `src/screens/figure_lab/view3d/anatomy.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/proportion_edit.cpp` | ca-only | Shared deformation in figure and GLB world coordinates, with fixed sole and crown offsets. |
+| `src/screens/figure_lab/view3d/proportion_edit.hpp` | ca-only | |
+| `src/screens/figure_lab/view3d/section_contours.cpp` | ca-only | Trace closed torso sections and identify unreliable cuts. |
 | `src/screens/figure_lab/view3d/figure_bench.cpp` | ca-only | M2 CPU measurement bench v1 from mesh ground truth. |
 | `src/screens/figure_lab/view3d/figure_bench.hpp` | ca-only | |
 | `src/screens/figure_lab/view3d/figure_proxy.cpp` | ca-only | M4 hand-made procedural proxy body and CPU cage. |
@@ -1047,6 +1052,18 @@ did not are verbatim at the new pin.
 | `src/screens/studio/studio_model.hpp` | verbatim | |
 | `src/screens/studio/art_lineup.cpp` | ca-only | Load visible concept locks and align them on a common floor. |
 | `src/screens/studio/art_lineup.hpp` | ca-only | |
+| `src/screens/studio/model_lineup.hpp` | ca-only | |
+| `src/screens/studio/model_editor.cpp` | ca-only | Draft lifecycle, asynchronous preview and export. |
+| `src/screens/studio/model_editor.hpp` | ca-only | |
+| `src/screens/studio/model_editor_controls.cpp` | ca-only | Interactive height, width, depth and station controls. |
+| `src/screens/studio/studio_glb.cpp` | ca-only | Preserve GLB scenes and verify baked vertices. |
+| `src/screens/studio/studio_glb.hpp` | ca-only | |
+| `src/screens/studio/blender_transfer.cpp` | ca-only | New-file exports, Blender instructions and return validation. |
+| `src/screens/studio/card_review.cpp` | ca-only | Exact target preview, source locks and overseer approval through Cast. |
+| `src/screens/studio/card_review.hpp` | ca-only | |
+| `src/screens/studio/model_lineup.cpp` | ca-only | Bounded model loading, character selection and measurement table. |
+| `src/screens/studio/model_stage.cpp` | ca-only | Shared orthographic camera, millimetre grid and overlay tiles. |
+| `src/screens/studio/model_controls.cpp` | ca-only | 3D lineup camera and landmark controls. |
 | `src/screens/studio/studio_screen.cpp` | adapted | Host the workspace and keep per-character board drafts across selections. |
 | `src/screens/studio/studio_screen.hpp` | adapted | Workspace lifetime and shared character selection for boards. |
 | `src/screens/studio/studio_workspace.cpp` | ca-only | Shared navigation for measuring art, lineup, boards, Cast and Figure Lab. |
@@ -1343,6 +1360,8 @@ did not are verbatim at the new pin.
 | `test/screens/figure_lab/screen/figure_lab_screen_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the screen against a fake transport. |
 | `test/screens/figure_lab/screen/figure_lab_screen_logic_test.cpp` | ca-only | Request paths, reply reading, body builders, ratio lock and trait map. |
 | `test/screens/figure_lab/view3d/figure_m2_mesh_test.cpp` | ca-only | Qt-free test of M2 mesh stations, perimeter and the CPU bench. |
+| `test/screens/figure_lab/view3d/anatomy_test.cpp` | ca-only | Analytic section checks and optional read-only cast survey. |
+| `test/screens/figure_lab/view3d/proportion_edit_test.cpp` | ca-only | Fixed-ruler and world-coordinate deformation checks. |
 | `test/screens/figure_lab/view3d/figure_m4_proxy_test.cpp` | ca-only | Qt-free test of the M4 proxy body, bench v2, lighting and wire span. |
 | `test/screens/figure_lab/view3d/figure_view3d_core_test.cpp` | ca-only | Qt-free test of the 3D core. |
 | `test/screens/figure_lab/view3d/figure_view3d_gui_smoke_test.cpp` | ca-only | Offscreen smoke test of the 3D view on a synthetic figure. |
@@ -1459,6 +1478,10 @@ did not are verbatim at the new pin.
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/studio/studio_workspace_gui_smoke.cpp` | ca-only | Exercise the Studio workspace with synthetic locks and an in-memory mesh. |
+| `test/screens/studio/studio_models_gui_smoke.cpp` | ca-only | Interactive lineup, masking, station and variant checks. |
+| `test/screens/studio/studio_edit_gui_smoke.cpp` | ca-only | Edit, export and re-import a synthetic mannequin, with optional Blender round trip. |
+| `test/screens/studio/studio_card_gui_smoke.cpp` | ca-only | Target selection, stale replies, exact diffs, roles, hash checks and conflicts. |
+| `test/screens/studio/studio_glb_tests.cpp` | ca-only | Transformed, indexed, interleaved geometry and pass-through checks. |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_attachments_gui_test.cpp` | ca-only | Attachment thumbnails, stale-decode drops and the 4K UI-thread stall limit. |
 | `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |

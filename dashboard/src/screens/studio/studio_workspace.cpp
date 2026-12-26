@@ -17,6 +17,8 @@
 #include "screens/cast/cast_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/studio/art_lineup.hpp"
+#include "screens/studio/model_lineup.hpp"
+#include "screens/studio/model_editor.hpp"
 #include "screens/studio/studio_screen.hpp"
 #include "ui/frame/layout_store.hpp"
 
@@ -57,7 +59,7 @@ StudioWorkspace::StudioWorkspace(QWidget* parent) : QWidget(parent) {
   tabs_->setExpanding(false);
   tabs_->setDrawBase(false);
   for (const auto& text : {tr("Measure 2D"), tr("Lineup"), tr("Asset boards"), tr("Cast"),
-                           tr("Figure Lab")}) {
+                           tr("Figure Lab"), tr("3D lineup"), tr("Edit 3D")}) {
     const int page = tabs_->addTab(text);
     const auto key = QKeySequence(QStringLiteral("Alt+%1").arg(page + 1));
     tabs_->setTabToolTip(page, text + "  ·  " + key.toString());
@@ -94,12 +96,16 @@ StudioWorkspace::StudioWorkspace(QWidget* parent) : QWidget(parent) {
   root->addWidget(stack_, 1);
   lab_ = new fl::FigureLabWidget(stack_);
   lineup_ = new ArtLineup(lab_, stack_);
+  models_ = new ModelLineup(lab_, stack_);
+  editor_ = new ModelEditor(lab_, models_, stack_);
   boards_ = new StudioWidget(stack_);
   cast_ = new cast::CastWidget(stack_);
   stack_->addWidget(lab_);
   stack_->addWidget(lineup_);
   stack_->addWidget(boards_);
   stack_->addWidget(cast_);
+  stack_->addWidget(models_);
+  stack_->addWidget(editor_);
   lab_->set_art_mode(true);
   connect(tabs_, &QTabBar::currentChanged, this, [this, tools](int page) {
     tools->setVisible(page == Measure || page == Lineup);
@@ -121,11 +127,26 @@ StudioWorkspace::StudioWorkspace(QWidget* parent) : QWidget(parent) {
     if (tabs_->currentIndex() == Cast) cast_->reload();
   });
   connect(add, &QPushButton::clicked, this, [this] {
+    if (tabs_->currentIndex() == Edit) {
+      open(Models);
+      models_->follow(lab_->current_id());
+      return;
+    }
+    if (tabs_->currentIndex() == Models) {
+      models_->follow(lab_->current_id());
+      return;
+    }
     lineup_->include({lab_->current_id()});
     open(Lineup);
   });
   connect(lab_, &fl::FigureLabWidget::subjectsChanged, this, &StudioWorkspace::populate);
   connect(lab_, &fl::FigureLabWidget::subjectChanged, this, &StudioWorkspace::selected);
+  connect(models_, &ModelLineup::inspect, this, &StudioWorkspace::pick);
+  connect(editor_, &ModelEditor::calibrate, this, [this](const QString& id, int variant) {
+    open(Models);
+    models_->calibrate(id, variant);
+  });
+  connect(editor_, &ModelEditor::cardSaved, lab_, &fl::FigureLabWidget::reload);
   connect(lineup_, &ArtLineup::inspect, this, [this](const QString& id, int index, bool side) {
     open(Measure);
     pick(id);
@@ -162,6 +183,11 @@ StudioWorkspace::StudioWorkspace(QWidget* parent) : QWidget(parent) {
 }
 
 void StudioWorkspace::attach(const ScreenContext& ctx) {
+  if (ctx.api) {
+    editor_->setTransport([this, api = ctx.api](const ApiRequest& request, ApiCallback callback) {
+      api->send(request, editor_, std::move(callback));
+    });
+  }
   lab_->set_api(ctx.api);
   lab_->set_status_callback(ctx.set_status);
   cast_->set_api(ctx.api);
@@ -191,17 +217,24 @@ void StudioWorkspace::activate(const NavigationRequest& request) {
     lineup_->resetImages();
   }
   pending_ = param("ids").split(',', Qt::SkipEmptyParts);
+  pending_models_.clear();
   auto id = param("id");
   if (id.isEmpty()) id = param("who");
   if (id.isEmpty() && !pending_.isEmpty()) id = pending_.front();
+  const auto view = param("tab");
+  if (view == "models") {
+    pending_models_.swap(pending_);
+    if (pending_models_.isEmpty() && !id.isEmpty()) pending_models_ << id;
+  }
   if (!id.isEmpty()) pick(id);
   if (!lab_->subjects_loaded() || changed) lab_->reload();
   else if (!pending_.isEmpty()) {
     lineup_->include(pending_, true);
     pending_.clear();
   }
-  const auto view = param("tab");
-  if (view == "lineup" || (!param("ids").isEmpty() && view.isEmpty())) open(Lineup);
+  if (view == "edit") open(Edit);
+  else if (view == "models") open(Models);
+  else if (view == "lineup" || (!param("ids").isEmpty() && view.isEmpty())) open(Lineup);
   else if (view == "boards") open(Boards);
   else if (view == "cast") open(Cast);
   else if (view == "figure_lab" || view == "compare") open(Compare);
@@ -213,6 +246,10 @@ void StudioWorkspace::deactivate() { lab_->flush_landmarks(); }
 void StudioWorkspace::open(Page page) {
   if (page == tabs_->currentIndex()) {
     if (page == Lineup) lineup_->activate();
+    if (page == Models && lab_->subjects_loaded()) {
+      models_->activate(pending_models_);
+      pending_models_.clear();
+    }
     return;
   }
   tabs_->setCurrentIndex(page);
@@ -226,6 +263,14 @@ void StudioWorkspace::changePage(int index) {
   } else if (index == Lineup) {
     stack_->setCurrentWidget(lineup_);
     lineup_->activate();
+  } else if (index == Models) {
+    lab_->set_art_mode(true);
+    stack_->setCurrentWidget(models_);
+    if (lab_->subjects_loaded()) open(Models);
+  } else if (index == Edit) {
+    lab_->set_art_mode(true);
+    stack_->setCurrentWidget(editor_);
+    editor_->activate();
   } else if (index == Boards) {
     stack_->setCurrentWidget(boards_);
   } else if (index == Cast) {
@@ -250,6 +295,7 @@ void StudioWorkspace::populate() {
   }
   reference_->setCurrentIndex(std::max(0, reference_->findData(pinned)));
   lineup_->populate();
+  models_->populate();
   if (!pending_.isEmpty()) {
     lineup_->include(pending_, true);
     pending_.clear();
@@ -261,8 +307,10 @@ void StudioWorkspace::populate() {
     });
     pick(first == subjects.end() ? subjects.first().id : first->id);
   }
+  if (tabs_->currentIndex() == Edit) editor_->activate(true);
   selected(lab_->current_id());
   if (tabs_->currentIndex() == Lineup) lineup_->activate();
+  if (tabs_->currentIndex() == Models) open(Models);
 }
 
 void StudioWorkspace::pick(const QString& id) {
@@ -276,6 +324,8 @@ void StudioWorkspace::selected(const QString& id) {
   target_->setText(subject ? tr("%1   ·   %2 locks").arg(fl::height_text(subject->targets))
                                 .arg(subject->concepts.size()) : QString());
   if (!from_board_) boards_->set_subject(id);
+  if (tabs_->currentIndex() == Models) models_->follow(id);
+  if (tabs_->currentIndex() == Edit) editor_->activate();
   if (tabs_->currentIndex() == Cast && cast_->selected_id().section('/', 0, 0) != id)
     cast_->apply_lab_selection(id);
   updateReference();

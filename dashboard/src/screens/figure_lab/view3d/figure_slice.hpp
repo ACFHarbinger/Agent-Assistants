@@ -57,6 +57,9 @@ struct FigureSlice {
   double body_depth() const { return has_body() ? parts[static_cast<std::size_t>(body)].depth() : 0; }
 };
 
+// Raw plane intersections and bounds, before the approximate occupancy grid.
+FigureSlice intersect_plane(const FigureMesh& figure, double y);
+
 // Cuts `figure` at height y (figure units). `reference_height` sets the grid cell and the
 // size floor for parts; 0 uses the figure's own height.
 FigureSlice slice_figure(const FigureMesh& figure, double y, double reference_height = 0);

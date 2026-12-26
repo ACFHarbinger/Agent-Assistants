@@ -47,11 +47,9 @@ bool cut_triangle(const float* v, double y0, SliceSegment& out) {
 
 }  // namespace
 
-FigureSlice slice_figure(const FigureMesh& figure, double y, double reference_height) {
+FigureSlice intersect_plane(const FigureMesh& figure, double y) {
   FigureSlice s;
   s.y = y;
-  const double ref = reference_height > 0 ? reference_height : figure.height;
-  if (ref <= 0) return s;
 
   const std::size_t tris = figure.positions.size() / 9;
   double min_x = std::numeric_limits<double>::infinity(), max_x = -min_x;
@@ -74,6 +72,14 @@ FigureSlice slice_figure(const FigureMesh& figure, double y, double reference_he
   s.max_x = max_x;
   s.min_z = min_z;
   s.max_z = max_z;
+  return s;
+}
+
+FigureSlice slice_figure(const FigureMesh& figure, double y, double reference_height) {
+  FigureSlice s = intersect_plane(figure, y);
+  const double ref = reference_height > 0 ? reference_height : figure.height;
+  if (ref <= 0 || s.empty()) return s;
+  const double min_x = s.min_x, max_x = s.max_x, min_z = s.min_z, max_z = s.max_z;
 
   // Grid over the cut, two empty cells of margin so the fill can go round everything.
   double cell = ref / kCellsPerHeight;

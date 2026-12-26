@@ -15,12 +15,14 @@ namespace rp::dashboard::figure_lab { class FigureLabWidget; }
 namespace rp::dashboard::studio {
 class StudioWidget;
 class ArtLineup;
+class ModelLineup;
+class ModelEditor;
 
 class StudioWorkspace final : public QWidget {
   Q_OBJECT
 
  public:
-  enum Page { Measure, Lineup, Boards, Cast, Compare };
+  enum Page { Measure, Lineup, Boards, Cast, Compare, Models, Edit };
   explicit StudioWorkspace(QWidget* parent = nullptr);
   void attach(const ScreenContext& ctx);
   void activate(const NavigationRequest& request);
@@ -30,6 +32,8 @@ class StudioWorkspace final : public QWidget {
   figure_lab::FigureLabWidget* lab() const { return lab_; }
   cast::CastWidget* castView() const { return cast_; }
   ArtLineup* lineup() const { return lineup_; }
+  ModelLineup* models() const { return models_; }
+  ModelEditor* editor() const { return editor_; }
 
  private:
   void populate();
@@ -46,9 +50,12 @@ class StudioWorkspace final : public QWidget {
   QStackedWidget* stack_;
   figure_lab::FigureLabWidget* lab_;
   ArtLineup* lineup_;
+  ModelLineup* models_;
+  ModelEditor* editor_;
   StudioWidget* boards_;
   cast::CastWidget* cast_;
   QStringList pending_;
+  QStringList pending_models_;
   bool safe_ = false;
   bool boards_loaded_ = false;
   bool cast_loaded_ = false;

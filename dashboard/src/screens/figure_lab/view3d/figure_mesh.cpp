@@ -7,6 +7,7 @@
 
 #include "screens/atlas/buildings/atlas_building_mesh.hpp"
 #include "screens/figure_lab/view3d/figure_slice.hpp"
+#include "screens/figure_lab/view3d/proportion_edit.hpp"
 
 namespace rp::dashboard::figure_lab {
 
@@ -69,6 +70,7 @@ void place_figure(FigureMesh& f) {
     cx = static_cast<float>(median(xs));
     cz = static_cast<float>(median(zs));
   }
+  f.origin = {cx, min_y, cz};
   double radius_sq = 0;
   double min_x = std::numeric_limits<double>::infinity(), max_x = -min_x;
   double min_z = min_x, max_z = -min_x;
@@ -147,7 +149,13 @@ FigureMesh figure_from_triangles(std::vector<float> positions, bool truncated) {
 }
 
 FigureMesh apply_profile(const FigureMesh& figure, const FigureProfile& profile) {
+  return deform_figure(figure, {profile, figure.origin, 0, figure.height});
+}
+
+FigureMesh deform_figure(const FigureMesh& figure, const ProportionEdit& edit) {
+  if (figure.empty() || !edit.valid()) return {};
   FigureMesh out;
+  out.origin = figure.origin;
   out.tri_material = figure.tri_material;
   out.colours = figure.colours;
   out.truncated = figure.truncated;
@@ -159,7 +167,7 @@ FigureMesh apply_profile(const FigureMesh& figure, const FigureProfile& profile)
   double min_z = min_x, max_z = -min_x;
   for (std::size_t i = 0; i < n; ++i) {
     const Point3 p{figure.positions[i * 3], figure.positions[i * 3 + 1], figure.positions[i * 3 + 2]};
-    const Point3 q = apply(profile, h, p);
+    const Point3 q = edit.figure_point(p);
     out.positions[i * 3] = static_cast<float>(q.x);
     out.positions[i * 3 + 1] = static_cast<float>(q.y);
     out.positions[i * 3 + 2] = static_cast<float>(q.z);
@@ -169,7 +177,7 @@ FigureMesh apply_profile(const FigureMesh& figure, const FigureProfile& profile)
     min_z = std::min(min_z, q.z);
     max_z = std::max(max_z, q.z);
   }
-  out.height = h * profile.height_scale;
+  out.height = h + edit.span * (edit.profile.height_scale - 1.);
   if (n > 0) {
     out.min_x = min_x;
     out.max_x = max_x;
