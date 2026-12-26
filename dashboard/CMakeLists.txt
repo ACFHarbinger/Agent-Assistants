@@ -429,6 +429,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME navigation_contract_gui_test COMMAND navigation_contract_gui_test)
     set_tests_properties(navigation_contract_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # A widget can ask its window for the theme's sizes (#546).
+    add_executable(theme_sizes_gui_test test/app/theme_sizes_gui_test.cpp)
+    target_link_libraries(theme_sizes_gui_test PRIVATE dashboard_shell)
+    target_include_directories(theme_sizes_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(theme_sizes_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME theme_sizes_gui_test COMMAND theme_sizes_gui_test)
+    set_tests_properties(theme_sizes_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
     target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)
     target_include_directories(hybrid_chrome_test PRIVATE ${DASHBOARD_TEST_ROOT})
