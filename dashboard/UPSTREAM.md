@@ -1007,10 +1007,14 @@ did not are verbatim at the new pin.
 | `src/screens/stitch/stitch_screen_actions.cpp` | ca-only | Definitions split out of `stitch_screen.cpp`. Handles `manifest_path`/`manifest_json`, Replace/Append, Panorama auto-select, and ordered member preview banner (#597). Keyboard triage on stitch inputs (#612). |
 | `src/screens/stitch/stitch_screen.hpp` | adapted | Declares `apply_navigation_request`, manifest/banner helpers (#597). Keyboard triage on the input list (#612). |
 | `src/screens/stitch/workspace_model.cpp` | adapted | One blank line removed to keep the file at 500 lines. |
-| `src/screens/stitch/pan_labeler_model.cpp` | ca-only | Qt-free pan and cut label session, suggestion import, and anonymized JSON. |
-| `src/screens/stitch/pan_labeler_model.hpp` | ca-only | Pan and cut label types and helpers. |
+| `src/screens/stitch/pan_labeler_model.cpp` | ca-only | Qt-free pan and cut label session and anonymized JSON. |
+| `src/screens/stitch/pan_labeler_suggestions.cpp` | ca-only | Candidate suggestion CSV/JSON parser, folder-hash filtering, and triage helpers. |
+| `src/screens/stitch/pan_labeler_model.hpp` | ca-only | Pan and cut label types, suggestion load report, and helpers. |
+| `src/screens/stitch/pan_labeler_detail.hpp` | ca-only | Internal filmstrip, overview bar, and preview bank declarations for Tab 6. |
 | `src/screens/stitch/workspace_model.hpp` | adapted | Includes the pan labeler model for the stitch workspace. |
-| `src/screens/stitch/workspace_screen_pan_labeler.cpp` | ca-only | Stitch Workspace tab 6: pan and cut labeler UI. |
+| `src/screens/stitch/workspace_screen_pan_labeler.cpp` | ca-only | Stitch Workspace tab 6: pan and cut labeler layout and wiring. |
+| `src/screens/stitch/workspace_screen_pan_labeler_canvas.cpp` | ca-only | Stitch Workspace tab 6: virtualized filmstrip, overview map, and preview compositors. |
+| `src/screens/stitch/workspace_screen_pan_labeler_actions.cpp` | ca-only | Stitch Workspace tab 6: async I/O, suggestion triage, playback, undo, and keyboard actions. |
 | `src/screens/stitch/workspace_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/stitch/workspace_screen_apply.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. |
 | `src/screens/stitch/workspace_screen_blind_ab.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. Forwards blind `pack` ID on navigation to `Blind` (#599). |

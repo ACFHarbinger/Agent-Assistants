@@ -103,7 +103,7 @@ void StitchWorkspaceWidget::refresh_blind_ab_ui() {
 
 rp::dashboard::ScreenDescriptor StitchWorkspaceScreen::descriptor() const {
     return {"stitch-workspace", "Stitch Workspace", "Dataset & Models",
-            "ASP Match Graph, Adjustments, Hybrid HITL, Animation Clusters, and Blind A/B"};
+            "ASP Match Graph, Adjustments, Hybrid HITL, Animation Clusters, Blind A/B, and Pan & Cut Labeler"};
 }
 
 QWidget* StitchWorkspaceScreen::widget() {
@@ -143,5 +143,43 @@ void StitchWorkspaceScreen::on_activated(const rp::dashboard::NavigationRequest&
 }
 
 void StitchWorkspaceScreen::on_deactivated() {}
+
+std::vector<rp::dashboard::ShortcutHint> StitchWorkspaceScreen::shortcuts() const {
+    return {
+        {"A / D or ← / →", "Previous / next frame (Shift ±10)", "Pan & Cut Labeler"},
+        {"Space", "Play / pause consecutive frames", "Pan & Cut Labeler"},
+        {"1 / 2 / 3 / 4", "Side-by-Side / Single / Onion-Skin / Motion Diff", "Pan & Cut Labeler"},
+        {"C", "Toggle scene cut after current frame", "Pan & Cut Labeler"},
+        {"[ / ]", "Set pan span start / end (Esc clears)", "Pan & Cut Labeler"},
+        {"V / H", "Commit active span as Vertical / Horizontal pan", "Pan & Cut Labeler"},
+        {"N / P", "Jump to next / previous candidate suggestion", "Pan & Cut Labeler"},
+        {"Shift+V / Shift+H / Y", "Accept suggestion as Vertical / Horizontal / default", "Pan & Cut Labeler"},
+        {"T / X", "Trim suggestion in span / Reject suggestion", "Pan & Cut Labeler"},
+        {"Z / Ctrl+Z", "Undo last label edit (20 steps)", "Pan & Cut Labeler"},
+        {"Ctrl+S", "Save anonymized label JSON", "Pan & Cut Labeler"},
+    };
+}
+
+std::vector<rp::dashboard::ScreenCommand> StitchWorkspaceScreen::commands() {
+    return {
+        {"stitch.pan_labeler.open", "Pan Labeler: Open Tab 6", "Stitch Workspace", "",
+         "pan cut labeler tab 6 asp04",
+         [this] {
+             if (widget_ && widget_->feature_tabs() && widget_->pan_labeler()) {
+                 widget_->feature_tabs()->setCurrentWidget(widget_->pan_labeler());
+             }
+         }},
+        {"stitch.pan_labeler.next_suggestion", "Pan Labeler: Next Candidate Suggestion",
+         "Stitch Workspace", "N", "next suggestion candidate pan",
+         [this] {
+             if (widget_ && widget_->pan_labeler()) widget_->pan_labeler()->step_suggestion(1);
+         }},
+        {"stitch.pan_labeler.save", "Pan Labeler: Save Anonymized JSON", "Stitch Workspace",
+         "Ctrl+S", "save anonymized pan cut json",
+         [this] {
+             if (widget_ && widget_->pan_labeler()) widget_->pan_labeler()->save_labels();
+         }},
+    };
+}
 
 }  // namespace rp::dashboard::stitch

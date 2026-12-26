@@ -405,6 +405,7 @@ void StitchWorkspaceWidget::sync_panorama_chrome() {
     if (panorama_bar_) panorama_bar_->setVisible(!labeler);
     if (status_strip_) status_strip_->setVisible(!labeler);
     if (status_label_) status_label_->setVisible(!labeler);
+    if (labeler && pan_labeler_) pan_labeler_->setFocus(Qt::TabFocusReason);
 }
 
 void StitchWorkspaceWidget::build_match_graph_tab() {

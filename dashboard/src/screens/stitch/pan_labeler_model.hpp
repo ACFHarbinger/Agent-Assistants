@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace rp::dashboard::stitch {
@@ -24,6 +25,8 @@ struct PanSpanMark {
     int end_idx{0};
     std::string axis;
     bool confirmed{true};
+    // Optional short in-memory candidate label (e.g. cut_id); never exported to JSON.
+    std::string label;
 };
 
 struct PanLabelExport {
@@ -35,6 +38,18 @@ struct PanLabelExport {
     std::vector<PanSpanMark> pans;
 };
 
+struct PanSuggestionLoadReport {
+    int total_rows{0};
+    int loaded{0};
+    int skipped_other_folder{0};
+    int skipped_outside_slice{0};
+    int skipped_invalid{0};
+    int clamped_to_slice{0};
+    int duplicate_or_already_confirmed{0};
+    std::vector<std::pair<std::string, int>> other_folders;
+    std::string summary;
+};
+
 struct PanLabelSession {
     std::string folder_hash;
     int slice_start{0};
@@ -42,6 +57,7 @@ struct PanLabelSession {
     int current_idx{0};
     std::optional<int> pan_start;
     std::optional<int> pan_end;
+    std::optional<int> trimming_suggestion_idx;
     std::vector<PanLabelFrame> frames;
     std::vector<PanCutMark> cuts;
     std::vector<PanSpanMark> pans;
@@ -75,14 +91,18 @@ bool pan_labeler_hash_export_frames(PanLabelSession& session, std::string* error
 bool pan_labeler_toggle_cut(PanLabelSession& session, int after_idx);
 bool pan_labeler_span_crosses_cut(const PanLabelSession& session, int start_idx, int end_idx);
 bool pan_labeler_commit_span(PanLabelSession& session, const std::string& axis);
+void pan_labeler_clear_span(PanLabelSession& session);
 bool pan_labeler_remove_cut(PanLabelSession& session, int after_idx);
 bool pan_labeler_remove_pan(PanLabelSession& session, int start_idx, int end_idx);
 bool pan_labeler_edit_pan(PanLabelSession& session, int old_start, int old_end, int new_start,
                           int new_end, const std::string& axis);
 
 bool pan_labeler_load_suggestions(PanLabelSession& session, const std::string& path,
-                                  std::string* error);
+                                  std::string* error,
+                                  PanSuggestionLoadReport* report = nullptr);
 bool pan_labeler_accept_suggestion(PanLabelSession& session, int index);
+bool pan_labeler_accept_suggestion_with_axis(PanLabelSession& session, int index,
+                                             const std::string& axis_override);
 bool pan_labeler_reject_suggestion(PanLabelSession& session, int index);
 bool pan_labeler_trim_suggestion(PanLabelSession& session, int index);
 
