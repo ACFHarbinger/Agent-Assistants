@@ -10,6 +10,7 @@
 #include <QImage>
 #include <QPolygon>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -65,14 +66,23 @@ selection::Selection build_panel_selection_manifest(
 // into out_dir/<stem>/, and emits selection_manifest.json with polygons & source SHA-256 digests.
 struct BatchPanelExportResult {
     bool ok{false};
+    bool cancelled{false};  // stopped early: finished pages are recorded, no manifest is written
     int pages_processed{0};
     int panels_exported{0};
     std::string manifest_path;
     std::string error;
 };
 
-BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
-                                                 const std::string& out_dir,
-                                                 const AutoPanelParams& params = {});
+// A page whose polygons the user moved. It is cut with these instead of being detected again.
+struct EditedPage {
+    std::string source_path;
+    std::vector<DetectedPanel> panels;
+};
+
+// `keep_going(done, total)` is asked before each page; false stops there. Running the export
+// again picks up where it stopped.
+BatchPanelExportResult export_batch_panel_folder(
+    const std::string& folder_path, const std::string& out_dir, const AutoPanelParams& params = {},
+    const EditedPage& edited = {}, const std::function<bool(int, int)>& keep_going = {});
 
 }  // namespace rp::dashboard::extract

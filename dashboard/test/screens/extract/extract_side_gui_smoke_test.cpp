@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include "support/isolated_settings.hpp"
+#include "support/stall_meter.hpp"
 
 using namespace rp::dashboard::extract;
 
@@ -274,7 +275,8 @@ int main(int argc, char** argv) {
     ic.frame_w = 100;
     ic.frame_h = 100;
     image_cutter.set_config(ic);
-    assert(image_cutter.planned_rect_count() == 2);
+    rp::dashboard::test::StallMeter meter;
+    assert(meter.pump_until([&] { return image_cutter.planned_rect_count() == 2; }));
     fs::remove_all(tmp, sheet_ec);
 
     return 0;

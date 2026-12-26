@@ -50,7 +50,8 @@ add_screen(extract_side DIR .
     gallery/gallery_panel_thumbs.cpp gallery/gallery_thumb_loader.cpp gallery/gallery_thumb_loader.hpp
     gallery/lightbox_dialog.cpp gallery/lightbox_dialog.hpp folder/folder_media_grid.cpp
     folder/folder_media_grid.hpp image_cutter/auto_panels.cpp image_cutter/auto_panels.hpp
-    image_cutter/image_cutter_auto.cpp image_cutter/image_cutter_panel.cpp image_cutter/image_cutter_panel.hpp
+    image_cutter/image_cutter_auto.cpp image_cutter/image_cutter_jobs.cpp
+    image_cutter/panel_export.cpp image_cutter/image_cutter_panel.cpp image_cutter/image_cutter_panel.hpp
     extract_screen.cpp extract_screen_layout.cpp extract_screen_on_export_job_requested.cpp extract_screen_restore_session.cpp extract_screen_sources.cpp
     extract_screen.hpp
   QT_LINK screen_common_qt extract_side_core Qt6::Widgets extract_player_qt

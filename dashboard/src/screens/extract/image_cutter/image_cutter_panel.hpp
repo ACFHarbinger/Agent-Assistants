@@ -3,11 +3,15 @@
 #include "auto_panels.hpp"
 #include "image_cutter_model.hpp"
 #include "screens/extract/gallery/gallery_model.hpp"
+#include "ui/frame/background_job.hpp"
 
 #include <QImage>
 #include <QWidget>
 
+#include <atomic>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 class QCheckBox;
@@ -18,7 +22,6 @@ class QProgressBar;
 class QPushButton;
 class QScrollArea;
 class QSpinBox;
-class QTimer;
 
 namespace rp::dashboard::extract {
 
@@ -75,19 +78,22 @@ class ImageCutterPanel : public QWidget {
     void set_config(const ImageCutterConfig& cfg);
     void set_default_out_root(const std::string& root) { default_out_root_ = root; }
 
-    bool load_image_file(const QString& path);
+    // Loading, finding panels, cutting and batch export run in the background.
+    void load_image_file(const QString& path);
     void start_cut_now();
+    // Stops a cut or a batch export after the file it is on; what was written is reported.
     void cancel_cut();
     bool is_running() const { return running_; }
     size_t planned_rect_count() const { return planned_rects_.size(); }
     const std::vector<DetectedPanel>& detected_panels() const { return detected_panels_; }
     SheetOverlayCanvas* overlay_canvas() const { return canvas_; }
-    BatchPanelExportResult export_batch_folder(const QString& folder_path, const QString& out_dir);
+    void export_batch_folder(const QString& folder_path, const QString& out_dir);
     void apply_panel_vertex_edit(int panel_index, int vertex_index, const QPoint& img_pos);
 
   signals:
     void config_changed();
     void cut_completed(const std::vector<rp::dashboard::extract::GalleryItem>& items);
+    void batch_finished(const rp::dashboard::extract::BatchPanelExportResult& result);
     void status_message(const QString& msg);
 
   protected:
@@ -97,13 +103,15 @@ class ImageCutterPanel : public QWidget {
     void on_browse_image();
     void on_browse_out_dir();
     void on_params_changed();
-    void on_cut_step();
     void on_batch_folder_clicked();
 
   private:
     void refresh_overlay();
+    void find_panels();
+    void forget_panels();
     std::string resolve_target_out_dir() const;
-    void finish_cut(bool cancelled);
+    void begin_run();
+    void finish_run(const QString& summary);
 
     ImageCutterConfig config_;
     std::string default_out_root_;
@@ -131,12 +139,16 @@ class ImageCutterPanel : public QWidget {
     QScrollArea* scroll_area_{nullptr};
     SheetOverlayCanvas* canvas_{nullptr};
 
-    QTimer* cut_timer_{nullptr};
-    bool running_{false};
-    size_t cut_cursor_{0};
-    std::string active_out_dir_;
-    std::vector<GalleryItem> produced_items_;
+    bool running_{false};  // a cut or a batch export
+    bool finding_{false};
+    // The image and reading order detected_panels_ belong to, so other settings keep the
+    // user's edits and do not scan the page again.
+    std::pair<qint64, std::string> panels_for_;
     bool updating_ui_{false};
+    // Set by Cancel. The run still finishes its file and reports, unlike a cancelled job.
+    std::shared_ptr<std::atomic<bool>> stop_;
+    common::BackgroundJob load_job_, find_job_;
+    common::BackgroundJob run_job_{common::BackgroundJob::Kind::Process};
 };
 
 }  // namespace rp::dashboard::extract

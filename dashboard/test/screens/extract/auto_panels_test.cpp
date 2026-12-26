@@ -2,10 +2,14 @@
 #include "screens/extract/image_cutter/auto_panels.hpp"
 #include "screens/extract/image_cutter/image_cutter_panel.hpp"
 #include "support/isolated_settings.hpp"
+#include "support/stall_meter.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -129,6 +133,8 @@ int main(int argc, char* argv[]) {
     cfg.source_path = page_path.toStdString();
     cfg.out_dir = out_dir.toStdString();
     panel.set_config(cfg);
+    rp::dashboard::test::StallMeter meter;
+    assert(meter.pump_until([&] { return !panel.detected_panels().empty(); }));
     assert(panel.detected_panels().size() == 4);
     const QPolygon sibling_before = panel.detected_panels()[1].polygon;
     const QPoint edited_pt(12, 14);
@@ -136,7 +142,20 @@ int main(int argc, char* argv[]) {
     assert(panel.detected_panels()[0].polygon[0] == edited_pt);
     assert(panel.detected_panels()[1].polygon == sibling_before);
 
-    const auto res = panel.export_batch_folder(in_dir, out_dir);
+    // A setting that has nothing to do with the panels keeps the edit.
+    panel.findChild<QCheckBox*>()->toggle();
+    assert(panel.detected_panels()[0].polygon[0] == edited_pt);
+
+    BatchPanelExportResult res;
+    bool exported = false;
+    QObject::connect(&panel, &ImageCutterPanel::batch_finished, [&](const BatchPanelExportResult& result) {
+        res = result;
+        exported = true;
+    });
+    panel.export_batch_folder(in_dir, out_dir);
+    assert(panel.is_running());
+    assert(meter.pump_until([&] { return exported; }));
+    assert(!panel.is_running());
     assert(res.ok);
     assert(res.pages_processed == 1);
     assert(res.panels_exported == 4);
@@ -242,6 +261,37 @@ int main(int argc, char* argv[]) {
     assert(compute_source_sha256_hex(replay_root.filePath("page_png/page_p001.png").toStdString()) == kept_sha);
     assert(replay_root.exists("spread"));
     selection::Selection::read_file(QString::fromStdString(resume_res.manifest_path)).verify(replay_root);
+
+    // Stopping early records the finished pages and writes no manifest; the next run continues.
+    const QString stop_out = replay.filePath("stopped");
+    const QDir stop_root(stop_out);
+    const auto stop_after = [&](int pages) {
+        return export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params, {},
+                                         [pages](int done, int total) {
+                                             assert(total == 5);
+                                             return done < pages;
+                                         });
+    };
+    const auto recorded = [&](const char* file, const char* key) {
+        return read_json(stop_root.filePath(file)).value(key).toArray().size();
+    };
+    const auto stopped = stop_after(2);
+    assert(stopped.cancelled && !stopped.ok && stopped.error.empty());
+    assert(stopped.pages_processed == 2);
+    assert(!stop_root.exists("selection_manifest.json"));
+    assert(recorded("panel_provenance.json", "pages") == 2);
+    assert(recorded("auto_panels_progress.json", "completed") == 2);
+    // Stopping again before those two pages does not forget them.
+    assert(stop_after(0).cancelled);
+    assert(recorded("panel_provenance.json", "pages") == 2);
+    assert(recorded("auto_panels_progress.json", "completed") == 2);
+    const QFileInfo first_crop(stop_root.filePath("balloon/balloon_p001.png"));
+    assert(first_crop.exists());
+    const auto written = first_crop.lastModified();
+    const auto continued = stop_after(5);
+    assert(continued.ok && !continued.cancelled && continued.pages_processed == 5);
+    assert(QFileInfo(first_crop.filePath()).lastModified() == written);  // not cut again
+    selection::Selection::read_file(QString::fromStdString(continued.manifest_path)).verify(stop_root);
 
     std::cout << "auto_panels_test: ALL PASSED\n";
     return 0;

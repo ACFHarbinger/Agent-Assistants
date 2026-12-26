@@ -10,19 +10,15 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPainter>
-#include <QPen>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QSplitter>
-#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <ctime>
 #include <filesystem>
 
 namespace rp::dashboard::extract {
@@ -154,10 +150,6 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
     splitter->setStretchFactor(1, 7);
     root->addWidget(splitter, 1);
 
-    cut_timer_ = new QTimer(this);
-    cut_timer_->setInterval(10);
-    connect(cut_timer_, &QTimer::timeout, this, &ImageCutterPanel::on_cut_step);
-
     connect(open_btn, &QPushButton::clicked, this, &ImageCutterPanel::on_browse_image);
     connect(load_btn, &QPushButton::clicked, this, [this]() { load_image_file(source_edit_->text()); });
     connect(source_edit_, &QLineEdit::returnPressed, this, [this]() { load_image_file(source_edit_->text()); });
@@ -226,33 +218,12 @@ void ImageCutterPanel::set_config(const ImageCutterConfig& raw_cfg) {
     partial_check_->setChecked(cfg.include_partial);
     updating_ui_ = false;
 
-    if (!cfg.source_path.empty()) {
-        load_image_file(QString::fromStdString(cfg.source_path));
-    } else {
-        refresh_overlay();
-    }
-}
-
-bool ImageCutterPanel::load_image_file(const QString& path) {
-    const QString clean = path.trimmed();
-    if (clean.isEmpty()) return false;
-    QImage img(clean);
-    if (img.isNull()) {
-        summary_label_->setText("Failed to load image: " + clean);
-        emit status_message("Image Sheet: failed to load " + clean);
-        return false;
-    }
-    source_image_ = img;
-    config_.source_path = clean.toStdString();
-    updating_ui_ = true;
-    source_edit_->setText(clean);
-    updating_ui_ = false;
-    canvas_->set_image(source_image_);
-    canvas_->set_fit_mode(true, scroll_area_->viewport()->size());
-    zoom_label_->setText("Fit");
+    // The old image does not belong to the new settings.
+    load_job_.cancel();
+    source_image_ = {};
+    canvas_->set_image({});
     refresh_overlay();
-    emit config_changed();
-    return true;
+    load_image_file(QString::fromStdString(cfg.source_path));
 }
 
 void ImageCutterPanel::resizeEvent(QResizeEvent* event) {
@@ -300,164 +271,6 @@ std::string ImageCutterPanel::resolve_target_out_dir() const {
     const std::string stem = stem_from_path(config_.source_path);
     const std::string base = default_out_root_.empty() ? "extract" : default_out_root_;
     return (std::filesystem::path(base) / ((stem.empty() ? "sheet" : stem) + "_sheet")).string();
-}
-
-void ImageCutterPanel::refresh_overlay() {
-    if (source_image_.isNull()) {
-        planned_rects_.clear();
-        detected_panels_.clear();
-        canvas_->set_rects({});
-        canvas_->set_panels({});
-        cut_btn_->setEnabled(false);
-        return;
-    }
-    const std::string target_out = resolve_target_out_dir();
-    const std::string err = validate_extract_output_dir(target_out, config_.source_path);
-    if (config_.arrangement == SheetArrangement::AutoPanels) {
-        planned_rects_.clear();
-        AutoPanelParams params;
-        params.order = parse_reading_order(config_.reading_order);
-        detected_panels_ =
-            detect_comic_panels(source_image_, stem_from_path(config_.source_path), params);
-        canvas_->set_rects({});
-        canvas_->set_panels(detected_panels_);
-        if (!err.empty()) {
-            summary_label_->setText("Output blocked: " + QString::fromStdString(err));
-            cut_btn_->setEnabled(false);
-            return;
-        }
-        summary_label_->setText(
-            QString("Auto Panels %1×%2 · %3 panel(s) (%4) · Output: %5")
-                .arg(source_image_.width())
-                .arg(source_image_.height())
-                .arg(detected_panels_.size())
-                .arg(QString::fromStdString(config_.reading_order).toUpper(),
-                     QString::fromStdString(target_out)));
-        cut_btn_->setEnabled(!running_ && !detected_panels_.empty());
-        return;
-    }
-
-    detected_panels_.clear();
-    canvas_->set_panels({});
-    planned_rects_ =
-        compute_sheet_cut_rects(source_image_.width(), source_image_.height(), config_);
-    canvas_->set_rects(planned_rects_);
-
-    if (!err.empty()) {
-        summary_label_->setText("Output blocked: " + QString::fromStdString(err));
-        cut_btn_->setEnabled(false);
-        return;
-    }
-
-    int partial_count = 0;
-    for (const auto& r : planned_rects_) {
-        if (r.partial) ++partial_count;
-    }
-    summary_label_->setText(
-        QString("Sheet %1×%2 · %3 frame(s)%4 · Output: %5")
-            .arg(source_image_.width())
-            .arg(source_image_.height())
-            .arg(planned_rects_.size())
-            .arg(partial_count > 0 ? QString(" (%1 partial)").arg(partial_count) : QString(),
-                 QString::fromStdString(target_out)));
-    cut_btn_->setEnabled(!running_ && !planned_rects_.empty());
-}
-
-void ImageCutterPanel::start_cut_now() {
-    const bool auto_mode = (config_.arrangement == SheetArrangement::AutoPanels);
-    const size_t total = auto_mode ? detected_panels_.size() : planned_rects_.size();
-    if (running_ || source_image_.isNull() || total == 0) return;
-    active_out_dir_ = resolve_target_out_dir();
-    const std::string err = validate_extract_output_dir(active_out_dir_, config_.source_path);
-    if (!err.empty()) {
-        emit status_message("Image Sheet output refused: " + QString::fromStdString(err));
-        return;
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::path(active_out_dir_), ec);
-    if (ec) {
-        emit status_message("Image Sheet failed to create output folder.");
-        return;
-    }
-
-    running_ = true;
-    cut_cursor_ = 0;
-    produced_items_.clear();
-    produced_items_.reserve(total);
-    progress_bar_->setValue(0);
-    cut_btn_->setEnabled(false);
-    cancel_btn_->setEnabled(true);
-    cut_timer_->start();
-}
-
-void ImageCutterPanel::cancel_cut() {
-    if (!running_) return;
-    finish_cut(true);
-}
-
-void ImageCutterPanel::on_cut_step() {
-    if (!running_) return;
-    namespace fs = std::filesystem;
-    constexpr size_t kChunk = 8;
-    const bool auto_mode = (config_.arrangement == SheetArrangement::AutoPanels);
-    const size_t total = auto_mode ? detected_panels_.size() : planned_rects_.size();
-    const size_t end = std::min(total, cut_cursor_ + kChunk);
-    const double now_s = static_cast<double>(std::time(nullptr));
-
-    for (size_t i = cut_cursor_; i < end; ++i) {
-        const QImage crop = auto_mode
-                                ? crop_panel_polygon(source_image_, detected_panels_[i].polygon)
-                                : source_image_.copy(planned_rects_[i].x, planned_rects_[i].y,
-                                                     planned_rects_[i].w, planned_rects_[i].h);
-        const std::string& fname = auto_mode ? detected_panels_[i].filename : planned_rects_[i].filename;
-        const int idx = auto_mode ? detected_panels_[i].index : planned_rects_[i].index;
-        const fs::path out_file = fs::path(active_out_dir_) / fname;
-        if (!crop.isNull() && crop.save(QString::fromStdString(out_file.string()), "PNG")) {
-            std::error_code ec;
-            GalleryItem item;
-            item.id = fname;
-            item.index = idx - 1;
-            item.name = fname;
-            item.path = out_file.string();
-            item.kind = "image";
-            item.mode = auto_mode ? "auto_panels" : "sheet_cut";
-            item.mtime = now_s;
-            if (fs::exists(out_file, ec) && !ec) {
-                item.size_bytes = static_cast<int64_t>(fs::file_size(out_file, ec));
-            }
-            produced_items_.push_back(std::move(item));
-        }
-    }
-    cut_cursor_ = end;
-    const int pct = static_cast<int>((cut_cursor_ * 100) / std::max<size_t>(1, total));
-    progress_bar_->setValue(pct);
-    if (cut_cursor_ >= total) {
-        finish_cut(false);
-    }
-}
-
-void ImageCutterPanel::finish_cut(bool cancelled) {
-    cut_timer_->stop();
-    running_ = false;
-    cancel_btn_->setEnabled(false);
-    const size_t total = (config_.arrangement == SheetArrangement::AutoPanels)
-                             ? detected_panels_.size()
-                             : planned_rects_.size();
-    cut_btn_->setEnabled(total > 0);
-
-    if (cancelled) {
-        summary_label_->setText(
-            QString("Cancelled after %1 / %2 frame(s).").arg(produced_items_.size()).arg(planned_rects_.size()));
-        emit status_message(summary_label_->text());
-    } else {
-        progress_bar_->setValue(100);
-        summary_label_->setText(
-            QString("Cut %1 frame(s) into %2").arg(produced_items_.size()).arg(QString::fromStdString(active_out_dir_)));
-        emit status_message(summary_label_->text());
-    }
-    if (!produced_items_.empty()) {
-        emit cut_completed(produced_items_);
-    }
 }
 
 }  // namespace rp::dashboard::extract

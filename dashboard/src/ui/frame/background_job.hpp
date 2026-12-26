@@ -4,8 +4,8 @@
 //
 // A widget keeps one BackgroundJob per thing it shows. Starting it again replaces the running
 // work, and destroying it cancels. Neither waits, so `work` must own what it uses: capture by
-// value, never `this`. `done` and posted functions run on the GUI thread and only while the job
-// is alive and not replaced, so those may use the widget.
+// value, and touch the widget only inside functions it posts. Those and `done` run on the GUI
+// thread, and only while the job is alive and not replaced.
 
 #include <atomic>
 #include <functional>

@@ -1,14 +1,22 @@
-// The Extract side panels must not hold up the window while ffmpeg runs. A stand-in ffmpeg
-// that takes 3 seconds makes any wait on the GUI thread plain to see.
+// The Extract side panels must not hold up the window while ffmpeg runs, a page loads or files
+// are written. A stand-in ffmpeg that takes 3 seconds makes any wait on the GUI thread plain.
 
 #include "screens/extract/export/frame_picker_dialog.hpp"
 #include "screens/extract/folder/folder_media_grid.hpp"
+#include "screens/extract/image_cutter/image_cutter_panel.hpp"
+#include "support/hold_decodes.hpp"
 #include "support/isolated_settings.hpp"
 #include "support/stall_meter.hpp"
 
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QImage>
+#include <QLabel>
+#include <QListWidget>
+#include <QPainter>
+#include <QProgressBar>
+#include <QPushButton>
 #include <QTemporaryDir>
 
 #include <cstdio>
@@ -84,6 +92,98 @@ void folder_grid_does_not_wait_for_ffmpeg(const QDir& root, const QString& log) 
   StallMeter closing;
   grid.reset();
   check_stall(closing, "folder grid: closing while thumbnails are made");
+  // The stopped ffmpeg's half-written files are removed.
+  check(meter.pump_until([&] {
+    return QDir(root.filePath("thumbs")).entryList({"*.tmp.jpg"}, QDir::Files).isEmpty();
+  }), "folder grid: no half-made thumbnail is left behind");
+}
+
+void folder_grid_shows_cached_thumbnails(const QDir& root) {
+  const auto videos = root.filePath("videos").toStdString();
+  const auto out = root.filePath("out").toStdString();
+  const auto thumbs = root.filePath("thumbs").toStdString();
+  QImage red(240, 136, QImage::Format_RGB32);
+  red.fill(Qt::red);
+  root.mkpath("thumbs");
+  for (const auto& entry : scan_folder_videos(videos, out, thumbs))
+    if (!red.save(QString::fromStdString(entry.thumb_cache_path), "JPG")) qFatal("no thumbnail");
+  FolderMediaGridWidget grid;
+  grid.set_folder(videos, out, thumbs);
+  StallMeter meter;
+  check(meter.pump_until([&] { return grid.cached_thumb_count() == 2; }), "folder grid: cached thumbnails load");
+  const auto centre = [&] {
+    const auto tile = grid.list_widget()->item(0)->icon().pixmap(120, 68).toImage();
+    return tile.pixelColor(tile.rect().center());
+  };
+  check(centre().red() > 200 && centre().green() < 50, "folder grid: the tile shows its thumbnail");
+  // Redrawing a tile uses the picture in memory: it survives losing the file.
+  QDir(root.filePath("thumbs")).removeRecursively();
+  grid.set_active_video_path(root.filePath("videos/a.mp4"));
+  check(centre().red() > 200 && centre().green() < 50, "folder grid: redrawing reads no file");
+}
+
+// A comic page of noise, which is slow to compress, with white gutters.
+QImage page(int columns, int rows) {
+  QImage image(columns * 200 + 20, rows * 200 + 20, QImage::Format_RGB32);
+  quint32 noise = 1;
+  for (int y = 0; y < image.height(); ++y)
+    for (int x = 0; x < image.width(); ++x) {
+      noise = noise * 1664525 + 1013904223;
+      image.setPixel(x, y, 0xff000000 | ((noise >> 8) & 0x7f7f7f));
+    }
+  QPainter painter(&image);
+  for (int i = 0; i <= columns; ++i) painter.fillRect(i * 200, 0, 20, image.height(), Qt::white);
+  for (int i = 0; i <= rows; ++i) painter.fillRect(0, i * 200, image.width(), 20, Qt::white);
+  return image;
+}
+
+void image_cutter_works_in_the_background(const QDir& root) {
+  root.mkpath("pages");
+  const auto path = root.filePath("pages/page.png");
+  if (!page(8, 8).save(path)) qFatal("no page");
+  ImageCutterConfig config;
+  config.source_path = path.toStdString();
+  config.out_dir = root.filePath("cuts").toStdString();
+  config.arrangement = SheetArrangement::AutoPanels;
+
+  auto panel = std::make_unique<ImageCutterPanel>();
+  QPushButton* cut = nullptr;
+  for (auto* button : panel->findChildren<QPushButton*>())
+    if (button->text() == "Cut Frames") cut = button;
+  const auto says = [&](const char* text) {
+    for (const auto* label : panel->findChildren<QLabel*>())
+      if (label->text().contains(text)) return true;
+    return false;
+  };
+  StallMeter meter;
+  {
+    rp::dashboard::test::HoldDecodes hold;
+    panel->set_config(config);
+    check(says("Loading page.png") && !cut->isEnabled(), "cutter: says it is loading and cannot cut yet");
+  }
+  check(meter.pump_until([&] { return cut->isEnabled(); }), "cutter: the page loads and its panels are found");
+  check(panel->detected_panels().size() == 64, "cutter: every panel is found");
+
+  // Cancel reports exactly the files that were written.
+  size_t reported = 0;
+  QObject::connect(panel.get(), &ImageCutterPanel::cut_completed,
+                   [&](const std::vector<GalleryItem>& items) { reported = items.size(); });
+  const auto files = [&] { return QDir(root.filePath("cuts")).entryList(QDir::Files).size(); };
+  auto* bar = panel->findChild<QProgressBar*>();
+  panel->start_cut_now();
+  check(meter.pump_until([&] { return bar->value() > 0; }), "cutter: progress moves");
+  panel->cancel_cut();
+  check(meter.pump_until([&] { return !panel->is_running(); }), "cutter: Cancel stops the cut");
+  check(reported > 0 && qsizetype(reported) == files(), "cutter: Cancel reports the files that exist");
+  panel->start_cut_now();
+  check(meter.pump_until([&] { return !panel->is_running(); }), "cutter: the cut finishes");
+  check(reported == 64 && files() == 64, "cutter: every panel is saved");
+
+  // Closing in the middle of a cut.
+  panel->start_cut_now();
+  meter.pump_for(5);
+  panel.reset();
+  check_stall(meter, "cutter: loading, cutting, cancelling and closing");
 }
 
 }  // namespace
@@ -100,5 +200,7 @@ int main(int argc, char** argv) {
 
   frame_picker_does_not_wait_for_ffmpeg(log);
   folder_grid_does_not_wait_for_ffmpeg(root, log);
+  folder_grid_shows_cached_thumbnails(root);
+  image_cutter_works_in_the_background(root);
   return failures ? 1 : 0;
 }
