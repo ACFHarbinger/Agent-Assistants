@@ -1,5 +1,6 @@
 #include "core/theme.hpp"
 #include "core/theme_detail.hpp"
+#include "core/theme_metrics.hpp"
 
 namespace rp::dashboard {
 using namespace detail_theme;
@@ -44,14 +45,6 @@ std::string substitute(std::string_view tmpl, const std::map<std::string, std::s
 
 std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
   const ThemeOptions opts = normalize_theme_options(raw_options);
-  const DensityMetrics dm = metrics_for_density(opts.density);
-  const double scale = opts.font_scale;
-
-  auto px = [scale](int base) {
-    return std::to_string(std::max(8, static_cast<int>(std::llround(base * scale)))) + "px";
-  };
-  auto raw_px = [](int v) { return std::to_string(v) + "px"; };
-
   std::map<std::string, std::string> tokens = resolved_palette(opts);
   tokens["canvas"] = tokens["bg"];
   // Provenance badges and status pills keep the stock palette: they are not overridable.
@@ -59,22 +52,10 @@ std::string stylesheet_for_theme(const ThemeOptions& raw_options) {
   tokens["stock_surface_alt"] = stock.bg_input;
   tokens["stock_border_strong"] = stock.border_strong;
   tokens["stock_muted"] = stock.text_muted;
-  tokens["btn_pad"] = raw_px(dm.btn_pad_v) + " " + raw_px(dm.btn_pad_h);
-  tokens["input_pad"] = raw_px(std::max(3, dm.btn_pad_v - 1)) + " " +
-                        raw_px(std::max(6, dm.btn_pad_h - 3));
-  tokens["card_pad"] = raw_px(dm.card_pad);
-  tokens["row_height"] = raw_px(dm.row_height);
-  if (opts.corner_radius >= 0) {
-    tokens["radius_sm"] = raw_px(std::max(0, opts.corner_radius - 2));
-    tokens["radius_md"] = raw_px(opts.corner_radius);
-  } else {
-    tokens["radius_sm"] = raw_px(std::max(4, dm.radius - 2));
-    tokens["radius_md"] = raw_px(dm.radius);
-  }
-  tokens["fs_stat_val"] = px(22);
-  tokens["fs_caption"] = px(11);
-  tokens["fs_sub"] = px(10);
-  tokens["fs_base"] = px(13);
+  // Every size comes from the one table a widget reads too (theme_metrics.hpp).
+  for (const auto& [name, value] : resolved_metrics(opts)) tokens[name] = std::to_string(value) + "px";
+  tokens["btn_pad"] = tokens["btn_pad_v"] + " " + tokens["btn_pad_h"];
+  tokens["input_pad"] = tokens["input_pad_v"] + " " + tokens["input_pad_h"];
 
   // Placeholders are @token so they never collide with QSS braces.
   const std::string tmpl = std::string(qss_controls()) + qss_shell();

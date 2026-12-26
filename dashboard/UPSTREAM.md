@@ -120,6 +120,8 @@ did not are verbatim at the new pin.
 | `src/core/taskbar_overflow.hpp` | ca-only |  |
 | `src/core/theme.cpp` | merged | RP's theme plus `QCheckBox` and `QCheckBox::indicator` rules (without them an unchecked box is invisible on Velvet and Obsidian). Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/theme_detail.hpp` | ca-only | Helpers and private types split out of `theme.cpp`. |
+| `src/core/theme_metrics.cpp` | ca-only | `resolved_metrics()`: text sizes, spacing, control padding, corners and the focus width for one set of theme options. |
+| `src/core/theme_metrics.hpp` | ca-only | The size names and what each follows (text scale, density, corner choice). |
 | `src/core/theme_palette.cpp` | ca-only | `resolved_palette()`: a theme's colours after a person's choices. Split out of `theme_stylesheet.cpp`. |
 | `src/core/theme_qss_controls.cpp` | ca-only | First half of the application stylesheet's text. Split out of `theme_stylesheet.cpp`. |
 | `src/core/theme_qss_shell.cpp` | ca-only | Second half of the application stylesheet's text. Split out of `theme_stylesheet.cpp`. |
@@ -1172,6 +1174,7 @@ did not are verbatim at the new pin.
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
+| `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |
 | `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet for a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints the table. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |

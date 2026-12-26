@@ -18,7 +18,7 @@ const char* qss_shell() {
         background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton#headerNavBtn:focus, QFrame#headerBar QPushButton#headerNavBtn:focus {
-        border: 2px solid @focus_ring; color: @text;
+        border: @focus_width solid @focus_ring; color: @text;
       }
       QPushButton#headerNavBtn:disabled, QFrame#headerBar QPushButton#headerNavBtn:disabled {
         background: @bg; color: @disabled_text; border: 1px solid @border;
@@ -29,16 +29,16 @@ const char* qss_shell() {
       QFrame#offlineBanner QLabel { background: transparent; color: @banner_text; font-weight: bold; }
       QLabel#mutedLabel { background: transparent; border: none; color: @muted; }
       QLabel#statValue {
-        background: transparent; border: none; color: @text; font-size: @fs_stat_val; font-weight: bold;
+        background: transparent; border: none; color: @text; font-size: @fs_display; font-weight: bold;
       }
       QLabel#statCaption { background: transparent; border: none; color: @muted; font-size: @fs_caption; }
-      QLabel#statSub { background: transparent; border: none; color: @muted; font-size: @fs_sub; }
+      QLabel#statSub { background: transparent; border: none; color: @muted; font-size: @fs_micro; }
       QPushButton#statCard {
         background: @surface; color: @text; border: 1px solid @border; border-radius: @radius_md;
         padding: 0px; text-align: left; font-weight: normal;
       }
       QPushButton#statCard:hover { background: @surface_hover; border: 1px solid @accent; color: @text; }
-      QPushButton#statCard:focus { border: 2px solid @focus_ring; color: @text; }
+      QPushButton#statCard:focus { border: @focus_width solid @focus_ring; color: @text; }
       QFrame#pipelineRow {
         background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm;
       }
@@ -57,11 +57,11 @@ const char* qss_shell() {
         background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton#taskTrayHeader:focus, QFrame#headerBar QPushButton#taskTrayHeader:focus {
-        border: 2px solid @focus_ring; color: @text;
+        border: @focus_width solid @focus_ring; color: @text;
       }
       QLabel#taskTrayTitle {
         background: transparent; border: none; color: @text;
-        font-weight: bold; font-size: @fs_base; padding: 2px 4px;
+        font-weight: bold; font-size: @fs_body; padding: 2px 4px;
       }
       QPushButton#taskTrayClose {
         background: transparent; color: @muted; border: 1px solid transparent;
@@ -122,7 +122,7 @@ const char* qss_shell() {
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
       }
       QPushButton#statusPill:hover { border: 1px solid @accent; background: @surface_hover; }
-      QPushButton#statusPill:focus { border: 2px solid @focus_ring; }
+      QPushButton#statusPill:focus { border: @focus_width solid @focus_ring; }
       QPushButton#statusPill[pillTone="ok"], QLabel[pillTone="ok"] {
         background: @ok_bg; border: 1px solid @ok; color: @ok;
         border-radius: 10px; padding: 2px 9px; font-size: @fs_caption; font-weight: 600;
@@ -170,7 +170,7 @@ const char* qss_shell() {
       QTabBar::tab:selected {
         background: @surface_hover; color: @text; border-bottom: 2px solid @accent;
       }
-      QTabBar::tab:focus { border: 2px solid @focus_ring; }
+      QTabBar::tab:focus { border: @focus_width solid @focus_ring; }
       QTabWidget::pane { border: 1px solid @border; background: @canvas; border-radius: @radius_sm; }
       QStatusBar, QStatusBar QLabel { background: @canvas; color: @muted; }
       QSplitter::handle { background: @border; width: 3px; height: 3px; }

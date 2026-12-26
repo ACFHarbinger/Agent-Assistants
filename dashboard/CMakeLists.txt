@@ -53,6 +53,7 @@ add_library(dashboard_core STATIC
   src/core/reminder_status.cpp
   src/core/taskbar_overflow.cpp
   src/core/theme.cpp
+  src/core/theme_metrics.cpp
   src/core/theme_palette.cpp
   src/core/theme_qss_controls.cpp
   src/core/theme_qss_shell.cpp
@@ -136,6 +137,11 @@ if(BUILD_TESTING)
   target_link_libraries(theme_stylesheet_pin_tests PRIVATE dashboard_core)
   target_compile_options(theme_stylesheet_pin_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME theme_stylesheet_pin_tests COMMAND theme_stylesheet_pin_tests)
+
+  add_executable(theme_metrics_tests test/core/theme_metrics_test.cpp)
+  target_link_libraries(theme_metrics_tests PRIVATE dashboard_core)
+  target_compile_options(theme_metrics_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME theme_metrics_tests COMMAND theme_metrics_tests)
 
   add_executable(settings_parity_tests test/core/settings_parity_test.cpp)
   target_link_libraries(settings_parity_tests PRIVATE dashboard_core)

@@ -8,7 +8,7 @@ namespace rp::dashboard::detail_theme {
 const char* qss_controls() {
   return R"(
       QMainWindow, QWidget {
-        background: @canvas; color: @text; font-size: @fs_base;
+        background: @canvas; color: @text; font-size: @fs_body;
         selection-background-color: @selection_bg; selection-color: @selection_text;
       }
       QStackedWidget, QScrollArea, QAbstractScrollArea { background: @canvas; border: none; }
@@ -20,7 +20,7 @@ const char* qss_controls() {
       }
       QTreeWidget:focus, QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus,
       QListWidget:focus, QTableWidget:focus, QSpinBox:focus, QTextEdit:focus {
-        border: 2px solid @focus_ring;
+        border: @focus_width solid @focus_ring;
       }
       QHeaderView::section {
         background: @section; color: @text_secondary; border: 1px solid @border;
@@ -71,7 +71,7 @@ const char* qss_controls() {
       QPushButton:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
       }
-      QPushButton:focus { border: 2px solid @focus_ring; }
+      QPushButton:focus { border: @focus_width solid @focus_ring; }
 
       QToolButton#extractStripHold {
         background: @button_bg; color: @button_text; border: 1px solid @button_border;
@@ -91,7 +91,7 @@ const char* qss_controls() {
       QPushButton[role="secondary"]:hover {
         background: @button_hover; border: 1px solid @accent; color: @button_text;
       }
-      QPushButton[role="secondary"]:focus { border: 2px solid @focus_ring; }
+      QPushButton[role="secondary"]:focus { border: @focus_width solid @focus_ring; }
 
       QPushButton[role="primary"] {
         background: @accent; color: @accent_text; border: 1px solid @accent;
@@ -113,7 +113,7 @@ const char* qss_controls() {
         background: @surface_hover; color: @text; border: 1px solid @border;
       }
       QPushButton[role="ghost"]:focus {
-        border: 2px solid @focus_ring; color: @text;
+        border: @focus_width solid @focus_ring; color: @text;
       }
       QPushButton[role="ghost"]:disabled {
         background: transparent; color: @disabled_text; border: 1px solid transparent;
@@ -126,7 +126,7 @@ const char* qss_controls() {
         background: @error; color: @danger_hover_text; border: 1px solid @error;
       }
       QPushButton[role="danger"]:focus {
-        border: 2px solid @focus_ring;
+        border: @focus_width solid @focus_ring;
       }
       QPushButton[role="danger"]:disabled {
         background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
@@ -136,7 +136,7 @@ const char* qss_controls() {
         padding: 0px; font-weight: 700;
       }
       QPushButton#inspectorDrawerClose:focus {
-        border: 2px solid @focus_ring;
+        border: @focus_width solid @focus_ring;
       }
 
       /* Theme Studio controls */
@@ -148,7 +148,7 @@ const char* qss_controls() {
         background: @surface_hover; border: 1px solid @accent;
       }
       QPushButton#themeCard:focus {
-        border: 2px solid @focus_ring;
+        border: @focus_width solid @focus_ring;
       }
       QPushButton#themeCard[selected="true"] {
         background: @accent_soft; border: 2px solid @accent; color: @text;
@@ -161,7 +161,7 @@ const char* qss_controls() {
         background: @surface_hover; border: 1px solid @accent; color: @text;
       }
       QPushButton#densityBtn:focus {
-        border: 2px solid @focus_ring; color: @text;
+        border: @focus_width solid @focus_ring; color: @text;
       }
       QPushButton#densityBtn[selected="true"] {
         background: @accent_soft; color: @text; border: 1px solid @accent;
@@ -174,7 +174,7 @@ const char* qss_controls() {
         background: @surface_hover; border: 1px solid @accent;
       }
       QPushButton#accentSwatch:focus {
-        border: 2px solid @focus_ring;
+        border: @focus_width solid @focus_ring;
       }
       QPushButton#accentSwatch[selected="true"] {
         background: @accent_soft; border: 2px solid @accent; color: @text;
@@ -194,22 +194,22 @@ const char* qss_controls() {
       QLabel[tagChip="true"] { border: 1px solid @border_strong; border-radius: 3px; padding: 1px 4px; }
       QToolButton#reviewCell { border: 2px solid @border_strong; border-radius: 4px; padding: 2px; }
       QToolButton#reviewCell[unreviewed="true"] { border: 2px solid @info; }
-      QToolButton#reviewCell:checked, QToolButton#reviewCell:focus { border: 2px solid @focus_ring; }
+      QToolButton#reviewCell:checked, QToolButton#reviewCell:focus { border: @focus_width solid @focus_ring; }
       QLabel[imageWell="empty"] { background: @surface_alt; color: @muted; }
       QLabel[imageWell="missing"] { background: @warn_bg; color: @warn; border: 1px dashed @warn; }
 
       /* Provenance badges */
       QLabel[provenance="measured"] {
         background: @info_bg; color: @info; border: 1px solid @info;
-        border-radius: 9px; padding: 2px 8px; font-size: @fs_sub; font-weight: 700;
+        border-radius: 9px; padding: 2px 8px; font-size: @fs_micro; font-weight: 700;
       }
       QLabel[provenance="estimated"] {
         background: @est_bg; color: @est; border: 1px solid @est;
-        border-radius: 9px; padding: 2px 8px; font-size: @fs_sub; font-weight: 700;
+        border-radius: 9px; padding: 2px 8px; font-size: @fs_micro; font-weight: 700;
       }
       QLabel[provenance="unknown"] {
         background: @stock_surface_alt; color: @stock_muted; border: 1px solid @stock_border_strong;
-        border-radius: 9px; padding: 2px 8px; font-size: @fs_sub; font-weight: 700;
+        border-radius: 9px; padding: 2px 8px; font-size: @fs_micro; font-weight: 700;
       }
 
 )";
