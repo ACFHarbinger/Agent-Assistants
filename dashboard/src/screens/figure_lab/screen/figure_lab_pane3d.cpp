@@ -88,6 +88,7 @@ void Pane3D::endEdit() { view_->endProfileEdit(); }
 bool Pane3D::editing() const { return view_->profileEditActive(); }
 void Pane3D::flush() { view_->flush(); }
 QImage Pane3D::renderImage(const QSize& size) { return view_->renderImage(size); }
+const FigureMesh& Pane3D::originalMesh() const { return view_->originalMesh(); }
 
 ViewReadings Pane3D::readings() const {
   ViewReadings out;

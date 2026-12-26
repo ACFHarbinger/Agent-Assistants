@@ -21,13 +21,13 @@ void CastScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_status_callback(ctx.set_status);
   QObject::connect(widget_, &CastWidget::figure_requested, widget_,
                    [navigate = ctx.navigate](const QString& id) {
-                     if (navigate) navigate({"figure_lab", {{"id", id.toStdString()}}});
+                     if (navigate) navigate({"studio", {{"id", id.toStdString()}, {"tab", "measure"}}});
                    });
   QObject::connect(widget_, &CastWidget::studio_filter_requested, widget_,
                    [navigate = ctx.navigate](const QStringList& ids) {
                      if (!navigate || ids.isEmpty()) return;
-                     navigate({"figure_lab",
-                               {{"id", ids.front().toStdString()},
+                     navigate({"studio",
+                               {{"tab", "lineup"}, {"id", ids.front().toStdString()},
                                 {"ids", ids.join(QLatin1Char(',')).toStdString()}}});
                    });
 }

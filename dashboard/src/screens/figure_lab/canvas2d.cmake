@@ -5,6 +5,7 @@
 #   figure_lab_canvas2d_qt    FigureCanvas2D (QPainter widget) and the landmark JSON
 add_screen(figure_lab_canvas2d DIR canvas2d
   CORE canvas2d_model.cpp canvas2d_model.hpp canvas2d_warp.cpp canvas2d_warp.hpp
+    art_comparison.cpp art_comparison.hpp
   CORE_LINK figure_lab_core
   QT figure_canvas2d.cpp figure_canvas2d_paint.cpp figure_canvas2d_input.cpp canvas2d_json.cpp
     figure_canvas2d.hpp

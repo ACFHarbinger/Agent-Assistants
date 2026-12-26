@@ -1,4 +1,5 @@
 #include "studio_screen.hpp"
+#include "screens/studio/studio_workspace.hpp"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -12,6 +13,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTextEdit>
@@ -31,11 +34,12 @@ void StudioWidget::build_ui() {
     auto* splitter = new QSplitter(Qt::Horizontal, this);
 
     // Left: Asset board editor
-    auto* left_box = new QGroupBox("Asset Studio (Human Accepts Every Prompt)", splitter);
+    auto* left_box = new QGroupBox(tr("Asset board"), splitter);
     auto* form = new QFormLayout(left_box);
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
 
     asset_edit_ = new QLineEdit(left_box);
+    asset_edit_->setObjectName("studioAssetId");
     asset_edit_->setPlaceholderText("e.g. charlotte_portrait_01");
     form->addRow("Asset ID", asset_edit_);
 
@@ -99,6 +103,7 @@ void StudioWidget::build_ui() {
 
     auto* flt_row = new QHBoxLayout();
     filter_edit_ = new QLineEdit(right_box);
+    filter_edit_->setObjectName("studioBoardFilter");
     filter_edit_->setPlaceholderText("Filter boards by asset_id, workflow, status, brief…");
     auto* refresh_btn = new QPushButton("Refresh", right_box);
     flt_row->addWidget(filter_edit_, 1);
@@ -184,6 +189,34 @@ void StudioWidget::refresh_all() {
     });
 }
 
+void StudioWidget::adopt_subject(const QString& id) {
+    if (subject_ == id) return;
+    subject_ = id;
+    const QSignalBlocker block(filter_edit_);
+    filter_edit_->setText(id);
+    // Let QListWidget finish delivering the selection before rebuilding its rows.
+    QTimer::singleShot(0, this, &StudioWidget::rebuild_boards_list);
+}
+
+void StudioWidget::set_subject(const QString& id) {
+    if (subject_ == id) return;
+    drafts_[subject_] = {asset_edit_->text(), workflow_combo_->currentText(), brief_edit_->toPlainText(),
+                         prompt_edit_->toPlainText(), seed_spin_->value()};
+    subject_ = id;
+    selected_board_id_.clear();
+    selected_variant_id_.clear();
+    const auto draft = drafts_.value(id, {id, workflow_combo_->currentText(), {}, {}, 1});
+    asset_edit_->setText(draft.asset);
+    workflow_combo_->setCurrentText(draft.workflow);
+    brief_edit_->setPlainText(draft.brief);
+    prompt_edit_->setPlainText(draft.prompt);
+    seed_spin_->setValue(draft.seed);
+    job_label_->clear();
+    filter_edit_->setText(id);
+    rebuild_variants_list();
+    update_buttons();
+}
+
 void StudioWidget::apply_workflows_json(const std::string& body) {
     JsonValue v;
     if (!rp::dashboard::json_util::json_parse(body, v)) return;
@@ -227,8 +260,8 @@ void StudioWidget::rebuild_boards_list() {
         item->setData(Qt::UserRole, QString::fromStdString(b.id));
         if (b.id == selected_board_id_) restore_row = static_cast<int>(i);
     }
-    boards_list_->blockSignals(false);
     if (restore_row >= 0) boards_list_->setCurrentRow(restore_row);
+    boards_list_->blockSignals(false);
 }
 
 void StudioWidget::rebuild_variants_list() {
@@ -402,6 +435,7 @@ void StudioWidget::on_board_selected() {
         prompt_edit_->setPlainText(QString::fromStdString(board->prompt));
         seed_spin_->setValue(static_cast<int>(std::clamp<int64_t>(board->seed, 0, kMaxSeed)));
         job_label_->setText(QString::fromStdString(board->job_id));
+        emit asset_selected(QString::fromStdString(board->asset_id));
     }
     rebuild_variants_list();
     update_buttons();
@@ -431,31 +465,33 @@ StudioScreen::StudioScreen(QWidget* parent) : parent_(parent) {}
 rp::dashboard::ScreenDescriptor StudioScreen::descriptor() const {
     return {
         "studio",
-        "Studio",
+        "Art & 3D Studio",
         "Creation & Pipeline",
-        "Asset prompt boards, human variants, optional local-model assist, and accept/queue",
+        "Concept locks, proportion studies, cast lineup and variant boards",
     };
 }
 
 QWidget* StudioScreen::widget() {
-    if (!widget_) widget_ = new StudioWidget(parent_);
-    return widget_;
+    if (!workspace_) {
+        workspace_ = new StudioWorkspace(parent_);
+        widget_ = workspace_->boards();
+    }
+    return workspace_;
 }
 
 void StudioScreen::attach(const rp::dashboard::ScreenContext& ctx) {
     ctx_ = ctx;
-    if (!widget_) widget_ = new StudioWidget(parent_);
-    widget_->set_api_client(ctx_.api);
-    QObject::connect(widget_, &StudioWidget::status_message, widget_, [this](const QString& msg) {
-        if (ctx_.set_status) ctx_.set_status(msg.toStdString());
-    });
+    widget();
+    workspace_->attach(ctx_);
 }
 
-void StudioScreen::on_activated(const rp::dashboard::NavigationRequest& /*request*/) {
-    if (!widget_) return;
-    widget_->refresh_all();
+void StudioScreen::on_activated(const rp::dashboard::NavigationRequest& request) {
+    widget();
+    workspace_->activate(request);
 }
 
-void StudioScreen::on_deactivated() {}
+void StudioScreen::on_deactivated() {
+    if (workspace_) workspace_->deactivate();
+}
 
 }  // namespace rp::dashboard::studio

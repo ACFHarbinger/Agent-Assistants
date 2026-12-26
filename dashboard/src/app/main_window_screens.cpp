@@ -219,7 +219,7 @@ void MainWindow::register_default_screens() {
               "Art jobs, PNG edits, overseer rating, Keep/Reject decisions, and ComfyUI probe"),
       [this]() { return jobs::create_jobs_screen(stack_); });
 
-  reg(desc_or("studio", "Studio", "Creation & Pipeline", "Workflow boards and draft studio"),
+  reg(desc_or("studio", "Art & 3D Studio", "Creation & Pipeline", "Measure art and compare the cast"),
       [this]() { return studio::create_studio_screen(stack_); });
   reg(desc_or("curate", "Curate", "Creation & Pipeline", "Art sets and catalog curation"),
       [this]() { return curate::create_curate_screen(stack_); });

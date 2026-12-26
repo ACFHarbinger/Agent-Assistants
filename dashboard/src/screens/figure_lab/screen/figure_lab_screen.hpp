@@ -47,6 +47,8 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QSlider;
+class QFormLayout;
+class QVBoxLayout;
 class QStackedWidget;
 class QTabWidget;
 class QTableWidget;
@@ -56,6 +58,7 @@ namespace rp::dashboard::figure_lab {
 
 class Pane2D;
 class Pane3D;
+class ArtInspector;
 class TraitMapGrid;
 
 // Slider ranges, in tenths of a percent (1000 = unchanged).
@@ -94,6 +97,21 @@ class FigureLabWidget : public QWidget {
   QString current_id() const;
   QStringList selected_ids() const;
   const Subject* current_subject() const;
+  const QVector<Subject>& subjects() const { return subjects_; }
+  int concept_index() const { return concept_; }
+  void set_art_mode(bool enabled);
+  void set_art_reference(double height_cm, double tolerance);
+  void choose_concept(int index);
+  void ensure_art_model();
+  void fetch_art_data(const QString& path, bool json, std::function<void(const LabReply&)> done);
+
+ signals:
+  void subjectsChanged();
+  void leavingSubject();
+  void subjectChanged(const QString& id);
+  void conceptReady(const QString& key);
+
+ public:
 
   // The profile both views were last given (sliders + band heights from landmarks).
   FigureProfile shared_profile() const { return shared_; }
@@ -227,6 +245,14 @@ class FigureLabWidget : public QWidget {
   QTimer readings_timer_;
 
   QTabWidget* tabs_ = nullptr;
+  bool art_mode_ = false;
+  ArtInspector* art_inspector_ = nullptr;
+  QVBoxLayout* controls_ = nullptr;
+  QFormLayout* shape_form_ = nullptr;
+  QWidget* view3d_box_ = nullptr;
+  QWidget* lower_panel_ = nullptr;
+  QWidget* proposal_group_ = nullptr;
+  void update_art_controls();
   QTreeWidget* subjects_list_ = nullptr;
   QComboBox* concept_box_ = nullptr;
   QComboBox* side_box_ = nullptr;

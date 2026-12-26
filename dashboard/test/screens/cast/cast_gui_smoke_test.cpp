@@ -201,7 +201,7 @@ void test_waiting_links(FakeServer& server) {
   CHECK(fresh.selected_id() == "birch");
 }
 
-// The profile opens its character in Figure Lab through the shell's navigation.
+// The profile opens its character in Studio through the shell's navigation.
 void test_figure_lab_link(FakeServer& server) {
   CastScreen screen;
   std::vector<rp::dashboard::NavigationRequest> sent;
@@ -219,13 +219,17 @@ void test_figure_lab_link(FakeServer& server) {
   cast->open_character("alder");
   CHECK(cast->characters()->profile()->profile_id() == "alder" && button->isVisibleTo(cast));
   button->click();
-  CHECK(sent.size() == 1 && sent[0].screen_id == "figure_lab" && sent[0].params.at("id") == "alder");
+  CHECK(sent.size() == 1 && sent[0].screen_id == "studio" && sent[0].params.at("id") == "alder");
+  CHECK(sent[0].params.at("tab") == "measure");
 
   // Figure Lab lists base cards, so a form opens hers.
   cast->apply_navigation({"cast", {{"who", "alder/storm"}}});
   CHECK(cast->characters()->profile()->profile_id() == "alder/storm");
   button->click();
   CHECK(sent.size() == 2 && sent[1].params.at("id") == "alder");
+  cast->studio_filter_requested({"alder", "birch"});
+  CHECK(sent.size() == 3 && sent.back().screen_id == "studio" &&
+        sent.back().params.at("tab") == "lineup" && sent.back().params.at("ids") == "alder,birch");
 
   // Without a profile there is nobody to open.
   cast->apply_navigation({"cast", {{"who", "not_a_card"}}});

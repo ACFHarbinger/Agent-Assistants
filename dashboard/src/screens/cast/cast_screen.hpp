@@ -73,8 +73,7 @@ class CastWidget : public QWidget {
   void select_character(const QString& id);  // highlight everywhere
   void open_character(const QString& id);    // and show the profile
   QString selected_id() const { return selected_; }
-  // Figure Lab can call this when its selection changes. The Figure Lab screen
-  // does not yet emit that signal; Cast still accepts the id.
+  // Keep the embedded Cast view aligned with the workspace picker.
   void apply_lab_selection(const QString& id);
   void pin_selection();
   QStringList pinned_ids() const { return pinned_; }
@@ -100,6 +99,7 @@ class CastWidget : public QWidget {
   CardEditorView* card_editor() const { return card_editor_; }
 
  signals:
+  void character_selected(const QString& id);
   void figure_requested(const QString& id);  // open this character in Figure Lab
   void studio_filter_requested(const QStringList& ids);  // filter Figure Lab lineup
 

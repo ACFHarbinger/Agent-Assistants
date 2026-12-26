@@ -4,6 +4,7 @@
 #include "ui/frame/screen_status_strip.hpp"
 
 #include <QWidget>
+#include <QHash>
 
 #include <memory>
 #include <string>
@@ -22,6 +23,7 @@ class QSpinBox;
 class QTextEdit;
 
 namespace rp::dashboard::studio {
+class StudioWorkspace;
 
 class StudioWidget : public QWidget {
     Q_OBJECT
@@ -32,6 +34,8 @@ class StudioWidget : public QWidget {
     void set_api_client(rp::dashboard::ApiClient* api) { api_.use(api); }
 
     void refresh_all();
+    void set_subject(const QString& id);
+    void adopt_subject(const QString& id);
     void apply_workflows_json(const std::string& body);
     void apply_boards_json(const std::string& body);
 
@@ -40,6 +44,7 @@ class StudioWidget : public QWidget {
     const std::string& selected_board_id() const { return selected_board_id_; }
 
   signals:
+    void asset_selected(const QString& id);
     void status_message(const QString& msg);
 
   private slots:
@@ -71,6 +76,12 @@ class StudioWidget : public QWidget {
     std::vector<StudioBoard> filtered_boards_;
     std::string selected_board_id_;
     std::string selected_variant_id_;
+    struct Draft {
+      QString asset, workflow, brief, prompt;
+      int seed;
+    };
+    QHash<QString, Draft> drafts_;
+    QString subject_;
 
     QLineEdit* asset_edit_{nullptr};
     QComboBox* workflow_combo_{nullptr};
@@ -108,6 +119,7 @@ class StudioScreen : public rp::dashboard::Screen {
   private:
     QWidget* parent_{nullptr};
     StudioWidget* widget_{nullptr};
+    StudioWorkspace* workspace_{nullptr};
     rp::dashboard::ScreenContext ctx_{};
 };
 

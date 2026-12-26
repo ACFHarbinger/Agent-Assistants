@@ -561,7 +561,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_overview_view.cpp` | adapted | Trait map date control, explore dial, and catalog count note. |
 | `src/screens/cast/cast_overview_view.hpp` | adapted | Trait map date control, explore dial, and catalog count note. |
 | `src/screens/cast/cast_parse_common.hpp` | verbatim | |
-| `src/screens/cast/cast_profile_panel.cpp` | adapted | Opens the profile's character in Figure Lab. |
+| `src/screens/cast/cast_profile_panel.cpp` | adapted | Opens the selected character in Studio. |
 | `src/screens/cast/cast_profile_panel.hpp` | adapted | Opens the profile's character in Figure Lab. |
 | `src/screens/cast/cast_radar.cpp` | ca-only | Cast radar overlay of a character and her look-alikes. |
 | `src/screens/cast/cast_radar.hpp` | ca-only | |
@@ -582,7 +582,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_view_base.hpp` | verbatim | |
 | `src/screens/cast/cast_widgets.cpp` | adapted | LastColumnWrap shrinks earlier columns (even mid-word) so the last column stays on screen when wrapping spare is not enough, and uses table width when the offscreen viewport is 0. |
 | `src/screens/cast/cast_widgets.hpp` | verbatim | |
-| `src/screens/cast/register.cpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
+| `src/screens/cast/register.cpp` | adapted | Card Editor tab and Studio links for a selected character or lineup. |
 | `src/screens/cast/register.hpp` | verbatim | |
 | `src/screens/crawl/README.md` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
 | `src/screens/crawl/crawl_model.cpp` | adapted | crawl jobs are followed to their result; per-source output folder and post limit; query preview before queueing |
@@ -713,6 +713,8 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/README.md` | ca-only | The Figure Lab contract: parts, `/figure-lab/*` JSON shapes, scale basis and confidence rules. |
 | `src/screens/figure_lab/canvas2d.cmake` | ca-only | Targets `figure_lab_canvas2d_core`, `figure_lab_canvas2d_qt` and their tests. |
 | `src/screens/figure_lab/canvas2d/canvas2d_json.cpp` | ca-only | Landmark JSON for the 2D canvas. |
+| `src/screens/figure_lab/canvas2d/art_comparison.cpp` | ca-only | Guide placement, head units, card tolerance and common-scale image alignment. |
+| `src/screens/figure_lab/canvas2d/art_comparison.hpp` | ca-only | |
 | `src/screens/figure_lab/canvas2d/canvas2d_model.cpp` | ca-only | 2D landmarks, band readings, confidence, scale basis and the frozen ruler. Qt-free. |
 | `src/screens/figure_lab/canvas2d/canvas2d_model.hpp` | ca-only | |
 | `src/screens/figure_lab/canvas2d/canvas2d_warp.cpp` | ca-only | Row warp of the concept image by a `FigureProfile`. |
@@ -731,6 +733,8 @@ did not are verbatim at the new pin.
 | `src/screens/figure_lab/core/m4.cpp` | ca-only | M4 proxy notes, blend, handoff, held-out angle, ghost, ripple and plates. Qt-free. |
 | `src/screens/figure_lab/core/m4.hpp` | ca-only | |
 | `src/screens/figure_lab/screen.cmake` | ca-only | Target `figure_lab_qt` (the screen) and its tests. |
+| `src/screens/figure_lab/screen/art_inspector.cpp` | ca-only | Read-only card comparison and orthographic mesh overlay for 2D measurements. |
+| `src/screens/figure_lab/screen/art_inspector.hpp` | ca-only | |
 | `src/screens/figure_lab/screen/figure_lab_api.cpp` | ca-only | Request paths, reply reading and request bodies for `/figure-lab/*`. |
 | `src/screens/figure_lab/screen/figure_lab_api.hpp` | ca-only | |
 | `src/screens/figure_lab/screen/figure_lab_fetch.cpp` | ca-only | Every request the screen makes. |
@@ -1033,13 +1037,17 @@ did not are verbatim at the new pin.
 | `src/screens/stitch/workspace_screen_hitl.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. Preserves blind pack ID and frozen displayed A/B side order when opening `Inspect` (#599). |
 | `src/screens/stitch/workspace_screen_tabs.cpp` | ca-only | Definitions split out of `workspace_screen.cpp`. Emits `current_blind_pack_id()` from Open Blind Packs button (#599). Adds tab 6 Pan & Cut Labeler. |
 | `src/screens/stitch/workspace_screen.hpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Passes `pack_id` on `open_blind_packs_requested` and adds blind inspect/pack helpers (#599). Declares the pan labeler tab. |
-| `src/screens/studio/README.md` | verbatim | |
+| `src/screens/studio/README.md` | adapted | Measurement, lineup, keyboard shortcuts and board workflow. |
 | `src/screens/studio/register.cpp` | verbatim | |
 | `src/screens/studio/register.hpp` | verbatim | |
 | `src/screens/studio/studio_model.cpp` | verbatim | |
 | `src/screens/studio/studio_model.hpp` | verbatim | |
-| `src/screens/studio/studio_screen.cpp` | verbatim | |
-| `src/screens/studio/studio_screen.hpp` | verbatim | |
+| `src/screens/studio/art_lineup.cpp` | ca-only | Load visible concept locks and align them on a common floor. |
+| `src/screens/studio/art_lineup.hpp` | ca-only | |
+| `src/screens/studio/studio_screen.cpp` | adapted | Host the workspace and keep per-character board drafts across selections. |
+| `src/screens/studio/studio_screen.hpp` | adapted | Workspace lifetime and shared character selection for boards. |
+| `src/screens/studio/studio_workspace.cpp` | ca-only | Shared navigation for measuring art, lineup, boards, Cast and Figure Lab. |
+| `src/screens/studio/studio_workspace.hpp` | ca-only | |
 | `src/screens/tasks/README.md` | adapted | Documents task attachments, full-resolution inspection and off-thread decoding. |
 | `src/screens/tasks/task_image_loader.cpp` | ca-only | Decodes task images on worker threads and drops results for tasks no longer shown. |
 | `src/screens/tasks/task_image_loader.hpp` | ca-only |  |
@@ -1277,7 +1285,7 @@ did not are verbatim at the new pin.
 | `test/screens/cast/cast_core_test.cpp` | adapted | Parses the M2 trait map, representation, radar and drift payloads, M3 library counts, and M4 notes. |
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
-| `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Opens the profile's character in Figure Lab. |
+| `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Checks Studio character and lineup navigation. |
 | `test/screens/cast/cast_gui_states_test.cpp` | verbatim | |
 | `test/screens/cast/cast_gui_wheel_test.cpp` | verbatim | |
 | `test/screens/cast/fixtures/composition.json` | verbatim | |
@@ -1441,6 +1449,7 @@ did not are verbatim at the new pin.
 | `test/screens/stitch/stitch_live_test.cpp` | adapted | Initialize both optional input identifiers for warning-clean builds. |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/studio/studio_workspace_gui_smoke.cpp` | ca-only | Exercise the Studio workspace with synthetic locks and an in-memory mesh. |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_attachments_gui_test.cpp` | ca-only | Attachment thumbnails, stale-decode drops and the 4K UI-thread stall limit. |
 | `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |

@@ -13,6 +13,10 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QSplitter>
+#include <QScrollArea>
+#include <QTabBar>
+#include "screens/figure_lab/canvas2d/figure_canvas2d.hpp"
+#include "screens/figure_lab/screen/art_inspector.hpp"
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QColor>
@@ -196,6 +200,7 @@ QWidget* FigureLabWidget::build_studio() {
   });
 
   auto* box3d = new QWidget(views);
+  view3d_box_ = box3d;
   auto* l3d = new QVBoxLayout(box3d);
   l3d->setContentsMargins(0, 0, 0, 0);
   auto* bar3d = new QHBoxLayout();
@@ -228,6 +233,7 @@ QWidget* FigureLabWidget::build_studio() {
   connect(turntable_, &QCheckBox::toggled, this, [this](bool on) { pane3d_->setTurntable(on); });
 
   auto* bottom = new QWidget(centre);
+  lower_panel_ = bottom;
   auto* lb = new QVBoxLayout(bottom);
   lb->setContentsMargins(0, 0, 0, 0);
   budget_ = new QLabel(bottom);
@@ -262,7 +268,11 @@ QWidget* FigureLabWidget::build_studio() {
   centre->setStretchFactor(1, 1);
 
   // Right: the sliders.
-  split->addWidget(build_sliders());
+  auto* inspector = new QScrollArea(split);
+  inspector->setWidgetResizable(true);
+  inspector->setFrameShape(QFrame::NoFrame);
+  inspector->setMinimumWidth(296);
+  inspector->setWidget(build_sliders());
   split->setStretchFactor(0, 1);
   split->setStretchFactor(1, 5);
   split->setStretchFactor(2, 1);
@@ -299,10 +309,12 @@ QWidget* FigureLabWidget::build_sliders() {
   panel->setObjectName(QStringLiteral("figureLabSliders"));
   panel->setMinimumWidth(260);
   auto* layout = new QVBoxLayout(panel);
+  controls_ = layout;
   layout->setContentsMargins(4, 0, 0, 0);
 
   auto* shape = new QGroupBox(QStringLiteral("Proportions (preview only)"), panel);
   auto* form = new QFormLayout(shape);
+  shape_form_ = form;
   auto row = [&](const QString& label, QSlider* slider, const QString& tip) {
     auto* holder = new QWidget(shape);
     auto* h = new QHBoxLayout(holder);
@@ -388,6 +400,7 @@ QWidget* FigureLabWidget::build_sliders() {
   layout->addWidget(look);
 
   auto* save = new QGroupBox(QStringLiteral("Proposal for Overseer Cross"), panel);
+  proposal_group_ = save;
   auto* sv = new QVBoxLayout(save);
   source_box_ = new QComboBox(save);
   source_box_->setObjectName(QStringLiteral("figureLabProposalSource"));
@@ -503,6 +516,60 @@ void FigureLabWidget::refresh_pickers(const TraitMap* map) {
 // ---- tabs and selection --------------------------------------------------------------------
 
 void FigureLabWidget::show_studio() { tabs_->setCurrentIndex(0); }
+
+void FigureLabWidget::set_art_mode(bool enabled) {
+  const bool leaving_art = art_mode_ && !enabled;
+  if (enabled && !art_inspector_) {
+    art_inspector_ = new ArtInspector(this, model_box_);
+    controls_->insertWidget(0, art_inspector_);
+    tabs_->setTabText(0, tr("Compare"));
+    tabs_->setTabText(2, tr("Adjust"));
+    tabs_->setTabText(3, tr("Versions"));
+    tabs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+  }
+  art_mode_ = enabled;
+  if (enabled) {
+    show_studio();
+    turntable_->setChecked(false);
+  }
+  tabs_->tabBar()->setVisible(!enabled);
+  subjects_list_->setVisible(!enabled);
+  view3d_box_->setVisible(!enabled);
+  lower_panel_->setVisible(!enabled);
+  proposal_group_->setVisible(!enabled);
+  heels_->setVisible(!enabled);
+  mirror_->setVisible(!enabled);
+  parts_->setVisible(!enabled);
+  pane2d_->canvas()->setArtTools(enabled);
+  if (art_inspector_) {
+    art_inspector_->setVisible(enabled);
+    art_inspector_->setActive(enabled);
+  }
+  update_art_controls();
+  if (leaving_art) {
+    if (pane3d_->hasModel()) {
+      load_model_landmarks();
+      measure_makers();
+    } else {
+      ensure_art_model();
+    }
+  }
+  push_profile();
+}
+
+void FigureLabWidget::update_art_controls() {
+  const bool side = side_box_->currentIndex() == 1;
+  for (int i = 0; i < 3; ++i) {
+    shape_form_->setRowVisible(1 + 2 * i, !art_mode_ || !side);
+    shape_form_->setRowVisible(2 + 2 * i, !art_mode_ || side);
+  }
+  shape_form_->setRowVisible(ratio_lock_, !art_mode_ || !side);
+}
+
+void FigureLabWidget::set_art_reference(double height_cm, double tolerance) {
+  pane2d_->canvas()->setReference(height_cm, tolerance);
+  if (art_inspector_) art_inspector_->setTolerance(tolerance);
+}
 void FigureLabWidget::show_traitmap() { tabs_->setCurrentIndex(1); }
 
 const Subject* FigureLabWidget::current_subject() const {
@@ -623,8 +690,10 @@ void FigureLabWidget::push_profile() {
   }
   shared_ = pane2d_->effectiveFor(base);
   pane2d_->setProfile(shared_);
-  pane3d_->setPlacedBands(placed3d);
-  pane3d_->setProfile(shared_);
+  if (!art_mode_) {
+    pane3d_->setPlacedBands(placed3d);
+    pane3d_->setProfile(shared_);
+  }
   pushing_ = false;
   readings_timer_.start();
 }
@@ -647,7 +716,7 @@ bool FigureLabWidget::ratio_locked() const { return ratio_lock_->isChecked(); }
 void FigureLabWidget::begin_edit() {
   if (edits_++ == 0) {
     pane2d_->beginEdit();
-    pane3d_->beginEdit();
+    if (!art_mode_) pane3d_->beginEdit();
   }
 }
 
@@ -655,7 +724,7 @@ void FigureLabWidget::end_edit() {
   if (edits_ == 0) return;
   if (--edits_ == 0) {
     pane2d_->endEdit();
-    pane3d_->endEdit();
+    if (!art_mode_) pane3d_->endEdit();
     readings_timer_.start();
   }
 }
@@ -676,6 +745,10 @@ QJsonObject FigureLabWidget::proposal_body_now(const QString& note) const {
 
 void FigureLabWidget::refresh_readings() {
   if (!readings_) return;
+  if (art_mode_) {
+    art_inspector_->refresh();
+    return;
+  }
   pane3d_->flush();
   const ViewReadings r2 = pane2d_->readings();
   const ViewReadings r3 = pane3d_->readings();
@@ -874,7 +947,8 @@ void FigureLabWidget::refresh_readings() {
 void FigureLabWidget::update_empty_states() {
   const Subject* s = current_subject();
   if (!s) {
-    empty2d_->setText(QStringLiteral("Pick a subject on the left."));
+    empty2d_->setText(art_mode_ ? tr("Select a character to measure a concept lock.") :
+                                  tr("Pick a subject on the left."));
     empty3d_->setText(QStringLiteral("Pick a subject on the left."));
   } else {
     if (s->concepts.isEmpty()) {

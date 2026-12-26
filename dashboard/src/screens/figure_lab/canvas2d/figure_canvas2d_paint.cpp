@@ -72,9 +72,11 @@ void FigureCanvas2D::paintEvent(QPaintEvent*) {
     return;
   }
   paintImage(p);
+  if (art_tools_) paintSilhouette(p);
   if (overlay_) {
+    if (art_tools_) paintArtGuides(p);
     paintOverlay(p);
-    paintReadout(p);
+    if (!art_tools_) paintReadout(p);
   }
 }
 
@@ -86,13 +88,72 @@ void FigureCanvas2D::paintImage(QPainter& p) const {
   const QRectF target(0, 0, source_.width(), source_.height());
   if (!preview_.isNull()) {
     if (ghost_ && ghost_opacity_ > 0.0) {
-      p.setOpacity(ghost_opacity_);
+      p.setOpacity(art_tools_ && !has_alpha_ ? 1.0 : ghost_opacity_);
       p.drawImage(target, source_);
       p.setOpacity(1.0);
     }
-    p.drawImage(target, preview_);
+    // Opaque concept sheets would completely cover a ghost painted underneath.
+    if (art_tools_ && ghost_ && !has_alpha_) p.setOpacity(1.0 - ghost_opacity_);
+    p.drawImage(preview_bounds_, preview_);
   } else {
     p.drawImage(target, source_);
+  }
+  p.restore();
+}
+
+void FigureCanvas2D::paintSilhouette(QPainter& p) const {
+  if (silhouette_.isNull()) return;
+  const auto pos = align_frame(silhouette_frame_, landmarks_.frame);
+  if (!pos) return;
+  p.save();
+  p.setOpacity(silhouette_opacity_);
+  p.setRenderHint(QPainter::SmoothPixmapTransform);
+  p.drawImage(QRectF(imageToWidget({pos->left, pos->top}),
+                     QSizeF(silhouette_.size()) * (pos->scale * zoom_)), silhouette_);
+  p.restore();
+}
+
+void FigureCanvas2D::paintArtGuides(QPainter& p) const {
+  p.save();
+  const ImageFrame& f = landmarks_.frame;
+  const auto y = [this](double row) { return imageToWidget({0, row}).y(); };
+  const double left = imageToWidget({0, 0}).x();
+  const double right = imageToWidget({double(source_.width()), 0}).x();
+  const QColor accent = palette().highlight().color();
+  const double crown = y(f.crown_y), floor = y(f.floor_y);
+  if (reference_cm_ > 0 && ruler().cm_per_px) {
+    const double ref = y(f.floor_y - reference_cm_ / *ruler().cm_per_px);
+    const double half = (floor - crown) * tolerance_;
+    QColor shade = accent;
+    shade.setAlpha(48);
+    p.fillRect(QRectF(0, ref - half, width(), half * 2), shade);
+    p.setPen(line_pen(accent, true));
+    p.drawLine(QPointF(0, ref), QPointF(width(), ref));
+    halo_text(p, {6, std::max(14., ref - 5)}, QStringLiteral("%1 cm").arg(reference_cm_), accent);
+  }
+  for (const auto guide : kGuides) {
+    const bool placed = guides_.marks[static_cast<int>(guide)].has_value();
+    const double row = y(guides_.row(guide, f));
+    p.setPen(line_pen(kCentreColour, placed, 1));
+    p.drawLine(QPointF(left, row), QPointF(right, row));
+    const QString label = QString::fromLatin1(guide_name(guide));
+    halo_text(p, {right - p.fontMetrics().horizontalAdvance(label) - 6, row - 4},
+              label, kCentreColour);
+  }
+  if (const auto heads = guides_.headUnits(landmarks_)) {
+    const double x = std::min(double(width() - 34), right + 8.);
+    p.setPen(line_pen(kFrameColour, true, 1));
+    p.drawLine(QPointF(x, crown), QPointF(x, floor));
+    for (int i = 1; i <= std::min(32., *heads); ++i) {
+      const double row = crown + i * (floor - crown) / *heads;
+      p.drawLine(QPointF(x, row), QPointF(x + 7, row));
+      halo_text(p, {x + 10, row + 4}, QString::number(i), kFrameColour);
+    }
+  }
+  if (!profile_.is_identity()) {
+    const double row = floor - (floor - crown) * profile_.height_scale;
+    p.setPen(line_pen(accent, true, 2));
+    p.drawLine(QPointF(left, row), QPointF(right, row));
   }
   p.restore();
 }
@@ -150,7 +211,13 @@ void FigureCanvas2D::paintOverlay(QPainter& p) const {
     const QColor colour = band_colour(b);
     const double row = band_row(f, landmarks_.bands[i]);
     const double y = hline(row, line_pen(colour, landmarks_.band_placed(b)));
-    halo_text(p, QPointF(x0 + 4, y - 5), short_label(before_[i], side_), colour);
+    if (art_tools_) {
+      const auto name = QString::fromLatin1(band_name(b));
+      halo_text(p, QPointF(std::max(5., x0 - p.fontMetrics().horizontalAdvance(name) - 8), y + 4),
+                name, colour);
+    } else {
+      halo_text(p, QPointF(x0 + 4, y - 5), short_label(before_[i], side_), colour);
+    }
     // A11: sample ring at the station. Dragging the band line moves where we measure.
     {
       const QPointF left = imageToWidget({displayedEdge(b, true), row});

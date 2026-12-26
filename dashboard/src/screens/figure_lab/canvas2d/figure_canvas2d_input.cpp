@@ -60,6 +60,10 @@ FigureCanvas2D::Hit FigureCanvas2D::hitTest(QPointF pos) const {
   };
   consider(f.crown_y, Hit{Drag::Crown, Band::Waist});
   consider(f.floor_y, Hit{Drag::Floor, Band::Waist});
+  if (art_tools_) {
+    for (const auto guide : kGuides)
+      consider(guides_.row(guide, f), Hit{Drag::GuideRow, Band::Waist, guide});
+  }
   for (Band b : kBands) consider(band_row(f, landmarks_.bands[static_cast<int>(b)]), Hit{Drag::Band, b});
   return best;
 }
@@ -71,6 +75,12 @@ void FigureCanvas2D::dragTo(QPointF pos) {
   const double h = source_.height();
   bool warp = true;
   switch (drag_.drag) {
+    case Drag::GuideRow:
+      if (guides_.place(drag_.guide, ip.y(), f)) {
+        update();
+        emit measurementsChanged();
+      }
+      return;
     case Drag::Crown:
       f.crown_y = dragged_crown_row(ip.y(), f.floor_y, h, kMinFrame);
       landmarks_.mark_placed(kPlacedCrown);
@@ -128,6 +138,7 @@ void FigureCanvas2D::mouseMoveEvent(QMouseEvent* event) {
   const QPointF pos = event->position();
   if (drag_.drag == Drag::None) {
     switch (hitTest(pos).drag) {
+      case Drag::GuideRow:
       case Drag::Crown:
       case Drag::Floor:
       case Drag::Band: setCursor(Qt::SizeVerCursor); break;
@@ -149,6 +160,7 @@ void FigureCanvas2D::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void FigureCanvas2D::mouseReleaseEvent(QMouseEvent* event) {
+  if (drag_.drag == Drag::GuideRow) emit guidesEdited();
   const bool was_landmark = drag_.drag != Drag::None && drag_.drag != Drag::Pan;
   drag_ = Hit{};
   setCursor(Qt::ArrowCursor);
