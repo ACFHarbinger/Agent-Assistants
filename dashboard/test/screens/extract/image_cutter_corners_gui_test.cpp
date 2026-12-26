@@ -17,6 +17,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
@@ -95,6 +96,10 @@ class Cutter {
     return nullptr;
   }
   QPushButton* cut() { return button("Cut Frames"); }
+  bool says(const QString& text) const {
+    const auto labels = panel.findChildren<QLabel*>();
+    return std::any_of(labels.begin(), labels.end(), [&](const QLabel* label) { return label->text().contains(text); });
+  }
   void find_again() {
     if (auto* again = button("Find Panels Again")) again->click();
   }
@@ -175,8 +180,8 @@ void order_can_change_during_the_search(const QDir& root) {
   {
     HoldJobs hold(HoldJobs::Kind::Process);
     cutter = std::make_unique<Cutter>(root.filePath("pages/001.png"), root.filePath("during"));
-    cutter->meter.pump_for(200);
-    check(!cutter->cut()->isEnabled(), "the search has not finished");
+    check(cutter->meter.pump_until([&] { return cutter->says("Finding panels"); }) && !cutter->cut()->isEnabled(),
+          "the search is running");
     cutter->read_as("rtl");
   }
   check(cutter->ready() && cutter->starts_on_the_right(), "panels found meanwhile get the new order");
@@ -253,14 +258,52 @@ void find_again_drops_the_corners(const QDir& root) {
       HoldJobs hold(HoldJobs::Kind::Process);
       cutter.find_again();
       check(!cutter.cut()->isEnabled(), "Find Panels Again starts a search");
-      cutter.arrange(SheetArrangement::Grid);  // stops it
+      cutter.arrange(SheetArrangement::Grid);
+      check(cutter.cut()->isEnabled(), "another arrangement stops the search");
       cutter.arrange(SheetArrangement::AutoPanels);
     }
     check(cutter.ready() && !cutter.has(kFirst) && !cutter.shows(kFirst), "Find Panels Again drops the corner");
     check(cutter.export_folder(pages, out) && !exported(out, "001.png", kFirst), "also from the next export");
   }
   Cutter cutter(one, out);
-  check(cutter.ready() && !cutter.has(kFirst), "and for good");
+  check(cutter.ready() && !cutter.has(kFirst), "nor from the record that export left");
+}
+
+// The panels on screen belong to the open image, also while another arrangement hides them.
+void another_page_never_gets_these_panels(const QDir& root) {
+  const auto pages = root.filePath("pages"), out = root.filePath("stale");
+  {
+    Cutter cutter(root.filePath("pages/001.png"), out);
+    cutter.ready();
+    cutter.move_corner(kFirst);
+    cutter.export_folder(pages, out);
+  }
+  Cutter cutter(root.filePath("pages/001.png"), out);
+  check(cutter.ready() && cutter.has(kFirst) == 1, "a recorded page is open");
+  cutter.arrange(SheetArrangement::Grid);
+  cutter.open(root.filePath("pages/002.png"));
+  check(cutter.export_folder(pages, out) && exported(out, "001.png", kFirst) && !exported(out, "002.png", kFirst),
+        "a page opened in another arrangement is not cut with the panels of the page before it");
+  cutter.arrange(SheetArrangement::AutoPanels);
+  check(cutter.ready() && !cutter.has(kFirst), "and shows its own");
+
+  root.mkpath("replaced");
+  const auto path = root.filePath("replaced/page.png"), kept = root.filePath("kept");
+  save(page(Qt::darkBlue), path);
+  {
+    Cutter first(path, kept);
+    first.ready();
+    first.move_corner(kFirst);
+    first.export_folder(root.filePath("replaced"), kept);
+  }
+  Cutter again(path, kept);
+  check(again.ready() && again.has(kFirst) == 1, "a recorded page is open again");
+  again.arrange(SheetArrangement::Grid);
+  save(page(Qt::darkGreen, 150), path);
+  again.panel.load_image_file(path);
+  again.meter.pump_until([&] { return again.cut()->isEnabled(); });
+  check(again.export_folder(root.filePath("replaced"), kept) && !exported(kept, "page.png", kFirst),
+        "nor is a replaced image cut with the panels of the old one");
 }
 
 void a_changed_image_starts_over(const QDir& root) {
@@ -301,6 +344,7 @@ int main(int argc, char** argv) {
   corners_survive_other_pages_and_restarts(root);
   cut_frames_remembers_the_page(root);
   find_again_drops_the_corners(root);
+  another_page_never_gets_these_panels(root);
   a_changed_image_starts_over(root);
   return failures ? 1 : 0;
 }

@@ -5,6 +5,7 @@
 #include "screens/extract/gallery/gallery_model.hpp"
 #include "ui/frame/background_job.hpp"
 
+#include <QDateTime>
 #include <QImage>
 #include <QWidget>
 
@@ -12,7 +13,6 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 class QCheckBox;
@@ -127,7 +127,7 @@ class ImageCutterPanel : public QWidget {
     QImage source_image_;
     std::vector<SheetCutRect> planned_rects_;
     std::vector<DetectedPanel> detected_panels_;
-    bool recorded_{false};  // detected_panels_ come from an earlier export
+    bool recorded_{false};  // detected_panels_ were read from an earlier export and not changed since
     // The pages whose panels the user changed, by source_key_, until the application closes. No
     // panels means that the user asked for a new search.
     std::map<std::string, EditedPage> edited_;

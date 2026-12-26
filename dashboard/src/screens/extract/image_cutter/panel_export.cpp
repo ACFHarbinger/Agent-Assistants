@@ -228,8 +228,17 @@ void record_cut_page(const std::string& out_dir, const EditedPage& cut) {
         page.panels.emplace_back(cut.source_path, panel.filename, sha, panel);
     }
     QJsonArray pages, completed;
-    for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray())
-        if (item.toObject().value("entry").toString() != page.entry) pages.append(item);
+    for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray()) {
+        const QJsonObject other = item.toObject();
+        if (other.value("entry").toString() != page.entry) {
+            pages.append(item);
+            continue;
+        }
+        // Records go by file name. Another folder's page of this name keeps its record.
+        if (other.value("source_sha256").toString().toLatin1() != page.source_sha &&
+            canon_path(other.value("source_path").toString()) != canon_path(page.source_path))
+            return;
+    }
     pages.append(page_to_json(page));
     // Not completed: a batch export still has to put it in the page's own folder.
     for (const auto& item : load_json(out_root.filePath(kProgressName)).value("completed").toArray())

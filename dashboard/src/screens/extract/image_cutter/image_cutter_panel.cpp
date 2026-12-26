@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
 
 namespace rp::dashboard::extract {
 
@@ -63,7 +64,8 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
     reading_order_combo_->addItem("RTL (Right → Left)", QStringLiteral("rtl"));
     form->addRow("Reading order", reading_order_combo_);
     find_again_btn_ = new QPushButton("Find Panels Again", left_box);
-    find_again_btn_->setToolTip("Search this page afresh. Corners you moved on it are dropped.");
+    find_again_btn_->setToolTip("Search this page afresh and drop the corners you moved on it. An earlier export "
+                                "keeps its corners until the page is cut or exported again.");
     form->addRow("", find_again_btn_);
 
     auto make_spin = [&](int lo, int hi, int val) {

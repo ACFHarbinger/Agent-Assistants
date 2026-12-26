@@ -75,6 +75,7 @@ void ImageCutterPanel::load_image_file(const QString& path) {
         source_key_ = loaded.key;
         source_modified_ = loaded.modified;
         config_.source_path = clean.toStdString();
+        forget_panels();  // they belong to the image before this one, whatever the arrangement
         const auto edit = edited_.find(source_key_);
         if (edit != edited_.end() && edit->second.modified != source_modified_) edited_.erase(edit);
         updating_ui_ = true;
@@ -120,12 +121,12 @@ void ImageCutterPanel::find_panels() {
     forget_panels();
     panels_for_ = source_image_.cacheKey();
     const auto edit = edited_.find(source_key_);
-    const bool afresh = edit != edited_.end();
-    if (afresh && !edit->second.panels.empty()) {
+    if (edit != edited_.end() && !edit->second.panels.empty()) {
         detected_panels_ = edit->second.panels;
         show_panels();
         return;
     }
+    const bool afresh = edit != edited_.end();  // the user asked for a new search
     finding_ = true;
     struct Found {
         std::vector<DetectedPanel> panels;
@@ -161,7 +162,7 @@ void ImageCutterPanel::find_panels() {
 void ImageCutterPanel::find_panels_again() {
     if (source_image_.isNull() || !auto_panels()) return;
     forget_panels();
-    edited_[source_key_] = open_page();
+    edited_[source_key_] = {config_.source_path, {}, source_modified_};  // no panels: search afresh
     refresh_overlay();
 }
 

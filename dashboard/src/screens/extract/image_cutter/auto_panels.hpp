@@ -84,12 +84,14 @@ struct EditedPage {
     QDateTime modified{};  // of the image they belong to; an image changed since is not cut with them
 };
 
-// The panels an export into `out_dir` recorded for this page, numbered for `order`. Empty when
-// there are none or the image has changed.
+// The panels an export into `out_dir` recorded for this page. Panels numbered in the other reading
+// order are numbered for `order`. Empty when there are none or the image has changed.
 std::vector<DetectedPanel> recorded_panels(const std::string& out_dir, const std::string& source_path,
                                            ReadingOrder order);
 
 // Records a page cut on its own into `out_dir`, for recorded_panels and the next batch export.
+// `page.modified` must be set. Nothing is recorded when the image has changed since, when a crop is
+// missing, or when the folder holds a record of another image with the same file name.
 void record_cut_page(const std::string& out_dir, const EditedPage& page);
 
 // `keep_going(done, total)` is asked before each page, with `total` above 0; false stops there.

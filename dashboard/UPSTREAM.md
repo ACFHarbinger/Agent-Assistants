@@ -630,7 +630,7 @@ did not are verbatim at the new pin.
 | `src/screens/editor/editor_screen.hpp` | adapted | Declare the Notes tab controls, selection state and vault operations. |
 | `src/screens/editor/register.cpp` | verbatim | |
 | `src/screens/editor/register.hpp` | verbatim | |
-| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. Adds `image_cutter/auto_panels.{hpp,cpp}` and `image_cutter/image_cutter_auto.cpp` (#594). Adds Extract gallery off-thread thumbnail sources. Adds `export/ffmpeg_job.hpp`, the image cutter job sources and `extract_freeze_gui_test`. |
+| `src/screens/extract/CMakeLists.txt` | adapted | Register exit code 77 as a CTest skip for the mpv live test. Lists the sibling sources of files split to stay at 500 lines or fewer. Extract-tab parity with Image-Toolkit (2026-12-16): adds the cut-marks, flow-layout and screen-layout sources and `extract_screen_gui_test`. Adds `image_cutter/auto_panels.{hpp,cpp}` and `image_cutter/image_cutter_auto.cpp` (#594). Adds Extract gallery off-thread thumbnail sources. Adds `export/ffmpeg_job.hpp`, the image cutter job sources, `extract_freeze_gui_test` and `image_cutter_corners_gui_test`. |
 | `src/screens/extract/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/extract/export/export_model.cpp` | adapted | Per-run folders inside a shared Output folder (2026-12-17): each extract job gets its own folder keyed by its payload. |
 | `src/screens/extract/export/export_model.hpp` | verbatim | |
@@ -666,9 +666,9 @@ did not are verbatim at the new pin.
 | `src/screens/extract/gallery/lightbox_dialog.hpp` | adapted | Holds the lightbox decode pool and generation token. |
 | `src/screens/extract/image_cutter/image_cutter_model.cpp` | adapted | Adds `AutoPanels` arrangement and `reading_order` serialization (#594). |
 | `src/screens/extract/image_cutter/image_cutter_model.hpp` | adapted | Adds `SheetArrangement::AutoPanels` and `reading_order` field (#594). |
-| `src/screens/extract/image_cutter/image_cutter_panel.cpp` | adapted | Wires `Auto Panels`, `LTR`/`RTL` combo, polygon overlay cutting, and `Batch Folder` button (#594). Loading, finding panels, cutting and batch export run in the background (`image_cutter_jobs.cpp`). |
-| `src/screens/extract/image_cutter/image_cutter_panel.hpp` | adapted | Adds polygon overlay drag-handle API and batch folder export declarations (#594). Loading, finding panels, cutting and batch export run in the background (`image_cutter_jobs.cpp`). |
-| `src/screens/extract/image_cutter/panel_export.cpp` | ca-only | Cutting detected panels out of pages, split from `image_cutter_auto.cpp`; can stop between pages and continue later. |
+| `src/screens/extract/image_cutter/image_cutter_panel.cpp` | adapted | Wires `Auto Panels`, `LTR`/`RTL` combo, polygon overlay cutting, and `Batch Folder` button (#594). Loading, finding panels, cutting and batch export run in the background (`image_cutter_jobs.cpp`). Keeps the corners the user moved, page by page; `Find Panels Again` drops them. |
+| `src/screens/extract/image_cutter/image_cutter_panel.hpp` | adapted | Adds polygon overlay drag-handle API and batch folder export declarations (#594). Loading, finding panels, cutting and batch export run in the background (`image_cutter_jobs.cpp`). Keeps the corners the user moved, page by page; `Find Panels Again` drops them. |
+| `src/screens/extract/image_cutter/panel_export.cpp` | ca-only | Cutting detected panels out of pages, split from `image_cutter_auto.cpp`; can stop between pages and continue later. Records each page's panels in the output folder and reads them back. |
 | `src/screens/extract/image_cutter/image_cutter_jobs.cpp` | ca-only | The Image Sheet work that runs off the GUI thread, with progress and Cancel. |
 | `src/screens/extract/options/options_model.cpp` | adapted | Output folders under Rogue-Play-Datasets are allowed except Outfits and Provenance. |
 | `src/screens/extract/options/options_model.hpp` | adapted | Comment on the narrowed dataset-folder refusal. |
@@ -1515,7 +1515,7 @@ did not are verbatim at the new pin.
 | `test/core/workflow_recipes_test.cpp` | ca-only | Qt-free unit test for `WorkflowRecipeStore` CRUD, sanitization, and persistence (#600). |
 | `test/screens/dataset/dataset_race_test.cpp` | ca-only | Regression test verifying reverse-order stale dataset completion rejection (#599). |
 | `test/screens/deduplicator/handoff_test.cpp` | ca-only | Offscreen test for `DeduplicatorScreen` `attach`/`on_activated` and keeper manifest handoff (#599). |
-| `test/screens/extract/auto_panels_test.cpp` | ca-only | Offscreen test for LTR/RTL, slanted-gutter splitting, vertex-drag isolation, batch manifest export, and stopping and continuing a batch (#594). |
+| `test/screens/extract/auto_panels_test.cpp` | ca-only | Offscreen test for LTR/RTL, slanted-gutter splitting, vertex-drag isolation, batch manifest export, and stopping and continuing a batch (#594). Also the recorded panels: read back, kept for other folders, used again for a missing crop. |
 | `test/screens/stitch/stitch_handoff_regression_test.cpp` | ca-only | Regression test for JSON array special chars, sidecar filtering, Replace vs Append, manifest Panorama/roles, and blind pack/Inspect order (#597/#599). |
 | `src/ui/frame/contact_sheet_keys.hpp` | ca-only | Qt key mapping for the shared contact-sheet triage (#612). |
 | `test/app/api_client_owner_test.cpp` | ca-only | Destroyed owner drops `get_json` and `post_json` replies. |

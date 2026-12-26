@@ -394,6 +394,12 @@ int main(int argc, char* argv[]) {
                            ReadingOrder::Ltr)
                .empty());
     assert(recorded_panels(replay.filePath("no_export").toStdString(), grid_page, ReadingOrder::Ltr).empty());
+    // Nor for another image of the same name.
+    const QString changed_in = replay.filePath("changed");
+    assert(QDir().mkpath(changed_in) && make_slanted_page().save(QDir(changed_in).filePath("page.png")));
+    assert(recorded_panels(stop_out.toStdString(), QDir(changed_in).filePath("page.png").toStdString(),
+                           ReadingOrder::Ltr)
+               .empty());
 
     // Pages of another folder exported to the same place are added, and the earlier records stay.
     const QString other_in = replay.filePath("other");
@@ -431,6 +437,23 @@ int main(int argc, char* argv[]) {
     cut.modified = cut.modified.addSecs(-60);
     record_cut_page(stale_out.toStdString(), cut);
     assert(recorded_panels(stale_out.toStdString(), grid_page, ReadingOrder::Ltr).empty());
+
+    // A page cut on its own does not take the place of another folder's page of the same name.
+    const QString twin_in = replay.filePath("twin");
+    assert(QDir().mkpath(twin_in) && make_balloon_page().save(QDir(twin_in).filePath("page.png")));
+    EditedPage twin;
+    twin.source_path = QDir(twin_in).filePath("page.png").toStdString();
+    twin.modified = QFileInfo(QString::fromStdString(twin.source_path)).lastModified();
+    const QImage twin_image(QString::fromStdString(twin.source_path));
+    twin.panels = detect_comic_panels(twin_image, "page", ltr_params);
+    assert(!twin.panels.empty());
+    for (const auto& panel : twin.panels)
+        assert(crop_panel_polygon(twin_image, panel.polygon)
+                   .save(stop_root.filePath(QString::fromStdString(panel.filename))));
+    record_cut_page(stop_out.toStdString(), twin);
+    assert(recorded("auto_panels_progress.json", "completed") == 6);
+    assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
+    assert(recorded_panels(stop_out.toStdString(), twin.source_path, ReadingOrder::Ltr).empty());
 
     // A search nobody wants any more stops.
     int asked = 0;
