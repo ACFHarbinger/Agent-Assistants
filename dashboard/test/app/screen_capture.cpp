@@ -4,11 +4,14 @@
 //   build/debug/screen_capture --out ~/RoguePlay-Data/screenshots/<name>/ui-overhaul --label before
 //       [--screens tasks,jobs | none]  [--themes velvet,obsidian,parchment]  [--scales 1.0,2.0]
 //       [--densities compact,comfortable,spacious]  [--sizes 1280x800]  [--dialogs]
-//       [--settle-ms 1500]
+//       [--desks review,game | every]  [--settle-ms 1500]
 //
 // Without --screens it takes every registered screen; "none" with --dialogs takes the command
 // palette and the shortcut help alone. Without --densities it takes Comfortable, and only the
-// other two add their name to a picture's file name, so older sets still pair up.
+// other two add their name to a picture's file name, so older sets still pair up. --desks adds
+// one picture of Overview with each named sidebar desk open (desk-review__...); the screens
+// themselves are always taken with every screen listed. The manifest's `sidebar` column is the
+// sidebar's place in a picture, for a comparison that leaves it out.
 //
 // The app runs offscreen with no server (the closed port every test program gets), an empty
 // data folder and a home of its own, so the pictures show empty states and no project file.
@@ -54,6 +57,7 @@
 #include "app/main_window.hpp"
 #include "app/shortcut_help_dialog.hpp"
 #include "core/command_palette.hpp"
+#include "core/nav_desks.hpp"
 #include "core/settings_store.hpp"
 #include "net/api_client.hpp"
 #include "support/isolated_settings.hpp"
@@ -72,6 +76,7 @@ struct Options {
   QStringList scales{QStringLiteral("1.0")};
   QStringList densities{QStringLiteral("comfortable")};
   QStringList sizes{QStringLiteral("1280x800")};
+  QStringList desks;  // sidebar desks to take a picture of
   bool dialogs = false;
   int settle_ms = 1500;
 };
@@ -113,12 +118,20 @@ Options parse(const QStringList& args) {
     else if (a == QStringLiteral("--scales")) o.scales = list;
     else if (a == QStringLiteral("--densities")) o.densities = list;
     else if (a == QStringLiteral("--sizes")) o.sizes = list;
+    else if (a == QStringLiteral("--desks")) o.desks = list;
     else if (a == QStringLiteral("--settle-ms")) o.settle_ms = value.toInt();
     else stop(QStringLiteral("unknown option ") + a);
   }
   static const QRegularExpression size(QStringLiteral("^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$"));
   for (const QString& s : o.sizes) {
     if (!size.match(s).hasMatch()) stop(QStringLiteral("a size is written 1280x800, not ") + s);
+  }
+  if (o.desks == QStringList{QStringLiteral("every")}) {
+    o.desks.clear();
+    for (const NavDesk& desk : nav_desks()) o.desks << QString::fromStdString(desk.id);
+  }
+  for (const QString& d : o.desks) {
+    if (d == QLatin1String(kAllDesk) || !is_desk_id(d.toStdString())) stop(QStringLiteral("no desk is named ") + d);
   }
   for (const QString& d : o.densities) {
     // parse_density() reads an unknown word as Comfortable; a typo must not pass as one.
@@ -292,7 +305,7 @@ int main(int argc, char* argv[]) {
   QFile manifest_file(folder.filePath(QStringLiteral("manifest.tsv")));
   if (!manifest_file.open(QIODevice::WriteOnly | QIODevice::Text)) stop(QStringLiteral("cannot write the manifest"));
   QTextStream manifest(&manifest_file);
-  manifest << "file\tasked\ttheme\tdensity\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\tmoving\n";
+  manifest << "file\tasked\ttheme\tdensity\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\tmoving\tsidebar\n";
 
   int saved = 0;
   {
@@ -334,12 +347,17 @@ int main(int argc, char* argv[]) {
                                .arg(suffix);
       if (!rested.picture.save(folder.filePath(file))) stop(QStringLiteral("cannot write ") + file);
       const QRect m = rested.moving;
+      const QWidget* bar = window.sidebar_widget();
+      const QRect side = what == &window && bar->isVisible() ? QRect(bar->mapTo(&window, QPoint(0, 0)), bar->size())
+                                                             : QRect();
+      const auto place = [](const QRect& r) {
+        return r.isEmpty() ? QStringLiteral("-")
+                           : QStringLiteral("%1,%2,%3,%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+      };
       manifest << file << '\t' << name << '\t' << theme << '\t' << density << '\t' << scale << '\t' << size << '\t'
                << rested.picture.width() << 'x' << rested.picture.height() << '\t' << (opened ? "yes" : "NO") << '\t'
-               << QString::fromStdString(window.active_screen_id()) << '\t' << rested.waited_ms << '\t'
-               << (m.isEmpty() ? QStringLiteral("-")
-                               : QStringLiteral("%1,%2,%3,%4").arg(m.x()).arg(m.y()).arg(m.width()).arg(m.height()))
-               << '\n';
+               << QString::fromStdString(window.active_screen_id()) << '\t' << rested.waited_ms << '\t' << place(m)
+               << '\t' << place(side) << '\n';
       ++saved;
     };
 
@@ -371,6 +389,13 @@ int main(int argc, char* argv[]) {
               }
               QApplication::processEvents();
             }
+            // After the dialogs, which are taken on the last screen of the list as they always were.
+            for (const QString& desk : o.desks) {
+              const bool opened = window.navigate_to("overview");
+              window.set_nav_desk(desk.toStdString());
+              save(&window, QStringLiteral("desk-") + desk, theme, scale, size, opened);
+            }
+            if (!o.desks.isEmpty()) window.set_nav_desk(kAllDesk);
           }
         }
       }
