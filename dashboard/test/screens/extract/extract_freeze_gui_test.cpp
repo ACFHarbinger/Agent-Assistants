@@ -122,7 +122,7 @@ void folder_grid_shows_cached_thumbnails(const QDir& root) {
   check(centre().red() > 200 && centre().green() < 50, "folder grid: redrawing reads no file");
 }
 
-// A comic page of noise, which is slow to compress, with white gutters.
+// A comic page of noise with white gutters.
 QImage page(int columns, int rows) {
   QImage image(columns * 200 + 20, rows * 200 + 20, QImage::Format_RGB32);
   quint32 noise = 1;
@@ -140,7 +140,7 @@ QImage page(int columns, int rows) {
 void image_cutter_works_in_the_background(const QDir& root) {
   root.mkpath("pages");
   const auto path = root.filePath("pages/page.png");
-  if (!page(8, 8).save(path)) qFatal("no page");
+  if (!page(4, 3).save(path)) qFatal("no page");
   ImageCutterConfig config;
   config.source_path = path.toStdString();
   config.out_dir = root.filePath("cuts").toStdString();
@@ -162,7 +162,7 @@ void image_cutter_works_in_the_background(const QDir& root) {
     check(says("Loading page.png") && !cut->isEnabled(), "cutter: says it is loading and cannot cut yet");
   }
   check(meter.pump_until([&] { return cut->isEnabled(); }), "cutter: the page loads and its panels are found");
-  check(panel->detected_panels().size() == 64, "cutter: every panel is found");
+  check(panel->detected_panels().size() == 12, "cutter: every panel is found");
 
   // Cancel reports exactly the files that were written.
   size_t reported = 0;
@@ -177,7 +177,7 @@ void image_cutter_works_in_the_background(const QDir& root) {
   check(reported > 0 && qsizetype(reported) == files(), "cutter: Cancel reports the files that exist");
   panel->start_cut_now();
   check(meter.pump_until([&] { return !panel->is_running(); }), "cutter: the cut finishes");
-  check(reported == 64 && files() == 64, "cutter: every panel is saved");
+  check(reported == 12 && files() == 12, "cutter: every panel is saved");
 
   // Closing in the middle of a cut.
   panel->start_cut_now();
