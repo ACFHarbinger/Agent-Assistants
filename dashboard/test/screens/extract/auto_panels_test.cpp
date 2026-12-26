@@ -5,7 +5,11 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPainter>
 #include <QTemporaryDir>
 
@@ -18,10 +22,10 @@ static QImage make_grid_page() {
     QImage img(320, 320, QImage::Format_ARGB32);
     img.fill(Qt::white);
     QPainter p(&img);
-    p.fillRect(QRect(20, 20, 120, 120), QColor(30, 60, 120));   // top-left
-    p.fillRect(QRect(180, 20, 120, 120), QColor(120, 30, 60));  // top-right
-    p.fillRect(QRect(20, 180, 120, 120), QColor(30, 120, 60));  // bottom-left
-    p.fillRect(QRect(180, 180, 120, 120), QColor(90, 90, 30));  // bottom-right
+    p.fillRect(QRect(20, 20, 120, 120), QColor(30, 60, 120));
+    p.fillRect(QRect(180, 20, 120, 120), QColor(120, 30, 60));
+    p.fillRect(QRect(20, 180, 120, 120), QColor(30, 120, 60));
+    p.fillRect(QRect(180, 180, 120, 120), QColor(90, 90, 30));
     return img;
 }
 
@@ -30,7 +34,6 @@ static QImage make_slanted_page() {
     img.fill(Qt::white);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, false);
-    // Dark comic region with a clean 12-degree diagonal white gutter across it.
     p.fillRect(QRect(20, 20, 280, 280), QColor(20, 25, 35));
     QPen gutter(Qt::white, 16);
     p.setPen(gutter);
@@ -38,11 +41,49 @@ static QImage make_slanted_page() {
     return img;
 }
 
+static QImage make_rtl_spread() {
+    QImage img(640, 320, QImage::Format_ARGB32);
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.fillRect(QRect(20, 20, 120, 120), QColor(30, 60, 120));
+    p.fillRect(QRect(180, 20, 120, 120), QColor(120, 30, 60));
+    p.fillRect(QRect(20, 180, 120, 120), QColor(30, 120, 60));
+    p.fillRect(QRect(180, 180, 120, 120), QColor(90, 90, 30));
+    p.fillRect(QRect(340, 20, 120, 120), QColor(40, 40, 140));
+    p.fillRect(QRect(500, 20, 120, 120), QColor(140, 40, 40));
+    p.fillRect(QRect(340, 180, 120, 120), QColor(40, 140, 40));
+    p.fillRect(QRect(500, 180, 120, 120), QColor(80, 80, 40));
+    return img;
+}
+
+static QImage make_balloon_page() {
+    QImage img(320, 320, QImage::Format_ARGB32);
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.fillRect(QRect(40, 40, 240, 240), QColor(25, 30, 45));
+    p.setBrush(Qt::white);
+    p.setPen(Qt::NoPen);
+    p.drawEllipse(QRect(170, 70, 90, 60));
+    return img;
+}
+
+static QJsonObject read_json(const QString& path) {
+    QFile f(path);
+    assert(f.open(QIODevice::ReadOnly));
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+
+static bool polygon_has_point(const QList<QPoint>& poly, const QPoint& pt) {
+    for (const QPoint& p : poly) {
+        if (p == pt) return true;
+    }
+    return false;
+}
+
 int main(int argc, char* argv[]) {
     rp::dashboard::test::IsolatedSettings isolated_settings;
     QApplication app(argc, argv);
 
-    // 1. Standard 2x2 page: LTR vs RTL reading order.
     const QImage grid = make_grid_page();
     AutoPanelParams ltr_params;
     ltr_params.order = ReadingOrder::Ltr;
@@ -58,7 +99,6 @@ int main(int argc, char* argv[]) {
     assert(rtl[0].polygon.boundingRect().center().x() > rtl[1].polygon.boundingRect().center().x());
     assert(rtl[0].filename == "page1_p001.png");
 
-    // 2. Slanted-gutter page splits into >= 2 non-rectangular polygons.
     const QImage slanted = make_slanted_page();
     const auto sp = detect_comic_panels(slanted, "slant", ltr_params);
     assert(sp.size() >= 2);
@@ -68,14 +108,11 @@ int main(int argc, char* argv[]) {
         for (int i = 0; i < poly.size(); ++i) {
             const QPoint a = poly[i];
             const QPoint b = poly[(i + 1) % poly.size()];
-            if (std::abs(a.x() - b.x()) > 10 && std::abs(a.y() - b.y()) > 10) {
-                found_slant_edge = true;
-            }
+            if (std::abs(a.x() - b.x()) > 10 && std::abs(a.y() - b.y()) > 10) found_slant_edge = true;
         }
     }
     assert(found_slant_edge);
 
-    // 3. Vertex-drag isolation: editing panel 0 NEVER mutates sibling panel 1.
     QTemporaryDir tmp;
     assert(tmp.isValid());
     const QString in_dir = tmp.filePath("pages");
@@ -99,7 +136,6 @@ int main(int argc, char* argv[]) {
     assert(panel.detected_panels()[0].polygon[0] == edited_pt);
     assert(panel.detected_panels()[1].polygon == sibling_before);
 
-    // 4. Non-destructive Batch Folder export writes polygons + source SHA-256 into SelectionManifest.
     const auto res = panel.export_batch_folder(in_dir, out_dir);
     assert(res.ok);
     assert(res.pages_processed == 1);
@@ -108,10 +144,104 @@ int main(int argc, char* argv[]) {
 
     const auto manifest = selection::Selection::read_file(QString::fromStdString(res.manifest_path));
     assert(manifest.members().size() == 4);
+    manifest.verify(QDir(out_dir));
+    bool saw_edit = false;
+    const QDir out_root(out_dir);
     for (const auto& m : manifest.members()) {
-        assert(m.sha256 == orig_sha);
+        const QByteArray crop_sha = compute_source_sha256_hex(out_root.filePath(m.path).toStdString());
+        assert(!crop_sha.isEmpty());
+        assert(m.sha256 == crop_sha);
+        assert(m.sha256 != orig_sha);
         assert(m.polygon.size() >= 3);
+        if (polygon_has_point(m.polygon, edited_pt)) saw_edit = true;
     }
+    assert(saw_edit);
+
+    const QJsonObject provenance = read_json(out_root.filePath("panel_provenance.json"));
+    assert(provenance.value("schema").toString() == "rp.auto_panels_provenance.v1");
+    const QJsonArray pages = provenance.value("pages").toArray();
+    assert(pages.size() == 1);
+    assert(pages[0].toObject().value("source_sha256").toString().toLatin1() == orig_sha);
+    const QJsonObject first_panel = pages[0].toObject().value("panels").toArray()[0].toObject();
+    assert(first_panel.value("transform").toObject().contains("bbox_x"));
+    assert(first_panel.value("crop_sha256").toString().toLatin1() != orig_sha);
+
+    // Page replay fixture: same-stem files, RTL spread, diagonal panel, overlapping balloon.
+    QTemporaryDir replay;
+    assert(replay.isValid());
+    const QString replay_in = replay.filePath("pages");
+    const QString replay_out = replay.filePath("out");
+    QDir().mkpath(replay_in);
+    assert(grid.save(replay_in + "/page.png", "PNG"));
+    QImage other = make_grid_page();
+    QPainter op(&other);
+    op.fillRect(QRect(20, 20, 120, 120), QColor(200, 40, 40));
+    op.end();
+    assert(other.save(replay_in + "/page.bmp", "BMP"));
+    assert(make_rtl_spread().save(replay_in + "/spread.png", "PNG"));
+    assert(slanted.save(replay_in + "/diag.png", "PNG"));
+    assert(make_balloon_page().save(replay_in + "/balloon.png", "PNG"));
+
+    const auto replay_res = export_batch_panel_folder(replay_in.toStdString(), replay_out.toStdString(), rtl_params);
+    assert(replay_res.ok);
+    assert(replay_res.pages_processed == 5);
+    const QDir replay_root(replay_out);
+    assert(replay_root.exists("page_png"));
+    assert(replay_root.exists("page_bmp"));
+    const auto replay_manifest = selection::Selection::read_file(QString::fromStdString(replay_res.manifest_path));
+    replay_manifest.verify(replay_root);
+    for (const auto& m : replay_manifest.members()) {
+        assert(m.sha256 == compute_source_sha256_hex(replay_root.filePath(m.path).toStdString()));
+    }
+
+    const auto spread_panels = detect_comic_panels(make_rtl_spread(), "spread", rtl_params);
+    assert(spread_panels.size() >= 4);
+    assert(spread_panels[0].polygon.boundingRect().center().x() > 320);
+
+    const auto balloon_panels = detect_comic_panels(make_balloon_page(), "balloon", ltr_params);
+    assert(balloon_panels.size() == 1);
+    const QImage balloon_crop = crop_panel_polygon(make_balloon_page(), balloon_panels[0].polygon);
+    bool saw_balloon = false;
+    for (int y = 0; y < balloon_crop.height() && !saw_balloon; ++y) {
+        for (int x = 0; x < balloon_crop.width(); ++x) {
+            const QRgb px = balloon_crop.pixel(x, y);
+            if (qAlpha(px) > 0 && qRed(px) > 240 && qGreen(px) > 240 && qBlue(px) > 240) {
+                saw_balloon = true;
+                break;
+            }
+        }
+    }
+    assert(saw_balloon);
+
+    // Interrupt/resume: keep page.png, drop the rest of a completed run, then export again.
+    const QByteArray kept_sha =
+        compute_source_sha256_hex(replay_root.filePath("page_png/page_p001.png").toStdString());
+    assert(!kept_sha.isEmpty());
+    QFile::remove(replay_root.filePath("selection_manifest.json"));
+    QDir(replay_root.filePath("spread")).removeRecursively();
+    QJsonObject progress = read_json(replay_root.filePath("auto_panels_progress.json"));
+    progress.insert("completed", QJsonArray{QStringLiteral("page.png")});
+    QFile pf(replay_root.filePath("auto_panels_progress.json"));
+    assert(pf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    pf.write(QJsonDocument(progress).toJson(QJsonDocument::Compact));
+    pf.close();
+    QJsonObject prov = read_json(replay_root.filePath("panel_provenance.json"));
+    QJsonArray kept_pages;
+    for (const auto& item : prov.value("pages").toArray()) {
+        if (item.toObject().value("entry").toString() == "page.png") kept_pages.append(item);
+    }
+    prov.insert("pages", kept_pages);
+    QFile vf(replay_root.filePath("panel_provenance.json"));
+    assert(vf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    vf.write(QJsonDocument(prov).toJson(QJsonDocument::Compact));
+    vf.close();
+
+    const auto resume_res = export_batch_panel_folder(replay_in.toStdString(), replay_out.toStdString(), rtl_params);
+    assert(resume_res.ok);
+    assert(resume_res.pages_processed == 5);
+    assert(compute_source_sha256_hex(replay_root.filePath("page_png/page_p001.png").toStdString()) == kept_sha);
+    assert(replay_root.exists("spread"));
+    selection::Selection::read_file(QString::fromStdString(resume_res.manifest_path)).verify(replay_root);
 
     std::cout << "auto_panels_test: ALL PASSED\n";
     return 0;
