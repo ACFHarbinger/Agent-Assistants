@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 
 #include <fcntl.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -130,17 +131,29 @@ void folder_grid_shows_cached_thumbnails(const QDir& root) {
   check(centre().red() > 200 && centre().green() < 50, "folder grid: redrawing reads no file");
 }
 
-// A file that blocks whoever writes it until open(), so a cut can be caught in the middle.
+// A file that blocks whoever writes it until open(), so a cut can be caught in the middle. It is
+// a pipe that holds less than one picture.
 class BlockedFile {
  public:
   explicit BlockedFile(const QString& path) : path_(QFile::encodeName(path)) {
     if (mkfifo(path_.constData(), 0600) != 0) qFatal("mkfifo failed");
+    fd_ = ::open(path_.constData(), O_RDWR | O_NONBLOCK);
+    if (fd_ < 0 || ::fcntl(fd_, F_SETPIPE_SZ, 4096) < 0) qFatal("cannot open the pipe");
   }
   ~BlockedFile() {
-    if (fd_ >= 0) ::close(fd_);
+    ::close(fd_);
     ::unlink(path_.constData());
   }
-  void open() { fd_ = ::open(path_.constData(), O_RDONLY | O_NONBLOCK); }
+  // True once someone is writing it.
+  bool reached() const {
+    int waiting = 0;
+    return ::ioctl(fd_, FIONREAD, &waiting) == 0 && waiting > 0;
+  }
+  void open() {
+    const int reader = ::open(path_.constData(), O_RDONLY | O_NONBLOCK);
+    ::close(fd_);  // it could also write, which would hide the end of the file
+    fd_ = reader;
+  }
   // Reads what is there. True once the writer has written something and closed it.
   bool drained() {
     char buffer[65536];
@@ -207,13 +220,13 @@ void image_cutter_works_in_the_background(const QDir& root) {
                    [&](const std::vector<GalleryItem>& items) { reported = items.size(); });
   const auto files = [&] { return QDir(root.filePath("cuts")).entryList(QDir::Files).size(); };
   auto* bar = panel->findChild<QProgressBar*>();
-  const auto two_are_done = [&] { return bar->value() >= 2 * 100 / 12; };
   root.mkpath("cuts");
   const auto third = root.filePath("cuts/page_p003.png");
   {
     BlockedFile blocked(third);
     panel->start_cut_now();
-    check(meter.pump_until(two_are_done), "cutter: progress moves");
+    check(meter.pump_until([&] { return blocked.reached() && bar->value() == 2 * 100 / 12; }),
+          "cutter: progress shows two files done while the third is written");
     panel->cancel_cut();
     check(panel->is_running() && says("Stopping"), "cutter: Cancel lets the file being written finish");
     blocked.open();
@@ -248,7 +261,7 @@ void image_cutter_works_in_the_background(const QDir& root) {
   {
     BlockedFile blocked(third);
     panel->start_cut_now();
-    check(meter.pump_until(two_are_done), "cutter: another cut is under way");
+    check(meter.pump_until([&] { return blocked.reached(); }), "cutter: another cut is under way");
     panel.reset();
     blocked.open();
     check(meter.pump_until([&] { return blocked.drained(); }), "cutter: closing does not wait for it");

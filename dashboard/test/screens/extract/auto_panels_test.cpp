@@ -316,6 +316,42 @@ int main(int argc, char* argv[]) {
     assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params).ok);
     assert(first_x() >= 0 && first_x() < rtl_x);
 
+    // Corners the user moved survive that, although another page is open by then.
+    const auto page_panels = [&] {
+        std::vector<QPolygon> polygons;
+        for (const auto& page : read_json(stop_root.filePath("panel_provenance.json")).value("pages").toArray()) {
+            if (page.toObject().value("entry").toString() != "page.png") continue;
+            for (const auto& panel : page.toObject().value("panels").toArray()) {
+                QPolygon polygon;
+                for (const auto& point : panel.toObject().value("polygon").toArray())
+                    polygon << QPoint(point.toArray().at(0).toInt(), point.toArray().at(1).toInt());
+                polygons.push_back(polygon);
+            }
+        }
+        return polygons;
+    };
+    EditedPage moved;
+    moved.source_path = QDir(replay_in).filePath("page.png").toStdString();
+    moved.panels = detect_comic_panels(make_grid_page(), "page", ltr_params);
+    moved.panels[0].polygon[0] += QPoint(7, 5);
+    const QPolygon moved_panel = moved.panels[0].polygon;
+    assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params, moved).ok);
+    assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
+    const auto reordered =
+        export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params);
+    assert(reordered.ok);
+    assert(page_panels().size() == 4 && page_panels()[1] == moved_panel);
+    selection::Selection::read_file(QString::fromStdString(reordered.manifest_path)).verify(stop_root);
+
+    // An empty folder chosen by mistake: progress is never asked about zero pages.
+    const QString empty_in = replay.filePath("empty");
+    assert(QDir().mkpath(empty_in));
+    export_batch_panel_folder(empty_in.toStdString(), stop_out.toStdString(), rtl_params, {},
+                              [](int, int total) {
+                                  assert(total > 0);
+                                  return true;
+                              });
+
     // A search nobody wants any more stops.
     int asked = 0;
     assert(detect_comic_panels(make_grid_page(), "page", {}, [&] { return ++asked > 1; }).empty());

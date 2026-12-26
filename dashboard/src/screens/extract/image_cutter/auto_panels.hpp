@@ -81,8 +81,8 @@ struct EditedPage {
     std::vector<DetectedPanel> panels;
 };
 
-// `keep_going(done, total)` is asked before each page; false stops there. Running the export
-// again picks up where it stopped.
+// `keep_going(done, total)` is asked before each page, with `total` above 0; false stops there.
+// Running the export again picks up where it stopped.
 BatchPanelExportResult export_batch_panel_folder(
     const std::string& folder_path, const std::string& out_dir, const AutoPanelParams& params = {},
     const EditedPage& edited = {}, const std::function<bool(int, int)>& keep_going = {});

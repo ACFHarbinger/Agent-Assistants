@@ -162,19 +162,25 @@ bool page_from_json(const QJsonObject& obj, const QDir& out_root, PageExportReco
     return true;
 }
 
-// True if the page was numbered in the other reading order. Corners the user moved can put panels
-// in neither order; such a page is left as it is.
-bool numbered_in_other_order(const PageExportRecord& page, ReadingOrder wanted) {
-    const auto matches = [&](ReadingOrder order) {
-        std::vector<DetectedPanel> sorted;
-        for (const auto& rec : page.panels) sorted.push_back(std::get<3>(rec));
-        sort_panels_reading_order(sorted, order, {});
-        for (size_t i = 0; i < sorted.size(); ++i)
-            if (sorted[i].polygon != std::get<3>(page.panels[i]).polygon) return false;
+// The page's panels numbered for `wanted`, if they were numbered in the other reading order, and
+// otherwise nothing. Corners the user moved are kept; they can also put panels in neither order,
+// and such a page is left as it is.
+std::vector<DetectedPanel> renumbered(const PageExportRecord& page, ReadingOrder wanted, const std::string& stem) {
+    const auto sorted = [&](ReadingOrder order) {
+        std::vector<DetectedPanel> panels;
+        for (const auto& rec : page.panels) panels.push_back(std::get<3>(rec));
+        sort_panels_reading_order(panels, order, stem);
+        return panels;
+    };
+    const auto is_recorded = [&](const std::vector<DetectedPanel>& panels) {
+        for (size_t i = 0; i < panels.size(); ++i)
+            if (panels[i].polygon != std::get<3>(page.panels[i]).polygon) return false;
         return true;
     };
-    return !matches(wanted) &&
-           matches(wanted == ReadingOrder::Rtl ? ReadingOrder::Ltr : ReadingOrder::Rtl);
+    auto panels = sorted(wanted);
+    const auto other = wanted == ReadingOrder::Rtl ? ReadingOrder::Ltr : ReadingOrder::Rtl;
+    if (is_recorded(panels) || !is_recorded(sorted(other))) return {};
+    return panels;
 }
 
 }  // namespace
@@ -208,7 +214,7 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
     QMap<QString, PageExportRecord> prior;
     for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray()) {
         // Checking earlier crops can take a while too. Nothing has changed yet, so just stop.
-        if (keep_going && !keep_going(0, int(entries.size()))) {
+        if (keep_going && !entries.isEmpty() && !keep_going(0, int(entries.size()))) {
             res.cancelled = true;
             return res;
         }
@@ -240,8 +246,13 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
         if (src_sha.isEmpty()) continue;
         const bool edited_page = !edited.panels.empty() && !edited_canon.isEmpty() &&
                                  canon_path(src_path) == edited_canon;
-        if (!edited_page && completed.contains(entry) && prior.contains(entry) &&
-            prior[entry].source_sha == src_sha && !numbered_in_other_order(prior[entry], params.order)) {
+        const std::string stem = stem_from_path(src_path.toStdString());
+        const bool unchanged = !edited_page && completed.contains(entry) && prior.contains(entry) &&
+                               prior[entry].source_sha == src_sha;
+        std::vector<DetectedPanel> panels = edited_page ? edited.panels
+                                            : unchanged ? renumbered(prior[entry], params.order, stem)
+                                                        : std::vector<DetectedPanel>{};
+        if (unchanged && panels.empty()) {
             pages.push_back(prior[entry]);
             res.panels_exported += static_cast<int>(prior[entry].panels.size());
             ++res.pages_processed;
@@ -251,15 +262,13 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
 
         const QImage img(src_path);
         if (img.isNull()) continue;
-        const std::string stem = stem_from_path(src_path.toStdString());
         const QString stem_q = QString::fromStdString(stem);
         QString page_dir = stem_q;
         if (stem_counts[stem_q] > 1) {
             page_dir = entry;
             page_dir.replace('.', '_');
         }
-        const auto panels =
-            edited_page ? edited.panels : detect_comic_panels(img, stem, params);
+        if (panels.empty()) panels = detect_comic_panels(img, stem, params);
         PageExportRecord page{entry, src_path, page_dir, src_sha, {}};
         out_root.mkpath(page_dir);
         // An earlier manifest describes the crops this page is about to replace.
