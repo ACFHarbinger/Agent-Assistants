@@ -204,15 +204,6 @@ void test_stylesheet_semantics_and_compat() {
 }
 
 
-uint64_t fnv1a(const std::string& text) {
-  uint64_t hash = 1469598103934665603ULL;
-  for (const unsigned char c : text) {
-    hash ^= c;
-    hash *= 1099511628211ULL;
-  }
-  return hash;
-}
-
 std::string block(const std::string& qss, const std::string& from, const std::string& to) {
   const auto begin = qss.find(from);
   const auto end = qss.find(to, begin == std::string::npos ? 0 : begin);
@@ -220,92 +211,12 @@ std::string block(const std::string& qss, const std::string& from, const std::st
   return qss.substr(begin, end - begin);
 }
 
-// FNV-1a of stylesheet_for_theme() for the stock themes (last regenerated for the label
-// tones, image placeholders and Review cells). With every option at its default the output must stay byte-identical.
-void test_stock_output_unchanged() {
-  struct Golden {
-    const char* theme;
-    int density;
-    const char* accent;
-    double scale;
-    uint64_t hash;
-  };
-  static const Golden kGolden[] = {
-      {"obsidian", 0, "", 1.0, 0x4f6790a82beae06fULL},
-      {"obsidian", 0, "", 1.2, 0x2f0006d7672dfc6dULL},
-      {"obsidian", 0, "#10b981", 1.0, 0x62f53ff83374df66ULL},
-      {"obsidian", 0, "#10b981", 1.2, 0x8e3bfff4b47bdb38ULL},
-      {"obsidian", 0, "#123456", 1.0, 0x0ad55e2d84d62cc5ULL},
-      {"obsidian", 0, "#123456", 1.2, 0xf2b758468ebac90bULL},
-      {"obsidian", 1, "", 1.0, 0x59a370c5822f7542ULL},
-      {"obsidian", 1, "", 1.2, 0xaedd6b1f89a12eaaULL},
-      {"obsidian", 1, "#10b981", 1.0, 0xd975aae8b0679629ULL},
-      {"obsidian", 1, "#10b981", 1.2, 0xf94fe5ca2cee1ffdULL},
-      {"obsidian", 1, "#123456", 1.0, 0xa4b0d0f1cb53e4aeULL},
-      {"obsidian", 1, "#123456", 1.2, 0x5f73c58febc77d62ULL},
-      {"obsidian", 2, "", 1.0, 0xb8c1e840f9785824ULL},
-      {"obsidian", 2, "", 1.2, 0x398e0d81dc61b050ULL},
-      {"obsidian", 2, "#10b981", 1.0, 0x03fdc6801f798b3bULL},
-      {"obsidian", 2, "#10b981", 1.2, 0xfc7d539706b18dd3ULL},
-      {"obsidian", 2, "#123456", 1.0, 0x4f7a7e8853c23298ULL},
-      {"obsidian", 2, "#123456", 1.2, 0x00b07455bbb3c934ULL},
-      {"velvet", 0, "", 1.0, 0x253c189704409044ULL},
-      {"velvet", 0, "", 1.2, 0x2c1b39b621592e0aULL},
-      {"velvet", 0, "#10b981", 1.0, 0x509f2061eb9cb2baULL},
-      {"velvet", 0, "#10b981", 1.2, 0x0f2fe7460f2c2138ULL},
-      {"velvet", 0, "#123456", 1.0, 0xaca85dddd50e603cULL},
-      {"velvet", 0, "#123456", 1.2, 0xaae8e0079b90a256ULL},
-      {"velvet", 1, "", 1.0, 0xe2268060835e0b21ULL},
-      {"velvet", 1, "", 1.2, 0x65c9d2f532fdfe49ULL},
-      {"velvet", 1, "#10b981", 1.0, 0x04aeb0a9f9f6f77bULL},
-      {"velvet", 1, "#10b981", 1.2, 0x31408af3e69eeaefULL},
-      {"velvet", 1, "#123456", 1.0, 0x8ba4cf2e62bd697bULL},
-      {"velvet", 1, "#123456", 1.2, 0x68cfde49edc773a3ULL},
-      {"velvet", 2, "", 1.0, 0xe5446b3211196711ULL},
-      {"velvet", 2, "", 1.2, 0xcebe3055f4be5165ULL},
-      {"velvet", 2, "#10b981", 1.0, 0xd1a415da659c132dULL},
-      {"velvet", 2, "#10b981", 1.2, 0x076500ce4998a689ULL},
-      {"velvet", 2, "#123456", 1.0, 0xa2c7339d96798909ULL},
-      {"velvet", 2, "#123456", 1.2, 0x9a16c0f7e31be9c5ULL},
-      {"parchment", 0, "", 1.0, 0x975f25e550554becULL},
-      {"parchment", 0, "", 1.2, 0x737eced58b79825aULL},
-      {"parchment", 0, "#10b981", 1.0, 0x4a075c41bc5bce06ULL},
-      {"parchment", 0, "#10b981", 1.2, 0x3a67f4b67419dac0ULL},
-      {"parchment", 0, "#123456", 1.0, 0xb131c3553291bf8cULL},
-      {"parchment", 0, "#123456", 1.2, 0xfac9772a1a7adaaaULL},
-      {"parchment", 1, "", 1.0, 0x2c70d8dc4b3fc999ULL},
-      {"parchment", 1, "", 1.2, 0x998f2cf1899fc8b5ULL},
-      {"parchment", 1, "#10b981", 1.0, 0xe69ca9990cac6effULL},
-      {"parchment", 1, "#10b981", 1.2, 0x4005c07f0d157f03ULL},
-      {"parchment", 1, "#123456", 1.0, 0x5f918d61f55ca6afULL},
-      {"parchment", 1, "#123456", 1.2, 0xe85893ba303f0637ULL},
-      {"parchment", 2, "", 1.0, 0x6ec096f6488a7e1bULL},
-      {"parchment", 2, "", 1.2, 0x8659ae9a157b768bULL},
-      {"parchment", 2, "#10b981", 1.0, 0xec9dcfbc4d977409ULL},
-      {"parchment", 2, "#10b981", 1.2, 0x1047a853ac032d41ULL},
-      {"parchment", 2, "#123456", 1.0, 0xbfabfcf838fa60bbULL},
-      {"parchment", 2, "#123456", 1.2, 0x8591eac3264b8533ULL},
-  };
+// The whole sheet is pinned byte for byte in theme_stylesheet_pin_test.cpp.
+void test_focus_ring_width() {
   const auto stock = stylesheet_for_theme("obsidian", 1.0);
   check(stock.find("QTabBar::tab:focus { border: 2px solid") != std::string::npos &&
             stock.find("QCheckBox::indicator:focus { border: 2px solid") != std::string::npos,
         "tabs and checkboxes have a two-pixel focus ring");
-  int matched = 0;
-  for (const auto& g : kGolden) {
-    ThemeOptions o;
-    o.theme_id = g.theme;
-    o.density = static_cast<UiDensity>(g.density);
-    o.accent_override = g.accent;
-    o.font_scale = g.scale;
-    if (fnv1a(stylesheet_for_theme(o)) == g.hash) ++matched;
-    // A background that is on but has no image, and empty overrides, change nothing.
-    o.background.enabled = true;
-    o.colors[g.theme]["text"] = "";
-    if (fnv1a(stylesheet_for_theme(o)) == g.hash) ++matched;
-  }
-  check(matched == 2 * static_cast<int>(std::size(kGolden)),
-        "stock stylesheet is byte-identical for every theme, density, accent and scale (" +
-            std::to_string(matched) + ")");
 }
 
 void test_colour_overrides() {
@@ -976,7 +887,7 @@ int main() {
   test_default_and_palettes();
   test_density_and_accents();
   test_stylesheet_semantics_and_compat();
-  test_stock_output_unchanged();
+  test_focus_ring_width();
   test_colour_overrides();
   test_radius_font_and_normalize();
   test_background_stylesheet();

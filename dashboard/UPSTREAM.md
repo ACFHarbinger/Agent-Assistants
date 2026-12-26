@@ -1175,7 +1175,7 @@ did not are verbatim at the new pin.
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |
-| `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet for a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints the table. |
+| `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet: the stock themes at every density and accent, and a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints both tables. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
