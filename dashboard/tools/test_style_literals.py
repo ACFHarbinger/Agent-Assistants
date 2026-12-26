@@ -38,7 +38,8 @@ class ColourTest(unittest.TestCase):
 
     def test_a_number_sign_that_is_no_colour(self) -> None:
         for text in ('status("see issue #544 and #12");', 'go("#/review?id=abc");', '#include "x.hpp"\n',
-                     'log("commit #abcdef0 landed");', 'id("item#fed");', 'say("Note: fixed in #544");'):
+                     'log("commit #abcdef0 landed");', 'id("item#fed");', 'say("Note: fixed in #544");',
+                     'open("page#abcdef");'):
             self.assertEqual(codes(text), [], text)
 
     def test_comments_are_not_code(self) -> None:
@@ -48,6 +49,14 @@ class ColourTest(unittest.TestCase):
     def test_a_raw_string_and_an_escaped_quote(self) -> None:
         text = 'auto a = R"css(QLabel { color: #aabbcc; })css";\nauto b = "say \\"hi\\" #ddeeff";\n'
         self.assertEqual(found(text), [("color-hex", 1, "#aabbcc"), ("color-hex", 2, "#ddeeff")])
+
+    def test_a_string_holds_what_looks_like_a_comment_or_its_own_end(self) -> None:
+        # A quote inside a raw string, an escaped quote, and "//" in either: all still one string.
+        text = ('auto a = R"x(say "hi // #aabbcc)x";\n'
+                'auto b = "a \\" // #ddeeff";\n'
+                'auto c = R"(\n  color: #112233;\n)";\n')
+        self.assertEqual(found(text), [("color-hex", 1, "#aabbcc"), ("color-hex", 2, "#ddeeff"),
+                                       ("color-hex", 4, "#112233")])
 
     def test_numeric_colours(self) -> None:
         text = ("QColor a(12, 34, 56); auto b = QColor(1,2,3,40); auto c = qRgb(1, 2, 3);\n"
@@ -81,7 +90,8 @@ class MetricTest(unittest.TestCase):
 
     def test_zero_and_computed_spacing_are_not_literals(self) -> None:
         text = ("lay->setContentsMargins(0, 0, 0, 0); lay->setSpacing(0); lay->setSpacing(gap);\n"
-                'lay->setContentsMargins(m, m, m, m); s("padding: 0; margin: 0px");\n')
+                'lay->setContentsMargins(m, m, m, m); s("padding: 0; margin: 0px");\n'
+                "lay->setContentsMargins(pad2, 0, 0, 0); lay->setSpacing(gap4);\n")
         self.assertEqual(codes(text), [])
 
     def test_radius(self) -> None:
@@ -138,6 +148,10 @@ class TreeTest(unittest.TestCase):
     def test_only_one_lane_or_code(self) -> None:
         _, out = self.run_tool("--json", "--lane", "atlas", "--code", "color-hex")
         self.assertEqual(len(json.loads(out)), 2)
+        _, out = self.run_tool("--json", "--lane", "app")
+        self.assertEqual([r["code"] for r in json.loads(out)], ["spacing"])
+        _, out = self.run_tool("--json", "--lane", "app", "--lane", "atlas", "--code", "font-size")
+        self.assertEqual([r["filename"] for r in json.loads(out)], ["src/screens/atlas/a.cpp"])
 
     def test_a_missing_source_folder_is_an_error(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()) as err:
