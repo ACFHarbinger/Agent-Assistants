@@ -5,11 +5,13 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMetaObject>
 #include <QMovie>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTransform>
@@ -88,6 +90,7 @@ LightboxDialog::LightboxDialog(QWidget* parent) : QDialog(parent) {
 }
 
 LightboxDialog::~LightboxDialog() {
+    alive_->store(false, std::memory_order_release);
     ++load_generation_;
     decode_pool_.clear();
     decode_pool_.waitForDone();
@@ -225,14 +228,26 @@ void LightboxDialog::load_current() {
         delete movie_;
         movie_ = nullptr;
     }
-    decode_pool_.start([this, qpath, generation] {
+    LightboxDialog* raw = this;
+    const auto alive = alive_;
+    decode_pool_.start([raw, alive, qpath, generation] {
         const QImage image = decode_extract_image(qpath);
+        QObject* app = QCoreApplication::instance();
+        if (!app) return;
         QMetaObject::invokeMethod(
-            this, [this, generation, image] { apply_decoded(generation, image); }, Qt::QueuedConnection);
+            app,
+            [raw, alive, generation, image] {
+                if (!alive || !alive->load(std::memory_order_acquire)) return;
+                QPointer<LightboxDialog> self(raw);
+                if (!self) return;
+                self->apply_decoded(generation, image);
+            },
+            Qt::QueuedConnection);
     });
 }
 
 void LightboxDialog::apply_decoded(quint64 generation, const QImage& image) {
+    if (!alive_->load(std::memory_order_acquire)) return;
     if (generation != load_generation_) return;
     loading_ = false;
     source_pixmap_ = image.isNull() ? QPixmap() : QPixmap::fromImage(image);

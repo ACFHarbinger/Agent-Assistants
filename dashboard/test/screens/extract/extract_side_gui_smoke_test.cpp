@@ -2,6 +2,7 @@
 #include "screens/extract/export/frame_picker_dialog.hpp"
 #include "screens/extract/folder/folder_media_grid.hpp"
 #include "screens/extract/gallery/gallery_panel.hpp"
+#include "screens/extract/gallery/gallery_thumb_loader.hpp"
 #include "screens/extract/gallery/lightbox_dialog.hpp"
 #include "screens/extract/image_cutter/image_cutter_panel.hpp"
 #include "screens/extract/options/options_panel.hpp"
@@ -182,6 +183,30 @@ int main(int argc, char** argv) {
             if (lightbox_ready) break;
         }
         assert(lightbox_ready);
+
+        // Destroying a loader or lightbox while a decode is in flight must not
+        // crash when the queued delivery later runs.
+        {
+            auto* loader = new GalleryThumbLoader;
+            loader->set_size(160);
+            loader->request(QString::fromStdString(framed.front().path));
+            delete loader;
+            QElapsedTimer drain;
+            drain.start();
+            while (drain.elapsed() < 250) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+        }
+        {
+            auto* dying = new LightboxDialog;
+            dying->open_items(framed, 0);
+            delete dying;
+            QElapsedTimer drain;
+            drain.start();
+            while (drain.elapsed() < 250) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+        }
         fs::remove_all(thumb_tmp, thumb_ec);
     }
 

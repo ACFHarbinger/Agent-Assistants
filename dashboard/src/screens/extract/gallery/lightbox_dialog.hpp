@@ -5,7 +5,11 @@
 #include <QDialog>
 #include <QImage>
 #include <QPixmap>
+#include <QPointer>
 #include <QThreadPool>
+
+#include <atomic>
+#include <memory>
 
 class QLabel;
 class QMovie;
@@ -50,6 +54,7 @@ class LightboxDialog : public QDialog {
     quint64 load_generation_{0};
     bool loading_{false};
     QThreadPool decode_pool_;
+    std::shared_ptr<std::atomic<bool>> alive_{std::make_shared<std::atomic<bool>>(true)};
 
     QScrollArea* scroll_area_{nullptr};
     QLabel* image_label_{nullptr};

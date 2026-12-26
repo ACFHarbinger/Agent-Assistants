@@ -12,6 +12,9 @@
 #include <QString>
 #include <QThreadPool>
 
+#include <atomic>
+#include <memory>
+
 namespace rp::dashboard::extract {
 
 // Decode `path` with QImageReader. An empty `bound` keeps native pixels.
@@ -43,12 +46,15 @@ class GalleryThumbLoader : public QObject {
     void thumb_ready(const QString& path, const QImage& image, quint64 generation);
 
   private:
+    void post_deliver(const QString& path, const QImage& image, quint64 generation, int size_px);
+
     int size_px_{160};
     quint64 generation_{1};
     QThreadPool pool_;
     QCache<QString, QImage> cache_{32 * 1024 * 1024};
     QSet<QString> pending_;
     mutable QMutex mutex_;
+    std::shared_ptr<std::atomic<bool>> alive_{std::make_shared<std::atomic<bool>>(true)};
 };
 
 }  // namespace rp::dashboard::extract

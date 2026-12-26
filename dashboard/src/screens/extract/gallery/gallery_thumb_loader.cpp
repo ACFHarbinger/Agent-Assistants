@@ -1,11 +1,14 @@
 #include "gallery_thumb_loader.hpp"
 
+#include <QCoreApplication>
 #include <QImageReader>
 #include <QMetaObject>
 #include <QMutexLocker>
+#include <QPointer>
 #include <QRunnable>
 
 #include <algorithm>
+#include <limits>
 
 namespace rp::dashboard::extract {
 namespace {
@@ -14,25 +17,45 @@ QString cache_key(const QString& path, int size_px) {
     return path + QLatin1Char('@') + QString::number(size_px);
 }
 
+int cache_cost(const QImage& image) {
+    const qsizetype bytes = image.sizeInBytes();
+    if (bytes <= 1) return 1;
+    if (bytes > std::numeric_limits<int>::max()) return std::numeric_limits<int>::max();
+    return static_cast<int>(bytes);
+}
+
 class ThumbDecodeTask : public QRunnable {
   public:
-    ThumbDecodeTask(GalleryThumbLoader* loader, QString path, int size_px, quint64 generation)
-        : loader_(loader), path_(std::move(path)), size_px_(size_px), generation_(generation) {
+    ThumbDecodeTask(GalleryThumbLoader* loader, std::shared_ptr<std::atomic<bool>> alive, QString path,
+                    int size_px, quint64 generation)
+        : loader_(loader),
+          alive_(std::move(alive)),
+          path_(std::move(path)),
+          size_px_(size_px),
+          generation_(generation) {
         setAutoDelete(true);
     }
 
     void run() override {
         const QImage image = decode_extract_image(path_, QSize(size_px_, size_px_));
+        QObject* app = QCoreApplication::instance();
+        if (!app) return;
         QMetaObject::invokeMethod(
-            loader_,
-            [loader = loader_, path = path_, image, generation = generation_, size_px = size_px_] {
-                loader->deliver(path, image, generation, size_px);
+            app,
+            [loader = loader_, alive = alive_, path = path_, image, generation = generation_,
+             size_px = size_px_] {
+                // Check on the GUI thread: the loader may already be gone.
+                if (!alive || !alive->load(std::memory_order_acquire)) return;
+                QPointer<GalleryThumbLoader> self(loader);
+                if (!self) return;
+                self->deliver(path, image, generation, size_px);
             },
             Qt::QueuedConnection);
     }
 
   private:
     GalleryThumbLoader* loader_;
+    std::shared_ptr<std::atomic<bool>> alive_;
     QString path_;
     int size_px_;
     quint64 generation_;
@@ -57,6 +80,8 @@ GalleryThumbLoader::GalleryThumbLoader(QObject* parent) : QObject(parent) {
 }
 
 GalleryThumbLoader::~GalleryThumbLoader() {
+    alive_->store(false, std::memory_order_release);
+    bump_generation();
     pool_.clear();
     pool_.waitForDone();
 }
@@ -86,8 +111,23 @@ void GalleryThumbLoader::bump_generation() {
     pending_.clear();
 }
 
+void GalleryThumbLoader::post_deliver(const QString& path, const QImage& image, quint64 generation,
+                                      int size_px) {
+    QPointer<GalleryThumbLoader> self(this);
+    const auto alive = alive_;
+    QObject* app = QCoreApplication::instance();
+    if (!app) return;
+    QMetaObject::invokeMethod(
+        app,
+        [self, alive, path, image, generation, size_px] {
+            if (!self || !alive || !alive->load(std::memory_order_acquire)) return;
+            self->deliver(path, image, generation, size_px);
+        },
+        Qt::QueuedConnection);
+}
+
 void GalleryThumbLoader::request(const QString& path) {
-    if (path.isEmpty()) return;
+    if (path.isEmpty() || !alive_->load(std::memory_order_acquire)) return;
     const int size_px = size_px_;
     const quint64 generation = generation_;
     const QString key = cache_key(path, size_px);
@@ -96,26 +136,24 @@ void GalleryThumbLoader::request(const QString& path) {
         if (const auto* hit = cache_.object(key)) {
             const QImage image = *hit;
             lock.unlock();
-            QMetaObject::invokeMethod(
-                this,
-                [this, path, image, generation, size_px] { deliver(path, image, generation, size_px); },
-                Qt::QueuedConnection);
+            post_deliver(path, image, generation, size_px);
             return;
         }
         if (pending_.contains(key)) return;
         pending_.insert(key);
     }
-    pool_.start(new ThumbDecodeTask(this, path, size_px, generation));
+    pool_.start(new ThumbDecodeTask(this, alive_, path, size_px, generation));
 }
 
 void GalleryThumbLoader::deliver(const QString& path, const QImage& image, quint64 generation,
                                  int size_px) {
+    if (!alive_->load(std::memory_order_acquire)) return;
     const QString key = cache_key(path, size_px);
     {
         QMutexLocker lock(&mutex_);
         pending_.remove(key);
         if (!image.isNull() && !cache_.contains(key)) {
-            cache_.insert(key, new QImage(image), std::max(1, static_cast<int>(image.sizeInBytes() / 1024)));
+            cache_.insert(key, new QImage(image), cache_cost(image));
         }
     }
     if (generation != generation_ || size_px != size_px_) return;
