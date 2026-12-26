@@ -157,10 +157,10 @@ void test_order_and_count() {
 }
 
 void test_summary() {
-  check(job_strip_summary({}).empty(), "nothing in progress, nothing to say");
+  check(job_strip_summary({}).empty(), "nothing in the list, nothing to say");
   const auto queue_only = generation_queue_rows(R"({"jobs":[{"id":"g1","status":"pending"}]})");
-  check(queue_only.size() == 1 && job_strip_summary(queue_only).empty(),
-        "a review queue alone says nothing in the strip");
+  check(queue_only.size() == 1 && job_strip_summary(queue_only) == "Job Queue: 1 waiting for review",
+        "with nothing in progress the line is what waits for review (" + job_strip_summary(queue_only) + ")");
 
   JobListRow extract = row(JobSource::kPipeline, "aa11", "running");
   extract.title = "Extract";

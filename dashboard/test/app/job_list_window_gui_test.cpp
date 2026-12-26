@@ -79,13 +79,18 @@ void test_in_the_window(const std::filesystem::path& root) {
   JobListPanel* panel = strip->list_panel();
   check(panel != nullptr && panel->isVisible(), "the list opens in the window");
   if (panel == nullptr) return;
-  check(window.active_screen_id() != "jobs", "the window is on another screen");
+  check(window.active_screen_id() != "jobs" && !strip->review_queue_watched(),
+        "the window is on another screen, and the review count keeps its slow pace");
   check(panel->rows().size() >= 2 && panel->rows()[1].id == "wb-1" && panel->open_button(1) != nullptr,
         "the run's row has Open");
   if (panel->open_button(1) != nullptr) panel->open_button(1)->click();
   check(window.active_screen_id() == "jobs",
         "Open on a run goes to the Job Queue (" + window.active_screen_id() + ")");
   check(!panel->isVisible(), "and the list has closed");
+  check(strip->review_queue_watched(), "on the Job Queue the strip keeps the review count fresh");
+  window.navigate_to("overview");
+  check(!strip->review_queue_watched(), "and no longer once another screen is open");
+  window.navigate_to("jobs");
 
   auto* menu = window.findChild<QMenu*>(QStringLiteral("recentJobs"));
   check(menu != nullptr, "the Jobs pill has its menu");

@@ -290,9 +290,11 @@ void test_keyboard_and_asking() {
   check(pump_until([&] { return stage.control.count("GET", "/jobs") == 1 && stage.idle(); }),
         "opening asked for the review queue");
 
-  stage.strip->refresh();
-  check(pump_until([&] { return stage.control.count("GET", "/jobs") == 2 && stage.idle(); }),
-        "while the list is open each refresh asks again");
+  for (int asked = 2; asked <= 3; ++asked) {
+    stage.strip->refresh();
+    check(pump_until([&] { return stage.control.count("GET", "/jobs") == asked && stage.idle(); }),
+          "while the list is open each refresh asks again (" + std::to_string(asked) + ")");
+  }
 
   press(panel, Qt::Key_Tab);
   check(panel->focusWidget() == panel->stop_button(0), "Tab reached a button");
@@ -303,7 +305,7 @@ void test_keyboard_and_asking() {
   stage.strip->refresh();
   check(pump_until([&] { return stage.control.count("GET", kPipeline) > pipeline_asked && stage.idle(); }),
         "a refresh with the list closed asks for the jobs");
-  check(stage.control.count("GET", "/jobs") == 2, "and not for the review queue");
+  check(stage.control.count("GET", "/jobs") == 3, "and not for the review queue");
 
   stage.strip->list_button()->click();
   check(panel->isVisible() && panel == stage.panel(), "the same list opens again");
@@ -311,7 +313,7 @@ void test_keyboard_and_asking() {
   press(panel, Qt::Key_Escape);
   check(!panel->isVisible(), "Esc closes it from there too");
   stage.strip->list_button()->click();
-  check(pump_until([&] { return stage.control.count("GET", "/jobs") == 3 && stage.idle(); }),
+  check(pump_until([&] { return stage.control.count("GET", "/jobs") == 4 && stage.idle(); }),
         "and asks for the review queue again");
 }
 
@@ -393,20 +395,38 @@ void test_open_with_the_strip_hidden() {
   const QRect room(stage.host.mapToGlobal(QPoint(0, 0)), stage.host.size());
   check(panel->geometry().bottom() < stage.pill->mapToGlobal(QPoint(0, 0)).y() && room.contains(panel->geometry()),
         "it hangs above that button, inside the window");
+
+  // With nothing to hang from, and the strip hidden, it sits in the window's bottom corner.
+  panel->close();
+  stage.strip->show_list();
+  check(stage.strip->isHidden() && panel->isVisible() && room.contains(panel->geometry()) &&
+            panel->geometry().bottom() > stage.pill->mapToGlobal(QPoint(0, 0)).y(),
+        "opened from nowhere, the list is in the window's bottom corner");
+  panel->close();
+  stage.strip->show_list(stage.pill);
+
   check(pump_until([&] { return panel->rows().size() == 1; }), "the review queue arrives");
   check(panel->row_text(0) == QStringLiteral("Job Queue · 1 waiting for review"),
         "as its only row (" + panel->row_text(0).toStdString() + ")");
-  check(stage.strip->isHidden(), "and the strip stays hidden");
   check(room.contains(panel->geometry()) &&
             panel->geometry().bottom() < stage.pill->mapToGlobal(QPoint(0, 0)).y(),
         "the list is still above the button after it grew a row");
 
-  // With nothing to hang from it sits in the window's bottom corner.
+  // What waits for review brings the strip up, and then the list hangs from the strip's button.
+  const QPushButton* open = stage.strip->open_button();
+  check(!stage.strip->isHidden() && !open->isHidden() &&
+            stage.strip->summary_text() == QStringLiteral("Job Queue: 1 waiting for review"),
+        "the strip comes up to say what waits (" + stage.strip->summary_text().toStdString() + ")");
   panel->close();
+  // A wider window since the list button was last placed: the list hangs from the button on show.
+  stage.host.resize(stage.host.width() + 120, stage.host.height());
+  settle();
   stage.strip->show_list();
-  check(panel->isVisible() && room.contains(panel->geometry()) &&
-            panel->geometry().bottom() > stage.pill->mapToGlobal(QPoint(0, 0)).y(),
-        "opened from nowhere, the list is in the window's bottom corner");
+  const QRect wider(stage.host.mapToGlobal(QPoint(0, 0)), stage.host.size());
+  check(panel->isVisible() && wider.contains(panel->geometry()) &&
+            panel->geometry().bottom() < open->mapToGlobal(QPoint(0, 0)).y() &&
+            panel->geometry().right() + 1 == open->mapToGlobal(QPoint(open->width(), 0)).x(),
+        "opened from nowhere now, the list hangs above the strip's own button, right edges together");
 }
 
 }  // namespace

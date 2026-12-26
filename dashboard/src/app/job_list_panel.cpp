@@ -54,18 +54,18 @@ void ElidedLabel::fit() {
   setToolTip(shown == full_ ? QString() : full_);
 }
 
+// "Open Extract": the button names the screen as the sidebar does.
+QString JobListPanel::open_text(const std::string& screen_id) {
+  for (const ScreenDescriptor& screen : default_screen_descriptors()) {
+    if (screen.id == screen_id) return tr("Open %1").arg(QString::fromStdString(screen.label));
+  }
+  return tr("Open screen");
+}
+
 namespace {
 
 const char kStop[] = "jobListRowStop";
 const char kOpen[] = "jobListRowOpen";
-
-// "Open Extract": the button names the screen as the sidebar does.
-QString open_text(const std::string& screen_id) {
-  for (const ScreenDescriptor& screen : default_screen_descriptors()) {
-    if (screen.id == screen_id) return JobListPanel::tr("Open %1").arg(QString::fromStdString(screen.label));
-  }
-  return JobListPanel::tr("Open screen");
-}
 
 // Which job or run a row is, wherever it stands in the list.
 std::string key_of(const JobListRow& row) {
@@ -224,7 +224,7 @@ JobListPanel::RowWidgets JobListPanel::build_row(const JobListRow& row, int at_r
     grid_->addWidget(made.stop, at_row, 1, Qt::AlignVCenter);
   }
   if (!row.screen.empty()) {
-    made.open = new QPushButton(open_text(row.screen), this);
+    made.open = new QPushButton(JobListPanel::open_text(row.screen), this);
     made.open->setObjectName(QString::fromLatin1(kOpen));
     const QString screen = QString::fromStdString(row.screen);
     connect(made.open, &QPushButton::clicked, this, [this, screen] {

@@ -1552,8 +1552,8 @@ did not are verbatim at the new pin.
 | `test/screens/private_catalog/library_relations_wheel_gui_test.cpp` | ca-only | Cover link navigation on the relations wheel. |
 | `src/app/job_list_panel.cpp` | ca-only | The list behind the job strip: a row per pipeline job, workbench run and review queue, with stop and open-the-screen buttons; rows update in place while the same jobs are listed (#636). |
 | `src/app/job_list_panel.hpp` | ca-only | `JobListPanel` and `ElidedLabel`, the one-line label that is cut short instead of widening its window (#636). |
-| `src/app/pipeline_status_strip.cpp` | ca-only | The job strip: one line for the pipeline jobs and workbench runs in progress, a stop button and the button that opens the job list (#600, #636). |
-| `src/app/pipeline_status_strip.hpp` | ca-only | The job strip: one line for the pipeline jobs and workbench runs in progress, a stop button and the button that opens the job list (#600, #636). |
+| `src/app/pipeline_status_strip.cpp` | ca-only | The job strip: one line for the pipeline jobs and workbench runs in progress, or for the images that wait for review, a stop button and the button that opens the job list (#600, #636). |
+| `src/app/pipeline_status_strip.hpp` | ca-only | The job strip: one line for the pipeline jobs and workbench runs in progress, or for the images that wait for review, a stop button and the button that opens the job list (#600, #636). |
 | `src/core/workflow_recipes.cpp` | ca-only | Qt-free settings-only `WorkflowRecipeStore` CRUD and atomic JSON persistence (#600). |
 | `src/core/workflow_recipes.hpp` | ca-only | Qt-free settings-only `WorkflowRecipeStore` declarations (#600). |
 | `src/screens/deduplicator/screen_handoff.hpp` | ca-only | Builds canonical `rp.selection_manifest.v1` from Deduplicator keepers (#599). |

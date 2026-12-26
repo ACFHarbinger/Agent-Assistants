@@ -12,7 +12,8 @@
 // one picture of Overview with each named sidebar desk open (desk-review__...); the screens
 // themselves are always taken with every screen listed. The manifest's `sidebar` column is the
 // sidebar's place in a picture, for a comparison that leaves it out. --jobs adds the job strip
-// with made-up jobs in it (jobs-strip__...) and the list it opens (jobs-list__...).
+// with made-up jobs in it (jobs-strip__...), the list it opens (jobs-list__...) and the strip
+// with only images waiting for review (jobs-review__...).
 //
 // The app runs offscreen with no server (the closed port every test program gets), an empty
 // data folder and a home of its own, so the pictures show empty states and no project file.
@@ -417,8 +418,10 @@ int main(int argc, char* argv[]) {
               strip->show_list();
               save(strip->list_panel(), QStringLiteral("jobs-list"), theme, scale, size, opened);
               strip->list_panel()->close();
+              // Nothing going, three images waiting: the strip's line is the review queue.
               strip->apply_pipeline_jobs_json("{}");
               strip->apply_workbench_runs_json("{}");
+              save(&window, QStringLiteral("jobs-review"), theme, scale, size, opened);
               strip->apply_generation_jobs_json("{}");
               QApplication::processEvents();
             }

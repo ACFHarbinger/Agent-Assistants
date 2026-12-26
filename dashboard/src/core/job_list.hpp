@@ -50,8 +50,8 @@ std::string job_row_status(const JobListRow& row);
 // Empty for a row nothing stops.
 std::string stop_button_text(const JobListRow& row);
 
-// The strip's one line: the first row of work in progress and how many more there are.
-// Empty when nothing is in progress.
+// The strip's one line: the first row of work in progress and how many more there are, or,
+// with nothing in progress, what waits for review. Empty when the list is.
 std::string job_strip_summary(const std::vector<JobListRow>& rows);
 
 // The screen that shows a pipeline job of this kind, or "" when none does.

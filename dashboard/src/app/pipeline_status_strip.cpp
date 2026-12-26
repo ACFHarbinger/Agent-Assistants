@@ -15,6 +15,15 @@
 
 namespace rp::dashboard {
 
+namespace {
+
+// The server reads every job's file to answer GET /jobs, and nothing else in the app asks for
+// it on a timer. So it is asked for on the first refresh and on every sixth after it, twice a
+// minute at the window's pace, and at every refresh only while someone works on the queue.
+constexpr int kQueueEvery = 6;
+
+}  // namespace
+
 PipelineStatusStrip::PipelineStatusStrip(QWidget* parent) : QFrame(parent) {
   setObjectName(QStringLiteral("pipelineStatusStrip"));
   setAccessibleName(tr("Jobs in progress"));
@@ -46,16 +55,30 @@ PipelineStatusStrip::PipelineStatusStrip(QWidget* parent) : QFrame(parent) {
   list_btn_->setToolTip(tr("Every job and run in progress, and what waits for review"));
   lay->addWidget(list_btn_);
 
+  open_btn_ = new QPushButton(this);
+  open_btn_->setObjectName(QStringLiteral("pipelineStripOpenBtn"));
+  open_btn_->hide();
+  lay->addWidget(open_btn_);
+
   connect(stop_btn_, &QPushButton::clicked, this, [this] {
     if (active_job_count(rows_) > 0) stop(QString::fromStdString(rows_.front().stop_path));
   });
   connect(list_btn_, &QPushButton::clicked, this, [this] { show_list(); });
+  connect(open_btn_, &QPushButton::clicked, this, [this] {
+    if (!rows_.empty()) emit open_screen_requested(QString::fromStdString(rows_.front().screen));
+  });
   hide();
 }
 
 void PipelineStatusStrip::refresh() {
   if (!api_) return;
-  if (panel_ && panel_->isVisible()) ask_review_queue();
+  // Worked on: the list is open, or the Job Queue screen is.
+  const bool worked_on = (panel_ && panel_->isVisible()) || queue_watched_;
+  if (worked_on || queue_due_ <= 0) {
+    ask_review_queue();
+    queue_due_ = kQueueEvery;
+  }
+  --queue_due_;
   if (poll_in_flight_) return;
   poll_in_flight_ = true;
   api_->get_json(QStringLiteral("/jobs/pipeline?limit=20&summary=1"), this, [this](const ApiResponse& res) {
@@ -64,8 +87,13 @@ void PipelineStatusStrip::refresh() {
   });
 }
 
-// The generation jobs that wait for review. Asked for only while the list shows: nothing
-// else here needs them, and the reply holds every job.
+void PipelineStatusStrip::set_review_queue_watched(bool watched) {
+  if (queue_watched_ == watched) return;
+  queue_watched_ = watched;
+  if (watched) ask_review_queue();
+}
+
+// The generation jobs that wait for review. The reply holds every job.
 void PipelineStatusStrip::ask_review_queue() {
   if (!api_ || queue_in_flight_) return;
   queue_in_flight_ = true;
@@ -104,9 +132,17 @@ void PipelineStatusStrip::rebuild() {
   stops_asked_ = still_asked;  // a row that is gone has stopped
 
   const int active = active_job_count(rows_);
-  setVisible(active > 0);
+  const bool working = active > 0;
   summary_label_->set_full_text(QString::fromStdString(job_strip_summary(rows_)));
-  if (active > 0) {
+  stop_btn_->setVisible(working);
+  list_btn_->setVisible(working);
+  open_btn_->setVisible(!working && !rows_.empty());
+  if (!working) {
+    // Only what waits for review: nothing to stop and a list of one row, so the one button
+    // goes straight to the screen that shows it.
+    progress_bar_->hide();
+    if (!rows_.empty()) open_btn_->setText(JobListPanel::open_text(rows_.front().screen));
+  } else {
     const JobListRow& first = rows_.front();  // work in progress comes before the review queue
     progress_bar_->setVisible(first.progress >= 0.0);
     progress_bar_->setValue(static_cast<int>(std::lround(std::max(first.progress, 0.0) * 100.0)));
@@ -118,6 +154,8 @@ void PipelineStatusStrip::rebuild() {
     list_btn_->setAccessibleName(active == 1 ? tr("1 job in progress: show the list")
                                              : tr("%1 jobs in progress: show the list").arg(active));
   }
+  // Shown last: the strip is never laid out with the buttons of the state it has just left.
+  setVisible(!rows_.empty());
   if (panel_) {
     // Built again, or a line that now needs more room: the list is put back where it hangs.
     // Otherwise it stays as it is, so nothing moves under the pointer.
@@ -169,7 +207,9 @@ void PipelineStatusStrip::place_list() {
   panel_->setMinimumWidth(std::min(widest, ui::theme_px(this, QStringLiteral("row_height")) * 16));
   panel_->resize(panel_->sizeHint().boundedTo(QSize(widest, frame.height())));
 
-  const QWidget* from = anchor_ && anchor_->isVisible() ? anchor_.data() : (isVisible() ? list_btn_ : nullptr);
+  // The strip's own button: the list button, or the open button while that one is put away.
+  const QWidget* own = !isVisible() ? nullptr : (list_btn_->isVisible() ? list_btn_ : open_btn_);
+  const QWidget* from = anchor_ && anchor_->isVisible() ? anchor_.data() : own;
   const QPoint corner = from ? from->mapToGlobal(QPoint(from->width(), 0)) : frame.bottomRight();
   const int left = frame.left() + gap;
   const int x = std::max(left, std::min(corner.x(), frame.right() - gap) - panel_->width());

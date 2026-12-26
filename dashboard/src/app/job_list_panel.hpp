@@ -60,6 +60,8 @@ class JobListPanel : public QFrame {
   QProgressBar* progress_bar(int row) const;
   // "Extract · running 42% · frame 42/100"
   QString row_text(int row) const;
+  // "Open Extract": what a button that opens this screen says, named as the sidebar names it.
+  static QString open_text(const std::string& screen_id);
   // Shown in place of the rows when there are none.
   QLabel* empty_label() const { return empty_; }
 

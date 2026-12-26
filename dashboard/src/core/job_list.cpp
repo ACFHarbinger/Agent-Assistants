@@ -173,9 +173,10 @@ std::string stop_button_text(const JobListRow& row) {
 }
 
 std::string job_strip_summary(const std::vector<JobListRow>& rows) {
+  if (rows.empty()) return {};
   const auto first = std::find_if(rows.begin(), rows.end(), in_progress);
-  if (first == rows.end()) return {};
-  std::string text = first->title + ": " + job_row_status(*first);
+  const JobListRow& lead = first == rows.end() ? rows.front() : *first;  // else: what waits for review
+  std::string text = lead.title + ": " + job_row_status(lead);
   const int more = active_job_count(rows) - 1;
   if (more > 0) text += " (+" + std::to_string(more) + " more)";
   return text;

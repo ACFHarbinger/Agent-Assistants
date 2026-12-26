@@ -93,14 +93,39 @@ void test_what_the_strip_says() {
   check(strip.summary_text() == QStringLiteral("night sweep: running (+1 more)"),
         "what runs comes before what waits (" + strip.summary_text().toStdString() + ")");
 
-  // The review queue is in the list and does not hold the strip open.
+  // Nothing is going and images wait for review: the strip says so and opens the Job Queue.
+  QStringList opened;
+  QObject::connect(&strip, &PipelineStatusStrip::open_screen_requested, &strip,
+                   [&](const QString& screen) { opened << screen; });
   strip.apply_pipeline_jobs_json(R"({"jobs":[]})");
   strip.apply_workbench_runs_json(R"({"runs":[]})");
+  check(strip.isHidden(), "nothing going and nothing known to wait: hidden");
   strip.apply_generation_jobs_json(R"({"jobs":[{"id":"g1","status":"pending"},{"id":"g2","status":"kept"}]})");
-  check(strip.isHidden(), "images waiting for review do not show the strip");
-  check(strip.rows().size() == 1 && strip.rows()[0].source == JobSource::kGeneration,
-        "but they are a row of the list");
-  check(strip.summary_text().isEmpty() && last_count == 0, "and nothing is counted as in progress");
+  check(!strip.isHidden() && strip.summary_text() == QStringLiteral("Job Queue: 1 waiting for review"),
+        "images waiting for review show the strip (" + strip.summary_text().toStdString() + ")");
+  check(strip.rows().size() == 1 && strip.rows()[0].source == JobSource::kGeneration && last_count == 0,
+        "they are the list's one row, and nothing is counted as in progress");
+  check(bar != nullptr && bar->isHidden() && strip.stop_button()->isHidden() && strip.list_button()->isHidden(),
+        "nothing to stop and no list of one row: no bar, no stop, no list button");
+  check(!strip.open_button()->isHidden() && strip.open_button()->text() == QStringLiteral("Open Job Queue"),
+        "one button names the screen that shows them (" + strip.open_button()->text().toStdString() + ")");
+  strip.open_button()->click();
+  check(opened == QStringList{QStringLiteral("jobs")}, "and asks the window for it");
+
+  // Work in progress takes the line back; the queue is then a row behind the list button.
+  strip.apply_pipeline_jobs_json(kTwoJobs);
+  check(strip.summary_text() == QStringLiteral("Extract: running 42% · frame 42/100 (+1 more)") &&
+            strip.rows().size() == 3,
+        "a job in progress takes the line back (" + strip.summary_text().toStdString() + ")");
+  check(strip.open_button()->isHidden() && !strip.stop_button()->isHidden() && !strip.list_button()->isHidden() &&
+            !bar->isHidden(),
+        "with its bar, its stop and the list button, and no open button");
+  strip.apply_pipeline_jobs_json(R"({"jobs":[]})");
+  check(!strip.isHidden() && bar->isHidden() && strip.stop_button()->isHidden() && !strip.open_button()->isHidden(),
+        "the jobs end with an image still waiting: the bar and the stop go with them");
+  strip.apply_generation_jobs_json(R"({"jobs":[{"id":"g2","status":"kept"}]})");
+  check(strip.isHidden() && strip.summary_text().isEmpty() && strip.rows().empty(),
+        "with nothing waiting and nothing going the strip is hidden again");
 }
 
 void test_long_line() {
@@ -136,7 +161,7 @@ void test_stop_asks_the_server() {
   check(pump_until([&] { return strip.rows().size() == 2; }), "the strip asked the server and has two rows");
   check(pump_until([&] { return api->findChildren<QNetworkReply*>().isEmpty(); }), "every answer arrived");
   check(control.count("GET", kPipeline) == 1, "a second refresh while the first is out asks nothing");
-  check(control.count("GET", "/jobs") == 0, "the review queue is not asked for while the list is closed");
+  check(control.count("GET", "/jobs") == 1, "nor for the review queue a second time");
 
   // An answer that is an error is no news: the rows stay.
   control.reply(QByteArray("GET ") + kPipeline, 500, R"({"error":"busy"})");
@@ -189,6 +214,62 @@ void test_stop_asks_the_server() {
 }
 
 // A strip that is gone when its answer comes back is not called.
+// The server reads every job's file to answer GET /jobs, so it is not asked on every refresh.
+void test_when_the_review_queue_is_asked() {
+  test::FakeControl control;
+  ApiClient* api = control.make_client(&control);
+  PipelineStatusStrip strip;
+  strip.set_api_client(api);
+  const auto answered = [&] { return pump_until([&] { return api->findChildren<QNetworkReply*>().isEmpty(); }); };
+  control.reply(QByteArray("GET ") + kPipeline, 200, kTwoJobs);
+  control.reply("GET /jobs", 200, R"({"jobs":[{"id":"g1","status":"pending"}]})");
+
+  strip.refresh();
+  check(answered() && control.count("GET", "/jobs") == 1, "the first refresh asks for the review queue");
+  check(strip.rows().size() == 3, "and the list has it behind the two jobs");
+  for (int i = 0; i < 5; ++i) {
+    strip.refresh();
+    answered();
+  }
+  check(control.count("GET", "/jobs") == 1 && control.count("GET", kPipeline) == 6,
+        "the next five do not: its count is not on show (" + std::to_string(control.count("GET", "/jobs")) + ")");
+  strip.refresh();
+  check(answered() && control.count("GET", "/jobs") == 2, "the sixth after it asks again");
+
+  // The queue as the strip's own line is the state that lasts longest: the same slow pace.
+  control.reply(QByteArray("GET ") + kPipeline, 200, R"({"jobs":[]})");
+  strip.refresh();
+  answered();
+  check(strip.summary_text() == QStringLiteral("Job Queue: 1 waiting for review"),
+        "the jobs end and the queue is the strip's line (" + strip.summary_text().toStdString() + ")");
+  for (int i = 0; i < 4; ++i) {
+    strip.refresh();
+    answered();
+  }
+  check(control.count("GET", "/jobs") == 2, "the five refreshes after an ask do not ask, whatever the line says");
+  strip.refresh();
+  check(answered() && control.count("GET", "/jobs") == 3, "and the sixth does");
+
+  // Someone on the Job Queue screen is working through it: at once, then at every refresh.
+  strip.set_review_queue_watched(true);
+  check(answered() && control.count("GET", "/jobs") == 4 && strip.review_queue_watched(),
+        "the Job Queue screen opening asks at once");
+  strip.set_review_queue_watched(true);
+  check(answered() && control.count("GET", "/jobs") == 4, "being told the same again asks nothing");
+  for (int i = 0; i < 2; ++i) {
+    strip.refresh();
+    answered();
+  }
+  check(control.count("GET", "/jobs") == 6, "while it is open every refresh asks for the queue");
+  control.reply("GET /jobs", 200, R"({"jobs":[{"id":"g1","status":"kept"}]})");
+  strip.refresh();
+  check(answered() && strip.isHidden(), "so the last image reviewed there hides the strip at the next refresh");
+  strip.set_review_queue_watched(false);
+  strip.refresh();
+  check(answered() && control.count("GET", "/jobs") == 7 && !strip.review_queue_watched(),
+        "leaving the screen asks nothing, and the next refresh does not either");
+}
+
 void test_answer_after_the_strip_is_gone() {
   test::FakeControl control;
   ApiClient* api = control.make_client(&control);
@@ -212,6 +293,7 @@ int main(int argc, char* argv[]) {
   test_what_the_strip_says();
   test_long_line();
   test_stop_asks_the_server();
+  test_when_the_review_queue_is_asked();
   test_answer_after_the_strip_is_gone();
   if (g_failures != 0) {
     std::cerr << "pipeline_strip_test: " << g_failures << " of " << g_checks << " checks failed\n";

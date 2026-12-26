@@ -1,4 +1,5 @@
 #include "app/main_window_detail.hpp"
+#include "app/pipeline_status_strip.hpp"
 
 #include <QBrush>
 #include <QColor>
@@ -75,6 +76,8 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
   }
 
   active_screen_id_ = resolved_id;
+  // The Job Queue is where the review queue is worked through: the strip keeps its count fresh.
+  if (pipeline_strip_) pipeline_strip_->set_review_queue_watched(active_screen_id_ == "jobs");
   const ScreenDescriptor desc = target->descriptor();
   if (QWidget* w = target->widget()) {
     stack_->setCurrentWidget(w);
