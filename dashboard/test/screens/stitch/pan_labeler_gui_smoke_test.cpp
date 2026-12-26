@@ -8,6 +8,8 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QKeyEvent>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -166,6 +168,71 @@ int main(int argc, char** argv) {
     labeler->set_filmstrip_paged(false);
     assert(!labeler->filmstrip_paged());
     assert(labeler->filmstrip_page_size() == 16);
+
+    // Multi-folder eligibility.csv triage workflow, view modes, cut gutter, undo, and typing guard.
+    assert(labeler->load_folder_path(folder, 0, 5));
+    const QString elig_path = tmp.filePath("eligibility.csv");
+    {
+        QFile f(elig_path);
+        assert(f.open(QIODevice::WriteOnly));
+        f.write("cut_id,folder_hash,kept_first,kept_last\r\n"
+                "w4_s1,aabbccdd,0,2\r\n"
+                "w4_s2,aabbccdd,3,5\r\n"
+                "w4_other,ca45610c,1,4\r\n");
+    }
+    assert(labeler->load_suggestions_path(elig_path));
+    assert(labeler->last_suggestion_report().loaded == 2);
+    assert(labeler->last_suggestion_report().skipped_other_folder == 1);
+    assert(labeler->feedback_text().contains("aabbccdd"));
+    assert(labeler->session().suggestions.size() == 2);
+
+    // Accept first suggestion as vertical via Shift+V, then reject second via X, then undo via Z.
+    labeler->setFocus();
+    QKeyEvent acc_v(QEvent::KeyPress, Qt::Key_V, Qt::ShiftModifier);
+    QApplication::sendEvent(labeler, &acc_v);
+    assert(labeler->session().pans.size() == 1 && labeler->session().pans[0].axis == "vertical");
+    assert(labeler->session().suggestions.size() == 1);
+
+    QKeyEvent rej_x(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier);
+    QApplication::sendEvent(labeler, &rej_x);
+    assert(labeler->session().suggestions.empty());
+    assert(labeler->can_undo());
+
+    QKeyEvent undo_z(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+    QApplication::sendEvent(labeler, &undo_z);
+    assert(labeler->session().suggestions.size() == 1);
+
+    // Trim remaining suggestion with T, adjust end, commit H -> replaces suggestion.
+    QKeyEvent trim_t(QEvent::KeyPress, Qt::Key_T, Qt::NoModifier);
+    QApplication::sendEvent(labeler, &trim_t);
+    assert(labeler->session().pan_start == 3 && labeler->session().pan_end == 5);
+    QKeyEvent commit_h(QEvent::KeyPress, Qt::Key_H, Qt::NoModifier);
+    QApplication::sendEvent(labeler, &commit_h);
+    assert(labeler->session().suggestions.empty());
+    assert(labeler->session().pans.size() == 2);
+
+    // View modes and interactive cut gutter.
+    labeler->set_view_mode(PanLabelerWidget::ViewMode::OnionSkin);
+    assert(labeler->view_mode() == PanLabelerWidget::ViewMode::OnionSkin);
+    assert(!labeler->side_by_side());
+    labeler->set_view_mode(PanLabelerWidget::ViewMode::MotionDiff);
+    assert(labeler->view_mode() == PanLabelerWidget::ViewMode::MotionDiff);
+    labeler->set_view_mode(PanLabelerWidget::ViewMode::SideBySide);
+    assert(labeler->side_by_side());
+    auto* gutter = labeler->findChild<QPushButton*>("panLabelerCutGutter");
+    assert(gutter);
+    labeler->jump_to(2);
+    gutter->click();
+    assert(labeler->session().cuts.size() == 1 && labeler->session().cuts[0].after_idx == 2);
+
+    // Typing inside a QLineEdit must not trigger labeler hotkeys.
+    auto* folder_edit = labeler->findChild<QLineEdit*>("panLabelerFolder");
+    assert(folder_edit);
+    folder_edit->setFocus();
+    const int idx_before = labeler->session().current_idx;
+    QKeyEvent typed_d(QEvent::KeyPress, Qt::Key_D, Qt::NoModifier, "d");
+    QApplication::sendEvent(labeler, &typed_d);
+    assert(labeler->session().current_idx == idx_before);
 
     return 0;
 }

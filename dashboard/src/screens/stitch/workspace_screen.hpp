@@ -28,12 +28,14 @@ class QLabel;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
+class QResizeEvent;
 class QScrollArea;
 class QSlider;
 class QSpinBox;
 class QTabWidget;
 class QTableWidget;
 class QThreadPool;
+class QTimer;
 
 namespace rp::dashboard::stitch {
 
@@ -119,97 +121,172 @@ class ClusterPreviewWidget : public QWidget {
     int overlap_y_{0};
 };
 
+struct PanLabelUndoEntry {
+    std::vector<PanCutMark> cuts;
+    std::vector<PanSpanMark> pans;
+    std::vector<PanSpanMark> suggestions;
+    std::optional<int> pan_start;
+    std::optional<int> pan_end;
+    std::optional<int> trimming_suggestion_idx;
+};
+
 class PanLabelerWidget : public QWidget {
     Q_OBJECT
 
   public:
+    enum class ViewMode { SideBySide = 0, Single = 1, OnionSkin = 2, MotionDiff = 3 };
+
     explicit PanLabelerWidget(QWidget* parent = nullptr);
     ~PanLabelerWidget() override;
 
     const PanLabelSession& session() const { return session_; }
     PanLabelSession& session() { return session_; }
+    const PanSuggestionLoadReport& last_suggestion_report() const { return last_sug_report_; }
     void jump_to(int idx);
     bool load_folder_path(const QString& folder, int start_idx = 0, int end_idx = -1);
     bool save_to_dir(const QString& dir);
     bool load_suggestions_path(const QString& path);
     bool busy() const { return busy_; }
-    bool side_by_side() const { return side_by_side_; }
+    bool side_by_side() const { return view_mode_ == ViewMode::SideBySide; }
     void set_side_by_side(bool on);
+    ViewMode view_mode() const { return view_mode_; }
+    void set_view_mode(ViewMode mode);
     bool filmstrip_paged() const { return filmstrip_paged_; }
     int filmstrip_page_size() const { return filmstrip_page_size_; }
     void set_filmstrip_paged(bool paged);
     void set_filmstrip_page_size(int page_size);
     std::vector<int> filmstrip_painted_indices() const;
     int filmstrip_decode_requests() const;
+    QString feedback_text() const;
+    bool can_undo() const { return !undo_stack_.empty(); }
+    void undo();
+    void step_suggestion(int direction);
+    void accept_current_suggestion(const QString& axis_override = {});
+    void reject_current_suggestion();
+    void trim_current_suggestion();
+    void toggle_playback();
+    void toggle_cut_at(int after_idx);
+    void save_labels();
 
   protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
   private:
     void browse_folder();
+    void browse_export_dir();
+    void browse_suggestions();
     void load_folder();
     void cancel_work();
     void load_suggestions();
-    void save_labels();
     void load_labels();
+    void load_existing_for_folder();
     void refresh_preview();
     void refresh_lists();
     void refresh_all();
     void refresh_scrubber();
+    void refresh_kpis();
+    void refresh_triage_bar();
+    void refresh_cut_gutter();
     void set_status(const QString& msg);
+    void set_feedback(const QString& msg, const char* tone = "info");
     void set_busy(bool busy, const QString& status);
     void wait_until_idle();
+    void push_undo();
+    void mark_dirty(bool dirty);
     int selected_row() const;
     void jump_from_row(int row);
     void apply_inline_edit(int row);
     void delete_selected();
-    int selected_suggestion_index() const;
-    void accept_selected_suggestion();
+    int active_suggestion_index() const;
+    void accept_selected_suggestion(const std::string& axis_override = {});
     void trim_selected_suggestion();
     void reject_selected_suggestion();
     void step_cut(int direction);
     void toggle_cut();
     void set_span_start();
     void set_span_end();
+    void clear_span();
     void commit_axis(const std::string& axis);
     void request_preview(int idx, const QSize& bound);
     void apply_preview_image(int idx, const QImage& image, int generation);
+    void compose_single_preview(const QImage& curr, const QImage* next);
     void apply_filmstrip_settings();
     void persist_filmstrip_settings();
     void refresh_filmstrip_page_label();
     void step_filmstrip_page(int direction);
+    void on_playback_tick();
+    void stop_playback();
 
     PanLabelSession session_;
+    PanSuggestionLoadReport last_sug_report_;
+    std::vector<PanLabelUndoEntry> undo_stack_;
     bool syncing_table_{false};
     bool syncing_scrubber_{false};
     bool busy_{false};
-    bool side_by_side_{true};
+    bool dirty_{false};
+    ViewMode view_mode_{ViewMode::SideBySide};
     bool filmstrip_paged_{false};
     int filmstrip_page_size_{64};
-    int selected_cut_after_{-1};
-    int selected_pan_start_{-1};
-    int selected_pan_end_{-1};
+    int filter_mode_{0};  // 0=All, 1=Suggestions, 2=Pans, 3=Cuts
+    bool loop_span_{false};
+    int playback_fps_{8};
     std::atomic<int> work_generation_{0};
     QLineEdit* folder_edit_{nullptr};
+    QLineEdit* suggestions_edit_{nullptr};
     QLineEdit* export_dir_edit_{nullptr};
     QSpinBox* start_spin_{nullptr};
     QSpinBox* end_spin_{nullptr};
+    QSpinBox* jump_spin_{nullptr};
+    QLabel* preview_left_header_{nullptr};
+    QLabel* preview_right_header_{nullptr};
+    QWidget* preview_right_card_{nullptr};
     QLabel* preview_{nullptr};
     QLabel* preview_next_{nullptr};
+    QPushButton* cut_gutter_{nullptr};
+    QLabel* feedback_banner_{nullptr};
+    QPushButton* load_existing_btn_{nullptr};
+    QLabel* kpi_hash_{nullptr};
+    QLabel* kpi_counts_{nullptr};
+    QLabel* kpi_dirty_{nullptr};
+    QLabel* triage_summary_{nullptr};
+    QLabel* draft_card_label_{nullptr};
     QLabel* status_{nullptr};
     QLabel* frame_label_{nullptr};
     QLabel* span_label_{nullptr};
     QTableWidget* marks_table_{nullptr};
+    QWidget* overview_bar_{nullptr};
     QWidget* filmstrip_{nullptr};
     QSlider* scrubber_{nullptr};
     QProgressBar* progress_{nullptr};
     QPushButton* cancel_btn_{nullptr};
+    QPushButton* save_btn_{nullptr};
+    QPushButton* play_btn_{nullptr};
+    QPushButton* cut_btn_{nullptr};
+    QPushButton* clear_span_btn_{nullptr};
+    QPushButton* commit_v_btn_{nullptr};
+    QPushButton* commit_h_btn_{nullptr};
+    QPushButton* undo_btn_{nullptr};
+    QPushButton* accept_btn_{nullptr};
+    QPushButton* accept_v_btn_{nullptr};
+    QPushButton* accept_h_btn_{nullptr};
+    QPushButton* trim_btn_{nullptr};
+    QPushButton* reject_btn_{nullptr};
+    QPushButton* del_btn_{nullptr};
+    QPushButton* prev_sug_btn_{nullptr};
+    QPushButton* next_sug_btn_{nullptr};
+    QPushButton* preview_end_btn_{nullptr};
     QCheckBox* side_by_side_chk_{nullptr};
+    QCheckBox* loop_span_chk_{nullptr};
+    QComboBox* view_mode_combo_{nullptr};
+    QComboBox* fps_combo_{nullptr};
+    QComboBox* filter_combo_{nullptr};
     QComboBox* film_mode_combo_{nullptr};
     QSpinBox* film_page_spin_{nullptr};
     QPushButton* film_prev_page_{nullptr};
     QPushButton* film_next_page_{nullptr};
     QLabel* film_page_label_{nullptr};
+    QTimer* play_timer_{nullptr};
     QThreadPool* pool_{nullptr};
     QObject* preview_bank_{nullptr};
     std::atomic<bool> cancel_{false};
@@ -416,6 +493,8 @@ class StitchWorkspaceScreen : public rp::dashboard::Screen {
     void attach(const rp::dashboard::ScreenContext& ctx) override;
     void on_activated(const rp::dashboard::NavigationRequest& req) override;
     void on_deactivated() override;
+    std::vector<rp::dashboard::ShortcutHint> shortcuts() const override;
+    std::vector<rp::dashboard::ScreenCommand> commands() override;
 
   private:
     StitchWorkspaceWidget* widget_{nullptr};
