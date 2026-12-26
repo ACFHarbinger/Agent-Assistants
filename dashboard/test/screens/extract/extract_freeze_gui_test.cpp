@@ -218,7 +218,7 @@ void image_cutter_works_in_the_background(const QDir& root) {
   size_t reported = 0;
   QObject::connect(panel.get(), &ImageCutterPanel::cut_completed,
                    [&](const std::vector<GalleryItem>& items) { reported = items.size(); });
-  const auto files = [&] { return QDir(root.filePath("cuts")).entryList(QDir::Files).size(); };
+  const auto files = [&] { return QDir(root.filePath("cuts")).entryList({"*.png"}, QDir::Files).size(); };
   auto* bar = panel->findChild<QProgressBar*>();
   root.mkpath("cuts");
   const auto third = root.filePath("cuts/page_p003.png");

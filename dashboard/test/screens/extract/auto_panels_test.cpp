@@ -300,7 +300,7 @@ int main(int argc, char* argv[]) {
     EditedPage edited;
     edited.source_path = QDir(replay_in).filePath("balloon.png").toStdString();
     edited.panels = {DetectedPanel{1, QPolygon(QRect(30, 30, 90, 90), true), "balloon_p001.png"}};
-    const auto recut = export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params, edited,
+    const auto recut = export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params, {edited},
                                                  [](int done, int) { return done < 1; });
     assert(recut.cancelled && recut.pages_processed == 1);
     assert(!stop_root.exists("selection_manifest.json"));
@@ -319,9 +319,9 @@ int main(int argc, char* argv[]) {
     assert(first_x() >= 0 && first_x() < rtl_x);
 
     // Corners the user moved survive that when the page is no longer the open one.
-    const auto page_panels = [&] {
+    const auto panels_in = [&](const QDir& root) {
         std::vector<QPolygon> polygons;
-        for (const auto& page : read_json(stop_root.filePath("panel_provenance.json")).value("pages").toArray()) {
+        for (const auto& page : read_json(root.filePath("panel_provenance.json")).value("pages").toArray()) {
             if (page.toObject().value("entry").toString() != "page.png") continue;
             for (const auto& panel : page.toObject().value("panels").toArray()) {
                 QPolygon polygon;
@@ -332,12 +332,13 @@ int main(int argc, char* argv[]) {
         }
         return polygons;
     };
+    const auto page_panels = [&] { return panels_in(stop_root); };
     EditedPage moved;
     moved.source_path = QDir(replay_in).filePath("page.png").toStdString();
     moved.panels = detect_comic_panels(make_grid_page(), "page", ltr_params);
     moved.panels[0].polygon[0] += QPoint(7, 5);
     const QPolygon moved_panel = moved.panels[0].polygon;
-    assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params, moved).ok);
+    assert(export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params, {moved}).ok);
     assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
     const auto reordered =
         export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), rtl_params);
@@ -374,6 +375,62 @@ int main(int argc, char* argv[]) {
                                                  [](int, int) { return true; });
     assert(!empty.ok && !empty.error.empty());
     assert(recorded("panel_provenance.json", "pages") == 5 && stop_root.exists("selection_manifest.json"));
+
+    // A crop that was deleted is cut again from the recorded corners, not from a new search.
+    const QString first_crop_of_page = stop_root.filePath("page_png/page_p001.png");
+    assert(QFile::remove(first_crop_of_page));
+    const auto repaired = export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params);
+    assert(repaired.ok && QFile::exists(first_crop_of_page));
+    assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
+    selection::Selection::read_file(QString::fromStdString(repaired.manifest_path)).verify(stop_root);
+
+    // The panels a page was exported with can be asked for, in either reading order.
+    const std::string grid_page = QDir(replay_in).filePath("page.png").toStdString();
+    const auto as_ltr = recorded_panels(stop_out.toStdString(), grid_page, ReadingOrder::Ltr);
+    assert(as_ltr.size() == 4 && as_ltr[0].polygon == moved_panel && as_ltr[0].index == 1);
+    const auto as_rtl = recorded_panels(stop_out.toStdString(), grid_page, ReadingOrder::Rtl);
+    assert(as_rtl.size() == 4 && as_rtl[1].polygon == moved_panel && as_rtl[1].index == 2);
+    assert(recorded_panels(stop_out.toStdString(), QDir(replay_in).filePath("nowhere.png").toStdString(),
+                           ReadingOrder::Ltr)
+               .empty());
+    assert(recorded_panels(replay.filePath("no_export").toStdString(), grid_page, ReadingOrder::Ltr).empty());
+
+    // Pages of another folder exported to the same place are added, and the earlier records stay.
+    const QString other_in = replay.filePath("other");
+    assert(QDir().mkpath(other_in) && make_grid_page().save(QDir(other_in).filePath("extra.png")));
+    const auto added = export_batch_panel_folder(other_in.toStdString(), stop_out.toStdString(), ltr_params);
+    assert(added.ok && added.pages_processed == 1);
+    assert(recorded("panel_provenance.json", "pages") == 6);
+    assert(recorded("auto_panels_progress.json", "completed") == 6);
+    assert(page_panels().size() == 4 && page_panels()[0] == moved_panel);
+    const auto first_again = export_batch_panel_folder(replay_in.toStdString(), stop_out.toStdString(), ltr_params);
+    assert(first_again.ok && first_again.pages_processed == 5);
+    assert(recorded("panel_provenance.json", "pages") == 6 && page_panels()[0] == moved_panel);
+
+    // A page cut on its own is recorded too, and the next batch export cuts it with those corners.
+    const QString single_out = replay.filePath("single");
+    assert(QDir().mkpath(single_out));
+    EditedPage cut = moved;
+    cut.modified = QFileInfo(QString::fromStdString(grid_page)).lastModified();
+    const QImage page_image(QString::fromStdString(grid_page));
+    for (const auto& panel : cut.panels)
+        assert(crop_panel_polygon(page_image, panel.polygon)
+                   .save(QDir(single_out).filePath(QString::fromStdString(panel.filename))));
+    record_cut_page(single_out.toStdString(), cut);
+    const auto cut_recorded = recorded_panels(single_out.toStdString(), grid_page, ReadingOrder::Ltr);
+    assert(cut_recorded.size() == 4 && cut_recorded[0].polygon == moved_panel);
+    assert(export_batch_panel_folder(replay_in.toStdString(), single_out.toStdString(), ltr_params).ok);
+    assert(panels_in(QDir(single_out)).size() == 4 && panels_in(QDir(single_out))[0] == moved_panel);
+    assert(QFile::exists(QDir(single_out).filePath("page_png/page_p001.png")));
+    // Not when the image has changed since it was loaded.
+    const QString stale_out = replay.filePath("stale");
+    assert(QDir().mkpath(stale_out));
+    for (const auto& panel : cut.panels)
+        assert(QFile::copy(QDir(single_out).filePath(QString::fromStdString(panel.filename)),
+                           QDir(stale_out).filePath(QString::fromStdString(panel.filename))));
+    cut.modified = cut.modified.addSecs(-60);
+    record_cut_page(stale_out.toStdString(), cut);
+    assert(recorded_panels(stale_out.toStdString(), grid_page, ReadingOrder::Ltr).empty());
 
     // A search nobody wants any more stops.
     int asked = 0;

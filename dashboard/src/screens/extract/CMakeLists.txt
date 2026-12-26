@@ -66,5 +66,7 @@ add_screen_test(NAME extract_side_gui_smoke_test DIR . SOURCES extract_side_gui_
   LINK extract_side_qt GUI)
 add_screen_test(NAME extract_freeze_gui_test DIR . SOURCES extract_freeze_gui_test.cpp
   LINK extract_side_qt screen_common_qt GUI TIMEOUT 120)
+add_screen_test(NAME image_cutter_corners_gui_test DIR . SOURCES image_cutter_corners_gui_test.cpp
+  LINK extract_side_qt screen_common_qt GUI TIMEOUT 120)
 add_screen_test(NAME extract_screen_gui_test DIR . SOURCES extract_screen_gui_test.cpp
   LINK extract_side_qt screen_common_qt GUI)

@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -113,6 +114,7 @@ struct PageExportRecord {
     QString entry, source_path, page_dir;
     QByteArray source_sha;
     std::vector<PanelRecord> panels;
+    bool intact{true};  // its crops are as they were written
 };
 
 QJsonObject page_to_json(const PageExportRecord& page) {
@@ -137,7 +139,8 @@ QJsonObject page_to_json(const PageExportRecord& page) {
                        {"panels", panels}};
 }
 
-bool page_from_json(const QJsonObject& obj, const QDir& out_root, PageExportRecord* out) {
+// Checks the crops too when `out_root` is given.
+bool page_from_json(const QJsonObject& obj, const QDir* out_root, PageExportRecord* out) {
     PageExportRecord page;
     page.entry = obj.value("entry").toString();
     page.source_path = obj.value("source_path").toString();
@@ -149,7 +152,8 @@ bool page_from_json(const QJsonObject& obj, const QDir& out_root, PageExportReco
         const QString rel = p.value("crop_path").toString();
         const QByteArray crop_sha = p.value("crop_sha256").toString().toLatin1();
         if (rel.isEmpty() || crop_sha.size() != 64) return false;
-        if (compute_source_sha256_hex(out_root.filePath(rel).toStdString()) != crop_sha) return false;
+        if (out_root && compute_source_sha256_hex(out_root->filePath(rel).toStdString()) != crop_sha)
+            page.intact = false;
         DetectedPanel panel;
         panel.index = p.value("index").toInt();
         panel.filename = p.value("filename").toString().toStdString();
@@ -164,13 +168,18 @@ bool page_from_json(const QJsonObject& obj, const QDir& out_root, PageExportReco
     return true;
 }
 
+std::vector<DetectedPanel> panels_of(const PageExportRecord& page) {
+    std::vector<DetectedPanel> panels;
+    for (const auto& rec : page.panels) panels.push_back(std::get<3>(rec));
+    return panels;
+}
+
 // The page's panels numbered for `wanted`, if they were numbered in the other reading order, and
 // otherwise nothing. Corners the user moved are kept; they can also put panels in neither order,
 // and such a page is left as it is.
 std::vector<DetectedPanel> renumbered(const PageExportRecord& page, ReadingOrder wanted, const std::string& stem) {
     const auto sorted = [&](ReadingOrder order) {
-        std::vector<DetectedPanel> panels;
-        for (const auto& rec : page.panels) panels.push_back(std::get<3>(rec));
+        auto panels = panels_of(page);
         sort_panels_reading_order(panels, order, stem);
         return panels;
     };
@@ -185,12 +194,53 @@ std::vector<DetectedPanel> renumbered(const PageExportRecord& page, ReadingOrder
     return panels;
 }
 
+void write_records(const QDir& out_root, const QJsonArray& pages, const QJsonArray& completed) {
+    write_json(out_root.filePath(kProvenanceName),
+               QJsonObject{{"schema", "rp.auto_panels_provenance.v1"}, {"pages", pages}});
+    write_json(out_root.filePath(kProgressName), QJsonObject{{"completed", completed}});
+}
+
 }  // namespace
+
+std::vector<DetectedPanel> recorded_panels(const std::string& out_dir, const std::string& source_path,
+                                           ReadingOrder order) {
+    const QDir out_root(QString::fromStdString(out_dir));
+    const QString entry = QFileInfo(QString::fromStdString(source_path)).fileName();
+    for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray()) {
+        PageExportRecord page;
+        if (item.toObject().value("entry").toString() != entry) continue;
+        if (!page_from_json(item.toObject(), nullptr, &page)) return {};
+        if (compute_source_sha256_hex(source_path) != page.source_sha) return {};
+        auto panels = renumbered(page, order, stem_from_path(source_path));
+        return panels.empty() ? panels_of(page) : panels;
+    }
+    return {};
+}
+
+void record_cut_page(const std::string& out_dir, const EditedPage& cut) {
+    const QDir out_root(QString::fromStdString(out_dir));
+    const QFileInfo source(QString::fromStdString(cut.source_path));
+    PageExportRecord page{source.fileName(), source.filePath(), {}, compute_source_sha256_hex(cut.source_path), {}};
+    if (page.source_sha.isEmpty() || source.lastModified() != cut.modified) return;
+    for (const auto& panel : cut.panels) {
+        const QByteArray sha = compute_source_sha256_hex((out_dir + "/").append(panel.filename));
+        if (sha.isEmpty()) return;
+        page.panels.emplace_back(cut.source_path, panel.filename, sha, panel);
+    }
+    QJsonArray pages, completed;
+    for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray())
+        if (item.toObject().value("entry").toString() != page.entry) pages.append(item);
+    pages.append(page_to_json(page));
+    // Not completed: a batch export still has to put it in the page's own folder.
+    for (const auto& item : load_json(out_root.filePath(kProgressName)).value("completed").toArray())
+        if (item.toString() != page.entry) completed.append(item);
+    write_records(out_root, pages, completed);
+}
 
 BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
                                                  const std::string& out_dir,
                                                  const AutoPanelParams& params,
-                                                 const EditedPage& edited,
+                                                 const std::vector<EditedPage>& edited,
                                                  const std::function<bool(int, int)>& keep_going) {
     BatchPanelExportResult res;
     const QDir in_dir(QString::fromStdString(folder_path));
@@ -217,6 +267,8 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
         stem_counts[QString::fromStdString(stem_from_path(in_dir.filePath(entry).toStdString()))] += 1;
     }
 
+    QHash<QString, int> position;  // of a page in this folder
+    for (int i = 0; i < entries.size(); ++i) position.insert(entries[i], i);
     QMap<QString, PageExportRecord> prior;
     for (const auto& item : load_json(out_root.filePath(kProvenanceName)).value("pages").toArray()) {
         // Checking earlier crops can take a while too. Nothing has changed yet, so just stop.
@@ -224,31 +276,33 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
             res.cancelled = true;
             return res;
         }
+        // The crops of a page from another folder are not looked at: its record is only kept.
+        const QJsonObject obj = item.toObject();
         PageExportRecord page;
-        if (page_from_json(item.toObject(), out_root, &page)) prior.insert(page.entry, page);
+        if (page_from_json(obj, position.contains(obj.value("entry").toString()) ? &out_root : nullptr, &page))
+            prior.insert(page.entry, page);
     }
     QSet<QString> completed;
     for (const auto& item : load_json(out_root.filePath(kProgressName)).value("completed").toArray())
         completed.insert(item.toString());
 
-    const QString edited_canon =
-        edited.source_path.empty() ? QString() : canon_path(QString::fromStdString(edited.source_path));
+    QMap<QString, const EditedPage*> edits;
+    for (const auto& page : edited) edits.insert(canon_path(QString::fromStdString(page.source_path)), &page);
     const QString manifest_path = out_root.filePath("selection_manifest.json");
     std::vector<PageExportRecord> pages;
-    // Records the pages done so far and, from page `next` on, what an earlier run finished. Written
-    // after every page, so a run that is stopped or killed can be continued.
+    // Records the pages done so far and what was recorded before for the rest: pages from `next`
+    // on, and pages of another input folder. Written after every page, so a run that is stopped or
+    // killed can be continued.
     const auto save_state = [&](int next) {
         QJsonArray provenance, names;
-        const auto add = [&](const PageExportRecord& page) {
+        const auto add = [&](const PageExportRecord& page, bool done) {
             provenance.append(page_to_json(page));
-            names.append(page.entry);
+            if (done) names.append(page.entry);
         };
-        for (const auto& page : pages) add(page);
-        for (int i = next; i < entries.size(); ++i)
-            if (completed.contains(entries[i]) && prior.contains(entries[i])) add(prior[entries[i]]);
-        write_json(out_root.filePath(kProvenanceName),
-                   QJsonObject{{"schema", "rp.auto_panels_provenance.v1"}, {"pages", provenance}});
-        write_json(out_root.filePath(kProgressName), QJsonObject{{"completed", names}});
+        for (const auto& page : pages) add(page, true);
+        for (const auto& page : prior)
+            if (position.value(page.entry, next) >= next) add(page, completed.contains(page.entry));
+        write_records(out_root, provenance, names);
     };
     for (int i = 0; i < entries.size(); ++i) {
         const QString& entry = entries[i];
@@ -261,19 +315,23 @@ BatchPanelExportResult export_batch_panel_folder(const std::string& folder_path,
         const QString src_path = in_dir.filePath(entry);
         const QByteArray src_sha = compute_source_sha256_hex(src_path.toStdString());
         if (src_sha.isEmpty()) continue;
-        const bool edited_page = !edited.panels.empty() && !edited_canon.isEmpty() &&
-                                 canon_path(src_path) == edited_canon;
+        const EditedPage* edit = edits.value(canon_path(src_path));
+        if (edit && edit->modified.isValid() && edit->modified != QFileInfo(src_path).lastModified())
+            edit = nullptr;
         const std::string stem = stem_from_path(src_path.toStdString());
-        const bool unchanged = !edited_page && completed.contains(entry) && prior.contains(entry) &&
-                               prior[entry].source_sha == src_sha;
-        std::vector<DetectedPanel> panels = edited_page ? edited.panels
-                                            : unchanged ? renumbered(prior[entry], params.order, stem)
-                                                        : std::vector<DetectedPanel>{};
-        if (unchanged && panels.empty()) {
-            pages.push_back(prior[entry]);
-            res.panels_exported += static_cast<int>(prior[entry].panels.size());
-            ++res.pages_processed;
-            continue;
+        std::vector<DetectedPanel> panels;
+        if (edit) {
+            panels = edit->panels;
+        } else if (prior.contains(entry) && prior[entry].source_sha == src_sha) {
+            const auto& page = prior[entry];
+            panels = renumbered(page, params.order, stem);
+            if (panels.empty() && page.intact && completed.contains(entry)) {
+                pages.push_back(page);
+                res.panels_exported += static_cast<int>(page.panels.size());
+                ++res.pages_processed;
+                continue;
+            }
+            if (panels.empty()) panels = panels_of(page);
         }
 
         const QImage img(src_path);

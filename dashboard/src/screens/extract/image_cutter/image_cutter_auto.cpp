@@ -195,6 +195,8 @@ void ImageCutterPanel::apply_panel_vertex_edit(int panel_index, int vertex_index
     auto& poly = detected_panels_[static_cast<size_t>(panel_index)].polygon;
     if (vertex_index < 0 || vertex_index >= poly.size()) return;
     poly[vertex_index] = img_pos;
+    edited_[source_key_] = open_page();
+    recorded_ = false;
     emit config_changed();
 }
 

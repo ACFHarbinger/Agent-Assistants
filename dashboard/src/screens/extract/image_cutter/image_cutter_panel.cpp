@@ -62,6 +62,9 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
     reading_order_combo_->addItem("LTR (Left → Right)", QStringLiteral("ltr"));
     reading_order_combo_->addItem("RTL (Right → Left)", QStringLiteral("rtl"));
     form->addRow("Reading order", reading_order_combo_);
+    find_again_btn_ = new QPushButton("Find Panels Again", left_box);
+    find_again_btn_->setToolTip("Search this page afresh. Corners you moved on it are dropped.");
+    form->addRow("", find_again_btn_);
 
     auto make_spin = [&](int lo, int hi, int val) {
         auto* sp = new QSpinBox(left_box);
@@ -158,6 +161,7 @@ ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
 
     connect(arrangement_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ImageCutterPanel::on_params_changed);
     connect(reading_order_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ImageCutterPanel::on_params_changed);
+    connect(find_again_btn_, &QPushButton::clicked, this, &ImageCutterPanel::find_panels_again);
     connect(batch_btn_, &QPushButton::clicked, this, &ImageCutterPanel::on_batch_folder_clicked);
     connect(canvas_, &SheetOverlayCanvas::panel_vertex_moved, this, &ImageCutterPanel::apply_panel_vertex_edit);
     connect(frame_w_spin_, qOverload<int>(&QSpinBox::valueChanged), this, &ImageCutterPanel::on_params_changed);
@@ -249,7 +253,7 @@ void ImageCutterPanel::on_browse_out_dir() {
 
 void ImageCutterPanel::on_params_changed() {
     if (updating_ui_) return;
-    config_.out_dir = out_dir_edit_->text().trimmed().toStdString();
+    const std::string out_dir = std::exchange(config_.out_dir, out_dir_edit_->text().trimmed().toStdString());
     config_.arrangement =
         static_cast<SheetArrangement>(arrangement_combo_->currentData().toInt());
     if (reading_order_combo_) {
@@ -264,6 +268,7 @@ void ImageCutterPanel::on_params_changed() {
     config_.include_partial = partial_check_->isChecked();
     config_.sanitize();
     refresh_overlay();
+    if (config_.out_dir != out_dir) look_up_recorded_panels();
     emit config_changed();
 }
 

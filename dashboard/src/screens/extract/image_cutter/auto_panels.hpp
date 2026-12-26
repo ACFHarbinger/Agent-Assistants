@@ -7,6 +7,7 @@
 #include "core/selection_manifest.hpp"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QImage>
 #include <QPolygon>
 
@@ -75,16 +76,27 @@ struct BatchPanelExportResult {
     std::string error;
 };
 
-// A page whose polygons the user moved. It is cut with these instead of being detected again.
+// A page that is cut with these panels, whatever an earlier export recorded for it. Without panels
+// it is searched afresh.
 struct EditedPage {
     std::string source_path;
     std::vector<DetectedPanel> panels;
+    QDateTime modified{};  // of the image they belong to; an image changed since is not cut with them
 };
 
+// The panels an export into `out_dir` recorded for this page, numbered for `order`. Empty when
+// there are none or the image has changed.
+std::vector<DetectedPanel> recorded_panels(const std::string& out_dir, const std::string& source_path,
+                                           ReadingOrder order);
+
+// Records a page cut on its own into `out_dir`, for recorded_panels and the next batch export.
+void record_cut_page(const std::string& out_dir, const EditedPage& page);
+
 // `keep_going(done, total)` is asked before each page, with `total` above 0; false stops there.
-// Running the export again picks up where it stopped.
+// Running the export again picks up where it stopped. A page that was recorded before and has not
+// changed is never searched again: if it must be cut, its recorded panels are used.
 BatchPanelExportResult export_batch_panel_folder(
     const std::string& folder_path, const std::string& out_dir, const AutoPanelParams& params = {},
-    const EditedPage& edited = {}, const std::function<bool(int, int)>& keep_going = {});
+    const std::vector<EditedPage>& edited = {}, const std::function<bool(int, int)>& keep_going = {});
 
 }  // namespace rp::dashboard::extract

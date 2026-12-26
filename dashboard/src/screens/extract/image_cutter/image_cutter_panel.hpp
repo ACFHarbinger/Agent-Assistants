@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include <atomic>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -85,10 +86,13 @@ class ImageCutterPanel : public QWidget {
     void cancel_cut();
     bool is_running() const { return running_; }
     size_t planned_rect_count() const { return planned_rects_.size(); }
+    // The open page's panels. They are kept, but not drawn or cut, while another arrangement is chosen.
     const std::vector<DetectedPanel>& detected_panels() const { return detected_panels_; }
     SheetOverlayCanvas* overlay_canvas() const { return canvas_; }
     void export_batch_folder(const QString& folder_path, const QString& out_dir);
     void apply_panel_vertex_edit(int panel_index, int vertex_index, const QPoint& img_pos);
+    // Drops the corners moved on the open page and searches it afresh.
+    void find_panels_again();
 
   signals:
     void config_changed();
@@ -107,8 +111,13 @@ class ImageCutterPanel : public QWidget {
 
   private:
     void refresh_overlay();
+    bool auto_panels() const { return config_.arrangement == SheetArrangement::AutoPanels; }
     void find_panels();
     void forget_panels();
+    void show_panels();
+    void renumber_panels();
+    void look_up_recorded_panels();
+    EditedPage open_page() const { return {config_.source_path, detected_panels_, source_modified_}; }
     std::string resolve_target_out_dir() const;
     void begin_run();
     void finish_run(const QString& summary);
@@ -118,11 +127,18 @@ class ImageCutterPanel : public QWidget {
     QImage source_image_;
     std::vector<SheetCutRect> planned_rects_;
     std::vector<DetectedPanel> detected_panels_;
+    bool recorded_{false};  // detected_panels_ come from an earlier export
+    // The pages whose panels the user changed, by source_key_, until the application closes. No
+    // panels means that the user asked for a new search.
+    std::map<std::string, EditedPage> edited_;
+    std::string source_key_;     // canonical path of the open image
+    QDateTime source_modified_;  // when it was loaded
 
     QLineEdit* source_edit_{nullptr};
     QLineEdit* out_dir_edit_{nullptr};
     QComboBox* arrangement_combo_{nullptr};
     QComboBox* reading_order_combo_{nullptr};
+    QPushButton* find_again_btn_{nullptr};
     QPushButton* batch_btn_{nullptr};
     QSpinBox* frame_w_spin_{nullptr};
     QSpinBox* frame_h_spin_{nullptr};
@@ -141,14 +157,14 @@ class ImageCutterPanel : public QWidget {
 
     bool running_{false};  // a cut or a batch export
     bool finding_{false};
-    // The image and reading order detected_panels_ belong to, so other settings keep the
-    // user's edits and do not scan the page again.
-    std::pair<qint64, std::string> panels_for_;
+    qint64 panels_for_{0};      // cache key of the image detected_panels_ belong to
+    std::string numbered_for_;  // reading order of detected_panels_ and edited_
     bool updating_ui_{false};
     // Set by Cancel. The run still finishes its file and reports, unlike a cancelled job.
     std::shared_ptr<std::atomic<bool>> stop_;
     common::BackgroundJob load_job_;
     common::BackgroundJob find_job_{common::BackgroundJob::Kind::Process};
+    common::BackgroundJob recorded_job_{common::BackgroundJob::Kind::Process};
     common::BackgroundJob run_job_{common::BackgroundJob::Kind::Process};
 };
 

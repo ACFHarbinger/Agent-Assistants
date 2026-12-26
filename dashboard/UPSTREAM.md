@@ -1328,6 +1328,7 @@ did not are verbatim at the new pin.
 | `test/screens/extract/extract_side_core_test.cpp` | adapted | Cases for allowed dataset folders and the protected Outfits and Provenance. |
 | `test/screens/extract/extract_side_gui_smoke_test.cpp` | adapted | Folder-grid and sheet-cutter smoke use PID-unique temp dirs; clear_folder() and a processEvents retry before remove_all so a thumb worker cannot race the cleanup. Exercises gallery Keep/Hide/Undo (#612). Checks that gallery thumbs and the lightbox decode off the GUI thread, and that destroying them mid-decode does not crash. |
 | `test/screens/extract/extract_freeze_gui_test.cpp` | ca-only | The Extract side panels never wait for ffmpeg, page loading or file writing; Cancel reports the files that exist. |
+| `test/screens/extract/image_cutter_corners_gui_test.cpp` | ca-only | Panel corners moved in Image Sheet survive the reading order, the arrangement, other pages, exports and a restart; Find Panels Again drops them. |
 | `test/screens/extract/extract_screen_gui_test.cpp` | ca-only | Extract-tab parity with Image-Toolkit (2026-12-16): offscreen test of the new layout, cut marks, output row, hold menu, queue toggle and tab clamp. |
 | `test/screens/extract/extract_side_live_test.cpp` | verbatim | |
 | `test/screens/extract/player/mpv_live_test.cpp` | adapted | Skip fixture generation when ffmpeg is unavailable and no RP_LIVE_TEST_VIDEO is provided. |

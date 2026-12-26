@@ -54,17 +54,29 @@ void ImageCutterPanel::load_image_file(const QString& path) {
     if (clean.isEmpty()) return;
     summary_label_->setText(QStringLiteral("Loading %1…").arg(QFileInfo(clean).fileName()));
     cut_btn_->setEnabled(false);
-    load_job_.start([clean](const auto&) { return QImage(clean); },
-                    [this, clean, before = source_edit_->text()](const QImage& image) {
-        if (image.isNull()) {
+    struct Loaded {
+        std::string key;
+        QDateTime modified;
+        QImage image;
+    };
+    const auto load = [clean](const auto&) {
+        const QFileInfo file(clean);
+        return Loaded{file.canonicalFilePath().toStdString(), file.lastModified(), QImage(clean)};
+    };
+    load_job_.start(load, [this, clean, before = source_edit_->text()](const Loaded& loaded) {
+        if (loaded.image.isNull()) {
             refresh_overlay();  // the image before this one, if any, can still be cut
             summary_label_->setText("Failed to load image: " + clean);
             emit status_message("Image Sheet: failed to load " + clean);
             return;
         }
         const bool changed = config_.source_path != clean.toStdString();
-        source_image_ = image;
+        source_image_ = loaded.image;
+        source_key_ = loaded.key;
+        source_modified_ = loaded.modified;
         config_.source_path = clean.toStdString();
+        const auto edit = edited_.find(source_key_);
+        if (edit != edited_.end() && edit->second.modified != source_modified_) edited_.erase(edit);
         updating_ui_ = true;
         // Another path may have been typed while this one loaded.
         if (source_edit_->text() == before) source_edit_->setText(clean);
@@ -79,28 +91,97 @@ void ImageCutterPanel::load_image_file(const QString& path) {
 
 void ImageCutterPanel::forget_panels() {
     find_job_.cancel();
-    finding_ = false;
-    panels_for_ = {};
+    recorded_job_.cancel();
+    finding_ = recorded_ = false;
+    panels_for_ = 0;
     detected_panels_.clear();
-    canvas_->set_panels({});
+    show_panels();
 }
 
+void ImageCutterPanel::show_panels() {
+    canvas_->set_panels(auto_panels() ? detected_panels_ : std::vector<DetectedPanel>{});
+}
+
+// Another reading order only changes the numbers; the user's corners stay.
+void ImageCutterPanel::renumber_panels() {
+    if (numbered_for_ == config_.reading_order) return;
+    numbered_for_ = config_.reading_order;
+    const auto order = parse_reading_order(numbered_for_);
+    sort_panels_reading_order(detected_panels_, order, stem_from_path(config_.source_path));
+    for (auto& [key, page] : edited_)
+        sort_panels_reading_order(page.panels, order, stem_from_path(page.source_path));
+    show_panels();
+}
+
+// Shows the open page's panels: as the user left them, else as an earlier export recorded them,
+// else as a search finds them.
 void ImageCutterPanel::find_panels() {
-    std::pair<qint64, std::string> wanted{source_image_.cacheKey(), config_.reading_order};
-    if (panels_for_ == wanted) return;
+    if (panels_for_ == source_image_.cacheKey()) return;
     forget_panels();
-    panels_for_ = std::move(wanted);
+    panels_for_ = source_image_.cacheKey();
+    const auto edit = edited_.find(source_key_);
+    const bool afresh = edit != edited_.end();
+    if (afresh && !edit->second.panels.empty()) {
+        detected_panels_ = edit->second.panels;
+        show_panels();
+        return;
+    }
     finding_ = true;
-    AutoPanelParams params;
-    params.order = parse_reading_order(config_.reading_order);
+    struct Found {
+        std::vector<DetectedPanel> panels;
+        bool recorded = false;
+    };
+    const std::string out_dir = resolve_target_out_dir();
     find_job_.start(
-        [image = source_image_, stem = stem_from_path(config_.source_path), params](const auto& job) {
-            return detect_comic_panels(image, stem, params, [&] { return job.cancelled(); });
+        [image = source_image_, source = config_.source_path, order = parse_reading_order(config_.reading_order),
+         out_dir, afresh](const common::BackgroundJob::Handle& job) {
+            Found found;
+            if (!afresh) found.panels = recorded_panels(out_dir, source, order);
+            found.recorded = !found.panels.empty();
+            AutoPanelParams params;
+            params.order = order;
+            if (!found.recorded)
+                found.panels = detect_comic_panels(image, stem_from_path(source), params, [&] { return job.cancelled(); });
+            return found;
         },
-        [this](std::vector<DetectedPanel> panels) {
+        [this, order = config_.reading_order, out_dir, afresh](Found found) {
             finding_ = false;
+            detected_panels_ = std::move(found.panels);
+            recorded_ = found.recorded;
+            if (order != config_.reading_order)
+                sort_panels_reading_order(detected_panels_, parse_reading_order(config_.reading_order),
+                                          stem_from_path(config_.source_path));
+            if (afresh) edited_[source_key_] = open_page();
+            show_panels();
+            refresh_overlay();
+            if (out_dir != resolve_target_out_dir()) look_up_recorded_panels();
+        });
+}
+
+void ImageCutterPanel::find_panels_again() {
+    if (source_image_.isNull() || !auto_panels()) return;
+    forget_panels();
+    edited_[source_key_] = open_page();
+    refresh_overlay();
+}
+
+// Another output folder may hold an earlier export of the open page.
+void ImageCutterPanel::look_up_recorded_panels() {
+    recorded_job_.cancel();
+    if (!panels_for_ || finding_ || edited_.count(source_key_)) return;
+    recorded_job_.start(
+        [out_dir = resolve_target_out_dir(), source = config_.source_path,
+         order = parse_reading_order(config_.reading_order)](const auto&) {
+            return recorded_panels(out_dir, source, order);
+        },
+        [this, order = config_.reading_order](std::vector<DetectedPanel> panels) {
+            if (panels.empty() || edited_.count(source_key_)) return;
+            if (order != config_.reading_order)
+                sort_panels_reading_order(panels, parse_reading_order(config_.reading_order),
+                                          stem_from_path(config_.source_path));
             detected_panels_ = std::move(panels);
-            canvas_->set_panels(detected_panels_);
+            recorded_ = true;
+            show_panels();
             refresh_overlay();
         });
 }
@@ -108,9 +189,13 @@ void ImageCutterPanel::find_panels() {
 void ImageCutterPanel::refresh_overlay() {
     cut_btn_->setEnabled(false);
     planned_rects_.clear();
-    const bool auto_mode = config_.arrangement == SheetArrangement::AutoPanels;
-    if (source_image_.isNull() || !auto_mode) forget_panels();
+    const bool auto_mode = auto_panels();
+    renumber_panels();
+    if (source_image_.isNull() || (!auto_mode && finding_)) forget_panels();
     if (!source_image_.isNull() && auto_mode) find_panels();
+    // Drawing them anew ends a drag, so only when they appear or go.
+    if (canvas_->panels().empty() != (!auto_mode || detected_panels_.empty())) show_panels();
+    find_again_btn_->setEnabled(auto_mode && !source_image_.isNull() && !finding_);
     if (!source_image_.isNull() && !auto_mode) {
         planned_rects_ =
             compute_sheet_cut_rects(source_image_.width(), source_image_.height(), config_);
@@ -182,7 +267,8 @@ void ImageCutterPanel::start_cut_now() {
     if (running_ || source_image_.isNull()) return;
     std::vector<Cut> cuts;
     for (const auto& r : planned_rects_) cuts.push_back({{r.x, r.y, r.w, r.h}, {}, r.filename, r.index});
-    for (const auto& p : detected_panels_) cuts.push_back({{}, p.polygon, p.filename, p.index});
+    if (auto_panels())
+        for (const auto& p : detected_panels_) cuts.push_back({{}, p.polygon, p.filename, p.index});
     if (cuts.empty()) return;
     const std::string out_dir = resolve_target_out_dir();
     const std::string err = validate_extract_output_dir(out_dir, config_.source_path);
@@ -200,8 +286,8 @@ void ImageCutterPanel::start_cut_now() {
     begin_run();
     const int total = static_cast<int>(cuts.size());
     run_job_.start(
-        [this, stop = stop_, image = source_image_, cuts = std::move(cuts), out_dir,
-         total](const common::BackgroundJob::Handle& job) {
+        [this, stop = stop_, image = source_image_, cuts = std::move(cuts), out_dir, total, panels = auto_panels(),
+         page = open_page()](const common::BackgroundJob::Handle& job) {
             CutResult result;
             for (int i = 0; i < total; ++i) {
                 if (*stop || job.cancelled()) {
@@ -213,6 +299,7 @@ void ImageCutterPanel::start_cut_now() {
                     result.items.push_back(std::move(item));
                 job.post([this, percent = (i + 1) * 100 / total] { progress_bar_->setValue(percent); });
             }
+            if (panels && static_cast<int>(result.items.size()) == total) record_cut_page(out_dir, page);
             return result;
         },
         [this, total, out_dir](const CutResult& result) {
@@ -231,9 +318,12 @@ void ImageCutterPanel::export_batch_folder(const QString& folder_path, const QSt
     summary_label_->setText("Batch export: reading the folder…");
     AutoPanelParams params;
     params.order = parse_reading_order(config_.reading_order);
+    std::vector<EditedPage> edited;
+    for (const auto& [key, page] : edited_) edited.push_back(page);
+    if (recorded_) edited.push_back(open_page());  // what is on screen, also for another folder
     run_job_.start(
         [this, stop = stop_, folder = folder_path.toStdString(), out = out_dir.toStdString(), params,
-         edited = EditedPage{config_.source_path, detected_panels_}](const common::BackgroundJob::Handle& job) {
+         edited = std::move(edited)](const common::BackgroundJob::Handle& job) {
             return export_batch_panel_folder(folder, out, params, edited, [&](int done, int total) {
                 if (*stop || job.cancelled()) return false;
                 job.post([this, done, total] {
