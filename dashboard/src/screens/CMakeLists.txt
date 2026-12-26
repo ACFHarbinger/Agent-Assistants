@@ -451,6 +451,9 @@ add_screen(telemetry ANY_QT API_CLIENT
 add_screen_test(NAME telemetry_core_tests DIR telemetry SOURCES telemetry_core_test.cpp LINK telemetry_core)
 add_screen_test(NAME telemetry_gui_smoke_test DIR telemetry SOURCES telemetry_gui_smoke_test.cpp
   LINK telemetry_qt GUI ANY_QT)
+if(TARGET dashboard_api AND TARGET telemetry_gui_smoke_test)
+  target_compile_definitions(telemetry_gui_smoke_test PRIVATE RP_DASHBOARD_HAS_API_CLIENT=1)
+endif()
 
 # ---- server ------------------------------------------------------------------
 # Core: form and settings model, validation, uptime formatting, ServerControl interface.

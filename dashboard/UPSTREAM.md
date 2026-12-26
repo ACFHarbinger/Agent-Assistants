@@ -1093,7 +1093,7 @@ did not are verbatim at the new pin.
 | `src/screens/telemetry/telemetry_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/telemetry/telemetry_model_analysis.cpp` | ca-only | Definitions split out of `telemetry_model.cpp`. |
 | `src/screens/telemetry/telemetry_model.hpp` | verbatim | |
-| `src/screens/telemetry/telemetry_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/telemetry/telemetry_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Its requests name the screen as their owner, so a reply after the window closed is dropped. |
 | `src/screens/telemetry/telemetry_screen_render.cpp` | ca-only | Definitions split out of `telemetry_screen.cpp`. |
 | `src/screens/telemetry/telemetry_screen.hpp` | verbatim | |
 | `src/screens/telemetry/telemetry_theme.hpp` | verbatim | |
@@ -1502,7 +1502,7 @@ did not are verbatim at the new pin.
 | `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |
 | `test/screens/telemetry/telemetry_core_test.cpp` | verbatim | |
-| `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | adapted | Also closes the screen with every request pending: a reply must not reach it. |
 | `test/screens/training/training_core_test.cpp` | verbatim | |
 | `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |

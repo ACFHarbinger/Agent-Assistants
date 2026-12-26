@@ -343,7 +343,8 @@ void TelemetryWidget::reload() {
   if (!api_) return;
   status_strip_->set_loading(QStringLiteral("Refreshing telemetry…"));
   auto get = [this](const QString& path, void (*parse)(const json_lite::Value&, Snapshot&)) {
-    api_->get_json(path, [this, path, parse](const ApiResponse& resp) {
+    // Given `this` as its owner, a reply that comes back after the screen is gone is dropped.
+    api_->get_json(path, this, [this, path, parse](const ApiResponse& resp) {
       if (!resp.ok) {
         error_label_->setText(path + QStringLiteral(": ") +
                               (resp.error.isEmpty() ? QStringLiteral("unreachable") : resp.error));
@@ -387,7 +388,7 @@ void TelemetryWidget::load_study_detail() {
   if (name.isEmpty()) return;
   const QString path = QStringLiteral("/hpo/studies/") +
                        QString::fromLatin1(QUrl::toPercentEncoding(name));
-  api_->get_json(path, [this](const ApiResponse& resp) {
+  api_->get_json(path, this, [this](const ApiResponse& resp) {
     if (!resp.ok) return;
     json_lite::Value root;
     if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
@@ -402,7 +403,7 @@ void TelemetryWidget::load_run_metrics() {
   if (!api_ || !run_combo_ || run_combo_->count() == 0) return;
   const QString id = run_combo_->currentData().toString();
   if (!id.isEmpty()) {
-    api_->get_json(QStringLiteral("/workbench/runs/") + id + QStringLiteral("/metrics"),
+    api_->get_json(QStringLiteral("/workbench/runs/") + id + QStringLiteral("/metrics"), this,
                    [this](const ApiResponse& resp) {
                      if (!resp.ok) return;
                      json_lite::Value root;
@@ -416,7 +417,7 @@ void TelemetryWidget::load_run_metrics() {
   }
   const QString other = compare_combo_ ? compare_combo_->currentData().toString() : QString();
   if (!other.isEmpty()) {
-    api_->get_json(QStringLiteral("/workbench/runs/") + other + QStringLiteral("/metrics"),
+    api_->get_json(QStringLiteral("/workbench/runs/") + other + QStringLiteral("/metrics"), this,
                    [this](const ApiResponse& resp) {
                      if (!resp.ok) return;
                      json_lite::Value root;

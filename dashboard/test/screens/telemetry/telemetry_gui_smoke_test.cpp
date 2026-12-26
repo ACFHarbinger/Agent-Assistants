@@ -2,8 +2,21 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <iostream>
+#include <iterator>
+
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
+#if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+#include <QNetworkReply>
+
+#include "net/api_client.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
+#endif
 
 #include "support/isolated_settings.hpp"
 #include "screens/telemetry/register.hpp"
@@ -20,12 +33,90 @@ void check(bool cond, const char* msg) {
   }
 }
 
+#if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+bool waiting(const rp::dashboard::ApiClient& api) {
+  for (const auto* reply : api.findChildren<QNetworkReply*>()) {
+    if (reply->isRunning()) return true;
+  }
+  return false;
+}
+
+// One API client serves every window, and a window is destroyed when the account changes. A
+// reply that comes back after its screen is gone must find nobody to call. The server here
+// answers every request, so each callback would go on to draw.
+void test_reply_after_the_screen_closed() {
+  using namespace rp::dashboard::telemetry;
+  rp::dashboard::test::FakeControl control;
+  const char* asked[] = {"/bus/feed",
+                         "/research/gpu-usage",
+                         "/research/runs/jobs",
+                         "/bench-review/trends?metric=composite_score&split=both",
+                         "/hpo/studies",
+                         "/workbench/runs",
+                         "/playtests/sessions",
+                         "/research/datasets",
+                         "/hpo/studies/study_b",
+                         "/workbench/runs/run_a/metrics",
+                         "/workbench/runs/run_b/metrics"};
+  for (const char* path : asked) control.reply(QByteArray("GET ") + path, 200, "{}");
+  QObject holder;
+  rp::dashboard::ApiClient* api = control.make_client(&holder);
+
+  auto* closed = new TelemetryWidget;
+  Snapshot two;
+  StudyRow study_a, study_b;
+  study_a.name = "study_a";
+  study_b.name = "study_b";
+  study_a.source = study_b.source = "hpo";
+  two.studies = {study_a, study_b};
+  RunRow run_a, run_b;
+  run_a.id = run_a.name = "run_a";
+  run_b.id = run_b.name = "run_b";
+  two.runs = {run_a, run_b};
+  closed->set_snapshot(two);
+  closed->set_api(api);
+  closed->reload();                             // the eight lists
+  closed->study_combo()->setCurrentIndex(1);    // one study's detail
+  closed->run_combo()->setCurrentIndex(0);
+  closed->compare_combo()->setCurrentIndex(2);  // one run's numbers, and the run it is compared with
+  check(waiting(*api), "the screen asked the server");
+  delete closed;
+
+  QElapsedTimer clock;
+  clock.start();
+  while (waiting(*api) && clock.elapsed() < 10000) QApplication::processEvents(QEventLoop::AllEvents, 20);
+  QApplication::processEvents();
+  check(!waiting(*api), "every request was answered after the screen closed");
+  for (const char* path : asked) {
+    if (control.count("GET", path) == 0) {
+      std::cerr << "GUI SMOKE FAIL: not asked for " << path << "\n";
+      ++failures;
+    }
+  }
+  const auto expected = static_cast<qsizetype>(std::size(asked));
+  if (control.seen().size() != expected) {
+    std::cerr << "GUI SMOKE FAIL: asked for " << control.seen().size() << " things, not " << expected << ":";
+    for (const auto& seen : control.seen()) std::cerr << ' ' << seen.target.constData();
+    std::cerr << "\n";
+    ++failures;
+  }
+}
+#else
+void test_reply_after_the_screen_closed() {}  // this build's screen asks no server
+#endif
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
   qputenv("QT_QPA_PLATFORM", "offscreen");
+#if defined(__GLIBC__)
+  // Freed memory is overwritten, so a callback into a closed screen crashes at once instead of
+  // one run in six.
+  mallopt(M_PERTURB, 0xA5);
+#endif
   QApplication app(argc, argv);
+  test_reply_after_the_screen_closed();
 
   auto screen = rp::dashboard::telemetry::create_telemetry_screen();
   check(screen->descriptor().id == "telemetry", "descriptor id");
