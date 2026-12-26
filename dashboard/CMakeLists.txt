@@ -454,6 +454,13 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME nav_desks_gui_test COMMAND nav_desks_gui_test)
     set_tests_properties(nav_desks_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(main_window_closed_reply_gui_test test/app/main_window_closed_reply_gui_test.cpp)
+    target_link_libraries(main_window_closed_reply_gui_test PRIVATE dashboard_shell)
+    target_include_directories(main_window_closed_reply_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(main_window_closed_reply_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME main_window_closed_reply_gui_test COMMAND main_window_closed_reply_gui_test)
+    set_tests_properties(main_window_closed_reply_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(nav_desks_restart_gui_test test/app/nav_desks_restart_gui_test.cpp)
     target_link_libraries(nav_desks_restart_gui_test PRIVATE dashboard_shell)
     target_include_directories(nav_desks_restart_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})

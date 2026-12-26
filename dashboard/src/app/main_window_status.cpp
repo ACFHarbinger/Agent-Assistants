@@ -94,7 +94,10 @@ void MainWindow::check_control_health() {
   if (!control_online_ && !sign_in_required_ && !is_offline_banner_visible()) {
     health_pill_->setText("Control: checking...");
   }
-  api_->check_health([this](const ApiResponse& res) {
+  // The client outlives this window (an account switch builds a new one), and check_health
+  // takes no owner: a reply that comes back after the window is gone finds nobody.
+  api_->check_health([this, alive = QPointer<MainWindow>(this)](const ApiResponse& res) {
+    if (!alive) return;
     health_check_in_flight_ = false;
     sign_in_required_ = account::parse_health_identity(res.status, res.raw_body.toStdString()).kind ==
                         account::HealthIdentity::Kind::kSignInNeeded;
@@ -348,27 +351,27 @@ void MainWindow::refresh_status_bar() {
   if (!api_ || !control_online_) return;
   refresh_worktrees();
   if (pipeline_strip_) pipeline_strip_->refresh();
-  api_->get_json("/research/gpu-lock", [this](const ApiResponse& res) {
+  api_->get_json("/research/gpu-lock", this, [this](const ApiResponse& res) {
     if (res.ok) {
       parse_gpu_lock_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
     }
   });
-  api_->get_json("/workbench/runs", [this](const ApiResponse& res) {
+  api_->get_json("/workbench/runs", this, [this](const ApiResponse& res) {
     if (res.ok) {
       ingest_status_payloads("", res.raw_body.toStdString(), "");
       // The same reply feeds the job strip: one request for the runs, not two.
       if (pipeline_strip_) pipeline_strip_->apply_workbench_runs_json(res.raw_body.toStdString());
     }
   });
-  api_->get_json("/bus/claims", [this](const ApiResponse& res) {
+  api_->get_json("/bus/claims", this, [this](const ApiResponse& res) {
     status_bus_pill_->setVisible(res.status != 403);  // no count for a role without the bus
     if (res.ok) {
       parse_bus_claims_summary(res.raw_body.toStdString(), status_bar_state_);
       update_status_bar_pills();
     }
   });
-  api_->get_json("/bus/questions", [this](const ApiResponse& res) {
+  api_->get_json("/bus/questions", this, [this](const ApiResponse& res) {
     if (!res.ok) return;
     json_lite::Value root;
     if (!json_lite::parse(res.raw_body.toStdString(), root)) return;
@@ -385,7 +388,7 @@ void MainWindow::refresh_status_bar() {
         newest ? QString::fromStdString(newest->from) : QString(),
         oldest_age_mins);
   });
-  api_->get_json("/ca/reminders/status", [this](const ApiResponse& res) {
+  api_->get_json("/ca/reminders/status", this, [this](const ApiResponse& res) {
     if (res.ok && parse_reminder_status(res.raw_body.toStdString(), reminder_status_)) {
       update_status_bar_pills();
     }

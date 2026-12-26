@@ -1206,6 +1206,7 @@ did not are verbatim at the new pin.
 | `test/app/job_list_gui_test.cpp` | ca-only | The list behind the job strip: rows and buttons, in-place updates, keyboard, theme and placement (#636). |
 | `test/app/job_list_stage.hpp` | ca-only | What the job list's tests share: a counted check, an event pump and a themed host with the strip at its bottom edge (#636). |
 | `test/app/job_list_window_gui_test.cpp` | ca-only | The job list in the window: fed by the window's request for the runs, Open goes to the screen, the Jobs pill's menu opens it (#636). |
+| `test/app/main_window_closed_reply_gui_test.cpp` | ca-only | The window is destroyed with each of its own requests still out (health, the status pills, unread tasks, the reminders switch); the late replies must find nobody to call. |
 | `test/app/nav_desks_gui_test.cpp` | ca-only | The sidebar's desks in the window: selector, each desk's list and line, badges, jumps, filter, keys, next screen, the saved choice and the settings row. |
 | `test/app/nav_desks_restart_gui_test.cpp` | ca-only | The desk across a restart: the saved desk outlives the reopened screen, a launch request is a jump, folded groups survive a desk, a search and a close. |
 | `test/app/navigation_contract_gui_test.cpp` | ca-only | Pins the sidebar (id, label, group, order, no shared label) and where each alias and link form lands, ahead of the workspace change. `NAV_CONTRACT_DUMP=1` prints the table. |

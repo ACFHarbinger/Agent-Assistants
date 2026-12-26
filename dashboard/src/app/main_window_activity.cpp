@@ -114,7 +114,7 @@ void MainWindow::set_tasks_unread_count(int unread) {
 void MainWindow::refresh_tasks_unread() {
   if (!api_ || tasks_unread_in_flight_) return;
   tasks_unread_in_flight_ = true;
-  api_->get_json("/tasks", [this](const ApiResponse& res) {
+  api_->get_json("/tasks", this, [this](const ApiResponse& res) {
     tasks_unread_in_flight_ = false;
     if (res.ok && res.json.isObject()) {
       set_tasks_unread_count(res.json.object().value("unread").toInt(0));

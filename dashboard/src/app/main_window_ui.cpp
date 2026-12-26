@@ -451,7 +451,7 @@ void MainWindow::build_ui() {
     if (!api_ || !control_online_) return;
     QJsonObject body;
     body.insert(QStringLiteral("enabled"), !reminder_status_.enabled);
-    api_->post_json(QStringLiteral("/ca/reminders/enabled"), body, [this](const ApiResponse& res) {
+    api_->post_json(QStringLiteral("/ca/reminders/enabled"), body, this, [this](const ApiResponse& res) {
       if (res.ok) refresh_status_bar();
     });
   });
