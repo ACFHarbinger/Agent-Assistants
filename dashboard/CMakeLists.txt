@@ -404,6 +404,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME session_restore_gui_tests COMMAND session_restore_gui_tests)
     set_tests_properties(session_restore_gui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Which screens the sidebar offers and where every link form lands (#544).
+    add_executable(navigation_contract_gui_test test/app/navigation_contract_gui_test.cpp)
+    target_link_libraries(navigation_contract_gui_test PRIVATE dashboard_shell)
+    target_include_directories(navigation_contract_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(navigation_contract_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME navigation_contract_gui_test COMMAND navigation_contract_gui_test)
+    set_tests_properties(navigation_contract_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(hybrid_chrome_test test/ui/hybrid_chrome_test.cpp)
     target_link_libraries(hybrid_chrome_test PRIVATE screen_common_qt Qt6::Widgets)
     target_include_directories(hybrid_chrome_test PRIVATE ${DASHBOARD_TEST_ROOT})
