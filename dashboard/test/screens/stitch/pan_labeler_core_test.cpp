@@ -44,7 +44,45 @@ void test_folder_hash_and_slice() {
     assert(session.frames.front().kept_idx == 0);
     assert(session.frames.front().filename == "s01_frame_000001.png");
     assert(session.slice_start == 1 && session.slice_end == 6);
-    assert(!session.frames.front().sha256.empty());
+    assert(session.frames.front().sha256.empty());
+    assert(pan_labeler_toggle_cut(session, 0));
+    std::string hash_error;
+    assert(pan_labeler_hash_export_frames(session, &hash_error));
+    assert(!session.frames[0].sha256.empty());
+    assert(!session.frames[1].sha256.empty());
+    assert(session.frames[2].sha256.empty());
+}
+
+void test_frames_folder_hash() {
+    assert(pan_labeler_folder_hash_from_path("/data/episode_512b5105/frames") == "512b5105");
+    assert(pan_labeler_folder_hash_from_path("/data/anon_aabbccdd") == "aabbccdd");
+    const fs::path root = fs::temp_directory_path() / "pan-labeler-frames-hash";
+    fs::remove_all(root);
+    const fs::path folder = root / "clip_512b5105" / "frames";
+    fs::create_directories(folder);
+    write_png(folder / "s01_frame_000000.png", "png-bytes-0");
+    PanLabelSession session;
+    assert(pan_labeler_load_folder(session, folder.string(), std::nullopt, std::nullopt, nullptr));
+    assert(session.folder_hash == "512b5105");
+    const std::string json = pan_labeler_to_json(session);
+    assert(json.find("clip_512b5105") == std::string::npos);
+    assert(json.find("frames") == std::string::npos);
+}
+
+void test_large_folder_lists_without_hashing() {
+    const fs::path root = fs::temp_directory_path() / "pan-labeler-large-fixture";
+    fs::remove_all(root);
+    const fs::path folder = root / "anon_aabbccdd";
+    fs::create_directories(folder);
+    for (int i = 0; i < 2000; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "s01_frame_%06d.png", i);
+        write_png(folder / name, "x");
+    }
+    PanLabelSession session;
+    assert(pan_labeler_load_folder(session, folder.string(), std::nullopt, std::nullopt, nullptr));
+    assert(session.frames.size() == 2000);
+    for (const auto& frame : session.frames) assert(frame.sha256.empty());
 }
 
 void test_cut_toggle_and_sort() {
@@ -113,6 +151,7 @@ void test_suggestions_and_anonymized_round_trip() {
     assert(pan_labeler_accept_suggestion(csv_session, 0));
     assert(csv_session.pans.size() == 1 && csv_session.pans[0].axis == "horizontal");
 
+    assert(pan_labeler_hash_export_frames(session, nullptr));
     const std::string json = pan_labeler_to_json(session);
     const std::vector<std::string> forbidden = {
         folder.string(),
@@ -144,6 +183,8 @@ void test_suggestions_and_anonymized_round_trip() {
 
 int main() {
     test_folder_hash_and_slice();
+    test_frames_folder_hash();
+    test_large_folder_lists_without_hashing();
     test_cut_toggle_and_sort();
     test_pan_span_axis_and_cross_cut();
     test_suggestions_and_anonymized_round_trip();

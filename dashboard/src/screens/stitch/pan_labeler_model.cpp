@@ -156,6 +156,22 @@ std::string pan_labeler_folder_hash(const std::string& folder_name) {
     return rp::dashboard::sha256_hex(name).substr(0, 8);
 }
 
+std::string pan_labeler_folder_hash_from_path(const std::string& folder) {
+    const std::string name = basename_of(folder);
+    if (to_lower(name) == "frames") {
+        std::string norm = folder;
+        for (char& c : norm) {
+            if (c == '\\') c = '/';
+        }
+        while (!norm.empty() && norm.back() == '/') norm.pop_back();
+        const auto pos = norm.find_last_of('/');
+        if (pos != std::string::npos && pos > 0) {
+            return pan_labeler_folder_hash(basename_of(norm.substr(0, pos)));
+        }
+    }
+    return pan_labeler_folder_hash(name);
+}
+
 std::string pan_labeler_sha256_file(const std::string& path) {
     const std::string bytes = read_file(path);
     if (bytes.empty() && !fs::exists(path)) return {};
@@ -199,7 +215,7 @@ bool pan_labeler_load_folder(PanLabelSession& session, const std::string& folder
         return false;
     }
     session = PanLabelSession{};
-    session.folder_hash = pan_labeler_folder_hash(basename_of(folder));
+    session.folder_hash = pan_labeler_folder_hash_from_path(folder);
     session.slice_start = start;
     session.slice_end = end;
     for (int i = start; i <= end; ++i) {
@@ -207,8 +223,54 @@ bool pan_labeler_load_folder(PanLabelSession& session, const std::string& folder
         frame.kept_idx = i - start;
         frame.filename = pngs[static_cast<size_t>(i)].filename().string();
         frame.path = pngs[static_cast<size_t>(i)].string();
-        frame.sha256 = pan_labeler_sha256_file(frame.path);
         session.frames.push_back(std::move(frame));
+    }
+    return true;
+}
+
+std::vector<int> pan_labeler_export_frame_indices(const PanLabelSession& session) {
+    std::vector<int> idx;
+    const int n = static_cast<int>(session.frames.size());
+    auto add = [&](int i) {
+        if (i >= 0 && i < n) idx.push_back(i);
+    };
+    for (const auto& cut : session.cuts) {
+        add(cut.after_idx);
+        add(cut.after_idx + 1);
+    }
+    for (const auto& pan : session.pans) {
+        if (!pan.confirmed) continue;
+        for (int i = pan.start_idx; i <= pan.end_idx; ++i) add(i);
+    }
+    std::sort(idx.begin(), idx.end());
+    idx.erase(std::unique(idx.begin(), idx.end()), idx.end());
+    return idx;
+}
+
+bool pan_labeler_hash_export_frames(PanLabelSession& session, std::string* error,
+                                    bool (*progress)(int done, int total, void* user),
+                                    void* user) {
+    const auto indices = pan_labeler_export_frame_indices(session);
+    const int total = static_cast<int>(indices.size());
+    int done = 0;
+    if (progress && !progress(done, total, user)) {
+        if (error) *error = "hash cancelled";
+        return false;
+    }
+    for (int i : indices) {
+        auto& frame = session.frames[static_cast<size_t>(i)];
+        if (frame.sha256.empty()) {
+            frame.sha256 = pan_labeler_sha256_file(frame.path);
+            if (frame.sha256.empty()) {
+                if (error) *error = "could not hash a marked frame";
+                return false;
+            }
+        }
+        ++done;
+        if (progress && !progress(done, total, user)) {
+            if (error) *error = "hash cancelled";
+            return false;
+        }
     }
     return true;
 }
@@ -459,7 +521,7 @@ bool pan_labeler_from_json(PanLabelSession& session, const std::string& json_tex
     return true;
 }
 
-bool pan_labeler_save_json(const PanLabelSession& session, const std::string& path,
+bool pan_labeler_save_json(PanLabelSession& session, const std::string& path,
                            std::string* error) {
     if (session.frames.empty()) {
         if (error) *error = "no frames loaded";
@@ -471,6 +533,7 @@ bool pan_labeler_save_json(const PanLabelSession& session, const std::string& pa
             return false;
         }
     }
+    if (!pan_labeler_hash_export_frames(session, error)) return false;
     if (!write_file(path, pan_labeler_to_json(session))) {
         if (error) *error = "could not write label JSON";
         return false;

@@ -3,12 +3,15 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QKeyEvent>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTimer>
+#include <QWidget>
 #include <cassert>
 #include <clocale>
 #include <filesystem>
@@ -85,6 +88,84 @@ int main(int argc, char** argv) {
     assert(saved.contains("aabbccdd"));
     assert(saved.contains("s01_frame_000003.png"));
     assert(saved.contains("s01_frame_000004.png"));
+    assert(labeler->side_by_side());
+    assert(ws.findChild<QWidget*>("stitchPanoramaBar") != nullptr);
+
+    ws.show();
+    ws.feature_tabs()->setCurrentIndex(0);
+    QApplication::processEvents();
+    assert(!ws.findChild<QWidget*>("stitchPanoramaBar")->isHidden());
+    ws.feature_tabs()->setCurrentIndex(5);
+    QApplication::processEvents();
+    assert(ws.findChild<QWidget*>("stitchPanoramaBar")->isHidden());
+
+    const QString frames_parent = tmp.filePath("clip_512b5105");
+    const QString frames_dir = frames_parent + "/frames";
+    assert(QDir().mkpath(frames_dir));
+    for (int i = 0; i < 3; ++i) {
+        QImage img(16, 12, QImage::Format_RGB32);
+        img.fill(qRgb(10 * i, 20, 30));
+        assert(img.save(frames_dir + QString("/s01_frame_%1.png").arg(i, 6, 10, QChar('0'))));
+    }
+    assert(labeler->load_folder_path(frames_dir, 0, 2));
+    assert(labeler->session().folder_hash == "512b5105");
+    assert(labeler->session().frames.front().sha256.empty());
+
+    const QString large = tmp.filePath("anon_deadbeef");
+    assert(QDir().mkpath(large));
+    for (int i = 0; i < 2000; ++i) {
+        QImage img(8, 8, QImage::Format_RGB32);
+        img.fill(qRgb(i % 255, 40, 80));
+        assert(img.save(large + QString("/s01_frame_%1.png").arg(i, 6, 10, QChar('0'))));
+    }
+    bool ticked = false;
+    QTimer::singleShot(0, [&] { ticked = true; });
+    QElapsedTimer clock;
+    clock.start();
+    labeler->load_folder_path(large, 0, 1999);
+    assert(labeler->session().frames.size() == 2000);
+    assert(clock.elapsed() < 15000);
+    QApplication::processEvents();
+    assert(ticked);
+
+    labeler->resize(640, 480);
+    labeler->show();
+    QApplication::processEvents();
+    auto* film = labeler->findChild<QWidget*>("panLabelerFilmstrip");
+    assert(film);
+    film->resize(320, 132);
+    film->repaint();
+    QApplication::processEvents();
+    const auto painted = labeler->filmstrip_painted_indices();
+    assert(!painted.empty());
+    assert(static_cast<int>(painted.size()) < 40);
+    assert(painted.front() >= 0);
+    assert(painted.back() < 2000);
+    assert(labeler->filmstrip_decode_requests() < 80);
+    assert(!labeler->filmstrip_paged());
+    assert(labeler->filmstrip_page_size() == 64);
+
+    labeler->set_filmstrip_page_size(16);
+    labeler->set_filmstrip_paged(true);
+    labeler->jump_to(0);
+    film->repaint();
+    QApplication::processEvents();
+    const auto paged = labeler->filmstrip_painted_indices();
+    assert(!paged.empty());
+    assert(static_cast<int>(paged.size()) <= 16);
+    assert(paged.front() >= 0);
+    assert(paged.back() < 16);
+    labeler->jump_to(20);
+    film->repaint();
+    QApplication::processEvents();
+    const auto next_page = labeler->filmstrip_painted_indices();
+    assert(!next_page.empty());
+    assert(next_page.front() >= 16);
+    assert(next_page.back() < 32);
+
+    labeler->set_filmstrip_paged(false);
+    assert(!labeler->filmstrip_paged());
+    assert(labeler->filmstrip_page_size() == 16);
 
     return 0;
 }

@@ -348,22 +348,27 @@ StitchWorkspaceWidget::StitchWorkspaceWidget(QWidget* parent) : QWidget(parent) 
     root->setContentsMargins(8, 8, 8, 8);
     root->setSpacing(6);
 
-    // --- Shared top Load bar ---
+    // --- Shared top Load bar. Tab 6 hides this so labelling does not need a panorama. ---
+    panorama_bar_ = new QWidget(this);
+    panorama_bar_->setObjectName("stitchPanoramaBar");
+    auto* panorama_layout = new QVBoxLayout(panorama_bar_);
+    panorama_layout->setContentsMargins(0, 0, 0, 0);
     auto* load_row = new QHBoxLayout();
-    path_edit_ = new QLineEdit(this);
+    path_edit_ = new QLineEdit(panorama_bar_);
     path_edit_->setPlaceholderText("/path/to/name_stitch1.png (ASP panorama or sidecar .json)");
-    auto* browse_btn = new QPushButton("Browse…", this);
-    auto* load_btn = new QPushButton("Load", this);
+    auto* browse_btn = new QPushButton("Browse…", panorama_bar_);
+    auto* load_btn = new QPushButton("Load", panorama_bar_);
     load_row->addWidget(path_edit_, 1);
     load_row->addWidget(browse_btn);
     load_row->addWidget(load_btn);
-    root->addLayout(load_row);
+    panorama_layout->addLayout(load_row);
 
     summary_label_ = new QLabel(
         "Load an ASP stitched panorama to inspect Match Graph, Adjustments, Hybrid HITL, Animation Clusters, and Blind A/B.",
-        this);
+        panorama_bar_);
     summary_label_->setWordWrap(true);
-    root->addWidget(summary_label_);
+    panorama_layout->addWidget(summary_label_);
+    root->addWidget(panorama_bar_);
 
     // Keep this outside the tabs so the warning also appears on the match graph.
     unapplied_edges_label_ = new QLabel("Edge disables saved. The panorama still uses the previous graph.", this);
@@ -391,6 +396,15 @@ StitchWorkspaceWidget::StitchWorkspaceWidget(QWidget* parent) : QWidget(parent) 
 
     connect(browse_btn, &QPushButton::clicked, this, &StitchWorkspaceWidget::on_browse_output);
     connect(load_btn, &QPushButton::clicked, this, &StitchWorkspaceWidget::on_load_clicked);
+    connect(tabs_, &QTabWidget::currentChanged, this, [this](int) { sync_panorama_chrome(); });
+    sync_panorama_chrome();
+}
+
+void StitchWorkspaceWidget::sync_panorama_chrome() {
+    const bool labeler = tabs_ && pan_labeler_ && tabs_->currentWidget() == pan_labeler_;
+    if (panorama_bar_) panorama_bar_->setVisible(!labeler);
+    if (status_strip_) status_strip_->setVisible(!labeler);
+    if (status_label_) status_label_->setVisible(!labeler);
 }
 
 void StitchWorkspaceWidget::build_match_graph_tab() {
