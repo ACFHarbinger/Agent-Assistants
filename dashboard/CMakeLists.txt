@@ -42,6 +42,7 @@ add_library(dashboard_core STATIC
   src/core/layout_keys.cpp
   src/core/local_account.cpp
   src/core/local_account_catalog.cpp
+  src/core/nav_desks.cpp
   src/core/nav_registry.cpp
   src/core/preference_catalog.cpp
   src/core/server_config.cpp
@@ -137,6 +138,11 @@ if(BUILD_TESTING)
   target_link_libraries(theme_stylesheet_pin_tests PRIVATE dashboard_core)
   target_compile_options(theme_stylesheet_pin_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME theme_stylesheet_pin_tests COMMAND theme_stylesheet_pin_tests)
+
+  add_executable(nav_desks_tests test/core/nav_desks_test.cpp)
+  target_link_libraries(nav_desks_tests PRIVATE dashboard_core)
+  target_compile_options(nav_desks_tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME nav_desks_tests COMMAND nav_desks_tests)
 
   add_executable(theme_metrics_tests test/core/theme_metrics_test.cpp)
   target_link_libraries(theme_metrics_tests PRIVATE dashboard_core)
@@ -246,6 +252,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     src/app/main_window.cpp
     src/app/main_window_activity.cpp
     src/app/main_window_commands.cpp
+    src/app/main_window_desks.cpp
     src/app/main_window_navigation.cpp
     src/app/main_window_screens.cpp
     src/app/main_window_session.cpp
@@ -428,6 +435,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     target_compile_options(navigation_contract_gui_test PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME navigation_contract_gui_test COMMAND navigation_contract_gui_test)
     set_tests_properties(navigation_contract_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The sidebar's desks: selector, lists, badges, jumps, filter, saved choice (#636).
+    add_executable(nav_desks_gui_test test/app/nav_desks_gui_test.cpp)
+    target_link_libraries(nav_desks_gui_test PRIVATE dashboard_shell)
+    target_include_directories(nav_desks_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(nav_desks_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME nav_desks_gui_test COMMAND nav_desks_gui_test)
+    set_tests_properties(nav_desks_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The command palette and the shortcut help follow the window's theme (#546, #562).
     add_executable(shell_dialogs_theme_gui_test test/app/shell_dialogs_theme_gui_test.cpp)

@@ -1,0 +1,332 @@
+// The sidebar's desks in the window: what the selector offers, what a desk lists, that Tasks
+// and the bus keep their badges in it, where a jump lands, that the filter and next/previous
+// screen still reach every screen, and that the choice is saved and follows the setting.
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTreeWidget>
+
+#include <algorithm>
+#include <clocale>
+#include <cstdlib>
+#include <filesystem>
+#include <functional>
+#include <iostream>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+#include "app/main_window.hpp"
+#include "app/main_window_detail.hpp"
+#include "app/server_launcher.hpp"
+#include "core/nav_desks.hpp"
+#include "core/settings_store.hpp"
+#include "core/theme.hpp"
+#include "net/api_client.hpp"
+#include "support/isolated_settings.hpp"
+
+namespace {
+
+using namespace rp::dashboard;
+using Ids = std::vector<std::string>;
+
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool cond, const std::string& msg) {
+  ++g_checks;
+  if (!cond) {
+    ++g_failures;
+    std::cerr << "FAIL: " << msg << "\n";
+  }
+}
+
+std::string id_of(const QTreeWidgetItem* item) {
+  return item ? item->data(0, detail_main_window::kRoleScreenId).toString().toStdString() : std::string();
+}
+
+Ids listed(const MainWindow& window) {
+  Ids out;
+  for (const QTreeWidgetItem* item : window.nav_screen_items()) out.push_back(id_of(item));
+  return out;
+}
+
+std::string joined(const Ids& ids) {
+  std::string out;
+  for (const auto& id : ids) out += (out.empty() ? "" : " ") + id;
+  return out;
+}
+
+Ids with_pinned(Ids own) {
+  Ids out = pinned_screens();
+  out.insert(out.end(), own.begin(), own.end());
+  return out;
+}
+
+const NavDesk& desk(const std::string& id) {
+  for (const NavDesk& d : nav_desks()) {
+    if (d.id == id) return d;
+  }
+  std::cerr << "no desk " << id << "\n";
+  std::exit(2);
+}
+
+// The line under the pinned screens, or null.
+QTreeWidgetItem* rule_of(const MainWindow& window) {
+  const QTreeWidget* tree = window.nav_tree();
+  for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* item = tree->topLevelItem(i);
+    if (QWidget* w = tree->itemWidget(item, 0); w && w->objectName() == "navDeskRule") return item;
+  }
+  return nullptr;
+}
+
+bool run_command(MainWindow& window, const std::string& id) {
+  std::vector<std::function<void()>> actions;
+  for (const auto& entry : window.collect_palette_entries(&actions)) {
+    if (entry.id != id) continue;
+    actions.at(entry.action_index)();
+    QApplication::processEvents();
+    return true;
+  }
+  return false;
+}
+
+void press(QWidget* widget, int key) {
+  QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier);
+  QApplication::sendEvent(widget, &down);
+  QKeyEvent up(QEvent::KeyRelease, key, Qt::NoModifier);
+  QApplication::sendEvent(widget, &up);
+  QApplication::processEvents();
+}
+
+void test_selector(MainWindow& window, int every) {
+  QComboBox* box = window.nav_desk_box();
+  check(window.nav_desk() == "all", "a new window shows every screen");
+  check(box && box->count() == 7, "the selector offers six desks and All Screens");
+  if (!box) return;
+  const char* labels[] = {"Review Desk", "Create Desk", "Collect Desk", "Train Desk",
+                          "Game Desk",   "Crew Desk",   "All Screens"};
+  const char* ids[] = {"review", "create", "collect", "train", "game", "crew", "all"};
+  for (int i = 0; i < 7 && i < box->count(); ++i) {
+    check(box->itemText(i) == labels[i] && box->itemData(i).toString() == ids[i],
+          std::string("choice ") + std::to_string(i + 1) + " is " + labels[i]);
+  }
+  check(box->currentData().toString() == "all", "it shows All Screens");
+  check(!box->accessibleName().isEmpty() && !box->toolTip().isEmpty(), "it has a name and a tooltip");
+  check(window.sidebar_widget()->isAncestorOf(box), "it is in the sidebar");
+  check(box->nextInFocusChain() == window.nav_filter(), "Tab goes from the selector to the filter");
+  check(window.focusWidget() == window.nav_filter(), "typing still starts in the filter, not in the selector");
+  check(window.nav_tree()->rootIsDecorated() && rule_of(window) == nullptr &&
+            window.visible_nav_item_count() == every,
+        "All Screens is the grouped sidebar, with no line");
+}
+
+void test_desk_list(MainWindow& window, SettingsStore& settings) {
+  const std::string was_open = window.active_screen_id();
+  window.set_nav_desk("review");
+  QApplication::processEvents();
+  check(window.nav_desk() == "review" && window.nav_desk_box()->currentText() == "Review Desk",
+        "choosing a desk shows it in the selector");
+  check(listed(window) == with_pinned(desk("review").screens),
+        "Review Desk lists the pinned screens, then its own: " + joined(listed(window)));
+  check(window.active_screen_id() == was_open, "choosing a desk opens no screen");
+  check(settings.value("ui.nav_desk") == "review", "the choice is saved");
+
+  const QTreeWidget* tree = window.nav_tree();
+  QTreeWidgetItem* rule = rule_of(window);
+  check(!tree->rootIsDecorated(), "a desk's list has no room for group arrows");
+  check(tree->topLevelItemCount() == 11, "ten screens and one line, with no group above them");
+  check(rule && tree->indexOfTopLevelItem(rule) == 3, "the line is under the three pinned screens");
+  check(rule && rule->flags() == Qt::NoItemFlags && id_of(rule).empty(),
+        "the line is no screen and cannot be chosen");
+  check(rule && rule->sizeHint(0).height() == 9, "the line's row is 4 + 1 + 4 px at Comfortable");
+
+  // The pinned screens keep their badges in a desk.
+  window.set_tasks_unread_count(3);
+  check(window.nav_item_text("tasks") == "Tasks (3)", "Tasks shows its count in a desk");
+  window.set_nav_desk("game");
+  check(window.nav_item_text("tasks") == "Tasks (3)", "and keeps it when another desk opens");
+  window.set_tasks_unread_count(0);
+  check(window.nav_item_text("tasks") == "Tasks", "and loses it when nothing is unread");
+  check(window.nav_item_text("bus") == "Agent Bus & Questions", "the bus is listed by its label");
+  check(listed(window) == with_pinned(desk("game").screens), "Game Desk lists its own: " + joined(listed(window)));
+  check(window.nav_item_text("review").isEmpty(), "a screen of another desk is not listed");
+
+  for (const NavDesk& each : nav_desks()) {
+    window.set_nav_desk(each.id);
+    check(listed(window) == with_pinned(each.screens), each.label + " lists its screens in order");
+    check(window.visible_nav_item_count() == static_cast<int>(3 + each.screens.size()),
+          each.label + " counts its pinned and own screens");
+  }
+  window.set_nav_desk("nonsense");
+  check(window.nav_desk() == "all" && settings.value("ui.nav_desk") == "all", "an unknown desk is All Screens");
+}
+
+void test_jumps(MainWindow& window, SettingsStore& settings) {
+  window.set_nav_desk("review");
+  check(window.navigate_to("blind") && window.nav_desk() == "review" && window.selected_nav_screen_id() == "blind",
+        "a screen of the open desk opens, selected, on that desk");
+  check(window.navigate_to("tasks") && window.nav_desk() == "review" && window.selected_nav_screen_id() == "tasks",
+        "a pinned screen opens on the open desk");
+  check(window.navigate_to("jobs") && window.nav_desk() == "review", "Job Queue stays on Review Desk");
+  check(window.navigate_to("stats") && window.nav_desk() == "game" && window.selected_nav_screen_id() == "stats",
+        "a screen of another desk opens that desk and is selected there");
+  check(window.nav_desk_box()->currentText() == "Game Desk" && settings.value("ui.nav_desk") == "game",
+        "the selector and the saved choice follow");
+  check(listed(window) == with_pinned(desk("game").screens), "the sidebar lists the new desk");
+  check(window.navigate_to("cast") && window.nav_desk() == "game", "Cast stays on Game Desk");
+  check(window.navigate_to("jobs") && window.nav_desk() == "review",
+        "Job Queue opened from a desk without it shows the first desk that lists it");
+  // An alias lands on a screen; the desk is that screen's.
+  check(window.navigate_to("agents") && window.active_screen_id() == "ca-home" && window.nav_desk() == "crew",
+        "an alias opens the desk of the screen it lands on");
+  window.set_nav_desk("all");
+  check(window.navigate_to("stats") && window.nav_desk() == "all" && window.selected_nav_screen_id() == "stats",
+        "All Screens stays, whatever opens");
+}
+
+void test_filter_and_keys(MainWindow& window, int every) {
+  window.set_nav_desk("review");
+  window.navigate_to("review");
+  window.set_nav_filter("stats");
+  QApplication::processEvents();
+  check(!window.nav_item_text("stats").isEmpty(), "the filter finds a screen of another desk");
+  check(window.nav_tree()->rootIsDecorated() && rule_of(window) == nullptr &&
+            id_of(window.nav_tree()->topLevelItem(0)).empty(),
+        "what it finds is under the groups");
+  check(window.nav_desk() == "review", "searching does not change the desk");
+  window.set_nav_filter("");
+  QApplication::processEvents();
+  check(listed(window) == with_pinned(desk("review").screens), "an empty filter is the desk's list again");
+
+  window.set_nav_filter("stats");
+  press(window.nav_filter(), Qt::Key_Return);
+  check(window.active_screen_id() == "stats" && window.nav_desk() == "game" && window.nav_filter()->text().isEmpty(),
+        "Return opens what the filter found, on its desk, and clears the filter");
+
+  // Down from the last pinned screen steps over the line.
+  window.set_nav_desk("review");
+  QTreeWidget* tree = window.nav_tree();
+  tree->setCurrentItem(window.nav_screen_items().at(2));
+  press(tree, Qt::Key_Down);
+  check(id_of(tree->currentItem()) == "review", "Down from the bus reaches the desk's first screen");
+  press(tree, Qt::Key_Up);
+  check(id_of(tree->currentItem()) == "bus", "Up goes back over the line");
+
+  // Next screen walks every screen, whatever the desk; the desk follows.
+  window.navigate_to("review");
+  Ids seen;
+  for (int i = 0; i < every; ++i) {
+    if (!run_command(window, "global.screen.next")) break;
+    seen.push_back(window.active_screen_id());
+    const std::string open = window.nav_desk();
+    if (open != "all" && window.selected_nav_screen_id() != window.active_screen_id()) {
+      check(false, "after Next the open screen " + window.active_screen_id() + " is selected on " + open);
+    }
+  }
+  std::sort(seen.begin(), seen.end());
+  check(static_cast<int>(std::unique(seen.begin(), seen.end()) - seen.begin()) == every,
+        "Next Screen reaches every screen from a desk");
+  check(window.active_screen_id() == "review" && window.nav_desk() == "review", "and comes back round");
+}
+
+void test_setting_and_theme(MainWindow& window, SettingsStore& settings) {
+  window.navigate_to("overview");
+  settings.set_string("ui.nav_desk", "train");
+  QApplication::processEvents();
+  check(window.nav_desk() == "train" && listed(window) == with_pinned(desk("train").screens),
+        "a desk set elsewhere opens here");
+  check(!settings.set_value("ui.nav_desk", "Train Desk") && window.nav_desk() == "train",
+        "a value that is no desk is refused");
+
+  QTreeWidgetItem* rule = rule_of(window);
+  ThemeOptions options = window.current_theme_options();
+  options.density = UiDensity::Compact;
+  window.apply_theme_options(options, false);
+  QApplication::processEvents();
+  check(rule_of(window) == rule && rule && rule->sizeHint(0).height() == 7,
+        "the line's row is 3 + 1 + 3 px at Compact");
+  options.density = UiDensity::Spacious;
+  window.apply_theme_options(options, false);
+  QApplication::processEvents();
+  check(rule && rule->sizeHint(0).height() == 11, "and 5 + 1 + 5 px at Spacious");
+  options.density = UiDensity::Comfortable;
+  window.apply_theme_options(options, false);
+
+  // The palette's commands, with the sidebar hidden too.
+  window.set_sidebar_collapsed(true);
+  check(run_command(window, "global.desk.collect") && window.nav_desk() == "collect",
+        "the palette opens a desk while the sidebar is hidden");
+  check(window.is_sidebar_collapsed(), "and leaves it hidden");
+  window.set_sidebar_collapsed(false);
+  check(listed(window) == with_pinned(desk("collect").screens), "shown again, the sidebar lists that desk");
+  check(run_command(window, "global.desk.all") && window.nav_desk() == "all", "the palette shows All Screens");
+  int commands = 0;
+  for (const auto& entry : window.collect_palette_entries()) {
+    if (entry.id.rfind("global.desk.", 0) != 0) continue;
+    ++commands;
+    const std::string id = entry.id.substr(12);
+    check(entry.label == (id == "all" ? "Sidebar: Show All Screens" : "Sidebar: Open " + desk_label(id)),
+          "the command for " + id + " reads '" + entry.label + "'");
+  }
+  check(commands == 7, "one command for each choice");
+}
+
+void test_settings_dialog(MainWindow& window, SettingsStore& settings) {
+  window.findChild<QPushButton*>("headerSettings")->click();
+  QApplication::processEvents();
+  auto* dialog = window.findChild<QDialog*>("applicationSettings");
+  auto* box = dialog ? dialog->findChild<QComboBox*>("ui.nav_desk") : nullptr;
+  check(box && box->count() == 7 && box->currentData().toString() == "all", "Application Settings offers the desk");
+  if (!box) return;
+  box->setCurrentIndex(box->findData("crew"));
+  check(window.nav_desk() == "all", "a choice there waits for Update");
+  dialog->findChild<QPushButton*>("settingsUpdate")->click();
+  QApplication::processEvents();
+  check(window.nav_desk() == "crew" && settings.value("ui.nav_desk") == "crew", "Update opens the desk and saves it");
+  dialog->reject();
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  rp::dashboard::test::IsolatedSettings isolated_settings;
+  QApplication app(argc, argv);
+  std::setlocale(LC_NUMERIC, "C");
+
+  const auto root = std::filesystem::temp_directory_path() / ("ca-nav-desks-" + std::to_string(::getpid()));
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  std::filesystem::create_directories(root, ec);
+  {
+    SettingsStore settings(SettingsStore::default_path(root));
+    ApiClient api(root);
+    ServerLauncher launcher(root, "127.0.0.1", 18879);
+    {
+      MainWindow window(&api, &settings, &launcher, root.string(), root.string());
+      QApplication::processEvents();
+      const int every = window.visible_nav_item_count();
+      test_selector(window, every);
+      test_desk_list(window, settings);
+      test_jumps(window, settings);
+      test_filter_and_keys(window, every);
+      test_setting_and_theme(window, settings);
+      test_settings_dialog(window, settings);
+      window.navigate_to("ca-chat");
+      window.set_nav_desk("crew");
+    }
+    // The next window opens on the saved desk.
+    MainWindow again(&api, &settings, &launcher, root.string(), root.string());
+    QApplication::processEvents();
+    check(again.nav_desk() == "crew" && again.nav_desk_box()->currentText() == "Crew Desk",
+          "a new window opens on the saved desk (" + again.nav_desk() + ", at " + again.active_screen_id() + ")");
+    check(listed(again) == with_pinned(desk("crew").screens), "and lists it");
+  }
+  std::filesystem::remove_all(root, ec);
+  std::cout << "nav_desks_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
+  return g_failures == 0 ? 0 : 1;
+}

@@ -20,6 +20,7 @@
 #include "app/application_settings_dialog.hpp"
 #include "app/dashboard_logging.hpp"
 #include "app/main_window.hpp"
+#include "core/nav_desks.hpp"
 #include "core/nav_registry.hpp"
 #include "core/settings_transfer.hpp"
 #include "core/theme_settings.hpp"
@@ -68,6 +69,13 @@ void ApplicationSettingsDialog::build_startup_page() {
   auto* panel_box = new QVBoxLayout(panels);
   panel_box->addWidget(bound_check("ui.sidebar_collapsed", tr("Hide the navigation sidebar")));
   panel_box->addWidget(bound_check("ui.task_tray_collapsed", tr("Collapse the task tray")));
+  std::vector<std::pair<QString, QString>> desks;
+  for (const std::string& desk : desk_choices()) {
+    desks.push_back({QString::fromStdString(desk_label(desk)), QString::fromStdString(desk)});
+  }
+  auto* desk_row = new QFormLayout;
+  desk_row->addRow(tr("Sidebar desk"), bound_combo("ui.nav_desk", desks));
+  panel_box->addLayout(desk_row);
   page->addWidget(panels);
 
   auto* startup = new QGroupBox(tr("Startup"));

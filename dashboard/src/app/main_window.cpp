@@ -22,6 +22,7 @@
 #include "app/background_canvas.hpp"
 #include "app/dashboard_logging.hpp"
 #include "app/launcher_server_control.hpp"
+#include "core/nav_desks.hpp"
 #include "core/theme.hpp"
 #include "core/theme_settings.hpp"
 #include "ui/frame/layout_store.hpp"
@@ -185,6 +186,7 @@ MainWindow::MainWindow(ApiClient* api,
   const bool start_sidebar_collapsed =
       settings_ ? settings_->get_bool("ui.sidebar_collapsed", false) : false;
   apply_sidebar_collapsed(start_sidebar_collapsed, false);
+  if (settings_) apply_nav_desk(settings_->get_string("ui.nav_desk", kAllDesk), false);
 
   if (settings_) {
     // Preferences changed elsewhere (Settings > Dashboard, reload, account switch) apply live.

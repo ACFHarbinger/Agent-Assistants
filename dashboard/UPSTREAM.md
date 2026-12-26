@@ -55,6 +55,7 @@ did not are verbatim at the new pin.
 | `src/app/main_window.cpp` | merged | RP's screens, status pills, task tray and Extract hand-off, plus the Agents screens (`ca-*`, `whiteboard`) in the `Agents` group; health recognised through `ca::is_control_health`; screen context gets `$ROGUE_PLAY_DATA` as `data_root` and the dashboard root as `ca_data_root`; neutral title and brand; reminder status pill (`GET /ca/reminders/status`, click toggles enabled). Screen context supplies the host checkout and both data roots on first activation. A hidden OpenGL widget keeps the native window stable when Extract first opens. Asks `can_leave()` before switching screens and applies theme, text size, sidebar and task tray changes published by the preference store. One header widget: the account badge. A window closing for another account leaves the owned server running; the bus pill is hidden from a role without the bus. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/app/main_window_activity.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_commands.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_desks.cpp` | ca-only | The sidebar's desk selector, the list a desk shows, and the walk over the sidebar's screens. |
 | `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
 | `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
 | `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
@@ -96,6 +97,8 @@ did not are verbatim at the new pin.
 | `src/core/local_account_catalog.cpp` | ca-only | Definitions split out of `local_account.cpp`. |
 | `src/core/local_account_detail.hpp` | ca-only | Helpers and private types split out of `local_account.cpp`. |
 | `src/core/local_account.hpp` | ca-only | |
+| `src/core/nav_desks.cpp` | ca-only | The six desks, the three screens pinned on top of each, and which desk shows after a screen is opened. |
+| `src/core/nav_desks.hpp` | ca-only | The sidebar's desks: the screens one kind of work needs, in working order. |
 | `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. Adds the `figure_lab` descriptor (Figure Lab). |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
 | `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
@@ -1174,6 +1177,7 @@ did not are verbatim at the new pin.
 | `test/app/image_limits_test.cpp` | ca-only | An image past 256 MB decoded fails at Qt's default and loads after the raise. |
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
+| `test/core/nav_desks_test.cpp` | ca-only | Each desk's screens in order, the pinned three, the two screens on two desks, and which desk shows after a screen is opened. |
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |
 | `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet: the stock themes at every density and accent, and a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints both tables. |
@@ -1196,6 +1200,7 @@ did not are verbatim at the new pin.
 | `test/app/settings_parity_gui_test.cpp` | ca-only | Application Settings against a real window: preview, discard, background, colours, font, shortcuts, start screen, screen defaults, log file and screenshots. |
 | `test/app/session_restore_gui_test.cpp` | ca-only | Offscreen GUI tests for shutdown save & scoped startup restore (`off`, `current_tab`, `current_category`, `whole_app`), lazy unvisited preservation, and password field exclusion. |
 | `test/app/extract_navigation_test.cpp` | ca-only | Clicks Extract from Overview and checks that the original window stays visible. Opens a generated clip, revisits Extract, and verifies decoded frames via `grab_current_frame()` on desktop platforms. Checks that the screens' own clients aim at the closed port. |
+| `test/app/nav_desks_gui_test.cpp` | ca-only | The sidebar's desks in the window: selector, each desk's list and line, badges, jumps, filter, keys, next screen, the saved choice and the settings row. |
 | `test/app/navigation_contract_gui_test.cpp` | ca-only | Pins the sidebar (id, label, group, order, no shared label) and where each alias and link form lands, ahead of the workspace change. `NAV_CONTRACT_DUMP=1` prints the table. |
 | `test/app/screen_capture.cpp` | ca-only | Hand-run: saves a picture of every screen and of the two shell dialogs, offscreen, with no server and an empty data folder, for a before-and-after comparison. Refuses an output folder inside a git checkout. |
 | `test/app/shell_dialogs_theme_gui_test.cpp` | ca-only | The command palette and the shortcut help take their colours and sizes from the theme of their window, also when it changes while they are open. |

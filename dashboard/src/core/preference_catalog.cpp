@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "core/global_shortcuts.hpp"
+#include "core/nav_desks.hpp"
 #include "core/nav_registry.hpp"
 #include "core/status_bar_model.hpp"
 #include "core/theme.hpp"
@@ -242,6 +243,9 @@ const std::vector<PreferenceDefinition>& application_preferences() {
                    "Start screen"});
     out.push_back({"ui.restore_last_screen", S::kAccount, T::kBool, "true", {},
                    "Restore the last screen"});
+    // The desk the sidebar shows (core/nav_desks.hpp): how this person works, like the theme.
+    out.push_back({"ui.nav_desk", S::kAccount, T::kString, kAllDesk,
+                   [](const std::string& text) { return is_desk_id(text); }, "Sidebar desk"});
     out.push_back({"ui.session_restore.enabled", S::kAccount, T::kBool, "true", {},
                    "Save application state on shutdown and restore on startup"});
     out.push_back({"ui.session_restore.scope", S::kAccount, T::kString, "whole_app",

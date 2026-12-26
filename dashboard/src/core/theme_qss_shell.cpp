@@ -182,6 +182,8 @@ const char* qss_shell() {
         background: @selection_bg; color: @selection_text;
       }
       QTreeWidget::item:hover, QListWidget::item:hover { background: @surface_hover; }
+      QFrame#navDeskRule { background: @surface_alt; border: none; }
+      QFrame#navDeskRuleLine { background: @border; border: none; }
       QMenu { background: @surface; color: @text; border: 1px solid @border_strong; }
       QMenu::item:selected { background: @selection_bg; color: @selection_text; }
       QToolTip { background: @surface; color: @text; border: 1px solid @border_strong; }

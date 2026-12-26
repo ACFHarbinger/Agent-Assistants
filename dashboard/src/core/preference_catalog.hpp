@@ -52,8 +52,8 @@ bool valid_account_key(std::string_view key);
 const std::vector<PreferenceDefinition>& builtin_preferences();
 
 // The rows Application Settings edits beyond the original ones: appearance (accent, density,
-// corner radius, font, colour overrides, background image), startup, display, screen
-// defaults, shortcuts and logging.
+// corner radius, font, colour overrides, background image), startup, display, the sidebar's
+// desk, screen defaults, shortcuts and logging.
 const std::vector<PreferenceDefinition>& application_preferences();
 
 }  // namespace rp::dashboard

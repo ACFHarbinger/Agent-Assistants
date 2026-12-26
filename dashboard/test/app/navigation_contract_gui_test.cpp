@@ -19,6 +19,7 @@
 #include "app/main_window.hpp"
 #include "app/main_window_detail.hpp"
 #include "app/server_launcher.hpp"
+#include "core/nav_desks.hpp"
 #include "core/nav_registry.hpp"
 #include "core/settings_store.hpp"
 #include "core/url_policy.hpp"
@@ -231,6 +232,22 @@ void test_filter(MainWindow& window) {
   check(window.visible_nav_item_count() == all, "an empty filter shows every screen again");
 }
 
+// Every screen the window has is on a desk or pinned on top of them, and a desk names only
+// screens the window has. A new screen fails here until it is given a desk.
+void test_desks(const std::vector<Entry>& now) {
+  std::map<std::string, int> places;
+  for (const Entry& e : now) places[e.id] = 0;
+  auto place = [&](const std::string& id, const std::string& where) {
+    check(places.count(id) == 1, where + " names a screen the window has: " + id);
+    if (places.count(id)) ++places[id];
+  };
+  for (const std::string& id : pinned_screens()) place(id, "the pinned list");
+  for (const NavDesk& desk : nav_desks()) {
+    for (const std::string& id : desk.screens) place(id, desk.label);
+  }
+  for (const auto& [id, count] : places) check(count >= 1, id + " is pinned or on a desk");
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -260,6 +277,7 @@ int main(int argc, char* argv[]) {
       }
     } else {
       test_sidebar(now);
+      test_desks(now);
       test_links(window);
       test_filter(window);
       rc = g_failures == 0 ? 0 : 1;

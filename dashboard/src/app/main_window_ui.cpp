@@ -58,26 +58,18 @@ void MainWindow::build_ui() {
   brand->setFont(bf);
   side_layout->addWidget(brand);
 
+  side_layout->addWidget(build_desk_box(sidebar_));
+
   nav_filter_ = new QLineEdit(sidebar_);
   nav_filter_->setPlaceholderText("Filter screens...");
   nav_filter_->setClearButtonEnabled(true);
   QObject::connect(nav_filter_, &QLineEdit::textChanged, this,
                    [this](const QString& q) { rebuild_nav_tree(q); });
   QObject::connect(nav_filter_, &QLineEdit::returnPressed, this, [this]() {
-    if (!nav_tree_) return;
-    for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-      QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
-      if (!group || group->childCount() == 0) continue;
-      QTreeWidgetItem* first = group->child(0);
-      const QString sid = first ? first->data(0, kRoleScreenId).toString() : QString();
-      if (!sid.isEmpty()) {
-        navigate_to(NavigationRequest{sid.toStdString(), {}});
-        if (nav_filter_ && !nav_filter_->text().isEmpty()) {
-          nav_filter_->clear();
-        }
-        return;
-      }
-    }
+    const std::vector<QTreeWidgetItem*> items = nav_screen_items();
+    if (items.empty()) return;
+    navigate_to(NavigationRequest{items.front()->data(0, kRoleScreenId).toString().toStdString(), {}});
+    if (nav_filter_ && !nav_filter_->text().isEmpty()) nav_filter_->clear();
   });
   side_layout->addWidget(nav_filter_);
 
@@ -527,9 +519,12 @@ void MainWindow::build_ui() {
   if (nav_filter_) nav_filter_->setAccessibleName(QStringLiteral("Filter navigation screens"));
   if (nav_tree_) nav_tree_->setAccessibleName(QStringLiteral("Navigation sidebar"));
   if (theme_box_) theme_box_->setAccessibleName(QStringLiteral("Dashboard theme selector"));
+  if (desk_box_ && nav_filter_) QWidget::setTabOrder(desk_box_, nav_filter_);
   if (nav_filter_ && nav_tree_) QWidget::setTabOrder(nav_filter_, nav_tree_);
 
   setCentralWidget(central);
+  // Typing starts in the filter, as it did while the filter was the sidebar's first control.
+  if (nav_filter_) nav_filter_->setFocus(Qt::OtherFocusReason);
   update_status_bar_pills();
 
   // Global window shortcuts (#250 + Lane 28 font scaling): active across all screens. The

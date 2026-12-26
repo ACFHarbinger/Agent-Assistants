@@ -1,5 +1,6 @@
 #include "app/main_window.hpp"
 #include "core/global_shortcuts.hpp"
+#include "core/nav_desks.hpp"
 
 #include <memory>
 #include <string>
@@ -101,6 +102,12 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
   push_action("global.sidebar.toggle", "Toggle Navigation Sidebar", "Global", "Ctrl+B",
               "sidebar collapse expand hide show navigation", PaletteKind::GlobalAction,
               [self]() { self->toggle_sidebar(); });
+  for (const std::string& desk : desk_choices()) {
+    const std::string label = desk_label(desk);
+    push_action("global.desk." + desk, (desk == kAllDesk ? "Sidebar: Show " : "Sidebar: Open ") + label, "Global",
+                "", "desk sidebar screens group workspace filter " + label, PaletteKind::GlobalAction,
+                [self, desk]() { self->set_nav_desk(desk); });
+  }
   push_action("global.nav.back", "Navigate Back", "Global", "Alt+Left",
               "back history previous route navigation", PaletteKind::GlobalAction,
               [self]() { self->navigate_back(); });

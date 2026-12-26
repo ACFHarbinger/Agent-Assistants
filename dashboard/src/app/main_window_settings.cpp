@@ -50,6 +50,7 @@ void MainWindow::apply_theme_options(const ThemeOptions& options, bool persist) 
   setStyleSheet(QString::fromStdString(stylesheet_for_theme(styled)));
   update_tasks_nav_badge();
   update_questions_nav_badge();
+  size_desk_rule();
   update_status_bar_pills();
   if (theme_box_) {
     const int idx = theme_box_->findData(QString::fromStdString(clean.theme_id));
@@ -124,6 +125,8 @@ void MainWindow::apply_setting_change(const std::string& key, const std::string&
     if (next != theme_options_) apply_theme_options(next, false);
   } else if (key == "ui.sidebar_collapsed") {
     if ((value == "true") != sidebar_collapsed_) apply_sidebar_collapsed(value == "true", false);
+  } else if (key == "ui.nav_desk") {
+    apply_nav_desk(value, false);
   } else if (key == "ui.task_tray_collapsed" && task_tray_) {
     const QSignalBlocker block(task_tray_);  // collapsed_changed persists
     task_tray_->set_collapsed(value == "true");
@@ -138,7 +141,7 @@ void MainWindow::apply_settings_from_store() {
   if (!settings_) return;
   const ThemeOptions next = load_theme_options(*settings_);
   if (next != theme_options_) apply_theme_options(next, false);
-  for (const char* key : {"ui.sidebar_collapsed", "ui.task_tray_collapsed", "logging.level"}) {
+  for (const char* key : {"ui.sidebar_collapsed", "ui.nav_desk", "ui.task_tray_collapsed", "logging.level"}) {
     apply_setting_change(key, settings_->value(key));
   }
   apply_shortcut_bindings();

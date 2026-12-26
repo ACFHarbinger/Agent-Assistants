@@ -100,6 +100,15 @@ class MainWindow : public QMainWindow {
   void set_sidebar_collapsed(bool collapsed);
   void toggle_sidebar() { set_sidebar_collapsed(!sidebar_collapsed_); }
 
+  // The sidebar's desk (core/nav_desks.hpp): "review" to "crew", or "all" for every screen
+  // under its group. A desk filters the sidebar; it opens no screen. Opening a screen the
+  // desk does not list shows the first desk that lists it.
+  const std::string& nav_desk() const { return nav_desk_; }
+  void set_nav_desk(const std::string& desk);
+  QComboBox* nav_desk_box() const { return desk_box_; }
+  // Every sidebar item that opens a screen, top to bottom, in a desk or under the groups.
+  std::vector<QTreeWidgetItem*> nav_screen_items() const;
+
   // Handles single-instance activation from a secondary launch: focuses the
   // window and opens `--video` or `--screen` if provided.
   void activate_from_external(const QString& video_path, const QString& screen_uri);
@@ -256,6 +265,10 @@ class MainWindow : public QMainWindow {
   void sync_nav_selection(const std::string& screen_id);
   void update_nav_history_buttons();
   void apply_sidebar_collapsed(bool collapsed, bool persist);
+  QComboBox* build_desk_box(QWidget* parent);
+  void apply_nav_desk(const std::string& desk, bool persist);
+  void fill_desk_tree();
+  void size_desk_rule();
   bool handle_escape_for_widget(QWidget* target);
   void update_tasks_nav_badge();
   void update_questions_nav_badge();
@@ -330,6 +343,9 @@ class MainWindow : public QMainWindow {
   bool navigating_history_ = false;
   bool sidebar_collapsed_ = false;
   int last_sidebar_width_ = 240;
+  std::string nav_desk_ = "all";
+  QComboBox* desk_box_ = nullptr;
+  QTreeWidgetItem* desk_rule_ = nullptr;  // the line under a desk's pinned screens
 
   // Tracks online state and avoids duplicate screen re-activation / overlapping polls.
   bool control_online_ = false;

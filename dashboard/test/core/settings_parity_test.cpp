@@ -57,7 +57,7 @@ std::string sample_value(const PreferenceDefinition& row) {
       candidates = {"#2a2440",        "obsidian",        "compact",   "tile",    "DejaVu Sans",
                     "/var/tmp/settings-parity-bg.png",   "jobs",      "pending", "video",
                     "Ctrl+Alt+S",     "warning",         "lead,partner1", "lead", "sample-text",
-                    "current_tab"};
+                    "current_tab",    "review"};
       break;
   }
   for (const auto& candidate : candidates) {

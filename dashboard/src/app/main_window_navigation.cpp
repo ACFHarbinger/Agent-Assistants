@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include "core/nav_desks.hpp"
 #include "core/nav_registry.hpp"
 #include "core/url_policy.hpp"
 #include "ui/frame/layout_store.hpp"
@@ -112,6 +113,8 @@ bool MainWindow::navigate_to(const NavigationRequest& request) {
     settings_->set_string("ui.last_screen", resolved_id);
     settings_->save();
   }
+  // The sidebar follows: a screen the open desk does not list shows the desk that lists it.
+  apply_nav_desk(desk_after_opening(nav_desk_, resolved_id), true);
   sync_nav_selection(resolved_id);
   return true;
 }
@@ -224,31 +227,30 @@ void MainWindow::set_nav_filter(const QString& query) {
   if (nav_filter_) nav_filter_->setText(query);
 }
 
-int MainWindow::visible_nav_item_count() const {
-  int count = 0;
-  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-    count += nav_tree_->topLevelItem(i)->childCount();
-  }
-  return count;
-}
+int MainWindow::visible_nav_item_count() const { return static_cast<int>(nav_screen_items().size()); }
 
 QString MainWindow::nav_item_text(const std::string& screen_id) const {
-  if (!nav_tree_) return {};
   const QString target = QString::fromStdString(screen_id);
-  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
-    for (int j = 0; j < group->childCount(); ++j) {
-      QTreeWidgetItem* child = group->child(j);
-      if (child->data(0, kRoleScreenId).toString() == target) {
-        return child->text(0);
-      }
-    }
+  for (const QTreeWidgetItem* item : nav_screen_items()) {
+    if (item->data(0, kRoleScreenId).toString() == target) return item->text(0);
   }
   return {};
 }
 
+// With a desk open and no filter text the sidebar is that desk's list. Filter text searches
+// every screen, under the groups, from any desk.
 void MainWindow::rebuild_nav_tree(const QString& query) {
   nav_tree_->clear();
+  desk_rule_ = nullptr;
+  const bool desk_list = nav_desk_ != kAllDesk && query.isEmpty();
+  nav_tree_->setRootIsDecorated(!desk_list);
+  if (desk_list) {
+    fill_desk_tree();
+    update_tasks_nav_badge();
+    update_questions_nav_badge();
+    sync_nav_selection(active_screen_id_);
+    return;
+  }
   std::vector<ScreenDescriptor> all;
   all.reserve(screen_order_.size());
   for (const auto& id : screen_order_) {
@@ -296,20 +298,14 @@ void MainWindow::sync_nav_selection(const std::string& screen_id) {
     return;
   }
   const QString target = QString::fromStdString(screen_id);
-  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
-    if (!group) continue;
-    for (int j = 0; j < group->childCount(); ++j) {
-      QTreeWidgetItem* child = group->child(j);
-      if (child && child->data(0, kRoleScreenId).toString() == target) {
-        group->setExpanded(true);
-        nav_tree_->clearSelection();
-        nav_tree_->setCurrentItem(child);
-        child->setSelected(true);
-        nav_tree_->scrollToItem(child);
-        return;
-      }
-    }
+  for (QTreeWidgetItem* item : nav_screen_items()) {
+    if (item->data(0, kRoleScreenId).toString() != target) continue;
+    if (item->parent()) item->parent()->setExpanded(true);
+    nav_tree_->clearSelection();
+    nav_tree_->setCurrentItem(item);
+    item->setSelected(true);
+    nav_tree_->scrollToItem(item);
+    return;
   }
   nav_tree_->setCurrentItem(nullptr);
   nav_tree_->clearSelection();
@@ -323,54 +319,40 @@ std::string MainWindow::selected_nav_screen_id() const {
 }
 
 void MainWindow::update_tasks_nav_badge() {
-  if (!nav_tree_) return;
-  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
-    for (int j = 0; j < group->childCount(); ++j) {
-      QTreeWidgetItem* child = group->child(j);
-      if (child->data(0, kRoleScreenId).toString() == "tasks") {
-        QFont f = child->font(0);
-        if (tasks_unread_count_ > 0) {
-          child->setText(0, QString("Tasks (%1)").arg(tasks_unread_count_));
-          f.setBold(true);
-          const QColor accent =
-              (current_theme_ == "parchment") ? QColor("#b33b2e") : QColor("#f5b041");
-          child->setForeground(0, QBrush(accent));
-        } else {
-          child->setText(0, "Tasks");
-          f.setBold(false);
-          child->setData(0, Qt::ForegroundRole, QVariant());
-        }
-        child->setFont(0, f);
-        return;
-      }
+  for (QTreeWidgetItem* child : nav_screen_items()) {
+    if (child->data(0, kRoleScreenId).toString() != "tasks") continue;
+    QFont f = child->font(0);
+    if (tasks_unread_count_ > 0) {
+      child->setText(0, QString("Tasks (%1)").arg(tasks_unread_count_));
+      f.setBold(true);
+      const QColor accent = (current_theme_ == "parchment") ? QColor("#b33b2e") : QColor("#f5b041");
+      child->setForeground(0, QBrush(accent));
+    } else {
+      child->setText(0, "Tasks");
+      f.setBold(false);
+      child->setData(0, Qt::ForegroundRole, QVariant());
     }
+    child->setFont(0, f);
+    return;
   }
 }
 
 void MainWindow::update_questions_nav_badge() {
-  if (!nav_tree_) return;
-  for (int i = 0; i < nav_tree_->topLevelItemCount(); ++i) {
-    QTreeWidgetItem* group = nav_tree_->topLevelItem(i);
-    for (int j = 0; j < group->childCount(); ++j) {
-      QTreeWidgetItem* child = group->child(j);
-      if (child->data(0, kRoleScreenId).toString() == "bus") {
-        QFont f = child->font(0);
-        if (questions_waiting_count_ > 0) {
-          child->setText(0, QStringLiteral("Agent Bus & Questions (%1)").arg(questions_waiting_count_));
-          f.setBold(true);
-          const QColor accent =
-              (current_theme_ == "parchment") ? QColor("#b33b2e") : QColor("#f5b041");
-          child->setForeground(0, QBrush(accent));
-        } else {
-          child->setText(0, QStringLiteral("Agent Bus & Questions"));
-          f.setBold(false);
-          child->setData(0, Qt::ForegroundRole, QVariant());
-        }
-        child->setFont(0, f);
-        return;
-      }
+  for (QTreeWidgetItem* child : nav_screen_items()) {
+    if (child->data(0, kRoleScreenId).toString() != "bus") continue;
+    QFont f = child->font(0);
+    if (questions_waiting_count_ > 0) {
+      child->setText(0, QStringLiteral("Agent Bus & Questions (%1)").arg(questions_waiting_count_));
+      f.setBold(true);
+      const QColor accent = (current_theme_ == "parchment") ? QColor("#b33b2e") : QColor("#f5b041");
+      child->setForeground(0, QBrush(accent));
+    } else {
+      child->setText(0, QStringLiteral("Agent Bus & Questions"));
+      f.setBold(false);
+      child->setData(0, Qt::ForegroundRole, QVariant());
     }
+    child->setFont(0, f);
+    return;
   }
 }
 
