@@ -133,10 +133,19 @@ void TaskTrayWidget::set_collapsed(bool collapsed) {
   emit collapsed_changed(collapsed_);
 }
 
+void TaskTrayWidget::move_header_to(QLayout* bar) {
+  bar->addWidget(header_btn_);
+  // Kept as a fact of its own: a layout that is not on a widget yet gives the button its new
+  // parent later, so the button's parent cannot be asked here.
+  header_moved_ = true;
+  apply_visibility();
+  reposition(top_);
+}
+
 bool TaskTrayWidget::panel_shown() const {
   // With the toggle in the header bar, the panel only drops down when it is
   // expanded and has something to show; "nothing open" covers nothing.
-  if (header_btn_->parentWidget() == this) return true;
+  if (!header_moved_) return true;
   return !collapsed_ && row_count_ > 0;
 }
 
@@ -254,7 +263,7 @@ void TaskTrayWidget::reposition(int top) {
   header_btn_->ensurePolished();
   const QMargins m = layout()->contentsMargins();
   const int chrome = m.top() + m.bottom() + 2 * frameWidth();
-  const bool header_inside = header_btn_->parentWidget() == this;
+  const bool header_inside = !header_moved_;
   const int header_h =
       header_inside ? std::max(header_btn_->sizeHint().height(),
                                header_btn_->minimumSizeHint().height())

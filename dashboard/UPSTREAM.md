@@ -73,7 +73,7 @@ did not are verbatim at the new pin.
 | `src/app/shortcut_help_dialog.hpp` | adapted | The constructor takes no theme name. |
 | `src/app/single_instance.cpp` | adapted | Socket prefix `ca-dashboard-` so it never collides with an RP dashboard. |
 | `src/app/single_instance.hpp` | verbatim | |
-| `src/app/task_tray_widget.cpp` | adapted | Initializes panel child visibility from `collapsed_` and clamps `reposition()` top offset (UI-UPGRADE Phase 1). |
+| `src/app/task_tray_widget.cpp` | adapted | Initializes panel child visibility from `collapsed_` and clamps `reposition()` top offset (UI-UPGRADE Phase 1). `move_header_to()` puts the toggle in the header bar and decides again whether the panel shows, so an empty tray is not left over the screen. |
 | `src/app/task_tray_widget.hpp` | adapted | Defaults `collapsed_` to `true` so the Open Tasks tray starts collapsed (UI-UPGRADE Phase 1). |
 | `src/core/account.cpp` | ca-only | Qt-free account helpers: `/health` identity, profile names, keyring keys. |
 | `src/core/account.hpp` | ca-only | |
@@ -1221,6 +1221,7 @@ did not are verbatim at the new pin.
 | `test/app/screen_capture_looks.cpp` | ca-only | `screen_capture` runs itself once for each look, so no picture shows what an earlier look left in the window. |
 | `test/app/screen_capture_looks.hpp` | ca-only | Interface of the above. |
 | `test/app/shell_dialogs_theme_gui_test.cpp` | ca-only | The command palette and the shortcut help take their colours and sizes from the theme of their window, also when it changes while they are open. |
+| `test/app/task_tray_gui_test.cpp` | ca-only | The open-tasks tray covers nothing until it has a task to show, from the moment the window opens. |
 | `test/app/theme_sizes_gui_test.cpp` | ca-only | The main window hands its theme's sizes to the widgets in it and keeps them current. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |

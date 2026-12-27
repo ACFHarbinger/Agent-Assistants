@@ -3,7 +3,7 @@
 // Floating "open tasks" dropdown shown over every dashboard screen.
 //
 // The toggle button ("▾ Tasks · 1 in progress · 6 waiting") can live in the
-// window's header bar (see header_button()); clicking it drops the panel down
+// window's header bar (see move_header_to()); clicking it drops the panel down
 // over the top-right of the content area or rolls it up, so a collapsed tray
 // covers nothing. The panel lists open overseer tasks (in progress
 // first, then waiting) with the steps each one still needs: the note's ask-block
@@ -16,6 +16,7 @@
 #include "screens/tasks/tasks_model.hpp"
 
 class QLabel;
+class QLayout;
 class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
@@ -43,8 +44,12 @@ class TaskTrayWidget : public QFrame {
   int step_count() const { return steps_; }
   // Whether the drop-down panel should be on screen (expanded with open tasks).
   bool panel_shown() const;
-  // The toggle. MainWindow moves it into the header bar; the panel follows it.
+  // The toggle. It starts inside the tray; move_header_to() puts it in the window's header bar.
   QPushButton* header_button() const { return header_btn_; }
+  // Moves the toggle into `bar`. A tray that keeps its toggle always shows; one whose toggle
+  // is elsewhere shows only while it is expanded and has a task to list, so whether it shows
+  // is decided again here and not left until the next task list arrives.
+  void move_header_to(QLayout* bar);
   QPushButton* close_button() const { return close_btn_; }
   QPushButton* footer_button() const { return footer_btn_; }
 
@@ -64,6 +69,7 @@ class TaskTrayWidget : public QFrame {
 
   tasks::TaskList list_;
   bool collapsed_ = true;
+  bool header_moved_ = false;  // the toggle was given to a bar of the window
   int in_progress_ = 0;
   int waiting_ = 0;
   int row_count_ = 0;

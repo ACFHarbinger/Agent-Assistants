@@ -174,7 +174,7 @@ void MainWindow::build_ui() {
   // header on every screen; defaults collapsed so it never blocks controls on startup.
   // Its toggle sits here in the header bar; the panel drops below the header.
   task_tray_ = new TaskTrayWidget(right);
-  header_tools->addWidget(task_tray_->header_button());
+  task_tray_->move_header_to(header_tools);
 
   palette_btn_ = new QPushButton("Commands (Ctrl+K)", header_bar_);
   palette_btn_->setToolTip("Open command palette to jump to any screen or run actions (Ctrl+K)");

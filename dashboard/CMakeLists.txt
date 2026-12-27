@@ -461,6 +461,14 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     add_test(NAME main_window_closed_reply_gui_test COMMAND main_window_closed_reply_gui_test)
     set_tests_properties(main_window_closed_reply_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The open-tasks tray covers nothing until it has a task to show.
+    add_executable(task_tray_gui_test test/app/task_tray_gui_test.cpp)
+    target_link_libraries(task_tray_gui_test PRIVATE dashboard_shell)
+    target_include_directories(task_tray_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
+    target_compile_options(task_tray_gui_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME task_tray_gui_test COMMAND task_tray_gui_test)
+    set_tests_properties(task_tray_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(nav_desks_restart_gui_test test/app/nav_desks_restart_gui_test.cpp)
     target_link_libraries(nav_desks_restart_gui_test PRIVATE dashboard_shell)
     target_include_directories(nav_desks_restart_gui_test PRIVATE ${DASHBOARD_TEST_ROOT})
