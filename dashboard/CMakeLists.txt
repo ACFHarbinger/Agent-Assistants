@@ -492,7 +492,8 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     set_tests_properties(shell_dialogs_theme_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Pictures of every screen for a before-and-after comparison. Run by hand, not a test.
-    add_executable(screen_capture test/app/screen_capture.cpp test/app/screen_capture_atlas.cpp)
+    add_executable(screen_capture test/app/screen_capture.cpp test/app/screen_capture_atlas.cpp
+                 test/app/screen_capture_looks.cpp)
     target_link_libraries(screen_capture PRIVATE dashboard_shell)
     target_include_directories(screen_capture PRIVATE ${DASHBOARD_TEST_ROOT})
     target_compile_options(screen_capture PRIVATE -Wall -Wextra -Wpedantic)

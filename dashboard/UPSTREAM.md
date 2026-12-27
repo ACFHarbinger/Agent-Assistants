@@ -1215,6 +1215,8 @@ did not are verbatim at the new pin.
 | `test/app/screen_capture.cpp` | ca-only | Hand-run: saves a picture of every screen and of the two shell dialogs, offscreen, with no server and an empty data folder, for a before-and-after comparison. Refuses an output folder inside a git checkout. |
 | `test/app/screen_capture_atlas.cpp` | ca-only | The Atlas pictures of `screen_capture --atlas`: fills the Atlas from the tests' fixtures and takes its views, tabs, toggles, selections, dialogs and pop-out windows. |
 | `test/app/screen_capture_atlas.hpp` | ca-only | Interface of the above. |
+| `test/app/screen_capture_looks.cpp` | ca-only | `screen_capture` runs itself once for each look, so no picture shows what an earlier look left in the window. |
+| `test/app/screen_capture_looks.hpp` | ca-only | Interface of the above. |
 | `test/app/shell_dialogs_theme_gui_test.cpp` | ca-only | The command palette and the shortcut help take their colours and sizes from the theme of their window, also when it changes while they are open. |
 | `test/app/theme_sizes_gui_test.cpp` | ca-only | The main window hands its theme's sizes to the widgets in it and keeps them current. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |

@@ -247,6 +247,10 @@ void AtlasPictures::plain() {
   a->set_nudge_mode(false);
   a->map_widget()->set_layers_popover_visible(false);
   a->map_widget()->set_changed_since_enabled(false);
+  // The inspector's two folding cards as a person first finds them, or every look after the
+  // first would inherit what the last one left folded.
+  a->completeness_card()->set_expanded(true);
+  a->mentions_section()->set_expanded(false);
   a->fit_map();
 }
 
@@ -337,6 +341,7 @@ void AtlasPictures::selected(QTimer& unblock) {
   take("select-character-cards");
   a->completeness_card()->set_expanded(false);
   a->mentions_section()->set_expanded(false);
+  take("select-character-relationships");
   a->set_safe_share(true);
   take("select-character-safe-share");
   plain();

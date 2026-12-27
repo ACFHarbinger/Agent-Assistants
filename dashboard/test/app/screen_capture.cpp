@@ -29,6 +29,9 @@
 // moved, so `just harness::shots-diff` leaves that area out. Two runs of one build then give the same
 // pictures, but for a screen that prints the time (Agents > Overview's "Updated 19:22:10").
 //
+// Asked for more than one look (theme, density, text scale, size), it runs itself once for
+// each: a window keeps what one look did to it, and the next look's pictures would show it.
+//
 // A screen that asks the theme for a size by a misspelt name gets 0, which a picture shows as
 // a missing gap at best. Every such name is printed at the end and the run exits 1.
 #include <QApplication>
@@ -63,6 +66,7 @@
 #include "app/main_window.hpp"
 #include "app/pipeline_status_strip.hpp"
 #include "app/screen_capture_atlas.hpp"
+#include "app/screen_capture_looks.hpp"
 #include "app/shortcut_help_dialog.hpp"
 #include "core/command_palette.hpp"
 #include "core/nav_desks.hpp"
@@ -88,6 +92,7 @@ struct Options {
   bool dialogs = false;
   bool jobs = false;  // the job strip and its list, with made-up jobs
   bool atlas = false;  // the Atlas, filled from fixtures
+  bool one_of_many = false;  // this process takes one look of a run of several
   int settle_ms = 1500;
 };
 
@@ -114,8 +119,11 @@ Options parse(const QStringList& args) {
   Options o;
   for (int i = 1; i < args.size(); ++i) {
     const QString& a = args[i];
-    if (a == QStringLiteral("--dialogs") || a == QStringLiteral("--jobs") || a == QStringLiteral("--atlas")) {
-      (a == QStringLiteral("--jobs") ? o.jobs : a == QStringLiteral("--atlas") ? o.atlas : o.dialogs) = true;
+    bool* flag = a == QStringLiteral("--dialogs") ? &o.dialogs : a == QStringLiteral("--jobs") ? &o.jobs
+                 : a == QStringLiteral("--atlas") ? &o.atlas
+                 : a == QLatin1String(capture::kOneOfMany) ? &o.one_of_many : nullptr;
+    if (flag) {
+      *flag = true;
       continue;
     }
     if (i + 1 >= args.size()) stop(a + QStringLiteral(" needs a value"));
@@ -304,18 +312,21 @@ int main(int argc, char* argv[]) {
   for (int i = 0; i < argc; ++i) arguments << QString::fromLocal8Bit(argv[i]);
   const Options o = parse(arguments);
   refuse_checkout(o.out);  // before anything is made or opened
+  const QDir folder(QDir(o.out).filePath(o.label));
+  const capture::Looks looks{o.themes, o.densities, o.scales, o.sizes};
+  if (looks.count() > 1) return capture::one_process_per_look(arguments, folder, looks);
   const fs::path root = empty_world();
   use_fixed_closed_port();
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
   QApplication::setCursorFlashTime(0);  // a blinking caret would make two runs differ
   g_other_messages = qInstallMessageHandler(note_misspelt_sizes);
-  const QDir folder(QDir(o.out).filePath(o.label));
   if (!folder.mkpath(QStringLiteral("."))) stop(QStringLiteral("cannot create ") + folder.path());
   QFile manifest_file(folder.filePath(QStringLiteral("manifest.tsv")));
-  if (!manifest_file.open(QIODevice::WriteOnly | QIODevice::Text)) stop(QStringLiteral("cannot write the manifest"));
+  const auto how = o.one_of_many ? QIODevice::Append : QIODevice::WriteOnly;
+  if (!manifest_file.open(how | QIODevice::Text)) stop(QStringLiteral("cannot write the manifest"));
   QTextStream manifest(&manifest_file);
-  manifest << "file\tasked\ttheme\tdensity\tscale\tasked_size\tpixels\topened\tshown\twaited_ms\tmoving\tsidebar\n";
+  if (!o.one_of_many) manifest << capture::kManifestHeader;
 
   int saved = 0;
   {
