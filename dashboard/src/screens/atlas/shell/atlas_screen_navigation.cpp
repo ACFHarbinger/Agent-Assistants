@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -168,10 +169,10 @@ void AtlasWidget::populate_causeway_list(const QStringList& member_ids) {
     btn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(QString::fromStdString(r->description));
-    btn->setStyleSheet(
-        "QPushButton { text-align: left; padding: 7px 10px; background: #291c15; "
-        "color: #f4e8d8; border: 1px solid #593e2e; border-radius: 6px; }"
-        "QPushButton:hover { background: #3b281d; border-color: #e5b254; }");
+    atlas::set_style(btn,
+        "QPushButton { text-align: left; padding: @space_sm @space_lg; background: @button_bg; "
+        "color: @text; border: 1px solid @button_border; border-radius: @radius_sm; }"
+        "QPushButton:hover { background: @button_hover; border-color: @accent; }");
     const QString rid = QString::fromStdString(r->id);
     connect(btn, &QPushButton::clicked, this, [this, rid]() { select_pin(rid, true); });
     causeway_list_layout_->addWidget(btn);

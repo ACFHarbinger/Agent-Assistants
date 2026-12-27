@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_retired_names_panel.hpp"
 
 #include <QFrame>
@@ -17,10 +18,10 @@ QPushButton* make_open_source_btn(QWidget* parent) {
   btn->setCursor(Qt::PointingHandCursor);
   btn->setToolTip(
       QStringLiteral("Open this markdown file at the exact retired-name line (read-only)"));
-  btn->setStyleSheet(
-      "QPushButton { background: #32231b; color: #f2e6d6; border: 1px solid #6b4e38; "
-      "border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #463125; border-color: #e5b254; color: #f6d37b; }");
+  atlas::set_style(btn,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; color: @accent; }");
   return btn;
 }
 
@@ -30,32 +31,30 @@ AtlasRetiredNamesPanel::AtlasRetiredNamesPanel(QWidget* parent) : QWidget(parent
 
 void AtlasRetiredNamesPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(5);
+  ui::theme_gaps(this, root, "space_xs", {"0"});
 
   auto* hdr_bar = new QFrame(this);
-  hdr_bar->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 7px; }");
+  atlas::set_style(hdr_bar,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }");
   auto* hlay = new QHBoxLayout(hdr_bar);
-  hlay->setContentsMargins(8, 5, 8, 5);
-  hlay->setSpacing(5);
+  ui::theme_gaps(hdr_bar, hlay, "space_xs", {"space_md", "space_xs"});
 
   header_label_ = new QLabel(QStringLiteral("Retired Names (0)"), hdr_bar);
   header_label_->setWordWrap(true);
   header_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  header_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #cbb6e8; font-weight: bold; "
-      "font-size: 11px; }");
+  atlas::set_style(header_label_,
+      "QLabel { background: transparent; border: none; color: @text; font-weight: bold; "
+      "font-size: @fs_caption; }");
   hlay->addWidget(header_label_, 1);
 
   refresh_btn_ = new QPushButton(QStringLiteral("↻"), hdr_bar);
-  refresh_btn_->setFixedWidth(26);
+  refresh_btn_->setMinimumWidth(26);
   refresh_btn_->setCursor(Qt::PointingHandCursor);
   refresh_btn_->setToolTip(QStringLiteral("Reload retired-name occurrences from /lore/concordance"));
-  refresh_btn_->setStyleSheet(
-      "QPushButton { background: #261a14; color: #f2e6d6; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 2px; font-weight: bold; font-size: 11px; }"
-      "QPushButton:hover { border-color: #e5b254; color: #f6d37b; }");
+  atlas::set_style(refresh_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs; font-weight: bold; font-size: @fs_caption; }"
+      "QPushButton:hover { border-color: @accent; color: @accent; }");
   connect(refresh_btn_, &QPushButton::clicked, this, &AtlasRetiredNamesPanel::retry_requested);
   hlay->addWidget(refresh_btn_);
   root->addWidget(hdr_bar);
@@ -68,13 +67,12 @@ void AtlasRetiredNamesPanel::build_ui() {
   scroll_area_ = new QScrollArea(this);
   scroll_area_->setWidgetResizable(true);
   scroll_area_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll_area_->setStyleSheet(
-      "QScrollArea { background: #1c130f; border: 1px solid #463022; border-radius: 8px; }");
+  atlas::set_style(scroll_area_,
+      "QScrollArea { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; }");
   cards_host_ = new QWidget(scroll_area_);
   cards_host_->setMinimumWidth(0);
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(6, 6, 6, 8);
-  cards_layout_->setSpacing(6);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_sm", {"space_sm", "space_sm", "space_sm", "space_md"});
   cards_layout_->addStretch(1);
   scroll_area_->setWidget(cards_host_);
   root->addWidget(scroll_area_, 1);
@@ -206,11 +204,10 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
     const bool collapsed = collapsed_groups_.contains(group_key);
 
     auto* card = new QFrame(cards_host_);
-    card->setStyleSheet(
-        "QFrame { background: #231820; border: 1px solid #4c374f; border-radius: 7px; }");
+    atlas::set_style(card,
+        "QFrame { background: @surface; border: 1px solid @border; border-radius: @radius_sm; }");
     auto* clay = new QVBoxLayout(card);
-    clay->setContentsMargins(7, 6, 7, 6);
-    clay->setSpacing(5);
+    ui::theme_gaps(card, clay, "space_xs", {"space_sm"});
 
     // Card header: collapse chevron + "Lady Séraphine → now Aster Kensington" + count pill + jump.
     auto* hdr_row = new QHBoxLayout();
@@ -222,10 +219,10 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
     toggle_btn->setCursor(Qt::PointingHandCursor);
     toggle_btn->setToolTip(QString::fromStdString(g.search_subtitle));
     toggle_btn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    toggle_btn->setStyleSheet(
-        "QPushButton { background: transparent; border: none; color: #d8c6f0; text-align: left; "
-        "font-weight: bold; font-size: 11px; padding: 1px 2px; }"
-        "QPushButton:hover { color: #f6d37b; }");
+    atlas::set_style(toggle_btn,
+        "QPushButton { background: transparent; border: none; color: @text; text-align: left; "
+        "font-weight: bold; font-size: @fs_caption; padding: @space_xxs @space_xxs; }"
+        "QPushButton:hover { color: @accent; }");
     connect(toggle_btn, &QPushButton::clicked, this, [this, group_key]() {
       if (collapsed_groups_.contains(group_key)) {
         collapsed_groups_.remove(group_key);
@@ -238,9 +235,9 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
 
     auto* count_pill = new QLabel(QString::number(g.occurrences.size()), card);
     count_pill->setToolTip(QStringLiteral("%1 document occurrence(s)").arg(g.occurrences.size()));
-    count_pill->setStyleSheet(
-        "QLabel { background: #33243b; color: #cbb6e8; border: 1px solid #6b4e7d; "
-        "border-radius: 7px; padding: 1px 6px; font-size: 10px; font-weight: bold; }");
+    atlas::set_style(count_pill,
+        "QLabel { background: @surface; color: @text; border: 1px solid @border; "
+        "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }");
     hdr_row->addWidget(count_pill);
 
     if (!g.former_of_id.empty() && !g.current_entity_kind.empty()) {
@@ -252,10 +249,10 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
       jump_btn->setToolTip(
           QStringLiteral("Jump to current entity %1 (retired name never resolves as an alias)")
               .arg(cur_q));
-      jump_btn->setStyleSheet(
-          "QPushButton { background: #2d1f2a; color: #e8dccb; border: 1px solid #6b4e73; "
-          "border-radius: 5px; padding: 1px 7px; font-size: 10px; font-weight: bold; }"
-          "QPushButton:hover { border-color: #e5b254; color: #f6d37b; }");
+      atlas::set_style(jump_btn,
+          "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+          "QPushButton:hover { border-color: @accent; color: @accent; }");
       connect(jump_btn, &QPushButton::clicked, this, [this, kind_q, id_q]() {
         emit entity_jump_requested(kind_q, id_q);
       });
@@ -274,8 +271,8 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
                                                 : concordance_file_basename(g.rule_source.file))),
             card);
         note->setWordWrap(true);
-        note->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #9c8da8; font-size: 10px; "
+        atlas::set_style(note,
+            "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_micro; "
             "font-style: italic; }");
         empty_row->addWidget(note, 1);
         if (!g.rule_source.file.empty()) {
@@ -296,11 +293,10 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
         for (size_t i = 0; i < limit; ++i) {
           const auto& occ = g.occurrences[i];
           auto* row_frame = new QFrame(card);
-          row_frame->setStyleSheet(
-              "QFrame { background: #1a1219; border: 1px solid #3c2a3f; border-radius: 5px; }");
+          atlas::set_style(row_frame,
+              "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }");
           auto* rlay = new QVBoxLayout(row_frame);
-          rlay->setContentsMargins(6, 5, 6, 5);
-          rlay->setSpacing(3);
+          ui::theme_gaps(row_frame, rlay, "space_xxs", {"space_sm", "space_xs"});
 
           auto* top_row = new QHBoxLayout();
           top_row->setSpacing(5);
@@ -308,25 +304,25 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
           const QString base_q = QString::fromStdString(concordance_file_basename(occ.file));
           auto* file_lbl = new QLabel(base_q, row_frame);
           file_lbl->setToolTip(QString::fromStdString(occ.file));
-          file_lbl->setStyleSheet(
-              "QLabel { background: transparent; border: none; color: #f2e6d6; font-weight: bold; "
-              "font-size: 10px; }");
+          atlas::set_style(file_lbl,
+              "QLabel { background: transparent; border: none; color: @text; font-weight: bold; "
+              "font-size: @fs_micro; }");
           top_row->addWidget(file_lbl);
 
           if (occ.line > 0) {
             auto* line_lbl = new QLabel(QStringLiteral(":%1").arg(occ.line), row_frame);
-            line_lbl->setStyleSheet(
-                "QLabel { background: #2d1f33; color: #cbb6e8; border: 1px solid #594162; "
-                "border-radius: 4px; padding: 0px 5px; font-size: 10px; font-family: monospace; }");
+            atlas::set_style(line_lbl,
+                "QLabel { background: @surface; color: @text; border: 1px solid @border; "
+                "border-radius: @radius_xs; padding: 0px @space_xs; font-size: @fs_micro; font-family: monospace; }");
             top_row->addWidget(line_lbl);
           }
 
           if (!occ.anchor.empty()) {
             auto* anch_lbl = new QLabel(QString::fromStdString(occ.anchor), row_frame);
             anch_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-            anch_lbl->setStyleSheet(
-                "QLabel { background: transparent; border: none; color: #9c8da8; "
-                "font-size: 10px; }");
+            atlas::set_style(anch_lbl,
+                "QLabel { background: transparent; border: none; color: @muted; "
+                "font-size: @fs_micro; }");
             top_row->addWidget(anch_lbl, 1);
           } else {
             top_row->addStretch(1);
@@ -346,9 +342,9 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
             const std::string snippet = format_mentions_context_snippet(occ.context, occ.text, 130);
             auto* ctx_lbl = new QLabel(QString::fromStdString(snippet), row_frame);
             ctx_lbl->setWordWrap(true);
-            ctx_lbl->setStyleSheet(
-                "QLabel { background: transparent; border: none; color: #c4b3cb; "
-                "font-size: 10px; }");
+            atlas::set_style(ctx_lbl,
+                "QLabel { background: transparent; border: none; color: @text_secondary; "
+                "font-size: @fs_micro; }");
             rlay->addWidget(ctx_lbl);
           }
           clay->addWidget(row_frame);
@@ -359,10 +355,10 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
           auto* more_btn = new QPushButton(
               QStringLiteral("Show %1 more occurrence%2…").arg(rem).arg(rem == 1 ? "" : "s"), card);
           more_btn->setCursor(Qt::PointingHandCursor);
-          more_btn->setStyleSheet(
-              "QPushButton { background: #2b1e2e; color: #cbb6e8; border: 1px solid #594162; "
-              "border-radius: 5px; padding: 3px 8px; font-size: 10px; font-weight: bold; }"
-              "QPushButton:hover { border-color: #e5b254; color: #f6d37b; }");
+          atlas::set_style(more_btn,
+              "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+              "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+              "QPushButton:hover { border-color: @accent; color: @accent; }");
           connect(more_btn, &QPushButton::clicked, this, [this, group_key]() {
             expanded_long_groups_.insert(group_key);
             rebuild_cards();

@@ -20,10 +20,10 @@ add_screen(extract_player DIR player
     player_session.cpp player_session.hpp shortcuts.cpp shortcuts.hpp time_format.cpp time_format.hpp
   CORE_LINK ${player_mpv_lib}
   QT extract_player_widget.cpp extract_player_widget_open_video.cpp extract_player_widget_rebuild_chips_bar.cpp
-    extract_player_widget_cut_marks.cpp extract_player_widget.hpp flow_layout.cpp flow_layout.hpp mpv_widget.cpp mpv_widget.hpp
+    extract_player_widget_cut_marks.cpp extract_player_widget.hpp mpv_widget.cpp mpv_widget.hpp
     scrub_bar_widget.cpp scrub_bar_widget.hpp time_input_widget.cpp time_input_widget.hpp
     video_tabs_widget.cpp video_tabs_widget.hpp
-  QT_LINK extract_player_core Qt6::Widgets Qt6::OpenGLWidgets)
+  QT_LINK extract_player_core screen_common_qt Qt6::Widgets Qt6::OpenGLWidgets)
 target_compile_definitions(extract_player_core PUBLIC ${player_mpv_define})
 
 add_screen_test(NAME extract_player_core_tests DIR player SOURCES player_core_test.cpp

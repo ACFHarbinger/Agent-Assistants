@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_commit_diff_dialog.hpp"
 
 #include <QApplication>
@@ -26,10 +27,10 @@ namespace {
 
 QString compact_btn_style() {
   return QStringLiteral(
-      "QPushButton { background: #261a14; color: #e2d1be; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 3px 9px; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { background: #36241b; color: #f6d37b; border-color: #e5b254; }"
-      "QPushButton:disabled { color: #6e5c4e; border-color: #36261d; }");
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; color: @accent; border-color: @accent; }"
+      "QPushButton:disabled { color: @disabled_text; border-color: @button_border; }");
 }
 
 }  // namespace
@@ -38,8 +39,8 @@ AtlasCommitDiffDialog::AtlasCommitDiffDialog(QWidget* parent) : QDialog(parent) 
   setWindowTitle(QStringLiteral("Commit Diff Preview (Read-Only)"));
   setMinimumSize(820, 560);
   resize(980, 680);
-  setStyleSheet(
-      "QDialog { background: #140d0a; color: #f0e2d0; }"
+  atlas::set_style(this,
+      "QDialog { background: @surface_alt; color: @text; }"
       "QScrollArea { background: transparent; border: none; }");
   build_ui();
 }
@@ -48,49 +49,47 @@ void AtlasCommitDiffDialog::set_api_client(rp::dashboard::ApiClient* api) { api_
 
 void AtlasCommitDiffDialog::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(12, 10, 12, 10);
-  root->setSpacing(8);
+  ui::theme_gaps(this, root, "space_md", {"space_xl", "space_lg"});
 
   // Header card: commit SHA, date, author, subject, stats, and read-only toolbar.
   auto* header_card = new QFrame(this);
-  header_card->setStyleSheet(
-      "QFrame { background: #1d130f; border: 1px solid #4b3425; border-radius: 9px; }");
+  atlas::set_style(header_card,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; }");
   auto* hlay = new QVBoxLayout(header_card);
-  hlay->setContentsMargins(12, 10, 12, 10);
-  hlay->setSpacing(6);
+  ui::theme_gaps(header_card, hlay, "space_sm", {"space_xl", "space_lg"});
 
   auto* top_row = new QHBoxLayout();
   top_row->setSpacing(8);
 
   sha_btn_ = new QPushButton(QStringLiteral("?"), header_card);
   sha_btn_->setCursor(Qt::PointingHandCursor);
-  sha_btn_->setStyleSheet(
-      "QPushButton { background: #16100d; color: #5ac6e4; border: 1px solid #3c5864; "
-      "border-radius: 6px; padding: 2px 8px; font-family: monospace; font-size: 12px; "
+  atlas::set_style(sha_btn_,
+      "QPushButton { background: @button_bg; color: @info; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; font-family: monospace; font-size: @fs_small; "
       "font-weight: bold; }"
-      "QPushButton:hover { background: #1f2b31; border-color: #5ac6e4; }");
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }");
   connect(sha_btn_, &QPushButton::clicked, this, &AtlasCommitDiffDialog::copy_sha_to_clipboard);
   top_row->addWidget(sha_btn_);
 
   meta_label_ = new QLabel(header_card);
   meta_label_->setWordWrap(true);
   meta_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  meta_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #b8a391; font-size: 12px; }");
+  atlas::set_style(meta_label_,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_small; }");
   top_row->addWidget(meta_label_, 1);
 
   auto* ro_badge = new QLabel(QStringLiteral("Read-Only Diff"), header_card);
-  ro_badge->setStyleSheet(
-      "QLabel { background: #261c16; color: #d4bfa8; border: 1px solid #594132; "
-      "border-radius: 9px; padding: 2px 8px; font-size: 10px; font-weight: bold; }");
+  atlas::set_style(ro_badge,
+      "QLabel { background: @surface; color: @text_secondary; border: 1px solid @border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }");
   top_row->addWidget(ro_badge);
   hlay->addLayout(top_row);
 
   subject_label_ = new QLabel(header_card);
   subject_label_->setWordWrap(true);
   subject_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  subject_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #f6e8d7; font-size: 14px; "
+  atlas::set_style(subject_label_,
+      "QLabel { background: transparent; border: none; color: @text; font-size: @fs_body; "
       "font-weight: bold; }");
   hlay->addWidget(subject_label_);
 
@@ -98,21 +97,21 @@ void AtlasCommitDiffDialog::build_ui() {
   ctrl_row->setSpacing(6);
 
   stats_label_ = new QLabel(QStringLiteral("Waiting for lore diff…"), header_card);
-  stats_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #c7b29e; font-size: 11px; "
+  atlas::set_style(stats_label_,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; "
       "font-weight: bold; }");
   ctrl_row->addWidget(stats_label_, 1);
 
   expand_all_btn_ = new QPushButton(QStringLiteral("Expand all"), header_card);
   expand_all_btn_->setCursor(Qt::PointingHandCursor);
-  expand_all_btn_->setStyleSheet(compact_btn_style());
+  atlas::set_style(expand_all_btn_, compact_btn_style());
   expand_all_btn_->setEnabled(false);
   connect(expand_all_btn_, &QPushButton::clicked, this, &AtlasCommitDiffDialog::expand_all_files);
   ctrl_row->addWidget(expand_all_btn_);
 
   collapse_all_btn_ = new QPushButton(QStringLiteral("Collapse all"), header_card);
   collapse_all_btn_->setCursor(Qt::PointingHandCursor);
-  collapse_all_btn_->setStyleSheet(compact_btn_style());
+  atlas::set_style(collapse_all_btn_, compact_btn_style());
   collapse_all_btn_->setEnabled(false);
   connect(collapse_all_btn_, &QPushButton::clicked, this,
           &AtlasCommitDiffDialog::collapse_all_files);
@@ -120,16 +119,16 @@ void AtlasCommitDiffDialog::build_ui() {
 
   reload_btn_ = new QPushButton(QStringLiteral("Reload"), header_card);
   reload_btn_->setCursor(Qt::PointingHandCursor);
-  reload_btn_->setStyleSheet(compact_btn_style());
+  atlas::set_style(reload_btn_, compact_btn_style());
   connect(reload_btn_, &QPushButton::clicked, this, &AtlasCommitDiffDialog::refresh);
   ctrl_row->addWidget(reload_btn_);
 
   auto* close_btn = new QPushButton(QStringLiteral("Close"), header_card);
   close_btn->setCursor(Qt::PointingHandCursor);
-  close_btn->setStyleSheet(
-      "QPushButton { background: #3a2b12; color: #f6d37b; border: 1px solid #e5b254; "
-      "border-radius: 6px; padding: 3px 12px; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { background: #4d3917; }");
+  atlas::set_style(close_btn,
+      "QPushButton { background: @button_bg; color: @accent; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_xl; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(close_btn, &QPushButton::clicked, this, &QDialog::accept);
   ctrl_row->addWidget(close_btn);
   hlay->addLayout(ctrl_row);
@@ -144,16 +143,16 @@ void AtlasCommitDiffDialog::build_ui() {
 
   // Truncation notice banner (visible only when server size cap truncated the diff).
   truncation_banner_ = new QFrame(this);
-  truncation_banner_->setStyleSheet(
-      "QFrame { background: #2c2010; border: 1px solid #c99238; border-radius: 7px; }");
+  atlas::set_style(truncation_banner_,
+      "QFrame { background: @surface; border: 1px solid @accent; border-radius: @radius_sm; }");
   auto* tlay = new QHBoxLayout(truncation_banner_);
-  tlay->setContentsMargins(10, 6, 10, 6);
+  ui::theme_gaps(truncation_banner_, tlay, nullptr, {"space_lg", "space_sm"});
   truncation_label_ = new QLabel(
       QStringLiteral("Diff truncated by server size cap — use Open Source to inspect full lore files."),
       truncation_banner_);
   truncation_label_->setWordWrap(true);
-  truncation_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #f7cf86; font-size: 11px; "
+  atlas::set_style(truncation_label_,
+      "QLabel { background: transparent; border: none; color: @accent; font-size: @fs_caption; "
       "font-weight: bold; }");
   tlay->addWidget(truncation_label_, 1);
   truncation_banner_->setVisible(false);
@@ -165,10 +164,9 @@ void AtlasCommitDiffDialog::build_ui() {
   scroll_area_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
   cards_host_ = new QWidget(scroll_area_);
-  cards_host_->setStyleSheet("QWidget { background: transparent; }");
+  atlas::set_style(cards_host_, "QWidget { background: transparent; }");
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(0, 0, 4, 8);
-  cards_layout_->setSpacing(10);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_lg", {"0", "0", "space_xs", "space_md"});
   cards_layout_->addStretch(1);
   scroll_area_->setWidget(cards_host_);
   root->addWidget(scroll_area_, 1);

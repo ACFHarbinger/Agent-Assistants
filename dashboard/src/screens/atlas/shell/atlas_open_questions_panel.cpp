@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_open_questions_panel.hpp"
 
 #include <QDate>
@@ -94,42 +95,40 @@ AtlasOpenQuestionsPanel::AtlasOpenQuestionsPanel(QWidget* parent) : QWidget(pare
 
 void AtlasOpenQuestionsPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(5);
+  ui::theme_gaps(this, root, "space_xs", {"0"});
 
   auto* hdr_bar = new QFrame(this);
-  hdr_bar->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 7px; }");
+  atlas::set_style(hdr_bar,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }");
   auto* hlay = new QHBoxLayout(hdr_bar);
-  hlay->setContentsMargins(8, 5, 8, 5);
-  hlay->setSpacing(6);
+  ui::theme_gaps(hdr_bar, hlay, "space_sm", {"space_md", "space_xs"});
 
   header_label_ = new QLabel(QStringLiteral("Open Questions (0)"), hdr_bar);
   header_label_->setWordWrap(true);
   header_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  header_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #f6d37b; font-weight: bold; "
-      "font-size: 11px; }");
+  atlas::set_style(header_label_,
+      "QLabel { background: transparent; border: none; color: @accent; font-weight: bold; "
+      "font-size: @fs_caption; }");
   hlay->addWidget(header_label_, 1);
 
   show_all_btn_ = new QPushButton(QStringLiteral("Show all"), hdr_bar);
   show_all_btn_->setCursor(Qt::PointingHandCursor);
-  show_all_btn_->setStyleSheet(
-      "QPushButton { background: #2d1f17; color: #f2e6d6; border: 1px solid #6b4e38; "
-      "border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; }");
+  atlas::set_style(show_all_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; }");
   connect(show_all_btn_, &QPushButton::clicked, this, [this]() { clear_entity_focus(); });
   show_all_btn_->hide();
   hlay->addWidget(show_all_btn_);
 
   refresh_btn_ = new QPushButton(QStringLiteral("↻"), hdr_bar);
-  refresh_btn_->setFixedWidth(26);
+  refresh_btn_->setMinimumWidth(26);
   refresh_btn_->setCursor(Qt::PointingHandCursor);
   refresh_btn_->setToolTip(QStringLiteral("Reload /lore/open-questions"));
-  refresh_btn_->setStyleSheet(
-      "QPushButton { background: #261a14; color: #d8c6b2; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 2px; font-weight: bold; }"
-      "QPushButton:hover { color: #f6d37b; border-color: #e5b254; }");
+  atlas::set_style(refresh_btn_,
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs; font-weight: bold; }"
+      "QPushButton:hover { color: @accent; border-color: @accent; }");
   connect(refresh_btn_, &QPushButton::clicked, this, [this]() { emit retry_requested(); });
   hlay->addWidget(refresh_btn_);
   root->addWidget(hdr_bar);
@@ -142,13 +141,12 @@ void AtlasOpenQuestionsPanel::build_ui() {
   scroll_area_ = new QScrollArea(this);
   scroll_area_->setWidgetResizable(true);
   scroll_area_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll_area_->setStyleSheet("QScrollArea { background: transparent; border: none; }");
+  atlas::set_style(scroll_area_, "QScrollArea { background: transparent; border: none; }");
 
   cards_host_ = new QWidget(scroll_area_);
   cards_host_->setMinimumWidth(0);
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(0, 0, 4, 8);
-  cards_layout_->setSpacing(7);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_sm", {"0", "0", "space_xs", "space_md"});
   cards_layout_->addStretch(1);
   scroll_area_->setWidget(cards_host_);
   root->addWidget(scroll_area_, 1);
@@ -281,11 +279,10 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
     }
 
     auto* group_card = new QFrame(cards_host_);
-    group_card->setStyleSheet(
-        "QFrame { background: #221712; border: 1px solid #4d3627; border-radius: 8px; }");
+    atlas::set_style(group_card,
+        "QFrame { background: @surface; border: 1px solid @border; border-radius: @radius_md; }");
     auto* glay = new QVBoxLayout(group_card);
-    glay->setContentsMargins(8, 6, 8, 7);
-    glay->setSpacing(5);
+    ui::theme_gaps(group_card, glay, "space_xs", {"space_md", "space_sm"});
 
     const bool expanded = has_focus || !search_query_.isEmpty() || expanded_groups_.contains(gid);
     const QString oldest_age = QString::fromStdString(format_question_age(group.oldest, ref_iso));
@@ -297,10 +294,10 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
     auto* toggle_btn = new QPushButton(gtitle, group_card);
     toggle_btn->setCursor(Qt::PointingHandCursor);
     toggle_btn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    toggle_btn->setStyleSheet(
-        "QPushButton { text-align: left; background: transparent; color: #f6d37b; border: none; "
-        "padding: 2px 2px; font-weight: bold; font-size: 12px; }"
-        "QPushButton:hover { color: #ffe5a3; }");
+    atlas::set_style(toggle_btn,
+        "QPushButton { text-align: left; background: transparent; color: @accent; border: none; "
+        "padding: @space_xxs @space_xxs; font-weight: bold; font-size: @fs_small; }"
+        "QPushButton:hover { color: @accent; }");
     connect(toggle_btn, &QPushButton::clicked, this, [this, gid]() {
       if (expanded_groups_.contains(gid)) {
         expanded_groups_.remove(gid);
@@ -321,12 +318,11 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
         ++visible_question_row_count_;
 
         auto* row = new QuestionRowFrame(group_card);
-        row->setStyleSheet(
-            "QuestionRowFrame { background: #1a110d; border: 1px solid #3c291e; border-radius: 6px; }"
-            "QuestionRowFrame:hover { background: #281b14; border-color: #e5b254; }");
+        atlas::set_style(row,
+            "QuestionRowFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }"
+            "QuestionRowFrame:hover { background: @surface_hover; border-color: @accent; }");
         auto* rlay = new QVBoxLayout(row);
-        rlay->setContentsMargins(7, 5, 7, 5);
-        rlay->setSpacing(4);
+        ui::theme_gaps(row, rlay, "space_xs", {"space_sm", "space_xs"});
 
         // Top meta row: age pill + marker badges + Open Source button.
         auto* meta = new QHBoxLayout();
@@ -335,9 +331,9 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
         const QString age_str = QString::fromStdString(
             format_question_age(q.age.has_value() ? q.age->date : std::string(), ref_iso));
         auto* age_lbl = new QLabel(age_str, row);
-        age_lbl->setStyleSheet(
-            "QLabel { background: #120c09; color: #f0e2d0; border: 1px solid #593e2e; "
-            "border-radius: 7px; padding: 1px 6px; font-family: monospace; font-size: 10px; "
+        atlas::set_style(age_lbl,
+            "QLabel { background: @surface_alt; color: @text; border: 1px solid @border; "
+            "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_micro; "
             "font-weight: bold; }");
         if (q.age.has_value() && !q.age->date.empty()) {
           age_lbl->setToolTip(
@@ -352,7 +348,7 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
         for (size_t mi = 0; mi < max_badges; ++mi) {
           const auto& mk = q.markers[mi];
           auto* mlbl = new QLabel(QString::fromStdString(format_marker_label(mk)), row);
-          mlbl->setStyleSheet(marker_badge_style(mk));
+          atlas::set_style(mlbl, marker_badge_style(mk));
           meta->addWidget(mlbl);
         }
         meta->addStretch(1);
@@ -364,10 +360,10 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
               q.line > 0
                   ? QStringLiteral("Open %1:%2 (read-only)").arg(QString::fromStdString(q.file), QString::number(q.line))
                   : QStringLiteral("Open %1 (read-only)").arg(QString::fromStdString(q.file)));
-          open_btn->setStyleSheet(
-              "QPushButton { background: #2c2019; color: #8ee2f7; border: 1px solid #426673; "
-              "border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: bold; }"
-              "QPushButton:hover { background: #1f333b; border-color: #5ac6e4; }");
+          atlas::set_style(open_btn,
+              "QPushButton { background: @button_bg; color: @info; border: 1px solid @button_border; "
+              "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+              "QPushButton:hover { background: @button_hover; border-color: @accent; }");
           const QString f_q = QString::fromStdString(q.file);
           const QString a_q = QString::fromStdString(q.anchor);
           const QString qt_q = QString::fromStdString(q.quote);
@@ -385,8 +381,8 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
         auto* q_lbl = new QLabel(clean_quote, row);
         q_lbl->setWordWrap(true);
         q_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        q_lbl->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #e8dac9; font-size: 11px; }");
+        atlas::set_style(q_lbl,
+            "QLabel { background: transparent; border: none; color: @text; font-size: @fs_caption; }");
         rlay->addWidget(q_lbl);
 
         // Compact muted file:line location line.
@@ -401,9 +397,9 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
           auto* loc_lbl = new QLabel(loc, row);
           loc_lbl->setWordWrap(true);
           loc_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-          loc_lbl->setStyleSheet(
-              "QLabel { background: transparent; border: none; color: #8c7868; "
-              "font-family: monospace; font-size: 10px; }");
+          atlas::set_style(loc_lbl,
+              "QLabel { background: transparent; border: none; color: @muted; "
+              "font-family: monospace; font-size: @fs_micro; }");
           rlay->addWidget(loc_lbl);
         }
 
@@ -423,10 +419,10 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
                 .arg(QString::fromStdString(group.label)),
             group_card);
         more_btn->setCursor(Qt::PointingHandCursor);
-        more_btn->setStyleSheet(
-            "QPushButton { text-align: left; background: #261a14; color: #b8a391; "
-            "border: 1px solid #4e3729; border-radius: 5px; padding: 3px 8px; font-size: 11px; }"
-            "QPushButton:hover { color: #f6d37b; border-color: #e5b254; }");
+        atlas::set_style(more_btn,
+            "QPushButton { text-align: left; background: @button_bg; color: @text_secondary; "
+            "border: 1px solid @button_border; border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_caption; }"
+            "QPushButton:hover { color: @accent; border-color: @accent; }");
         connect(more_btn, &QPushButton::clicked, this, [this, gid]() {
           show_all_groups_.insert(gid);
           rebuild_cards();

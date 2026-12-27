@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -8,11 +9,11 @@ void AtlasWidget::build_directory_and_gaps_tabs() {
   directory_list_->setWordWrap(true);
   directory_list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   directory_list_->setTextElideMode(Qt::ElideNone);
-  directory_list_->setStyleSheet(
-      "QListWidget { background: #1c130f; border: 1px solid #463022; border-radius: 8px; "
-      "padding: 4px; }"
-      "QListWidget::item { padding: 6px 8px; border-radius: 5px; }"
-      "QListWidget::item:hover { background: #2d1e17; }");
+  atlas::set_style(directory_list_,
+      "QListWidget { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; "
+      "padding: @space_xs; }"
+      "QListWidget::item { padding: @space_sm @space_md; border-radius: @radius_sm; }"
+      "QListWidget::item:hover { background: @surface_hover; }");
   connect(directory_list_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     const QString kind = item->data(Qt::UserRole).toString();
@@ -34,15 +35,14 @@ void AtlasWidget::build_directory_and_gaps_tabs() {
 
   auto* lint_gaps_pane = new QWidget(gaps_splitter_);
   auto* lint_gaps_lay = new QVBoxLayout(lint_gaps_pane);
-  lint_gaps_lay->setContentsMargins(0, 0, 0, 0);
-  lint_gaps_lay->setSpacing(4);
+  ui::theme_gaps(lint_gaps_pane, lint_gaps_lay, "space_xs", {"0"});
   auto* lint_gaps_hdr_row = new QHBoxLayout();
   lint_gaps_hdr_row->setContentsMargins(0, 0, 0, 0);
   lint_gaps_hdr_row->setSpacing(6);
   lint_gaps_header_label_ = new QLabel(QStringLiteral("Index & Lint Gaps (0)"), lint_gaps_pane);
-  lint_gaps_header_label_->setStyleSheet(
-      "QLabel { background: #1c130f; color: #f7ba74; border: 1px solid #463022; "
-      "border-radius: 7px; padding: 4px 8px; font-weight: bold; font-size: 11px; }");
+  atlas::set_style(lint_gaps_header_label_,
+      "QLabel { background: @surface_alt; color: @accent; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_md; font-weight: bold; font-size: @fs_caption; }");
   lint_gaps_hdr_row->addWidget(lint_gaps_header_label_, 1);
 
   gaps_sort_missing_btn_ = new QPushButton(QStringLiteral("Most missing"), lint_gaps_pane);
@@ -51,11 +51,11 @@ void AtlasWidget::build_directory_and_gaps_tabs() {
   gaps_sort_missing_btn_->setCursor(Qt::PointingHandCursor);
   gaps_sort_missing_btn_->setToolTip(
       QStringLiteral("Sort entities by how many checklist items they miss (#318)"));
-  gaps_sort_missing_btn_->setStyleSheet(
-      "QPushButton { background: #261b15; color: #d9c6b2; border: 1px solid #593e2e; "
-      "border-radius: 7px; padding: 4px 9px; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #c99a42; color: #f6e7cf; }"
-      "QPushButton:checked { background: #4a3519; color: #f6d37b; border-color: #e5b254; }");
+  atlas::set_style(gaps_sort_missing_btn_,
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_md; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; color: @text; }"
+      "QPushButton:checked { background: @selection_bg; color: @selection_text; border-color: @accent; }");
   connect(gaps_sort_missing_btn_, &QPushButton::toggled, this,
           [this](bool checked) { set_gaps_sort_by_missing(checked); });
   lint_gaps_hdr_row->addWidget(gaps_sort_missing_btn_);
@@ -65,11 +65,11 @@ void AtlasWidget::build_directory_and_gaps_tabs() {
   gaps_list_->setWordWrap(true);
   gaps_list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   gaps_list_->setTextElideMode(Qt::ElideNone);
-  gaps_list_->setStyleSheet(
-      "QListWidget { background: #1c130f; border: 1px solid #463022; border-radius: 8px; "
-      "padding: 4px; }"
-      "QListWidget::item { padding: 7px 8px; border-radius: 5px; color: #f7ba74; }"
-      "QListWidget::item:hover { background: #2d1e17; }");
+  atlas::set_style(gaps_list_,
+      "QListWidget { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; "
+      "padding: @space_xs; }"
+      "QListWidget::item { padding: @space_sm @space_md; border-radius: @radius_sm; color: @accent; }"
+      "QListWidget::item:hover { background: @surface_hover; }");
   connect(gaps_list_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
     if (!item) return;
     const QString kind = item->data(Qt::UserRole).toString();

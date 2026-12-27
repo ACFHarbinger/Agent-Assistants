@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "screens/atlas/buildings/atlas_building_viewer_detail.hpp"
+#include "screens/atlas/common/atlas_style.hpp"
 
 namespace rp::dashboard::atlas_buildings {
 
@@ -38,19 +39,17 @@ QString provenance_pill_style(ProvenanceKind kind) {
   switch (kind) {
     case ProvenanceKind::RepoCleared:
       return QStringLiteral(
-          "background: #172e25; color: #8ae6c1; border: 1px solid #3e9b78; "
-          "border-radius: 7px; padding: 2px 9px; font-size: 10px; font-weight: 600;");
+          "background: @ok_bg; color: @ok; border: 1px solid @ok; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: 600;");
     case ProvenanceKind::StagedPreview:
       return QStringLiteral(
-          "background: #241a33; color: #d6b8ff; border: 1px dashed #9a6fe0; "
-          "border-radius: 7px; padding: 2px 9px; font-size: 10px; font-weight: 600;");
+          "background: @info_bg; color: @info; border: 1px dashed @info; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: 600;");
     case ProvenanceKind::NcInternalOnly:
     case ProvenanceKind::Unknown:
       break;
   }
-  return QStringLiteral(
-      "background: #362212; color: #f7ba74; border: 1px dashed #e38b3b; "
-      "border-radius: 7px; padding: 2px 9px; font-size: 10px; font-weight: 600;");
+  return provenance_warning_style();
 }
 
 QString format_metres(double m) {
@@ -84,9 +83,7 @@ void AtlasBuildingViewerWindow::update_header_for_selection(const BuildingEntry*
     if (building_placement_chip_) building_placement_chip_->hide();
     if (building_coord_chip_) building_coord_chip_->hide();
     provenance_badge_->setText(QString::fromStdString(provenance_label(ProvenanceKind::NcInternalOnly)));
-    provenance_badge_->setStyleSheet(QStringLiteral(
-        "background: #362212; color: #f7ba74; border: 1px dashed #e38b3b; "
-        "border-radius: 7px; padding: 2px 9px; font-size: 10px; font-weight: 600;"));
+    atlas::set_style(provenance_badge_, provenance_warning_style());
     source_file_lbl_->setText(
         QStringLiteral("Expected folder: %1  ·  Lazy GPU (Atlas opens fine without viewer)")
             .arg(QString::fromStdString(catalog_.expected_dir_hint)));
@@ -114,7 +111,7 @@ void AtlasBuildingViewerWindow::update_header_for_selection(const BuildingEntry*
   }
 
   provenance_badge_->setText(QString::fromStdString(provenance_label(entry->provenance)));
-  provenance_badge_->setStyleSheet(provenance_pill_style(entry->provenance));
+  atlas::set_style(provenance_badge_, provenance_pill_style(entry->provenance));
 
   const QString src_suffix =
       entry->source.empty()
@@ -149,17 +146,17 @@ void AtlasBuildingViewerWindow::rebuild_building_cards() {
   visible_building_card_count_ = 0;
 
   if (catalog_.buildings.empty()) {
-    auto* empty_card = new QFrame();
-    empty_card->setStyleSheet(QStringLiteral(
-        "QFrame { background: #201813; border: 1px dashed #5a4332; border-radius: 8px; }"));
+    auto* empty_card = new QFrame(cards_layout_->parentWidget());
+    atlas::set_style(empty_card, QStringLiteral(
+        "QFrame { background: @surface; border: 1px dashed @border_strong; border-radius: @radius_md; }"));
     auto* el = new QVBoxLayout(empty_card);
-    el->setContentsMargins(10, 10, 10, 10);
+    ui::theme_gaps(empty_card, el, nullptr, {"space_lg"});
     auto* lbl = new QLabel(
         QStringLiteral("No 3D buildings in this region yet.\n\nExpected folder:\n%1")
             .arg(QString::fromStdString(catalog_.expected_dir_hint)),
         empty_card);
     lbl->setWordWrap(true);
-    lbl->setStyleSheet(QStringLiteral("color: #bfa992; font-size: 11px; border: none;"));
+    atlas::set_style(lbl, QStringLiteral("color: @text_secondary; font-size: @fs_caption; border: none;"));
     el->addWidget(lbl);
     cards_layout_->addWidget(empty_card);
     cards_layout_->addStretch(1);
@@ -171,15 +168,15 @@ void AtlasBuildingViewerWindow::rebuild_building_cards() {
       filter_building_indices(catalog_, filter_q.toStdString());
 
   if (visible_indices.empty()) {
-    auto* empty_card = new QFrame();
-    empty_card->setStyleSheet(QStringLiteral(
-        "QFrame { background: #201813; border: 1px dashed #5a4332; border-radius: 8px; }"));
+    auto* empty_card = new QFrame(cards_layout_->parentWidget());
+    atlas::set_style(empty_card, QStringLiteral(
+        "QFrame { background: @surface; border: 1px dashed @border_strong; border-radius: @radius_md; }"));
     auto* el = new QVBoxLayout(empty_card);
-    el->setContentsMargins(10, 10, 10, 10);
+    ui::theme_gaps(empty_card, el, nullptr, {"space_lg"});
     auto* lbl = new QLabel(
         QStringLiteral("No buildings match \"%1\".").arg(filter_q.trimmed()), empty_card);
     lbl->setWordWrap(true);
-    lbl->setStyleSheet(QStringLiteral("color: #bfa992; font-size: 11px; border: none;"));
+    atlas::set_style(lbl, QStringLiteral("color: @text_secondary; font-size: @fs_caption; border: none;"));
     el->addWidget(lbl);
     cards_layout_->addWidget(empty_card);
     cards_layout_->addStretch(1);
@@ -189,17 +186,17 @@ void AtlasBuildingViewerWindow::rebuild_building_cards() {
   for (const int idx : visible_indices) {
     const auto& b = catalog_.buildings[static_cast<std::size_t>(idx)];
     const bool is_active = (active_building_id_.toStdString() == b.id);
-    auto* card = new QPushButton();
+    auto* card = new QPushButton(cards_layout_->parentWidget());
     card->setCursor(Qt::PointingHandCursor);
-    card->setStyleSheet(
+    atlas::set_style(card,
         is_active
             ? QStringLiteral(
-                  "QPushButton { text-align: left; background: #2c2015; color: #f8ebd8; "
-                  "border: 1.5px solid #d9a74a; border-radius: 8px; padding: 9px 10px; }")
+                  "QPushButton { text-align: left; background: @accent_soft; color: @text; "
+                  "border: 2px solid @accent; border-radius: @radius_md; padding: @space_md @space_lg; }")
             : QStringLiteral(
-                  "QPushButton { text-align: left; background: #201712; color: #e2d1be; "
-                  "border: 1px solid #443124; border-radius: 8px; padding: 9px 10px; }"
-                  "QPushButton:hover { background: #2a1e17; border-color: #8c6a4a; }"));
+                  "QPushButton { text-align: left; background: @surface; color: @text_secondary; "
+                  "border: 1px solid @border; border-radius: @radius_md; padding: @space_md @space_lg; }"
+                  "QPushButton:hover { background: @surface_hover; border-color: @border_strong; }"));
 
     QString subtitle;
     if (b.has_model) {
@@ -234,45 +231,32 @@ void AtlasBuildingViewerWindow::sync_controls() {
   const LightingPreset lp = controller_->lighting_preset();
   if (dusk_btn_) {
     dusk_btn_->setChecked(lp == LightingPreset::Dusk);
-    dusk_btn_->setStyleSheet(pill_btn_style(lp == LightingPreset::Dusk, "#3a2230", "#e0906a",
-                                            "#ffd9bf"));
   }
   if (moonlit_btn_) {
     moonlit_btn_->setChecked(lp == LightingPreset::Moonlit);
-    moonlit_btn_->setStyleSheet(pill_btn_style(lp == LightingPreset::Moonlit, "#1d2740", "#6da6eb",
-                                               "#cfe4ff"));
   }
   if (warm_btn_) {
     warm_btn_->setChecked(lp == LightingPreset::WarmSalon);
-    warm_btn_->setStyleSheet(pill_btn_style(lp == LightingPreset::WarmSalon));
   }
   if (clay_btn_) {
     clay_btn_->setChecked(lp == LightingPreset::Clay);
-    clay_btn_->setStyleSheet(
-        pill_btn_style(lp == LightingPreset::Clay, "#302d2b", "#b8b0a8", "#f0eae4"));
   }
   if (wire_btn_) {
     wire_btn_->setChecked(controller_->wireframe_enabled());
-    wire_btn_->setStyleSheet(pill_btn_style(controller_->wireframe_enabled(), "#1b332b", "#48b68c",
-                                            "#a6f5d5"));
   }
   if (rotate_btn_) {
     const bool reduced = controller_->reduced_motion();
     rotate_btn_->setEnabled(!reduced);
     rotate_btn_->setChecked(controller_->auto_rotate() && !reduced);
-    rotate_btn_->setStyleSheet(pill_btn_style(controller_->auto_rotate() && !reduced, "#18332a",
-                                              "#3e9b78", "#8ae6c1"));
   }
   if (motion_btn_) {
     const bool reduced = controller_->reduced_motion();
     motion_btn_->setChecked(reduced);
     motion_btn_->setText(reduced ? QStringLiteral("Motion: Off") : QStringLiteral("Motion: On"));
-    motion_btn_->setStyleSheet(pill_btn_style(reduced, "#2a2320", "#8c7565", "#e2d4c8"));
   }
   if (info_btn_) {
     const bool visible = is_info_panel_visible();
     info_btn_->setChecked(visible);
-    info_btn_->setStyleSheet(pill_btn_style(visible, "#2f2213", "#d9a74a", "#fbe2a1"));
   }
   if (reload_btn_) {
     reload_btn_->setEnabled(!catalog_.region_id.empty() || !catalog_.buildings.empty());
@@ -282,7 +266,6 @@ void AtlasBuildingViewerWindow::sync_controls() {
     if (!btn) return;
     const bool active = (vp == static_cast<int>(preset));
     btn->setChecked(active);
-    btn->setStyleSheet(compact_pill_btn_style(active));
   };
   sync_cam(cam_iso_btn_, CameraViewPreset::Iso);
   sync_cam(cam_front_btn_, CameraViewPreset::Front);
@@ -302,13 +285,14 @@ void AtlasBuildingViewerWindow::update_info_panel(const BuildingEntry* entry) {
   if (!info_panel_) return;
   const ProvenanceKind prov = entry ? entry->provenance : ProvenanceKind::NcInternalOnly;
   info_prov_pill_->setText(QString::fromStdString(provenance_label(prov)));
-  info_prov_pill_->setStyleSheet(provenance_pill_style(prov));
+  atlas::set_style(info_prov_pill_, provenance_pill_style(prov));
 
   if (!entry || !entry->has_model) {
     info_tris_lbl_->setText(QStringLiteral("—  (no model file)"));
     info_lods_lbl_->setText(QStringLiteral("—"));
     info_size_lbl_->setText(QStringLiteral("—"));
-    info_stats_lbl_->setText(QStringLiteral("<span style='color:#9e8a78'>No model selected.</span>"));
+    ui::set_themed_html(info_stats_lbl_,
+                        QStringLiteral("<span style='color:@muted'>No model selected.</span>"));
     return;
   }
 
@@ -348,23 +332,24 @@ void AtlasBuildingViewerWindow::update_info_panel(const BuildingEntry* entry) {
   }
 
   if (mi.stats.present()) {
-    QString html = QStringLiteral("<span style='color:#9e8a78'>%1</span><table cellspacing='0' "
+    QString html = QStringLiteral("<span style='color:@muted'>%1</span><table cellspacing='0' "
                                   "cellpadding='1'>")
                        .arg(QString::fromStdString(mi.stats.path.filename().string()).toHtmlEscaped());
     for (const auto& [k, v] : mi.stats.fields) {
-      html += QStringLiteral("<tr><td style='color:#bfa992;padding-right:6px'>%1</td>"
-                             "<td style='color:#f0e2d0'>%2</td></tr>")
+      html += QStringLiteral("<tr><td style='color:@text_secondary'>%1&nbsp;&nbsp;</td>"
+                             "<td style='color:@text'>%2</td></tr>")
                   .arg(QString::fromStdString(k).toHtmlEscaped(),
                        QString::fromStdString(v).toHtmlEscaped());
     }
     html += QStringLiteral("</table>");
-    info_stats_lbl_->setText(html);
+    ui::set_themed_html(info_stats_lbl_, html);
   } else if (!mi.stats_error.empty()) {
-    info_stats_lbl_->setText(QStringLiteral("<span style='color:#f7ba74'>stats file unreadable: %1</span>")
-                                 .arg(QString::fromStdString(mi.stats_error).toHtmlEscaped()));
+    ui::set_themed_html(info_stats_lbl_,
+                        QStringLiteral("<span style='color:@warn'>stats file unreadable: %1</span>")
+                            .arg(QString::fromStdString(mi.stats_error).toHtmlEscaped()));
   } else {
-    info_stats_lbl_->setText(
-        QStringLiteral("<span style='color:#9e8a78'>No stats.json beside this model.</span>"));
+    ui::set_themed_html(
+        info_stats_lbl_, QStringLiteral("<span style='color:@muted'>No stats.json beside this model.</span>"));
   }
 }
 

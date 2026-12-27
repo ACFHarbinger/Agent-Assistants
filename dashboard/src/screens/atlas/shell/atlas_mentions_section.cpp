@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_mentions_section.hpp"
 
 #include <QHBoxLayout>
@@ -22,10 +23,10 @@ QPushButton* make_open_source_btn(QWidget* parent) {
   auto* btn = new QPushButton(QStringLiteral("Open Source"), parent);
   btn->setCursor(Qt::PointingHandCursor);
   btn->setToolTip(QStringLiteral("Open this markdown line in the read-only source preview"));
-  btn->setStyleSheet(
-      "QPushButton { background: #32231b; color: #f2e6d6; border: 1px solid #6b4e38; "
-      "border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #463125; border-color: #e5b254; color: #f6d37b; }");
+  atlas::set_style(btn,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; color: @accent; }");
   return btn;
 }
 
@@ -34,29 +35,27 @@ QPushButton* make_open_source_btn(QWidget* parent) {
 AtlasMentionsSection::AtlasMentionsSection(QWidget* parent) : QFrame(parent) {
   setObjectName(QStringLiteral("atlasMentionsSection"));
   setFrameShape(QFrame::StyledPanel);
-  setStyleSheet(
-      "#atlasMentionsSection { background: #221712; border: 1px solid #463022; "
-      "border-radius: 8px; }");
+  atlas::set_style(this,
+      "#atlasMentionsSection { background: @surface; border: 1px solid @border; "
+      "border-radius: @radius_md; }");
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(8, 6, 8, 8);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"space_md", "space_sm", "space_md", "space_md"});
 
   header_btn_ = new QPushButton(QStringLiteral("▸ Mentions (0)"), this);
   header_btn_->setCursor(Qt::PointingHandCursor);
   header_btn_->setFlat(true);
   header_btn_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-  header_btn_->setStyleSheet(
-      "QPushButton { text-align: left; background: transparent; color: #f2e6d6; border: none; "
-      "padding: 4px 2px; font-weight: bold; font-size: 12px; }"
-      "QPushButton:hover { color: #f6d37b; }");
+  atlas::set_style(header_btn_,
+      "QPushButton { text-align: left; background: transparent; color: @text; border: none; "
+      "padding: @space_xs @space_xxs; font-weight: bold; font-size: @fs_small; }"
+      "QPushButton:hover { color: @accent; }");
   connect(header_btn_, &QPushButton::clicked, this, [this]() { set_expanded(!expanded_); });
   root->addWidget(header_btn_);
 
   body_widget_ = new QWidget(this);
   auto* body_lay = new QVBoxLayout(body_widget_);
-  body_lay->setContentsMargins(0, 2, 0, 0);
-  body_lay->setSpacing(6);
+  ui::theme_gaps(body_widget_, body_lay, "space_sm", {"0", "space_xxs", "0", "0"});
 
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(body_widget_);
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
@@ -142,20 +141,20 @@ void AtlasMentionsSection::update_header() {
                              has_err);
   header_btn_->setText(QString::fromStdString(text));
   if (has_err) {
-    header_btn_->setStyleSheet(
-        "QPushButton { text-align: left; background: transparent; color: #f7ba74; border: none; "
-        "padding: 4px 2px; font-weight: bold; font-size: 12px; }"
-        "QPushButton:hover { color: #ffd6a1; }");
+    atlas::set_style(header_btn_,
+        "QPushButton { text-align: left; background: transparent; color: @accent; border: none; "
+        "padding: @space_xs @space_xxs; font-weight: bold; font-size: @fs_small; }"
+        "QPushButton:hover { color: @accent; }");
   } else if (warning_count() > 0) {
-    header_btn_->setStyleSheet(
-        "QPushButton { text-align: left; background: transparent; color: #f6d37b; border: none; "
-        "padding: 4px 2px; font-weight: bold; font-size: 12px; }"
-        "QPushButton:hover { color: #ffe5a3; }");
+    atlas::set_style(header_btn_,
+        "QPushButton { text-align: left; background: transparent; color: @accent; border: none; "
+        "padding: @space_xs @space_xxs; font-weight: bold; font-size: @fs_small; }"
+        "QPushButton:hover { color: @accent; }");
   } else {
-    header_btn_->setStyleSheet(
-        "QPushButton { text-align: left; background: transparent; color: #f2e6d6; border: none; "
-        "padding: 4px 2px; font-weight: bold; font-size: 12px; }"
-        "QPushButton:hover { color: #f6d37b; }");
+    atlas::set_style(header_btn_,
+        "QPushButton { text-align: left; background: transparent; color: @text; border: none; "
+        "padding: @space_xs @space_xxs; font-weight: bold; font-size: @fs_small; }"
+        "QPushButton:hover { color: @accent; }");
   }
 }
 
@@ -185,25 +184,24 @@ void AtlasMentionsSection::rebuild_body() {
   auto add_finding_row = [&](const ConcordanceFinding& f, const QString& badge_text) {
     auto* warn = new QFrame(body_widget_);
     warn->setObjectName(QStringLiteral("atlasMentionWarningRow"));
-    warn->setStyleSheet(
-        "#atlasMentionWarningRow { background: #2d1d11; border: 1px solid #c87c2b; "
-        "border-radius: 6px; }");
+    atlas::set_style(warn,
+        "#atlasMentionWarningRow { background: @surface; border: 1px solid @accent; "
+        "border-radius: @radius_sm; }");
     auto* wlay = new QVBoxLayout(warn);
-    wlay->setContentsMargins(8, 6, 8, 6);
-    wlay->setSpacing(4);
+    ui::theme_gaps(warn, wlay, "space_xs", {"space_md", "space_sm"});
 
     auto* top = new QHBoxLayout();
     top->setSpacing(6);
     auto* badge = new QLabel(badge_text, warn);
-    badge->setStyleSheet(
-        "QLabel { background: #4a2a12; color: #f7ba74; border: 1px solid #e38b3b; "
-        "border-radius: 8px; padding: 1px 6px; font-size: 10px; font-weight: bold; }");
+    atlas::set_style(badge,
+        "QLabel { background: @surface; color: @accent; border: 1px solid @accent; "
+        "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }");
     top->addWidget(badge);
 
     auto* word_lbl = new QLabel(QStringLiteral("\"%1\"").arg(QString::fromStdString(f.text)), warn);
-    word_lbl->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #fde4b8; font-weight: bold; "
-        "font-size: 11px; }");
+    atlas::set_style(word_lbl,
+        "QLabel { background: transparent; border: none; color: @text; font-weight: bold; "
+        "font-size: @fs_caption; }");
     top->addWidget(word_lbl, 1);
 
     auto* open_btn = make_open_source_btn(warn);
@@ -221,17 +219,17 @@ void AtlasMentionsSection::rebuild_body() {
     auto* loc_lbl = new QLabel(loc_text, warn);
     loc_lbl->setWordWrap(true);
     loc_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    loc_lbl->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #d8a770; "
-        "font-family: monospace; font-size: 10px; }");
+    atlas::set_style(loc_lbl,
+        "QLabel { background: transparent; border: none; color: @accent; "
+        "font-family: monospace; font-size: @fs_micro; }");
     wlay->addWidget(loc_lbl);
 
     auto* ctx_lbl = new QLabel(
         QString::fromStdString(format_mentions_context_snippet(f.context, f.text, 130)), warn);
     ctx_lbl->setWordWrap(true);
     ctx_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    ctx_lbl->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #e8d5c0; font-size: 11px; }");
+    atlas::set_style(ctx_lbl,
+        "QLabel { background: transparent; border: none; color: @text; font-size: @fs_caption; }");
     wlay->addWidget(ctx_lbl);
 
     rows_layout_->addWidget(warn);
@@ -249,21 +247,20 @@ void AtlasMentionsSection::rebuild_body() {
     const QString file_q = QString::fromStdString(fg.file);
     auto* grp = new QFrame(body_widget_);
     grp->setObjectName(QStringLiteral("atlasMentionFileGroup"));
-    grp->setStyleSheet(
-        "#atlasMentionFileGroup { background: #19110d; border: 1px solid #3c291e; "
-        "border-radius: 6px; }");
+    atlas::set_style(grp,
+        "#atlasMentionFileGroup { background: @surface_alt; border: 1px solid @border; "
+        "border-radius: @radius_sm; }");
     auto* glay = new QVBoxLayout(grp);
-    glay->setContentsMargins(8, 6, 8, 6);
-    glay->setSpacing(5);
+    ui::theme_gaps(grp, glay, "space_xs", {"space_md", "space_sm"});
 
     auto* file_hdr =
         new QLabel(QStringLiteral("%1  (%2)").arg(file_q, QString::number(fg.occurrences.size())), grp);
     file_hdr->setWordWrap(true);
     file_hdr->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
     file_hdr->setToolTip(file_q);
-    file_hdr->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #e5b254; "
-        "font-family: monospace; font-size: 11px; font-weight: bold; }");
+    atlas::set_style(file_hdr,
+        "QLabel { background: transparent; border: none; color: @accent; "
+        "font-family: monospace; font-size: @fs_caption; font-weight: bold; }");
     glay->addWidget(file_hdr);
 
     const bool show_all =
@@ -273,11 +270,10 @@ void AtlasMentionsSection::rebuild_body() {
     for (size_t i = 0; i < limit; ++i) {
       const auto& occ = fg.occurrences[i];
       auto* row = new QFrame(grp);
-      row->setStyleSheet(
-          "QFrame { background: #211712; border: 1px solid #35241a; border-radius: 5px; }");
+      atlas::set_style(row,
+          "QFrame { background: @surface; border: 1px solid @border; border-radius: @radius_sm; }");
       auto* rlay = new QVBoxLayout(row);
-      rlay->setContentsMargins(7, 5, 7, 5);
-      rlay->setSpacing(3);
+      ui::theme_gaps(row, rlay, "space_xxs", {"space_sm", "space_xs"});
 
       auto* meta = new QHBoxLayout();
       meta->setSpacing(6);
@@ -288,9 +284,9 @@ void AtlasMentionsSection::rebuild_body() {
       auto* anchor_lbl = new QLabel(anchor_q, row);
       anchor_lbl->setWordWrap(true);
       anchor_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-      anchor_lbl->setStyleSheet(
-          "QLabel { background: transparent; border: none; color: #5ac6e4; "
-          "font-family: monospace; font-size: 10px; }");
+      atlas::set_style(anchor_lbl,
+          "QLabel { background: transparent; border: none; color: @info; "
+          "font-family: monospace; font-size: @fs_micro; }");
       meta->addWidget(anchor_lbl, 1);
 
       auto* open_btn = make_open_source_btn(row);
@@ -307,8 +303,8 @@ void AtlasMentionsSection::rebuild_body() {
           QString::fromStdString(format_mentions_context_snippet(occ.context, occ.text, 130)), row);
       ctx_lbl->setWordWrap(true);
       ctx_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-      ctx_lbl->setStyleSheet(
-          "QLabel { background: transparent; border: none; color: #d8c6b2; font-size: 11px; }");
+      atlas::set_style(ctx_lbl,
+          "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; }");
       rlay->addWidget(ctx_lbl);
 
       glay->addWidget(row);
@@ -320,10 +316,10 @@ void AtlasMentionsSection::rebuild_body() {
       auto* more_btn = new QPushButton(
           QStringLiteral("Show %1 more in %2…").arg(remaining).arg(base_q), grp);
       more_btn->setCursor(Qt::PointingHandCursor);
-      more_btn->setStyleSheet(
-          "QPushButton { background: transparent; color: #e5b254; border: 1px dashed #6b4e38; "
-          "border-radius: 5px; padding: 3px 8px; font-size: 10px; font-weight: bold; }"
-          "QPushButton:hover { background: #2c2019; border-color: #e5b254; }");
+      atlas::set_style(more_btn,
+          "QPushButton { background: transparent; color: @accent; border: 1px dashed @button_border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+          "QPushButton:hover { background: @button_hover; border-color: @accent; }");
       connect(more_btn, &QPushButton::clicked, this, [this, file_q]() {
         expanded_files_.insert(file_q);
         rebuild_body();

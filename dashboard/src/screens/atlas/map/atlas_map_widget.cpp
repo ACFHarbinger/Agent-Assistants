@@ -1,6 +1,8 @@
 #include "atlas_map_widget.hpp"
 
 #include "atlas_map_widget_detail.hpp"
+#include "screens/atlas/common/atlas_style.hpp"
+#include "screens/extract/player/flow_layout.hpp"
 
 #include <QCheckBox>
 #include <QEasingCurve>
@@ -100,19 +102,19 @@ AtlasMapWidget::AtlasMapWidget(QWidget* parent) : QWidget(parent) {
   // Compact top-right zoom + Layers HUD (CPU-only child widgets, accessible & clickable).
   hud_bar_ = new QWidget(this);
   hud_bar_->setObjectName("atlasZoomHud");
-  hud_bar_->setStyleSheet(
-      "#atlasZoomHud { background: rgba(22, 18, 28, 224); border: 1px solid rgba(227, 184, 87, 118); "
-      "border-radius: 6px; }"
-      "QToolButton { background: transparent; color: #f2ece2; border: 1px solid transparent; "
-      "border-radius: 4px; padding: 2px 7px; font-weight: 600; }"
-      "QToolButton:hover, QToolButton:checked { background: rgba(227, 184, 87, 45); "
-      "border-color: rgba(227, 184, 87, 145); }"
-      "QToolButton:disabled { color: rgba(242, 236, 226, 95); }"
-      "QLabel { background: transparent; color: #e3b857; padding: 0 6px; font-weight: 600; }");
+  set_style(hud_bar_, QStringLiteral(
+      "#atlasZoomHud { background: @surface; border: 1px solid @border_strong; "
+      "border-radius: @radius_sm; }"
+      "QToolButton { background: @button_bg; color: @button_text; border: 1px solid @button_border; "
+      "border-radius: @radius_xs; padding: @space_xxs @space_sm; font-weight: 600; }"
+      "QToolButton:hover { background: @button_hover; border-color: @accent; }"
+      "QToolButton:checked { background: @selection_bg; color: @selection_text; }"
+      "QToolButton:focus { border-color: @accent; }"
+      "QToolButton:disabled { background: @disabled_bg; color: @disabled_text; }"
+      "QLabel { background: transparent; color: @text; padding: 0 @space_sm; font-weight: 600; }"));
 
-  auto* hud_layout = new QHBoxLayout(hud_bar_);
-  hud_layout->setContentsMargins(6, 4, 6, 4);
-  hud_layout->setSpacing(3);
+  auto* hud_layout = new extract::FlowLayout(hud_bar_, 3, 3);
+  ui::theme_gaps(hud_bar_, hud_layout, "space_xxs", {"space_sm", "space_xs"});
 
   zoom_out_btn_ = new QToolButton(hud_bar_);
   zoom_out_btn_->setText("-");
@@ -166,20 +168,19 @@ AtlasMapWidget::AtlasMapWidget(QWidget* parent) : QWidget(parent) {
   // Floating Layers Popover (U0 §5.2: Region Art, Portraits on Pins, Locked Confidence Rings, Opacity).
   layers_popover_ = new QFrame(this);
   layers_popover_->setObjectName("atlasLayersPopover");
-  layers_popover_->setStyleSheet(
-      "#atlasLayersPopover { background: rgba(22, 18, 28, 240); "
-      "border: 1px solid rgba(227, 184, 87, 150); border-radius: 8px; }"
-      "QCheckBox { background: transparent; color: #f2ece2; spacing: 6px; font-size: 12px; }"
-      "QCheckBox:disabled { color: #e3b857; }"
-      "QLabel { background: transparent; color: #b4aca4; font-size: 11px; }");
+  set_style(layers_popover_, QStringLiteral(
+      "#atlasLayersPopover { background: @surface; border: 1px solid @border_strong; "
+      "border-radius: @radius_md; }"
+      "QCheckBox { background: transparent; color: @text; spacing: @space_sm; font-size: @fs_small; }"
+      "QCheckBox:disabled { color: @disabled_text; }"
+      "QLabel { background: transparent; color: @text_secondary; font-size: @fs_caption; }"));
   layers_popover_->setVisible(false);
 
   auto* pop_l = new QVBoxLayout(layers_popover_);
-  pop_l->setContentsMargins(12, 10, 12, 10);
-  pop_l->setSpacing(6);
+  ui::theme_gaps(layers_popover_, pop_l, "space_sm", {"space_lg", "space_md"});
 
   auto* pop_title = new QLabel("MAP LAYERS", layers_popover_);
-  pop_title->setStyleSheet("color: #e3b857; font-weight: 700; font-size: 11px;");
+  set_style(pop_title, QStringLiteral("color: @text; font-weight: 700; font-size: @fs_caption;"));
   pop_l->addWidget(pop_title);
 
   region_art_chk_ = new QCheckBox("Region Art Layer", layers_popover_);
@@ -218,7 +219,7 @@ AtlasMapWidget::AtlasMapWidget(QWidget* parent) : QWidget(parent) {
   op_row->setContentsMargins(0, 4, 0, 0);
   auto* op_cap = new QLabel("Region Art Opacity:", layers_popover_);
   region_opacity_label_ = new QLabel("80%", layers_popover_);
-  region_opacity_label_->setStyleSheet("color: #f2ece2; font-weight: 600;");
+  set_style(region_opacity_label_, QStringLiteral("color: @text; font-weight: 600;"));
   op_row->addWidget(op_cap, 1);
   op_row->addWidget(region_opacity_label_);
   pop_l->addLayout(op_row);
@@ -236,8 +237,13 @@ AtlasMapWidget::AtlasMapWidget(QWidget* parent) : QWidget(parent) {
   rule_note->setWordWrap(true);
   pop_l->addWidget(rule_note);
 
-  layers_popover_->setFixedWidth(232);
+  layers_popover_->setMinimumWidth(232);
   layers_popover_->adjustSize();
+  // Both overlays are positioned outside a layout. Re-anchor them after
+  // their children have taken up new font sizes and density.
+  ui::follow_theme(this, QStringLiteral("atlasOverlayPosition"), [this] {
+    QTimer::singleShot(0, this, [this] { position_hud(); });
+  });
 }
 
 AtlasMapWidget::~AtlasMapWidget() {

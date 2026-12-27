@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -10,18 +11,18 @@ void AtlasWidget::refresh_inspector_character(bool animate_crossfade) {
 
   title_label_->setText(QString::fromStdString(ch->name));
   kind_chip_->setText(QString::fromStdString(ch->kind.empty() ? "?" : ch->kind));
-  kind_chip_->setStyleSheet(chip_style("#2c1e2f", "#f0b8ff", "#8d58a3"));
+  atlas::set_style(kind_chip_, chip_style("#2c1e2f", "#f0b8ff", "#8d58a3"));
   kind_chip_->show();
 
   primary_conf_chip_->setText(
       QStringLiteral("Confidence: %1")
           .arg(QString::fromStdString(display_confidence(ch->confidence))));
-  primary_conf_chip_->setStyleSheet(confidence_chip_style(ch->confidence));
+  atlas::set_style(primary_conf_chip_, confidence_chip_style(ch->confidence));
   primary_conf_chip_->show();
 
   if (ch->squad > 0) {
     secondary_conf_chip_->setText(QStringLiteral("Squad %1").arg(ch->squad));
-    secondary_conf_chip_->setStyleSheet(chip_style("#1d2c3b", "#a9d4ff", "#4c7fb0"));
+    atlas::set_style(secondary_conf_chip_, chip_style("#1d2c3b", "#a9d4ff", "#4c7fb0"));
     secondary_conf_chip_->show();
   } else {
     secondary_conf_chip_->hide();
@@ -66,10 +67,10 @@ void AtlasWidget::refresh_inspector_character(bool animate_crossfade) {
       btn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
       btn->setCursor(Qt::PointingHandCursor);
       btn->setToolTip(QString::fromStdString(format_source_summary(rl.source)));
-      btn->setStyleSheet(
-          "QPushButton { text-align: left; padding: 6px 10px; background: #241913; "
-          "color: #f0e2d0; border: 1px solid #4d3627; border-radius: 6px; }"
-          "QPushButton:hover { background: #36241b; border-color: #e5b254; }");
+      atlas::set_style(btn,
+          "QPushButton { text-align: left; padding: @space_sm @space_lg; background: @button_bg; "
+          "color: @text; border: 1px solid @button_border; border-radius: @radius_sm; }"
+          "QPushButton:hover { background: @button_hover; border-color: @accent; }");
       const QString rid = QString::fromStdString(rl.region_id);
       connect(btn, &QPushButton::clicked, this, [this, rid]() { select_pin(rid, true); });
       links_layout_->addWidget(btn);
@@ -111,12 +112,11 @@ void AtlasWidget::refresh_inspector_character(bool animate_crossfade) {
     const QString rel_text = row.texts.join(QStringLiteral("; "));
 
     auto* row_frame = new ClickableCardFrame(edges_group_);
-    row_frame->setStyleSheet(
-        "ClickableCardFrame { background: #1e1612; border: 1px solid #463022; border-radius: 7px; }"
-        "ClickableCardFrame:hover { background: #2c2019; border-color: #e5b254; }");
+    atlas::set_style(row_frame,
+        "ClickableCardFrame { background: @surface; border: 1px solid @border; border-radius: @radius_sm; }"
+        "ClickableCardFrame:hover { background: @surface_hover; border-color: @accent; }");
     auto* row_lay = new QHBoxLayout(row_frame);
-    row_lay->setContentsMargins(8, 6, 8, 6);
-    row_lay->setSpacing(8);
+    ui::theme_gaps(row_frame, row_lay, "space_md", {"space_md", "space_sm"});
 
     auto* av = new AtlasAvatarWidget(32, row_frame);
     if (peer) {
@@ -134,15 +134,15 @@ void AtlasWidget::refresh_inspector_character(bool animate_crossfade) {
                                 row_frame);
     head_lbl->setWordWrap(true);
     head_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    head_lbl->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #f2e6d6; font-weight: bold; }");
+    atlas::set_style(head_lbl,
+        "QLabel { background: transparent; border: none; color: @text; font-weight: bold; }");
     text_col->addWidget(head_lbl);
     if (!rel_text.isEmpty()) {
       auto* rel_lbl = new QLabel(rel_text, row_frame);
       rel_lbl->setWordWrap(true);
       rel_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-      rel_lbl->setStyleSheet(
-          "QLabel { background: transparent; border: none; color: #c7b4a1; font-size: 11px; }");
+      atlas::set_style(rel_lbl,
+          "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; }");
       text_col->addWidget(rel_lbl);
     }
     row_lay->addLayout(text_col, 1);

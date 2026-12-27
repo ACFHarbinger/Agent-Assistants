@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_connection_panel_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -8,9 +9,9 @@ void AtlasConnectionPanel::render_result() {
   clear_results_layout();
 
   if (!result_.active()) {
-    summary_label_->setStyleSheet(QStringLiteral(
-        "QLabel { background: #19110d; color: #bfb09e; border: 1px solid #443022; "
-        "border-radius: 6px; padding: 6px 8px; font-size: 11px; }"));
+    atlas::set_style(summary_label_, QStringLiteral(
+        "QLabel { background: @surface_alt; color: @text_secondary; border: 1px solid @border; "
+        "border-radius: @radius_sm; padding: @space_sm @space_md; font-size: @fs_caption; }"));
     summary_label_->setText(
         QStringLiteral("Pick two §7 graph entities or use Ctrl+K → Connect to highlight shortest "
                        "paths (up to 3 hops)."));
@@ -18,16 +19,16 @@ void AtlasConnectionPanel::render_result() {
   }
 
   if (!result_.found) {
-    summary_label_->setStyleSheet(QStringLiteral(
-        "QLabel { background: #2a1513; color: #f5c2b6; border: 1px solid #a15242; "
-        "border-radius: 6px; padding: 7px 9px; font-size: 11px; font-weight: bold; }"));
+    atlas::set_style(summary_label_, QStringLiteral(
+        "QLabel { background: @surface; color: @text; border: 1px solid @border; "
+        "border-radius: @radius_sm; padding: @space_sm @space_md; font-size: @fs_caption; font-weight: bold; }"));
     summary_label_->setText(QString::fromStdString(result_.summary));
     return;
   }
 
-  summary_label_->setStyleSheet(QStringLiteral(
-      "QLabel { background: #261d11; color: #f7e3bd; border: 1px solid #b58b42; "
-      "border-radius: 6px; padding: 7px 9px; font-size: 11px; font-weight: bold; }"));
+  atlas::set_style(summary_label_, QStringLiteral(
+      "QLabel { background: @surface; color: @text; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_sm @space_md; font-size: @fs_caption; font-weight: bold; }"));
   summary_label_->setText(QString::fromStdString(result_.summary));
 
   if (result_.hop_count == 0) return;
@@ -39,11 +40,10 @@ void AtlasConnectionPanel::render_result() {
     auto* path_box = new QFrame(this);
     path_box->setMinimumWidth(0);
     path_box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    path_box->setStyleSheet(QStringLiteral(
-        "QFrame { background: #1b120e; border: 1px solid #4c3627; border-radius: 7px; }"));
+    atlas::set_style(path_box, QStringLiteral(
+        "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }"));
     auto* p_lay = new QVBoxLayout(path_box);
-    p_lay->setContentsMargins(8, 7, 8, 7);
-    p_lay->setSpacing(6);
+    ui::theme_gaps(path_box, p_lay, "space_sm", {"space_md", "space_sm"});
 
     // Clickable, naturally-wrapping breadcrumb route header.
     QStringList linked_crumbs;
@@ -51,23 +51,24 @@ void AtlasConnectionPanel::render_result() {
       const QString qid = QString::fromStdString(nid);
       const QString ndisp = QString::fromStdString(
           index_ ? graph_node_display(*index_, nid) : nid);
-      linked_crumbs << QStringLiteral("<a href=\"%1\" style=\"color:#f6d37b;text-decoration:none;\">%2</a>")
+      linked_crumbs << QStringLiteral("<a href=\"%1\" style=\"color:@accent;text-decoration:none;\">%2</a>")
                            .arg(qid.toHtmlEscaped(), ndisp.toHtmlEscaped());
     }
     const QString route_html =
         (total_paths > 1
-             ? QStringLiteral("<span style=\"color:#c4aa8e;\">Path %1/%2 ·</span> ").arg(pi + 1).arg(total_paths)
+             ? QStringLiteral("<span style=\"color:@text_secondary;\">Path %1/%2 ·</span> ").arg(pi + 1).arg(total_paths)
              : QString{}) +
-        linked_crumbs.join(QStringLiteral(" <span style=\"color:#8c735f;\">→</span> "));
+        linked_crumbs.join(QStringLiteral(" <span style=\"color:@muted;\">→</span> "));
 
-    auto* chain_lbl = new QLabel(route_html, path_box);
+    auto* chain_lbl = new QLabel(path_box);
+    ui::set_themed_html(chain_lbl, route_html);
     chain_lbl->setTextFormat(Qt::RichText);
     chain_lbl->setWordWrap(true);
     chain_lbl->setMinimumWidth(0);
     chain_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    chain_lbl->setStyleSheet(QStringLiteral(
-        "QLabel { background: transparent; border: none; color: #f6d37b; "
-        "font-weight: bold; font-size: 11px; }"));
+    atlas::set_style(chain_lbl, QStringLiteral(
+        "QLabel { background: transparent; border: none; color: @accent; "
+        "font-weight: bold; font-size: @fs_caption; }"));
     connect(chain_lbl, &QLabel::linkActivated, this,
             [this](const QString& id) { emit entity_selected(id); });
     p_lay->addWidget(chain_lbl);
@@ -80,14 +81,13 @@ void AtlasConnectionPanel::render_result() {
         auto* card = new QFrame(path_box);
         card->setMinimumWidth(0);
         card->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        const QString card_border = ev.decided ? QStringLiteral("1px solid #493426")
-                                               : QStringLiteral("1px dashed #915c2d");
-        card->setStyleSheet(
-            QStringLiteral("QFrame { background: #140d0a; border: %1; border-radius: 6px; }")
+        const QString card_border = ev.decided ? QStringLiteral("1px solid @border")
+                                               : QStringLiteral("1px dashed @warn");
+        atlas::set_style(card,
+            QStringLiteral("QFrame { background: @surface_alt; border: %1; border-radius: @radius_sm; }")
                 .arg(card_border));
         auto* c_lay = new QVBoxLayout(card);
-        c_lay->setContentsMargins(8, 6, 8, 6);
-        c_lay->setSpacing(4);
+        ui::theme_gaps(card, c_lay, "space_xs", {"space_md", "space_sm"});
 
         // Top row: hop endpoints (original §7 edge direction) + status/style pill.
         auto* top = new QHBoxLayout();
@@ -104,9 +104,9 @@ void AtlasConnectionPanel::render_result() {
         dir_lbl->setWordWrap(true);
         dir_lbl->setMinimumWidth(0);
         dir_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        dir_lbl->setStyleSheet(QStringLiteral(
-            "QLabel { background: transparent; border: none; color: #d8c7b5; "
-            "font-size: 11px; font-weight: bold; }"));
+        atlas::set_style(dir_lbl, QStringLiteral(
+            "QLabel { background: transparent; border: none; color: @text_secondary; "
+            "font-size: @fs_caption; font-weight: bold; }"));
         top->addWidget(dir_lbl, 1);
 
         auto* status_pill = new QLabel(
@@ -114,7 +114,7 @@ void AtlasConnectionPanel::render_result() {
                 .arg(QString::fromStdString(edge_status_label(ev.status)),
                      QString::fromStdString(ev.style)),
             card);
-        status_pill->setStyleSheet(status_pill_style(ev.status));
+        atlas::set_style(status_pill, status_pill_style(ev.status));
         top->addWidget(status_pill, 0, Qt::AlignTop);
         c_lay->addLayout(top);
 
@@ -129,8 +129,8 @@ void AtlasConnectionPanel::render_result() {
         label_lbl->setWordWrap(true);
         label_lbl->setMinimumWidth(0);
         label_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        label_lbl->setStyleSheet(QStringLiteral(
-            "QLabel { background: transparent; border: none; color: #f4e7d6; font-size: 12px; }"));
+        atlas::set_style(label_lbl, QStringLiteral(
+            "QLabel { background: transparent; border: none; color: @text; font-size: @fs_small; }"));
         c_lay->addWidget(label_lbl);
 
         // Source quote + read-only Open Source button.
@@ -141,10 +141,10 @@ void AtlasConnectionPanel::render_result() {
           quote_lbl->setMinimumWidth(0);
           quote_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
           quote_lbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
-          quote_lbl->setStyleSheet(QStringLiteral(
-              "QLabel { background: #1d1410; color: #c7b49f; border: none; "
-              "border-left: 2px solid #6b4e35; padding: 3px 6px; "
-              "font-family: monospace; font-size: 10px; }"));
+          atlas::set_style(quote_lbl, QStringLiteral(
+              "QLabel { background: @surface_alt; color: @text_secondary; border: none; "
+              "border-left: 2px solid @border; padding: @space_xxs @space_sm; "
+              "font-family: monospace; font-size: @fs_micro; }"));
           c_lay->addWidget(quote_lbl);
         }
 
@@ -165,17 +165,17 @@ void AtlasConnectionPanel::render_result() {
           cite_lbl->setMinimumWidth(0);
           cite_lbl->setWordWrap(true);
           cite_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-          cite_lbl->setStyleSheet(QStringLiteral(
-              "QLabel { background: transparent; border: none; color: #9c8673; font-size: 10px; }"));
+          atlas::set_style(cite_lbl, QStringLiteral(
+              "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_micro; }"));
           src_row->addWidget(cite_lbl, 1);
 
           auto* open_btn = new QPushButton(QStringLiteral("Open Source"), card);
           open_btn->setObjectName(QStringLiteral("atlasConnectOpenSourceBtn"));
-          open_btn->setFixedHeight(20);
-          open_btn->setStyleSheet(QStringLiteral(
-              "QPushButton { background: #261b15; color: #d9c6b2; border: 1px solid #593e2e; "
-              "border-radius: 4px; padding: 0 7px; font-size: 10px; }"
-              "QPushButton:hover { border-color: #f6d37b; color: #f6d37b; }"));
+          open_btn->setMinimumHeight(20);
+          atlas::set_style(open_btn, QStringLiteral(
+              "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+              "border-radius: @radius_xs; padding: 0 @space_sm; font-size: @fs_micro; }"
+              "QPushButton:hover { border-color: @accent; color: @accent; }"));
           const QString f = QString::fromStdString(ev.source.file);
           const QString a = QString::fromStdString(ev.source.anchor);
           const int ln = ev.source.line;
@@ -203,22 +203,21 @@ AtlasConnectDialog::AtlasConnectDialog(const AtlasIndex& index, const QString& i
     : QDialog(parent), index_(index) {
   setWindowTitle(QStringLiteral("Connect Entities — §7 Relationship Path Finder"));
   setMinimumWidth(440);
-  setStyleSheet(QStringLiteral(
-      "QDialog { background: #1c130f; color: #f0e2d0; }"
-      "QLabel { color: #e2d1be; }"
-      "QLineEdit { background: #140d0a; color: #f0e2d0; border: 1px solid #593e2e; "
-      "border-radius: 5px; padding: 6px 8px; }"
-      "QLineEdit:focus { border-color: #c49a45; }"));
+  atlas::set_style(this, QStringLiteral(
+      "QDialog { background: @surface_alt; color: @text; }"
+      "QLabel { color: @text; }"
+      "QLineEdit { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_md; }"
+      "QLineEdit:focus { border-color: @accent; }"));
 
   auto* lay = new QVBoxLayout(this);
-  lay->setContentsMargins(16, 14, 16, 14);
-  lay->setSpacing(10);
+  ui::theme_gaps(this, lay, "space_lg", {"space_xxl", "space_xl"});
 
   auto* subtitle = new QLabel(
       QStringLiteral("Highlight the shortest §7 path(s) between two entities (up to 3 hops)."),
       this);
   subtitle->setWordWrap(true);
-  subtitle->setStyleSheet(QStringLiteral("QLabel { color: #cbb69e; font-size: 12px; }"));
+  atlas::set_style(subtitle, QStringLiteral("QLabel { color: @text_secondary; font-size: @fs_small; }"));
   lay->addWidget(subtitle);
 
   quick_edit_ = new QLineEdit(this);
@@ -227,14 +226,14 @@ AtlasConnectDialog::AtlasConnectDialog(const AtlasIndex& index, const QString& i
   lay->addWidget(quick_edit_);
 
   parse_hint_label_ = new QLabel(this);
-  parse_hint_label_->setStyleSheet(QStringLiteral("QLabel { color: #8ae6c1; font-size: 11px; }"));
+  atlas::set_style(parse_hint_label_, QStringLiteral("QLabel { color: @ok; font-size: @fs_caption; }"));
   parse_hint_label_->hide();
   lay->addWidget(parse_hint_label_);
 
   from_combo_ = new QComboBox(this);
-  from_combo_->setStyleSheet(combo_style());
+  atlas::set_style(from_combo_, combo_style());
   to_combo_ = new QComboBox(this);
-  to_combo_->setStyleSheet(combo_style());
+  atlas::set_style(to_combo_, combo_style());
   from_combo_->addItem(QStringLiteral("— pick entity A —"), QString{});
   to_combo_->addItem(QStringLiteral("— pick entity B —"), QString{});
   for (const auto& ch : sorted_graph_choices(&index_)) {
@@ -261,19 +260,19 @@ AtlasConnectDialog::AtlasConnectDialog(const AtlasIndex& index, const QString& i
   auto* btns = new QHBoxLayout();
   btns->addStretch(1);
   auto* cancel_btn = new QPushButton(QStringLiteral("Cancel"), this);
-  cancel_btn->setStyleSheet(QStringLiteral(
-      "QPushButton { background: #261b15; color: #d9c6b2; border: 1px solid #593e2e; "
-      "border-radius: 5px; padding: 6px 14px; }"));
+  atlas::set_style(cancel_btn, QStringLiteral(
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_xl; }"));
   connect(cancel_btn, &QPushButton::clicked, this, &QDialog::reject);
   btns->addWidget(cancel_btn);
 
   connect_btn_ = new QPushButton(QStringLiteral("Find Shortest Path"), this);
   connect_btn_->setDefault(true);
-  connect_btn_->setStyleSheet(QStringLiteral(
-      "QPushButton { background: #5a3f1d; color: #f7e3bd; border: 1px solid #c49a45; "
-      "border-radius: 5px; padding: 6px 16px; font-weight: bold; }"
-      "QPushButton:hover { background: #6e4e25; }"
-      "QPushButton:disabled { background: #2a2018; color: #6e5a4b; border-color: #3d2e22; }"));
+  atlas::set_style(connect_btn_, QStringLiteral(
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_sm @space_xxl; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }"
+      "QPushButton:disabled { background: @disabled_bg; color: @disabled_text; border-color: @button_border; }"));
   connect(connect_btn_, &QPushButton::clicked, this, &QDialog::accept);
   btns->addWidget(connect_btn_);
   lay->addLayout(btns);

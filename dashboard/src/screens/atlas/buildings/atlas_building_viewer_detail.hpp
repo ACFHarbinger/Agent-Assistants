@@ -7,38 +7,26 @@
 
 namespace rp::dashboard::atlas_buildings::detail_building_viewer {
 
-inline QString pill_btn_style(bool active, const QString& active_bg = "#3d2914",
-                       const QString& active_border = "#d9a74a",
-                       const QString& active_fg = "#fbe2a1") {
-  if (active) {
-    return QStringLiteral(
-               "QPushButton { background: %1; color: %3; border: 1px solid %2; "
-               "border-radius: 7px; padding: 4px 11px; font-weight: 600; font-size: 11px; }"
-               "QPushButton:hover { background: #4c331a; }")
-        .arg(active_bg, active_border, active_fg);
-  }
+// Set once on the parent bar. QPushButton tracks :checked and :disabled itself.
+inline QString pill_btn_style(bool compact) {
   return QStringLiteral(
-      "QPushButton { background: #211813; color: #d8c7b5; border: 1px solid #4a3527; "
-      "border-radius: 7px; padding: 4px 11px; font-size: 11px; }"
-      "QPushButton:hover { background: #2e221b; border-color: #8c6a4a; color: #f6e7d4; }"
-      "QPushButton:disabled { color: #6e5c4e; border-color: #32241c; }");
+      "QPushButton { background: @surface_alt; color: @text_secondary; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: %1; font-size: @fs_caption; }"
+      "QPushButton:hover { background: @surface_hover; border-color: @border_strong; color: @text; }"
+      "QPushButton:checked { background: @accent_soft; color: @text; border-color: @accent; "
+      "font-weight: 600; }"
+      "QPushButton:checked:hover { border-color: @accent_hover; }"
+      "QPushButton:focus { border-color: @accent; }"
+      "QPushButton:disabled { background: @disabled_bg; color: @disabled_text; border-color: @border; }")
+      .arg(compact ? QStringLiteral("@space_xxs @space_md")
+                   : QStringLiteral("@space_xs @space_lg"));
 }
 
-inline QString compact_pill_btn_style(bool active, const QString& active_bg = "#3d2914",
-                               const QString& active_border = "#d9a74a",
-                               const QString& active_fg = "#fbe2a1") {
-  if (active) {
-    return QStringLiteral(
-               "QPushButton { background: %1; color: %3; border: 1px solid %2; "
-               "border-radius: 6px; padding: 3px 9px; font-weight: 600; font-size: 11px; }"
-               "QPushButton:hover { background: #4c331a; }")
-        .arg(active_bg, active_border, active_fg);
-  }
+inline QString provenance_warning_style() {
   return QStringLiteral(
-      "QPushButton { background: #211813; color: #d8c7b5; border: 1px solid #4a3527; "
-      "border-radius: 6px; padding: 3px 9px; font-size: 11px; }"
-      "QPushButton:hover { background: #2e221b; border-color: #8c6a4a; color: #f6e7d4; }"
-      "QPushButton:disabled { color: #6e5c4e; border-color: #32241c; }");
+      "background: @warn_bg; color: @warn; border: 1px dashed @warn; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; "
+      "font-size: @fs_micro; font-weight: 600;");
 }
 
 inline QString conf_chip_style(const QString& raw_conf) {

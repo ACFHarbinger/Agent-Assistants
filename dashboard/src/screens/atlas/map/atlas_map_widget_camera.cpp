@@ -3,6 +3,7 @@
 #include "atlas_map_widget_detail.hpp"
 
 #include <QLabel>
+#include <QLayout>
 #include <QTimer>
 #include <QToolButton>
 #include <QVariantAnimation>
@@ -339,7 +340,11 @@ bool AtlasMapWidget::focus_character(const QString& character_id, double target_
 
 void AtlasMapWidget::position_hud() {
   if (!hud_bar_) return;
-  hud_bar_->adjustSize();
+  // The inspector can leave less room than a single row of zoom controls.
+  auto* layout = hud_bar_->layout();
+  const int available = std::max(1, width() - 22);
+  const int bar_width = std::min(layout->sizeHint().width(), available);
+  hud_bar_->resize(bar_width, layout->heightForWidth(bar_width));
   const int x = std::max(10, width() - hud_bar_->width() - 12);
   hud_bar_->move(x, 12);
   if (layers_popover_ && layers_popover_->isVisible()) {

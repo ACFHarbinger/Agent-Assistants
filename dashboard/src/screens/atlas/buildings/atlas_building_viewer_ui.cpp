@@ -3,7 +3,6 @@
 
 #include <QCloseEvent>
 #include <QColor>
-#include <QFont>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -27,6 +26,7 @@
 #include <vector>
 
 #include "screens/atlas/buildings/atlas_building_viewer_detail.hpp"
+#include "screens/atlas/common/atlas_style.hpp"
 
 static void init_atlas_buildings_resources() { Q_INIT_RESOURCE(atlas_buildings); }
 
@@ -38,10 +38,11 @@ using namespace detail_building_viewer;
 
 QString nav_icon_btn_style() {
   return QStringLiteral(
-      "QPushButton { background: #211813; color: #e2d1be; border: 1px solid #4a3527; "
-      "border-radius: 5px; padding: 0px; font-size: 12px; font-weight: 700; }"
-      "QPushButton:hover { background: #2e221b; border-color: #d9a74a; color: #fbe2a1; }"
-      "QPushButton:disabled { color: #5d4d40; border-color: #2e2119; background: #1a130f; }");
+      "QPushButton { background: @surface_alt; color: @text_secondary; border: 1px solid @border; "
+      "border-radius: @radius_xs; padding: 0; min-width: @space_xxxl; min-height: @space_xxxl; "
+      "font-size: @fs_small; font-weight: 700; }"
+      "QPushButton:hover { background: @surface_hover; border-color: @accent; color: @text; }"
+      "QPushButton:disabled { color: @disabled_text; border-color: @border; background: @disabled_bg; }");
 }
 
 }  // namespace
@@ -55,7 +56,7 @@ AtlasBuildingViewerWindow::AtlasBuildingViewerWindow(QWidget* parent)
       override_root_(resolve_models_override_root()) {
   init_atlas_buildings_resources();
   setWindowTitle(QStringLiteral("Rogue Play Atlas — 3D Building Viewer (glTF)"));
-  resize(1180, 740);
+  resize(ui::theme_scaled_size(this, {1180, 740}));
   setMinimumSize(760, 500);
 
   controller_ = new BuildingViewerController(this);
@@ -79,8 +80,8 @@ AtlasBuildingViewerWindow::~AtlasBuildingViewerWindow() {
 
 void AtlasBuildingViewerWindow::build_ui() {
   setObjectName(QStringLiteral("AtlasBuildingViewerWindow"));
-  setStyleSheet(QStringLiteral(
-      "QWidget#AtlasBuildingViewerWindow { background: #140f0c; color: #f0e2d0; }"));
+  atlas::set_style(this, QStringLiteral(
+      "QWidget#AtlasBuildingViewerWindow { background: @bg; color: @text; }"));
 
   auto* outer = new QHBoxLayout(this);
   outer->setContentsMargins(0, 0, 0, 0);
@@ -89,52 +90,48 @@ void AtlasBuildingViewerWindow::build_ui() {
   // --- Left Region Buildings Sidebar (matches U0 mockup 05) ---
   auto* sidebar = new QFrame(this);
   sidebar->setFixedWidth(285);
-  sidebar->setStyleSheet(QStringLiteral(
-      "QFrame { background: #18120e; border-right: 1px solid #3c2b20; }"));
+  sidebar->setObjectName(QStringLiteral("AtlasBuildingSidebar"));
+  atlas::set_style(sidebar, QStringLiteral(
+      "QFrame#AtlasBuildingSidebar { background: @bg_sidebar; border-right: 1px solid @border; }"));
   auto* side_lay = new QVBoxLayout(sidebar);
-  side_lay->setContentsMargins(14, 12, 14, 12);
-  side_lay->setSpacing(8);
+  ui::theme_gaps(sidebar, side_lay, "space_md", {"space_xl"});
 
   auto* kicker = new QLabel(QStringLiteral("REGION BUILDINGS (U6 · LOCAL glTF)"), sidebar);
-  kicker->setStyleSheet(QStringLiteral(
-      "color: #d9a74a; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; border: none;"));
+  atlas::set_style(kicker, QStringLiteral(
+      "color: @accent; font-size: @fs_micro; font-weight: 700; letter-spacing: 0.6px; border: none;"));
   side_lay->addWidget(kicker);
 
   auto* title_row = new QHBoxLayout();
   title_row->setContentsMargins(0, 0, 0, 0);
-  title_row->setSpacing(4);
+  ui::theme_gaps(sidebar, title_row, "space_xs");
 
   region_title_lbl_ = new QLabel(QStringLiteral("Select a Region"), sidebar);
-  QFont rtf = region_title_lbl_->font();
-  rtf.setPointSize(13);
-  rtf.setBold(true);
-  region_title_lbl_->setFont(rtf);
   region_title_lbl_->setWordWrap(true);
-  region_title_lbl_->setStyleSheet(QStringLiteral("color: #f7ead7; border: none;"));
+  atlas::set_style(region_title_lbl_, QStringLiteral("color: @text; font-size: @fs_title; font-weight: 700; border: none;"));
   title_row->addWidget(region_title_lbl_, 1);
 
   prev_building_btn_ = new QPushButton(QStringLiteral("<"), sidebar);
   prev_building_btn_->setObjectName(QStringLiteral("AtlasPrevBuildingButton"));
-  prev_building_btn_->setFixedSize(24, 22);
+  prev_building_btn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   prev_building_btn_->setCursor(Qt::PointingHandCursor);
   prev_building_btn_->setToolTip(QStringLiteral("Previous building ([)"));
-  prev_building_btn_->setStyleSheet(nav_icon_btn_style());
+  atlas::set_style(prev_building_btn_, nav_icon_btn_style());
   connect(prev_building_btn_, &QPushButton::clicked, this, [this]() { step_building(-1); });
   title_row->addWidget(prev_building_btn_, 0, Qt::AlignTop);
 
   next_building_btn_ = new QPushButton(QStringLiteral(">"), sidebar);
   next_building_btn_->setObjectName(QStringLiteral("AtlasNextBuildingButton"));
-  next_building_btn_->setFixedSize(24, 22);
+  next_building_btn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   next_building_btn_->setCursor(Qt::PointingHandCursor);
   next_building_btn_->setToolTip(QStringLiteral("Next building (])"));
-  next_building_btn_->setStyleSheet(nav_icon_btn_style());
+  atlas::set_style(next_building_btn_, nav_icon_btn_style());
   connect(next_building_btn_, &QPushButton::clicked, this, [this]() { step_building(+1); });
   title_row->addWidget(next_building_btn_, 0, Qt::AlignTop);
 
   side_lay->addLayout(title_row);
 
   auto* chips_row = new QHBoxLayout();
-  chips_row->setSpacing(6);
+  ui::theme_gaps(sidebar, chips_row, "space_sm");
   placement_chip_ = new QLabel(sidebar);
   placement_chip_->hide();
   coord_chip_ = new QLabel(sidebar);
@@ -148,10 +145,10 @@ void AtlasBuildingViewerWindow::build_ui() {
   filter_edit_->setObjectName(QStringLiteral("AtlasBuildingFilterEdit"));
   filter_edit_->setPlaceholderText(QStringLiteral("Filter buildings..."));
   filter_edit_->setClearButtonEnabled(true);
-  filter_edit_->setStyleSheet(QStringLiteral(
-      "QLineEdit { background: #211813; color: #f0e2d0; border: 1px solid #4a3527; "
-      "border-radius: 7px; padding: 5px 8px; font-size: 11px; }"
-      "QLineEdit:focus { border-color: #d9a74a; background: #261c16; }"));
+  atlas::set_style(filter_edit_, QStringLiteral(
+      "QLineEdit { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_md; font-size: @fs_caption; }"
+      "QLineEdit:focus { border-color: @accent; background: @surface; }"));
   connect(filter_edit_, &QLineEdit::textChanged, this, [this](const QString&) {
     rebuild_building_cards();
     sync_controls();
@@ -162,12 +159,11 @@ void AtlasBuildingViewerWindow::build_ui() {
   scroll->setWidgetResizable(true);
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+  atlas::set_style(scroll, QStringLiteral("QScrollArea { background: transparent; border: none; }"));
   auto* cards_host = new QWidget(scroll);
-  cards_host->setStyleSheet(QStringLiteral("background: transparent;"));
+  atlas::set_style(cards_host, QStringLiteral("background: transparent;"));
   cards_layout_ = new QVBoxLayout(cards_host);
-  cards_layout_->setContentsMargins(0, 4, 0, 4);
-  cards_layout_->setSpacing(8);
+  ui::theme_gaps(cards_host, cards_layout_, "space_md", {"0", "space_xs"});
   cards_layout_->addStretch(1);
   scroll->setWidget(cards_host);
   side_lay->addWidget(scroll, 1);
@@ -176,7 +172,7 @@ void AtlasBuildingViewerWindow::build_ui() {
       QStringLiteral("Local glTF/GLB files only. Atlas never starts Blender or ComfyUI."),
       sidebar);
   note_lbl->setWordWrap(true);
-  note_lbl->setStyleSheet(QStringLiteral("color: #9e8a78; font-size: 10px; border: none;"));
+  atlas::set_style(note_lbl, QStringLiteral("color: @muted; font-size: @fs_micro; border: none;"));
   side_lay->addWidget(note_lbl);
 
   outer->addWidget(sidebar);
@@ -188,18 +184,14 @@ void AtlasBuildingViewerWindow::build_ui() {
 
   // Header Strip
   auto* hdr = new QWidget(this);
-  hdr->setStyleSheet(QStringLiteral(
-      "background: #1b1410; border-bottom: 1px solid #3c2b20;"));
+  hdr->setObjectName(QStringLiteral("AtlasBuildingHeader"));
+  atlas::set_style(hdr, QStringLiteral(
+      "QWidget#AtlasBuildingHeader { background: @surface; border-bottom: 1px solid @border; }"));
   auto* hdr_lay = new QHBoxLayout(hdr);
-  hdr_lay->setContentsMargins(14, 8, 14, 8);
-  hdr_lay->setSpacing(8);
+  ui::theme_gaps(hdr, hdr_lay, "space_md", {"space_xl", "space_md"});
 
   viewer_title_lbl_ = new QLabel(QStringLiteral("Building 3D Viewer"), hdr);
-  QFont vtf = viewer_title_lbl_->font();
-  vtf.setPointSize(11);
-  vtf.setBold(true);
-  viewer_title_lbl_->setFont(vtf);
-  viewer_title_lbl_->setStyleSheet(QStringLiteral("color: #f6d37b; border: none;"));
+  atlas::set_style(viewer_title_lbl_, QStringLiteral("color: @text; font-size: @fs_body; font-weight: 700; border: none;"));
   hdr_lay->addWidget(viewer_title_lbl_, 1);
 
   building_placement_chip_ = new QLabel(hdr);
@@ -211,26 +203,25 @@ void AtlasBuildingViewerWindow::build_ui() {
   hdr_lay->addWidget(building_coord_chip_);
 
   provenance_badge_ = new QLabel(QStringLiteral("nc_internal_only (not for game/)"), hdr);
-  provenance_badge_->setStyleSheet(QStringLiteral(
-      "background: #362212; color: #f7ba74; border: 1px dashed #e38b3b; "
-      "border-radius: 7px; padding: 2px 9px; font-size: 10px; font-weight: 600;"));
+  atlas::set_style(provenance_badge_, provenance_warning_style());
   hdr_lay->addWidget(provenance_badge_);
 
   renderer_badge_ = new QLabel(QStringLiteral("Qt Quick 3D · glTF"), hdr);
-  renderer_badge_->setStyleSheet(QStringLiteral(
-      "background: #231a29; color: #cfb5f5; border: 1px solid #593e7a; "
-      "border-radius: 8px; padding: 2px 9px; font-size: 10px;"));
+  atlas::set_style(renderer_badge_, QStringLiteral(
+      "background: @info_bg; color: @info; border: 1px solid @info; "
+      "border-radius: @radius_md; padding: @space_xxs @space_md; font-size: @fs_micro;"));
   hdr_lay->addWidget(renderer_badge_);
 
   right_col->addWidget(hdr);
 
   // Viewport Controls Strip
   auto* ctrl_bar = new QWidget(this);
-  ctrl_bar->setStyleSheet(QStringLiteral(
-      "background: #17110e; border-bottom: 1px solid #2e2119;"));
+  ctrl_bar->setObjectName(QStringLiteral("AtlasBuildingControls"));
+  atlas::set_style(ctrl_bar, QStringLiteral(
+      "QWidget#AtlasBuildingControls { background: @surface; border-bottom: 1px solid @border; }")
+      + pill_btn_style(false));
   auto* ctrl_lay = new QHBoxLayout(ctrl_bar);
-  ctrl_lay->setContentsMargins(14, 6, 14, 6);
-  ctrl_lay->setSpacing(6);
+  ui::theme_gaps(ctrl_bar, ctrl_lay, "space_sm", {"space_xl", "space_sm"});
 
   dusk_btn_ = new QPushButton(QStringLiteral("Dusk"), ctrl_bar);
   dusk_btn_->setCheckable(true);
@@ -257,8 +248,6 @@ void AtlasBuildingViewerWindow::build_ui() {
           [this]() { set_lighting_preset(LightingPreset::Clay); });
   ctrl_lay->addWidget(clay_btn_);
 
-  ctrl_lay->addSpacing(8);
-
   wire_btn_ = new QPushButton(QStringLiteral("Wireframe (W)"), ctrl_bar);
   wire_btn_->setCheckable(true);
   connect(wire_btn_, &QPushButton::toggled, this, [this](bool on) {
@@ -272,7 +261,6 @@ void AtlasBuildingViewerWindow::build_ui() {
   reload_btn_->setObjectName(QStringLiteral("AtlasReloadBuildingsButton"));
   reload_btn_->setToolTip(
       QStringLiteral("Re-scan this region's GLBs on disk and reload the active model (F5)"));
-  reload_btn_->setStyleSheet(pill_btn_style(false));
   connect(reload_btn_, &QPushButton::clicked, this, [this]() { reload_current_region(); });
   ctrl_lay->addWidget(reload_btn_);
 
@@ -304,15 +292,15 @@ void AtlasBuildingViewerWindow::build_ui() {
   // Slim Camera Presets Strip (Iso + 5 orthographic elevations + Reset View)
   auto* cam_bar = new QWidget(this);
   cam_bar->setObjectName(QStringLiteral("AtlasCameraPresetsBar"));
-  cam_bar->setStyleSheet(QStringLiteral(
-      "background: #140f0c; border-bottom: 1px solid #2e2119;"));
+  atlas::set_style(cam_bar, QStringLiteral(
+      "QWidget#AtlasCameraPresetsBar { background: @bg; border-bottom: 1px solid @border; }")
+      + pill_btn_style(true));
   auto* cam_lay = new QHBoxLayout(cam_bar);
-  cam_lay->setContentsMargins(14, 4, 14, 5);
-  cam_lay->setSpacing(5);
+  ui::theme_gaps(cam_bar, cam_lay, "space_xs", {"space_xl", "space_xs"});
 
   auto* cam_kicker = new QLabel(QStringLiteral("VIEW"), cam_bar);
-  cam_kicker->setStyleSheet(QStringLiteral(
-      "color: #9e8a78; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; border: none;"));
+  atlas::set_style(cam_kicker, QStringLiteral(
+      "color: @muted; font-size: @fs_micro; font-weight: 700; letter-spacing: 0.6px; border: none;"));
   cam_lay->addWidget(cam_kicker);
 
   auto add_cam_btn = [&](const QString& label, const QString& tip, CameraViewPreset preset) {
@@ -343,10 +331,7 @@ void AtlasBuildingViewerWindow::build_ui() {
                              QStringLiteral("Top plan view (9)"),
                              CameraViewPreset::Top);
 
-  cam_lay->addSpacing(8);
-
   reset_btn_ = new QPushButton(QStringLiteral("Reset View (R)"), cam_bar);
-  reset_btn_->setStyleSheet(compact_pill_btn_style(false));
   connect(reset_btn_, &QPushButton::clicked, this, [this]() { reset_camera(); });
   cam_lay->addWidget(reset_btn_);
 
@@ -356,7 +341,11 @@ void AtlasBuildingViewerWindow::build_ui() {
   // Central Qt Quick 3D Viewport
   quick_widget_ = new QQuickWidget(this);
   quick_widget_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-  quick_widget_->setClearColor(QColor("#11131e"));
+  const auto set_clear_color = [view = quick_widget_] {
+    view->setClearColor(ui::theme_color(view, QStringLiteral("bg")));
+  };
+  set_clear_color();
+  ui::follow_theme(quick_widget_, QStringLiteral("atlasViewportClear"), set_clear_color);
   quick_widget_->rootContext()->setContextProperty(QStringLiteral("buildingController"),
                                                    controller_);
   quick_widget_->setSource(
@@ -374,24 +363,23 @@ void AtlasBuildingViewerWindow::build_ui() {
   info_panel_ = new QFrame(this);
   info_panel_->setObjectName(QStringLiteral("AtlasBuildingInfoPanel"));
   info_panel_->setFixedWidth(250);
-  info_panel_->setStyleSheet(QStringLiteral(
-      "QFrame#AtlasBuildingInfoPanel { background: #17110e; border-left: 1px solid #3c2b20; }"
+  atlas::set_style(info_panel_, QStringLiteral(
+      "QFrame#AtlasBuildingInfoPanel { background: @bg_sidebar; border-left: 1px solid @border; }"
       "QLabel { border: none; background: transparent; }"));
   auto* info_lay = new QVBoxLayout(info_panel_);
-  info_lay->setContentsMargins(12, 10, 12, 10);
-  info_lay->setSpacing(4);
+  ui::theme_gaps(info_panel_, info_lay, "space_xs", {"space_xl", "space_lg"});
   auto section = [&](const QString& text) {
     auto* k = new QLabel(text, info_panel_);
-    k->setStyleSheet(QStringLiteral(
-        "color: #d9a74a; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; "
-        "padding-top: 6px;"));
+    atlas::set_style(k, QStringLiteral(
+        "color: @accent; font-size: @fs_micro; font-weight: 700; letter-spacing: 0.6px; "
+        "padding-top: @space_sm;"));
     info_lay->addWidget(k);
   };
   auto value = [&]() {
     auto* v = new QLabel(info_panel_);
     v->setWordWrap(true);
     v->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    v->setStyleSheet(QStringLiteral("color: #f0e2d0; font-size: 11px;"));
+    atlas::set_style(v, QStringLiteral("color: @text; font-size: @fs_caption;"));
     info_lay->addWidget(v);
     return v;
   };
@@ -411,12 +399,12 @@ void AtlasBuildingViewerWindow::build_ui() {
   stats_scroll->setWidgetResizable(true);
   stats_scroll->setFrameShape(QFrame::NoFrame);
   stats_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  stats_scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
+  atlas::set_style(stats_scroll, QStringLiteral("QScrollArea { background: transparent; border: none; }"));
   info_stats_lbl_ = new QLabel(stats_scroll);
   info_stats_lbl_->setWordWrap(true);
   info_stats_lbl_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   info_stats_lbl_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  info_stats_lbl_->setStyleSheet(QStringLiteral("color: #f0e2d0; font-size: 10px;"));
+  atlas::set_style(info_stats_lbl_, QStringLiteral("color: @text; font-size: @fs_micro;"));
   info_stats_lbl_->setTextFormat(Qt::RichText);
   stats_scroll->setWidget(info_stats_lbl_);
   info_lay->addWidget(stats_scroll, 1);
@@ -425,11 +413,11 @@ void AtlasBuildingViewerWindow::build_ui() {
 
   // Bottom Status / Source Strip
   auto* foot = new QWidget(this);
-  foot->setStyleSheet(QStringLiteral(
-      "background: #1b1410; border-top: 1px solid #3c2b20;"));
+  foot->setObjectName(QStringLiteral("AtlasBuildingFooter"));
+  atlas::set_style(foot, QStringLiteral(
+      "QWidget#AtlasBuildingFooter { background: @surface; border-top: 1px solid @border; }"));
   auto* foot_lay = new QVBoxLayout(foot);
-  foot_lay->setContentsMargins(14, 6, 14, 7);
-  foot_lay->setSpacing(2);
+  ui::theme_gaps(foot, foot_lay, "space_xxs", {"space_xl", "space_sm"});
 
   auto* hint_lbl = new QLabel(
       QStringLiteral(
@@ -439,13 +427,13 @@ void AtlasBuildingViewerWindow::build_ui() {
           "I: Info  ·  Esc: Close"),
       foot);
   hint_lbl->setWordWrap(true);
-  hint_lbl->setStyleSheet(QStringLiteral("color: #bfa992; font-size: 10px; border: none;"));
+  atlas::set_style(hint_lbl, QStringLiteral("color: @text_secondary; font-size: @fs_micro; border: none;"));
   foot_lay->addWidget(hint_lbl);
 
   source_file_lbl_ = new QLabel(
       QStringLiteral("Source file: (none)  ·  Lazy GPU (Atlas opens fine without viewer)"), foot);
-  source_file_lbl_->setStyleSheet(
-      QStringLiteral("color: #9e8a78; font-size: 10px; border: none;"));
+  atlas::set_style(source_file_lbl_,
+      QStringLiteral("color: @muted; font-size: @fs_micro; border: none;"));
   foot_lay->addWidget(source_file_lbl_);
 
   right_col->addWidget(foot);

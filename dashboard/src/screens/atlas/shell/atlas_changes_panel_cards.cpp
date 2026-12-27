@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_changes_panel_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -17,15 +18,14 @@ void AtlasChangesPanel::rebuild_cards() {
         !selected_commit_sha_.isEmpty() && full_sha == selected_commit_sha_;
 
     auto* card = new QFrame(cards_host_);
-    card->setStyleSheet(
+    atlas::set_style(card,
         is_selected_commit
             ? QStringLiteral(
-                  "QFrame { background: #192924; border: 1.5px solid #48e0a8; border-radius: 8px; }")
+                  "QFrame { background: @surface; border: 1.5px solid #48e0a8; border-radius: @radius_md; }")
             : QStringLiteral(
-                  "QFrame { background: #221712; border: 1px solid #4d3627; border-radius: 8px; }"));
+                  "QFrame { background: @surface; border: 1px solid @border; border-radius: @radius_md; }"));
     auto* clay = new QVBoxLayout(card);
-    clay->setContentsMargins(10, 8, 10, 8);
-    clay->setSpacing(5);
+    ui::theme_gaps(card, clay, "space_xs", {"space_lg", "space_md"});
 
     // Row 1: clickable short SHA pill + date + author + "Highlight on map" toggle (#303).
     auto* meta_row = new QHBoxLayout();
@@ -38,11 +38,11 @@ void AtlasChangesPanel::rebuild_cards() {
         full_sha.isEmpty()
             ? QStringLiteral("Commit SHA unavailable")
             : QStringLiteral("Click to copy full commit SHA: %1").arg(full_sha));
-    sha_btn->setStyleSheet(
-        "QPushButton { background: #16100d; color: #5ac6e4; border: 1px solid #3c5864; "
-        "border-radius: 6px; padding: 1px 6px; font-family: monospace; font-size: 11px; "
+    atlas::set_style(sha_btn,
+        "QPushButton { background: @button_bg; color: @info; border: 1px solid @button_border; "
+        "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_caption; "
         "font-weight: bold; }"
-        "QPushButton:hover { background: #1f2b31; border-color: #5ac6e4; }");
+        "QPushButton:hover { background: @button_hover; border-color: @accent; }");
     connect(sha_btn, &QPushButton::clicked, this, [this, full_sha]() {
       copy_sha_to_clipboard(full_sha);
     });
@@ -54,8 +54,8 @@ void AtlasChangesPanel::rebuild_cards() {
     auto* meta_lbl = new QLabel(QStringLiteral("%1 · %2").arg(date_str, author_str), card);
     meta_lbl->setWordWrap(true);
     meta_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    meta_lbl->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #b8a391; font-size: 11px; }");
+    atlas::set_style(meta_lbl,
+        "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; }");
     meta_row->addWidget(meta_lbl, 1);
 
     if (!full_sha.isEmpty()) {
@@ -63,10 +63,10 @@ void AtlasChangesPanel::rebuild_cards() {
       diff_btn->setCursor(Qt::PointingHandCursor);
       diff_btn->setToolTip(
           QStringLiteral("Open read-only unified lore diff preview for %1 (#314)").arg(short_sha));
-      diff_btn->setStyleSheet(
-          "QPushButton { background: #261a14; color: #f4d896; border: 1px solid #6b522c; "
-          "border-radius: 6px; padding: 1px 7px; font-size: 10px; font-weight: bold; }"
-          "QPushButton:hover { background: #3a2b12; border-color: #e5b254; }");
+      atlas::set_style(diff_btn,
+          "QPushButton { background: @button_bg; color: @accent; border: 1px solid @button_border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+          "QPushButton:hover { background: @button_hover; border-color: @accent; }");
       connect(diff_btn, &QPushButton::clicked, this,
               [this, full_sha, date_iso, raw_author, raw_subject]() {
                 emit commit_diff_requested(full_sha, date_iso, raw_author, raw_subject);
@@ -82,16 +82,16 @@ void AtlasChangesPanel::rebuild_cards() {
           is_selected_commit
               ? QStringLiteral("Click to clear single-commit filter and show all commits since ref")
               : QStringLiteral("Highlight only this commit's pins and buildings on the map (#303)"));
-      map_btn->setStyleSheet(
+      atlas::set_style(map_btn,
           is_selected_commit
               ? QStringLiteral(
-                    "QPushButton { background: #1f4d3e; color: #d8fff0; border: 1px solid #48e0a8; "
-                    "border-radius: 6px; padding: 1px 7px; font-size: 10px; font-weight: bold; }"
-                    "QPushButton:hover { background: #296350; }")
+                    "QPushButton { background: @button_bg; color: @text; border: 1px solid @accent; "
+                    "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+                    "QPushButton:hover { background: @button_hover; }")
               : QStringLiteral(
-                    "QPushButton { background: #261a14; color: #a8e8ce; border: 1px solid #3c6958; "
-                    "border-radius: 6px; padding: 1px 7px; font-size: 10px; font-weight: bold; }"
-                    "QPushButton:hover { background: #1c362d; border-color: #48e0a8; }"));
+                    "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+                    "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+                    "QPushButton:hover { background: @button_hover; border-color: @accent; }"));
       connect(map_btn, &QPushButton::clicked, this, [this, full_sha, is_selected_commit]() {
         if (is_selected_commit) {
           clear_selected_commit();
@@ -102,9 +102,9 @@ void AtlasChangesPanel::rebuild_cards() {
       meta_row->addWidget(map_btn);
     } else if (is_entityless_change(entry)) {
       auto* empty_badge = new QLabel(QStringLiteral("no lore entities"), card);
-      empty_badge->setStyleSheet(
-          "QLabel { background: #281e18; color: #9c8774; border: 1px solid #4a372a; "
-          "border-radius: 6px; padding: 1px 6px; font-size: 10px; }");
+      atlas::set_style(empty_badge,
+          "QLabel { background: @surface; color: @muted; border: 1px solid @border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; }");
       meta_row->addWidget(empty_badge);
     }
 
@@ -133,9 +133,9 @@ void AtlasChangesPanel::rebuild_cards() {
     } else {
       subj_lbl->setText(subj_text);
     }
-    subj_lbl->setStyleSheet(
-        "QLabel { background: transparent; border: none; color: #f2e6d6; font-weight: bold; "
-        "font-size: 12px; }");
+    atlas::set_style(subj_lbl,
+        "QLabel { background: transparent; border: none; color: @text; font-weight: bold; "
+        "font-size: @fs_small; }");
     clay->addWidget(subj_lbl);
 
     // Row 3: clickable affected-entity chips (grouped cleanly so nothing clips horizontally).
@@ -154,7 +154,7 @@ void AtlasChangesPanel::rebuild_cards() {
           auto* chip = new QPushButton(label, card);
           chip->setCursor(Qt::PointingHandCursor);
           chip->setToolTip(QStringLiteral("Jump to %1: %2").arg(kind_q, id_q));
-          chip->setStyleSheet(entity_chip_style(ref.kind));
+          atlas::set_style(chip, entity_chip_style(ref.kind));
           connect(chip, &QPushButton::clicked, this,
                   [this, kind_q, id_q]() { emit entity_selected(kind_q, id_q); });
           chip_row->addWidget(chip);
@@ -177,8 +177,8 @@ void AtlasChangesPanel::rebuild_cards() {
         more_lbl->setWordWrap(true);
         more_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
         more_lbl->setToolTip(rest_names.join(QStringLiteral(", ")));
-        more_lbl->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #9e8a78; font-size: 10px; }");
+        atlas::set_style(more_lbl,
+            "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_micro; }");
         clay->addWidget(more_lbl);
       }
     }
@@ -190,9 +190,9 @@ void AtlasChangesPanel::rebuild_cards() {
       auto* files_lbl = new QLabel(files_q.join(QStringLiteral(" · ")), card);
       files_lbl->setWordWrap(true);
       files_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-      files_lbl->setStyleSheet(
-          "QLabel { background: transparent; border: none; color: #8c7868; "
-          "font-family: monospace; font-size: 10px; }");
+      atlas::set_style(files_lbl,
+          "QLabel { background: transparent; border: none; color: @muted; "
+          "font-family: monospace; font-size: @fs_micro; }");
       clay->addWidget(files_lbl);
     }
 

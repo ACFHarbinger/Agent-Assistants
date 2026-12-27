@@ -71,7 +71,7 @@ add_screen(atlas_map DIR map
     atlas_map_widget_input.cpp atlas_map_widget_paint.cpp
     atlas_map_widget_paint_hover.cpp atlas_map_widget_paint_pins.cpp atlas_map_widget_state.cpp
     atlas_map_widget.hpp
-  QT_LINK atlas_core Qt6::Widgets atlas_scene_core
+  QT_LINK atlas_core Qt6::Widgets atlas_scene_core screen_common_qt
   API)
 if(TARGET atlas_map_qt)
   target_compile_definitions(atlas_map_qt

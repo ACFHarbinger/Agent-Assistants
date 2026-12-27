@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_completeness_card.hpp"
 
 #include <QHBoxLayout>
@@ -12,23 +13,22 @@ AtlasCompletenessCard::AtlasCompletenessCard(QWidget* parent) : QFrame(parent) {
   setFrameShape(QFrame::StyledPanel);
   setMinimumWidth(0);
   setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  setStyleSheet(QStringLiteral(
-      "QFrame#atlasCompletenessCard { background: #211611; border: 1px solid #593e2e; "
-      "border-radius: 10px; }"));
+  atlas::set_style(this, QStringLiteral(
+      "QFrame#atlasCompletenessCard { background: @surface; border: 1px solid @border; "
+      "border-radius: @radius_md; }"));
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(10, 8, 10, 8);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"space_lg", "space_md"});
 
   header_btn_ = new QPushButton(QStringLiteral("▾ What's missing"), this);
   header_btn_->setObjectName(QStringLiteral("atlasCompletenessHeaderBtn"));
   header_btn_->setCursor(Qt::PointingHandCursor);
   header_btn_->setMinimumWidth(0);
   header_btn_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-  header_btn_->setStyleSheet(QStringLiteral(
+  atlas::set_style(header_btn_, QStringLiteral(
       "QPushButton { background: transparent; border: none; text-align: left; "
-      "color: #f6d37b; font-weight: bold; font-size: 12px; padding: 2px 0; }"
-      "QPushButton:hover { color: #fce8b2; }"));
+      "color: @accent; font-weight: bold; font-size: @fs_small; padding: @space_xxs 0; }"
+      "QPushButton:hover { color: @text; }"));
   connect(header_btn_, &QPushButton::clicked, this, [this]() { set_expanded(!expanded_); });
   root->addWidget(header_btn_);
 
@@ -36,8 +36,7 @@ AtlasCompletenessCard::AtlasCompletenessCard(QWidget* parent) : QFrame(parent) {
   body_widget_->setMinimumWidth(0);
   body_widget_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
   rows_layout_ = new QVBoxLayout(body_widget_);
-  rows_layout_->setContentsMargins(0, 0, 0, 0);
-  rows_layout_->setSpacing(4);
+  ui::theme_gaps(body_widget_, rows_layout_, "space_xs", {"0"});
   root->addWidget(body_widget_);
 }
 
@@ -86,12 +85,12 @@ void AtlasCompletenessCard::rebuild_rows() {
     header_btn_->setText(hdr);
     const QString hdr_color =
         (data_.applicable_count > 0 && data_.missing_count == 0 && data_.pending_count == 0)
-            ? QStringLiteral("#8ae6c1")
-            : QStringLiteral("#f6d37b");
-    header_btn_->setStyleSheet(
+            ? QStringLiteral("@ok")
+            : QStringLiteral("@accent");
+    atlas::set_style(header_btn_,
         QStringLiteral("QPushButton { background: transparent; border: none; text-align: left; "
-                       "color: %1; font-weight: bold; font-size: 12px; padding: 2px 0; }"
-                       "QPushButton:hover { color: #fce8b2; }")
+                       "color: %1; font-weight: bold; font-size: @fs_small; padding: @space_xxs 0; }"
+                       "QPushButton:hover { color: @text; }")
             .arg(hdr_color));
   }
 
@@ -105,28 +104,27 @@ void AtlasCompletenessCard::rebuild_rows() {
     const bool is_missing = (item.status == CompletenessStatus::Missing);
     const bool is_present = (item.status == CompletenessStatus::Present);
 
-    const QString row_bg = is_missing ? QStringLiteral("#231610") : QStringLiteral("#18100c");
+    const QString row_bg = is_missing ? QStringLiteral("@warn_bg") : QStringLiteral("@surface_alt");
     const QString row_border =
-        is_missing ? QStringLiteral("1px dashed #8c5a2b") : QStringLiteral("1px solid #3c2a1f");
-    row->setStyleSheet(
-        QStringLiteral("QFrame { background: %1; border: %2; border-radius: 6px; }")
+        is_missing ? QStringLiteral("1px dashed @warn") : QStringLiteral("1px solid @border");
+    atlas::set_style(row,
+        QStringLiteral("QFrame { background: %1; border: %2; border-radius: @radius_sm; }")
             .arg(row_bg, row_border));
 
     auto* hlay = new QHBoxLayout(row);
-    hlay->setContentsMargins(7, 5, 7, 5);
-    hlay->setSpacing(7);
+    ui::theme_gaps(row, hlay, "space_sm", {"space_sm", "space_xs"});
 
     const QString glyph = is_present ? QStringLiteral("✓")
                                      : (is_missing ? QStringLiteral("○") : QStringLiteral("…"));
     const QString glyph_color =
-        is_present ? QStringLiteral("#7ce2b6")
-                   : (is_missing ? QStringLiteral("#f7ba74") : QStringLiteral("#9c8a7a"));
+        is_present ? QStringLiteral("@ok")
+                   : (is_missing ? QStringLiteral("@warn") : QStringLiteral("@muted"));
     auto* icon_lbl = new QLabel(glyph, row);
-    icon_lbl->setFixedWidth(14);
+    icon_lbl->setMinimumWidth(14);
     icon_lbl->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
-    icon_lbl->setStyleSheet(
+    atlas::set_style(icon_lbl,
         QStringLiteral("QLabel { background: transparent; border: none; color: %1; "
-                       "font-weight: bold; font-size: 13px; }")
+                       "font-weight: bold; font-size: @fs_body; }")
             .arg(glyph_color));
     hlay->addWidget(icon_lbl, 0, Qt::AlignTop);
 
@@ -138,19 +136,19 @@ void AtlasCompletenessCard::rebuild_rows() {
     title_lbl->setWordWrap(true);
     title_lbl->setMinimumWidth(0);
     title_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    title_lbl->setStyleSheet(QStringLiteral(
-        "QLabel { background: transparent; border: none; color: #f2e5d5; "
-        "font-weight: bold; font-size: 11px; }"));
+    atlas::set_style(title_lbl, QStringLiteral(
+        "QLabel { background: transparent; border: none; color: @text; "
+        "font-weight: bold; font-size: @fs_caption; }"));
     text_col->addWidget(title_lbl);
 
     auto* detail_lbl = new QLabel(QString::fromStdString(item.detail), row);
     detail_lbl->setWordWrap(true);
     detail_lbl->setMinimumWidth(0);
     detail_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    const QString det_color = is_missing ? QStringLiteral("#f3c692") : QStringLiteral("#baa794");
-    detail_lbl->setStyleSheet(
+    const QString det_color = is_missing ? QStringLiteral("@warn") : QStringLiteral("@text_secondary");
+    atlas::set_style(detail_lbl,
         QStringLiteral("QLabel { background: transparent; border: none; color: %1; "
-                       "font-size: 10px; }")
+                       "font-size: @fs_micro; }")
             .arg(det_color));
     text_col->addWidget(detail_lbl);
     hlay->addLayout(text_col, 1);
@@ -159,11 +157,11 @@ void AtlasCompletenessCard::rebuild_rows() {
       auto* open_btn = new QPushButton(QStringLiteral("Open Source"), row);
       open_btn->setObjectName(QStringLiteral("atlasCompletenessOpenSourceBtn"));
       open_btn->setCursor(Qt::PointingHandCursor);
-      open_btn->setFixedHeight(20);
-      open_btn->setStyleSheet(QStringLiteral(
-          "QPushButton { background: #261b15; color: #d9c6b2; border: 1px solid #593e2e; "
-          "border-radius: 4px; padding: 0 7px; font-size: 10px; }"
-          "QPushButton:hover { border-color: #f6d37b; color: #f6d37b; }"));
+      open_btn->setMinimumHeight(20);
+      atlas::set_style(open_btn, QStringLiteral(
+          "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+          "border-radius: @radius_xs; padding: 0 @space_sm; font-size: @fs_micro; }"
+          "QPushButton:hover { border-color: @accent; color: @accent; }"));
       const QString file = QString::fromStdString(item.open_file);
       const QString anchor = QString::fromStdString(item.open_anchor);
       const int line = item.open_line;

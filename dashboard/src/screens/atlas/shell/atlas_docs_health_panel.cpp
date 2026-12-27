@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_docs_health_panel.hpp"
 
 #include <QFrame>
@@ -35,10 +36,10 @@ QPushButton* make_open_source_btn(QWidget* parent) {
   auto* btn = new QPushButton(QStringLiteral("Open Source"), parent);
   btn->setCursor(Qt::PointingHandCursor);
   btn->setToolTip(QStringLiteral("Open this markdown file at the exact broken-link line (read-only)"));
-  btn->setStyleSheet(
-      "QPushButton { background: #32231b; color: #f2e6d6; border: 1px solid #6b4e38; "
-      "border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #463125; border-color: #e5b254; color: #f6d37b; }");
+  atlas::set_style(btn,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; color: @accent; }");
   return btn;
 }
 
@@ -48,22 +49,20 @@ AtlasDocsHealthPanel::AtlasDocsHealthPanel(QWidget* parent) : QWidget(parent) { 
 
 void AtlasDocsHealthPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(5);
+  ui::theme_gaps(this, root, "space_xs", {"0"});
 
   auto* hdr_bar = new QFrame(this);
-  hdr_bar->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 7px; }");
+  atlas::set_style(hdr_bar,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }");
   auto* hlay = new QHBoxLayout(hdr_bar);
-  hlay->setContentsMargins(8, 5, 8, 5);
-  hlay->setSpacing(5);
+  ui::theme_gaps(hdr_bar, hlay, "space_xs", {"space_md", "space_xs"});
 
   header_label_ = new QLabel(QStringLiteral("Docs Health (0)"), hdr_bar);
   header_label_->setWordWrap(true);
   header_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  header_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #8ee2f7; font-weight: bold; "
-      "font-size: 11px; }");
+  atlas::set_style(header_label_,
+      "QLabel { background: transparent; border: none; color: @info; font-weight: bold; "
+      "font-size: @fs_caption; }");
   hlay->addWidget(header_label_, 1);
 
   archive_toggle_btn_ = new QPushButton(QStringLiteral("Archive"), hdr_bar);
@@ -72,11 +71,11 @@ void AtlasDocsHealthPanel::build_ui() {
   archive_toggle_btn_->setCursor(Qt::PointingHandCursor);
   archive_toggle_btn_->setToolTip(
       QStringLiteral("Show or hide broken links inside docs/archive/ (hidden by default)"));
-  archive_toggle_btn_->setStyleSheet(
-      "QPushButton { background: #261a14; color: #b8a391; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; color: #f2e6d6; }"
-      "QPushButton:checked { background: #3c2312; color: #f7ba74; border-color: #e38b3b; }");
+  atlas::set_style(archive_toggle_btn_,
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; color: @text; }"
+      "QPushButton:checked { background: @selection_bg; color: @selection_text; border-color: @accent; }");
   connect(archive_toggle_btn_, &QPushButton::toggled, this,
           [this](bool on) { set_include_archive(on); });
   hlay->addWidget(archive_toggle_btn_);
@@ -84,22 +83,22 @@ void AtlasDocsHealthPanel::build_ui() {
   show_all_btn_ = new QPushButton(QStringLiteral("Show all"), hdr_bar);
   show_all_btn_->setCursor(Qt::PointingHandCursor);
   show_all_btn_->setToolTip(QStringLiteral("Clear entity filter and show all design/planning docs"));
-  show_all_btn_->setStyleSheet(
-      "QPushButton { background: #2d1f17; color: #f2e6d6; border: 1px solid #6b4e38; "
-      "border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; }");
+  atlas::set_style(show_all_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; }");
   connect(show_all_btn_, &QPushButton::clicked, this, [this]() { clear_entity_filter(); });
   show_all_btn_->hide();
   hlay->addWidget(show_all_btn_);
 
   refresh_btn_ = new QPushButton(QStringLiteral("↻"), hdr_bar);
-  refresh_btn_->setFixedWidth(26);
+  refresh_btn_->setMinimumWidth(26);
   refresh_btn_->setCursor(Qt::PointingHandCursor);
   refresh_btn_->setToolTip(QStringLiteral("Reload docs link health from /lore/docs-links"));
-  refresh_btn_->setStyleSheet(
-      "QPushButton { background: #261a14; color: #f2e6d6; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 2px; font-weight: bold; font-size: 11px; }"
-      "QPushButton:hover { border-color: #e5b254; color: #f6d37b; }");
+  atlas::set_style(refresh_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs; font-weight: bold; font-size: @fs_caption; }"
+      "QPushButton:hover { border-color: @accent; color: @accent; }");
   connect(refresh_btn_, &QPushButton::clicked, this, &AtlasDocsHealthPanel::retry_requested);
   hlay->addWidget(refresh_btn_);
   root->addWidget(hdr_bar);
@@ -112,13 +111,12 @@ void AtlasDocsHealthPanel::build_ui() {
   scroll_area_ = new QScrollArea(this);
   scroll_area_->setWidgetResizable(true);
   scroll_area_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll_area_->setStyleSheet(
-      "QScrollArea { background: #1c130f; border: 1px solid #463022; border-radius: 8px; }");
+  atlas::set_style(scroll_area_,
+      "QScrollArea { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; }");
   cards_host_ = new QWidget(scroll_area_);
   cards_host_->setMinimumWidth(0);
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(6, 6, 6, 8);
-  cards_layout_->setSpacing(6);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_sm", {"space_sm", "space_sm", "space_sm", "space_md"});
   cards_layout_->addStretch(1);
   scroll_area_->setWidget(cards_host_);
   root->addWidget(scroll_area_, 1);
@@ -308,15 +306,14 @@ void AtlasDocsHealthPanel::rebuild_cards() {
 
     auto* card = new QFrame(cards_host_);
     card->setObjectName(QStringLiteral("atlasDocsHealthFileCard"));
-    card->setStyleSheet(
+    atlas::set_style(card,
         grp.is_archive
-            ? "#atlasDocsHealthFileCard { background: #17120f; border: 1px solid #3c3027; "
-              "border-radius: 6px; }"
-            : "#atlasDocsHealthFileCard { background: #1b130f; border: 1px solid #493326; "
-              "border-radius: 6px; }");
+            ? "#atlasDocsHealthFileCard { background: @surface_alt; border: 1px solid @border; "
+              "border-radius: @radius_sm; }"
+            : "#atlasDocsHealthFileCard { background: @surface_alt; border: 1px solid @border; "
+              "border-radius: @radius_sm; }");
     auto* clay = new QVBoxLayout(card);
-    clay->setContentsMargins(7, 5, 7, 6);
-    clay->setSpacing(4);
+    ui::theme_gaps(card, clay, "space_xs", {"space_sm", "space_xs", "space_sm", "space_sm"});
 
     auto* hdr_row = new QHBoxLayout();
     hdr_row->setSpacing(6);
@@ -329,16 +326,16 @@ void AtlasDocsHealthPanel::rebuild_cards() {
     toggle_btn->setCursor(Qt::PointingHandCursor);
     toggle_btn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     toggle_btn->setToolTip(file_q);
-    toggle_btn->setStyleSheet(
+    atlas::set_style(toggle_btn,
         grp.is_archive
-            ? "QPushButton { text-align: left; background: transparent; color: #b8a391; "
-              "border: none; padding: 2px 0; font-family: monospace; font-size: 11px; "
+            ? "QPushButton { text-align: left; background: transparent; color: @text_secondary; "
+              "border: none; padding: @space_xxs 0; font-family: monospace; font-size: @fs_caption; "
               "font-weight: bold; }"
-              "QPushButton:hover { color: #f2e6d6; }"
-            : "QPushButton { text-align: left; background: transparent; color: #e5b254; "
-              "border: none; padding: 2px 0; font-family: monospace; font-size: 11px; "
+              "QPushButton:hover { color: @text; }"
+            : "QPushButton { text-align: left; background: transparent; color: @accent; "
+              "border: none; padding: @space_xxs 0; font-family: monospace; font-size: @fs_caption; "
               "font-weight: bold; }"
-              "QPushButton:hover { color: #f6d37b; }");
+              "QPushButton:hover { color: @accent; }");
     connect(toggle_btn, &QPushButton::clicked, this, [this, file_q]() {
       if (collapsed_files_.contains(file_q)) collapsed_files_.remove(file_q);
       else collapsed_files_.insert(file_q);
@@ -348,9 +345,9 @@ void AtlasDocsHealthPanel::rebuild_cards() {
 
     if (grp.is_archive) {
       auto* arc_pill = new QLabel(QStringLiteral("archive"), card);
-      arc_pill->setStyleSheet(
-          "QLabel { background: #2b211b; color: #b8a391; border: 1px solid #594436; "
-          "border-radius: 7px; padding: 1px 6px; font-size: 9px; font-weight: bold; }");
+      atlas::set_style(arc_pill,
+          "QLabel { background: @surface; color: @text_secondary; border: 1px solid @border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }");
       hdr_row->addWidget(arc_pill);
     }
     clay->addLayout(hdr_row);
@@ -363,32 +360,31 @@ void AtlasDocsHealthPanel::rebuild_cards() {
       for (size_t i = 0; i < limit; ++i) {
         const auto& f = grp.findings[i];
         auto* row = new QFrame(card);
-        row->setStyleSheet(
-            "QFrame { background: #231813; border: 1px solid #39271d; border-radius: 5px; }");
+        atlas::set_style(row,
+            "QFrame { background: @surface; border: 1px solid @border; border-radius: @radius_sm; }");
         auto* rlay = new QVBoxLayout(row);
-        rlay->setContentsMargins(6, 4, 6, 4);
-        rlay->setSpacing(3);
+        ui::theme_gaps(row, rlay, "space_xxs", {"space_sm", "space_xs"});
 
         auto* top = new QHBoxLayout();
         top->setSpacing(5);
 
         auto* kind_lbl =
             new QLabel(QString::fromStdString(format_docs_health_kind_label(f.kind)), row);
-        kind_lbl->setStyleSheet(kind_badge_style(f.kind));
+        atlas::set_style(kind_lbl, kind_badge_style(f.kind));
         top->addWidget(kind_lbl);
 
         if (!f.baseline) {
           auto* new_lbl = new QLabel(QStringLiteral("NEW"), row);
-          new_lbl->setStyleSheet(
-              "QLabel { background: #4a1f16; color: #ff8e72; border: 1px solid #e05a3f; "
-              "border-radius: 7px; padding: 1px 5px; font-size: 9px; font-weight: bold; }");
+          atlas::set_style(new_lbl,
+              "QLabel { background: @surface; color: @error; border: 1px solid @accent; "
+              "border-radius: @radius_sm; padding: @space_xxs @space_xs; font-size: @fs_micro; font-weight: bold; }");
           top->addWidget(new_lbl);
         }
 
         auto* line_lbl = new QLabel(QStringLiteral("L%1").arg(f.line), row);
-        line_lbl->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #5ac6e4; "
-            "font-family: monospace; font-size: 10px; font-weight: bold; }");
+        atlas::set_style(line_lbl,
+            "QLabel { background: transparent; border: none; color: @info; "
+            "font-family: monospace; font-size: @fs_micro; font-weight: bold; }");
         top->addWidget(line_lbl);
         top->addStretch(1);
 
@@ -402,9 +398,9 @@ void AtlasDocsHealthPanel::rebuild_cards() {
         auto* target_lbl = new QLabel(QString::fromStdString(f.target), row);
         target_lbl->setWordWrap(true);
         target_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        target_lbl->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #e2d1be; "
-            "font-family: monospace; font-size: 10px; }");
+        atlas::set_style(target_lbl,
+            "QLabel { background: transparent; border: none; color: @text; "
+            "font-family: monospace; font-size: @fs_micro; }");
         rlay->addWidget(target_lbl);
 
         clay->addWidget(row);
@@ -416,10 +412,10 @@ void AtlasDocsHealthPanel::rebuild_cards() {
         auto* more_btn = new QPushButton(
             QStringLiteral("Show %1 more in %2…").arg(remaining).arg(base_q), card);
         more_btn->setCursor(Qt::PointingHandCursor);
-        more_btn->setStyleSheet(
-            "QPushButton { background: transparent; color: #e5b254; border: 1px dashed #6b4e38; "
-            "border-radius: 5px; padding: 3px 8px; font-size: 10px; font-weight: bold; }"
-            "QPushButton:hover { background: #2c2019; border-color: #e5b254; }");
+        atlas::set_style(more_btn,
+            "QPushButton { background: transparent; color: @accent; border: 1px dashed @button_border; "
+            "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+            "QPushButton:hover { background: @button_hover; border-color: @accent; }");
         connect(more_btn, &QPushButton::clicked, this, [this, file_q]() {
           expanded_long_files_.insert(file_q);
           rebuild_cards();
@@ -435,10 +431,10 @@ void AtlasDocsHealthPanel::rebuild_cards() {
     auto* more_arc = new QPushButton(
         QStringLiteral("Show %1 more archive files…").arg(archive_cards_skipped), cards_host_);
     more_arc->setCursor(Qt::PointingHandCursor);
-    more_arc->setStyleSheet(
-        "QPushButton { background: #261a14; color: #f7ba74; border: 1px dashed #8a5a32; "
-        "border-radius: 6px; padding: 5px 10px; font-size: 10px; font-weight: bold; }"
-        "QPushButton:hover { background: #36241b; border-color: #e5b254; }");
+    atlas::set_style(more_arc,
+        "QPushButton { background: @button_bg; color: @accent; border: 1px dashed @button_border; "
+        "border-radius: @radius_sm; padding: @space_xs @space_lg; font-size: @fs_micro; font-weight: bold; }"
+        "QPushButton:hover { background: @button_hover; border-color: @accent; }");
     connect(more_arc, &QPushButton::clicked, this, [this]() {
       show_all_archive_files_ = true;
       rebuild_cards();

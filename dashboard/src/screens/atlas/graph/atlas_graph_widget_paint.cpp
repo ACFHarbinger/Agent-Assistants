@@ -1,5 +1,7 @@
 #include "atlas_graph_widget.hpp"
 
+#include "ui/theme/theme_colors.hpp"
+
 #include <QFont>
 #include <QFontMetrics>
 #include <QLabel>
@@ -70,13 +72,13 @@ void draw_arrow_head(QPainter& p, QPointF from, QPointF to, const QColor& color)
 void AtlasGraphWidget::paintEvent(QPaintEvent*) {
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing, true);
-  p.fillRect(rect(), QColor("#140d0a"));
+  p.fillRect(rect(), ui::theme_color(this, "bg"));
 
   const int header_h = summary_ ? summary_->height() : 0;
   p.setClipRect(QRect(0, header_h, width(), height() - header_h));
 
   if (layout_.nodes.empty()) {
-    p.setPen(QColor("#c2ae9b"));
+    p.setPen(ui::theme_color(this, "text_secondary"));
     p.drawText(rect().adjusted(24, header_h + 24, -24, -24),
                Qt::AlignCenter | Qt::TextWordWrap,
                QStringLiteral("No §7 graph in /lore/index yet."));
@@ -90,7 +92,7 @@ void AtlasGraphWidget::paintEvent(QPaintEvent*) {
     hf.setBold(true);
     hf.setPointSizeF(std::max(9.0, 11.0 * zoom_));
     p.setFont(hf);
-    p.setPen(QColor("#c2ae9b"));
+    p.setPen(ui::theme_color(this, "text_secondary"));
     const QFontMetrics fm(hf);
     const QRectF r(tl, br);
     p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
@@ -169,15 +171,13 @@ void AtlasGraphWidget::paint_label(QPainter& p, const QString& text, QPointF cen
   const QRect br = fm.boundingRect(shown);
   const QRectF box(centre.x() - br.width() * 0.5 - 5, centre.y() - br.height() * 0.5 - 2,
                    br.width() + 10, br.height() + 4);
-  if (highlighted) {
-    p.setPen(QPen(color, 1.1));
-    p.setBrush(QColor(34, 23, 14, 248));
-  } else {
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(20, 13, 10, emphasised ? 240 : 215));
-  }
+  QColor plate = ui::theme_color(this, highlighted ? "surface" : "bg");
+  const auto ink = ui::readable_on(this, color, plate);
+  plate.setAlpha(highlighted ? 248 : emphasised ? 240 : 215);
+  p.setPen(highlighted ? QPen(ink, 1.1) : QPen(Qt::NoPen));
+  p.setBrush(plate);
   p.drawRoundedRect(box, 3.5, 3.5);
-  p.setPen(color);
+  p.setPen(ink);
   p.drawText(box, Qt::AlignCenter, shown);
   p.restore();
 }
@@ -196,7 +196,10 @@ void AtlasGraphWidget::paint_edge(QPainter& p, const GraphLayoutEdge& e, bool se
 
   QColor color = highlighted ? (e.style == "dashed" ? QColor("#ffad5c") : QColor("#f6d37b"))
                              : edge_color(e.style, e.mechanics);
-  if (!highlighted && (hovered || selected)) color = color.lighter(130);
+  const QColor bg = ui::theme_color(this, "bg");
+  if (!highlighted && (hovered || selected))
+    color = bg.lightnessF() > 0.5 ? color.darker(130) : color.lighter(130);
+  if (bg.lightnessF() > 0.5) color = ui::readable_on(this, color, bg);
 
   if (highlighted) {
     QColor glow = color;
@@ -237,20 +240,29 @@ void AtlasGraphWidget::paint_node(QPainter& p, const GraphLayoutNode& n, bool se
   const double w = n.w * zoom_;
   const double h = n.h * zoom_;
   QRectF box(c.x() - w * 0.5, c.y() - h * 0.5, w, h);
-  QColor fill = kind_fill(n.kind);
   QColor stroke = kind_stroke(n.kind);
-  if (hovered) fill = fill.lighter(130);
+  const QColor surface = ui::theme_color(this, "surface");
+  const bool light = surface.lightnessF() > 0.5;
+  QColor fill = kind_fill(n.kind);
+  if (light) {
+    // Tint the card with the category hue, keeping its ink legible on a light desk.
+    const auto mix = [](int base, int tint) { return (5 * base + tint) / 6; };
+    fill = QColor(mix(surface.red(), stroke.red()), mix(surface.green(), stroke.green()),
+                  mix(surface.blue(), stroke.blue()));
+  }
+  if (hovered) fill = light ? fill.darker(108) : fill.lighter(130);
   if (highlighted) {
-    fill = fill.lighter(122);
-    stroke = !endpoint_badge.isEmpty() ? QColor("#f6d37b") : QColor("#8ae6c1");
+    fill = light ? fill.darker(105) : fill.lighter(122);
+    stroke = ui::theme_color(this, !endpoint_badge.isEmpty() ? "accent" : "ok");
     QColor halo = stroke;
     halo.setAlpha(68);
     p.setPen(QPen(halo, 5.5));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(box.adjusted(-1.5, -1.5, 1.5, 1.5), 9.0 * zoom_, 9.0 * zoom_);
   } else if (selected) {
-    stroke = QColor("#f6d37b");
+    stroke = ui::theme_color(this, "accent");
   }
+  if (light) stroke = ui::readable_on(this, stroke, fill);
   p.setBrush(fill);
   QPen pen(stroke, (highlighted || selected) ? 2.6 : 1.4);
   if (n.undecided) pen.setStyle(Qt::DashLine);
@@ -271,7 +283,7 @@ void AtlasGraphWidget::paint_node(QPainter& p, const GraphLayoutNode& n, bool se
   }
   nf.setPointSizeF(pt);
   p.setFont(nf);
-  p.setPen(kind_text(n.kind));
+  p.setPen(light ? ui::readable_on(this, kind_stroke(n.kind), fill) : kind_text(n.kind));
   p.drawText(text_box, Qt::AlignCenter | Qt::TextWordWrap, name);
 
   if (!endpoint_badge.isEmpty()) {
@@ -283,10 +295,10 @@ void AtlasGraphWidget::paint_node(QPainter& p, const GraphLayoutNode& n, bool se
     const double bw = std::max(18.0, static_cast<double>(bfm.horizontalAdvance(endpoint_badge)) + 10.0);
     const double bh = std::max(16.0, static_cast<double>(bfm.height()) + 3.0);
     const QRectF pill(box.left() - 4.0, box.top() - bh * 0.55, bw, bh);
-    p.setPen(QPen(QColor("#1a110e"), 1.2));
-    p.setBrush(QColor("#f6d37b"));
+    p.setPen(QPen(ui::theme_color(this, "border_strong"), 1.2));
+    p.setBrush(ui::theme_color(this, "accent"));
     p.drawRoundedRect(pill, 4.0, 4.0);
-    p.setPen(QColor("#1a110e"));
+    p.setPen(ui::theme_color(this, "accent_text"));
     p.drawText(pill, Qt::AlignCenter, endpoint_badge);
   }
   p.restore();

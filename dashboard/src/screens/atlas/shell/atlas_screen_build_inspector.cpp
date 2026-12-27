@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -10,20 +11,19 @@ void AtlasWidget::build_inspector_tab() {
   inspector_body_ = new QWidget(inspector_scroll_);
   inspector_body_->setMinimumWidth(0);
   auto* right_lay = new QVBoxLayout(inspector_body_);
-  right_lay->setContentsMargins(6, 4, 8, 10);
-  right_lay->setSpacing(10);
+  ui::theme_gaps(inspector_body_, right_lay, "space_lg", {"space_sm", "space_xs", "space_md", "space_lg"});
 
   // Causeway Island (3) quick-switch card (shown on Causeway cluster click).
   causeway_group_ = new QGroupBox(QStringLiteral("Causeway Island (3) — Select a Site"),
                                   inspector_body_);
   auto* cw_outer = new QVBoxLayout(causeway_group_);
-  cw_outer->setSpacing(6);
+  ui::theme_gaps(causeway_group_, cw_outer, "space_sm");
   auto* cw_hdr = new QHBoxLayout();
   auto* cw_note = new QLabel(QStringLiteral("Click a site to inspect its canon & focus on map:"),
                              causeway_group_);
   cw_note->setWordWrap(true);
   auto* cw_close = new QPushButton(QStringLiteral("Hide"), causeway_group_);
-  cw_close->setFixedWidth(54);
+  cw_close->setMinimumWidth(54);
   connect(cw_close, &QPushButton::clicked, this, [this]() { close_causeway_cluster_list(); });
   cw_hdr->addWidget(cw_note, 1);
   cw_hdr->addWidget(cw_close);
@@ -63,11 +63,10 @@ void AtlasWidget::build_inspector_tab() {
   // Hero Inspector Card (Portrait / Medallion + Title + Split Confidence + Deep Link + Prose).
   inspector_card_ = new QFrame(inspector_body_);
   inspector_card_->setFrameShape(QFrame::StyledPanel);
-  inspector_card_->setStyleSheet(
-      "QFrame { background: #221712; border: 1px solid #593e2e; border-radius: 10px; }");
+  atlas::set_style(inspector_card_,
+      "QFrame { background: @surface; border: 1px solid @border; border-radius: @radius_md; }");
   auto* card_lay = new QVBoxLayout(inspector_card_);
-  card_lay->setContentsMargins(12, 12, 12, 12);
-  card_lay->setSpacing(8);
+  ui::theme_gaps(inspector_card_, card_lay, "space_md", {"space_xl"});
 
   auto* hero_row = new QHBoxLayout();
   hero_row->setSpacing(12);
@@ -85,7 +84,7 @@ void AtlasWidget::build_inspector_tab() {
   title_label_->setFont(tf);
   title_label_->setWordWrap(true);
   title_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  title_label_->setStyleSheet("QLabel { background: transparent; border: none; color: #f2e6d6; }");
+  atlas::set_style(title_label_, "QLabel { background: transparent; border: none; color: @text; }");
   meta_col->addWidget(title_label_);
 
   auto* conf_col = new QVBoxLayout();
@@ -114,9 +113,9 @@ void AtlasWidget::build_inspector_tab() {
   deeplink_btn_->setFlat(true);
   deeplink_btn_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   deeplink_btn_->setCursor(Qt::PointingHandCursor);
-  deeplink_btn_->setStyleSheet(
-      "QPushButton { text-align: left; color: #5ac6e4; background: transparent; border: none; "
-      "padding: 0; font-family: monospace; font-size: 11px; }"
+  atlas::set_style(deeplink_btn_,
+      "QPushButton { text-align: left; color: @info; background: transparent; border: none; "
+      "padding: 0; font-family: monospace; font-size: @fs_caption; }"
       "QPushButton:hover { text-decoration: underline; }");
   deeplink_btn_->setToolTip(QStringLiteral("Click to copy deep link URI to clipboard"));
   deeplink_btn_->hide();
@@ -133,11 +132,11 @@ void AtlasWidget::build_inspector_tab() {
   inspector_open_questions_btn_->setFlat(true);
   inspector_open_questions_btn_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   inspector_open_questions_btn_->setCursor(Qt::PointingHandCursor);
-  inspector_open_questions_btn_->setStyleSheet(
-      "QPushButton { text-align: left; color: #f7ba74; background: transparent; border: none; "
-      "padding: 2px 0 0 0; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { color: #ffe2b3; text-decoration: underline; }"
-      "QPushButton:disabled { color: #8c7868; font-weight: normal; }");
+  atlas::set_style(inspector_open_questions_btn_,
+      "QPushButton { text-align: left; color: @accent; background: transparent; border: none; "
+      "padding: @space_xxs 0 0 0; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { color: @text; text-decoration: underline; }"
+      "QPushButton:disabled { color: @disabled_text; font-weight: normal; }");
   inspector_open_questions_btn_->setToolTip(
       QStringLiteral("Jump to this entity's open questions in the Gaps tab (#302)"));
   inspector_open_questions_btn_->hide();
@@ -154,8 +153,8 @@ void AtlasWidget::build_inspector_tab() {
       inspector_card_);
   description_label_->setWordWrap(true);
   description_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  description_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #d8c6b2; padding-top: 4px; }");
+  atlas::set_style(description_label_,
+      "QLabel { background: transparent; border: none; color: @text_secondary; padding-top: @space_xs; }");
   card_lay->addWidget(description_label_);
   right_lay->addWidget(inspector_card_);
 
@@ -172,23 +171,23 @@ void AtlasWidget::build_inspector_tab() {
   buildings_group_ = new QGroupBox(QStringLiteral("3D Buildings && Sites (U6 · Qt Quick 3D)"),
                                    inspector_body_);
   auto* bld_lay = new QVBoxLayout(buildings_group_);
-  bld_lay->setSpacing(6);
+  ui::theme_gaps(buildings_group_, bld_lay, "space_sm");
   buildings_note_ = new QLabel(
       QStringLiteral("Local glTF models open on demand; Atlas never starts Blender or ComfyUI."),
       buildings_group_);
   buildings_note_->setWordWrap(true);
   buildings_note_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  buildings_note_->setStyleSheet("QLabel { color: #b6a18d; font-size: 11px; }");
+  atlas::set_style(buildings_note_, "QLabel { color: @text_secondary; font-size: @fs_caption; }");
   enter_street_view_btn_ = new QPushButton(QStringLiteral("Enter Street View"), buildings_group_);
   enter_street_view_btn_->setObjectName(QStringLiteral("atlasEnterStreetViewBtn"));
   enter_street_view_btn_->setCursor(Qt::PointingHandCursor);
   enter_street_view_btn_->setToolTip(QStringLiteral(
       "Explore this region's 3D street scene directly (same as zooming past 7.2x on the map)"));
-  enter_street_view_btn_->setStyleSheet(
-      "QPushButton { background: #1c3a32; color: #8ae6c1; border: 1px solid #3e9b78; "
-      "border-radius: 8px; padding: 6px 12px; font-weight: bold; }"
-      "QPushButton:hover { background: #254d42; border-color: #5ed4a4; }"
-      "QPushButton:disabled { background: #1d1511; color: #6e5f53; border-color: #36261d; }");
+  atlas::set_style(enter_street_view_btn_,
+      "QPushButton { background: @button_bg; color: @ok; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_sm @space_xl; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }"
+      "QPushButton:disabled { background: @disabled_bg; color: @disabled_text; border-color: @button_border; }");
   connect(enter_street_view_btn_, &QPushButton::clicked, this,
           [this]() { enter_street_view_for_selection(); });
 #ifndef RP_ATLAS_HAS_SCENE_VIEW
@@ -199,10 +198,10 @@ void AtlasWidget::build_inspector_tab() {
 
   inspect_3d_btn_ = new QPushButton(QStringLiteral("Inspect 3D ↗"), buildings_group_);
   inspect_3d_btn_->setCursor(Qt::PointingHandCursor);
-  inspect_3d_btn_->setStyleSheet(
-      "QPushButton { background: #e5b254; color: #110b09; border: none; border-radius: 8px; "
-      "padding: 6px 14px; font-weight: bold; }"
-      "QPushButton:hover { background: #f0c571; }");
+  atlas::set_style(inspect_3d_btn_,
+      "QPushButton { background: @accent; color: @accent_text; border: none; border-radius: @radius_md; "
+      "padding: @space_sm @space_xl; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(inspect_3d_btn_, &QPushButton::clicked, this, [this]() {
     if (selection_kind_ == SelectionKind::Region && !selected_id_.isEmpty()) {
       emit open_building_viewer_requested(selected_id_);
@@ -232,14 +231,14 @@ void AtlasWidget::build_inspector_tab() {
   // Typed Character / Region Links section (with 36 px circular portraits!).
   links_group_ = new QGroupBox(QStringLiteral("Typed Links"), inspector_body_);
   links_layout_ = new QVBoxLayout(links_group_);
-  links_layout_->setSpacing(6);
+  ui::theme_gaps(links_group_, links_layout_, "space_sm");
   links_group_->hide();
   right_lay->addWidget(links_group_);
 
   // Connected §7 Relationships section.
   edges_group_ = new QGroupBox(QStringLiteral("§7 Relationships"), inspector_body_);
   edges_layout_ = new QVBoxLayout(edges_group_);
-  edges_layout_->setSpacing(6);
+  ui::theme_gaps(edges_group_, edges_layout_, "space_sm");
   edges_group_->hide();
   right_lay->addWidget(edges_group_);
 
@@ -256,7 +255,7 @@ void AtlasWidget::build_inspector_tab() {
   // Source Citation + Last Changed provenance (#296) + Open Source / Open in Review action row.
   source_group_ = new QGroupBox(QStringLiteral("Source Citation (Read-Only)"), inspector_body_);
   auto* src_lay = new QVBoxLayout(source_group_);
-  src_lay->setSpacing(6);
+  ui::theme_gaps(source_group_, src_lay, "space_sm");
   source_text_label_ = new QLabel(QStringLiteral("?"), source_group_);
   source_text_label_->setWordWrap(true);
   source_text_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
@@ -264,26 +263,25 @@ void AtlasWidget::build_inspector_tab() {
 
   // Compact "Last changed" provenance block (#296, from GET /lore/changes).
   last_changed_frame_ = new QFrame(source_group_);
-  last_changed_frame_->setStyleSheet(
-      "QFrame { background: #1a120e; border: 1px solid #3f2b1f; border-radius: 6px; }");
+  atlas::set_style(last_changed_frame_,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_sm; }");
   auto* lc_lay = new QVBoxLayout(last_changed_frame_);
-  lc_lay->setContentsMargins(8, 6, 8, 6);
-  lc_lay->setSpacing(3);
+  ui::theme_gaps(last_changed_frame_, lc_lay, "space_xxs", {"space_md", "space_sm"});
   auto* lc_hdr = new QHBoxLayout();
   lc_hdr->setSpacing(6);
   auto* lc_title = new QLabel(QStringLiteral("Last changed"), last_changed_frame_);
-  lc_title->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #b8a391; font-weight: bold; "
-      "font-size: 11px; }");
+  atlas::set_style(lc_title,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-weight: bold; "
+      "font-size: @fs_caption; }");
   lc_hdr->addWidget(lc_title);
 
   last_changed_sha_btn_ = new QPushButton(QStringLiteral("?"), last_changed_frame_);
   last_changed_sha_btn_->setCursor(Qt::PointingHandCursor);
-  last_changed_sha_btn_->setStyleSheet(
-      "QPushButton { background: #120c09; color: #5ac6e4; border: 1px solid #3c5864; "
-      "border-radius: 5px; padding: 1px 6px; font-family: monospace; font-size: 11px; "
+  atlas::set_style(last_changed_sha_btn_,
+      "QPushButton { background: @button_bg; color: @info; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_caption; "
       "font-weight: bold; }"
-      "QPushButton:hover { background: #1f2b31; border-color: #5ac6e4; }");
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }");
   connect(last_changed_sha_btn_, &QPushButton::clicked, this, [this]() {
     if (!last_changed_full_sha_.isEmpty()) copy_commit_sha(last_changed_full_sha_);
   });
@@ -292,10 +290,10 @@ void AtlasWidget::build_inspector_tab() {
 
   last_changed_retry_btn_ = new QPushButton(QStringLiteral("Retry"), last_changed_frame_);
   last_changed_retry_btn_->setCursor(Qt::PointingHandCursor);
-  last_changed_retry_btn_->setStyleSheet(
-      "QPushButton { background: #3c2312; color: #f7ba74; border: 1px solid #e38b3b; "
-      "border-radius: 5px; padding: 1px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #523018; }");
+  atlas::set_style(last_changed_retry_btn_,
+      "QPushButton { background: @button_bg; color: @accent; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(last_changed_retry_btn_, &QPushButton::clicked, this,
           [this]() { refresh_entity_changes(); });
   last_changed_retry_btn_->hide();
@@ -306,8 +304,8 @@ void AtlasWidget::build_inspector_tab() {
   last_changed_label_ = new QLabel(QStringLiteral("?"), last_changed_frame_);
   last_changed_label_->setWordWrap(true);
   last_changed_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  last_changed_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #d8c6b2; font-size: 11px; }");
+  atlas::set_style(last_changed_label_,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; }");
   lc_lay->addWidget(last_changed_label_);
   src_lay->addWidget(last_changed_frame_);
   auto* src_btns = new QHBoxLayout();
@@ -323,10 +321,10 @@ void AtlasWidget::build_inspector_tab() {
   open_review_btn_->setCursor(Qt::PointingHandCursor);
   open_review_btn_->setToolTip(
       QStringLiteral("Jump to this portrait's folder in Review (Roadmap Rule 8)"));
-  open_review_btn_->setStyleSheet(
-      "QPushButton { background: #32231b; color: #f2e6d6; border: 1px solid #76563e; "
-      "border-radius: 5px; padding: 5px 10px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; }");
+  atlas::set_style(open_review_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_lg; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; }");
   connect(open_review_btn_, &QPushButton::clicked, this, [this]() {
     if (!navigate_cb_ || selection_kind_ != SelectionKind::Character) return;
     const auto* ch = find_character(index_, selected_id_.toStdString());
@@ -348,10 +346,10 @@ void AtlasWidget::build_inspector_tab() {
   export_char_sheet_btn_->setCursor(Qt::PointingHandCursor);
   export_char_sheet_btn_->setToolTip(QStringLiteral(
       "Render a PNG character sheet card to ~/RoguePlay-Data/atlas/exports/ (honours Safe Share, #309)"));
-  export_char_sheet_btn_->setStyleSheet(
-      "QPushButton { background: #2c2013; color: #f6d37b; border: 1px solid #c99a42; "
-      "border-radius: 5px; padding: 5px 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #3d2c19; border-color: #f6d37b; }");
+  atlas::set_style(export_char_sheet_btn_,
+      "QPushButton { background: @button_bg; color: @accent; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_xs @space_lg; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }");
   connect(export_char_sheet_btn_, &QPushButton::clicked, this,
           [this]() { open_character_sheet_export_dialog(); });
   export_char_sheet_btn_->hide();
@@ -361,7 +359,7 @@ void AtlasWidget::build_inspector_tab() {
   show_in_cast_btn_->setCursor(Qt::PointingHandCursor);
   show_in_cast_btn_->setToolTip(QStringLiteral(
       "Open this character's profile on the Cast screen, if a card has the same id"));
-  show_in_cast_btn_->setStyleSheet(open_review_btn_->styleSheet());
+  atlas::set_style(show_in_cast_btn_, open_review_btn_->property("atlasStylePattern").toString());
   connect(show_in_cast_btn_, &QPushButton::clicked, this, [this]() { show_selected_in_cast(); });
   show_in_cast_btn_->hide();
   src_lay->addWidget(show_in_cast_btn_);

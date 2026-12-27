@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_char_sheet_export_detail.hpp"
 #include "screens/atlas/common/atlas_today.hpp"
 
@@ -105,21 +106,21 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
   setWindowTitle(QStringLiteral("Export Character Sheet — %1")
                      .arg(QString::fromStdString(snap_.data.name)));
   setMinimumWidth(520);
-  setStyleSheet(
-      "QDialog { background: #140d0a; color: #f0e2d0; }"
-      "QGroupBox { border: 1px solid #463022; border-radius: 8px; margin-top: 10px; "
-      "padding: 12px 10px 10px 10px; font-weight: bold; color: #e3b857; }"
-      "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }"
-      "QLabel { background: transparent; color: #e8dac8; }"
-      "QLineEdit { background: #221711; color: #f4ece0; border: 1px solid #593e2c; "
-      "border-radius: 5px; padding: 5px 8px; font-family: monospace; font-size: 12px; }"
-      "QRadioButton, QCheckBox { background: transparent; color: #f0e2d0; spacing: 6px; }"
-      "QProgressBar { background: #221711; border: 1px solid #4d3627; border-radius: 5px; "
-      "text-align: center; color: #f0e2d0; height: 18px; }"
-      "QProgressBar::chunk { background: #e3b857; border-radius: 4px; }"
-      "QPushButton { background: #36251b; color: #f2e6d6; border: 1px solid #6b4e39; "
-      "border-radius: 6px; padding: 6px 14px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e3b857; }"
+  atlas::set_style(this,
+      "QDialog { background: @surface_alt; color: @text; }"
+      "QGroupBox { border: 1px solid @border; border-radius: @radius_md; margin-top: @space_lg; "
+      "padding: @space_xl @space_lg @space_lg @space_lg; font-weight: bold; color: @accent; }"
+      "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 @space_xs; }"
+      "QLabel { background: transparent; color: @text; }"
+      "QLineEdit { background: @surface; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_md; font-family: monospace; font-size: @fs_small; }"
+      "QRadioButton, QCheckBox { background: transparent; color: @text; spacing: 6px; }"
+      "QProgressBar { background: @surface; border: 1px solid @border; border-radius: @radius_sm; "
+      "text-align: center; color: @text; height: 18px; }"
+      "QProgressBar::chunk { background: @accent; border-radius: @radius_xs; }"
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_xl; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; }"
       "QPushButton:disabled { opacity: 0.45; }");
 
   exporter_ = new AtlasCharacterSheetExporter(this);
@@ -135,12 +136,12 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
               last_saved_path_ = saved_path;
               if (progress_bar_) progress_bar_->setValue(100);
               if (status_label_) {
-                status_label_->setStyleSheet("color: #56c492; font-weight: bold;");
+                atlas::set_style(status_label_, "color: @ok; font-weight: bold;");
                 status_label_->setText(QStringLiteral("Saved: %1").arg(saved_path));
               }
             } else {
               if (status_label_) {
-                status_label_->setStyleSheet("color: #f08a7e; font-weight: bold;");
+                atlas::set_style(status_label_, "color: @error; font-weight: bold;");
                 status_label_->setText(error.isEmpty() ? QStringLiteral("Export failed.") : error);
               }
             }
@@ -148,8 +149,7 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
           });
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(16, 14, 16, 14);
-  root->setSpacing(10);
+  ui::theme_gaps(this, root, "space_lg", {"space_xxl", "space_xl"});
 
   // Card summary header.
   auto* hdr = new QLabel(
@@ -165,7 +165,7 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
   // Scale & Safe Share group.
   auto* opts_box = new QGroupBox(QStringLiteral("Card Options"), this);
   auto* opts_lay = new QVBoxLayout(opts_box);
-  opts_lay->setSpacing(8);
+  ui::theme_gaps(opts_box, opts_lay, "space_md");
 
   auto* scale_row = new QHBoxLayout();
   scale_1x_radio_ = new QRadioButton(QStringLiteral("Standard (1× · 1200 px wide)"), opts_box);
@@ -203,7 +203,7 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
   opts_lay->addWidget(safe_share_chk_);
 
   preview_label_ = new QLabel(opts_box);
-  preview_label_->setStyleSheet("color: #b4a698; font-size: 11px;");
+  atlas::set_style(preview_label_, "color: @text_secondary; font-size: @fs_caption;");
   preview_label_->setWordWrap(true);
   opts_lay->addWidget(preview_label_);
   root->addWidget(opts_box);
@@ -226,7 +226,7 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
 
   status_label_ = new QLabel(QStringLiteral("Ready to render off-thread CPU PNG card."), this);
   status_label_->setWordWrap(true);
-  status_label_->setStyleSheet("color: #b4a698; font-size: 11px;");
+  atlas::set_style(status_label_, "color: @text_secondary; font-size: @fs_caption;");
   root->addWidget(status_label_);
 
   auto* btn_row = new QHBoxLayout();
@@ -242,10 +242,10 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
   btn_row->addWidget(cancel_btn_);
 
   export_btn_ = new QPushButton(QStringLiteral("Export PNG"), this);
-  export_btn_->setStyleSheet(
-      "QPushButton { background: #e3b857; color: #180f0a; border: 1px solid #f4d380; "
-      "border-radius: 6px; padding: 6px 18px; font-weight: bold; }"
-      "QPushButton:hover { background: #f0ca70; }");
+  atlas::set_style(export_btn_,
+      "QPushButton { background: @accent; color: @accent_text; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_sm @space_xxl; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(export_btn_, &QPushButton::clicked, this,
           &AtlasCharacterSheetExportDialog::start_export_now);
   btn_row->addWidget(export_btn_);
@@ -361,7 +361,7 @@ void AtlasCharacterSheetExportDialog::start_export_now() {
   set_controls_enabled(false);
   if (progress_bar_) progress_bar_->setValue(5);
   if (status_label_) {
-    status_label_->setStyleSheet("color: #d8c6b2;");
+    atlas::set_style(status_label_, "color: @text_secondary;");
     status_label_->setText(QStringLiteral("Starting off-thread PNG render…"));
   }
   exporter_->start_export(snap_, build_spec(), std::filesystem::path(dest.toStdString()),

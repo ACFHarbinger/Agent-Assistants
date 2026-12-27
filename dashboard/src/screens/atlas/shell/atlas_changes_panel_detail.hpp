@@ -45,25 +45,25 @@ inline constexpr std::array<const char*, 4> kDateWindowFallbacks = {
 
 inline QString preset_btn_style() {
   return QStringLiteral(
-      "QPushButton { background: #261a14; color: #d8c6b2; border: 1px solid #4e3729; "
-      "border-radius: 9px; padding: 2px 7px; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { background: #36241b; color: #f6d37b; border-color: #e5b254; }");
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; color: @accent; border-color: @accent; }");
 }
 
 inline QString filter_pill_style() {
   return QStringLiteral(
-      "QPushButton { background: #241913; color: #cbb6a2; border: 1px solid #4c3528; "
-      "border-radius: 9px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #34231a; color: #f6d37b; border-color: #c89b44; }"
-      "QPushButton:checked { background: #3a2b12; color: #f6d37b; border-color: #e5b254; }");
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; color: @accent; border-color: @accent; }"
+      "QPushButton:checked { background: @selection_bg; color: @selection_text; border-color: @accent; }");
 }
 
 inline QString entityless_toggle_style() {
   return QStringLiteral(
-      "QPushButton { background: #221712; color: #a7927e; border: 1px solid #463226; "
-      "border-radius: 9px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #312119; color: #f0decb; border-color: #8f6b4b; }"
-      "QPushButton:checked { background: #332515; color: #f7c97e; border-color: #d99b43; }");
+      "QPushButton { background: @button_bg; color: @muted; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; color: @text; border-color: @button_border; }"
+      "QPushButton:checked { background: @selection_bg; color: @selection_text; border-color: @accent; }");
 }
 
 inline QString elide_chip_text(const QString& text, int max_chars = 22) {

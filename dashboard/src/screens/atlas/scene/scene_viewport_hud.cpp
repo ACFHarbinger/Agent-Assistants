@@ -31,6 +31,7 @@
 
 #include "screens/atlas/buildings/atlas_building_model.hpp"
 
+#include "screens/atlas/common/atlas_style.hpp"
 #include "scene_viewport_detail.hpp"
 
 namespace rp::dashboard::atlas_scene {
@@ -146,7 +147,7 @@ void AtlasSceneViewport::update_focus_controls() {
     focus_btn_->setVisible(has_buildings);
     if (!has_buildings) {
       focus_btn_->setText(QStringLiteral("Focus"));
-      focus_btn_->setStyleSheet(QString());
+      set_overlay_style(focus_btn_, QString());
     } else if (!selected_site_id_.isEmpty()) {
       QString label = selected_site_id_;
       const std::string want = selected_site_id_.toStdString();
@@ -158,10 +159,10 @@ void AtlasSceneViewport::update_focus_controls() {
       }
       if (label.size() > 18) label = label.left(17) + QStringLiteral("…");
       focus_btn_->setText(QStringLiteral("Focus: %1").arg(label));
-      focus_btn_->setStyleSheet(velvet_active_pill_style());
+      set_overlay_style(focus_btn_, active_pill_style());
     } else {
       focus_btn_->setText(QStringLiteral("Focus"));
-      focus_btn_->setStyleSheet(QString());
+      set_overlay_style(focus_btn_, QString());
     }
   }
   if (focus_next_btn_) focus_next_btn_->setVisible(has_buildings);
@@ -169,7 +170,7 @@ void AtlasSceneViewport::update_focus_controls() {
 
 void AtlasSceneViewport::update_hud_toggle_style() {
   if (!hud_btn_) return;
-  hud_btn_->setStyleSheet(hud_visible_ ? velvet_active_pill_style() : velvet_muted_toggle_style());
+  set_overlay_style(hud_btn_, hud_visible_ ? active_pill_style() : muted_toggle_style());
 }
 
 void AtlasSceneViewport::prune_selection_and_hover() {

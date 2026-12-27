@@ -3,23 +3,20 @@
 
 #include <QString>
 
+#include "screens/atlas/common/atlas_style.hpp"
+
 namespace rp::dashboard::atlas_graph_3d::detail_graph_3d_window {
 
-inline QString button_style(bool active, const QString& active_bg = "#3d2914",
-                     const QString& active_border = "#d9a74a",
-                     const QString& active_fg = "#fbe2a1") {
-  if (active) {
-    return QStringLiteral(
-               "QPushButton { background: %1; color: %3; border: 1px solid %2; "
-               "border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 11px; }"
-               "QPushButton:hover { background: #4c331a; }")
-        .arg(active_bg, active_border, active_fg);
-  }
+inline QString button_style(bool active) {
   return QStringLiteral(
-      "QPushButton { background: #211813; color: #d8c7b5; border: 1px solid #4a3527; "
-      "border-radius: 6px; padding: 4px 10px; font-size: 11px; }"
-      "QPushButton:hover { background: #2e221b; border-color: #8c6a4a; color: #f6e7d4; }"
-      "QPushButton:disabled { color: #6e5c4e; border-color: #32241c; }");
+      "QPushButton { background: %1; color: %2; border: 1px solid %3; "
+      "border-radius: @radius_sm; padding: @space_xs @space_lg; font-size: @fs_caption; }"
+      "QPushButton:hover { background: %4; border-color: @accent; }"
+      "QPushButton:focus { border-color: @focus_ring; }"
+      "QPushButton:disabled { background: @disabled_bg; color: @disabled_text; "
+      "border-color: @border; }")
+      .arg(active ? "@accent" : "@button_bg", active ? "@accent_text" : "@button_text",
+           active ? "@accent" : "@button_border", active ? "@accent_hover" : "@button_hover");
 }
 
 }  // namespace rp::dashboard::atlas_graph_3d::detail_graph_3d_window

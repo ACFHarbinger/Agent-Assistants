@@ -1,4 +1,5 @@
 #include "atlas_poster_export.hpp"
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/common/atlas_today.hpp"
 
 #include <QApplication>
@@ -52,41 +53,45 @@ AtlasPosterExportDialog::AtlasPosterExportDialog(AtlasMapWidget* map,
 
   exporter_ = new AtlasPosterExporter(this);
 
-  setStyleSheet(
-      "QDialog { background: #16100d; color: #f2e6d6; }"
-      "QGroupBox { background: #1d1510; border: 1px solid #4e3729; border-radius: 8px; "
-      "margin-top: 10px; padding: 10px 10px 8px 10px; font-weight: bold; color: #e5b254; }"
-      "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }"
-      "QLabel { background: transparent; color: #f2e6d6; }"
-      "QRadioButton, QCheckBox { background: transparent; color: #f2e6d6; spacing: 6px; }"
-      "QLineEdit, QSpinBox { background: #261b14; color: #f2e6d6; border: 1px solid #5c4130; "
-      "border-radius: 4px; padding: 4px 6px; }"
-      "QProgressBar { background: #261b14; border: 1px solid #5c4130; border-radius: 4px; "
-      "text-align: center; color: #f2e6d6; height: 18px; }"
-      "QProgressBar::chunk { background: #e5b254; border-radius: 3px; }"
-      "QPushButton { background: #32231b; color: #f2e6d6; border: 1px solid #76563e; "
-      "border-radius: 6px; padding: 6px 14px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; }"
-      "QPushButton#posterPrimaryBtn { background: #e5b254; color: #140d0a; border-color: #f6d37b; }"
-      "QPushButton#posterPrimaryBtn:hover { background: #f3c66c; }"
-      "QPushButton:disabled { background: #241914; color: #7e6c5e; border-color: #3a2a20; }");
+  atlas::set_style(this, QStringLiteral(
+      "QDialog { background: @bg; color: @text; }"
+      "QGroupBox { background: @surface; border: 1px solid @border; border-radius: @radius_md; "
+      "margin-top: @fs_small; padding: @space_md; font-weight: bold; color: @text; }"
+      "QGroupBox::title { subcontrol-origin: margin; left: @space_md; padding: 0 @space_xs; }"
+      "QLabel { background: transparent; color: @text; }"
+      "QRadioButton, QCheckBox { background: transparent; color: @text; spacing: @space_sm; }"
+      "QRadioButton:disabled, QCheckBox:disabled { color: @disabled_text; }"
+      "QLineEdit, QSpinBox { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_xs; padding: @space_xs @space_sm; }"
+      "QLineEdit:focus, QSpinBox:focus { border-color: @accent; }"
+      "QProgressBar { background: @surface_alt; border: 1px solid @border; "
+      "border-radius: @radius_xs; text-align: center; color: @text; min-height: @fs_title; }"
+      "QProgressBar::chunk { background: @accent_soft; border-radius: @radius_xs; }"
+      "QPushButton { background: @button_bg; color: @button_text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_lg; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }"
+      "QPushButton:focus { border-color: @accent; }"
+      "QPushButton#posterPrimaryBtn:enabled { background: @accent; color: @accent_text; "
+      "border-color: @accent; }"
+      "QPushButton#posterPrimaryBtn:enabled:hover { background: @accent_hover; }"
+      "QPushButton:disabled, QSpinBox:disabled, QLineEdit:disabled { background: @disabled_bg; "
+      "color: @disabled_text; border-color: @border; }"));
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(14, 12, 14, 12);
-  root->setSpacing(10);
+  ui::theme_gaps(this, root, "space_md", {"space_lg"});
 
   auto* hdr = new QLabel(
       QStringLiteral("Render the current Lore Atlas map view off-screen using CPU QPainter and the "
                      "validated plate pyramid. Saves PNGs strictly outside the repository."),
       this);
   hdr->setWordWrap(true);
-  hdr->setStyleSheet(QStringLiteral("color: #c5b6a6; font-size: 12px;"));
+  atlas::set_style(hdr, QStringLiteral("color: @text_secondary; font-size: @fs_small;"));
   root->addWidget(hdr);
 
   // Resolution / Size box
   auto* size_box = new QGroupBox(QStringLiteral("Resolution"), this);
   auto* size_l = new QVBoxLayout(size_box);
-  size_l->setSpacing(6);
+  ui::theme_gaps(size_box, size_l, "space_sm");
 
   auto* preset_row = new QHBoxLayout();
   radio_2x_ = new QRadioButton(QStringLiteral("2× current view"), size_box);
@@ -123,14 +128,14 @@ AtlasPosterExportDialog::AtlasPosterExportDialog(AtlasMapWidget* map,
   size_l->addLayout(custom_row);
 
   size_summary_label_ = new QLabel(size_box);
-  size_summary_label_->setStyleSheet(QStringLiteral("color: #f6d37b; font-size: 11px;"));
+  atlas::set_style(size_summary_label_, QStringLiteral("color: @info; font-size: @fs_caption;"));
   size_l->addWidget(size_summary_label_);
   root->addWidget(size_box);
 
   // Content & Safe Share box
   auto* opt_box = new QGroupBox(QStringLiteral("Layers && Safety"), this);
   auto* opt_l = new QVBoxLayout(opt_box);
-  opt_l->setSpacing(6);
+  ui::theme_gaps(opt_box, opt_l, "space_sm");
 
   legend_chk_ = new QCheckBox(QStringLiteral("Include confidence legend"), opt_box);
   legend_chk_->setChecked(true);
@@ -149,15 +154,15 @@ AtlasPosterExportDialog::AtlasPosterExportDialog(AtlasMapWidget* map,
   safe_note_label_ = new QLabel(opt_box);
   safe_note_label_->setWordWrap(true);
   safe_note_label_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  safe_note_label_->setStyleSheet(QStringLiteral("color: #b4aca4; font-size: 11px;"));
+  atlas::set_style(safe_note_label_, QStringLiteral("color: @muted; font-size: @fs_caption;"));
   opt_l->addWidget(safe_note_label_);
 
   caption_preview_label_ = new QLabel(opt_box);
   caption_preview_label_->setWordWrap(true);
   caption_preview_label_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  caption_preview_label_->setStyleSheet(
-      QStringLiteral("background: #120c16; border: 1px solid #4e3729; border-radius: 4px; "
-                     "padding: 6px 8px; color: #e2d6c8; font-family: monospace; font-size: 11px;"));
+  atlas::set_style(caption_preview_label_, QStringLiteral(
+      "background: @surface_alt; border: 1px solid @border; border-radius: @radius_xs; "
+      "padding: @space_sm @space_md; color: @text; font-family: monospace; font-size: @fs_caption;"));
   opt_l->addWidget(caption_preview_label_);
   root->addWidget(opt_box);
 
@@ -180,7 +185,7 @@ AtlasPosterExportDialog::AtlasPosterExportDialog(AtlasMapWidget* map,
   status_label_ = new QLabel(this);
   status_label_->setWordWrap(true);
   status_label_->setMinimumHeight(34);
-  status_label_->setStyleSheet(QStringLiteral("color: #c5b6a6; font-size: 12px;"));
+  atlas::set_style(status_label_, QStringLiteral("color: @text_secondary; font-size: @fs_small;"));
   root->addWidget(status_label_);
 
   // Action buttons
@@ -268,11 +273,11 @@ AtlasPosterExportDialog::AtlasPosterExportDialog(AtlasMapWidget* map,
             if (ok) {
               last_saved_path_ = saved_path;
               progress_bar_->setValue(100);
-              status_label_->setStyleSheet(QStringLiteral("color: #6ce0a6; font-size: 12px;"));
+              atlas::set_style(status_label_, QStringLiteral("color: @ok; font-size: @fs_small;"));
               status_label_->setText(QStringLiteral("Saved poster to: %1").arg(saved_path));
               copy_path_btn_->setVisible(true);
             } else {
-              status_label_->setStyleSheet(QStringLiteral("color: #f08074; font-size: 12px;"));
+              atlas::set_style(status_label_, QStringLiteral("color: @error; font-size: @fs_small;"));
               status_label_->setText(QStringLiteral("Export failed: %1").arg(error));
             }
             emit export_finished(ok, saved_path, error);
@@ -345,11 +350,11 @@ void AtlasPosterExportDialog::update_preview_labels() {
   if (spec.safe_share) {
     safe_note_label_->setText(QStringLiteral(
         "Safe Share is ON: portraits not provably T0 stay masked in the exported PNG."));
-    safe_note_label_->setStyleSheet(QStringLiteral("color: #f6ad78; font-size: 11px;"));
+    atlas::set_style(safe_note_label_, QStringLiteral("color: @warn; font-size: @fs_caption;"));
   } else {
     safe_note_label_->setText(QStringLiteral(
         "Safe Share is OFF: cached full portraits render as shown on screen. Always marked INTERNAL ONLY."));
-    safe_note_label_->setStyleSheet(QStringLiteral("color: #b4aca4; font-size: 11px;"));
+    atlas::set_style(safe_note_label_, QStringLiteral("color: @muted; font-size: @fs_caption;"));
   }
 
   std::string path_err;
@@ -358,14 +363,14 @@ void AtlasPosterExportDialog::update_preview_labels() {
                                   repo_root_, &path_err);
   const bool plate_ok = map_ && map_->plate_valid();
   if (!plate_ok) {
-    status_label_->setStyleSheet(QStringLiteral("color: #f08074; font-size: 12px;"));
+    atlas::set_style(status_label_, QStringLiteral("color: @error; font-size: @fs_small;"));
     status_label_->setText(
         QStringLiteral("Map plate has not passed SHA-256 validation; export is disabled (Rule 6)."));
   } else if (!path_ok) {
-    status_label_->setStyleSheet(QStringLiteral("color: #f08074; font-size: 12px;"));
+    atlas::set_style(status_label_, QStringLiteral("color: @error; font-size: @fs_small;"));
     status_label_->setText(QString::fromStdString(path_err));
   } else if (!exporter_->running() && last_saved_path_.isEmpty()) {
-    status_label_->setStyleSheet(QStringLiteral("color: #c5b6a6; font-size: 12px;"));
+    atlas::set_style(status_label_, QStringLiteral("color: @text_secondary; font-size: @fs_small;"));
     status_label_->setText(QStringLiteral("Ready to export."));
   }
   export_btn_->setEnabled(plate_ok && geom.valid && path_ok && !exporter_->running());
@@ -462,7 +467,7 @@ void AtlasPosterExportDialog::start_export_now() {
   const std::filesystem::path target(path_edit_->text().trimmed().toStdString());
   std::string path_err;
   if (!validate_poster_export_path(target, repo_root_, &path_err)) {
-    status_label_->setStyleSheet(QStringLiteral("color: #f08074; font-size: 12px;"));
+    atlas::set_style(status_label_, QStringLiteral("color: @error; font-size: @fs_small;"));
     status_label_->setText(QString::fromStdString(path_err));
     return;
   }
@@ -471,7 +476,7 @@ void AtlasPosterExportDialog::start_export_now() {
   copy_path_btn_->setVisible(false);
   progress_bar_->setVisible(true);
   progress_bar_->setValue(2);
-  status_label_->setStyleSheet(QStringLiteral("color: #f6d37b; font-size: 12px;"));
+  atlas::set_style(status_label_, QStringLiteral("color: @info; font-size: @fs_small;"));
   status_label_->setText(QStringLiteral("Starting off-thread poster render…"));
   set_controls_enabled(false);
   cancel_btn_->setText(QStringLiteral("Cancel"));

@@ -2,7 +2,7 @@
 // drawer's tab bar. A control there carries no colours of its own: it asks the theme by name
 // (a bar, a toggle), and what it is painted with is read off its pixels in each stock theme,
 // with a person's own accent, and after the theme changes while the screen is open. The two
-// bars keep the sizes they had, at any text size, until they can wrap.
+// bars wrap to keep their controls visible as text grows.
 #include <QApplication>
 #include <QFontInfo>
 #include <QFrame>
@@ -175,8 +175,7 @@ void check_paint(QWidget* top, QWidget* atlas, const ThemeOptions& options, cons
   QApplication::processEvents();
 }
 
-// The width of every control of the two bars whose size is held.
-QList<int> held_widths(QWidget* atlas) {
+QList<int> control_widths(QWidget* atlas) {
   QList<int> widths;
   for (const char* text : kHeaderToggles) widths << named<QPushButton>(atlas, QString::fromUtf8(text))->width();
   for (const char* text : {"Views ▾", "Tools ▾"}) {
@@ -186,18 +185,32 @@ QList<int> held_widths(QWidget* atlas) {
   return widths;
 }
 
-void check_sizes_held(QWidget* top, QWidget* atlas) {
+void check_wrapping(QWidget* top, QWidget* atlas) {
   ThemeOptions options;
   options.theme_id = "velvet";
   apply(top, options);
-  const QList<int> at_100 = held_widths(atlas);
+  const QList<int> at_100 = control_widths(atlas);
   const int collapse_100 = named<QPushButton>(atlas, QString::fromUtf8("⇥"))->sizeHint().height();
   const int header_100 = named<QPushButton>(atlas, QStringLiteral("Map"))->parentWidget()->height();
   options.font_scale = 2.0;
   apply(top, options);
-  check(held_widths(atlas) == at_100, "at 200% text the controls of the two bars keep their size");
-  check(named<QPushButton>(atlas, QStringLiteral("Map"))->parentWidget()->height() == header_100,
-        "at 200% text the header keeps its height");
+  const auto at_200 = control_widths(atlas);
+  for (qsizetype i = 0; i < at_100.size(); ++i)
+    check(at_200[i] > at_100[i], "each header and tab control grows with the text");
+  check(named<QPushButton>(atlas, QStringLiteral("Map"))->parentWidget()->height() > header_100,
+        "at 200% text the header grows to fit its rows");
+  for (const char* name : {"atlasHeaderBar", "atlasDrawerTabs"}) {
+    auto* bar = atlas->findChild<QFrame*>(name);
+    QList<QRect> occupied;
+    for (auto* control : bar->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+      if (!control->isVisible()) continue;
+      const auto rect = control->geometry();
+      check(bar->rect().contains(rect), "every control fits inside its bar at 200%");
+      for (const auto& other : occupied)
+        check(!other.intersects(rect), "controls do not overlap at 200%");
+      occupied << rect;
+    }
+  }
   auto* collapse = named<QPushButton>(atlas, QString::fromUtf8("⇥"));
   check(collapse->sizeHint().height() > collapse_100, "the collapse button's glyph follows the text size, as it did");
   check(QFontInfo(collapse->font()).pixelSize() == ui::theme_px(collapse, QStringLiteral("fs_body")),
@@ -205,7 +218,7 @@ void check_sizes_held(QWidget* top, QWidget* atlas) {
             " px: got " + std::to_string(QFontInfo(collapse->font()).pixelSize()));
   options.font_scale = 1.0;
   apply(top, options);
-  check(held_widths(atlas) == at_100, "and the sizes are the same again at 100%");
+  check(control_widths(atlas) == at_100, "and the sizes are the same again at 100%");
 }
 
 }  // namespace
@@ -223,7 +236,7 @@ int main(int argc, char** argv) {
   QApplication::processEvents();
 
   check_names(atlas);
-  check_sizes_held(&top, atlas);
+  check_wrapping(&top, atlas);
   for (const char* theme : {"velvet", "obsidian", "parchment"}) {
     ThemeOptions options;
     options.theme_id = theme;

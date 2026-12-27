@@ -1,5 +1,7 @@
 #include "atlas_graph_widget.hpp"
 
+#include "screens/atlas/common/atlas_style.hpp"
+
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLabel>
@@ -19,12 +21,12 @@ constexpr double kKeyPanPx = 56.0;
 QString readout_style(bool emphasis) {
   if (emphasis) {
     return QStringLiteral(
-        "QLabel { color: #f6d37b; background: #1b1410; border: 1px solid #d9a74a; "
-        "border-radius: 6px; padding: 3px 8px; font-weight: 700; font-size: 12px; }");
+        "QLabel { color: @text; background: @surface; border: 1px solid @accent; "
+        "border-radius: @radius_sm; padding: @space_xs @space_md; font-weight: 700; font-size: @fs_small; }");
   }
   return QStringLiteral(
-      "QLabel { color: #b7a394; background: #1b1410; border: 1px solid #4a3527; "
-      "border-radius: 6px; padding: 3px 8px; font-size: 12px; }");
+      "QLabel { color: @muted; background: @surface; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_md; font-size: @fs_small; }");
 }
 
 }  // namespace
@@ -39,23 +41,28 @@ AtlasGraphWidget::AtlasGraphWidget(QWidget* parent) : QWidget(parent) {
   summary_->setText(QStringLiteral("§7 Relationship Graph — waiting for /lore/index…"));
   summary_->setWordWrap(true);
   summary_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-  summary_->setStyleSheet(
-      QStringLiteral("QLabel { color: #f0e2d0; background: #1a110e; padding: 8px 12px; "
-                     "border-bottom: 1px solid #463022; font-weight: bold; }"));
+  atlas::set_style(summary_,
+      QStringLiteral("QLabel { color: @text; background: @surface; padding: @space_md @space_xl; "
+                     "border-bottom: 1px solid @border; font-weight: bold; }"));
 
   zoom_readout_ = new QLabel(this);
   zoom_readout_->setObjectName(QStringLiteral("atlasGraphZoomReadout"));
   zoom_readout_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-  zoom_readout_->setStyleSheet(readout_style(true));
+  atlas::set_style(zoom_readout_, readout_style(true));
   zoom_readout_->setToolTip(QStringLiteral(
       "Zoom. Keys: + and - zoom, arrow keys pan, 0 or Home fits the graph, Esc clears the selection."));
 
   hover_readout_ = new QLabel(this);
   hover_readout_->setObjectName(QStringLiteral("atlasGraphHoverReadout"));
   hover_readout_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-  hover_readout_->setStyleSheet(readout_style(false));
+  atlas::set_style(hover_readout_, readout_style(false));
   hover_readout_->setToolTip(QStringLiteral("Name of the node under the pointer."));
   update_readouts();
+  ui::follow_theme(this, QStringLiteral("graphLayout"), [this] {
+    update_summary_banner();
+    update_readouts();
+    update();
+  });
 }
 
 bool AtlasGraphWidget::set_index_json(const std::string& json_text, std::string* error_out) {
@@ -152,16 +159,16 @@ void AtlasGraphWidget::update_summary_banner() {
   if (!summary_) return;
   if (!index_) {
     summary_->setText(QStringLiteral("§7 Relationship Graph — no index loaded"));
-    summary_->setStyleSheet(
-        QStringLiteral("QLabel { color: #f0e2d0; background: #1a110e; padding: 8px 12px; "
-                       "border-bottom: 1px solid #463022; font-weight: bold; }"));
+    atlas::set_style(summary_,
+        QStringLiteral("QLabel { color: @text; background: @surface; padding: @space_md @space_xl; "
+                       "border-bottom: 1px solid @border; font-weight: bold; }"));
     return;
   }
   if (path_result_.active()) {
-    const QString border = path_result_.found ? QStringLiteral("#c49a45") : QStringLiteral("#a15242");
-    const QString bg = path_result_.found ? QStringLiteral("#241a10") : QStringLiteral("#261412");
-    summary_->setStyleSheet(
-        QStringLiteral("QLabel { color: #f6e7cf; background: %1; padding: 8px 12px; "
+    const QString border = path_result_.found ? QStringLiteral("@accent") : QStringLiteral("@error");
+    const QString bg = path_result_.found ? QStringLiteral("@accent_soft") : QStringLiteral("@error_bg");
+    atlas::set_style(summary_,
+        QStringLiteral("QLabel { color: @text; background: %1; padding: @space_md @space_xl; "
                        "border-bottom: 2px solid %2; font-weight: bold; }")
             .arg(bg, border));
     summary_->setText(QStringLiteral("§7 Path Finder — %1")
@@ -172,9 +179,9 @@ void AtlasGraphWidget::update_summary_banner() {
     summary_->setGeometry(0, 0, width(), std::max(h, 32));
     return;
   }
-  summary_->setStyleSheet(
-      QStringLiteral("QLabel { color: #f0e2d0; background: #1a110e; padding: 8px 12px; "
-                     "border-bottom: 1px solid #463022; font-weight: bold; }"));
+  atlas::set_style(summary_,
+      QStringLiteral("QLabel { color: @text; background: @surface; padding: @space_md @space_xl; "
+                     "border-bottom: 1px solid @border; font-weight: bold; }"));
   summary_->setText(
       QStringLiteral("§7 Relationship Graph — %1/%2 nodes · %3/%4 edges  ·  "
                      "solid = decided  ·  dashed = open  ·  click a node to inspect")
@@ -296,7 +303,7 @@ void AtlasGraphWidget::update_readouts() {
   if (hover_readout_) {
     const QString name = hover_name();
     const bool named = !name.isEmpty();
-    hover_readout_->setStyleSheet(readout_style(named));
+    atlas::set_style(hover_readout_, readout_style(named));
     hover_readout_->setText(named ? name : QStringLiteral("Hover a node"));
     hover_readout_->adjustSize();
     const int margin = 10;

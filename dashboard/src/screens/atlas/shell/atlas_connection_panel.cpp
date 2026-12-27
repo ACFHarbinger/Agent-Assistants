@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_connection_panel_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -9,39 +10,38 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   setFrameShape(QFrame::StyledPanel);
   setMinimumWidth(0);
   setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  setStyleSheet(QStringLiteral(
-      "QFrame#atlasConnectionPanel { background: #211611; border: 1px solid #6b4e35; "
-      "border-radius: 10px; }"));
+  atlas::set_style(this, QStringLiteral(
+      "QFrame#atlasConnectionPanel { background: @surface; border: 1px solid @border; "
+      "border-radius: @radius_md; }"));
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(10, 10, 10, 10);
-  root->setSpacing(7);
+  ui::theme_gaps(this, root, "space_sm", {"space_lg"});
 
   // Header row: title + <=3 hops pill + Clear.
   auto* hdr = new QHBoxLayout();
   hdr->setSpacing(6);
   auto* title = new QLabel(QStringLiteral("How are they connected?"), this);
-  title->setStyleSheet(QStringLiteral(
-      "QLabel { background: transparent; border: none; color: #f6d37b; font-weight: bold; "
-      "font-size: 13px; }"));
+  atlas::set_style(title, QStringLiteral(
+      "QLabel { background: transparent; border: none; color: @accent; font-weight: bold; "
+      "font-size: @fs_body; }"));
   hdr->addWidget(title);
 
   auto* hop_chip = new QLabel(QStringLiteral("≤ 3 hops"), this);
-  hop_chip->setStyleSheet(QStringLiteral(
-      "QLabel { background: #2e2017; color: #cbb69e; border: 1px solid #5c4230; "
-      "border-radius: 8px; padding: 1px 6px; font-size: 10px; }"));
+  atlas::set_style(hop_chip, QStringLiteral(
+      "QLabel { background: @surface; color: @text_secondary; border: 1px solid @border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; }"));
   hdr->addWidget(hop_chip);
   hdr->addStretch(1);
 
   clear_btn_ = new QPushButton(QStringLiteral("Clear"), this);
   clear_btn_->setObjectName(QStringLiteral("atlasConnectClearBtn"));
-  clear_btn_->setFixedHeight(22);
+  clear_btn_->setMinimumHeight(22);
   clear_btn_->setEnabled(false);
-  clear_btn_->setStyleSheet(QStringLiteral(
-      "QPushButton { background: #2b1d16; color: #d9c6b2; border: 1px solid #5a3f2f; "
-      "border-radius: 4px; padding: 0 8px; font-size: 11px; }"
-      "QPushButton:hover { border-color: #b88c4a; color: #f6e7cf; }"
-      "QPushButton:disabled { color: #6e5a4b; border-color: #3a2920; }"));
+  atlas::set_style(clear_btn_, QStringLiteral(
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_xs; padding: 0 @space_md; font-size: @fs_caption; }"
+      "QPushButton:hover { border-color: @accent; color: @text; }"
+      "QPushButton:disabled { color: @disabled_text; border-color: @button_border; }"));
   connect(clear_btn_, &QPushButton::clicked, this, &AtlasConnectionPanel::clear_connection);
   hdr->addWidget(clear_btn_);
   root->addLayout(hdr);
@@ -51,15 +51,15 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   row_a->setSpacing(6);
   auto* badge_a = new QLabel(QStringLiteral("A"), this);
   badge_a->setAlignment(Qt::AlignCenter);
-  badge_a->setFixedSize(20, 20);
-  badge_a->setStyleSheet(QStringLiteral(
-      "QLabel { background: #f6d37b; color: #1a110e; border-radius: 4px; "
-      "font-weight: bold; font-size: 11px; }"));
+  badge_a->setMinimumSize(20, 20);
+  atlas::set_style(badge_a, QStringLiteral(
+      "QLabel { background: @accent; color: @accent_text; border-radius: @radius_xs; "
+      "font-weight: bold; font-size: @fs_caption; }"));
   row_a->addWidget(badge_a);
 
   from_combo_ = new QComboBox(this);
   from_combo_->setObjectName(QStringLiteral("atlasConnectFromCombo"));
-  from_combo_->setStyleSheet(combo_style());
+  atlas::set_style(from_combo_, combo_style());
   from_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   from_combo_->setMinimumContentsLength(6);
   from_combo_->setMinimumWidth(0);
@@ -69,11 +69,11 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   swap_btn_ = new QPushButton(QStringLiteral("⇄"), this);
   swap_btn_->setObjectName(QStringLiteral("atlasConnectSwapBtn"));
   swap_btn_->setToolTip(QStringLiteral("Swap A and B"));
-  swap_btn_->setFixedSize(28, 24);
-  swap_btn_->setStyleSheet(QStringLiteral(
-      "QPushButton { background: #2b1d16; color: #f0e2d0; border: 1px solid #593e2e; "
-      "border-radius: 5px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #c49a45; color: #f6d37b; }"));
+  swap_btn_->setMinimumSize(28, 24);
+  atlas::set_style(swap_btn_, QStringLiteral(
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; color: @accent; }"));
   connect(swap_btn_, &QPushButton::clicked, this, &AtlasConnectionPanel::swap_endpoints);
   row_a->addWidget(swap_btn_);
   root->addLayout(row_a);
@@ -83,15 +83,15 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   row_b->setSpacing(6);
   auto* badge_b = new QLabel(QStringLiteral("B"), this);
   badge_b->setAlignment(Qt::AlignCenter);
-  badge_b->setFixedSize(20, 20);
-  badge_b->setStyleSheet(QStringLiteral(
-      "QLabel { background: #f6d37b; color: #1a110e; border-radius: 4px; "
-      "font-weight: bold; font-size: 11px; }"));
+  badge_b->setMinimumSize(20, 20);
+  atlas::set_style(badge_b, QStringLiteral(
+      "QLabel { background: @accent; color: @accent_text; border-radius: @radius_xs; "
+      "font-weight: bold; font-size: @fs_caption; }"));
   row_b->addWidget(badge_b);
 
   to_combo_ = new QComboBox(this);
   to_combo_->setObjectName(QStringLiteral("atlasConnectToCombo"));
-  to_combo_->setStyleSheet(combo_style());
+  atlas::set_style(to_combo_, combo_style());
   to_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   to_combo_->setMinimumContentsLength(6);
   to_combo_->setMinimumWidth(0);
@@ -105,20 +105,20 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   decided_only_check_ = new QCheckBox(QStringLiteral("Decided only"), this);
   decided_only_check_->setObjectName(QStringLiteral("atlasConnectDecidedOnlyCheck"));
   decided_only_check_->setToolTip(QStringLiteral("Avoid inferred and open (dashed) §7 edges"));
-  decided_only_check_->setStyleSheet(QStringLiteral(
-      "QCheckBox { color: #e2d1be; background: transparent; spacing: 6px; font-size: 11px; }"));
+  atlas::set_style(decided_only_check_, QStringLiteral(
+      "QCheckBox { color: @text; background: transparent; spacing: 6px; font-size: @fs_caption; }"));
   ctrl_row->addWidget(decided_only_check_);
   ctrl_row->addStretch(1);
 
   set_a_btn_ = new QPushButton(QStringLiteral("Sel→A"), this);
   set_a_btn_->setObjectName(QStringLiteral("atlasConnectSetABtn"));
   set_a_btn_->setToolTip(QStringLiteral("Use currently selected entity as A"));
-  set_a_btn_->setFixedHeight(22);
-  set_a_btn_->setStyleSheet(QStringLiteral(
-      "QPushButton { background: #251a14; color: #cbb69e; border: 1px solid #4e3729; "
-      "border-radius: 4px; padding: 0 6px; font-size: 10px; }"
-      "QPushButton:hover { border-color: #b88c4a; color: #f6d37b; }"
-      "QPushButton:disabled { color: #614e41; border-color: #33241c; }"));
+  set_a_btn_->setMinimumHeight(22);
+  atlas::set_style(set_a_btn_, QStringLiteral(
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_xs; padding: 0 @space_sm; font-size: @fs_micro; }"
+      "QPushButton:hover { border-color: @accent; color: @accent; }"
+      "QPushButton:disabled { color: @disabled_text; border-color: @button_border; }"));
   connect(set_a_btn_, &QPushButton::clicked, this, [this]() {
     if (selected_entity_hint_.isEmpty()) return;
     select_combo_by_id(from_combo_, selected_entity_hint_);
@@ -128,8 +128,8 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   set_b_btn_ = new QPushButton(QStringLiteral("Sel→B"), this);
   set_b_btn_->setObjectName(QStringLiteral("atlasConnectSetBBtn"));
   set_b_btn_->setToolTip(QStringLiteral("Use currently selected entity as B"));
-  set_b_btn_->setFixedHeight(22);
-  set_b_btn_->setStyleSheet(set_a_btn_->styleSheet());
+  set_b_btn_->setMinimumHeight(22);
+  atlas::set_style(set_b_btn_, set_a_btn_->property("atlasStylePattern").toString());
   connect(set_b_btn_, &QPushButton::clicked, this, [this]() {
     if (selected_entity_hint_.isEmpty()) return;
     select_combo_by_id(to_combo_, selected_entity_hint_);
@@ -146,9 +146,9 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   summary_label_->setWordWrap(true);
   summary_label_->setMinimumWidth(0);
   summary_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  summary_label_->setStyleSheet(QStringLiteral(
-      "QLabel { background: #19110d; color: #bfb09e; border: 1px solid #443022; "
-      "border-radius: 6px; padding: 6px 8px; font-size: 11px; }"));
+  atlas::set_style(summary_label_, QStringLiteral(
+      "QLabel { background: @surface_alt; color: @text_secondary; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_md; font-size: @fs_caption; }"));
   root->addWidget(summary_label_);
 
   results_layout_ = new QVBoxLayout();

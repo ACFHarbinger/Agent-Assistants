@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_changes_panel_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -331,7 +332,7 @@ void AtlasChangesPanel::refresh_entity_chip_row() {
     active_entity_chip_->setToolTip(
         QStringLiteral("Filtering commits touching %1 (%2). Click to clear.")
             .arg(active_name, active_kind.isEmpty() ? QStringLiteral("entity") : active_kind));
-    active_entity_chip_->setStyleSheet(entity_chip_style(filter_opts_.entity_kind));
+    atlas::set_style(active_entity_chip_, entity_chip_style(filter_opts_.entity_kind));
     active_entity_chip_->setVisible(true);
   } else {
     active_entity_chip_->setVisible(false);
@@ -351,7 +352,7 @@ void AtlasChangesPanel::refresh_entity_chip_row() {
     selection_entity_chip_->setToolTip(
         QStringLiteral("Filter Changes & map highlights to commits touching %1 (%2)")
             .arg(sel_name, current_selection_kind_));
-    selection_entity_chip_->setStyleSheet(
+    atlas::set_style(selection_entity_chip_,
         entity_chip_style(current_selection_kind_.toStdString()));
     selection_entity_chip_->setVisible(true);
   } else {

@@ -34,10 +34,10 @@ inline constexpr size_t kRenderPageStep = 30;
 
 inline QString pill_btn_style() {
   return QStringLiteral(
-      "QPushButton { background: #241913; color: #cbb6a2; border: 1px solid #4c3528; "
-      "border-radius: 9px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #34231a; color: #f6d37b; border-color: #c89b44; }"
-      "QPushButton:checked { background: #3a2b12; color: #f6d37b; border-color: #e5b254; }");
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; color: @accent; border-color: @accent; }"
+      "QPushButton:checked { background: @selection_bg; color: @selection_text; border-color: @accent; }");
 }
 
 inline QString entity_chip_style() {

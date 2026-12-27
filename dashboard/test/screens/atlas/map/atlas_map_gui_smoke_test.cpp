@@ -62,8 +62,15 @@ int main(int argc, char** argv) {
   const auto plate_path = repo_root / "game/art/concepts/world-map/base-map-locked.png";
 
   AtlasMapWidget map;
-  map.resize(1280, 720);
+  map.resize(260, 720);
   map.show();
+  QApplication::processEvents();
+  auto* hud = map.findChild<QWidget*>("atlasZoomHud");
+  assert(hud && map.rect().contains(hud->geometry()));
+  for (auto* button : hud->findChildren<QToolButton*>()) {
+    if (button->isVisible()) assert(hud->rect().contains(button->geometry()));
+  }
+  map.resize(1280, 720);
   QApplication::processEvents();
 
   std::string err;

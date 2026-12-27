@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_decisions_panel_detail.hpp"
 #include "screens/atlas/common/atlas_today.hpp"
 
@@ -43,8 +44,7 @@ void AtlasDecisionsPanel::set_search_query(const QString& query) {
 
 void AtlasDecisionsPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"0"});
 
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
@@ -52,40 +52,39 @@ void AtlasDecisionsPanel::build_ui() {
   root->addWidget(status_strip_);
 
   auto* filter_card = new QFrame(this);
-  filter_card->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 8px; }");
+  atlas::set_style(filter_card,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; }");
   auto* flay = new QVBoxLayout(filter_card);
-  flay->setContentsMargins(8, 7, 8, 7);
-  flay->setSpacing(6);
+  ui::theme_gaps(filter_card, flay, "space_sm", {"space_md", "space_sm"});
 
   // Row 1: Date range (From / To YYYY-MM-DD) + Apply + Reload.
   auto* date_row = new QHBoxLayout();
   date_row->setSpacing(4);
   auto* from_lbl = new QLabel(QStringLiteral("From:"), filter_card);
-  from_lbl->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #b8a391; font-size: 10px; "
+  atlas::set_style(from_lbl,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_micro; "
       "font-weight: bold; }");
   date_row->addWidget(from_lbl);
 
   const QString date_edit_style = QStringLiteral(
-      "QLineEdit { background: #120c09; color: #f2e6d6; border: 1px solid #4e3729; "
-      "border-radius: 5px; padding: 2px 5px; font-family: monospace; font-size: 10px; }");
+      "QLineEdit { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_xs; font-family: monospace; font-size: @fs_micro; }");
   date_from_edit_ = new QLineEdit(filter_card);
   date_from_edit_->setPlaceholderText(QStringLiteral("YYYY-MM-DD"));
   date_from_edit_->setToolTip(QStringLiteral("Inclusive start date (ISO YYYY-MM-DD)"));
-  date_from_edit_->setStyleSheet(date_edit_style);
+  atlas::set_style(date_from_edit_, date_edit_style);
   date_row->addWidget(date_from_edit_, 1);
 
   auto* to_lbl = new QLabel(QStringLiteral("To:"), filter_card);
-  to_lbl->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #b8a391; font-size: 10px; "
+  atlas::set_style(to_lbl,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_micro; "
       "font-weight: bold; }");
   date_row->addWidget(to_lbl);
 
   date_to_edit_ = new QLineEdit(filter_card);
   date_to_edit_->setPlaceholderText(QStringLiteral("YYYY-MM-DD"));
   date_to_edit_->setToolTip(QStringLiteral("Inclusive end date (ISO YYYY-MM-DD)"));
-  date_to_edit_->setStyleSheet(date_edit_style);
+  atlas::set_style(date_to_edit_, date_edit_style);
   date_row->addWidget(date_to_edit_, 1);
 
   auto apply_date_inputs = [this]() {
@@ -98,21 +97,21 @@ void AtlasDecisionsPanel::build_ui() {
   apply_dates_btn_ = new QPushButton(QStringLiteral("Go"), filter_card);
   apply_dates_btn_->setCursor(Qt::PointingHandCursor);
   apply_dates_btn_->setToolTip(QStringLiteral("Apply From / To date range filter"));
-  apply_dates_btn_->setStyleSheet(
-      "QPushButton { background: #3a2b12; color: #f6d37b; border: 1px solid #e5b254; "
-      "border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #4d3917; }");
+  atlas::set_style(apply_dates_btn_,
+      "QPushButton { background: @button_bg; color: @accent; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(apply_dates_btn_, &QPushButton::clicked, this, apply_date_inputs);
   date_row->addWidget(apply_dates_btn_);
 
   reload_btn_ = new QPushButton(QStringLiteral("↻"), filter_card);
-  reload_btn_->setFixedWidth(26);
+  reload_btn_->setMinimumWidth(26);
   reload_btn_->setCursor(Qt::PointingHandCursor);
   reload_btn_->setToolTip(QStringLiteral("Reload canon decisions from GET /lore/decisions"));
-  reload_btn_->setStyleSheet(
-      "QPushButton { background: #261a14; color: #d8c6b2; border: 1px solid #4e3729; "
-      "border-radius: 5px; padding: 2px; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { color: #f6d37b; border-color: #e5b254; }");
+  atlas::set_style(reload_btn_,
+      "QPushButton { background: @button_bg; color: @text_secondary; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xxs; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { color: @accent; border-color: @accent; }");
   connect(reload_btn_, &QPushButton::clicked, this, &AtlasDecisionsPanel::refresh);
   date_row->addWidget(reload_btn_);
   flay->addLayout(date_row);
@@ -125,7 +124,7 @@ void AtlasDecisionsPanel::build_ui() {
     btn->setCheckable(true);
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(tip);
-    btn->setStyleSheet(pill_btn_style());
+    atlas::set_style(btn, pill_btn_style());
     connect(btn, &QPushButton::clicked, this, std::forward<decltype(slot)>(slot));
     preset_row->addWidget(btn);
     return btn;
@@ -180,18 +179,18 @@ void AtlasDecisionsPanel::build_ui() {
       filter_card);
   entity_hint_label_->setWordWrap(true);
   entity_hint_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  entity_hint_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #7e6c5c; font-size: 10px; }");
+  atlas::set_style(entity_hint_label_,
+      "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_micro; }");
   ent_row->addWidget(entity_hint_label_, 1);
   ent_row->addStretch(1);
 
   clear_filters_btn_ = new QPushButton(QStringLiteral("Clear filters"), filter_card);
   clear_filters_btn_->setCursor(Qt::PointingHandCursor);
   clear_filters_btn_->setToolTip(QStringLiteral("Clear entity and date-range filters"));
-  clear_filters_btn_->setStyleSheet(
-      "QPushButton { background: #2c1b16; color: #f4b4a8; border: 1px solid #6b3b32; "
-      "border-radius: 8px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #3f241d; border-color: #e06a5c; }");
+  atlas::set_style(clear_filters_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }");
   clear_filters_btn_->setVisible(false);
   connect(clear_filters_btn_, &QPushButton::clicked, this,
           &AtlasDecisionsPanel::clear_all_filters);
@@ -202,8 +201,8 @@ void AtlasDecisionsPanel::build_ui() {
       new QLabel(QStringLiteral("Ready · open Decisions to load canon ledger."), filter_card);
   summary_label_->setWordWrap(true);
   summary_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  summary_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #9e8a78; font-size: 11px; }");
+  atlas::set_style(summary_label_,
+      "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_caption; }");
   flay->addWidget(summary_label_);
   root->addWidget(filter_card);
 
@@ -211,13 +210,12 @@ void AtlasDecisionsPanel::build_ui() {
   scroll_area_ = new QScrollArea(this);
   scroll_area_->setWidgetResizable(true);
   scroll_area_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll_area_->setStyleSheet("QScrollArea { background: transparent; border: none; }");
+  atlas::set_style(scroll_area_, "QScrollArea { background: transparent; border: none; }");
 
   cards_host_ = new QWidget(scroll_area_);
   cards_host_->setMinimumWidth(0);
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(0, 0, 4, 8);
-  cards_layout_->setSpacing(8);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_md", {"0", "0", "space_xs", "space_md"});
   cards_layout_->addStretch(1);
   scroll_area_->setWidget(cards_host_);
   root->addWidget(scroll_area_, 1);

@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_changes_panel_detail.hpp"
 #include "screens/atlas/common/atlas_today.hpp"
 
@@ -36,8 +37,7 @@ void AtlasChangesPanel::set_current_selection(const QString& kind,
 
 void AtlasChangesPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"0"});
 
   // Shared ScreenStatusStrip for Loading / Empty / Error / Retry.
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
@@ -47,36 +47,35 @@ void AtlasChangesPanel::build_ui() {
 
   // Filter card: revision/date input + quick presets + feed summary.
   auto* filter_card = new QFrame(this);
-  filter_card->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 8px; }");
+  atlas::set_style(filter_card,
+      "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; }");
   auto* flay = new QVBoxLayout(filter_card);
-  flay->setContentsMargins(8, 7, 8, 7);
-  flay->setSpacing(6);
+  ui::theme_gaps(filter_card, flay, "space_sm", {"space_md", "space_sm"});
 
   auto* input_row = new QHBoxLayout();
   input_row->setSpacing(5);
   auto* since_lbl = new QLabel(QStringLiteral("Since:"), filter_card);
-  since_lbl->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #d8c6b2; font-weight: bold; "
-      "font-size: 11px; }");
+  atlas::set_style(since_lbl,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-weight: bold; "
+      "font-size: @fs_caption; }");
   input_row->addWidget(since_lbl);
 
   since_edit_ = new QLineEdit(filter_card);
   since_edit_->setPlaceholderText(QStringLiteral("HEAD~20 or YYYY-MM-DD"));
   since_edit_->setToolTip(QStringLiteral(
       "Enter a git revision (e.g. HEAD~20, commit SHA) or an ISO date (YYYY-MM-DD)"));
-  since_edit_->setStyleSheet(
-      "QLineEdit { background: #120c09; color: #f2e6d6; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 3px 7px; font-family: monospace; font-size: 11px; }");
+  atlas::set_style(since_edit_,
+      "QLineEdit { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_caption; }");
   connect(since_edit_, &QLineEdit::returnPressed, this, [this]() { refresh(); });
   input_row->addWidget(since_edit_, 1);
 
   refresh_btn_ = new QPushButton(QStringLiteral("Go"), filter_card);
   refresh_btn_->setCursor(Qt::PointingHandCursor);
-  refresh_btn_->setStyleSheet(
-      "QPushButton { background: #3a2b12; color: #f6d37b; border: 1px solid #e5b254; "
-      "border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: bold; }"
-      "QPushButton:hover { background: #4d3917; }");
+  atlas::set_style(refresh_btn_,
+      "QPushButton { background: @button_bg; color: @accent; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_lg; font-size: @fs_caption; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(refresh_btn_, &QPushButton::clicked, this, [this]() { refresh(); });
   input_row->addWidget(refresh_btn_);
   flay->addLayout(input_row);
@@ -87,7 +86,7 @@ void AtlasChangesPanel::build_ui() {
     auto* btn = new QPushButton(label, filter_card);
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(tip);
-    btn->setStyleSheet(preset_btn_style());
+    atlas::set_style(btn, preset_btn_style());
     connect(btn, &QPushButton::clicked, this,
             [this, fn = std::forward<decltype(value_fn)>(value_fn)]() {
               set_since_input(fn(), true);
@@ -115,7 +114,7 @@ void AtlasChangesPanel::build_ui() {
     btn->setCheckable(true);
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(tip);
-    btn->setStyleSheet(filter_pill_style());
+    atlas::set_style(btn, filter_pill_style());
     connect(btn, &QPushButton::clicked, this, [this, cat]() { set_file_category_filter(cat); });
     file_row->addWidget(btn);
     return btn;
@@ -139,8 +138,8 @@ void AtlasChangesPanel::build_ui() {
   auto* author_row = new QHBoxLayout();
   author_row->setSpacing(5);
   auto* author_lbl = new QLabel(QStringLiteral("Author:"), filter_card);
-  author_lbl->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #b8a391; font-size: 11px; "
+  atlas::set_style(author_lbl,
+      "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; "
       "font-weight: bold; }");
   author_row->addWidget(author_lbl);
 
@@ -148,12 +147,12 @@ void AtlasChangesPanel::build_ui() {
   author_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   author_combo_->setMinimumContentsLength(8);
   author_combo_->setToolTip(QStringLiteral("Filter lore commits by git commit author"));
-  author_combo_->setStyleSheet(
-      "QComboBox { background: #120c09; color: #f2e6d6; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 2px 6px; font-size: 11px; }"
+  atlas::set_style(author_combo_,
+      "QComboBox { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_caption; }"
       "QComboBox::drop-down { border: none; width: 18px; }"
-      "QComboBox QAbstractItemView { background: #1c130f; color: #f2e6d6; "
-      "selection-background-color: #3a2b12; selection-color: #f6d37b; }");
+      "QComboBox QAbstractItemView { background: @surface_alt; color: @text; "
+      "selection-background-color: @surface; selection-color: @accent; }");
   author_combo_->addItem(QStringLiteral("All authors"), QString());
   connect(author_combo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
     if (restoring_ || !author_combo_) return;
@@ -167,7 +166,7 @@ void AtlasChangesPanel::build_ui() {
   show_entityless_btn_->setCursor(Qt::PointingHandCursor);
   show_entityless_btn_->setToolTip(QStringLiteral(
       "Show commits with no touched lore entities (e.g. merge commits). Hidden by default."));
-  show_entityless_btn_->setStyleSheet(entityless_toggle_style());
+  atlas::set_style(show_entityless_btn_, entityless_toggle_style());
   connect(show_entityless_btn_, &QPushButton::toggled, this, [this](bool checked) {
     if (restoring_) return;
     set_show_entityless(checked);
@@ -177,10 +176,9 @@ void AtlasChangesPanel::build_ui() {
 
   // Row 5: Entity filter chip (from current Atlas selection) + Clear filters (#308).
   entity_filter_bar_ = new QWidget(filter_card);
-  entity_filter_bar_->setStyleSheet("QWidget { background: transparent; border: none; }");
+  atlas::set_style(entity_filter_bar_, "QWidget { background: transparent; border: none; }");
   auto* ent_row = new QHBoxLayout(entity_filter_bar_);
-  ent_row->setContentsMargins(0, 0, 0, 0);
-  ent_row->setSpacing(5);
+  ui::theme_gaps(entity_filter_bar_, ent_row, "space_xs", {"0"});
 
   active_entity_chip_ = new QPushButton(entity_filter_bar_);
   active_entity_chip_->setCursor(Qt::PointingHandCursor);
@@ -204,8 +202,8 @@ void AtlasChangesPanel::build_ui() {
                  entity_filter_bar_);
   entity_hint_label_->setWordWrap(true);
   entity_hint_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  entity_hint_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #7e6c5c; font-size: 10px; }");
+  atlas::set_style(entity_hint_label_,
+      "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_micro; }");
   ent_row->addWidget(entity_hint_label_, 1);
 
   ent_row->addStretch(1);
@@ -214,10 +212,10 @@ void AtlasChangesPanel::build_ui() {
   clear_filters_btn_->setCursor(Qt::PointingHandCursor);
   clear_filters_btn_->setToolTip(
       QStringLiteral("Clear entity, author, file, and entity-less filters"));
-  clear_filters_btn_->setStyleSheet(
-      "QPushButton { background: #2c1b16; color: #f4b4a8; border: 1px solid #6b3b32; "
-      "border-radius: 8px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #3f241d; border-color: #e06a5c; }");
+  atlas::set_style(clear_filters_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }");
   clear_filters_btn_->setVisible(false);
   connect(clear_filters_btn_, &QPushButton::clicked, this,
           &AtlasChangesPanel::clear_all_filters);
@@ -228,32 +226,31 @@ void AtlasChangesPanel::build_ui() {
                               filter_card);
   summary_label_->setWordWrap(true);
   summary_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  summary_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #9e8a78; font-size: 11px; }");
+  atlas::set_style(summary_label_,
+      "QLabel { background: transparent; border: none; color: @muted; font-size: @fs_caption; }");
   flay->addWidget(summary_label_);
 
   // Active single-commit highlight indicator bar (#303).
   selected_commit_bar_ = new QWidget(filter_card);
-  selected_commit_bar_->setStyleSheet(
-      "QWidget { background: #162b25; border: 1px solid #48e0a8; border-radius: 6px; }");
+  atlas::set_style(selected_commit_bar_,
+      "QWidget { background: @surface; border: 1px solid @accent; border-radius: @radius_sm; }");
   auto* sel_row = new QHBoxLayout(selected_commit_bar_);
-  sel_row->setContentsMargins(7, 4, 7, 4);
-  sel_row->setSpacing(6);
+  ui::theme_gaps(selected_commit_bar_, sel_row, "space_sm", {"space_sm", "space_xs"});
   selected_commit_label_ = new QLabel(selected_commit_bar_);
   selected_commit_label_->setWordWrap(true);
   selected_commit_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-  selected_commit_label_->setStyleSheet(
-      "QLabel { background: transparent; border: none; color: #9ff5d3; font-size: 11px; "
+  atlas::set_style(selected_commit_label_,
+      "QLabel { background: transparent; border: none; color: @ok; font-size: @fs_caption; "
       "font-weight: bold; }");
   sel_row->addWidget(selected_commit_label_, 1);
   clear_commit_btn_ = new QPushButton(QStringLiteral("All commits"), selected_commit_bar_);
   clear_commit_btn_->setCursor(Qt::PointingHandCursor);
   clear_commit_btn_->setToolTip(
       QStringLiteral("Clear single-commit map filter and highlight all commits since ref"));
-  clear_commit_btn_->setStyleSheet(
-      "QPushButton { background: #1e3d34; color: #d8fff0; border: 1px solid #48e0a8; "
-      "border-radius: 5px; padding: 2px 7px; font-size: 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #285246; }");
+  atlas::set_style(clear_commit_btn_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @accent; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-size: @fs_micro; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(clear_commit_btn_, &QPushButton::clicked, this,
           &AtlasChangesPanel::clear_selected_commit);
   sel_row->addWidget(clear_commit_btn_);
@@ -266,14 +263,13 @@ void AtlasChangesPanel::build_ui() {
   scroll_area_ = new QScrollArea(this);
   scroll_area_->setWidgetResizable(true);
   scroll_area_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scroll_area_->setStyleSheet(
+  atlas::set_style(scroll_area_,
       "QScrollArea { background: transparent; border: none; }");
 
   cards_host_ = new QWidget(scroll_area_);
   cards_host_->setMinimumWidth(0);
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(0, 0, 4, 8);
-  cards_layout_->setSpacing(8);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_md", {"0", "0", "space_xs", "space_md"});
   cards_layout_->addStretch(1);
   scroll_area_->setWidget(cards_host_);
   root->addWidget(scroll_area_, 1);

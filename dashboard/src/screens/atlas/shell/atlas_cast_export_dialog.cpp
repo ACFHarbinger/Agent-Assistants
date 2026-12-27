@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_cast_export.hpp"
 
 #include <QCheckBox>
@@ -50,43 +51,42 @@ AtlasCastExportDialog::AtlasCastExportDialog(CountProvider count_provider,
       exporter_(new AtlasCastExporter(this)) {
   setWindowTitle(QStringLiteral("Export Cast Sheets & Contact Sheet"));
   setMinimumWidth(640);
-  setStyleSheet(
-      "QDialog { background: #17101c; color: #f2e6d6; }"
-      "QGroupBox { color: #e5b254; font-weight: bold; border: 1px solid #4c3852; "
-      "border-radius: 8px; margin-top: 10px; padding: 10px; }"
-      "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; }"
-      "QLabel { color: #e8dccb; }"
-      "QComboBox, QLineEdit { background: #24192b; color: #f2e6d6; border: 1px solid #6b4e73; "
-      "border-radius: 6px; padding: 5px 8px; }"
-      "QComboBox:focus, QLineEdit:focus { border-color: #e5b254; }"
-      "QRadioButton, QCheckBox { color: #f2e6d6; spacing: 6px; }"
-      "QProgressBar { background: #24192b; border: 1px solid #594162; border-radius: 6px; "
-      "text-align: center; color: #f2e6d6; height: 20px; }"
-      "QProgressBar::chunk { background: #e5b254; border-radius: 5px; }"
-      "QPushButton { background: #2c1f34; color: #f2e6d6; border: 1px solid #76563e; "
-      "border-radius: 8px; padding: 6px 14px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; color: #f6d37b; }"
-      "QPushButton:disabled { color: #7f7386; border-color: #3f3146; }"
-      "QPushButton#primaryExportBtn { background: #4a3518; color: #f6d37b; "
-      "border: 1px solid #e5b254; }"
-      "QPushButton#primaryExportBtn:hover { background: #604520; }");
+  atlas::set_style(this,
+      "QDialog { background: @surface_alt; color: @text; }"
+      "QGroupBox { color: @accent; font-weight: bold; border: 1px solid @border; "
+      "border-radius: @radius_md; margin-top: @space_lg; padding: @space_lg; }"
+      "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 @space_sm; }"
+      "QLabel { color: @text; }"
+      "QComboBox, QLineEdit { background: @surface; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_md; }"
+      "QComboBox:focus, QLineEdit:focus { border-color: @accent; }"
+      "QRadioButton, QCheckBox { color: @text; spacing: 6px; }"
+      "QProgressBar { background: @surface; border: 1px solid @border; border-radius: @radius_sm; "
+      "text-align: center; color: @text; height: 20px; }"
+      "QProgressBar::chunk { background: @accent; border-radius: @radius_sm; }"
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_md; padding: @space_sm @space_xl; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; color: @accent; }"
+      "QPushButton:disabled { color: @disabled_text; border-color: @button_border; }"
+      "QPushButton#primaryExportBtn { background: @button_bg; color: @accent; "
+      "border: 1px solid @accent; }"
+      "QPushButton#primaryExportBtn:hover { background: @button_hover; }");
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(16, 14, 16, 14);
-  root->setSpacing(10);
+  ui::theme_gaps(this, root, "space_lg", {"space_xxl", "space_xl"});
 
   auto* subtitle = new QLabel(
       QStringLiteral("Exports one character sheet PNG per matched cast member plus one contact "
                      "sheet PNG into a dated folder outside the repository."),
       this);
   subtitle->setWordWrap(true);
-  subtitle->setStyleSheet(QStringLiteral("color: #c8b9c9; font-size: 12px;"));
+  atlas::set_style(subtitle, QStringLiteral("color: @text_secondary; font-size: @fs_small;"));
   root->addWidget(subtitle);
 
   // Filter group: Kind + Squad.
   auto* filter_box = new QGroupBox(QStringLiteral("Cast Filter"), this);
   auto* filter_row = new QHBoxLayout(filter_box);
-  filter_row->setSpacing(10);
+  ui::theme_gaps(filter_box, filter_row, "space_lg");
 
   filter_row->addWidget(new QLabel(QStringLiteral("Kind:"), filter_box));
   kind_combo_ = new QComboBox(filter_box);
@@ -109,7 +109,7 @@ AtlasCastExportDialog::AtlasCastExportDialog(CountProvider count_provider,
   // Options group: Resolution + Safe Share.
   auto* opt_box = new QGroupBox(QStringLiteral("Render Options"), this);
   auto* opt_col = new QVBoxLayout(opt_box);
-  opt_col->setSpacing(8);
+  ui::theme_gaps(opt_box, opt_col, "space_md");
 
   auto* scale_row = new QHBoxLayout();
   scale_1x_radio_ = new QRadioButton(QStringLiteral("1× Standard"), opt_box);
@@ -144,7 +144,7 @@ AtlasCastExportDialog::AtlasCastExportDialog(CountProvider count_provider,
   // Preview + progress.
   preview_label_ = new QLabel(this);
   preview_label_->setWordWrap(true);
-  preview_label_->setStyleSheet(QStringLiteral("color: #f6d37b; font-size: 12px; font-weight: bold;"));
+  atlas::set_style(preview_label_, QStringLiteral("color: @accent; font-size: @fs_small; font-weight: bold;"));
   root->addWidget(preview_label_);
 
   progress_bar_ = new QProgressBar(this);
@@ -154,7 +154,7 @@ AtlasCastExportDialog::AtlasCastExportDialog(CountProvider count_provider,
 
   status_label_ = new QLabel(QStringLiteral("Ready to export."), this);
   status_label_->setWordWrap(true);
-  status_label_->setStyleSheet(QStringLiteral("color: #c8b9c9; font-size: 12px;"));
+  atlas::set_style(status_label_, QStringLiteral("color: @text_secondary; font-size: @fs_small;"));
   root->addWidget(status_label_);
 
   // Buttons.

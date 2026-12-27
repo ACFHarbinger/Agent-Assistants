@@ -27,6 +27,10 @@ add_screen(screen_common DIR ../ui/frame ANY_QT
      ../charts/hub_charts_scrubber.cpp ../charts/hub_charts.hpp
   QT_LINK Qt6::Widgets dashboard_core)
 
+if(TARGET screen_common_qt)
+  target_sources(screen_common_qt PRIVATE extract/player/flow_layout.cpp extract/player/flow_layout.hpp)
+endif()
+
 # The picker for paths on the control server, used by screens in several families.
 add_screen(server_path ANY_QT
   QT server_path_dialog.cpp server_path_dialog.hpp

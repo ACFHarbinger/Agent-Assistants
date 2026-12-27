@@ -75,6 +75,7 @@ AtlasGraph3DWindow::AtlasGraph3DWindow(QWidget* parent)
   sync_header_buttons();
   refresh_bottom_bar();
   refresh_empty_state();
+  ui::follow_theme(this, QStringLiteral("graph3dSelection"), [this] { refresh_bottom_bar(); });
 }
 
 AtlasGraph3DWindow::~AtlasGraph3DWindow() {
@@ -201,29 +202,28 @@ void AtlasGraph3DWindow::sync_header_buttons() {
   if (gdd_btn_) {
     gdd_btn_->setChecked(show_mechanics_);
     gdd_btn_->setText(show_mechanics_ ? QStringLiteral("GDD: ON") : QStringLiteral("GDD: OFF"));
-    gdd_btn_->setStyleSheet(button_style(show_mechanics_));
+    atlas::set_style(gdd_btn_, button_style(show_mechanics_));
   }
   if (safe_btn_) {
     safe_btn_->setChecked(safe_share_);
     safe_btn_->setText(safe_share_ ? QStringLiteral("Safe Share: T0")
                                    : QStringLiteral("Safe Share: Off"));
-    safe_btn_->setStyleSheet(button_style(safe_share_, "#291d38", "#a678e2", "#e4ccff"));
+    atlas::set_style(safe_btn_, button_style(safe_share_));
   }
   if (undecided_btn_) {
     undecided_btn_->setChecked(undecided_only_);
-    undecided_btn_->setStyleSheet(button_style(undecided_only_, "#3b2312", "#e38b3b", "#f7ba74"));
+    atlas::set_style(undecided_btn_, button_style(undecided_only_));
   }
   if (orbit_btn_) {
     orbit_btn_->setEnabled(!reduced_motion_);
     orbit_btn_->setChecked(auto_orbit_ && !reduced_motion_);
-    orbit_btn_->setStyleSheet(button_style(auto_orbit_ && !reduced_motion_, "#18332a", "#3e9b78",
-                                           "#8ae6c1"));
+    atlas::set_style(orbit_btn_, button_style(auto_orbit_ && !reduced_motion_));
   }
   if (motion_btn_) {
     motion_btn_->setChecked(reduced_motion_);
     motion_btn_->setText(reduced_motion_ ? QStringLiteral("Motion: Off")
                                          : QStringLiteral("Motion: On"));
-    motion_btn_->setStyleSheet(button_style(reduced_motion_, "#2a2320", "#8c7565", "#e2d4c8"));
+    atlas::set_style(motion_btn_, button_style(reduced_motion_));
   }
   syncing_ui_ = false;
   sync_view_buttons();
@@ -234,7 +234,7 @@ void AtlasGraph3DWindow::sync_view_buttons() {
     if (!btn) return;
     const bool on = active_view_preset_ == static_cast<int>(preset);
     btn->setChecked(on);
-    btn->setStyleSheet(button_style(on));
+    atlas::set_style(btn, button_style(on));
   };
   mark(fit_btn_, CameraPreset::Fit);
   mark(front_btn_, CameraPreset::Front);
@@ -245,7 +245,7 @@ void AtlasGraph3DWindow::sync_view_buttons() {
     syncing_ui_ = true;
     labels_btn_->setChecked(on);
     labels_btn_->setText(on ? QStringLiteral("Labels: On") : QStringLiteral("Labels: Off"));
-    labels_btn_->setStyleSheet(button_style(on));
+    atlas::set_style(labels_btn_, button_style(on));
     syncing_ui_ = false;
   }
 }
@@ -286,8 +286,8 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
   const auto& vs = controller_->view_state();
   const int idx = find_node_3d_index(layout, sel.toStdString());
   if (layout.nodes.empty()) {
-    selection_badge_->setStyleSheet(
-        QStringLiteral("color: #8c7565; font-size: 14px; border: none;"));
+    atlas::set_style(selection_badge_,
+        QStringLiteral("color: @muted; font-size: @fs_body; border: none;"));
     selection_summary_->setText(
         index_set_ ? QStringLiteral("Index loaded, but §7 nodes and edges are missing")
                    : QStringLiteral("Waiting for /lore/index — graph nodes and edges are missing"));
@@ -295,8 +295,8 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
     return;
   }
   if (idx < 0) {
-    selection_badge_->setStyleSheet(
-        QStringLiteral("color: #8c7565; font-size: 14px; border: none;"));
+    atlas::set_style(selection_badge_,
+        QStringLiteral("color: @muted; font-size: @fs_body; border: none;"));
     selection_summary_->setText(QStringLiteral(
         "Showing %1 nodes · %2 edges — click any 3D medallion to isolate its 1-hop neighborhood")
                                     .arg(vs.visible_nodes.size())
@@ -306,9 +306,10 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
   }
 
   const auto& n = layout.nodes[static_cast<std::size_t>(idx)];
-  selection_badge_->setStyleSheet(
-      QStringLiteral("color: %1; font-size: 14px; border: none;")
-          .arg(QString::fromStdString(n.accent_hex)));
+  atlas::set_style(selection_badge_,
+      QStringLiteral("color: %1; font-size: @fs_body; border: none;")
+          .arg(ui::readable_on(this, QColor(QString::fromStdString(n.accent_hex)),
+                               ui::theme_color(this, "surface")).name()));
 
   const QString conf_str =
       (n.confidence_visual == ConfidenceVisual::Inferred)

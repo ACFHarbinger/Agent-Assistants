@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -63,19 +64,19 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
 
     title_label_->setText(QString::fromStdString(r->title));
     kind_chip_->setText(QStringLiteral("Region"));
-    kind_chip_->setStyleSheet(chip_style("#262038", "#d2c4ff", "#6e5aa8"));
+    atlas::set_style(kind_chip_, chip_style("#262038", "#d2c4ff", "#6e5aa8"));
     kind_chip_->show();
 
     primary_conf_chip_->setText(
         QStringLiteral("Placement: %1")
             .arg(QString::fromStdString(display_confidence(r->placement_confidence))));
-    primary_conf_chip_->setStyleSheet(confidence_chip_style(r->placement_confidence));
+    atlas::set_style(primary_conf_chip_, confidence_chip_style(r->placement_confidence));
     primary_conf_chip_->show();
 
     secondary_conf_chip_->setText(
         QStringLiteral("Coords: %1")
             .arg(QString::fromStdString(display_coord_confidence(r->coord_confidence))));
-    secondary_conf_chip_->setStyleSheet(confidence_chip_style(r->coord_confidence));
+    atlas::set_style(secondary_conf_chip_, confidence_chip_style(r->coord_confidence));
     secondary_conf_chip_->show();
 
     description_label_->setText(
@@ -93,10 +94,10 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
             buildings_group_);
         bbtn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         bbtn->setCursor(Qt::PointingHandCursor);
-        bbtn->setStyleSheet(
-            "QPushButton { text-align: left; padding: 5px 9px; background: #1c272b; "
-            "color: #d8f1f7; border: 1px solid #3f6d78; border-radius: 6px; font-size: 11px; }"
-            "QPushButton:hover { background: #263940; border-color: #e5b254; }");
+        atlas::set_style(bbtn,
+            "QPushButton { text-align: left; padding: @space_xs @space_md; background: @button_bg; "
+            "color: @text; border: 1px solid @button_border; border-radius: @radius_sm; font-size: @fs_caption; }"
+            "QPushButton:hover { background: @button_hover; border-color: @accent; }");
         const QString rid_q = QString::fromStdString(r->id);
         const QString bid_q = QString::fromStdString(b.id);
         connect(bbtn, &QPushButton::clicked, this,
@@ -122,12 +123,11 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
 
         auto* row_frame = new ClickableCardFrame(links_group_);
         row_frame->setToolTip(QString::fromStdString(format_source_summary(cl.source)));
-        row_frame->setStyleSheet(
-            "ClickableCardFrame { background: #241913; border: 1px solid #4d3627; border-radius: 7px; }"
-            "ClickableCardFrame:hover { background: #32221a; border-color: #e5b254; }");
+        atlas::set_style(row_frame,
+            "ClickableCardFrame { background: @surface; border: 1px solid @border; border-radius: @radius_sm; }"
+            "ClickableCardFrame:hover { background: @surface_hover; border-color: @accent; }");
         auto* row_lay = new QHBoxLayout(row_frame);
-        row_lay->setContentsMargins(8, 6, 8, 6);
-        row_lay->setSpacing(8);
+        ui::theme_gaps(row_frame, row_lay, "space_md", {"space_md", "space_sm"});
 
         auto* av = new AtlasAvatarWidget(36, row_frame);
         if (ch) {
@@ -144,13 +144,13 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
         auto* name_lbl = new QLabel(cname, row_frame);
         name_lbl->setWordWrap(true);
         name_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        name_lbl->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #f2e6d6; font-weight: bold; }");
+        atlas::set_style(name_lbl,
+            "QLabel { background: transparent; border: none; color: @text; font-weight: bold; }");
         auto* sub_lbl = new QLabel(QStringLiteral("%1 · %2").arg(role, conf), row_frame);
         sub_lbl->setWordWrap(true);
         sub_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-        sub_lbl->setStyleSheet(
-            "QLabel { background: transparent; border: none; color: #b8a391; font-size: 11px; }");
+        atlas::set_style(sub_lbl,
+            "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; }");
         text_col->addWidget(name_lbl);
         text_col->addWidget(sub_lbl);
         row_lay->addLayout(text_col, 1);
@@ -232,19 +232,19 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
     title_label_->setText(QString::fromStdString(b.title));
     const QString bkind = b.kind.empty() ? QStringLiteral("?") : QString::fromStdString(b.kind);
     kind_chip_->setText(QStringLiteral("Building · %1").arg(bkind));
-    kind_chip_->setStyleSheet(chip_style("#193136", "#9ce6f5", "#3f8291"));
+    atlas::set_style(kind_chip_, chip_style("#193136", "#9ce6f5", "#3f8291"));
     kind_chip_->show();
 
     primary_conf_chip_->setText(
         QStringLiteral("Site: %1")
             .arg(QString::fromStdString(display_confidence(b.placement_confidence))));
-    primary_conf_chip_->setStyleSheet(confidence_chip_style(b.placement_confidence));
+    atlas::set_style(primary_conf_chip_, confidence_chip_style(b.placement_confidence));
     primary_conf_chip_->show();
 
     secondary_conf_chip_->setText(
         QStringLiteral("Spot: %1")
             .arg(QString::fromStdString(display_coord_confidence(b.coord_confidence))));
-    secondary_conf_chip_->setStyleSheet(confidence_chip_style(b.coord_confidence));
+    atlas::set_style(secondary_conf_chip_, confidence_chip_style(b.coord_confidence));
     secondary_conf_chip_->show();
 
     description_label_->setText(
@@ -258,10 +258,10 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
     auto* rbtn = new QPushButton(QString::fromStdString(r.title), links_group_);
     rbtn->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     rbtn->setCursor(Qt::PointingHandCursor);
-    rbtn->setStyleSheet(
-        "QPushButton { text-align: left; padding: 6px 10px; background: #241913; "
-        "color: #f0e2d0; border: 1px solid #4d3627; border-radius: 6px; }"
-        "QPushButton:hover { background: #36241b; border-color: #e5b254; }");
+    atlas::set_style(rbtn,
+        "QPushButton { text-align: left; padding: @space_sm @space_lg; background: @button_bg; "
+        "color: @text; border: 1px solid @button_border; border-radius: @radius_sm; }"
+        "QPushButton:hover { background: @button_hover; border-color: @accent; }");
     const QString rid_q = QString::fromStdString(r.id);
     connect(rbtn, &QPushButton::clicked, this, [this, rid_q]() { select_pin(rid_q, true); });
     links_layout_->addWidget(rbtn);
@@ -305,12 +305,12 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
     hero_avatar_->show();
     title_label_->setText(QString::fromStdString(fac->name));
     kind_chip_->setText(QStringLiteral("Faction"));
-    kind_chip_->setStyleSheet(chip_style("#26291a", "#d9e89b", "#7c8c3d"));
+    atlas::set_style(kind_chip_, chip_style("#26291a", "#d9e89b", "#7c8c3d"));
     kind_chip_->show();
     primary_conf_chip_->setText(
         QStringLiteral("Confidence: %1")
             .arg(QString::fromStdString(display_confidence(fac->confidence))));
-    primary_conf_chip_->setStyleSheet(confidence_chip_style(fac->confidence));
+    atlas::set_style(primary_conf_chip_, confidence_chip_style(fac->confidence));
     primary_conf_chip_->show();
     secondary_conf_chip_->hide();
     description_label_->setText(

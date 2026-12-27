@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_commit_diff_dialog.hpp"
 
 #include <QApplication>
@@ -116,43 +117,41 @@ void AtlasCommitDiffDialog::rebuild_file_cards() {
     const bool start_collapsed = should_diff_file_start_collapsed(payload_, idx);
 
     auto* card = new QFrame(cards_host_);
-    card->setStyleSheet(
-        "QFrame { background: #1c130f; border: 1px solid #4a3426; border-radius: 8px; }");
+    atlas::set_style(card,
+        "QFrame { background: @surface_alt; border: 1px solid @border; border-radius: @radius_md; }");
     auto* clay = new QVBoxLayout(card);
-    clay->setContentsMargins(0, 0, 0, 0);
-    clay->setSpacing(0);
+    ui::theme_gaps(card, clay, "0", {"0"});
 
     // File header row: collapsible toggle + stats + read-only Open Source.
     auto* hdr = new QWidget(card);
-    hdr->setStyleSheet(
-        "QWidget { background: #261a14; border-bottom: 1px solid #463022; "
+    atlas::set_style(hdr,
+        "QWidget { background: @surface; border-bottom: 1px solid @border; "
         "border-top-left-radius: 7px; border-top-right-radius: 7px; }");
     auto* hdr_lay = new QHBoxLayout(hdr);
-    hdr_lay->setContentsMargins(10, 7, 10, 7);
-    hdr_lay->setSpacing(8);
+    ui::theme_gaps(hdr, hdr_lay, "space_md", {"space_lg", "space_sm"});
 
     auto* toggle_btn = new QPushButton(hdr);
     toggle_btn->setCursor(Qt::PointingHandCursor);
-    toggle_btn->setStyleSheet(
-        "QPushButton { background: transparent; border: none; color: #f4e4d0; "
-        "font-family: monospace; font-size: 12px; font-weight: bold; text-align: left; "
-        "padding: 2px 4px; }"
-        "QPushButton:hover { color: #f6d37b; }");
+    atlas::set_style(toggle_btn,
+        "QPushButton { background: transparent; border: none; color: @text; "
+        "font-family: monospace; font-size: @fs_small; font-weight: bold; text-align: left; "
+        "padding: @space_xxs @space_xs; }"
+        "QPushButton:hover { color: @accent; }");
     hdr_lay->addWidget(toggle_btn, 1);
 
     if (file.added > 0) {
       auto* add_pill = new QLabel(QStringLiteral("+%1").arg(file.added), hdr);
-      add_pill->setStyleSheet(
-          "QLabel { background: #143225; color: #8af0bd; border: 1px solid #2e6b50; "
-          "border-radius: 6px; padding: 1px 6px; font-family: monospace; font-size: 11px; "
+      atlas::set_style(add_pill,
+          "QLabel { background: @surface; color: @ok; border: 1px solid @border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_caption; "
           "font-weight: bold; }");
       hdr_lay->addWidget(add_pill);
     }
     if (file.removed > 0) {
       auto* rem_pill = new QLabel(QStringLiteral("-%1").arg(file.removed), hdr);
-      rem_pill->setStyleSheet(
-          "QLabel { background: #38181b; color: #f59da4; border: 1px solid #75343b; "
-          "border-radius: 6px; padding: 1px 6px; font-family: monospace; font-size: 11px; "
+      atlas::set_style(rem_pill,
+          "QLabel { background: @surface; color: @error; border: 1px solid @border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_caption; "
           "font-weight: bold; }");
       hdr_lay->addWidget(rem_pill);
     }
@@ -163,10 +162,10 @@ void AtlasCommitDiffDialog::rebuild_file_cards() {
     open_file_btn->setToolTip(
         QStringLiteral("Open read-only source preview for %1 at line %2")
             .arg(file_path, QString::number(first_line)));
-    open_file_btn->setStyleSheet(
-        "QPushButton { background: #1b2830; color: #9cd9f0; border: 1px solid #3c6578; "
-        "border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: bold; }"
-        "QPushButton:hover { background: #243844; border-color: #6bc6e8; }");
+    atlas::set_style(open_file_btn,
+        "QPushButton { background: @button_bg; color: @info; border: 1px solid @button_border; "
+        "border-radius: @radius_sm; padding: @space_xxs @space_md; font-size: @fs_caption; font-weight: bold; }"
+        "QPushButton:hover { background: @button_hover; border-color: @accent; }");
     connect(open_file_btn, &QPushButton::clicked, this, [this, file_path, first_line]() {
       emit open_source_requested(file_path, first_line);
     });
@@ -175,16 +174,15 @@ void AtlasCommitDiffDialog::rebuild_file_cards() {
 
     // Collapsible file body holding unified hunks.
     auto* body = new QWidget(card);
-    body->setStyleSheet("QWidget { background: #160f0c; border: none; }");
+    atlas::set_style(body, "QWidget { background: @surface_alt; border: none; }");
     auto* body_lay = new QVBoxLayout(body);
-    body_lay->setContentsMargins(0, 0, 0, 4);
-    body_lay->setSpacing(4);
+    ui::theme_gaps(body, body_lay, "space_xs", {"0", "0", "0", "space_xs"});
 
     if (file.truncated) {
       auto* ftrunc = new QLabel(
           QStringLiteral("File diff truncated by server size cap."), body);
-      ftrunc->setStyleSheet(
-          "QLabel { background: #2c2010; color: #f7cf86; padding: 4px 10px; font-size: 11px; }");
+      atlas::set_style(ftrunc,
+          "QLabel { background: @surface; color: @accent; padding: @space_xs @space_lg; font-size: @fs_caption; }");
       body_lay->addWidget(ftrunc);
     }
 
@@ -192,19 +190,18 @@ void AtlasCommitDiffDialog::rebuild_file_cards() {
       const int hunk_line = hunk.open_source_line();
 
       auto* hunk_bar = new QWidget(body);
-      hunk_bar->setStyleSheet(
-          "QWidget { background: #1f1b2b; border-top: 1px solid #352b47; "
-          "border-bottom: 1px solid #352b47; }");
+      atlas::set_style(hunk_bar,
+          "QWidget { background: @surface; border-top: 1px solid @border; "
+          "border-bottom: 1px solid @border; }");
       auto* hbl = new QHBoxLayout(hunk_bar);
-      hbl->setContentsMargins(10, 4, 10, 4);
-      hbl->setSpacing(8);
+      ui::theme_gaps(hunk_bar, hbl, "space_md", {"space_lg", "space_xs"});
 
       auto* hunk_lbl = new QLabel(QString::fromStdString(hunk.header), hunk_bar);
       hunk_lbl->setWordWrap(true);
       hunk_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-      hunk_lbl->setStyleSheet(
-          "QLabel { background: transparent; border: none; color: #b9a7f5; "
-          "font-family: monospace; font-size: 11px; }");
+      atlas::set_style(hunk_lbl,
+          "QLabel { background: transparent; border: none; color: @text; "
+          "font-family: monospace; font-size: @fs_caption; }");
       hbl->addWidget(hunk_lbl, 1);
 
       auto* hunk_open_btn =
@@ -214,11 +211,11 @@ void AtlasCommitDiffDialog::rebuild_file_cards() {
           QStringLiteral("Open read-only source preview at new line %1 of %2")
               .arg(hunk_line)
               .arg(file_path));
-      hunk_open_btn->setStyleSheet(
-          "QPushButton { background: #231e33; color: #cbbdff; border: 1px solid #594b82; "
-          "border-radius: 5px; padding: 1px 7px; font-family: monospace; font-size: 10px; "
+      atlas::set_style(hunk_open_btn,
+          "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+          "border-radius: @radius_sm; padding: @space_xxs @space_sm; font-family: monospace; font-size: @fs_micro; "
           "font-weight: bold; }"
-          "QPushButton:hover { background: #312a47; border-color: #9e87e8; }");
+          "QPushButton:hover { background: @button_hover; border-color: @accent; }");
       connect(hunk_open_btn, &QPushButton::clicked, this, [this, file_path, hunk_line]() {
         emit open_source_requested(file_path, hunk_line);
       });
@@ -233,8 +230,8 @@ void AtlasCommitDiffDialog::rebuild_file_cards() {
       diff_view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
       diff_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
       diff_view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-      diff_view->setStyleSheet(
-          "QTextBrowser { background: #160f0c; color: #dfd0bf; border: none; padding: 0px; }");
+      atlas::set_style(diff_view,
+          "QTextBrowser { background: @surface_alt; color: @text; border: none; padding: 0px; }");
       diff_view->setHtml(build_hunk_html(hunk));
 
       // Size vertically to fit all hunk lines cleanly without nested scrollbars.

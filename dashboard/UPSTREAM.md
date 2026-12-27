@@ -172,6 +172,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/buildings/qml/AtlasBuildingViewer3D.qml` | verbatim | |
 | `src/screens/atlas/common/atlas_data_colors.hpp` | ca-only | The colours that carry the Atlas's data, in one Qt-free table. First in it: the three sets of confidence colours (chips, avatar rims, map pins), as they were. |
 | `src/screens/atlas/common/atlas_data_colors_qt.hpp` | ca-only | The same colours as a `QColor` or the text a stylesheet takes. |
+| `src/screens/atlas/common/atlas_style.hpp` | ca-only | Resolve palette and size tokens in Atlas controls when the window theme changes. |
 | `src/screens/atlas/common/atlas_json.hpp` | verbatim | |
 | `src/screens/atlas/common/atlas_today.hpp` | ca-only | The day the Atlas takes for today; a test or a capture sets it so day counts, date buttons and dated export names do not move with the clock. |
 | `src/screens/atlas/graph/atlas_graph_model.cpp` | verbatim | |
@@ -194,7 +195,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph3d/atlas_graph_3d_window_portraits.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window_ui.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/qml/AtlasGraph3D.qml` | verbatim | |
+| `src/screens/atlas/graph3d/qml/AtlasGraph3D.qml` | adapted | Use the Atlas palette for the graph background and overlays. |
 | `src/screens/atlas/map/atlas_change_highlight.cpp` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.hpp` | verbatim | |
 | `src/screens/atlas/map/atlas_map_widget.cpp` | adapted | Building icons fall back to the bare landmark PNGs: models override root, repo game/art/models/atlas, then the data dir (@2x first). Shows a waiting state until plate metadata arrives. A missing plate invalidates pending loads and displays the cause with any known dimensions and hash. Split into sibling files to keep each .cpp at 500 lines or fewer; the building-layer and legend statements of `render_export_snapshot` moved into private static members. |
@@ -265,7 +266,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_commit_diff_dialog.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_commit_diff_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_commit_diff_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_completeness_card.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_completeness_card.cpp` | adapted | Follow the active window theme and text size. |
 | `src/screens/atlas/shell/atlas_completeness_card.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_completeness_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/shell/atlas_completeness_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_completeness_model.cpp`. |
@@ -285,14 +286,14 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_decisions_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_docs_health_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_docs_health_panel.cpp` | adapted | Follow the active window theme and text size. |
 | `src/screens/atlas/shell/atlas_docs_health_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_index_model.cpp` | adapted | Find the host world map from a nested dashboard submodule or an explicit host checkout. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/shell/atlas_index_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_index_model.cpp`. |
 | `src/screens/atlas/shell/atlas_index_model_display.cpp` | ca-only | Definitions split out of `atlas_index_model.cpp`. |
 | `src/screens/atlas/shell/atlas_index_model_queries.cpp` | ca-only | Definitions split out of `atlas_index_model.cpp`. |
 | `src/screens/atlas/shell/atlas_index_model.hpp` | adapted | Declare host_repo_root for host-relative Atlas data access. |
-| `src/screens/atlas/shell/atlas_mentions_section.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_mentions_section.cpp` | adapted | Follow the active window theme and text size. |
 | `src/screens/atlas/shell/atlas_mentions_section.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_open_questions_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_open_questions_model.hpp` | verbatim | |
@@ -300,11 +301,11 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_open_questions_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_retired_names_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_retired_names_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_retired_names_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_retired_names_panel.cpp` | adapted | Follow the active window theme and text size. |
 | `src/screens/atlas/shell/atlas_retired_names_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_saved_views.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_saved_views_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_saved_views_panel.cpp` | adapted | Follow the active window theme and text size. |
 | `src/screens/atlas/shell/atlas_saved_views_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_screen.cpp` | adapted | Loads the indexed plate from the host checkout, reports missing or invalid paths, and clears stale map data when the index cannot supply a model. Split into sibling files to keep each .cpp at 500 lines or fewer; `build_ui` and `refresh_inspector` are divided into private member functions that hold their statements unchanged. |
 | `src/screens/atlas/shell/atlas_screen_build.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |

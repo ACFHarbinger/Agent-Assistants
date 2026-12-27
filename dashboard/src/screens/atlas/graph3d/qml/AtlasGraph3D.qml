@@ -6,13 +6,17 @@ Item {
     id: root
     anchors.fill: parent
 
-    // Deep warm-obsidian backdrop matching the Lore Atlas visual palette.
+    // The ribbons keep their category hues as the surrounding desk changes.
+    function graphInk(hue) {
+        return graphTheme.surface.hslLightness > 0.5 ? Qt.darker(hue, 1.7) : hue
+    }
+
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#1a1310" }
-            GradientStop { position: 0.55; color: "#120d0b" }
-            GradientStop { position: 1.0; color: "#0b0807" }
+            GradientStop { position: 0.0; color: graphTheme.surface_alt }
+            GradientStop { position: 0.55; color: graphTheme.surface }
+            GradientStop { position: 1.0; color: graphTheme.bg }
         }
     }
 
@@ -58,7 +62,7 @@ Item {
             }
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#c89a4a"
+                baseColor: root.graphInk("#c89a4a")
                 opacity: 0.24
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -71,7 +75,7 @@ Item {
             geometry: graph3dController.solidBgGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#e6d2b5"
+                baseColor: root.graphInk("#e6d2b5")
                 opacity: graph3dController.backgroundEdgeOpacity
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -81,7 +85,7 @@ Item {
             geometry: graph3dController.dashedBgGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#e38b3b"
+                baseColor: root.graphInk("#e38b3b")
                 opacity: graph3dController.backgroundEdgeOpacity
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -91,7 +95,7 @@ Item {
             geometry: graph3dController.bidirBgGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#46c496"
+                baseColor: root.graphInk("#46c496")
                 opacity: graph3dController.backgroundEdgeOpacity
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -101,7 +105,7 @@ Item {
             geometry: graph3dController.undirBgGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#b58cf2"
+                baseColor: root.graphInk("#b58cf2")
                 opacity: graph3dController.backgroundEdgeOpacity
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -113,7 +117,7 @@ Item {
             geometry: graph3dController.solidActiveGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#f7dfb6"
+                baseColor: root.graphInk("#f7dfb6")
                 opacity: 0.94
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -123,7 +127,7 @@ Item {
             geometry: graph3dController.dashedActiveGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#f7a54a"
+                baseColor: root.graphInk("#f7a54a")
                 opacity: 0.94
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -133,7 +137,7 @@ Item {
             geometry: graph3dController.bidirActiveGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#5ee2b0"
+                baseColor: root.graphInk("#5ee2b0")
                 opacity: 0.95
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -143,7 +147,7 @@ Item {
             geometry: graph3dController.undirActiveGeometry
             materials: PrincipledMaterial {
                 lighting: PrincipledMaterial.NoLighting
-                baseColor: "#cba4ff"
+                baseColor: root.graphInk("#cba4ff")
                 opacity: 0.94
                 alphaMode: PrincipledMaterial.Blend
                 cullMode: Material.NoCulling
@@ -306,16 +310,16 @@ Item {
                     width: Math.min(edgeText.implicitWidth, 195) + 14
                     height: edgeText.implicitHeight + 6
                     radius: 7
-                    color: "#e21b130f"
+                    color: graphTheme.surface
                     border.width: 1
-                    border.color: modelData.color
+                    border.color: root.graphInk(modelData.color)
 
                     Text {
                         id: edgeText
                         anchors.centerIn: parent
                         text: modelData.text
-                        color: "#f7ead7"
-                        font.pixelSize: 11
+                        color: graphTheme.text
+                        font.pixelSize: graphTheme.fs_caption
                         font.weight: Font.DemiBold
                         width: Math.min(implicitWidth, 195)
                         elide: Text.ElideRight
@@ -362,16 +366,16 @@ Item {
                     width: nameLabel.implicitWidth + 14
                     height: nameLabel.implicitHeight + 6
                     radius: 8
-                    color: modelData.selected ? "#f22e2115" : "#d916100d"
+                    color: modelData.selected ? graphTheme.selection_bg : graphTheme.surface
                     border.width: modelData.selected ? 1.5 : 1.0
-                    border.color: modelData.selected ? "#f6d37b" : modelData.accentHex
+                    border.color: modelData.selected ? graphTheme.accent : root.graphInk(modelData.accentHex)
 
                     Text {
                         id: nameLabel
                         anchors.centerIn: parent
                         text: modelData.labelText
-                        color: modelData.selected ? "#fff4d6" : "#f0e2d0"
-                        font.pixelSize: modelData.selected ? 12 : 11
+                        color: modelData.selected ? graphTheme.selection_text : graphTheme.text
+                        font.pixelSize: modelData.selected ? graphTheme.fs_small : graphTheme.fs_caption
                         font.weight: modelData.selected ? Font.Bold : Font.DemiBold
                     }
                 }
@@ -387,8 +391,8 @@ Item {
         width: Math.min(parent.width - 20, hintText.implicitWidth + 16)
         height: hintText.implicitHeight + 8
         radius: 6
-        color: "#aa120d0a"
-        border.color: "#4d3627"
+        color: graphTheme.surface
+        border.color: graphTheme.border
         border.width: 1
 
         Text {
@@ -398,8 +402,8 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
             text: "Drag: Orbit · Right-drag: Pan · Wheel: Zoom · Click: Select · 0 Fit · 1 Front · 2 3/4 · 3 Top · L Labels"
-            color: "#bfa992"
-            font.pixelSize: 10
+            color: graphTheme.muted
+            font.pixelSize: graphTheme.fs_micro
         }
     }
 
@@ -412,8 +416,8 @@ Item {
         width: Math.min(parent.width - 48, 480)
         height: emptyText.implicitHeight + 36
         radius: 10
-        color: "#e6140f0c"
-        border.color: "#d9a74a"
+        color: graphTheme.surface
+        border.color: graphTheme.accent
         border.width: 1
 
         Text {
@@ -424,8 +428,8 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            color: "#f6e7d4"
-            font.pixelSize: 14
+            color: graphTheme.text
+            font.pixelSize: graphTheme.fs_body
         }
     }
 }

@@ -93,12 +93,12 @@ inline void select_combo_by_id(QComboBox* combo, const QString& id) {
 
 inline QString combo_style() {
   return QStringLiteral(
-      "QComboBox { background: #19110d; color: #f0e2d0; border: 1px solid #593e2e; "
-      "border-radius: 5px; padding: 3px 8px; min-height: 22px; }"
-      "QComboBox:hover { border-color: #9e7544; }"
+      "QComboBox { background: @surface_alt; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_xxs @space_md; min-height: 22px; }"
+      "QComboBox:hover { border-color: @border; }"
       "QComboBox::drop-down { border: none; width: 18px; }"
-      "QComboBox QAbstractItemView { background: #1f1511; color: #f0e2d0; "
-      "selection-background-color: #4a3322; selection-color: #f6d37b; }");
+      "QComboBox QAbstractItemView { background: @surface; color: @text; "
+      "selection-background-color: @surface; selection-color: @accent; }");
 }
 
 }  // namespace detail_atlas_connection_panel

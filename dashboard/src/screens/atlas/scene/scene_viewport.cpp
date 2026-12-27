@@ -33,6 +33,7 @@
 
 #include "screens/atlas/buildings/atlas_building_model.hpp"
 
+#include "screens/atlas/common/atlas_style.hpp"
 #include "scene_viewport_detail.hpp"
 
 namespace rp::dashboard::atlas_scene {
@@ -61,29 +62,26 @@ AtlasSceneViewport::AtlasSceneViewport(QWidget* parent)
 
 void AtlasSceneViewport::build_overlay_bar() {
   auto* outer = new QVBoxLayout(this);
-  outer->setContentsMargins(10, 10, 10, 10);
-  outer->setSpacing(6);
+  ui::theme_gaps(this, outer, "space_sm", {"space_md"});
 
   top_bar_ = new QFrame(this);
-  top_bar_->setStyleSheet(velvet_bar_style());
+  set_overlay_style(top_bar_, bar_style(), QStringLiteral("rgba(24, 17, 13, 224)"));
   auto* bar_l = new QHBoxLayout(top_bar_);
-  bar_l->setContentsMargins(8, 5, 8, 5);
-  bar_l->setSpacing(6);
+  ui::theme_gaps(top_bar_, bar_l, "space_sm", {"space_md", "space_xs"});
 
   auto* crumb_host = new QWidget(top_bar_);
-  crumb_host->setStyleSheet(QStringLiteral("background: transparent; border: none;"));
+  atlas::set_style(crumb_host, QStringLiteral("background: transparent; border: none;"));
   breadcrumb_layout_ = new QHBoxLayout(crumb_host);
-  breadcrumb_layout_->setContentsMargins(0, 0, 0, 0);
-  breadcrumb_layout_->setSpacing(4);
+  ui::theme_gaps(crumb_host, breadcrumb_layout_, "space_xs", {"0"});
   bar_l->addWidget(crumb_host, 1);
 
   focus_prev_btn_ = new QPushButton(QStringLiteral("‹"), top_bar_);
-  focus_prev_btn_->setStyleSheet(velvet_compact_nav_style());
+  atlas::set_style(focus_prev_btn_, compact_nav_style());
   focus_prev_btn_->setToolTip(QStringLiteral("Previous building ([)"));
   focus_btn_ = new QPushButton(QStringLiteral("Focus"), top_bar_);
   focus_btn_->setToolTip(QStringLiteral("Focus selected or next building ([ / ])"));
   focus_next_btn_ = new QPushButton(QStringLiteral("›"), top_bar_);
-  focus_next_btn_->setStyleSheet(velvet_compact_nav_style());
+  atlas::set_style(focus_next_btn_, compact_nav_style());
   focus_next_btn_->setToolTip(QStringLiteral("Next building (])"));
 
   hud_btn_ = new QPushButton(QStringLiteral("HUD"), top_bar_);
@@ -107,7 +105,7 @@ void AtlasSceneViewport::build_overlay_bar() {
   outer->addStretch(1);
 
   hud_label_ = new QLabel(this);
-  hud_label_->setStyleSheet(velvet_hud_style());
+  set_overlay_style(hud_label_, hud_style(), QStringLiteral("rgba(24, 17, 13, 212)"));
   outer->addWidget(hud_label_, 0, Qt::AlignLeft | Qt::AlignBottom);
 
   connect(focus_prev_btn_, &QPushButton::clicked, this, [this]() { cycle_focused_site(-1); });
@@ -127,12 +125,12 @@ void AtlasSceneViewport::build_overlay_bar() {
     emit deep_link_copied(uri);
     const int seq = ++copy_feedback_seq_;
     link_btn_->setText(QStringLiteral("Copied!"));
-    link_btn_->setStyleSheet(velvet_active_pill_style());
+    set_overlay_style(link_btn_, active_pill_style());
     QPointer<AtlasSceneViewport> self(this);
     QTimer::singleShot(1500, this, [self, seq]() {
       if (!self || self->copy_feedback_seq_ != seq) return;
       self->link_btn_->setText(QStringLiteral("Copy Link"));
-      self->link_btn_->setStyleSheet(QString());
+      set_overlay_style(self->link_btn_, QString());
     });
   });
 }
@@ -155,7 +153,7 @@ void AtlasSceneViewport::rebuild_breadcrumbs() {
     auto* btn = new QPushButton(QString::fromStdString(bc.label), top_bar_);
     btn->setEnabled(!bc.current);
     if (bc.current) {
-      btn->setStyleSheet(velvet_active_pill_style());
+      set_overlay_style(btn, active_pill_style());
     }
     const AtlasZoomLevel lvl = bc.level;
     const double target_z = bc.target_zoom;

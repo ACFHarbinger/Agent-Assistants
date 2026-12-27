@@ -1,3 +1,5 @@
+#include "screens/atlas/common/atlas_style.hpp"
+#include "screens/extract/player/flow_layout.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 #include "ui/theme/theme_colors.hpp"
@@ -7,8 +9,7 @@ namespace rp::dashboard::atlas_shell {
 
 void AtlasWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(8, 6, 8, 8);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"space_md", "space_sm", "space_md", "space_md"});
 
   // Shared ScreenStatusStrip (#252): Loading / Empty / Error / Recover.
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
@@ -22,16 +23,16 @@ void AtlasWidget::build_ui() {
   // no longer exists in the live lore index or a deep-linked view name is missing.
   saved_view_notice_bar_ = new QFrame(this);
   saved_view_notice_bar_->setObjectName(QStringLiteral("atlasSavedViewNotice"));
-  saved_view_notice_bar_->setStyleSheet(
-      "#atlasSavedViewNotice { background: #332215; border: 1px solid #e5b254; "
-      "border-radius: 6px; }"
-      "QLabel { background: transparent; color: #f6d37b; font-size: 12px; }"
-      "QPushButton { background: transparent; color: #f6d37b; border: 1px solid #76563e; "
-      "border-radius: 4px; padding: 1px 7px; font-weight: bold; }"
-      "QPushButton:hover { border-color: #e5b254; }");
+  atlas::set_style(saved_view_notice_bar_,
+      "#atlasSavedViewNotice { background: @surface; border: 1px solid @accent; "
+      "border-radius: @radius_sm; }"
+      "QLabel { background: transparent; color: @accent; font-size: @fs_small; }"
+      "QPushButton { background: transparent; color: @accent; border: 1px solid @button_border; "
+      "border-radius: @radius_xs; padding: @space_xxs @space_sm; font-weight: bold; }"
+      "QPushButton:hover { border-color: @accent; }");
   auto* notice_row = new QHBoxLayout(saved_view_notice_bar_);
-  notice_row->setContentsMargins(10, 4, 8, 4);
-  notice_row->setSpacing(8);
+  ui::theme_gaps(saved_view_notice_bar_, notice_row, "space_md",
+                 {"space_lg", "space_xs", "space_md", "space_xs"});
   saved_view_notice_label_ = new QLabel(saved_view_notice_bar_);
   saved_view_notice_label_->setWordWrap(true);
   auto* dismiss_notice_btn = new QPushButton(QStringLiteral("×"), saved_view_notice_bar_);
@@ -111,17 +112,15 @@ void AtlasWidget::build_ui() {
   drawer_container_ = new QWidget(main_splitter_);
   drawer_container_->setMinimumWidth(0);
   auto* drawer_root = new QVBoxLayout(drawer_container_);
-  drawer_root->setContentsMargins(6, 0, 0, 0);
-  drawer_root->setSpacing(6);
+  ui::theme_gaps(drawer_container_, drawer_root, "space_sm", {"space_sm", "0", "0", "0"});
 
   // Drawer tab bar + collapse toggle (Inspector | Directory | Gaps | Changes).
   auto* tab_bar = new QFrame(drawer_container_);
   ui::set_style_property(tab_bar, "bar", "compact");  // six tabs in the drawer's width
-  // Sizes only, held as they were, for the header bar's reason.
-  tab_bar->setStyleSheet(QStringLiteral("QPushButton { padding: 3px 6px; font-size: 11px; }"));
-  auto* tab_lay = new QHBoxLayout(tab_bar);
-  tab_lay->setContentsMargins(6, 5, 6, 5);
-  tab_lay->setSpacing(3);
+  tab_bar->setObjectName("atlasDrawerTabs");
+  atlas::set_style(tab_bar, QStringLiteral("QPushButton { padding: @space_xxs @space_sm; font-size: @fs_caption; }"));
+  auto* tab_lay = new extract::FlowLayout(tab_bar, 3, 3);
+  ui::theme_gaps(tab_bar, tab_lay, nullptr, {"space_sm", "space_xs"});
 
   tab_inspector_btn_ = new QPushButton(QStringLiteral("Inspector"), tab_bar);
   tab_inspector_btn_->setCheckable(true);
@@ -179,21 +178,14 @@ void AtlasWidget::build_ui() {
           [this]() { set_drawer_tab(DrawerTab::Timeline); });
   tab_lay->addWidget(tab_timeline_btn_);
 
-  tab_lay->addStretch(1);
+  tab_lay->add_stretch_marker();
 
   collapse_drawer_btn_ = new QPushButton(QStringLiteral("⇥"), tab_bar);
-  collapse_drawer_btn_->setFixedWidth(30);
+  collapse_drawer_btn_->setMinimumWidth(30);
   collapse_drawer_btn_->setCursor(Qt::PointingHandCursor);
   collapse_drawer_btn_->setToolTip(
       QStringLiteral("Collapse inspector drawer for full map focus (\\)"));
-  // An action, so the theme's plain button. Its glyph kept the app's text size, where the
-  // tabs beside it kept their own.
-  const auto hold_size = [button = collapse_drawer_btn_] {
-    button->setStyleSheet(QStringLiteral("QPushButton { padding: 2px; font-size: %1px; }")
-                              .arg(ui::theme_px(button, QStringLiteral("fs_body"))));
-  };
-  hold_size();
-  ui::follow_theme(collapse_drawer_btn_, QStringLiteral("heldSize"), hold_size);
+  atlas::set_style(collapse_drawer_btn_, QStringLiteral("QPushButton { padding: @space_xxs; font-size: @fs_body; }"));
   connect(collapse_drawer_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_collapsed(true); });
   tab_lay->addWidget(collapse_drawer_btn_);
@@ -201,11 +193,11 @@ void AtlasWidget::build_ui() {
 
   // Pin-nudge workbench (#263), docked above the drawer stack while Nudge mode is ON.
   workbench_ = new rp::dashboard::atlas_tiles::PinNudgeWorkbench(drawer_container_);
-  workbench_->setStyleSheet(
-      "QPushButton { background: #2b1e17; color: #f2e6d6; border: 1px solid #6b4e38; "
-      "border-radius: 6px; padding: 5px 10px; font-weight: bold; }"
-      "QPushButton:hover { background: #3b2a20; border-color: #e5b254; }"
-      "QPushButton:disabled { background: #1d1511; color: #6e5f53; border-color: #36261d; }");
+  atlas::set_style(workbench_,
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_xs @space_lg; font-weight: bold; }"
+      "QPushButton:hover { background: @button_hover; border-color: @accent; }"
+      "QPushButton:disabled { background: @disabled_bg; color: @disabled_text; border-color: @button_border; }");
   workbench_->attach(map_widget_);
   connect(workbench_, &rp::dashboard::atlas_tiles::PinNudgeWorkbench::save_failed, this,
           [this](const QString& err) { QMessageBox::warning(this, "Save pin positions", err); });

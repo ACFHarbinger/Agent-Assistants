@@ -1,3 +1,4 @@
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/shell/atlas_saved_views_panel.hpp"
 
 #include <QApplication>
@@ -25,31 +26,30 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
   setWindowTitle(QStringLiteral("Atlas Saved Views"));
   setMinimumSize(500, 390);
   resize(540, 420);
-  setStyleSheet(
-      "QDialog { background: #18110e; color: #f2e6d6; }"
-      "QLabel { color: #e4d3be; }"
-      "QLineEdit { background: #261b15; color: #f6ede0; border: 1px solid #5c4232; "
-      "border-radius: 6px; padding: 6px 10px; font-size: 13px; }"
-      "QLineEdit:focus { border-color: #e5b254; }"
-      "QListWidget { background: #201611; color: #f2e6d6; border: 1px solid #493426; "
-      "border-radius: 8px; padding: 4px; }"
-      "QListWidget::item { padding: 7px 10px; border-radius: 5px; }"
-      "QListWidget::item:selected { background: #3c2a1d; color: #f6d37b; border: 1px solid #e5b254; }"
-      "QPushButton { background: #302119; color: #f2e6d6; border: 1px solid #6b4d38; "
-      "border-radius: 6px; padding: 6px 12px; font-weight: bold; font-size: 12px; }"
-      "QPushButton:hover { border-color: #e5b254; color: #f6d37b; }"
-      "QPushButton:disabled { color: #756254; border-color: #3a2a20; }");
+  atlas::set_style(this,
+      "QDialog { background: @surface_alt; color: @text; }"
+      "QLabel { color: @text; }"
+      "QLineEdit { background: @surface; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_lg; font-size: @fs_body; }"
+      "QLineEdit:focus { border-color: @accent; }"
+      "QListWidget { background: @surface; color: @text; border: 1px solid @border; "
+      "border-radius: @radius_md; padding: @space_xs; }"
+      "QListWidget::item { padding: @space_sm @space_lg; border-radius: @radius_sm; }"
+      "QListWidget::item:selected { background: @selection_bg; color: @selection_text; border: 1px solid @accent; }"
+      "QPushButton { background: @button_bg; color: @text; border: 1px solid @button_border; "
+      "border-radius: @radius_sm; padding: @space_sm @space_xl; font-weight: bold; font-size: @fs_small; }"
+      "QPushButton:hover { border-color: @accent; color: @accent; }"
+      "QPushButton:disabled { color: @disabled_text; border-color: @button_border; }");
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(16, 14, 16, 14);
-  root->setSpacing(10);
+  ui::theme_gaps(this, root, "space_lg", {"space_xxl", "space_xl"});
 
   auto* header = new QLabel(
       QStringLiteral("Save the current Map/Graph view (zoom, pan, layers, selection, Safe Share) "
                      "under a name. Stored in LayoutStore — never in the repo."),
       this);
   header->setWordWrap(true);
-  header->setStyleSheet(QStringLiteral("color: #bca893; font-size: 12px;"));
+  atlas::set_style(header, QStringLiteral("color: @text_secondary; font-size: @fs_small;"));
   root->addWidget(header);
 
   auto* save_row = new QHBoxLayout();
@@ -61,10 +61,10 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
     name_edit_->setText(active_view_name);
   }
   save_btn_ = new QPushButton(QStringLiteral("Save Current"), this);
-  save_btn_->setStyleSheet(
-      "QPushButton { background: #e5b254; color: #110b09; border: none; border-radius: 6px; "
-      "padding: 6px 14px; font-weight: bold; font-size: 12px; }"
-      "QPushButton:hover { background: #f2c771; }");
+  atlas::set_style(save_btn_,
+      "QPushButton { background: @accent; color: @accent_text; border: none; border-radius: @radius_sm; "
+      "padding: @space_sm @space_xl; font-weight: bold; font-size: @fs_small; }"
+      "QPushButton:hover { background: @button_hover; }");
   connect(save_btn_, &QPushButton::clicked, this, &AtlasSavedViewsDialog::handle_save);
   connect(name_edit_, &QLineEdit::returnPressed, this, &AtlasSavedViewsDialog::handle_save);
   save_row->addWidget(name_edit_, 1);
@@ -82,11 +82,11 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
   auto* actions = new QHBoxLayout();
   actions->setSpacing(8);
   open_btn_ = new QPushButton(QStringLiteral("Open"), this);
-  open_btn_->setStyleSheet(
-      "QPushButton { background: #e5b254; color: #110b09; border: none; border-radius: 6px; "
-      "padding: 6px 14px; font-weight: bold; font-size: 12px; }"
-      "QPushButton:hover { background: #f2c771; }"
-      "QPushButton:disabled { background: #4a3926; color: #8c7866; }");
+  atlas::set_style(open_btn_,
+      "QPushButton { background: @accent; color: @accent_text; border: none; border-radius: @radius_sm; "
+      "padding: @space_sm @space_xl; font-weight: bold; font-size: @fs_small; }"
+      "QPushButton:hover { background: @button_hover; }"
+      "QPushButton:disabled { background: @disabled_bg; color: @disabled_text; }");
   copy_link_btn_ = new QPushButton(QStringLiteral("Copy Deep Link"), this);
   rename_btn_ = new QPushButton(QStringLiteral("Rename…"), this);
   delete_btn_ = new QPushButton(QStringLiteral("Delete"), this);
@@ -108,7 +108,7 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
 
   feedback_lbl_ = new QLabel(this);
   feedback_lbl_->setWordWrap(true);
-  feedback_lbl_->setStyleSheet(QStringLiteral("color: #bca893; font-size: 11px;"));
+  atlas::set_style(feedback_lbl_, QStringLiteral("color: @text_secondary; font-size: @fs_caption;"));
   root->addWidget(feedback_lbl_);
 
   refresh_list(active_view_name);
@@ -165,11 +165,11 @@ void AtlasSavedViewsDialog::handle_save() {
   const QString name = name_edit_->text().trimmed();
   QString err;
   if (!on_save_(name, &err)) {
-    feedback_lbl_->setStyleSheet(QStringLiteral("color: #f08a7a; font-size: 11px;"));
+    atlas::set_style(feedback_lbl_, QStringLiteral("color: @error; font-size: @fs_caption;"));
     feedback_lbl_->setText(err.isEmpty() ? QStringLiteral("Could not save view.") : err);
     return;
   }
-  feedback_lbl_->setStyleSheet(QStringLiteral("color: #6cd6a6; font-size: 11px;"));
+  atlas::set_style(feedback_lbl_, QStringLiteral("color: @ok; font-size: @fs_caption;"));
   const QString uri = QString::fromStdString(format_atlas_saved_view_uri(name.toStdString()));
   feedback_lbl_->setText(QStringLiteral("Saved '%1' (%2)").arg(name, uri));
   refresh_list(name);
@@ -182,7 +182,7 @@ void AtlasSavedViewsDialog::handle_open() {
   if (on_open_(name, &notice)) {
     accept();
   } else if (!notice.isEmpty()) {
-    feedback_lbl_->setStyleSheet(QStringLiteral("color: #f0b26a; font-size: 11px;"));
+    atlas::set_style(feedback_lbl_, QStringLiteral("color: @accent; font-size: @fs_caption;"));
     feedback_lbl_->setText(notice);
   }
 }
@@ -194,7 +194,7 @@ void AtlasSavedViewsDialog::handle_copy_link() {
   if (QClipboard* cb = QApplication::clipboard()) {
     cb->setText(uri);
   }
-  feedback_lbl_->setStyleSheet(QStringLiteral("color: #6cd6a6; font-size: 11px;"));
+  atlas::set_style(feedback_lbl_, QStringLiteral("color: @ok; font-size: @fs_caption;"));
   feedback_lbl_->setText(QStringLiteral("Copied deep link: %1").arg(uri));
 }
 
@@ -208,13 +208,13 @@ void AtlasSavedViewsDialog::handle_rename() {
   if (!ok) return;
   QString err;
   if (!on_rename_(old_name, next, &err)) {
-    feedback_lbl_->setStyleSheet(QStringLiteral("color: #f08a7a; font-size: 11px;"));
+    atlas::set_style(feedback_lbl_, QStringLiteral("color: @error; font-size: @fs_caption;"));
     feedback_lbl_->setText(err.isEmpty() ? QStringLiteral("Rename failed.") : err);
     return;
   }
   const QString trimmed = next.trimmed();
   name_edit_->setText(trimmed);
-  feedback_lbl_->setStyleSheet(QStringLiteral("color: #6cd6a6; font-size: 11px;"));
+  atlas::set_style(feedback_lbl_, QStringLiteral("color: @ok; font-size: @fs_caption;"));
   feedback_lbl_->setText(QStringLiteral("Renamed '%1' → '%2'.").arg(old_name, trimmed));
   refresh_list(trimmed);
 }
@@ -223,7 +223,7 @@ void AtlasSavedViewsDialog::handle_delete() {
   const QString name = selected_view_name();
   if (name.isEmpty() || !on_delete_) return;
   if (on_delete_(name)) {
-    feedback_lbl_->setStyleSheet(QStringLiteral("color: #f0b26a; font-size: 11px;"));
+    atlas::set_style(feedback_lbl_, QStringLiteral("color: @accent; font-size: @fs_caption;"));
     feedback_lbl_->setText(QStringLiteral("Deleted saved view '%1'.").arg(name));
     refresh_list();
   }

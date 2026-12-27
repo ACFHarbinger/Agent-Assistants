@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QShortcut>
@@ -28,6 +29,7 @@
 
 #include "net/api_client.hpp"
 #include "core/url_policy.hpp"
+#include "screens/atlas/common/atlas_style.hpp"
 #include "screens/atlas/graph/atlas_graph_widget.hpp"
 #include "screens/atlas/map/atlas_map_widget.hpp"
 #include "screens/atlas/shell/atlas_changes_panel.hpp"
@@ -902,6 +904,30 @@ int main(int argc, char* argv[]) {
 
   auto* w = screen.atlas_widget();
   check(w != nullptr, "AtlasScreen exposes AtlasWidget");
+  for (const auto* name : {"atlasHeaderBar", "atlasDrawerTabs"}) {
+    auto* bar = w->findChild<QFrame*>(name);
+    check(bar && bar->layout() && bar->layout()->hasHeightForWidth(),
+          "Atlas toolbars wrap when larger text needs more rows");
+  }
+  {
+    namespace ui = rp::dashboard::ui;
+    QWidget window;
+    QLabel label(&window);
+    rp::dashboard::atlas::set_style(&label, QStringLiteral("color: @text; font-size: @fs_small;"));
+    const auto original = label.styleSheet();
+    rp::dashboard::ThemeOptions options;
+    options.theme_id = "parchment";
+    options.font_scale = 2.0;
+    options.colors[options.theme_id]["text"] = "#123456";
+    window.setProperty(ui::kThemeMetricsProperty, ui::theme_metrics_map(options));
+    window.setProperty(ui::kThemeColorsProperty, ui::theme_colors_map(options));
+    QEvent restyle(QEvent::StyleChange);
+    QApplication::sendEvent(&label, &restyle);
+    check(label.styleSheet() != original && label.styleSheet().contains("#123456") &&
+              label.styleSheet().contains(QString::number(ui::theme_px(&label, "fs_small")) + "px") &&
+              !label.styleSheet().contains('@'),
+          "Atlas follows the live window palette and text size");
+  }
   check(!w->show_mechanics(), "Show GDD / Mechanics defaults OFF (Roadmap Rule 4)");
   check(!w->mechanics_section_visible(), "Mechanics section hidden by default");
   check(w->animations_enabled(), "Animations default ON (U0 §2)");

@@ -1,3 +1,5 @@
+#include "screens/atlas/common/atlas_style.hpp"
+#include "screens/extract/player/flow_layout.hpp"
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
 #include "ui/theme/theme_colors.hpp"
@@ -5,17 +7,14 @@
 namespace rp::dashboard::atlas_shell {
 
 void AtlasWidget::build_header_bar(QVBoxLayout* root) {
-  // Slim 44 px 3-zone header bar (U0 Mockup 01).
   auto* header_bar = new QFrame(this);
-  header_bar->setFixedHeight(44);
-  header_bar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  header_bar->setObjectName("atlasHeaderBar");
+  header_bar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   ui::set_style_property(header_bar, "bar", true);  // the theme's bar: its frame and its colours
-  // The sizes stay as they were until the bar can wrap: its controls ignored the text size,
-  // and at 200% they do not fit one row. Sizes only; every colour is the theme's.
-  header_bar->setStyleSheet(QStringLiteral("QPushButton, QToolButton { padding: 4px 9px; font-size: 12px; }"));
-  auto* bar = new QHBoxLayout(header_bar);
-  bar->setContentsMargins(8, 4, 8, 4);
-  bar->setSpacing(4);
+  // Keep the search and toolbar actions reachable when larger type needs two rows.
+  atlas::set_style(header_bar, QStringLiteral("QPushButton, QToolButton { padding: @space_xs @space_md; font-size: @fs_small; }"));
+  auto* bar = new extract::FlowLayout(header_bar, 4, 4);
+  ui::theme_gaps(header_bar, bar, nullptr, {"space_md", "space_xs"});
 
   auto configure_header_button = [](QAbstractButton* btn) {
     btn->setCursor(Qt::PointingHandCursor);
@@ -80,7 +79,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
     if (timeline_panel_) timeline_panel_->set_search_query(q);
     if (retired_names_panel_) retired_names_panel_->set_search_query(q);
   });
-  bar->addWidget(search_edit_, 1);
+  bar->addWidget(search_edit_);
 
   // Zone 3 (Right): Semantic toggle pills + compact Tools dropdown.
   undecided_btn_ = new QPushButton(QStringLiteral("Undecided"), header_bar);
