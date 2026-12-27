@@ -170,6 +170,8 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/buildings/atlas_building_viewer.hpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_buildings.qrc` | verbatim | |
 | `src/screens/atlas/buildings/qml/AtlasBuildingViewer3D.qml` | verbatim | |
+| `src/screens/atlas/common/atlas_data_colors.hpp` | ca-only | The colours that carry the Atlas's data, in one Qt-free table. First in it: the three sets of confidence colours (chips, avatar rims, map pins), as they were. |
+| `src/screens/atlas/common/atlas_data_colors_qt.hpp` | ca-only | The same colours as a `QColor` or the text a stylesheet takes. |
 | `src/screens/atlas/common/atlas_json.hpp` | verbatim | |
 | `src/screens/atlas/common/atlas_today.hpp` | ca-only | The day the Atlas takes for today; a test or a capture sets it so day counts, date buttons and dated export names do not move with the clock. |
 | `src/screens/atlas/graph/atlas_graph_model.cpp` | verbatim | |
@@ -1185,6 +1187,8 @@ did not are verbatim at the new pin.
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |
 | `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet: the stock themes at every density and accent, and a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints both tables. |
+| `test/screens/atlas/common/atlas_confidence_look_gui_test.cpp` | ca-only | The confidence helpers of the shell, the map and the building viewer give the text and colours they gave before they read the table. |
+| `test/screens/atlas/common/atlas_data_colors_core_test.cpp` | ca-only | Which word is which confidence level, and every value of the three sets. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |

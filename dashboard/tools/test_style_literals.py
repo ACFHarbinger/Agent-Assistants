@@ -107,6 +107,7 @@ class TreeTest(unittest.TestCase):
         files = {
             "src/core/theme.cpp": 'const char* bg = "#101010";\n',
             "src/ui/theme/theme_colors.hpp": 'inline QColor x(1, 2, 3);\n',
+            "src/screens/atlas/common/atlas_data_colors_qt.hpp": 'inline QColor rim("#e5b254");\n',
             "src/screens/atlas/a.cpp": 'x("#aabbcc");\ny("#aabbcc"); f.setPointSize(9);\n',
             "src/screens/atlas/map/b.hpp": "p.setPen(Qt::red);\n",
             "src/app/shell.cpp": "lay->setSpacing(6);\n",

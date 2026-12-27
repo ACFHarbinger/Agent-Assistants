@@ -83,6 +83,9 @@ add_screen_test(NAME atlas_core_tests DIR map SOURCES atlas_core_test.cpp
   LINK atlas_core DEFINES ${atlas_repo_define} SKIP_RETURN_CODE 77)
 add_screen_test(NAME atlas_change_highlight_core_tests DIR map SOURCES atlas_change_highlight_core_test.cpp
   LINK atlas_core)
+# The data colours (common/atlas_data_colors.hpp): header-only, read by every part below.
+add_screen_test(NAME atlas_data_colors_core_tests DIR common SOURCES atlas_data_colors_core_test.cpp
+  LINK atlas_core)
 if(BUILD_TESTING)
   # #298: Qt-free perf benchmark (100/1k/10k synthetic pins + buildings + hit testing +
   # parser, optional live index via --index-file, optional 1k-pin worst-zoom layout budget
@@ -212,6 +215,9 @@ add_screen_test(NAME atlas_retired_names_core_tests DIR shell SOURCES atlas_reti
     RP_ATLAS_CONCORDANCE_RETIRED_FIXTURE="${shell_fixtures}/lore_concordance_retired_sample.json")
 
 if(TARGET atlas_shell_qt)
+  # The confidence helpers of the shell, the map and the building viewer against the table.
+  add_screen_test(NAME atlas_confidence_look_gui_tests DIR common SOURCES atlas_confidence_look_gui_test.cpp
+    LINK atlas_shell_qt atlas_map_qt screen_common_qt GUI)
   # Real-window verification & screenshot harness (Wayland / X11).
   add_screen_demo(atlas_shell_demo DIR shell LINK atlas_shell_qt)
 endif()

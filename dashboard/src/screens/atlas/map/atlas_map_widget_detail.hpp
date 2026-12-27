@@ -2,6 +2,7 @@
 #pragma once
 
 #include "atlas_model.hpp"
+#include "screens/atlas/common/atlas_data_colors_qt.hpp"
 
 #include <QColor>
 #include <QDir>
@@ -29,13 +30,14 @@ inline constexpr double kWheelZoomStep = 1.18;
 inline constexpr double kButtonZoomStep = 1.35;
 inline constexpr double kDragThresholdPx = 5.0;
 
-inline QColor color_overseer_fill() { return QColor(227, 184, 87); }       // warm antique gold
-inline QColor color_overseer_rim() { return QColor(28, 22, 16); }          // dark ink
-inline QColor color_doc_rim() { return QColor(86, 196, 146); }             // emerald doc ring
-inline QColor color_draft_ring() { return QColor(126, 214, 232); }         // crisp cyan dashed ring
-inline QColor color_inferred_fill() { return QColor(224, 122, 95, 210); }  // amber-coral hatched
-inline QColor color_inferred_rim() { return QColor(246, 173, 120); }       // warm dashed rim
-inline QColor color_open_fill() { return QColor(156, 136, 214, 220); }     // muted violet "?"
+// The confidence colours of a pin: data, from the Atlas's table.
+inline QColor color_overseer_fill() { return data_qcolor(pin::kOverseerFill); }
+inline QColor color_overseer_rim() { return data_qcolor(pin::kOverseerRim); }
+inline QColor color_doc_rim() { return data_qcolor(pin::kDocRim); }
+inline QColor color_draft_ring() { return data_qcolor(pin::kDraftedRing); }
+inline QColor color_inferred_fill() { return data_qcolor(pin::kInferredFill); }
+inline QColor color_inferred_rim() { return data_qcolor(pin::kInferredRim); }
+inline QColor color_open_fill() { return data_qcolor(pin::kOpenFill); }
 inline QColor color_selected_halo() { return QColor(255, 240, 175, 235); }
 inline QColor color_changed_ring() { return QColor(72, 224, 168); }  // luminous emerald-jade (#303)
 inline QColor color_panel_bg() { return QColor(22, 18, 28, 242); }

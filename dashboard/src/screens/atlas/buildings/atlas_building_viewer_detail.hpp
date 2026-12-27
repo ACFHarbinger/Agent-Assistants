@@ -3,6 +3,8 @@
 
 #include <QString>
 
+#include "screens/atlas/common/atlas_data_colors_qt.hpp"
+
 namespace rp::dashboard::atlas_buildings::detail_building_viewer {
 
 inline QString pill_btn_style(bool active, const QString& active_bg = "#3d2914",
@@ -40,25 +42,14 @@ inline QString compact_pill_btn_style(bool active, const QString& active_bg = "#
 }
 
 inline QString conf_chip_style(const QString& raw_conf) {
-  const QString c = raw_conf.trimmed().toLower();
-  if (c == QStringLiteral("overseer") || c == QStringLiteral("overseer_reviewed")) {
-    return QStringLiteral(
-        "background: #3a2b12; color: #f6d37b; border: 1px solid #d9a74a; "
-        "border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 600;");
-  }
-  if (c == QStringLiteral("drafted")) {
-    return QStringLiteral(
-        "background: #152d36; color: #8ee2f7; border: 1px dashed #48b6d4; "
-        "border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 600;");
-  }
-  if (c == QStringLiteral("inferred")) {
-    return QStringLiteral(
-        "background: #3b2312; color: #f7ba74; border: 1px dashed #e38b3b; "
-        "border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 600;");
-  }
-  return QStringLiteral(
-      "background: #2d2220; color: #d4c3b3; border: 1px dashed #8c7565; "
-      "border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 600;");
+  atlas::Confidence level = atlas::confidence_of(raw_conf.trimmed().toStdString());
+  // The viewer never had a look of its own for "doc": it shows as Open here, as it always did.
+  if (level == atlas::Confidence::Doc) level = atlas::Confidence::Open;
+  const atlas::ChipColors c = atlas::confidence_chip(level);
+  return QStringLiteral("background: %1; color: %2; border: 1px %4 %3; "
+                        "border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 600;")
+      .arg(atlas::data_qhex(c.fill), atlas::data_qhex(c.text), atlas::data_qhex(c.border),
+           c.dashed ? QStringLiteral("dashed") : QStringLiteral("solid"));
 }
 
 }  // namespace rp::dashboard::atlas_buildings::detail_building_viewer

@@ -12,7 +12,8 @@ out instead, so a lane's count can be driven to zero and watched afterwards.
 Codes: color-hex ("#rrggbb" in a string), color-rgb (QColor(1, 2, 3), qRgb,
 rgb() in a string), color-named (Qt::red), font-size, spacing (margins, spacing
 and padding other than 0) and radius. Comments are skipped, and so is a value
-that is computed. The theme's own files are not scanned. --json prints objects
+that is computed. The theme's own files are not scanned, nor a table of colours that
+carry data (OWNERS). --json prints objects
 with "code", "filename" and "location", the shape a lint ratchet reads.
 It reports and always exits 0; 2 means it could not run.
 """
@@ -29,8 +30,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CODES = ("color-hex", "color-rgb", "color-named", "font-size", "spacing", "radius")
-# The files that define the theme: the one place these values belong.
-OWNERS = ("src/core/theme", "src/core/agent_colors", "src/core/design_tokens", "src/ui/theme/")
+# The files that define the theme: the one place these values belong. And the tables of
+# colours that carry data and so are the same in every theme: an agent's, the Atlas's.
+OWNERS = ("src/core/theme", "src/core/agent_colors", "src/core/design_tokens", "src/ui/theme/",
+          "src/screens/atlas/common/atlas_data_colors")
 SUFFIXES = (".cpp", ".hpp", ".h", ".cc", ".hh")
 
 PX = r"(\d+(?:\.\d+)?)px"

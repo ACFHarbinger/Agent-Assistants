@@ -4,6 +4,7 @@
 
 #include "screens/atlas/shell/atlas_screen.hpp"
 
+#include "screens/atlas/common/atlas_data_colors_qt.hpp"
 #include "screens/atlas/shell/atlas_completeness_card.hpp"
 #include "screens/atlas/shell/atlas_connection_panel.hpp"
 #include "screens/atlas/shell/atlas_docs_health_panel.hpp"
@@ -95,33 +96,12 @@ inline QString chip_style(const QString& bg, const QString& fg, const QString& b
 }
 
 inline QString confidence_chip_style(const std::string& raw_conf) {
-  std::string c = raw_conf;
-  std::transform(c.begin(), c.end(), c.begin(),
-                 [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-  if (c == "overseer" || c == "overseer_reviewed") {
-    return chip_style("#3a2b12", "#f6d37b", "#d9a74a", false);
-  }
-  if (c == "doc") {
-    return chip_style("#18332a", "#8ae6c1", "#3e9b78", false);
-  }
-  if (c == "drafted") {
-    return chip_style("#152d36", "#8ee2f7", "#48b6d4", true);
-  }
-  if (c == "inferred") {
-    return chip_style("#3b2312", "#f7ba74", "#e38b3b", true);
-  }
-  return chip_style("#2d2220", "#d4c3b3", "#8c7565", true);
+  const atlas::ChipColors c = atlas::confidence_chip(atlas::confidence_of(raw_conf));
+  return chip_style(atlas::data_qhex(c.fill), atlas::data_qhex(c.text), atlas::data_qhex(c.border), c.dashed);
 }
 
 inline QColor confidence_rim_color(const std::string& raw_conf) {
-  std::string c = raw_conf;
-  std::transform(c.begin(), c.end(), c.begin(),
-                 [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-  if (c == "overseer" || c == "overseer_reviewed") return QColor("#e5b254");
-  if (c == "doc") return QColor("#5ed4a4");
-  if (c == "drafted") return QColor("#5ac6e4");
-  if (c == "inferred") return QColor("#ee9442");
-  return QColor("#9e9084");
+  return atlas::data_qcolor(atlas::confidence_rim(atlas::confidence_of(raw_conf)));
 }
 
 inline bool is_dashed_confidence(const std::string& raw_conf) {
