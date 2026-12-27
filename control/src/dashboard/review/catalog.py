@@ -7,6 +7,8 @@ from pathlib import Path
 
 from common.paths import repo_root
 
+from src.shared.paths import workflows_dir
+
 _FORMAT = "rp-comfy-segments@1"
 
 
@@ -26,7 +28,7 @@ def catalog() -> dict:
     art = _art()
     workflows = []
     known = set()
-    for path in sorted((art / "workflows").glob("*.json")):
+    for path in sorted(workflows_dir().glob("*.json")):
         data = _read(path)
         pipeline = data.get("pipeline") if isinstance(data.get("pipeline"), list) else []
         issues = []

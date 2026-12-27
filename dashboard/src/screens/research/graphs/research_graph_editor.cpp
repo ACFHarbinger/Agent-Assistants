@@ -100,8 +100,12 @@ QString ResearchGraphEditor::default_workflows_dir() const {
   std::error_code ec;
   const auto root = resolve_host_root(resolve_repo_root(std::filesystem::current_path(ec), exe));
   if (!root.empty()) {
-    const auto dir = root / "pipeline" / "data" / "comfyui" / "workflows";
-    if (std::filesystem::is_directory(dir, ec)) return qs(dir.string());
+    // Where the host keeps its workflows since it moved them, then where a host that has not keeps them.
+    const std::filesystem::path places[] = {root / "generation" / "output" / "workflows",
+                                            root / "pipeline" / "data" / "comfyui" / "workflows"};
+    for (const auto& dir : places) {
+      if (std::filesystem::is_directory(dir, ec)) return qs(dir.string());
+    }
   }
   return QDir::homePath();
 }
