@@ -1190,6 +1190,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
+| `test/screens/atlas/shell/atlas_theme_gui_test.cpp` | ca-only | The parts of the Atlas that are on the theme (so far the header and the drawer's tab bar) carry no colours of their own and are painted in the theme's. |
 | `test/screens/atlas/shell/atlas_today_gui_test.cpp` | ca-only | Every part of the Atlas that reads the day follows a day that is set. |
 | `test/screens/private_catalog/catalog_access_gui_test.cpp` | ca-only | Catalog access on unlocks; access off stays locked. |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |

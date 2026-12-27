@@ -1,5 +1,8 @@
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
+#include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::atlas_shell {
 
 void AtlasWidget::build_ui() {
@@ -113,29 +116,17 @@ void AtlasWidget::build_ui() {
 
   // Drawer tab bar + collapse toggle (Inspector | Directory | Gaps | Changes).
   auto* tab_bar = new QFrame(drawer_container_);
-  tab_bar->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 8px; }");
+  ui::set_style_property(tab_bar, "bar", "compact");  // six tabs in the drawer's width
+  // Sizes only, held as they were, for the header bar's reason.
+  tab_bar->setStyleSheet(QStringLiteral("QPushButton { padding: 3px 6px; font-size: 11px; }"));
   auto* tab_lay = new QHBoxLayout(tab_bar);
   tab_lay->setContentsMargins(6, 5, 6, 5);
   tab_lay->setSpacing(3);
 
-  auto compact_tab_style = [](const QString& bg, const QString& fg, const QString& border,
-                              const QString& checked_bg, const QString& checked_fg,
-                              const QString& checked_border) {
-    return QStringLiteral(
-               "QPushButton { background: %1; color: %2; border: 1px solid %3; "
-               "border-radius: 10px; padding: 3px 6px; font-weight: bold; font-size: 11px; }"
-               "QPushButton:hover { border-color: #e5b254; }"
-               "QPushButton:checked { background: %4; color: %5; border: 1px solid %6; }")
-        .arg(bg, fg, border, checked_bg, checked_fg, checked_border);
-  };
-
-  const QString tab_style =
-      compact_tab_style("#261a14", "#b6a18d", "#4e3729", "#3a2b12", "#f6d37b", "#e5b254");
   tab_inspector_btn_ = new QPushButton(QStringLiteral("Inspector"), tab_bar);
   tab_inspector_btn_->setCheckable(true);
   tab_inspector_btn_->setCursor(Qt::PointingHandCursor);
-  tab_inspector_btn_->setStyleSheet(tab_style);
+  ui::set_style_property(tab_inspector_btn_, "role", "toggle");
   connect(tab_inspector_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::Inspector); });
   tab_lay->addWidget(tab_inspector_btn_);
@@ -143,7 +134,7 @@ void AtlasWidget::build_ui() {
   tab_directory_btn_ = new QPushButton(QStringLiteral("Directory (0)"), tab_bar);
   tab_directory_btn_->setCheckable(true);
   tab_directory_btn_->setCursor(Qt::PointingHandCursor);
-  tab_directory_btn_->setStyleSheet(tab_style);
+  ui::set_style_property(tab_directory_btn_, "role", "toggle");
   connect(tab_directory_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::Directory); });
   tab_lay->addWidget(tab_directory_btn_);
@@ -153,8 +144,7 @@ void AtlasWidget::build_ui() {
   tab_gaps_btn_->setCursor(Qt::PointingHandCursor);
   tab_gaps_btn_->setToolTip(
       QStringLiteral("Open Gaps — undecided pins, untyped links, and missing portraits"));
-  tab_gaps_btn_->setStyleSheet(
-      compact_tab_style("#261a14", "#ee9442", "#4e3729", "#3c2312", "#ee9442", "#ee9442"));
+  ui::set_style_property(tab_gaps_btn_, "role", "toggle");
   connect(tab_gaps_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::OpenGaps); });
   tab_lay->addWidget(tab_gaps_btn_);
@@ -164,8 +154,7 @@ void AtlasWidget::build_ui() {
   tab_changes_btn_->setCursor(Qt::PointingHandCursor);
   tab_changes_btn_->setToolTip(
       QStringLiteral("Recent lore changes since a chosen git revision or date (#296)"));
-  tab_changes_btn_->setStyleSheet(
-      compact_tab_style("#261a14", "#8ee2f7", "#4e3729", "#152d36", "#8ee2f7", "#5ac6e4"));
+  ui::set_style_property(tab_changes_btn_, "role", "toggle");
   connect(tab_changes_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::Changes); });
   tab_lay->addWidget(tab_changes_btn_);
@@ -175,8 +164,7 @@ void AtlasWidget::build_ui() {
   tab_decisions_btn_->setCursor(Qt::PointingHandCursor);
   tab_decisions_btn_->setToolTip(
       QStringLiteral("Canon decision ledger — dated overseer decisions & §1 rules (#319)"));
-  tab_decisions_btn_->setStyleSheet(
-      compact_tab_style("#261a14", "#d6c5ff", "#4e3729", "#281e3d", "#e4d8ff", "#9b82e0"));
+  ui::set_style_property(tab_decisions_btn_, "role", "toggle");
   connect(tab_decisions_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::Decisions); });
   tab_lay->addWidget(tab_decisions_btn_);
@@ -186,8 +174,7 @@ void AtlasWidget::build_ui() {
   tab_timeline_btn_->setCheckable(true);
   tab_timeline_btn_->setCursor(Qt::PointingHandCursor);
   tab_timeline_btn_->setToolTip(QStringLiteral("Backstory events in the order the lore bible states"));
-  tab_timeline_btn_->setStyleSheet(
-      compact_tab_style("#261a14", "#f0d79a", "#4e3729", "#332a14", "#ffe9ad", "#c9a85a"));
+  ui::set_style_property(tab_timeline_btn_, "role", "toggle");
   connect(tab_timeline_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_tab(DrawerTab::Timeline); });
   tab_lay->addWidget(tab_timeline_btn_);
@@ -199,10 +186,14 @@ void AtlasWidget::build_ui() {
   collapse_drawer_btn_->setCursor(Qt::PointingHandCursor);
   collapse_drawer_btn_->setToolTip(
       QStringLiteral("Collapse inspector drawer for full map focus (\\)"));
-  collapse_drawer_btn_->setStyleSheet(
-      "QPushButton { background: transparent; color: #b6a18d; border: 1px solid #4e3729; "
-      "border-radius: 6px; padding: 2px; font-weight: bold; }"
-      "QPushButton:hover { color: #f6d37b; border-color: #e5b254; }");
+  // An action, so the theme's plain button. Its glyph kept the app's text size, where the
+  // tabs beside it kept their own.
+  const auto hold_size = [button = collapse_drawer_btn_] {
+    button->setStyleSheet(QStringLiteral("QPushButton { padding: 2px; font-size: %1px; }")
+                              .arg(ui::theme_px(button, QStringLiteral("fs_body"))));
+  };
+  hold_size();
+  ui::follow_theme(collapse_drawer_btn_, QStringLiteral("heldSize"), hold_size);
   connect(collapse_drawer_btn_, &QPushButton::clicked, this,
           [this]() { set_drawer_collapsed(true); });
   tab_lay->addWidget(collapse_drawer_btn_);

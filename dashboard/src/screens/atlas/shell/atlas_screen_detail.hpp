@@ -111,17 +111,6 @@ inline bool is_dashed_confidence(const std::string& raw_conf) {
   return c == "inferred" || c == "open" || c == "drafted" || c.empty();
 }
 
-inline QString pill_button_style(const QString& bg, const QString& fg, const QString& border,
-                          const QString& checked_bg, const QString& checked_fg,
-                          const QString& checked_border) {
-  return QStringLiteral(
-             "QPushButton { background: %1; color: %2; border: 1px solid %3; "
-             "border-radius: 12px; padding: 4px 9px; font-weight: bold; font-size: 12px; }"
-             "QPushButton:hover { border-color: #e5b254; }"
-             "QPushButton:checked { background: %4; color: %5; border: 1px solid %6; }")
-      .arg(bg, fg, border, checked_bg, checked_fg, checked_border);
-}
-
 inline QString normalize_q(const QString& s) { return s.trimmed().toLower(); }
 
 inline bool matches_query(const QString& needle, const std::string& hay) {

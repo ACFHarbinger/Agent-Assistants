@@ -1,5 +1,7 @@
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
 
+#include "ui/theme/theme_colors.hpp"
+
 namespace rp::dashboard::atlas_shell {
 
 void AtlasWidget::build_header_bar(QVBoxLayout* root) {
@@ -7,8 +9,10 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   auto* header_bar = new QFrame(this);
   header_bar->setFixedHeight(44);
   header_bar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  header_bar->setStyleSheet(
-      "QFrame { background: #1c130f; border: 1px solid #463022; border-radius: 8px; }");
+  ui::set_style_property(header_bar, "bar", true);  // the theme's bar: its frame and its colours
+  // The sizes stay as they were until the bar can wrap: its controls ignored the text size,
+  // and at 200% they do not fit one row. Sizes only; every colour is the theme's.
+  header_bar->setStyleSheet(QStringLiteral("QPushButton, QToolButton { padding: 4px 9px; font-size: 12px; }"));
   auto* bar = new QHBoxLayout(header_bar);
   bar->setContentsMargins(8, 4, 8, 4);
   bar->setSpacing(4);
@@ -24,8 +28,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   map_view_btn_->setChecked(true);
   configure_header_button(map_view_btn_);
   map_view_btn_->setToolTip(QStringLiteral("World Map view (M)"));
-  map_view_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#f0e2d0", "#4e3729", "#e5b254", "#110b09", "#e5b254"));
+  ui::set_style_property(map_view_btn_, "role", "toggle");
   connect(map_view_btn_, &QPushButton::clicked, this,
           [this]() { set_view_mode(AtlasViewMode::Map); });
   bar->addWidget(map_view_btn_);
@@ -34,8 +37,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   graph_view_btn_->setCheckable(true);
   configure_header_button(graph_view_btn_);
   graph_view_btn_->setToolTip(QStringLiteral("§7 Relationship Graph 2D view (M)"));
-  graph_view_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#f0e2d0", "#4e3729", "#e5b254", "#110b09", "#e5b254"));
+  ui::set_style_property(graph_view_btn_, "role", "toggle");
   connect(graph_view_btn_, &QPushButton::clicked, this,
           [this]() { set_view_mode(AtlasViewMode::Graph); });
   bar->addWidget(graph_view_btn_);
@@ -44,8 +46,6 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(graph_3d_btn_);
   graph_3d_btn_->setToolTip(QStringLiteral(
       "Open §7 Relationship Graph in an independent Qt Quick 3D pop-out window (Shift+M)"));
-  graph_3d_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#e5b254", "#76563e", "#16342a", "#5ed4a4", "#5ed4a4"));
   connect(graph_3d_btn_, &QPushButton::clicked, this, [this]() {
     emit open_3d_graph_requested();
     open_3d_graph_window();
@@ -66,10 +66,6 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   search_edit_->setMinimumWidth(140);
   search_edit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   search_edit_->installEventFilter(this);
-  search_edit_->setStyleSheet(
-      "QLineEdit { background: #120c09; color: #f2e6d6; border: 1px solid #4e3729; "
-      "border-radius: 12px; padding: 4px 10px; }"
-      "QLineEdit:focus { border-color: #e5b254; }");
   connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString& q) {
     if (!restoring_filters_) {
       rp::dashboard::common::LayoutStore::save_filter_string(kScreenId, "search", q);
@@ -92,8 +88,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(undecided_btn_);
   undecided_btn_->setToolTip(QStringLiteral(
       "Show only pins & characters with inferred/open placement, drafted coords, or untyped links (U)"));
-  undecided_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#b6a18d", "#4e3729", "#3c2312", "#ee9442", "#ee9442"));
+  ui::set_style_property(undecided_btn_, "role", "toggle");
   connect(undecided_btn_, &QPushButton::toggled, this, [this](bool on) { set_undecided_only(on); });
   bar->addWidget(undecided_btn_);
 
@@ -103,8 +98,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(mechanics_btn_);
   mechanics_btn_->setToolTip(QStringLiteral(
       "Reveal GDD mechanics notes ([H], stage numbers, raw UVs, plate SHA-256) (G). Off by default."));
-  mechanics_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#847060", "#4e3729", "#3c2312", "#ee9442", "#ee9442"));
+  ui::set_style_property(mechanics_btn_, "role", "toggle");
   connect(mechanics_btn_, &QPushButton::toggled, this,
           [this](bool on) { set_show_mechanics(on); });
   bar->addWidget(mechanics_btn_);
@@ -115,8 +109,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(safe_share_btn_);
   safe_share_btn_->setToolTip(QStringLiteral(
       "Server-enforced Safe-for-Sharing mask: masks any portrait not provably T0 (Rule 7)"));
-  safe_share_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#b6a18d", "#4e3729", "#3c2312", "#ee9442", "#ee9442"));
+  ui::set_style_property(safe_share_btn_, "role", "toggle");
   connect(safe_share_btn_, &QPushButton::toggled, this, [this](bool on) { set_safe_share(on); });
   bar->addWidget(safe_share_btn_);
 
@@ -126,8 +119,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(motion_btn_);
   motion_btn_->setToolTip(QStringLiteral(
       "Toggle smooth Atlas UI transitions (120–320 ms OutCubic). Turn OFF for instant 0 ms snaps."));
-  motion_btn_->setStyleSheet(
-      pill_button_style("#261a14", "#847060", "#4e3729", "#16342a", "#5ed4a4", "#5ed4a4"));
+  ui::set_style_property(motion_btn_, "role", "toggle");
   connect(motion_btn_, &QPushButton::toggled, this,
           [this](bool on) { set_animations_enabled(on); });
   bar->addWidget(motion_btn_);
@@ -137,8 +129,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   nudge_status_btn_->setCheckable(true);
   configure_header_button(nudge_status_btn_);
   nudge_status_btn_->setToolTip(QStringLiteral("Toggle Pin Nudge Workbench (N)"));
-  nudge_status_btn_->setStyleSheet(
-      pill_button_style("#3a2b12", "#f6d37b", "#e5b254", "#e5b254", "#110b09", "#e5b254"));
+  ui::set_style_property(nudge_status_btn_, "role", "toggle");
   connect(nudge_status_btn_, &QPushButton::toggled, this, [this](bool on) { set_nudge_mode(on); });
   nudge_status_btn_->hide();
   bar->addWidget(nudge_status_btn_);
@@ -150,11 +141,6 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(views_btn_);
   views_btn_->setToolTip(QStringLiteral(
       "Saved Atlas views (zoom, pan, layers, selection, Safe Share) & #/atlas?view=<name> links"));
-  views_btn_->setStyleSheet(
-      "QToolButton { background: #32231b; color: #f2e6d6; border: 1px solid #76563e; "
-      "border-radius: 12px; padding: 4px 9px; font-weight: bold; font-size: 12px; }"
-      "QToolButton:hover { border-color: #e5b254; color: #f6d37b; }"
-      "QToolButton::menu-indicator { image: none; }");
   views_menu_ = new QMenu(views_btn_);
   connect(views_menu_, &QMenu::aboutToShow, this, [this]() {
     load_saved_views_from_store();
@@ -170,11 +156,6 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   configure_header_button(tools_btn_);
   tools_btn_->setToolTip(QStringLiteral(
       "Atlas tools: Street View, Causeway sites, Pin Nudge (N), Inspector drawer (\\), Export, Reload (F5)"));
-  tools_btn_->setStyleSheet(
-      "QToolButton { background: #32231b; color: #f2e6d6; border: 1px solid #76563e; "
-      "border-radius: 12px; padding: 4px 10px; font-weight: bold; font-size: 12px; }"
-      "QToolButton:hover { border-color: #e5b254; }"
-      "QToolButton::menu-indicator { image: none; }");
   tools_menu_ = new QMenu(tools_btn_);
   tools_street_view_act_ =
       tools_menu_->addAction(QStringLiteral("Enter Street View (Selected Region)"));
@@ -208,8 +189,6 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   reopen_drawer_btn_ = new QPushButton(QStringLiteral("⇤ Inspector"), header_bar);
   configure_header_button(reopen_drawer_btn_);
   reopen_drawer_btn_->setToolTip(QStringLiteral("Expand Inspector drawer (\\)"));
-  reopen_drawer_btn_->setStyleSheet(
-      pill_button_style("#3a2b12", "#f6d37b", "#e5b254", "#e5b254", "#110b09", "#e5b254"));
   connect(reopen_drawer_btn_, &QPushButton::clicked, this, [this]() { set_drawer_collapsed(false); });
   reopen_drawer_btn_->hide();
   bar->addWidget(reopen_drawer_btn_);
