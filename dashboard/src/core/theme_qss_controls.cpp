@@ -180,6 +180,52 @@ const char* qss_controls() {
         background: @accent_soft; border: 2px solid @accent; color: @text;
       }
 
+      /* A button that stays down: a toggle in a bar, a tab over a panel. One look when on,
+         whatever it switches. A screen asks for it with role="toggle". */
+      QPushButton[role="toggle"] {
+        background: @surface_alt; color: @text_secondary; border: 1px solid @border_strong;
+        border-radius: @radius_md; font-weight: 600;
+      }
+      QPushButton[role="toggle"]:hover {
+        background: @surface_hover; border: 1px solid @accent; color: @text;
+      }
+      QPushButton[role="toggle"]:checked {
+        background: @accent_soft; color: @text; border: 1px solid @accent;
+      }
+      QPushButton[role="toggle"]:focus {
+        border: @focus_width solid @focus_ring; color: @text;
+      }
+      QPushButton[role="toggle"]:disabled {
+        background: @disabled_bg; color: @disabled_text; border: 1px solid @border;
+      }
+
+      /* Small buttons. compact="true" makes one button small. A bar of controls over a
+         screen or a panel makes all of its buttons one size: bar="true", or bar="compact"
+         where room is short. */
+      QPushButton[compact="true"] { padding: @space_xxs @space_sm; font-size: @fs_caption; }
+      QFrame[bar="true"], QFrame[bar="compact"] {
+        background: @surface; border: 1px solid @border; border-radius: @radius_md;
+      }
+      QFrame[bar="true"] QPushButton, QFrame[bar="true"] QToolButton {
+        padding: @space_xs @space_lg; font-size: @fs_small;
+      }
+      QFrame[bar="compact"] QPushButton, QFrame[bar="compact"] QToolButton {
+        padding: @space_xxs @space_sm; font-size: @fs_caption;
+      }
+      QFrame[bar="true"] QToolButton, QFrame[bar="compact"] QToolButton {
+        background: @button_bg; color: @button_text; border: 1px solid @button_border;
+        border-radius: @radius_sm; font-weight: 600;
+      }
+      QFrame[bar="true"] QToolButton:hover, QFrame[bar="compact"] QToolButton:hover {
+        background: @button_hover; border: 1px solid @accent;
+      }
+      QFrame[bar="true"] QToolButton:focus, QFrame[bar="compact"] QToolButton:focus {
+        border: @focus_width solid @focus_ring;
+      }
+      QFrame[bar="true"] QToolButton::menu-indicator,
+      QFrame[bar="compact"] QToolButton::menu-indicator { image: none; }
+      QFrame[bar="true"] QLabel, QFrame[bar="compact"] QLabel { background: transparent; }
+
       /* Text tones for labels, small print, framed notices and image placeholders */
       QLabel[tone="muted"] { color: @muted; }
       QLabel[tone="secondary"] { color: @text_secondary; }

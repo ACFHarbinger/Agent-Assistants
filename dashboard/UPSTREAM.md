@@ -1187,8 +1187,6 @@ did not are verbatim at the new pin.
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |
 | `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet: the stock themes at every density and accent, and a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints both tables. |
-| `test/screens/atlas/common/atlas_confidence_look_gui_test.cpp` | ca-only | The confidence helpers of the shell, the map and the building viewer give the text and colours they gave before they read the table. |
-| `test/screens/atlas/common/atlas_data_colors_core_test.cpp` | ca-only | Which word is which confidence level, and every value of the three sets. |
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
@@ -1241,6 +1239,8 @@ did not are verbatim at the new pin.
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. Checks `lod_start_distances`. |
 | `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
+| `test/screens/atlas/common/atlas_confidence_look_gui_test.cpp` | ca-only | The confidence helpers of the shell, the map and the building viewer give the text and colours they gave before they read the table. |
+| `test/screens/atlas/common/atlas_data_colors_core_test.cpp` | ca-only | Which word is which confidence level, and every value of the three sets. |
 | `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 21-node, 38-edge graph. |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | adapted | Verify the generated relationship counts with mechanics shown and hidden. |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | adapted | Resolve the contract relationship by its endpoints and label because the generated map sorts its edges. |
