@@ -37,6 +37,7 @@
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QKeyEvent>
 
@@ -69,7 +70,7 @@ FigureLabWidget::FigureLabWidget(QWidget* parent) : QWidget(parent) {
   connect(&readings_timer_, &QTimer::timeout, this, &FigureLabWidget::refresh_readings);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(6, 6, 6, 6);
+  ui::theme_gaps(this, layout, nullptr, {"space_sm"});
   tabs_ = new QTabWidget(this);
   tabs_->addTab(build_studio(), QStringLiteral("Studio"));
   tabs_->addTab(build_traitmap(), QStringLiteral("Trait map"));
@@ -310,7 +311,7 @@ QWidget* FigureLabWidget::build_sliders() {
   panel->setMinimumWidth(260);
   auto* layout = new QVBoxLayout(panel);
   controls_ = layout;
-  layout->setContentsMargins(4, 0, 0, 0);
+  ui::theme_gaps(panel, layout, nullptr, {"space_xs", "0", "0", "0"});
 
   auto* shape = new QGroupBox(QStringLiteral("Proportions (preview only)"), panel);
   auto* form = new QFormLayout(shape);

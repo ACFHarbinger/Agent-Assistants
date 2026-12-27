@@ -19,6 +19,7 @@
 #include "net/api_client.hpp"
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/server_path/server_path_dialog.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_terminals {
 
@@ -103,7 +104,7 @@ CaTerminalsWidget::~CaTerminalsWidget() {
 
 void CaTerminalsWidget::build_ui() {
   auto* layout = new QVBoxLayout(this);
-  layout->setSpacing(8);
+  ui::theme_gaps(this, layout, "space_md");
 
   // --- Workspace and grid actions -------------------------------------------------
   auto* top = new QHBoxLayout();
@@ -131,8 +132,7 @@ void CaTerminalsWidget::build_ui() {
   // --- Add pane palette ---------------------------------------------------------------
   auto* palette = new QWidget(this);
   auto* row = new QHBoxLayout(palette);
-  row->setContentsMargins(0, 0, 0, 0);
-  row->setSpacing(4);
+  ui::theme_gaps(palette, row, "space_xs", {"0"});
   row->addWidget(muted(palette, QStringLiteral("Add pane:")));
   auto add = [&](const std::string& harness, std::function<void()> on_click) {
     auto* b = button(palette, QString(), "caTerminalsAdd");
@@ -155,7 +155,11 @@ void CaTerminalsWidget::build_ui() {
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-  scroll->setFixedHeight(palette->sizeHint().height() + 14);
+  const auto fit_height = [scroll, palette] { scroll->setFixedHeight(palette->sizeHint().height() + 14); };
+  fit_height();
+  // Measured again once the buttons have the new theme too: they get it after the palette.
+  ui::follow_theme(palette, QStringLiteral("paletteHeight"),
+                   [palette, fit_height] { QTimer::singleShot(0, palette, fit_height); });
   layout->addWidget(scroll);
 
   // --- llama.cpp form (LlamaCppLaunchForm.tsx) --------------------------------------------

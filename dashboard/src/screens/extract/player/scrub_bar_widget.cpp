@@ -1,5 +1,7 @@
 #include "scrub_bar_widget.hpp"
 
+#include "ui/theme/theme_metrics.hpp"
+
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
@@ -36,8 +38,7 @@ ScrubBarWidget::ScrubBarWidget(QWidget* parent) : QWidget(parent) {
       "QLabel { background: #141720; color: #e8ecf4; border: 1px solid #3a4459; "
       "border-radius: 4px; padding: 3px; }");
   auto* box = new QVBoxLayout(popup_);
-  box->setContentsMargins(4, 4, 4, 4);
-  box->setSpacing(2);
+  ui::theme_gaps(this, box, "space_xxs", {"space_xs"});  // the popup has no parent, so no theme of its own
 
   popup_image_ = new QLabel(popup_);
   popup_image_->setAlignment(Qt::AlignCenter);

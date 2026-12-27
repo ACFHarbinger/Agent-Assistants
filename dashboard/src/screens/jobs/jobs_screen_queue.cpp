@@ -371,7 +371,7 @@ void JobQueueWidget::reset_layout_state() {
     sort_combo_->setCurrentIndex(0);
     search_edit_->clear();
   }
-  if (splitter_) splitter_->setSizes({310, 330, 460});
+  if (splitter_) splitter_->setSizes(kColumnWidths);
   restoring_layout_ = false;
   refresh_list();
 }

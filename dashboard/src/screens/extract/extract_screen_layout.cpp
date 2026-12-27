@@ -12,13 +12,14 @@
 
 #include "extract_screen_detail.hpp"
 #include "screens/extract/player/flow_layout.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard {
 using namespace detail_extract_screen;
 
 void ExtractScreenWidget::build_output_row(QWidget* page, QVBoxLayout* root) {
   auto* row = new QHBoxLayout();
-  row->setSpacing(6);
+  ui::theme_gaps(page, row, "space_sm");
   auto* caption = new QLabel("Output folder", page);
   out_dir_edit_ = new QLineEdit(page);
   out_dir_edit_->setObjectName("extractOutDirEdit");
@@ -60,10 +61,10 @@ QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
   auto* strip = new QFrame(page);
   strip->setObjectName("extractActionStrip");
   auto* strip_layout = new QVBoxLayout(strip);
-  strip_layout->setContentsMargins(6, 2, 6, 2);
-  strip_layout->setSpacing(2);
+  ui::theme_gaps(strip, strip_layout, "space_xxs", {"space_sm", "space_xxs"});
   // Wraps in a narrow window instead of forcing the window wider.
   auto* buttons = new extract::FlowLayout(nullptr, 6, 4);
+  ui::theme_flow_gaps(strip, buttons, "space_sm", "space_xs");
   const auto make = [strip](const char* name, const QString& text, const QString& tip) {
     auto* btn = new QPushButton(text, strip);
     btn->setObjectName(QString::fromLatin1(name));
@@ -103,7 +104,7 @@ QWidget* ExtractScreenWidget::build_action_strip(QWidget* page) {
 
   auto* size_box = new QWidget(strip);
   auto* size_row = new QHBoxLayout(size_box);
-  size_row->setContentsMargins(6, 0, 0, 0);
+  ui::theme_gaps(size_box, size_row, nullptr, {"space_sm", "0", "0", "0"});
   size_row->addWidget(new QLabel("Extract at", size_box));
   strip_size_combo_ = new QComboBox(size_box);
   strip_size_combo_->setObjectName("extractStripSize");
@@ -185,12 +186,16 @@ QWidget* ExtractScreenWidget::build_settings_page(QWidget* parent) {
   scroll->setFrameShape(QFrame::NoFrame);
   auto* page = new QWidget(scroll);
   auto* v = new QVBoxLayout(page);
-  v->setContentsMargins(4, 4, 4, 4);
-  v->setSpacing(6);
+  ui::theme_gaps(page, v, "space_sm", {"space_xs"});
 
-  // Recent Extractions: [combo] [Load Config] [N] [+ Add Recent to Queue].
+  // Recent Extractions: [combo] [Load Config] for the one picked, and under it [N] [+ Add Recent to
+  // Queue] for the newest ones. In one row they made the whole page wider than its side of the divider.
   auto* recents_box = new QGroupBox("Recent Extractions", page);
-  auto* rr = new QHBoxLayout(recents_box);
+  auto* recents_rows = new QVBoxLayout(recents_box);
+  auto* rr = new QHBoxLayout();
+  auto* newest = new QHBoxLayout();
+  recents_rows->addLayout(rr);
+  recents_rows->addLayout(newest);
   recents_combo_ = new QComboBox(recents_box);
   recents_combo_->setObjectName("extractRecentsCombo");
   recents_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -206,8 +211,9 @@ QWidget* ExtractScreenWidget::build_settings_page(QWidget* parent) {
   auto* add_btn = new QPushButton("+ Add Recent to Queue", recents_box);
   rr->addWidget(recents_combo_, 1);
   rr->addWidget(load_btn);
-  rr->addWidget(recents_n_spin_);
-  rr->addWidget(add_btn);
+  newest->addWidget(recents_n_spin_);
+  newest->addWidget(add_btn);
+  newest->addStretch(1);
   v->addWidget(recents_box);
 
   // Options (Content tier and Ingest into catalog included, unchanged) then Export.

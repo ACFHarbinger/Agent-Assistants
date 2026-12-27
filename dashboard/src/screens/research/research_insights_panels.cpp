@@ -17,6 +17,7 @@
 #include <QVBoxLayout>
 #include "research_net.hpp"
 #include "research_insights_panels_detail.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 
 
@@ -33,7 +34,7 @@ using namespace detail_research_insights_panels;
 LineageView::LineageView(QWidget* parent) : QWidget(parent) {
   setObjectName("researchLineageView");
   auto* v = new QVBoxLayout(this);
-  v->setContentsMargins(0, 4, 0, 0);
+  ui::theme_gaps(this, v, nullptr, {"0", "space_xs", "0", "0"});
   summary_ = new QLabel(tr("Loading lineage…"), this);
   summary_->setWordWrap(true);
   ui::set_label_tone(summary_, "muted");
@@ -189,7 +190,7 @@ void LineageView::mark_selected(const QString& run) {
 LeaderboardView::LeaderboardView(QWidget* parent) : QWidget(parent) {
   setObjectName("researchLeaderboard");
   auto* v = new QVBoxLayout(this);
-  v->setContentsMargins(0, 4, 0, 0);
+  ui::theme_gaps(this, v, nullptr, {"0", "space_xs", "0", "0"});
   auto* filters = new QHBoxLayout();
   text_ = new QLineEdit(this);
   text_->setPlaceholderText(tr("Filter runs…"));
@@ -381,17 +382,20 @@ void LeaderboardView::rebuild() {
 // QueueWatcher
 // ---------------------------------------------------------------------------
 
+static constexpr int kQueueTitleWidth = 90;
+
 QueueWatcher::QueueWatcher(ResearchClient* client, QWidget* parent) : QWidget(parent), client_(client) {
   setObjectName("researchQueueWatcher");
   auto* v = new QVBoxLayout(this);
-  v->setContentsMargins(0, 4, 0, 0);
+  ui::theme_gaps(this, v, nullptr, {"0", "space_xs", "0", "0"});
   auto make_row = [this, v](const QString& title, QLabel*& value) {
     auto* h = new QHBoxLayout();
+    ui::theme_gaps(this, h, "space_sm");
     auto* t = new QLabel(title, this);
     QFont f = t->font();
     f.setBold(true);
     t->setFont(f);
-    t->setMinimumWidth(90);
+    t->setMinimumWidth(kQueueTitleWidth);
     h->addWidget(t);
     value = new QLabel(tr("…"), this);
     value->setWordWrap(true);
@@ -402,8 +406,15 @@ QueueWatcher::QueueWatcher(ResearchClient* client, QWidget* parent) : QWidget(pa
   make_row(tr("GPU slots"), gpu_);
   // One line per slot of the pool, filled from GET /research/gpu-lock.
   slots_layout_ = new QVBoxLayout();
-  slots_layout_->setContentsMargins(96, 0, 0, 2);
-  slots_layout_->setSpacing(1);
+  ui::theme_gaps(this, slots_layout_, "1");
+  slots_layout_->setObjectName(QStringLiteral("queueSlotsUnderValues"));
+  // The slots start where the values of the rows do: past the title and the gap after it.
+  const auto slot_margins = [this] {
+    slots_layout_->setContentsMargins(kQueueTitleWidth + ui::theme_gap(this, "space_sm"), 0, 0,
+                                      ui::theme_gap(this, "space_xxs"));
+  };
+  slot_margins();
+  ui::follow_theme(this, QStringLiteral("queueSlotMargins"), slot_margins);
   v->addLayout(slots_layout_);
   make_row(tr("ComfyUI"), comfy_);
   make_row(tr("Launcher"), launcher_);

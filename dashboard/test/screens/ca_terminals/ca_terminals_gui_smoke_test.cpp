@@ -13,6 +13,8 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTest>
 #include <QTreeWidget>
 #include <QWheelEvent>
@@ -33,6 +35,7 @@
 #include "screens/ca_terminals/ca_terminals_screen.hpp"
 #include "screens/ca_terminals/register.hpp"
 #include "screens/ca_terminals/web_harness.hpp"
+#include "support/density_round.hpp"
 #include "support/isolated_settings.hpp"
 #include "screens/ca_terminals/scratch_dir.hpp"
 
@@ -154,6 +157,24 @@ bool has_ink(const QImage& img, QColor bg) {
   return differing > 20;
 }
 
+// The palette's height is set by hand: its buttons, and room for the scroll bar a narrow window needs.
+void check_palette_follows_density(int width) {
+  FakeControl control;
+  auto* w = new CaTerminalsWidget(nullptr, &control);
+  auto* scroll = w->findChild<QScrollArea*>("caTerminalsPalette");
+  const QStringList problems = rp::dashboard::test::density_round(w, {width, 600}, [&](QStringList& found) {
+    QWidget* palette = scroll->widget();
+    palette->layout()->activate();
+    if (scroll->horizontalScrollBar()->isVisible() != (width < 1000)) found << "the scroll bar";
+    if (palette->height() > scroll->viewport()->height())
+      found << QString("%1 px of buttons in %2").arg(palette->height()).arg(scroll->viewport()->height());
+    return QList<rp::dashboard::test::MeasuredRow>{
+        {palette, palette->geometry(), {0, scroll->height()}, {0, palette->sizeHint().height() + 14}}};
+  });
+  check(problems.isEmpty(), "the palette at " + std::to_string(width) + " px follows the density:\n  " +
+                                problems.join("\n  ").toStdString());
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -208,6 +229,9 @@ int main(int argc, char* argv[]) {
     hub.kill("size-probe");
     check(wait_for([&] { return !hub.status("size-probe").running; }), "size probe ended");
   }
+
+  check_palette_follows_density(700);
+  check_palette_follows_density(2400);
 
   FakeControl control;
   auto* w = new CaTerminalsWidget(nullptr, &control);

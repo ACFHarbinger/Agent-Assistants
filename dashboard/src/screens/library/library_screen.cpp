@@ -14,6 +14,7 @@
 
 #include "core/json/json_lite.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::library {
 
@@ -32,8 +33,7 @@ void LibraryWidget::build_ui() {
   scroll->setFrameShape(QFrame::NoFrame);
   auto* host = new QWidget(scroll);
   auto* root = new QVBoxLayout(host);
-  root->setContentsMargins(10, 10, 10, 10);
-  root->setSpacing(10);
+  ui::theme_gaps(host, root, "space_lg", {"space_lg"});
 
   auto* top = new QHBoxLayout();
   auto* subtitle = new QLabel("Checked-in workflows, prompt recipes, style block, custom nodes, and model ledger", host);

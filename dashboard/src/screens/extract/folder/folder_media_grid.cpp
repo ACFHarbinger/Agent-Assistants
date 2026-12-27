@@ -1,6 +1,7 @@
 #include "folder_media_grid.hpp"
 
 #include "screens/extract/export/ffmpeg_job.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QCheckBox>
 #include <QColor>
@@ -78,11 +79,10 @@ FolderMediaGridWidget::FolderMediaGridWidget(QWidget* parent) : QWidget(parent) 
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(4, 4, 4, 4);
-    root->setSpacing(4);
+    ui::theme_gaps(this, root, "space_xs", {"space_xs"});
 
     auto* hdr = new QHBoxLayout();
-    hdr->setSpacing(8);
+    ui::theme_gaps(this, hdr, "space_md");
     header_label_ = new QLabel("Available Media", this);
     header_label_->setStyleSheet("font-weight: 600;");
     filter_edit_ = new QLineEdit(this);
@@ -113,7 +113,7 @@ FolderMediaGridWidget::FolderMediaGridWidget(QWidget* parent) : QWidget(parent) 
     grid_->setUniformItemSizes(true);
     grid_->setIconSize(QSize(kThumbW, kThumbH));
     grid_->setGridSize(QSize(kThumbW + 14, kThumbH + 40));
-    grid_->setSpacing(4);
+    ui::theme_list_gap(grid_, "space_xs");
     grid_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     grid_->setContextMenuPolicy(Qt::CustomContextMenu);
     root->addWidget(grid_, 1);

@@ -26,6 +26,7 @@
 #include "core/theme.hpp"
 #include "core/theme_settings.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/density_style.hpp"
 #include "screens/ca_settings/ca_settings_screen.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
 
@@ -150,6 +151,7 @@ MainWindow::MainWindow(ApiClient* api,
       screen_data_root_(std::move(screen_data_root)),
       account_layout_ini_(std::move(account_layout_ini)),
       repo_root_(std::move(repo_root)) {
+  ui::install_density_style();
   update_checkout_title();
   setWindowIcon(make_app_icon());
   if (!account_layout_ini_.empty()) {

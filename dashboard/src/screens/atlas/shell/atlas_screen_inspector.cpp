@@ -139,8 +139,7 @@ void AtlasWidget::refresh_inspector(bool animate_crossfade) {
         row_lay->addWidget(av, 0, Qt::AlignVCenter);
 
         auto* text_col = new QVBoxLayout();
-        text_col->setContentsMargins(0, 0, 0, 0);
-        text_col->setSpacing(1);
+        ui::theme_gaps(row_frame, text_col, "1", {"0"});
         auto* name_lbl = new QLabel(cname, row_frame);
         name_lbl->setWordWrap(true);
         name_lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);

@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #ifdef RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
 #endif
@@ -178,7 +179,7 @@ HpoWidget::HpoWidget(QWidget* parent) : QWidget(parent) {
   split->addWidget(right_wrap);
   split->setStretchFactor(1, 1);
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(8, 8, 8, 8);
+  ui::theme_gaps(this, root, nullptr, {"space_md"});
   root->addWidget(split);
 
   connect(refresh_, &QPushButton::clicked, this, [this] { reload(); });

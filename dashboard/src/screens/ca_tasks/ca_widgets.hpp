@@ -15,6 +15,7 @@
 #include <QVBoxLayout>
 
 #include "screens/ca_tasks/ca_reply.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_work {
 
@@ -28,7 +29,7 @@ class ProblemBanner {
     frame_ = new QFrame(parent);
     frame_->setObjectName(QStringLiteral("offlineBanner"));
     auto* row = new QHBoxLayout(frame_);
-    row->setContentsMargins(10, 6, 10, 6);
+    ui::theme_gaps(frame_, row, nullptr, {"space_lg", "space_sm"});
     label_ = new QLabel(frame_);
     label_->setObjectName(QStringLiteral("caProblemText"));
     label_->setWordWrap(true);
@@ -109,8 +110,7 @@ inline StatTile make_stat(QWidget* parent, const QString& caption) {
   tile.frame = new QFrame(parent);
   tile.frame->setObjectName(QStringLiteral("pipelineRow"));
   auto* col = new QVBoxLayout(tile.frame);
-  col->setContentsMargins(10, 6, 10, 6);
-  col->setSpacing(0);
+  ui::theme_gaps(tile.frame, col, "0", {"space_lg", "space_sm"});
   tile.caption = new QLabel(caption, tile.frame);
   tile.caption->setObjectName(QStringLiteral("statCaption"));
   tile.value = new QLabel(QStringLiteral("-"), tile.frame);

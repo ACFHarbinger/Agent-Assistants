@@ -53,7 +53,7 @@ void AtlasChangesPanel::build_ui() {
   ui::theme_gaps(filter_card, flay, "space_sm", {"space_md", "space_sm"});
 
   auto* input_row = new QHBoxLayout();
-  input_row->setSpacing(5);
+  ui::theme_gaps(filter_card, input_row, "5");
   auto* since_lbl = new QLabel(QStringLiteral("Since:"), filter_card);
   atlas::set_style(since_lbl,
       "QLabel { background: transparent; border: none; color: @text_secondary; font-weight: bold; "
@@ -81,7 +81,7 @@ void AtlasChangesPanel::build_ui() {
   flay->addLayout(input_row);
 
   auto* preset_row = new QHBoxLayout();
-  preset_row->setSpacing(4);
+  ui::theme_gaps(filter_card, preset_row, "space_xs");
   auto add_preset = [&](const QString& label, const QString& tip, auto&& value_fn) {
     auto* btn = new QPushButton(label, filter_card);
     btn->setCursor(Qt::PointingHandCursor);
@@ -108,7 +108,7 @@ void AtlasChangesPanel::build_ui() {
 
   // Row 3: File category filter pills (#308).
   auto* file_row = new QHBoxLayout();
-  file_row->setSpacing(4);
+  ui::theme_gaps(filter_card, file_row, "space_xs");
   auto make_file_pill = [&](const QString& label, const QString& tip, ChangeFileCategory cat) {
     auto* btn = new QPushButton(label, filter_card);
     btn->setCheckable(true);
@@ -136,7 +136,7 @@ void AtlasChangesPanel::build_ui() {
 
   // Row 4: Author dropdown + entity-less commit toggle (#308).
   auto* author_row = new QHBoxLayout();
-  author_row->setSpacing(5);
+  ui::theme_gaps(filter_card, author_row, "5");
   auto* author_lbl = new QLabel(QStringLiteral("Author:"), filter_card);
   atlas::set_style(author_lbl,
       "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_caption; "

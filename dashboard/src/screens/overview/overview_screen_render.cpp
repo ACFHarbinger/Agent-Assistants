@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::overview {
 
@@ -81,8 +82,7 @@ void OverviewWidget::render_data() {
     row_frame->setFrameShape(QFrame::StyledPanel);
     row_frame->setStyleSheet(QString());
     auto* rl = new QVBoxLayout(row_frame);
-    rl->setContentsMargins(10, 7, 10, 7);
-    rl->setSpacing(3);
+    ui::theme_gaps(row_frame, rl, "3", {"space_lg", "7"});
 
     auto* top = new QHBoxLayout();
     const QString num = QString("%1").arg(i + 1, 2, 10, QChar('0'));

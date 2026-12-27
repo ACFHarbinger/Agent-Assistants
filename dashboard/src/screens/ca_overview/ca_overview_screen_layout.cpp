@@ -19,6 +19,7 @@
 #include "screens/ca_overview/ca_api_transport.hpp"
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_overview/ca_widgets.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_overview_ops {
 
@@ -104,7 +105,7 @@ QWidget* CaOverviewWidget::build_overview_tab() {
   waiting_questions_btn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   waiting_questions_btn_->setToolTip(QStringLiteral("Open questions waiting for Overseer Cross"));
   auto* wq_layout = new QVBoxLayout(waiting_questions_btn_);
-  wq_layout->setContentsMargins(12, 10, 12, 10);
+  ui::theme_gaps(waiting_questions_btn_, wq_layout, nullptr, {"space_xl", "space_lg"});
   auto* wq_title = new QLabel(QStringLiteral("Waiting on Cross"), waiting_questions_btn_);
   wq_title->setObjectName("statCaption");
   wq_title->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -129,8 +130,7 @@ QWidget* CaOverviewWidget::build_overview_tab() {
   waiting_questions_caption_->setAttribute(Qt::WA_TransparentForMouseEvents);
   wq_layout->addWidget(wq_title);
   auto* wq_val_row = new QHBoxLayout();
-  wq_val_row->setContentsMargins(0, 0, 0, 0);
-  wq_val_row->setSpacing(8);
+  ui::theme_gaps(waiting_questions_btn_, wq_val_row, "space_md", {"0"});
   wq_val_row->addWidget(waiting_questions_value_);
   wq_val_row->addWidget(waiting_questions_age_label_, 0, Qt::AlignVCenter);
   wq_val_row->addStretch(1);
@@ -154,7 +154,7 @@ QWidget* CaOverviewWidget::build_overview_tab() {
       "filter Activity.")));
 
   auto* orion_row = new QHBoxLayout();
-  orion_row->setSpacing(10);
+  ui::theme_gaps(visuals_card, orion_row, "space_lg");
   orion_chart_ = new rp::dashboard::ui::OrionConstellationWidget(visuals_card);
   orion_chart_->setObjectName("caOverviewOrionConstellation");
   ribbon_chart_ = new rp::dashboard::ui::HandoffRibbonWidget(visuals_card);
@@ -164,7 +164,7 @@ QWidget* CaOverviewWidget::build_overview_tab() {
   visuals_layout->addLayout(orion_row);
 
   auto* charts_row = new QHBoxLayout();
-  charts_row->setSpacing(10);
+  ui::theme_gaps(visuals_card, charts_row, "space_lg");
   throughput_chart_ = new rp::dashboard::ui::MirroredThroughputWidget(visuals_card);
   throughput_chart_->setObjectName("caOverviewThroughputChart");
   heatmap_chart_ = new rp::dashboard::ui::DotMatrixHeatmapWidget(visuals_card);

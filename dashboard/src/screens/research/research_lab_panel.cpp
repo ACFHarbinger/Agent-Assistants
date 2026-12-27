@@ -15,6 +15,7 @@
 
 #include "research_net.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::research {
 
@@ -31,8 +32,7 @@ LabPanel::LabPanel(ResearchClient* client, QWidget* parent) : QWidget(parent), c
 
 void LabPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"0"});
 
   auto* header = new QHBoxLayout();
   auto* title = new QLabel(tr("Research Lab"), this);
@@ -79,7 +79,7 @@ void LabPanel::build_ui() {
 
   auto* right = new QWidget(split);
   auto* right_layout = new QVBoxLayout(right);
-  right_layout->setContentsMargins(4, 0, 0, 0);
+  ui::theme_gaps(right, right_layout, nullptr, {"space_xs", "0", "0", "0"});
 
   auto* goals_box = new QGroupBox(tr("Goals"), right);
   auto* goals_layout = new QVBoxLayout(goals_box);

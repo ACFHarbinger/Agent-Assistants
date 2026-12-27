@@ -181,7 +181,7 @@ void AtlasDecisionsPanel::rebuild_cards() {
 
     // Row 1: Date / Canon Rule pill + superseded / retired marks + Open Source.
     auto* top_row = new QHBoxLayout();
-    top_row->setSpacing(5);
+    ui::theme_gaps(card, top_row, "5");
 
     auto* date_pill = new QLabel(
         d.date.has_value() ? QString::fromStdString(*d.date) : QStringLiteral("Canon Rule §1"),
@@ -288,7 +288,7 @@ void AtlasDecisionsPanel::rebuild_cards() {
       const size_t show_n = std::min(d.entity_ids.size(), kMaxChips);
       for (size_t i = 0; i < show_n; i += kPerRow) {
         auto* chip_row = new QHBoxLayout();
-        chip_row->setSpacing(4);
+        ui::theme_gaps(card, chip_row, "space_xs");
         for (size_t j = i; j < std::min(i + kPerRow, show_n); ++j) {
           const std::string& eid = d.entity_ids[j];
           const QString eid_q = QString::fromStdString(eid);

@@ -23,6 +23,7 @@
 #include <memory>
 
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ui {
 namespace {
@@ -172,8 +173,7 @@ void ThemeStudioWidget::apply_and_save() {
 
 void ThemeStudioWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(16, 16, 16, 16);
-  root->setSpacing(14);
+  theme_gaps(this, root, "14", {"space_xxl"});
 
   auto* title = new QLabel(QStringLiteral("Appearance & Theme Studio"), this);
   title->setObjectName(QStringLiteral("statValue"));
@@ -190,13 +190,13 @@ void ThemeStudioWidget::build_ui() {
   auto* theme_card = new QFrame(this);
   theme_card->setProperty("card", true);
   auto* theme_layout = new QVBoxLayout(theme_card);
-  theme_layout->setSpacing(8);
+  theme_gaps(theme_card, theme_layout, "space_md");
   auto* theme_heading = new QLabel(QStringLiteral("Base Theme"), theme_card);
   theme_heading->setObjectName(QStringLiteral("taskTrayTitle"));
   theme_layout->addWidget(theme_heading);
 
   auto* theme_row = new QHBoxLayout();
-  theme_row->setSpacing(6);
+  theme_gaps(theme_card, theme_row, "space_sm");
   for (std::string_view tid : rp::dashboard::known_theme_ids()) {
     const rp::dashboard::ThemePalette& pal = rp::dashboard::palette_for(tid);
     const QString label = QStringLiteral("%1\n%2")
@@ -223,13 +223,13 @@ void ThemeStudioWidget::build_ui() {
   auto* accent_card = new QFrame(this);
   accent_card->setProperty("card", true);
   auto* accent_layout = new QVBoxLayout(accent_card);
-  accent_layout->setSpacing(8);
+  theme_gaps(accent_card, accent_layout, "space_md");
   auto* accent_heading = new QLabel(QStringLiteral("Accent Colour"), accent_card);
   accent_heading->setObjectName(QStringLiteral("taskTrayTitle"));
   accent_layout->addWidget(accent_heading);
 
   auto* swatch_grid = new QGridLayout();
-  swatch_grid->setSpacing(6);
+  theme_gaps(accent_card, swatch_grid, "space_sm");
   int swatch_idx = 0;
   for (const auto& preset : rp::dashboard::accent_presets()) {
     auto* btn = new QPushButton(QString::fromLatin1(preset.label), accent_card);
@@ -251,7 +251,7 @@ void ThemeStudioWidget::build_ui() {
   accent_layout->addLayout(swatch_grid);
 
   auto* custom_row = new QHBoxLayout();
-  custom_row->setSpacing(8);
+  theme_gaps(accent_card, custom_row, "space_md");
   auto* custom_label = new QLabel(QStringLiteral("Custom Hex:"), accent_card);
   custom_label->setObjectName(QStringLiteral("mutedLabel"));
   custom_hex_input_ = new QLineEdit(accent_card);
@@ -303,14 +303,14 @@ void ThemeStudioWidget::build_ui() {
   auto* metrics_card = new QFrame(this);
   metrics_card->setProperty("card", true);
   auto* metrics_layout = new QVBoxLayout(metrics_card);
-  metrics_layout->setSpacing(10);
+  theme_gaps(metrics_card, metrics_layout, "space_lg");
 
   auto* density_heading = new QLabel(QStringLiteral("UI Density"), metrics_card);
   density_heading->setObjectName(QStringLiteral("taskTrayTitle"));
   metrics_layout->addWidget(density_heading);
 
   auto* density_row = new QHBoxLayout();
-  density_row->setSpacing(6);
+  theme_gaps(metrics_card, density_row, "space_sm");
 
   const rp::dashboard::UiDensity densities[3] = {
       rp::dashboard::UiDensity::Compact,
@@ -339,7 +339,7 @@ void ThemeStudioWidget::build_ui() {
   metrics_layout->addLayout(density_row);
 
   auto* scale_row = new QHBoxLayout();
-  scale_row->setSpacing(10);
+  theme_gaps(metrics_card, scale_row, "space_lg");
   auto* scale_heading = new QLabel(QStringLiteral("Font Scale"), metrics_card);
   scale_heading->setObjectName(QStringLiteral("taskTrayTitle"));
   font_scale_slider_ = new QSlider(Qt::Horizontal, metrics_card);
@@ -369,7 +369,7 @@ void ThemeStudioWidget::build_ui() {
   preview_card_->setObjectName(QStringLiteral("themePreviewSandbox"));
   preview_card_->setProperty("card", true);
   auto* preview_layout = new QVBoxLayout(preview_card_);
-  preview_layout->setSpacing(10);
+  theme_gaps(preview_card_, preview_layout, "space_lg");
 
   auto* preview_header = new QHBoxLayout();
   auto* preview_title = new QLabel(QStringLiteral("Live Preview Sandbox"), preview_card_);
@@ -387,7 +387,7 @@ void ThemeStudioWidget::build_ui() {
   preview_layout->addLayout(preview_header);
 
   auto* preview_buttons = new QHBoxLayout();
-  preview_buttons->setSpacing(8);
+  theme_gaps(preview_card_, preview_buttons, "space_md");
   auto* primary_btn = new QPushButton(QStringLiteral("Primary"), preview_card_);
   primary_btn->setProperty("role", QStringLiteral("primary"));
   auto* secondary_btn = new QPushButton(QStringLiteral("Secondary"), preview_card_);
@@ -410,7 +410,7 @@ void ThemeStudioWidget::build_ui() {
 
   // ---- 5. Bottom Action Bar ------------------------------------------------
   auto* footer = new QHBoxLayout();
-  footer->setSpacing(8);
+  theme_gaps(this, footer, "space_md");
   auto* reset_all_btn = new QPushButton(QStringLiteral("Reset to Defaults"), this);
   reset_all_btn->setObjectName(QStringLiteral("themeResetDefaultsBtn"));
   reset_all_btn->setProperty("role", QStringLiteral("ghost"));

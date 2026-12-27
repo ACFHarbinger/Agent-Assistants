@@ -19,7 +19,7 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
 
   // Header row: title + <=3 hops pill + Clear.
   auto* hdr = new QHBoxLayout();
-  hdr->setSpacing(6);
+  ui::theme_gaps(this, hdr, "space_sm");
   auto* title = new QLabel(QStringLiteral("How are they connected?"), this);
   atlas::set_style(title, QStringLiteral(
       "QLabel { background: transparent; border: none; color: @accent; font-weight: bold; "
@@ -48,7 +48,7 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
 
   // Endpoint A row.
   auto* row_a = new QHBoxLayout();
-  row_a->setSpacing(6);
+  ui::theme_gaps(this, row_a, "space_sm");
   auto* badge_a = new QLabel(QStringLiteral("A"), this);
   badge_a->setAlignment(Qt::AlignCenter);
   badge_a->setMinimumSize(20, 20);
@@ -80,7 +80,7 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
 
   // Endpoint B row.
   auto* row_b = new QHBoxLayout();
-  row_b->setSpacing(6);
+  ui::theme_gaps(this, row_b, "space_sm");
   auto* badge_b = new QLabel(QStringLiteral("B"), this);
   badge_b->setAlignment(Qt::AlignCenter);
   badge_b->setMinimumSize(20, 20);
@@ -101,7 +101,7 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
 
   // Controls row: Decided only + quick-fill Sel→A / Sel→B.
   auto* ctrl_row = new QHBoxLayout();
-  ctrl_row->setSpacing(6);
+  ui::theme_gaps(this, ctrl_row, "space_sm");
   decided_only_check_ = new QCheckBox(QStringLiteral("Decided only"), this);
   decided_only_check_->setObjectName(QStringLiteral("atlasConnectDecidedOnlyCheck"));
   decided_only_check_->setToolTip(QStringLiteral("Avoid inferred and open (dashed) §7 edges"));
@@ -152,8 +152,7 @@ AtlasConnectionPanel::AtlasConnectionPanel(QWidget* parent) : QFrame(parent) {
   root->addWidget(summary_label_);
 
   results_layout_ = new QVBoxLayout();
-  results_layout_->setContentsMargins(0, 2, 0, 0);
-  results_layout_->setSpacing(8);
+  ui::theme_gaps(this, results_layout_, "space_md", {"0", "space_xxs", "0", "0"});
   root->addLayout(results_layout_);
 
   connect(from_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {

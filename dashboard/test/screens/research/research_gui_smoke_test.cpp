@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "ui/frame/screen_status_strip.hpp"
+#include "support/density_round.hpp"
 #include "support/isolated_settings.hpp"
 #include "support/theme_switch.hpp"
 #include "screens/research/register.hpp"
@@ -372,6 +373,37 @@ void check_theme_change(ResearchWidget* w, FakeControl& fake) {
   w->setStyleSheet(QString());
   w->setProperty("theme_id", QVariant());
   QApplication::processEvents();
+}
+
+// The list keeps the height of each journal's row, which is measured again after a change of density.
+void check_journal_rows_follow_density() {
+  using rp::dashboard::test::MeasuredRow;
+  std::vector<JournalSummary> journals(6);
+  const char* titles[] = {"ComfyUI style recreation (ref_char_01 T1 OVA shots)", "Anime stitch pipeline",
+                          "Seed re-check on c3, with the long title that a session log ends up with after a few weeks",
+                          "Wan clips", "", "Palette lock"};
+  for (size_t i = 0; i < journals.size(); ++i) {
+    journals[i].id = "journal-" + std::to_string(i);
+    journals[i].title = titles[i];
+    journals[i].status = i % 2 ? "paused" : "active";
+    journals[i].pipeline = i == 3 ? "" : "comfyui";
+    journals[i].updated = "2026-11-30";
+    journals[i].rows = static_cast<int>(i) * 7;
+    journals[i].errors = i == 1 ? 2 : 0;
+  }
+  auto* panel = new JournalsPanel(nullptr);
+  auto* list = panel->findChild<QListWidget*>("researchJournalList");
+  const auto fill = [&] { panel->set_journals(journals); };
+  const QStringList problems = rp::dashboard::test::density_round(panel, {1200, 800}, [&](QStringList&) {
+    QList<MeasuredRow> rows;
+    for (int i = 0; i < list->count(); ++i) {
+      QWidget* row = list->itemWidget(list->item(i));
+      row->layout()->activate();
+      rows << MeasuredRow{row, list->visualItemRect(list->item(i)), list->item(i)->sizeHint(), row->sizeHint()};
+    }
+    return rows;
+  }, fill);
+  expect(problems.isEmpty(), "journal rows follow the density:\n  " + problems.join("\n  ").toStdString());
 }
 
 int main(int argc, char** argv) {
@@ -868,6 +900,8 @@ int main(int argc, char** argv) {
                   rp::dashboard::common::ScreenStatusStrip::State::Error;
          }),
          "retry recovers");
+
+  check_journal_rows_follow_density();
 
   w->client()->wait_for_decodes();
   QApplication::processEvents();

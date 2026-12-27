@@ -9,6 +9,7 @@
 #include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/private_catalog/private_catalog_workspace.hpp"
 
+#include "support/density_round.hpp"
 #include "support/hold_jobs.hpp"
 #include <QBuffer>
 #include <QContextMenuEvent>
@@ -30,9 +31,12 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTabWidget>
+#include <QTreeWidget>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -40,6 +44,7 @@
 #include <QWheelEvent>
 #include <QtTest>
 
+#include <algorithm>
 #include <utility>
 
 using namespace rp::dashboard;
@@ -581,6 +586,150 @@ class PrivateCatalogTest : public QObject {
     private_catalog::LibraryGrid sources("source", nullptr);
     QVERIFY(!sources.findChild<QComboBox*>("libraryRoleFilter"));
     sources.clearFilters();
+  }
+
+  // The tree keeps the height of each tag's row, which is measured again after a change of density.
+  void tagRowsFollowTheDensity() {
+    auto* editor = new private_catalog::LibraryEditor("character", nullptr);
+    auto entry = character("hero", "Hero Fixture", {});
+    entry.insert("tags", QJsonObject{{"Hair", QJsonArray{"silver", "long"}},
+                                     {"Outfit", QJsonArray{"travel cloak with a very long clasp name", "boots"}},
+                                     {"Personality", QJsonArray{"calm"}}});
+    const auto fill = [&] { editor->setEntry(entry, {entry}, {}); };
+    auto* tree = editor->findChild<QTreeWidget*>("libraryTags");
+    QVERIFY(tree);
+    const QStringList problems = test::density_round(editor, {480, 900}, [&](QStringList&) {
+      QList<test::MeasuredRow> rows;
+      for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+        QWidget* row = tree->itemWidget(*it, 0);
+        if (!row) continue;
+        row->layout()->activate();
+        rows << test::MeasuredRow{row, tree->visualItemRect(*it), (*it)->sizeHint(0), row->sizeHint()};
+      }
+      return rows;
+    }, fill);
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+  }
+
+  void cardsFollowTheDensity_data() {
+    QTest::addColumn<QString>("kind");
+    QTest::newRow("characters") << "character";
+    QTest::newRow("images") << "gallery";
+  }
+
+  // A card's size is added up from its parts and its gaps, and set by hand.
+  void cardsFollowTheDensity() {
+    QFETCH(QString, kind);
+    auto* grid = new private_catalog::LibraryGrid(kind, nullptr);
+    QJsonArray all;
+    for (int i = 0; i < 9; ++i) {
+      auto row = character(QString("c%1").arg(i), i == 2 ? "A name far too long for one card of the grid" : "Hero",
+                           QJsonArray{"one", "two"});
+      if (i == 4) row.insert("status", "");
+      if (i % 2) row.insert("via", "From Peer One and one other entry");  // a second line, on images only
+      all.append(row);
+    }
+    const auto fill = [&] { grid->setRows(all); };
+    int first_spare = -1;
+    const QStringList problems = test::density_round(grid, {900, 900}, [&](QStringList& found) {
+      QList<test::MeasuredRow> rows;
+      int spare = 1000, column_gap = 1000;
+      for (auto* card : grid->findChildren<QPushButton*>(kind == "gallery" ? "libraryThumbnail" : "libraryCard")) {
+        card->layout()->activate();
+        const QSize parts = card->layout()->sizeHint();
+        spare = qMin(spare, card->height() - parts.height());
+        // The height has some spare room for the name; how much is compared below.
+        rows << test::MeasuredRow{card, card->geometry(), card->size(), {parts.width(), card->height()}};
+      }
+      std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
+        return std::pair(a.place.y(), a.place.x()) < std::pair(b.place.y(), b.place.x());
+      });
+      for (qsizetype i = 1; i < rows.size(); ++i)
+        if (rows[i].place.y() == rows[i - 1].place.y())
+          column_gap = qMin(column_gap, rows[i].place.x() - rows[i - 1].place.right() - 1);
+      if (rows.size() != all.size()) found << QString("%1 cards").arg(rows.size());
+      if (first_spare < 0) first_spare = spare;
+      if (spare != first_spare) found << QString("%1 px to spare in a card, not %2").arg(spare).arg(first_spare);
+      if (const int gap = ui::theme_gap(grid, "space_lg"); column_gap != gap)
+        found << QString("cards are %1 px apart, not %2").arg(column_gap).arg(gap);
+      return rows;
+    }, fill);
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+  }
+
+  // Each density has lines of another height, and the cards a person was looking at stay in view.
+  void cardGridKeepsItsPlace() {
+    ui::install_density_style();
+    QWidget window;
+    auto* grid = new private_catalog::LibraryGrid("character", &window);
+    (new QVBoxLayout(&window))->addWidget(grid);
+    window.resize(900, 700);
+    test::set_density(window, UiDensity::Comfortable);
+    window.show();
+    QJsonArray all;
+    for (int i = 0; i < 300; ++i) all.append(character(QString("c%1").arg(i), QString("Hero %1").arg(i, 3, 10, QChar('0')), {}));
+    grid->setRows(all);
+    test::settle();
+    auto* area = grid->findChild<QScrollArea*>();
+    auto* bar = area->verticalScrollBar();
+    const auto top_name = [&] {
+      QPair<QPoint, QString> best{{0, 1 << 20}, {}};
+      for (auto* card : grid->findChildren<QPushButton*>("libraryCard")) {
+        const QPoint at = card->mapTo(area->viewport(), QPoint(0, 0));
+        if (at.y() + card->height() / 2 < 0) continue;
+        if (at.y() < best.first.y() || (at.y() == best.first.y() && at.x() < best.first.x())) best = {at, card->accessibleName()};
+      }
+      return best.second;
+    };
+    bar->setValue(bar->maximum() / 2);
+    test::settle();
+    const QString looked_at = top_name();
+    const int began = bar->value();
+    grid->setSelected("c" + QString::number(looked_at.right(3).toInt()));
+    const auto selected_in_view = [&] {
+      for (auto* card : grid->findChildren<QPushButton*>("libraryCard"))
+        if (card->isChecked()) return area->viewport()->rect().intersects(QRect(card->mapTo(area->viewport(), QPoint(0, 0)), card->size()));
+      return false;
+    };
+    QVERIFY(selected_in_view());
+    for (const bool hidden : {false, true}) {
+      for (const auto density : {UiDensity::Spacious, UiDensity::Compact, UiDensity::Comfortable}) {
+        grid->setVisible(!hidden);
+        test::set_density(window, density);
+        grid->show();
+        test::settle();
+        QVERIFY2(selected_in_view(), density_id(density).c_str());
+      }
+    }
+    QVERIFY2(qAbs(bar->value() - began) <= 1, qPrintable(QString("%1 became %2").arg(began).arg(bar->value())));
+    bar->setValue(bar->maximum());
+    for (const auto density : {UiDensity::Compact, UiDensity::Spacious, UiDensity::Comfortable}) {
+      test::set_density(window, density);
+      QCOMPARE(bar->value(), bar->maximum());
+    }
+
+    // A narrower window has fewer cards in a line, and the same card at the top.
+    bar->setValue(began);
+    test::settle();
+    window.resize(640, 700);
+    test::settle();
+    QVERIFY(selected_in_view());
+    window.resize(900, 700);
+    test::settle();
+    QCOMPARE(bar->value(), began);
+
+    // A list that fits is not one that was scrolled to its end.
+    grid->setRows(QJsonArray{all[0], all[1], all[2], all[3], all[4], all[5], all[6], all[7]});
+    window.resize(900, 420);
+    test::settle();
+    bar->setValue(bar->maximum());
+    window.resize(900, 1100);
+    test::settle();
+    QCOMPARE(bar->maximum(), 0);
+    window.resize(500, 420);
+    test::set_density(window, UiDensity::Spacious);
+    QVERIFY(bar->maximum() > 0);
+    QCOMPARE(bar->value(), 0);
   }
 
   void olderBackendRowsRenderAndSaveWithoutNewKeys() {

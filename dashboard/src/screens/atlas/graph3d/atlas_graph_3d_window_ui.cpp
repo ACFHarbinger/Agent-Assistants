@@ -67,7 +67,7 @@ void AtlasGraph3DWindow::build_ui() {
       "border-radius: @radius_md; padding: @space_xxs @space_md; font-size: @fs_caption; font-weight: 600;"));
   top_lay->addWidget(sync_pill);
 
-  top_lay->addSpacing(6);
+  ui::theme_add_space(top_bar, top_lay, "space_sm");
 
   gdd_btn_ = new QPushButton(QStringLiteral("GDD: OFF"), top_bar);
   gdd_btn_->setCheckable(true);
@@ -187,7 +187,7 @@ void AtlasGraph3DWindow::build_ui() {
     apply_camera_preset(CameraPreset::Top);
   });
 
-  view_lay->addSpacing(8);
+  ui::theme_add_space(view_bar, view_lay, "space_md");
   labels_btn_ = new QPushButton(QStringLiteral("Labels: On"), view_bar);
   labels_btn_->setCheckable(true);
   labels_btn_->setChecked(true);

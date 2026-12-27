@@ -21,6 +21,7 @@
 
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_settings/ca_settings_core.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_settings {
 
@@ -100,7 +101,7 @@ inline QHBoxLayout* add_field(QVBoxLayout* layout, QWidget* parent, const QStrin
   if (!hint.isEmpty()) layout->addWidget(muted_label(parent, hint));
   auto* controls = new QHBoxLayout();
   layout->addLayout(controls);
-  layout->addSpacing(6);
+  ui::theme_add_space(layout->parentWidget(), layout, "space_sm");
   return controls;
 }
 

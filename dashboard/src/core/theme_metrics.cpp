@@ -19,24 +19,34 @@ constexpr Step kType[] = {
 };
 
 // Layout gaps and margins, by density. Comfortable is the scale the screens were drawn with:
-// nine in ten of the gaps written in them are one of its values. Compact is half of it
-// and Spacious one and a half times it.
-struct Gap {
-  const char* name;
-  int compact;
-  int comfortable;
-  int spacious;
-};
-
-constexpr Gap kSpace[] = {
-    {"space_xxs", 1, 2, 3},  {"space_xs", 2, 4, 6},   {"space_sm", 3, 6, 9},    {"space_md", 4, 8, 12},
-    {"space_lg", 5, 10, 15}, {"space_xl", 6, 12, 18}, {"space_xxl", 8, 16, 24}, {"space_xxxl", 12, 24, 36},
+// nine in ten of the gaps written in them are one of its values. The other densities are
+// gap_percent() of it.
+constexpr Step kSpace[] = {
+    {"space_xxs", 2}, {"space_xs", 4},  {"space_sm", 6},   {"space_md", 8},
+    {"space_lg", 10}, {"space_xl", 12}, {"space_xxl", 16}, {"space_xxxl", 24},
 };
 
 constexpr int kSmallestText = 8;
 constexpr int kFocusWidth = 2;
 
 }  // namespace
+
+int gap_percent(UiDensity density) {
+  switch (density) {
+    case UiDensity::Compact:
+      return 50;
+    case UiDensity::Spacious:
+      return 150;
+    case UiDensity::Comfortable:
+      break;
+  }
+  return 100;
+}
+
+int density_gap(int px, int percent) {
+  if (px <= 0) return px;
+  return std::max(1, static_cast<int>(std::lround(px * percent / 100.0)));
+}
 
 std::map<std::string, int> resolved_metrics(const ThemeOptions& raw_options) {
   const ThemeOptions opts = normalize_theme_options(raw_options);
@@ -45,11 +55,8 @@ std::map<std::string, int> resolved_metrics(const ThemeOptions& raw_options) {
   for (const Step& step : kType) {
     m[step.name] = std::max(kSmallestText, static_cast<int>(std::llround(step.px * opts.font_scale)));
   }
-  for (const Gap& gap : kSpace) {
-    m[gap.name] = opts.density == UiDensity::Compact    ? gap.compact
-                  : opts.density == UiDensity::Spacious ? gap.spacious
-                                                        : gap.comfortable;
-  }
+  m["gap_percent"] = gap_percent(opts.density);
+  for (const Step& gap : kSpace) m[gap.name] = density_gap(gap.px, m["gap_percent"]);
 
   m["row_height"] = dm.row_height;
   m["btn_pad_v"] = dm.btn_pad_v;
@@ -72,7 +79,8 @@ const std::vector<std::string>& metric_names() {
   static const std::vector<std::string> kNames = [] {
     std::vector<std::string> names;
     for (const Step& step : kType) names.emplace_back(step.name);
-    for (const Gap& gap : kSpace) names.emplace_back(gap.name);
+    for (const Step& gap : kSpace) names.emplace_back(gap.name);
+    names.emplace_back("gap_percent");
     for (const char* name : {"row_height", "btn_pad_v", "btn_pad_h", "input_pad_v", "input_pad_h",
                              "card_pad", "radius_xs", "radius_sm", "radius_md", "focus_width"}) {
       names.emplace_back(name);

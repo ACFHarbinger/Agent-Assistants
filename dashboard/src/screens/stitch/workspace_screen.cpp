@@ -1,5 +1,7 @@
 #include "workspace_screen.hpp"
 
+#include "ui/theme/theme_metrics.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -345,8 +347,7 @@ void ClusterPreviewWidget::paintEvent(QPaintEvent* /*event*/) {
 
 StitchWorkspaceWidget::StitchWorkspaceWidget(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
-    root->setSpacing(6);
+    ui::theme_gaps(this, root, "space_sm", {"space_md"});
 
     // --- Shared top Load bar. Tab 6 hides this so labelling does not need a panorama. ---
     panorama_bar_ = new QWidget(this);
@@ -405,6 +406,12 @@ void StitchWorkspaceWidget::sync_panorama_chrome() {
     if (panorama_bar_) panorama_bar_->setVisible(!labeler);
     if (status_strip_) status_strip_->setVisible(!labeler);
     if (status_label_) status_label_->setVisible(!labeler);
+    // The labeler is wider than most windows. Only while it is open may it widen the page, or it
+    // pushes Browse and Load off the edge of the other tabs.
+    if (pan_labeler_) {
+        pan_labeler_->setSizePolicy(labeler ? QSizePolicy::Preferred : QSizePolicy::Ignored,
+                                    QSizePolicy::Preferred);
+    }
     if (labeler && pan_labeler_) pan_labeler_->setFocus(Qt::TabFocusReason);
 }
 

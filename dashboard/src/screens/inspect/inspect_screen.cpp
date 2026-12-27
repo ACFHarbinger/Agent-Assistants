@@ -27,6 +27,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::inspect {
 
 InspectWidget::InspectWidget(QWidget* parent) : QWidget(parent) {
@@ -38,7 +40,7 @@ InspectWidget::~InspectWidget() { drop_loads(); }
 
 void InspectWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
+    ui::theme_gaps(this, root, nullptr, {"space_md"});
 
     // Source bar
     auto* src_row = new QHBoxLayout();

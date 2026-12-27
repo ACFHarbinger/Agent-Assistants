@@ -2,6 +2,7 @@
 
 #include "screens/extract/export/ffmpeg_job.hpp"
 #include "screens/extract/options/options_model.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QByteArray>
 #include <QHBoxLayout>
@@ -46,7 +47,7 @@ FramePickerDialog::FramePickerDialog(const QString& video_path,
         0, total_frames_ - 1);
 
     auto* root = new QVBoxLayout(this);
-    root->setSpacing(8);
+    ui::theme_gaps(this, root, "space_md");
 
     preview_label_ = new QLabel("Rendering frame preview…", this);
     preview_label_->setAlignment(Qt::AlignCenter);

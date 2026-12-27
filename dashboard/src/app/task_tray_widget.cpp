@@ -12,6 +12,8 @@
 #include <functional>
 #include <utility>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard {
 
 namespace {
@@ -56,8 +58,7 @@ TaskTrayWidget::TaskTrayWidget(QWidget* parent) : QFrame(parent) {
   setFixedWidth(kTrayWidth);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(6, 6, 6, 6);
-  layout->setSpacing(4);
+  ui::theme_gaps(this, layout, "space_xs", {"space_sm"});
 
   header_btn_ = new QPushButton(this);
   header_btn_->setObjectName("taskTrayHeader");
@@ -69,8 +70,7 @@ TaskTrayWidget::TaskTrayWidget(QWidget* parent) : QFrame(parent) {
   panel_header_ = new QWidget(this);
   panel_header_->setObjectName("taskTrayTitleBar");
   auto* ph_layout = new QHBoxLayout(panel_header_);
-  ph_layout->setContentsMargins(4, 2, 2, 2);
-  ph_layout->setSpacing(6);
+  ui::theme_gaps(panel_header_, ph_layout, "space_sm", {"space_xs", "space_xxs", "space_xxs", "space_xxs"});
 
   auto* title_lbl = new QLabel(QStringLiteral("Open Tasks"), panel_header_);
   title_lbl->setObjectName("taskTrayTitle");
@@ -96,8 +96,7 @@ TaskTrayWidget::TaskTrayWidget(QWidget* parent) : QFrame(parent) {
   body_ = new QWidget(scroll_);
   body_->setObjectName("taskTrayBody");
   body_layout_ = new QVBoxLayout(body_);
-  body_layout_->setContentsMargins(2, 0, 2, 4);
-  body_layout_->setSpacing(6);
+  ui::theme_gaps(body_, body_layout_, "space_sm", {"space_xxs", "0", "space_xxs", "space_xs"});
   scroll_->setWidget(body_);
   layout->addWidget(scroll_);
 
@@ -172,8 +171,7 @@ QWidget* TaskTrayWidget::make_row(const tasks::Task& task, QWidget* parent) {
   row->setObjectName("taskTrayRow");
   row->setToolTip("Open this task on the Tasks screen");
   auto* v = new QVBoxLayout(row);
-  v->setContentsMargins(8, 6, 8, 6);
-  v->setSpacing(2);
+  ui::theme_gaps(row, v, "space_xxs", {"space_md", "space_sm"});
 
   auto* title = wrapped_label(QString::fromStdString(task.title), row);
   QFont f = title->font();

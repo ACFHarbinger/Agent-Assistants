@@ -29,7 +29,7 @@ void AtlasWidget::build_inspector_tab() {
   cw_hdr->addWidget(cw_close);
   cw_outer->addLayout(cw_hdr);
   causeway_list_layout_ = new QVBoxLayout();
-  causeway_list_layout_->setSpacing(5);
+  ui::theme_gaps(causeway_group_, causeway_list_layout_, "5");
   cw_outer->addLayout(causeway_list_layout_);
   causeway_group_->hide();
   right_lay->addWidget(causeway_group_);
@@ -69,13 +69,13 @@ void AtlasWidget::build_inspector_tab() {
   ui::theme_gaps(inspector_card_, card_lay, "space_md", {"space_xl"});
 
   auto* hero_row = new QHBoxLayout();
-  hero_row->setSpacing(12);
+  ui::theme_gaps(inspector_card_, hero_row, "space_xl");
   hero_avatar_ = new AtlasAvatarWidget(96, inspector_card_);
   hero_avatar_->hide();
   hero_row->addWidget(hero_avatar_, 0, Qt::AlignTop);
 
   auto* meta_col = new QVBoxLayout();
-  meta_col->setSpacing(5);
+  ui::theme_gaps(inspector_card_, meta_col, "5");
 
   title_label_ = new QLabel(QStringLiteral("Select a pin or character"), inspector_card_);
   QFont tf = title_label_->font();
@@ -88,9 +88,9 @@ void AtlasWidget::build_inspector_tab() {
   meta_col->addWidget(title_label_);
 
   auto* conf_col = new QVBoxLayout();
-  conf_col->setSpacing(4);
+  ui::theme_gaps(inspector_card_, conf_col, "space_xs");
   auto* conf_row1 = new QHBoxLayout();
-  conf_row1->setSpacing(6);
+  ui::theme_gaps(inspector_card_, conf_row1, "space_sm");
   primary_conf_chip_ = new QLabel("", inspector_card_);
   primary_conf_chip_->hide();
   conf_row1->addWidget(primary_conf_chip_);
@@ -98,7 +98,7 @@ void AtlasWidget::build_inspector_tab() {
   conf_col->addLayout(conf_row1);
 
   auto* conf_row2 = new QHBoxLayout();
-  conf_row2->setSpacing(6);
+  ui::theme_gaps(inspector_card_, conf_row2, "space_sm");
   secondary_conf_chip_ = new QLabel("", inspector_card_);
   secondary_conf_chip_->hide();
   kind_chip_ = new QLabel("", inspector_card_);
@@ -217,10 +217,10 @@ void AtlasWidget::build_inspector_tab() {
 #endif
   bld_lay->addWidget(buildings_note_);
   buildings_list_layout_ = new QVBoxLayout();
-  buildings_list_layout_->setSpacing(4);
+  ui::theme_gaps(buildings_group_, buildings_list_layout_, "space_xs");
   bld_lay->addLayout(buildings_list_layout_);
   auto* bld_btn_row = new QHBoxLayout();
-  bld_btn_row->setSpacing(6);
+  ui::theme_gaps(buildings_group_, bld_btn_row, "space_sm");
   bld_btn_row->addStretch(1);
   bld_btn_row->addWidget(enter_street_view_btn_);
   bld_btn_row->addWidget(inspect_3d_btn_);
@@ -268,7 +268,7 @@ void AtlasWidget::build_inspector_tab() {
   auto* lc_lay = new QVBoxLayout(last_changed_frame_);
   ui::theme_gaps(last_changed_frame_, lc_lay, "space_xxs", {"space_md", "space_sm"});
   auto* lc_hdr = new QHBoxLayout();
-  lc_hdr->setSpacing(6);
+  ui::theme_gaps(last_changed_frame_, lc_hdr, "space_sm");
   auto* lc_title = new QLabel(QStringLiteral("Last changed"), last_changed_frame_);
   atlas::set_style(lc_title,
       "QLabel { background: transparent; border: none; color: @text_secondary; font-weight: bold; "
@@ -309,7 +309,7 @@ void AtlasWidget::build_inspector_tab() {
   lc_lay->addWidget(last_changed_label_);
   src_lay->addWidget(last_changed_frame_);
   auto* src_btns = new QHBoxLayout();
-  src_btns->setSpacing(8);
+  ui::theme_gaps(source_group_, src_btns, "space_md");
   open_source_btn_ = new QPushButton(QStringLiteral("Open Source (O)"), source_group_);
   open_source_btn_->setCursor(Qt::PointingHandCursor);
   open_source_btn_->setToolTip(

@@ -97,9 +97,13 @@ int main(int argc, char** argv) {
     ws.feature_tabs()->setCurrentIndex(0);
     QApplication::processEvents();
     assert(!ws.findChild<QWidget*>("stitchPanoramaBar")->isHidden());
+    // The labeler is wide; while another tab is open it must not push that tab's buttons out.
+    const int beside_it = ws.minimumSizeHint().width();
+    assert(beside_it < labeler->minimumSizeHint().width());
     ws.feature_tabs()->setCurrentIndex(5);
     QApplication::processEvents();
     assert(ws.findChild<QWidget*>("stitchPanoramaBar")->isHidden());
+    assert(ws.minimumSizeHint().width() >= labeler->minimumSizeHint().width());
 
     const QString frames_parent = tmp.filePath("clip_512b5105");
     const QString frames_dir = frames_parent + "/frames";

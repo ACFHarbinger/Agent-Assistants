@@ -1,5 +1,7 @@
 #include "queue_panel.hpp"
 
+#include "ui/theme/theme_metrics.hpp"
+
 #include <QBoxLayout>
 #include <QComboBox>
 #include <QGroupBox>
@@ -135,10 +137,18 @@ ExtractQueuePanel::ExtractQueuePanel(QWidget* parent) : QWidget(parent) {
 
     // Keep the stacked minimum width even while side by side, so the panel can shrink
     // back below the side-by-side width (the layout would otherwise raise the minimum).
-    const QMargins m = root->contentsMargins();
-    setMinimumWidth(std::max(hold_box->minimumSizeHint().width(), jobs_box->minimumSizeHint().width()) +
-                    m.left() + m.right());
-    apply_box_direction();
+    const auto fit = [this, root, hold_box, jobs_box] {
+        hold_box->layout()->activate();  // drops what the rows inside measured before
+        jobs_box->layout()->activate();
+        const QMargins m = root->contentsMargins();
+        setMinimumWidth(std::max(hold_box->minimumSizeHint().width(), jobs_box->minimumSizeHint().width()) +
+                        m.left() + m.right());
+        apply_box_direction();
+    };
+    fit();
+    // Again for a new theme, once the boxes have it too: they are restyled after this panel.
+    ui::follow_theme(this, QStringLiteral("queueWidths"),
+                     [this, fit] { QMetaObject::invokeMethod(this, fit, Qt::QueuedConnection); });
     refresh_ui();
 }
 

@@ -31,6 +31,7 @@
 #include "screens/cast/cast_widgets.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "ui/frame/screen_status_strip.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::cast {
 
@@ -76,7 +77,7 @@ void CastWidget::set_status_callback(std::function<void(const std::string&)> cal
 
 void CastWidget::build_ui() {
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(this, layout, nullptr, {"space_md", "space_sm"});
   layout->addWidget(build_filters());
   strip_ = new common::ScreenStatusStrip(this);
   layout->addWidget(strip_);

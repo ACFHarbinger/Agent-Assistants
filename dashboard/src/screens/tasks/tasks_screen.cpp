@@ -29,6 +29,7 @@
 #include <set>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include "tasks_screen_detail.hpp"
 
@@ -61,16 +62,15 @@ NoteReaderWidget::NoteReaderWidget(const Task& task,
   connect(autosave_timer_, &QTimer::timeout, this, [this]() { save_answers(false); });
 
   auto* outer = new QVBoxLayout(this);
-  outer->setContentsMargins(8, 8, 8, 8);
-  outer->setSpacing(8);
+  ui::theme_gaps(this, outer, "space_md", {"space_md"});
 
   content_layout_ = new QVBoxLayout();
-  content_layout_->setSpacing(8);
+  ui::theme_gaps(this, content_layout_, "space_md");
   outer->addLayout(content_layout_);
 
   // Footer controls.
   auto* footer = new QHBoxLayout();
-  footer->setSpacing(8);
+  ui::theme_gaps(this, footer, "space_md");
   progress_badge_ = new QLabel(this);
   missing_label_ = new QLabel(this);
   missing_label_->setStyleSheet("color: #f39c12;");
@@ -210,7 +210,7 @@ void NoteReaderWidget::rebuild() {
     box->setProperty("question_id", QString::fromStdString(q.id));
     box->setEnabled(!locked);
     auto* ql = new QVBoxLayout(box);
-    ql->setSpacing(6);
+    ui::theme_gaps(box, ql, "space_sm");
 
     const QString meta = QString("%1%2")
                              .arg(QString::fromStdString(question_kind_label(q.type)),

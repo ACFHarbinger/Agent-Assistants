@@ -21,6 +21,7 @@
 #include "screens/studio/model_editor.hpp"
 #include "screens/studio/studio_screen.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::studio {
 namespace fl = figure_lab;
@@ -28,7 +29,7 @@ namespace fl = figure_lab;
 StudioWorkspace::StudioWorkspace(QWidget* parent) : QWidget(parent) {
   setObjectName("studioWorkspace");
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(this, root, nullptr, {"space_md", "space_sm"});
   auto* top = new QHBoxLayout;
   auto* title = new QLabel(tr("Art & 3D Studio"), this);
   QFont font = title->font();

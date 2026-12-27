@@ -211,7 +211,7 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
 
     // Card header: collapse chevron + "Lady Séraphine → now Aster Kensington" + count pill + jump.
     auto* hdr_row = new QHBoxLayout();
-    hdr_row->setSpacing(5);
+    ui::theme_gaps(card, hdr_row, "5");
 
     auto* toggle_btn = new QPushButton(
         QStringLiteral("%1 %2").arg(collapsed ? QStringLiteral("▸") : QStringLiteral("▾"), title_q),
@@ -263,7 +263,7 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
     if (!collapsed) {
       if (g.occurrences.empty()) {
         auto* empty_row = new QHBoxLayout();
-        empty_row->setSpacing(6);
+        ui::theme_gaps(card, empty_row, "space_sm");
         auto* note = new QLabel(
             QStringLiteral("0 doc occurrences (canon rule: %1)")
                 .arg(QString::fromStdString(g.rule_source.file.empty()
@@ -299,7 +299,7 @@ void AtlasRetiredNamesPanel::rebuild_cards() {
           ui::theme_gaps(row_frame, rlay, "space_xxs", {"space_sm", "space_xs"});
 
           auto* top_row = new QHBoxLayout();
-          top_row->setSpacing(5);
+          ui::theme_gaps(row_frame, top_row, "5");
 
           const QString base_q = QString::fromStdString(concordance_file_basename(occ.file));
           auto* file_lbl = new QLabel(base_q, row_frame);

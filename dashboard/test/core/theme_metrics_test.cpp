@@ -49,7 +49,7 @@ void test_defaults() {
          "controls at Comfortable");
   expect(m, {{"radius_xs", 4}, {"radius_sm", 6}, {"radius_md", 8}, {"focus_width", 2}},
          "corners and the focus ring");
-  check(m.size() == 24, "24 sizes, all listed here (" + std::to_string(m.size()) + ")");
+  check(m.size() == 25, "25 sizes, all listed here (" + std::to_string(m.size()) + ")");
   for (const auto& [name, value] : m) check(value >= 0, name + " is not negative");
   for (const auto& name : metric_names()) check(m.count(name) == 1, name + " is a listed name with a value");
   check(metric_names().size() == m.size(), "the name list and the table agree");
@@ -96,6 +96,14 @@ void test_density() {
          {{"space_xxs", 3}, {"space_xs", 6}, {"space_sm", 9}, {"space_md", 12},
           {"space_lg", 15}, {"space_xl", 18}, {"space_xxl", 24}, {"space_xxxl", 36}},
          "gaps at Spacious");
+
+  check(gap_percent(UiDensity::Compact) == 50 && gap_percent(UiDensity::Comfortable) == 100 &&
+            gap_percent(UiDensity::Spacious) == 150,
+        "half, whole, and one and a half");
+  check(density_gap(9, 50) == 5 && density_gap(5, 50) == 3 && density_gap(9, 150) == 14 && density_gap(9, 100) == 9,
+        "a gap that is no step goes to the nearest pixel");
+  check(density_gap(1, 50) == 1, "a gap never closes");
+  check(density_gap(0, 150) == 0 && density_gap(-1, 50) == -1, "no gap stays none, and so does one that is not set");
 
   // Whatever the numbers become: a larger name is a larger gap at every density, so two
   // steps never collapse into one, and a roomier density never makes a gap smaller.

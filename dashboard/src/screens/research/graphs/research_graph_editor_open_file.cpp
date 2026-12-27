@@ -49,6 +49,7 @@
 #include <set>
 #include "core/server_config.hpp"
 #include "research_graph_editor_detail.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 
 
@@ -252,7 +253,7 @@ void ResearchGraphEditor::rebuild_form() {
   rebuilding_form_ = true;
   auto* host = new QWidget;
   auto* outer = new QVBoxLayout(host);
-  outer->setContentsMargins(10, 10, 10, 10);
+  ui::theme_gaps(host, outer, nullptr, {"space_lg"});
   const GraphNode* node = loaded_ && !selected_id_.isEmpty() ? workflow_.node(ss(selected_id_)) : nullptr;
   if (!node) {
     auto* hint = new QLabel(loaded_ ? tr("Select a node to edit its literal inputs.")

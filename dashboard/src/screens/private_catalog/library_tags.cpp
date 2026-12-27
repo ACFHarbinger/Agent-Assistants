@@ -1,5 +1,6 @@
 #include "library_tags.hpp"
 #include "private_catalog_controls.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QGroupBox>
 #include <QListWidget>
@@ -17,7 +18,7 @@ LibraryTags::LibraryTags(QWidget* parent) : QWidget(parent) {
 
   auto* left = new QGroupBox(tr("Categories"), split);
   auto* filters = new QVBoxLayout(left);
-  filters->setContentsMargins(10, 20, 10, 10);
+  ui::theme_gaps(left, filters, nullptr, {"space_lg", "20", "space_lg", "space_lg"});
   auto* actions = new QHBoxLayout;
   filters->addLayout(actions);
   for (bool all : {true, false}) {
@@ -43,7 +44,7 @@ LibraryTags::LibraryTags(QWidget* parent) : QWidget(parent) {
 
   auto* right = new QGroupBox(tr("Tags"), split);
   auto* browser = new QVBoxLayout(right);
-  browser->setContentsMargins(10, 20, 10, 10);
+  ui::theme_gaps(right, browser, nullptr, {"space_lg", "20", "space_lg", "space_lg"});
   auto* create = new QHBoxLayout;
   target_ = new QComboBox(right);
   target_->setObjectName("libraryTagTarget");

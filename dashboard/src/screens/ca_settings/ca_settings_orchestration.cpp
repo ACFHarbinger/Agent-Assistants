@@ -8,6 +8,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_settings/ca_settings_tabs.hpp"
 #include "screens/ca_settings/ca_settings_widgets.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_settings {
 
@@ -70,7 +71,7 @@ OrchestrationTab::OrchestrationTab(CaTransport* transport, QWidget* parent) : Se
     row->addStretch(1);
     policy->addLayout(row);
     policy->addWidget(muted_label(pw, qs(spec.hint)));
-    policy->addSpacing(4);
+    ui::theme_add_space(policy->parentWidget(), policy, "space_xs");
 
     if (field == "memory_recall_enabled") {
       QPushButton* pill = nullptr;

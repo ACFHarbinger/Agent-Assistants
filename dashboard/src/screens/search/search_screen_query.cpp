@@ -26,6 +26,7 @@
 
 #include "ui/data/query_chips.hpp"
 #include "ui/data/query_desk.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::search {
 
@@ -79,7 +80,7 @@ void SearchWidget::rebuild_include_chips() {
     frame->setStyleSheet(chip_style(query_chips::chip_is_permanent(chip),
                                     QString::fromStdString(chip.badge)));
     auto* row = new QHBoxLayout(frame);
-    row->setContentsMargins(6, 2, 6, 2);
+    ui::theme_gaps(frame, row, nullptr, {"space_sm", "space_xxs"});
     row->addWidget(new QLabel(QString::fromStdString(chip.tag), frame));
     if (query_chips::chip_remove_allowed(chip, partner)) {
       auto* remove = new QPushButton(QStringLiteral("×"), frame);
@@ -141,7 +142,7 @@ void SearchWidget::rebuild_exclude_chips() {
     frame->setStyleSheet(chip_style(query_chips::chip_is_permanent(chip),
                                     QString::fromStdString(chip.badge)));
     auto* row = new QHBoxLayout(frame);
-    row->setContentsMargins(6, 2, 6, 2);
+    ui::theme_gaps(frame, row, nullptr, {"space_sm", "space_xxs"});
     row->addWidget(new QLabel(QStringLiteral("−%1").arg(QString::fromStdString(chip.tag)), frame));
     if (query_chips::chip_remove_allowed(chip, partner)) {
       auto* remove = new QPushButton(QStringLiteral("×"), frame);

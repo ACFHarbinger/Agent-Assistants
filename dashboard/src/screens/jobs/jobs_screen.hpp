@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -111,6 +112,8 @@ class JobQueueWidget : public QWidget {
     int in_flight_ = 0;
 
   // Middle: Jobs list.
+  // Form, list and selected job, before a person moves them.
+  const QList<int> kColumnWidths{330, 440, 330};
   QSplitter* splitter_ = nullptr;
   QLabel* jobs_count_label_ = nullptr;
   QComboBox* filter_combo_ = nullptr;

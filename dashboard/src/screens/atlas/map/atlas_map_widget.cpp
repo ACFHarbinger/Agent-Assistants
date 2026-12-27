@@ -114,6 +114,7 @@ AtlasMapWidget::AtlasMapWidget(QWidget* parent) : QWidget(parent) {
       "QLabel { background: transparent; color: @text; padding: 0 @space_sm; font-weight: 600; }"));
 
   auto* hud_layout = new extract::FlowLayout(hud_bar_, 3, 3);
+  ui::theme_flow_gaps(hud_bar_, hud_layout, "3", "3");
   ui::theme_gaps(hud_bar_, hud_layout, "space_xxs", {"space_sm", "space_xs"});
 
   zoom_out_btn_ = new QToolButton(hud_bar_);
@@ -216,7 +217,7 @@ AtlasMapWidget::AtlasMapWidget(QWidget* parent) : QWidget(parent) {
   pop_l->addWidget(confidence_locked_chk_);
 
   auto* op_row = new QHBoxLayout();
-  op_row->setContentsMargins(0, 4, 0, 0);
+  ui::theme_gaps(layers_popover_, op_row, nullptr, {"0", "space_xs", "0", "0"});
   auto* op_cap = new QLabel("Region Art Opacity:", layers_popover_);
   region_opacity_label_ = new QLabel("80%", layers_popover_);
   set_style(region_opacity_label_, QStringLiteral("color: @text; font-weight: 600;"));

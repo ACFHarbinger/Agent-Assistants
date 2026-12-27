@@ -1,5 +1,7 @@
 #include "extract_player_widget.hpp"
 #include "flow_layout.hpp"
+#include "ui/frame/content_height.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QAbstractSpinBox>
 #include <QAction>
@@ -40,8 +42,7 @@ ExtractPlayerWidget::~ExtractPlayerWidget() {
 
 void ExtractPlayerWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(6, 6, 6, 6);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"space_sm"});
 
   // 1. Multi-video tabs strip (parity rows 12-16).
   tabs_ = new VideoTabsWidget(this);
@@ -58,7 +59,7 @@ void ExtractPlayerWidget::build_ui() {
 
   // 3. Scrub bar + TimeInput + Duration + Format selector.
   auto* timeline_row = new QHBoxLayout();
-  timeline_row->setSpacing(8);
+  ui::theme_gaps(this, timeline_row, "space_md");
 
   time_input_ = new TimeInputWidget(this);
   timeline_row->addWidget(time_input_);
@@ -83,6 +84,7 @@ void ExtractPlayerWidget::build_ui() {
   // 4. Main transport toolbar.
   // Wraps onto a second line only when the player column is too narrow for one.
   auto* transport = new FlowLayout(nullptr, 6, 4);
+  ui::theme_flow_gaps(this, transport, "space_sm", "space_xs");
 
   auto make_btn = [this](const QString& text, const QString& tip) {
     auto* btn = new QPushButton(text, this);
@@ -217,6 +219,7 @@ void ExtractPlayerWidget::build_ui() {
 
   // 5. Range / Cuts / Tags quick strip (parity rows 33, 37-42).
   auto* range_row = new FlowLayout(nullptr, 6, 4);
+  ui::theme_flow_gaps(this, range_row, "space_sm", "space_xs");
 
   auto* range_caption = new QLabel("Extraction range", this);
   range_caption->setObjectName("extractRangeCaption");
@@ -258,8 +261,7 @@ void ExtractPlayerWidget::build_ui() {
   // 5b. Cuts & Tags interactive chips bar (auto-hidden when empty; parity rows 40 & 42).
   chips_bar_ = new QWidget(this);
   auto* chips_layout = new QHBoxLayout(chips_bar_);
-  chips_layout->setContentsMargins(0, 0, 0, 0);
-  chips_layout->setSpacing(4);
+  ui::theme_gaps(chips_bar_, chips_layout, "space_xs", {"0"});
   chips_bar_->hide();
   root->addWidget(chips_bar_);
 
@@ -268,6 +270,7 @@ void ExtractPlayerWidget::build_ui() {
   status_banner_->setWordWrap(true);
   status_banner_->hide();
   root->addWidget(status_banner_);
+  new ui::ContentHeight(this);  // the rows of controls wrap in a narrow column
 }
 
 void ExtractPlayerWidget::wire_signals() {

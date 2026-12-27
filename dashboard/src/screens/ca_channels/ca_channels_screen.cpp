@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_channels {
 
@@ -54,11 +55,11 @@ void CaChannelsWidget::build_ui() {
   auto* split = new QSplitter(Qt::Horizontal, this);
   auto* left = new QWidget(split);
   auto* ll = new QVBoxLayout(left);
-  ll->setContentsMargins(0, 0, 6, 0);
+  ui::theme_gaps(left, ll, nullptr, {"0", "0", "space_sm", "0"});
   channel_list_ = new QListWidget(left);
   channel_list_->setObjectName(QStringLiteral("caChannelsList"));
   channel_list_->setWordWrap(true);
-  channel_list_->setSpacing(3);
+  ui::theme_list_gap(channel_list_, "3");
   // currentItemChanged follows the keyboard as well as the mouse.
   connect(channel_list_, &QListWidget::currentItemChanged, this,
           [this](QListWidgetItem* item, QListWidgetItem*) {
@@ -71,7 +72,7 @@ void CaChannelsWidget::build_ui() {
   auto* form = new QFrame(left);
   form->setObjectName(QStringLiteral("pipelineRow"));
   auto* fl = new QGridLayout(form);
-  fl->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(form, fl, nullptr, {"space_md", "space_sm"});
   fl->addWidget(bold_label(form, QStringLiteral("New channel")), 0, 0, 1, 2);
   name_edit_ = new QLineEdit(form);
   name_edit_->setObjectName(QStringLiteral("caChannelsName"));
@@ -94,7 +95,7 @@ void CaChannelsWidget::build_ui() {
 
   auto* right = new QWidget(split);
   auto* rl = new QVBoxLayout(right);
-  rl->setContentsMargins(6, 0, 0, 0);
+  ui::theme_gaps(right, rl, nullptr, {"space_sm", "0", "0", "0"});
   channel_title_ = bold_label(right, QStringLiteral("No channel selected"));
   rl->addWidget(channel_title_);
   channel_topic_ = muted_label(right, QString());
@@ -102,7 +103,7 @@ void CaChannelsWidget::build_ui() {
   message_list_ = new QListWidget(right);
   message_list_->setObjectName(QStringLiteral("caChannelsMessages"));
   message_list_->setWordWrap(true);
-  message_list_->setSpacing(4);
+  ui::theme_list_gap(message_list_, "space_xs");
   message_list_->setSelectionMode(QAbstractItemView::NoSelection);
   rl->addWidget(message_list_, 1);
   rl->addWidget(muted_label(right, QStringLiteral(

@@ -18,6 +18,7 @@
 #include <cmath>
 
 #include "task_image_loader.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::tasks::detail_tasks_screen {
 namespace {
@@ -214,7 +215,7 @@ TaskImageWindow::TaskImageWindow(const QString& path, const QString& label, QPoi
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
   auto* toolbar = new QHBoxLayout;
-  toolbar->setContentsMargins(10, 6, 10, 6);
+  ui::theme_gaps(this, toolbar, nullptr, {"space_lg", "space_sm"});
   auto* dimensions = new QLabel(this);
   dimensions->setObjectName("taskImageDimensions");
   auto* percent = new QLabel(this);

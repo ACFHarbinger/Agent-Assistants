@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "ca_tasks_screen_detail.hpp"
 
 namespace rp::dashboard::ca_tasks {
@@ -76,7 +77,7 @@ void CaTasksWidget::build_ui() {
 
   auto* detail = new QWidget(split);
   auto* dl = new QVBoxLayout(detail);
-  dl->setContentsMargins(6, 0, 0, 0);
+  ui::theme_gaps(detail, dl, nullptr, {"space_sm", "0", "0", "0"});
   auto* head = new QHBoxLayout();
   title_label_ = bold_label(detail, QStringLiteral("No task selected"));
   title_label_->setObjectName(QStringLiteral("caTasksTitle"));
@@ -102,7 +103,7 @@ void CaTasksWidget::build_ui() {
   auto* actions = new QFrame(detail);
   actions->setObjectName(QStringLiteral("pipelineRow"));
   auto* grid = new QGridLayout(actions);
-  grid->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(actions, grid, nullptr, {"space_md", "space_sm"});
   grid->addWidget(muted_label(actions, QStringLiteral("From")), 0, 0);
   from_edit_ = new QLineEdit(actions);
   from_edit_->setObjectName(QStringLiteral("caTasksFrom"));

@@ -15,6 +15,7 @@
 
 #include "core/settings_store.hpp"
 #include "core/theme.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard {
 namespace {
@@ -102,8 +103,7 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   setMinimumSize(450, 360);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setSpacing(16);
-  layout->setContentsMargins(24, 20, 24, 20);
+  ui::theme_gaps(this, layout, "space_xxl", {"space_xxxl", "20"});
 
   auto* header = new QHBoxLayout;
   title_ = new QLabel(QStringLiteral("Account Login"), this);
@@ -156,7 +156,7 @@ LocalLoginWindow::LocalLoginWindow(LocalAccountStore& accounts, SettingsStore& s
   layout->addWidget(status_);
 
   auto* buttons = new QHBoxLayout;
-  buttons->setSpacing(10);
+  ui::theme_gaps(this, buttons, "space_lg");
   create_ = new QPushButton(QStringLiteral("Create Account"), this);
   create_->setObjectName(QStringLiteral("CreateAccountButton"));
   sign_in_ = new QPushButton(QStringLiteral("Sign in"), this);

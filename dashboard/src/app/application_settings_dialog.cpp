@@ -23,6 +23,7 @@
 #include "core/global_shortcuts.hpp"
 #include "core/settings_transfer.hpp"
 #include "core/theme_settings.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard {
 
@@ -76,8 +77,7 @@ ApplicationSettingsDialog::ApplicationSettingsDialog(MainWindow* window, Setting
   draft_ = saved_;
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(20, 20, 20, 20);
-  layout->setSpacing(12);
+  ui::theme_gaps(this, layout, "space_xl", {"20"});
   auto* heading = new QLabel(windowTitle());
   heading->setObjectName("statValue");
   layout->addWidget(heading);
@@ -165,7 +165,7 @@ QVBoxLayout* ApplicationSettingsDialog::add_page(Page page, const QString& title
   scroll->setFrameShape(QFrame::NoFrame);
   auto* body = new QWidget;
   auto* layout = new QVBoxLayout(body);
-  layout->setSpacing(14);
+  ui::theme_gaps(body, layout, "14");
   scroll->setWidget(body);
   tabs_->addTab(scroll, title);
   return layout;

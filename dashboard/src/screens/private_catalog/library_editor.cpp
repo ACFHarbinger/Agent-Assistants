@@ -32,9 +32,11 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include "private_catalog_controls.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::private_catalog {
 namespace {
@@ -67,8 +69,13 @@ QVBoxLayout* section(QVBoxLayout* layout, const QString& title) {
   auto* box = new QGroupBox(title);
   layout->addWidget(box);
   auto* content = new QVBoxLayout(box);
-  content->setContentsMargins(10, 20, 10, 10);
+  ui::theme_gaps(box, content, nullptr, {"space_lg", "20", "space_lg", "space_lg"});
   return content;
+}
+
+void fit_tag_rows(QTreeWidget* tree) {
+  for (QTreeWidgetItemIterator it(tree); *it; ++it)
+    if (const auto* row = tree->itemWidget(*it, 0)) (*it)->setSizeHint(0, row->sizeHint());
 }
 
 }  // namespace
@@ -99,7 +106,7 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   scroll_->setWidget(page);
 
   auto* main = new QVBoxLayout(page);
-  main->setSpacing(9);
+  ui::theme_gaps(page, main, "9");
   auto* top = new QHBoxLayout;
   portrait_ = new QHBoxLayout;
   top->addLayout(portrait_);
@@ -316,6 +323,14 @@ LibraryEditor::LibraryEditor(QString kind, QWidget* parent) : QWidget(parent), k
   groups_->setRootIsDecorated(false);
   groups_->setFixedHeight(100);
   tags->addWidget(groups_);
+  // After the change of theme has reached the rows, which are restyled after the tree. A new size
+  // hint alone does not move the widgets on the rows.
+  ui::follow_theme(groups_, QStringLiteral("libraryTagRows"), [this] {
+    QTimer::singleShot(0, groups_, [this] {
+      fit_tag_rows(groups_);
+      groups_->doItemsLayout();
+    });
+  });
   connect(add, &QPushButton::clicked, this, &LibraryEditor::add_tag);
   connect(tag_, &QLineEdit::returnPressed, this, &LibraryEditor::add_tag);
 
@@ -954,9 +969,9 @@ void LibraryEditor::update_tags() {
     for (const auto& value : it.value().toArray()) {
       const auto text = value.toString();
       auto* item = new QTreeWidgetItem(header);
-      auto* row = new QWidget;
+      auto* row = new QWidget(groups_);
       auto* layout = new QHBoxLayout(row);
-      layout->setContentsMargins(2, 1, 2, 1);
+      ui::theme_gaps(row, layout, nullptr, {"space_xxs", "1"});
       auto* chip = plain_label(row);
       chip->setText(text);
       chip->setObjectName("libraryTag");
@@ -966,7 +981,6 @@ void LibraryEditor::update_tags() {
       discard->setAccessibleName(tr("Remove %1").arg(text));
       discard->setStyleSheet("padding: 1px 5px;");
       layout->addWidget(discard);
-      item->setSizeHint(0, layout->sizeHint());
       groups_->setItemWidget(item, 0, row);
       connect(discard, &QPushButton::clicked, this, [this, category, text] {
         auto tags = tags_.value(category).toArray();
@@ -979,6 +993,7 @@ void LibraryEditor::update_tags() {
     }
     header->setExpanded(true);
   }
+  fit_tag_rows(groups_);
 }
 
 }  // namespace rp::dashboard::private_catalog

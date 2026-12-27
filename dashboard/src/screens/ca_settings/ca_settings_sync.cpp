@@ -7,6 +7,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_settings/ca_settings_tabs.hpp"
 #include "screens/ca_settings/ca_settings_widgets.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_settings {
 
@@ -51,7 +52,7 @@ SyncTab::SyncTab(CaTransport* transport, QWidget* parent) : SettingsTabBase(tran
   add(QStringLiteral("Push to Drive"), "caSettingsSyncUp", [this] { start("up"); });
   add(QStringLiteral("Pull from Drive"), "caSettingsSyncDown", [this] { start("down"); });
   add(QStringLiteral("Sync both ways"), "caSettingsSyncBoth", [this] { start("sync"); });
-  actions->addSpacing(16);
+  ui::theme_add_space(card->parentWidget(), actions, "space_xxl");
   add(QStringLiteral("Retry"), "caSettingsSyncRetry", [this] { retry(); });
   add(QStringLiteral("Cancel"), "caSettingsSyncCancel", [this] { cancel(); });
   actions->addStretch(1);

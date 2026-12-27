@@ -8,6 +8,7 @@
 #include "screens/ca_overview/ca_overview_screen.hpp"
 #include "screens/tasks/register.hpp"
 #include "screens/tasks/tasks_screen.hpp"
+#include "ui/theme/density_style.hpp"
 
 namespace rp::dashboard {
 
@@ -184,6 +185,14 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     place_toast_overlay();
   }
   return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+  QMainWindow::changeEvent(event);
+  // KDE gives the application another style when the person picks one in System Settings, and the
+  // density goes with the old one. Later, not now: Qt is still handing the new style out.
+  if (event->type() == QEvent::StyleChange && !ui::has_density_style())
+    QMetaObject::invokeMethod(this, [] { ui::install_density_style(); }, Qt::QueuedConnection);
 }
 
 bool MainWindow::handle_escape_for_widget(QWidget* target) {

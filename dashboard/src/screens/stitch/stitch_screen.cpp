@@ -2,6 +2,7 @@
 
 #include "workspace_model.hpp"
 #include "ui/frame/contact_sheet_keys.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QKeyEvent>
 
@@ -41,8 +42,7 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     root->addWidget(status_strip_);
     connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
             [this] { refresh_recent_jobs(); });
-    root->setContentsMargins(8, 8, 8, 8);
-    root->setSpacing(6);
+    ui::theme_gaps(this, root, "space_sm", {"space_md"});
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
 
@@ -52,8 +52,7 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     left_scroll->setFrameShape(QFrame::NoFrame);
     auto* left_panel = new QWidget(left_scroll);
     auto* left_layout = new QVBoxLayout(left_panel);
-    left_layout->setContentsMargins(0, 0, 6, 0);
-    left_layout->setSpacing(8);
+    ui::theme_gaps(left_panel, left_layout, "space_md", {"0", "0", "space_sm", "0"});
 
     // --- Inputs list ---
     auto* in_box = new QGroupBox("Stitch Inputs", left_panel);
@@ -237,8 +236,7 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     // ======================== RIGHT COLUMN: Output Preview & Recent Jobs ========================
     auto* right_panel = new QWidget(splitter);
     auto* right_layout = new QVBoxLayout(right_panel);
-    right_layout->setContentsMargins(6, 0, 0, 0);
-    right_layout->setSpacing(8);
+    ui::theme_gaps(right_panel, right_layout, "space_md", {"space_sm", "0", "0", "0"});
 
     auto* prev_box = new QGroupBox("Stitched Output Preview", right_panel);
     auto* prev_layout = new QVBoxLayout(prev_box);

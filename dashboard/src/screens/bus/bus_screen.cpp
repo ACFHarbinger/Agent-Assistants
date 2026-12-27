@@ -11,6 +11,7 @@
 
 #include "bus_row_style.hpp"
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -66,7 +67,7 @@ QWidget* BusWidget::build_questions_tab() {
   show_answered_ = new QCheckBox("Show answered", tab);
   connect(show_answered_, &QCheckBox::toggled, this, [this] { reload_questions_only(); });
   bar->addWidget(show_answered_);
-  bar->addSpacing(12);
+  ui::theme_add_space(tab, bar, "space_xl");
   questions_summary_ = new QLabel("0 waiting on Cross", tab);
   bar->addWidget(questions_summary_, 1);
   layout->addLayout(bar);

@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_schedule {
 
@@ -63,7 +64,7 @@ void CaScheduleWidget::build_ui() {
   auto* trigger = new QFrame(this);
   trigger->setObjectName(QStringLiteral("pipelineRow"));
   auto* tl = new QGridLayout(trigger);
-  tl->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(trigger, tl, nullptr, {"space_md", "space_sm"});
   auto* head = new QHBoxLayout();
   head->addWidget(bold_label(trigger, QStringLiteral("Schedule trigger (systemd user timer)")));
   trigger_pill_ = make_pill(trigger);
@@ -132,7 +133,7 @@ void CaScheduleWidget::build_ui() {
 
   auto* right = new QWidget(split);
   auto* rl = new QVBoxLayout(right);
-  rl->setContentsMargins(6, 0, 0, 0);
+  ui::theme_gaps(right, rl, nullptr, {"space_sm", "0", "0", "0"});
   auto* dhead = new QHBoxLayout();
   detail_title_ = bold_label(right, QStringLiteral("No goal selected"));
   detail_title_->setWordWrap(true);
@@ -152,7 +153,7 @@ void CaScheduleWidget::build_ui() {
   auto* form = new QFrame(right);
   form->setObjectName(QStringLiteral("pipelineRow"));
   auto* fl = new QGridLayout(form);
-  fl->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(form, fl, nullptr, {"space_md", "space_sm"});
   fl->addWidget(bold_label(form, QStringLiteral("New scheduled goal")), 0, 0, 1, 4);
   name_edit_ = line(form, "caScheduleName", QStringLiteral("Name, e.g. Nightly review"));
   fl->addWidget(name_edit_, 1, 0, 1, 2);

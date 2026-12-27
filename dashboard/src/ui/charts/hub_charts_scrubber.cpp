@@ -18,6 +18,7 @@
 #include <functional>
 
 #include "ui/charts/hub_charts_detail.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ui {
 
@@ -192,11 +193,10 @@ ActivityScrubberWidget::ActivityScrubberWidget(QWidget* parent) : QWidget(parent
   setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(10, 8, 10, 8);
-  layout->setSpacing(6);
+  theme_gaps(this, layout, "space_sm", {"space_lg", "space_md"});
 
   auto* top = new QHBoxLayout();
-  top->setSpacing(6);
+  theme_gaps(this, top, "space_sm");
   auto* title = new QLabel(QStringLiteral("Activity Timeline Replay"), this);
   QFont tf = title->font();
   tf.setBold(true);
@@ -229,7 +229,7 @@ ActivityScrubberWidget::ActivityScrubberWidget(QWidget* parent) : QWidget(parent
   layout->addWidget(track_);
 
   auto* controls = new QHBoxLayout();
-  controls->setSpacing(6);
+  theme_gaps(this, controls, "space_sm");
   step_back_btn_ = new QPushButton(QStringLiteral("|<"), this);
   step_back_btn_->setObjectName(QStringLiteral("scrubberStepBack"));
   step_back_btn_->setToolTip(QStringLiteral("Previous event"));
@@ -349,8 +349,14 @@ QPushButton* ActivityScrubberWidget::window_button(const QString& window_id) con
   return it != window_buttons_.end() ? it->second : nullptr;
 }
 
-QSize ActivityScrubberWidget::sizeHint() const { return {520, 128}; }
-QSize ActivityScrubberWidget::minimumSizeHint() const { return {320, 118}; }
+// The gaps between and around the three rows are 28 px at Comfortable: 128 and 118 px in all.
+static int gaps_height(const QLayout* rows) {
+  const QMargins sides = rows->contentsMargins();
+  return sides.top() + sides.bottom() + 2 * rows->spacing();
+}
+
+QSize ActivityScrubberWidget::sizeHint() const { return {520, 100 + gaps_height(layout())}; }
+QSize ActivityScrubberWidget::minimumSizeHint() const { return {320, 90 + gaps_height(layout())}; }
 
 void ActivityScrubberWidget::update_window_buttons() {
   for (const auto& [win, btn] : window_buttons_) {

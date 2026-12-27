@@ -37,8 +37,7 @@ void AtlasWidget::build_directory_and_gaps_tabs() {
   auto* lint_gaps_lay = new QVBoxLayout(lint_gaps_pane);
   ui::theme_gaps(lint_gaps_pane, lint_gaps_lay, "space_xs", {"0"});
   auto* lint_gaps_hdr_row = new QHBoxLayout();
-  lint_gaps_hdr_row->setContentsMargins(0, 0, 0, 0);
-  lint_gaps_hdr_row->setSpacing(6);
+  ui::theme_gaps(lint_gaps_pane, lint_gaps_hdr_row, "space_sm", {"0"});
   lint_gaps_header_label_ = new QLabel(QStringLiteral("Index & Lint Gaps (0)"), lint_gaps_pane);
   atlas::set_style(lint_gaps_header_label_,
       "QLabel { background: @surface_alt; color: @accent; border: 1px solid @border; "

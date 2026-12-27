@@ -15,6 +15,7 @@
 
 #include "core/settings_store.hpp"
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "ca_board_screen_detail.hpp"
 
 namespace rp::dashboard::ca_board {
@@ -203,7 +204,7 @@ void CaBoardWidget::render_board() {
       list->setWordWrap(true);
       list->setMinimumWidth(110);
       list->setTextElideMode(Qt::ElideRight);
-      list->setSpacing(4);  // a gap between cards
+      ui::theme_list_gap(list, "space_xs");  // a gap between cards
       v->addWidget(header);
       v->addWidget(list, 1);
       row->addWidget(frame, 1);

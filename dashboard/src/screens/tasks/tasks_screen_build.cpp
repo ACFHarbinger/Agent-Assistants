@@ -31,6 +31,7 @@
 #include <set>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include "tasks_screen_detail.hpp"
 
@@ -76,8 +77,7 @@ TasksWidget::TasksWidget(QWidget* parent) : QWidget(parent), images_(new TaskIma
 
 void TasksWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(10, 10, 10, 10);
-  root->setSpacing(8);
+  ui::theme_gaps(this, root, "space_md", {"space_lg"});
 
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
   root->addWidget(status_strip_);
@@ -168,8 +168,7 @@ void TasksWidget::build_ui() {
   scroll_->setFrameShape(QFrame::NoFrame);
   cards_host_ = new QWidget(scroll_);
   cards_layout_ = new QVBoxLayout(cards_host_);
-  cards_layout_->setContentsMargins(0, 0, 0, 0);
-  cards_layout_->setSpacing(10);
+  ui::theme_gaps(cards_host_, cards_layout_, "space_lg", {"0"});
   scroll_->setWidget(cards_host_);
   root->addWidget(scroll_, 1);
   // Open notes can grow when their pictures finish decoding. Wait until

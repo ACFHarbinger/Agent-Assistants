@@ -33,6 +33,10 @@ const QColor kChannelColours[kChannels] = {QColor(230, 80, 80), QColor(80, 200, 
                                            QColor(200, 200, 200), QColor(240, 200, 80)};
 // The grey and yellow curves only show on a dark ground, so the plot keeps one in every theme.
 const QColor kPlotGround(11, 14, 19);
+QString alpha_line(double transparent, double translucent) {
+  return InspectView::tr("alpha: %1% transparent, %2% translucent").arg(transparent, 0, 'f', 2).arg(translucent, 0, 'f', 2);
+}
+
 }  // namespace
 
 // ------------------------------------------------------------------ loupe
@@ -202,11 +206,19 @@ InspectView::InspectView(ResearchClient* client, QWidget* parent) : QWidget(pare
   stats_->setStyleSheet("font-family: monospace;");
   ui::set_label_tone(stats_, "secondary");
   stats_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  // As wide as its longest line from the start, or the picture beside it jumps on every load.
+  const auto keep_width = [this] {
+    stats_->ensurePolished();
+    stats_->setMinimumWidth(stats_->fontMetrics().horizontalAdvance(alpha_line(100, 100)));
+  };
+  keep_width();
+  ui::follow_theme(stats_, QStringLiteral("statsWidth"), keep_width);
   side->addWidget(stats_);
   side->addStretch(1);
   auto* side_host = new QWidget(this);
   side_host->setLayout(side);
-  side_host->setFixedWidth(330);
+  side_host->setMinimumWidth(330);
+  side_host->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
   body->addWidget(side_host);
   root->addLayout(body, 1);
 
@@ -459,8 +471,7 @@ void InspectView::update_stats() {
                 .arg(s.min, 4).arg(s.max, 3).arg(s.p01, 3).arg(s.p99, 3);
   }
   const double n = double(hist_.pixels);
-  text += tr("alpha: %1% transparent, %2% translucent\n")
-              .arg(100.0 * hist_.transparent / n, 0, 'f', 2).arg(100.0 * hist_.translucent / n, 0, 'f', 2);
+  text += alpha_line(100.0 * hist_.transparent / n, 100.0 * hist_.translucent / n) + '\n';
   js_luma_ = 0;
   if (ref_hist_.pixels) {
     js_luma_ = histogram_js(hist_, ref_hist_, Channel::Luma);

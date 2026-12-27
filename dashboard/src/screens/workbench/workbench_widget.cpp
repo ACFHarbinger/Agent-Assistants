@@ -33,6 +33,7 @@
 #include "screens/workbench/workbench_canvas.hpp"
 
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include "workbench_widget_detail.hpp"
 
@@ -56,12 +57,11 @@ void WorkbenchWidget::set_api_client(rp::dashboard::ApiClient* api) { api_ = api
 
 void WorkbenchWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(8, 8, 8, 8);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"space_md"});
 
   // Top toolbar row 1: Mode, Run name, File I/O, Run/Stop.
   auto* bar = new QHBoxLayout();
-  bar->setSpacing(6);
+  ui::theme_gaps(this, bar, "space_sm");
 
   auto* mode_lbl = new QLabel(QStringLiteral("Mode:"), this);
   mode_combo_ = new QComboBox(this);
@@ -112,7 +112,7 @@ void WorkbenchWidget::build_ui() {
   bar->addWidget(mode_combo_);
   bar->addWidget(run_lbl);
   bar->addWidget(run_name_edit_);
-  bar->addSpacing(4);
+  ui::theme_add_space(this, bar, "space_xs");
   bar->addWidget(catalog_btn);
   bar->addWidget(open_btn);
   bar->addWidget(save_btn);
@@ -126,7 +126,7 @@ void WorkbenchWidget::build_ui() {
 
   // Toolbar row 2: Edit, History, Grouping, Layout.
   auto* edit_bar = new QHBoxLayout();
-  edit_bar->setSpacing(6);
+  ui::theme_gaps(this, edit_bar, "space_sm");
 
   undo_btn_ = new QPushButton(QStringLiteral("Undo"), this);
   undo_btn_->setToolTip(QStringLiteral("Undo (Ctrl+Z)"));
@@ -166,13 +166,13 @@ void WorkbenchWidget::build_ui() {
 
   edit_bar->addWidget(undo_btn_);
   edit_bar->addWidget(redo_btn_);
-  edit_bar->addSpacing(6);
+  ui::theme_add_space(this, edit_bar, "space_sm");
   edit_bar->addWidget(copy_btn);
   edit_bar->addWidget(paste_btn);
   edit_bar->addWidget(grp_btn);
   edit_bar->addWidget(ungrp_btn);
   edit_bar->addWidget(del_btn);
-  edit_bar->addSpacing(6);
+  ui::theme_add_space(this, edit_bar, "space_sm");
   edit_bar->addWidget(layout_btn);
   edit_bar->addWidget(fit_btn);
   edit_bar->addStretch(1);
@@ -185,8 +185,7 @@ void WorkbenchWidget::build_ui() {
   // Left: L0 Component Palette.
   auto* left_pane = new QWidget(main_splitter_);
   auto* left_lay = new QVBoxLayout(left_pane);
-  left_lay->setContentsMargins(0, 0, 0, 0);
-  left_lay->setSpacing(4);
+  ui::theme_gaps(left_pane, left_lay, "space_xs", {"0"});
   auto* pal_title = new QLabel(QStringLiteral("L0 Components"), left_pane);
   palette_search_ = new QLineEdit(left_pane);
   palette_search_->setPlaceholderText(QStringLiteral("Filter components…"));
@@ -251,7 +250,7 @@ void WorkbenchWidget::build_ui() {
 
   auto* params_tab = new QWidget(right_tabs_);
   auto* params_lay = new QVBoxLayout(params_tab);
-  params_lay->setContentsMargins(6, 6, 6, 6);
+  ui::theme_gaps(params_tab, params_lay, nullptr, {"space_sm"});
   node_header_label_ = new QLabel(QStringLiteral("Select a node to edit L0 parameters"), params_tab);
   node_header_label_->setWordWrap(true);
   param_scroll_ = new QScrollArea(params_tab);

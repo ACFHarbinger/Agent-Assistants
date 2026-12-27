@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::studio {
 namespace fl = figure_lab;
@@ -53,7 +54,7 @@ void ModelEditor::buildControls() {
   scroll->setMaximumWidth(375);
   controls_ = new QWidget;
   auto* rail = new QVBoxLayout(controls_);
-  rail->setContentsMargins(1, 0, 6, 0);
+  ui::theme_gaps(controls_, rail, nullptr, {"1", "0", "space_sm", "0"});
   const auto scale = [this](QGridLayout* grid, int row, int i, const QString& text, const QString& key) {
     auto* label = new QLabel(text, controls_);
     auto* slider = sliders_[i] = new QSlider(Qt::Horizontal, controls_);
@@ -94,8 +95,7 @@ void ModelEditor::buildControls() {
   for (int i = 0; i < 3; ++i) {
     auto* group = new QGroupBox(bands[i], controls_);
     auto* grid = new QGridLayout(group);
-    grid->setHorizontalSpacing(5);
-    grid->setVerticalSpacing(3);
+    ui::theme_grid_gaps(group, grid, "5", "3");
     scale(grid, 0, 1 + 2 * i, tr("Width"), keys[i] + "Width");
     scale(grid, 1, 2 + 2 * i, tr("Depth"), keys[i] + "Depth");
     auto* centre = centres_[i] = new QDoubleSpinBox(group);

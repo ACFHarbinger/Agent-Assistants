@@ -31,6 +31,7 @@
 #include "comparison.hpp"
 #include "core/server_config.hpp"
 #include "screen_handoff.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::deduplicator {
 namespace {
@@ -113,7 +114,7 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   pairs_ = new QListWidget(groups);
   pairs_->setAccessibleName(tr("Proposed copies grouped by keeper"));
   pairs_->setObjectName("dedupPairs");
-  pairs_->setSpacing(2);
+  ui::theme_list_gap(pairs_, "space_xxs");
   pairs_->installEventFilter(this);
   pairs_->setFocusPolicy(Qt::StrongFocus);
   connect(groups_, &QComboBox::currentIndexChanged, this, [this](int group) {

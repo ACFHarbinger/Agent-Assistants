@@ -1,5 +1,6 @@
 #include "studio_screen.hpp"
 #include "screens/studio/studio_workspace.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -29,7 +30,7 @@ StudioWidget::StudioWidget(QWidget* parent) : QWidget(parent) {
 
 void StudioWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
+    ui::theme_gaps(this, root, nullptr, {"space_md"});
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
 

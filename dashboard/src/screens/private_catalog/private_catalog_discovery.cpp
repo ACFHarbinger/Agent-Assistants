@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "private_catalog_controls.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::private_catalog {
 
@@ -147,7 +148,7 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   results_->setColumnWidth(0, 165);
   auto* comparison = new QWidget(split);
   auto* detail = new QVBoxLayout(comparison);
-  detail->setContentsMargins(10, 0, 0, 0);
+  ui::theme_gaps(comparison, detail, nullptr, {"space_lg", "0", "0", "0"});
   heading_ = plain_label(comparison);
   auto heading_font = heading_->font();
   heading_font.setBold(true);
@@ -166,7 +167,7 @@ DiscoveryPage::DiscoveryPage(CatalogWorkspace::Fetch fetch, Navigate navigate, Q
   scroll->setMinimumHeight(72);
   details_ = plain_label(scroll);
   details_->setObjectName("catalogMatchDetails");
-  details_->setMargin(8);
+  ui::theme_label_margin(details_, "space_md");
   details_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
   scroll->setWidget(details_);
   detail->addWidget(scroll, 1);

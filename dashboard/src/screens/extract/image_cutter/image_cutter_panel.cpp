@@ -1,6 +1,7 @@
 #include "image_cutter_panel.hpp"
 
 #include "screens/extract/options/options_model.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -30,8 +31,7 @@ namespace rp::dashboard::extract {
 
 ImageCutterPanel::ImageCutterPanel(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
-    root->setSpacing(6);
+    ui::theme_gaps(this, root, "space_sm", {"space_sm"});
 
     // Top bar: source image + output dir + Cut / Cancel
     auto* top = new QHBoxLayout();

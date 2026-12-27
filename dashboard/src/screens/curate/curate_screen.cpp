@@ -30,6 +30,8 @@
 
 #include <algorithm>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::curate {
 
 CurateWidget::CurateWidget(QWidget* parent) : QWidget(parent) {
@@ -38,7 +40,7 @@ CurateWidget::CurateWidget(QWidget* parent) : QWidget(parent) {
 
 void CurateWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
+    ui::theme_gaps(this, root, nullptr, {"space_md"});
 
     tabs_ = new QTabWidget(this);
 

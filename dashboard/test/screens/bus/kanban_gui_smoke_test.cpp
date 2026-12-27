@@ -14,6 +14,7 @@
 #include "core/json/json_lite.hpp"
 #include "core/theme.hpp"
 #include "screens/bus/kanban_board.hpp"
+#include "support/density_round.hpp"
 #include "support/isolated_settings.hpp"
 
 using namespace rp::dashboard::bus;
@@ -204,6 +205,43 @@ int main(int argc, char* argv[]) {
   board.set_board(load_board("project_board_none.json"));
   check(board.notice_label()->text().contains("bus tasks only"), "none notice");
   check(board.column_count() == 6, "default columns");
+
+  // The columns do not scroll sideways, so a card wider than its column is cut off.
+  rp::dashboard::ui::install_density_style();
+  QWidget window;
+  auto* themed = new KanbanBoard(&window);
+  (new QVBoxLayout(&window))->addWidget(themed);
+  ProjectBoard tall = live;  // one column with enough in it to need its scroll bar, and a late card
+  tall.columns.resize(1);
+  tall.columns[0].cards.clear();
+  for (int i = 0; i < 4; ++i) {
+    KanbanCard c;
+    c.id = "tall-" + std::to_string(i);
+    c.title = "Make every written gap follow the density setting of the window";
+    c.agent = "claude-ui-overhaul";
+    c.labels = {"dashboard", "ui"};
+    c.updated_at = "2026-12-27T07:00:00Z";
+    c.stale = i == 0;
+    tall.columns[0].cards.push_back(c);
+  }
+  themed->set_board(tall);
+  window.resize(1280, 800);
+  window.show();
+  for (const double text : {1.0, 2.0}) {
+    for (const auto density : {rp::dashboard::UiDensity::Comfortable, rp::dashboard::UiDensity::Compact,
+                               rp::dashboard::UiDensity::Spacious}) {
+      rp::dashboard::test::set_density(window, density, text);
+      const auto cards = themed->findChildren<QFrame*>("kanbanCard");
+      check(cards.size() == 4, "every card in the themed window");
+      for (const QFrame* card : cards) {
+        const QWidget* view = card->parentWidget()->parentWidget();
+        if (card->width() <= view->width()) continue;
+        std::cerr << "  " << card->width() << " px in " << view->width() << " at "
+                  << rp::dashboard::density_id(density) << ", text " << text << "\n";
+        check(false, "a card fits its column");
+      }
+    }
+  }
 
   const QByteArray shot_dir = qgetenv("RP_KANBAN_SHOT_DIR");
   if (!shot_dir.isEmpty()) save_shots(QString::fromLocal8Bit(shot_dir));

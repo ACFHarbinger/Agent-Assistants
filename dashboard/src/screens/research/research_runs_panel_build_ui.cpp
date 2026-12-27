@@ -32,6 +32,7 @@
 #include <algorithm>
 #include "ui/frame/layout_store.hpp"
 #include "ui/frame/screen_status_strip.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "research_insights_panels.hpp"
 #include "research_net.hpp"
 #include "research_runs_panel_detail.hpp"
@@ -46,8 +47,7 @@ using namespace detail_research_runs_panel;
 
 void RunsPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"0"});
   status_strip_ = new common::ScreenStatusStrip(this);
   root->addWidget(status_strip_);
   connect(status_strip_, &common::ScreenStatusStrip::retry_clicked, this, &RunsPanel::reload);
@@ -176,8 +176,7 @@ void RunsPanel::build_ui() {
   // its buttons remain reachable when the image grid is wider than the pane.
   auto* right = new QWidget(splitter_);
   auto* rv = new QVBoxLayout(right);
-  rv->setContentsMargins(0, 0, 0, 0);
-  rv->setSpacing(2);
+  ui::theme_gaps(right, rv, "space_xxs", {"0"});
   auto* head_host = new QWidget(right);
   rv->addWidget(head_host);
   detail_scroll_ = new QScrollArea(right);
@@ -189,7 +188,7 @@ void RunsPanel::build_ui() {
   ui::set_label_tone(detail_empty_, "muted");
   dv->addWidget(detail_empty_);
   auto* head = new QHBoxLayout(head_host);
-  head->setContentsMargins(9, 4, 9, 0);
+  ui::theme_gaps(head_host, head, nullptr, {"9", "space_xs", "9", "0"});
   title_ = new QLabel(detail);
   QFont tf = title_->font();
   tf.setPointSize(tf.pointSize() + 2);
@@ -311,8 +310,7 @@ void RunsPanel::build_ui() {
   grid_host_ = new QWidget(detail);
   grid_ = new QGridLayout(grid_host_);
   grid_->setContentsMargins(0, 0, 0, 0);
-  grid_->setHorizontalSpacing(6);
-  grid_->setVerticalSpacing(6);
+  ui::theme_grid_gaps(grid_host_, grid_, "space_sm", "space_sm");
   dv->addWidget(grid_host_);
 
   auto* cfg_toggle = new QToolButton(detail);

@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QMargins>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -168,6 +169,33 @@ void test_layout_gaps() {
   check(followers(panel) == 1, "the deleted layouts' followers are gone");
 }
 
+// A row that counts how often Qt is told to measure it again.
+class CountedRow : public QHBoxLayout {
+ public:
+  void invalidate() override {
+    ++times;
+    QHBoxLayout::invalidate();
+  }
+  int times = 0;
+};
+
+// A theme change that leaves the gaps alone leaves the layout alone. Setting a gap to what it was
+// has Qt measure the row again, and that moved the screens around pages that were not shown.
+void test_an_unchanged_gap_is_not_set_again() {
+  QWidget window;
+  auto* outer = new QVBoxLayout(&window);
+  auto* row = new CountedRow();
+  outer->addLayout(row);
+  ui::theme_gaps(&window, row, "space_sm", {"space_md"});
+  restyle(window, UiDensity::Comfortable, {&window});
+  row->times = 0;
+  restyle(window, UiDensity::Comfortable, {&window});
+  check(row->times == 0, "the same density measures nothing again (" + std::to_string(row->times) + ")");
+  restyle(window, UiDensity::Spacious, {&window});
+  check(row->times > 0 && row->spacing() == 9 && row->contentsMargins() == QMargins(12, 12, 12, 12),
+        "another density does, and sets the gaps");
+}
+
 // Most screens are built first and put in the window afterwards. Their gaps must be the
 // window's once they are in it, with no theme change in between.
 void test_gaps_of_a_screen_built_first() {
@@ -230,6 +258,7 @@ int main(int argc, char* argv[]) {
   test_plain_window();
   test_layout_gaps();
   test_gaps_of_a_screen_built_first();
+  test_an_unchanged_gap_is_not_set_again();
 
   const auto root = std::filesystem::temp_directory_path() / ("ca-theme-sizes-" + std::to_string(::getpid()));
   std::error_code ec;

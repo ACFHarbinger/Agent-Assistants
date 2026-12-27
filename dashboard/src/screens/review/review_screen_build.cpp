@@ -53,6 +53,7 @@
 #include "review_screen_detail.hpp"
 #include "screens/extract/player/flow_layout.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::review {
 
@@ -229,6 +230,7 @@ void ReviewWidget::build_ui() {
   auto* clip_page_layout = new QVBoxLayout(clip_players_host_);
   clip_page_layout->setContentsMargins(0, 0, 0, 0);
   auto* compare_bar = new extract::FlowLayout(nullptr, 6, 4);  // wraps when large text needs it
+  ui::theme_flow_gaps(clip_players_host_, compare_bar, "space_sm", "space_xs");
   compare_bar->addWidget(new QLabel(QStringLiteral("Compare with"), clip_players_host_));
   compare_combo_ = new QComboBox(clip_players_host_);
   compare_combo_->setObjectName("reviewCompareWith");

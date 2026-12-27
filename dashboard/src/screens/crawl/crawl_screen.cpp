@@ -14,6 +14,7 @@
 #include "core/json/json_lite.hpp"
 #include "ui/frame/layout_store.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -386,7 +387,7 @@ void CrawlWidget::rebuild_exclude_chips() {
     frame->setProperty("chipBadge", QString::fromStdString(chip.badge));
     frame->setToolTip(QString::fromStdString(chip.reason));
     auto* row = new QHBoxLayout(frame);
-    row->setContentsMargins(6, 2, 6, 2);
+    ui::theme_gaps(frame, row, nullptr, {"space_sm", "space_xxs"});
     const QString label = QStringLiteral("[%1] %2")
                               .arg(QString::fromStdString(chip.badge),
                                    QString::fromStdString(chip.tag));

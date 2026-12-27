@@ -32,6 +32,7 @@
 #include <map>
 
 #include "screens/cast/cast_widgets.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::cast {
 namespace {
@@ -244,7 +245,7 @@ CardEditorView::CardEditorView(QWidget* parent) : ViewBase(parent) {
 
 void CardEditorView::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 4, 0, 0);
+  ui::theme_gaps(this, root, nullptr, {"0", "space_xs", "0", "0"});
 
   h_splitter_ = new QSplitter(Qt::Horizontal, this);
   h_splitter_->setChildrenCollapsible(false);
@@ -253,8 +254,7 @@ void CardEditorView::build_ui() {
   auto* left = new QWidget(h_splitter_);
   left->setMinimumWidth(180);
   auto* left_layout = new QVBoxLayout(left);
-  left_layout->setContentsMargins(0, 0, 4, 0);
-  left_layout->setSpacing(6);
+  ui::theme_gaps(left, left_layout, "space_sm", {"0", "0", "space_xs", "0"});
 
   filter_edit_ = new QLineEdit(left);
   filter_edit_->setObjectName(QStringLiteral("card_editor_filter"));
@@ -283,12 +283,10 @@ void CardEditorView::build_ui() {
   auto* right = new QWidget(h_splitter_);
   right->setMinimumWidth(320);
   auto* right_layout = new QVBoxLayout(right);
-  right_layout->setContentsMargins(4, 0, 0, 0);
-  right_layout->setSpacing(6);
+  ui::theme_gaps(right, right_layout, "space_sm", {"space_xs", "0", "0", "0"});
 
   auto* top_bar = new QHBoxLayout();
-  top_bar->setContentsMargins(0, 0, 0, 0);
-  top_bar->setSpacing(8);
+  ui::theme_gaps(right, top_bar, "space_md", {"0"});
 
   path_label_ = heading(QStringLiteral("No card selected"), right);
   path_label_->setObjectName(QStringLiteral("card_editor_path"));
@@ -333,8 +331,7 @@ void CardEditorView::build_ui() {
   auto* bottom = new QWidget(v_splitter_);
   bottom->setMinimumHeight(100);
   auto* bottom_layout = new QVBoxLayout(bottom);
-  bottom_layout->setContentsMargins(0, 4, 0, 0);
-  bottom_layout->setSpacing(4);
+  ui::theme_gaps(bottom, bottom_layout, "space_xs", {"0", "space_xs", "0", "0"});
 
   error_list_ = new QListWidget(bottom);
   error_list_->setObjectName(QStringLiteral("card_editor_errors"));
@@ -900,8 +897,7 @@ void CardEditorView::rebuild_form() {
 
   auto* host = new QWidget();
   auto* layout = new QVBoxLayout(host);
-  layout->setContentsMargins(6, 6, 6, 6);
-  layout->setSpacing(10);
+  ui::theme_gaps(host, layout, "space_lg", {"space_sm"});
 
   const QJsonObject resolved_root = resolve_schema(schema_);
   const QJsonObject root_props = resolved_root.value(QStringLiteral("properties")).toObject();
@@ -982,8 +978,7 @@ void CardEditorView::add_section_fields(QVBoxLayout* parent_layout, const QStrin
   auto* form = new QFormLayout(box);
   form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
   form->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
-  form->setHorizontalSpacing(10);
-  form->setVerticalSpacing(6);
+  ui::theme_grid_gaps(box, form, "space_lg", "space_sm");
 
   const QSet<QString> req_set(required_keys.cbegin(), required_keys.cend());
   const QStringList keys = ordered_keys(properties, preferred_order);
@@ -1126,8 +1121,7 @@ QWidget* CardEditorView::build_field_widget(const QStringList& path,
 
     auto* wrap = new QWidget(parent);
     auto* row = new QHBoxLayout(wrap);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(6);
+    ui::theme_gaps(wrap, row, "space_sm", {"0"});
     auto* toggle = new QCheckBox(QStringLiteral("Set"), wrap);
     toggle->setChecked(has_num);
     spin->setEnabled(has_num);
@@ -1171,8 +1165,7 @@ QWidget* CardEditorView::build_field_widget(const QStringList& path,
 
     auto* wrap = new QWidget(parent);
     auto* row = new QHBoxLayout(wrap);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(6);
+    ui::theme_gaps(wrap, row, "space_sm", {"0"});
     auto* toggle = new QCheckBox(QStringLiteral("Set"), wrap);
     toggle->setChecked(has_num);
     spin->setEnabled(has_num);

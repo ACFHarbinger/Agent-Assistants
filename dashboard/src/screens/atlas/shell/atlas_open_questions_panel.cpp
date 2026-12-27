@@ -326,7 +326,7 @@ void AtlasOpenQuestionsPanel::rebuild_cards() {
 
         // Top meta row: age pill + marker badges + Open Source button.
         auto* meta = new QHBoxLayout();
-        meta->setSpacing(4);
+        ui::theme_gaps(row, meta, "space_xs");
 
         const QString age_str = QString::fromStdString(
             format_question_age(q.age.has_value() ? q.age->date : std::string(), ref_iso));

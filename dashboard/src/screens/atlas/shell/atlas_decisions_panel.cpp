@@ -59,7 +59,7 @@ void AtlasDecisionsPanel::build_ui() {
 
   // Row 1: Date range (From / To YYYY-MM-DD) + Apply + Reload.
   auto* date_row = new QHBoxLayout();
-  date_row->setSpacing(4);
+  ui::theme_gaps(filter_card, date_row, "space_xs");
   auto* from_lbl = new QLabel(QStringLiteral("From:"), filter_card);
   atlas::set_style(from_lbl,
       "QLabel { background: transparent; border: none; color: @text_secondary; font-size: @fs_micro; "
@@ -118,7 +118,7 @@ void AtlasDecisionsPanel::build_ui() {
 
   // Row 2: Quick presets (All | 7d | 30d | §1 Rules).
   auto* preset_row = new QHBoxLayout();
-  preset_row->setSpacing(4);
+  ui::theme_gaps(filter_card, preset_row, "space_xs");
   auto make_preset = [&](const QString& label, const QString& tip, auto&& slot) {
     auto* btn = new QPushButton(label, filter_card);
     btn->setCheckable(true);
@@ -155,7 +155,7 @@ void AtlasDecisionsPanel::build_ui() {
 
   // Row 3: Entity filter chip from current selection + Clear filters.
   auto* ent_row = new QHBoxLayout();
-  ent_row->setSpacing(5);
+  ui::theme_gaps(filter_card, ent_row, "5");
 
   active_entity_chip_ = new QPushButton(filter_card);
   active_entity_chip_->setCursor(Qt::PointingHandCursor);

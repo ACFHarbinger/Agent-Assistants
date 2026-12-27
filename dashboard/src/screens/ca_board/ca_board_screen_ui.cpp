@@ -15,6 +15,7 @@
 
 #include "core/settings_store.hpp"
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "ca_board_screen_detail.hpp"
 
 namespace rp::dashboard::ca_board {
@@ -107,7 +108,7 @@ QWidget* CaBoardWidget::build_board_tab() {
   auto* edit = new QFrame(tab);
   edit->setObjectName(QStringLiteral("pipelineRow"));
   auto* grid = new QGridLayout(edit);
-  grid->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(edit, grid, nullptr, {"space_md", "space_sm"});
   selected_label_ = bold_label(edit, QStringLiteral("No card selected"));
   selected_label_->setObjectName(QStringLiteral("caBoardSelected"));
   grid->addWidget(selected_label_, 0, 0, 1, 7);
@@ -250,7 +251,7 @@ QWidget* CaBoardWidget::build_branches_tab() {
   auto* link = new QFrame(tab);
   link->setObjectName(QStringLiteral("pipelineRow"));
   auto* lrow = new QHBoxLayout(link);
-  lrow->setContentsMargins(8, 6, 8, 6);
+  ui::theme_gaps(link, lrow, nullptr, {"space_md", "space_sm"});
   branch_selected_ = bold_label(link, QStringLiteral("No branch selected"));
   lrow->addWidget(branch_selected_, 1);
   lrow->addWidget(muted_label(link, QStringLiteral("Issue #")));

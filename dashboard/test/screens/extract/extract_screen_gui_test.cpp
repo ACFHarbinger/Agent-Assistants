@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QComboBox>
 #include <QElapsedTimer>
+#include <QGroupBox>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
@@ -37,6 +38,7 @@
 
 #include "../ca_tasks/fake_control.hpp"
 #include "screens/extract/extract_screen.hpp"
+#include "support/density_round.hpp"
 #include "support/isolated_settings.hpp"
 
 using namespace rp::dashboard;
@@ -58,6 +60,38 @@ QLineEdit* options_out_dir_field(ExtractOptionsPanel* panel) {
     if (edit->placeholderText().startsWith("Default: $ROGUE_PLAY_DATA/extract")) return edit;
   }
   return nullptr;
+}
+
+// The panel keeps the width its two boxes need one above the other. `width` 1 is as narrow as it goes.
+void check_queue_follows_density(int width) {
+  auto* queue = new ExtractQueuePanel;
+  ExtractOptionsState opts;
+  for (const char* source :
+       {"/var/tmp/probe-a.mp4", "/var/tmp/An episode with a long name - 02.mkv", "/var/tmp/c.mp4"}) {
+    opts.source = source;
+    queue->add_hold_item(opts, HoldKind::Extract, 1000, "t0");
+  }
+  queue->sync_server_jobs_json(R"({"jobs":[{"id":"job-1","kind":"extract","state":"running","progress":0.4},
+    {"id":"job-2","kind":"extract","state":"succeeded"},
+    {"id":"job-3","kind":"extract","state":"failed","error":"no such file"}]})");
+  const QStringList problems = test::density_round(queue, {width, 800}, [&](QStringList& found) {
+    const auto boxes = queue->findChildren<QGroupBox*>();
+    int need = 0;
+    for (auto* box : boxes) {
+      box->layout()->activate();
+      need = std::max(need, box->minimumSizeHint().width());
+    }
+    const QMargins m = queue->layout()->contentsMargins();
+    need += m.left() + m.right();
+    if (width == 1 && queue->width() != need)
+      found << QString("the panel is %1 px wide, not %2").arg(queue->width()).arg(need);
+    if (const QString cut = test::cut_child(queue); !cut.isEmpty()) found << cut;
+    QList<test::MeasuredRow> rows;
+    for (auto* box : boxes) rows << test::MeasuredRow{box, box->geometry(), {queue->minimumWidth(), 0}, {need, 0}};
+    return rows;
+  });
+  expect(problems.isEmpty(), "the queue panel at " + std::to_string(width) + " px follows the density:\n  " +
+                                 problems.join("\n  ").toStdString());
 }
 
 }  // namespace
@@ -293,6 +327,9 @@ int main(int argc, char** argv) {
     expect(!queue.queue_running() && process->text() == "Process Queue",
            "finished run returns to Process Queue");
   }
+
+  check_queue_follows_density(1);
+  check_queue_follows_density(1000);
 
   // --- A folder loaded over an open video keeps that video as the extraction source ---
   // It used to take the source over, which greyed Snapshot, GIF and MP4, again after each restart.

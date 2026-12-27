@@ -91,7 +91,7 @@ void AtlasConnectionPanel::render_result() {
 
         // Top row: hop endpoints (original §7 edge direction) + status/style pill.
         auto* top = new QHBoxLayout();
-        top->setSpacing(6);
+        ui::theme_gaps(card, top, "space_sm");
         const QString ef_disp = QString::fromStdString(
             index_ ? graph_node_display(*index_, ev.edge_from) : ev.edge_from);
         const QString et_disp = QString::fromStdString(
@@ -150,7 +150,7 @@ void AtlasConnectionPanel::render_result() {
 
         if (!ev.source.file.empty()) {
           auto* src_row = new QHBoxLayout();
-          src_row->setSpacing(6);
+          ui::theme_gaps(card, src_row, "space_sm");
           QString file_short = QString::fromStdString(ev.source.file);
           const int slash = file_short.lastIndexOf(QLatin1Char('/'));
           if (slash >= 0) file_short = file_short.mid(slash + 1);

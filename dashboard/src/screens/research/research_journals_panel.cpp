@@ -23,10 +23,12 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include "ui/frame/layout_store.hpp"
 #include "ui/frame/screen_status_strip.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "research_net.hpp"
 #include "research_journals_panel_detail.hpp"
 
@@ -46,8 +48,7 @@ JournalsPanel::JournalsPanel(ResearchClient* client, QWidget* parent)
 
 void JournalsPanel::build_ui() {
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
-  root->setSpacing(6);
+  ui::theme_gaps(this, root, "space_sm", {"0"});
 
   status_strip_ = new common::ScreenStatusStrip(this);
   root->addWidget(status_strip_);
@@ -68,6 +69,18 @@ void JournalsPanel::build_ui() {
   journal_list_ = new QListWidget(left);
   journal_list_->setObjectName("researchJournalList");
   left_layout->addWidget(journal_list_, 1);
+  // The list keeps each row's height, so it is measured again after a theme change: later, because the
+  // rows get the change after the list does.
+  ui::follow_theme(journal_list_, QStringLiteral("journalRowHeights"), [list = journal_list_] {
+    QTimer::singleShot(0, list, [list] {
+      for (int i = 0; i < list->count(); ++i) {
+        QWidget* row = list->itemWidget(list->item(i));
+        if (!row) continue;
+        row->layout()->activate();
+        list->item(i)->setSizeHint(row->sizeHint());
+      }
+    });
+  });
   connect(journal_list_, &QListWidget::currentRowChanged, this, [this](int row) {
     if (updating_ || row < 0) return;
     auto* item = journal_list_->item(row);
@@ -81,7 +94,7 @@ void JournalsPanel::build_ui() {
   // --- right: journal view ----------------------------------------------------
   auto* right = new QWidget(splitter_);
   auto* right_layout = new QVBoxLayout(right);
-  right_layout->setContentsMargins(4, 0, 0, 0);
+  ui::theme_gaps(right, right_layout, nullptr, {"space_xs", "0", "0", "0"});
   header_title_ = new QLabel(tr("Select a journal"), right);
   QFont hf = header_title_->font();
   hf.setPointSize(hf.pointSize() + 3);
@@ -393,8 +406,7 @@ void JournalsPanel::rebuild_list() {
     item->setToolTip(qs(j.path));
     auto* w = new QWidget(journal_list_);
     auto* v = new QVBoxLayout(w);
-    v->setContentsMargins(6, 4, 6, 4);
-    v->setSpacing(2);
+    ui::theme_gaps(w, v, "space_xxs", {"space_sm", "space_xs"});
     auto* title = new QLabel(qs(j.title.empty() ? j.id : j.title), w);
     title->setWordWrap(true);
     QFont tf = title->font();
@@ -402,7 +414,7 @@ void JournalsPanel::rebuild_list() {
     title->setFont(tf);
     v->addWidget(title);
     auto* chips = new QHBoxLayout();
-    chips->setSpacing(4);
+    ui::theme_gaps(w, chips, "space_xs");
     auto* status = new QLabel(qs(j.status.empty() ? std::string("unknown") : j.status), w);
     status->setObjectName("researchStatusChip");
     ui::set_chip_tone(status, status_tone_token(journal_status_tone(j.status)));

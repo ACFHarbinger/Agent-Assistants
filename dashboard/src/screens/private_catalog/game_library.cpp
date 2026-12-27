@@ -3,6 +3,7 @@
 #include "library_viewer.hpp"
 #include "private_catalog_controls.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -95,7 +96,7 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   scroll->setWidget(page);
   details_->addTab(scroll, tr("Character"));
   auto* column = new QVBoxLayout(page);
-  column->setSpacing(9);
+  ui::theme_gaps(page, column, "9");
   // Image header as in the Characters editor: a framed square portrait, its actions beside it.
   auto* top = new QHBoxLayout;
   portrait_ = plain_label(page);
@@ -142,8 +143,7 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   chips->setObjectName("gameTraitChips");
   chips->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   traits_ = new QHBoxLayout(chips);
-  traits_->setContentsMargins(0, 0, 0, 0);
-  traits_->setSpacing(4);
+  ui::theme_gaps(chips, traits_, "space_xs", {"0"});
   connect(tags_, &QLineEdit::textChanged, this, &GameLibrary::updateTraits);
   form->addRow(tr("Name *"), name_);
   form->addRow(tr("Role"), role_);
@@ -177,7 +177,7 @@ GameLibrary::GameLibrary(CatalogWorkspace::Fetch fetch, QTabWidget* tabs)
   auto* images = new QGroupBox(tr("Linked Images"), page);
   column->addWidget(images);
   auto* imageBox = new QVBoxLayout(images);
-  imageBox->setContentsMargins(10, 20, 10, 10);
+  ui::theme_gaps(images, imageBox, nullptr, {"space_lg", "20", "space_lg", "space_lg"});
   strip_ = new QHBoxLayout;
   imageBox->addLayout(strip_);
   inspirations_ = linkEditor(page, column);

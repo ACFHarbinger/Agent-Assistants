@@ -15,6 +15,7 @@
 #include "screens/extract/extract_screen.hpp"
 #include "screens/extract/player/flow_layout.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard {
 
@@ -48,8 +49,7 @@ void MainWindow::build_ui() {
   sidebar_->setMinimumWidth(160);
   sidebar_->setMaximumWidth(320);
   auto* side_layout = new QVBoxLayout(sidebar_);
-  side_layout->setContentsMargins(10, 12, 10, 12);
-  side_layout->setSpacing(8);
+  ui::theme_gaps(sidebar_, side_layout, "space_md", {"space_lg", "space_xl"});
 
   auto* brand = new QLabel("Dashboard", sidebar_);
   QFont bf = brand->font();
@@ -115,12 +115,10 @@ void MainWindow::build_ui() {
   header_bar_ = new QFrame(right);
   header_bar_->setObjectName("headerBar");
   auto* header_root = new QVBoxLayout(header_bar_);
-  header_root->setContentsMargins(12, 8, 16, 8);
-  header_root->setSpacing(4);
+  ui::theme_gaps(header_bar_, header_root, "space_xs", {"space_xl", "space_md", "space_xxl", "space_md"});
 
   auto* header_top_row = new QHBoxLayout();
-  header_top_row->setContentsMargins(0, 0, 0, 0);
-  header_top_row->setSpacing(6);
+  ui::theme_gaps(header_bar_, header_top_row, "space_sm", {"0"});
 
   sidebar_toggle_btn_ = new QPushButton(QStringLiteral("☰"), header_bar_);
   sidebar_toggle_btn_->setObjectName(QStringLiteral("headerNavBtn"));
@@ -156,14 +154,14 @@ void MainWindow::build_ui() {
   header_top_row->addStretch(1);
   // Wraps when large text makes the row wider than the window.
   auto* header_tools = new extract::FlowLayout(nullptr, 6, 4);
+  ui::theme_flow_gaps(header_bar_, header_tools, "space_sm", "space_xs");
   header_top_row->addLayout(header_tools);
 
   // Reserved layout slot for the MULTI-ACCOUNT who-am-I badge widget (brief 7).
   header_account_slot_ = new QWidget(header_bar_);
   header_account_slot_->setObjectName(QStringLiteral("headerAccountSlot"));
   header_account_slot_layout_ = new QHBoxLayout(header_account_slot_);
-  header_account_slot_layout_->setContentsMargins(0, 0, 0, 0);
-  header_account_slot_layout_->setSpacing(4);
+  ui::theme_gaps(header_account_slot_, header_account_slot_layout_, "space_xs", {"0"});
   header_account_slot_->hide();
   header_tools->addWidget(header_account_slot_);
 
@@ -219,8 +217,7 @@ void MainWindow::build_ui() {
 
   // Second row: full-width title and subtitle so neither truncates at default window size.
   auto* title_col = new QVBoxLayout();
-  title_col->setContentsMargins(0, 0, 0, 0);
-  title_col->setSpacing(2);
+  ui::theme_gaps(header_bar_, title_col, "space_xxs", {"0"});
   header_title_ = new QLabel("Overview", header_bar_);
   QFont hf = header_title_->font();
   hf.setPointSize(hf.pointSize() + 3);
@@ -249,8 +246,7 @@ void MainWindow::build_ui() {
   offline_banner_ = new QFrame(right);
   offline_banner_->setObjectName("offlineBanner");
   auto* banner_layout = new QHBoxLayout(offline_banner_);
-  banner_layout->setContentsMargins(16, 8, 16, 8);
-  banner_layout->setSpacing(10);
+  ui::theme_gaps(offline_banner_, banner_layout, "space_lg", {"space_xxl", "space_md"});
   offline_banner_label_ = new QLabel(
       "Control server offline — retrying automatically every 2 s.", offline_banner_);
   offline_banner_label_->setWordWrap(true);
@@ -338,8 +334,7 @@ void MainWindow::build_ui() {
     auto* tl_panel = new QWidget(inspector_drawer_);
     tl_panel->setObjectName(QStringLiteral("d1TimelineDrawerPanel"));
     auto* tl_layout = new QVBoxLayout(tl_panel);
-    tl_layout->setContentsMargins(10, 10, 10, 10);
-    tl_layout->setSpacing(8);
+    ui::theme_gaps(tl_panel, tl_layout, "space_md", {"space_lg"});
     timeline_drawer_title_ = new QLabel(QStringLiteral("Select an agent or handoff"), tl_panel);
     timeline_drawer_title_->setObjectName(QStringLiteral("d1TimelineDrawerTitle"));
     QFont tf = timeline_drawer_title_->font();
@@ -389,8 +384,7 @@ void MainWindow::build_ui() {
   persistent_status_bar_->setObjectName(QStringLiteral("persistentStatusBar"));
   persistent_status_bar_->setAccessibleName(QStringLiteral("Persistent status bar"));
   auto* sb_layout = new QHBoxLayout(persistent_status_bar_);
-  sb_layout->setContentsMargins(12, 4, 12, 4);
-  sb_layout->setSpacing(8);
+  ui::theme_gaps(persistent_status_bar_, sb_layout, "space_md", {"space_xl", "space_xs"});
 
   footer_status_ = new StatusLine(QStringLiteral("Ready"), persistent_status_bar_);
   footer_status_->setAccessibleName(QStringLiteral("Status message"));
@@ -398,6 +392,7 @@ void MainWindow::build_ui() {
   sb_layout->addWidget(footer_status_, 1);
   // The pills wrap when large text makes them wider than the window.
   auto* pills = new extract::FlowLayout(nullptr, 8, 4);
+  ui::theme_flow_gaps(persistent_status_bar_, pills, "space_md", "space_xs");
   sb_layout->addLayout(pills);
 
   auto make_pill = [this](const QString& text, const QString& tip, const QString& a11y) {
@@ -442,7 +437,7 @@ void MainWindow::build_ui() {
   pinned_runs_ = new QWidget(central);
   pinned_runs_->setObjectName("pinnedRuns");
   pin_strip_ = new QHBoxLayout(pinned_runs_);
-  pin_strip_->setContentsMargins(8, 2, 8, 2);
+  ui::theme_gaps(pinned_runs_, pin_strip_, nullptr, {"space_md", "space_xxs"});
   pinned_runs_->hide();
   root_layout->addWidget(pinned_runs_);
   QObject::connect(status_bus_pill_, &QPushButton::clicked, this,
@@ -484,10 +479,9 @@ void MainWindow::build_ui() {
   toast_overlay_->setObjectName(QStringLiteral("toastOverlay"));
   toast_overlay_->setAccessibleName(QStringLiteral("Job notification"));
   auto* toast_l = new QHBoxLayout(toast_overlay_);
-  toast_l->setContentsMargins(12, 8, 10, 8);
-  toast_l->setSpacing(8);
+  ui::theme_gaps(toast_overlay_, toast_l, "space_md", {"space_xl", "space_md", "space_lg", "space_md"});
   auto* toast_text = new QVBoxLayout();
-  toast_text->setSpacing(2);
+  ui::theme_gaps(toast_overlay_, toast_text, "space_xxs");
   toast_title_label_ = new QLabel(toast_overlay_);
   toast_title_label_->setStyleSheet(QStringLiteral("font-weight: bold;"));
   toast_detail_label_ = new QLabel(toast_overlay_);

@@ -10,6 +10,8 @@
 
 #include <algorithm>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::ui {
 
 InspectorDrawer::InspectorDrawer(QWidget* parent) : QFrame(parent) {
@@ -22,13 +24,11 @@ InspectorDrawer::InspectorDrawer(QWidget* parent) : QFrame(parent) {
   setAccessibleName(QStringLiteral("Inspector drawer"));
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(10, 8, 10, 10);
-  root->setSpacing(8);
+  theme_gaps(this, root, "space_md", {"space_lg", "space_md", "space_lg", "space_lg"});
 
   // Compact header: title + collapse button.
   auto* header_row = new QHBoxLayout();
-  header_row->setContentsMargins(0, 0, 0, 0);
-  header_row->setSpacing(6);
+  theme_gaps(this, header_row, "space_sm", {"0"});
 
   title_label_ = new QLabel(QStringLiteral("Inspector"), this);
   title_label_->setObjectName(QStringLiteral("inspectorDrawerTitle"));
@@ -62,8 +62,7 @@ InspectorDrawer::InspectorDrawer(QWidget* parent) : QFrame(parent) {
     auto* host = new QWidget(tabs_);
     host->setObjectName(QStringLiteral("inspectorDrawerSlot_%1").arg(idx));
     auto* slot_layout = new QVBoxLayout(host);
-    slot_layout->setContentsMargins(0, 4, 0, 0);
-    slot_layout->setSpacing(0);
+    theme_gaps(host, slot_layout, "0", {"0", "space_xs", "0", "0"});
 
     auto* placeholder = new QLabel(tab_placeholder_text(tab), host);
     placeholder->setObjectName(QStringLiteral("mutedLabel"));

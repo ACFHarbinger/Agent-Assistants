@@ -49,6 +49,7 @@
 #include <set>
 #include "core/server_config.hpp"
 #include "research_graph_editor_detail.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 
 
@@ -202,7 +203,7 @@ void ResearchGraphEditor::build_ui() {
   // Legend + status line.
   auto* foot = new QWidget(this);
   auto* fl = new QHBoxLayout(foot);
-  fl->setContentsMargins(8, 3, 8, 3);
+  ui::theme_gaps(foot, fl, nullptr, {"space_md", "3"});
   QString legend;
   for (NodeCategory c : {NodeCategory::Loader, NodeCategory::Conditioning, NodeCategory::Sampling,
                          NodeCategory::LatentImage, NodeCategory::Adapter, NodeCategory::Output}) {

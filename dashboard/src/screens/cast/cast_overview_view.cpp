@@ -16,6 +16,7 @@
 #include "screens/cast/cast_model.hpp"
 #include "screens/cast/cast_trait_map.hpp"
 #include "screens/cast/cast_widgets.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::cast {
 namespace {
@@ -71,7 +72,7 @@ int fill_age_bars(BarChart* chart, QLabel* note, const View& view, const std::ve
 OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   auto* page = new QWidget;
   auto* layout = new QVBoxLayout(page);
-  layout->setSpacing(10);
+  ui::theme_gaps(page, layout, "space_lg");
 
   auto* tiles = new QHBoxLayout;
   const char* captions[5] = {"characters in view", "allowed values nobody has", "crowded values",
@@ -81,7 +82,7 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
     auto* tile = new QFrame(page);
     tile->setObjectName(QStringLiteral("pipelineRow"));
     auto* box = new QVBoxLayout(tile);
-    box->setContentsMargins(10, 6, 10, 6);
+    ui::theme_gaps(tile, box, nullptr, {"space_lg", "space_sm"});
     tile_values_[i] = new QLabel(QStringLiteral("-"), tile);
     tile_values_[i]->setObjectName(QStringLiteral("statValue"));
     auto* caption = new QLabel(QString::fromLatin1(captions[i]), tile);
@@ -97,7 +98,7 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   layout->addWidget(legend_);
 
   auto* top = new QHBoxLayout;
-  top->setSpacing(18);
+  ui::theme_gaps(page, top, "18");
   QVBoxLayout* body = nullptr;
   auto* age_box = section(QStringLiteral("Age bands"), page, &body);
   ages_ = new BarChart(age_box);
@@ -168,7 +169,7 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   layout->addWidget(repr_box);
 
   auto* bottom = new QHBoxLayout;
-  bottom->setSpacing(18);
+  ui::theme_gaps(page, bottom, "18");
   auto* diversity_box =
       section(QStringLiteral("Diversity (0 = everyone alike, 1 = evenly spread)"), page, &body);
   diversity_ = new BarChart(diversity_box);

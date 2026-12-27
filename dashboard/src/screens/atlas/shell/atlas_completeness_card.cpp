@@ -129,8 +129,7 @@ void AtlasCompletenessCard::rebuild_rows() {
     hlay->addWidget(icon_lbl, 0, Qt::AlignTop);
 
     auto* text_col = new QVBoxLayout();
-    text_col->setContentsMargins(0, 0, 0, 0);
-    text_col->setSpacing(1);
+    ui::theme_gaps(row, text_col, "1", {"0"});
 
     auto* title_lbl = new QLabel(QString::fromStdString(item.label), row);
     title_lbl->setWordWrap(true);

@@ -15,6 +15,7 @@
 #include <set>
 
 #include "screens/ca_overview/ca_tone.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_terminals {
 
@@ -42,8 +43,7 @@ TerminalPane::TerminalPane(const NodePtr& leaf, QWidget* parent) : QWidget(paren
   title_bar_->setObjectName("caTerminalsPaneTitle");
   title_bar_->setCursor(Qt::OpenHandCursor);
   auto* bar = new QHBoxLayout(title_bar_);
-  bar->setContentsMargins(6, 3, 6, 3);
-  bar->setSpacing(4);
+  ui::theme_gaps(title_bar_, bar, "space_xs", {"space_sm", "3"});
   title_ = new QLabel(title_bar_);
   QFont f = title_->font();
   f.setBold(true);
@@ -62,7 +62,7 @@ TerminalPane::TerminalPane(const NodePtr& leaf, QWidget* parent) : QWidget(paren
   body_->setObjectName("mutedLabel");
   body_->setWordWrap(true);
   body_->setAlignment(Qt::AlignCenter);
-  body_->setMargin(12);
+  ui::theme_label_margin(body_, "space_xl");
   layout->addWidget(body_, 1);
 
   connect(connect_btn_, &QPushButton::clicked, this, &TerminalPane::connect_clicked);

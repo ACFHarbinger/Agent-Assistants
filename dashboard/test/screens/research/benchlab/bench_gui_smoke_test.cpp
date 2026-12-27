@@ -31,6 +31,7 @@
 #include "screens/research/benchlab/bench_inspect.hpp"
 #include "screens/research/benchlab/bench_web.hpp"
 #include "screens/research/benchlab/bench_widgets.hpp"
+#include "support/density_round.hpp"
 #include "support/isolated_settings.hpp"
 #include "core/json/json_lite.hpp"
 #include "screens/research/register.hpp"
@@ -403,6 +404,21 @@ int main(int argc, char** argv) {
   iv->set_mode(InspectView::Mode::Rgba);
   iv->pin_pixel(10, 45);
   shot(w, "benchlab_step3_inspect_rgba_alpha");
+  // The next picture has no numbers until it is loaded; the canvas must not grow and shrink again.
+  for (const double text : {1.0, 2.0}) {
+    rp::dashboard::test::set_density(*w, rp::dashboard::UiDensity::Spacious, text);
+    auto* stats = iv->findChild<QLabel*>("benchInspectStats");
+    expect(!stats->text().isEmpty() && stats->width() >= stats->sizeHint().width(), "the statistics are not cut");
+    const int loaded = iv->canvas()->width();
+    const int at = iv->findChild<QListWidget*>("benchInspectImages")->currentRow();
+    iv->select_image(at);
+    const bool emptied = stats->text().isEmpty();
+    for (int i = 0; i < 4; ++i) QApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);  // and no reply yet
+    const int loading = iv->canvas()->width();
+    expect(wait_until([&] { return !stats->text().isEmpty(); }), "the picture loads again");
+    expect(emptied && loading == loaded, "the canvas keeps its width while a picture loads (" +
+                                             std::to_string(loaded) + ", " + std::to_string(loading) + ")");
+  }
 
   std::cout << "bench_gui_smoke_test: " << g_checks << " checks passed\n";
   delete w;  // the screen does not own its widget (the main window does); free the web view before QApplication

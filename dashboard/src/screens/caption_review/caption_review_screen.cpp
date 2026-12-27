@@ -19,6 +19,8 @@
 
 #include <utility>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::caption_review {
 namespace {
 
@@ -124,7 +126,7 @@ void CaptionReviewWidget::build_workspace(QVBoxLayout* layout) {
     split->setChildrenCollapsible(false);
     auto* pane = new QWidget;
     auto* left = new QVBoxLayout(pane);
-    left->setContentsMargins(0, 0, 8, 0);
+    ui::theme_gaps(pane, left, nullptr, {"0", "0", "space_md", "0"});
     filter_ = choice("captionFilter", tr("Filter groups"));
     filter_->addItems({tr("All"), tr("Pending"), tr("Approved"), tr("Needs Revision"),
                        tr("Flagged")});
@@ -133,7 +135,7 @@ void CaptionReviewWidget::build_workspace(QVBoxLayout* layout) {
     groups_->setObjectName("captionGroups");
     groups_->setAccessibleName(tr("Caption groups"));
     groups_->setIconSize(QSize(54, 54));
-    groups_->setSpacing(2);
+    ui::theme_list_gap(groups_, "space_xxs");
     groups_->setUniformItemSizes(true);
     groups_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     left->addWidget(groups_, 1);
@@ -143,7 +145,7 @@ void CaptionReviewWidget::build_workspace(QVBoxLayout* layout) {
     scroll->setWidgetResizable(true);
     auto* right = new QWidget;
     auto* body = new QVBoxLayout(right);
-    body->setContentsMargins(8, 0, 0, 0);
+    ui::theme_gaps(right, body, nullptr, {"space_md", "0", "0", "0"});
     empty_ = label(tr("No groups match this filter. Choose another filter to continue."));
     empty_->setAlignment(Qt::AlignCenter);
     empty_->setWordWrap(true);

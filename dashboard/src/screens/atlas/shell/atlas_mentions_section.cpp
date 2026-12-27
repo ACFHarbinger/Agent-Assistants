@@ -63,8 +63,7 @@ AtlasMentionsSection::AtlasMentionsSection(QWidget* parent) : QFrame(parent) {
   body_lay->addWidget(status_strip_);
 
   rows_layout_ = new QVBoxLayout();
-  rows_layout_->setContentsMargins(0, 0, 0, 0);
-  rows_layout_->setSpacing(6);
+  ui::theme_gaps(body_widget_, rows_layout_, "space_sm", {"0"});
   body_lay->addLayout(rows_layout_);
 
   body_widget_->hide();
@@ -191,7 +190,7 @@ void AtlasMentionsSection::rebuild_body() {
     ui::theme_gaps(warn, wlay, "space_xs", {"space_md", "space_sm"});
 
     auto* top = new QHBoxLayout();
-    top->setSpacing(6);
+    ui::theme_gaps(warn, top, "space_sm");
     auto* badge = new QLabel(badge_text, warn);
     atlas::set_style(badge,
         "QLabel { background: @surface; color: @accent; border: 1px solid @accent; "
@@ -276,7 +275,7 @@ void AtlasMentionsSection::rebuild_body() {
       ui::theme_gaps(row, rlay, "space_xxs", {"space_sm", "space_xs"});
 
       auto* meta = new QHBoxLayout();
-      meta->setSpacing(6);
+      ui::theme_gaps(row, meta, "space_sm");
       const QString anchor_q =
           occ.anchor.empty() ? QStringLiteral("L%1").arg(occ.line)
                              : QStringLiteral("%1 · L%2")

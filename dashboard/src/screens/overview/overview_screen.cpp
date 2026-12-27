@@ -14,90 +14,13 @@
 #include <vector>
 
 #include "core/json/json_lite.hpp"
+#include "screens/extract/player/flow_layout.hpp"
+#include "ui/frame/content_height.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::overview {
 
 namespace {
-
-class FlowLayout final : public QLayout {
- public:
-  explicit FlowLayout(int h_spacing = 6, int v_spacing = 6, QWidget* parent = nullptr)
-      : QLayout(parent), h_space_(h_spacing), v_space_(v_spacing) {}
-
-  ~FlowLayout() override {
-    for (QLayoutItem* item : items_) delete item;
-    items_.clear();
-  }
-
-  void addItem(QLayoutItem* item) override { items_.push_back(item); }
-  Qt::Orientations expandingDirections() const override { return {}; }
-  bool hasHeightForWidth() const override { return true; }
-
-  int heightForWidth(int width) const override {
-    return do_layout(QRect(0, 0, width, 0), true);
-  }
-
-  int count() const override { return static_cast<int>(items_.size()); }
-
-  QLayoutItem* itemAt(int index) const override {
-    if (index < 0 || index >= static_cast<int>(items_.size())) return nullptr;
-    return items_[static_cast<size_t>(index)];
-  }
-
-  QLayoutItem* takeAt(int index) override {
-    if (index < 0 || index >= static_cast<int>(items_.size())) return nullptr;
-    QLayoutItem* item = items_[static_cast<size_t>(index)];
-    items_.erase(items_.begin() + index);
-    return item;
-  }
-
-  QSize minimumSize() const override {
-    QSize size;
-    for (const QLayoutItem* item : items_) {
-      size = size.expandedTo(item->minimumSize());
-    }
-    const QMargins m = contentsMargins();
-    size += QSize(m.left() + m.right(), m.top() + m.bottom());
-    return size;
-  }
-
-  QSize sizeHint() const override { return minimumSize(); }
-
-  void setGeometry(const QRect& rect) override {
-    QLayout::setGeometry(rect);
-    do_layout(rect, false);
-  }
-
- private:
-  int do_layout(const QRect& rect, bool test_only) const {
-    const QMargins m = contentsMargins();
-    const QRect effective = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom());
-    int x = effective.x();
-    int y = effective.y();
-    int line_height = 0;
-
-    for (QLayoutItem* item : items_) {
-      const QSize hint = item->sizeHint();
-      int next_x = x + hint.width() + h_space_;
-      if (next_x - h_space_ > effective.right() && line_height > 0) {
-        x = effective.x();
-        y += line_height + v_space_;
-        next_x = x + hint.width() + h_space_;
-        line_height = 0;
-      }
-      if (!test_only) {
-        item->setGeometry(QRect(QPoint(x, y), hint));
-      }
-      x = next_x;
-      line_height = std::max(line_height, hint.height());
-    }
-    return y + line_height - rect.y() + m.bottom();
-  }
-
-  std::vector<QLayoutItem*> items_;
-  int h_space_ = 6;
-  int v_space_ = 6;
-};
 
 rp::dashboard::NavigationRequest parse_local_nav_uri(const std::string& raw) {
   rp::dashboard::NavigationRequest req;
@@ -141,8 +64,7 @@ void OverviewWidget::build_ui() {
   scroll->setFrameShape(QFrame::NoFrame);
   auto* host = new QWidget(scroll);
   auto* root = new QVBoxLayout(host);
-  root->setContentsMargins(10, 10, 10, 10);
-  root->setSpacing(10);
+  ui::theme_gaps(host, root, "space_lg", {"space_lg"});
 
   auto* top = new QHBoxLayout();
   auto* subtitle = new QLabel("Home — pipeline health, review counters, and where to go next", host);
@@ -162,7 +84,8 @@ void OverviewWidget::build_ui() {
   keyboard_hint_->setWordWrap(true);
   root->addWidget(keyboard_hint_);
 
-  auto* jumps = new FlowLayout(6, 6);
+  auto* jumps = new extract::FlowLayout(nullptr, 6, 6);
+  ui::theme_flow_gaps(host, jumps, "space_sm", "space_sm");
   jumps->setContentsMargins(0, 0, 0, 0);
   for (const auto& j : default_quick_jumps()) {
     auto* jb = new QPushButton(QString::fromStdString(j.label), host);
@@ -188,17 +111,15 @@ void OverviewWidget::build_ui() {
 
   // 8 summary stat cards (clickable), 4 per row so the last row is full.
   auto* stat_grid = new QGridLayout();
-  stat_grid->setSpacing(10);
+  ui::theme_gaps(host, stat_grid, "space_lg");
   auto make_stat = [&](int col, const QString& label, const QString& sub,
                        const std::string& route, QLabel*& out_val) -> QPushButton* {
     auto* btn = new QPushButton(host);
     btn->setObjectName("statCard");
     btn->setFlat(false);
-    btn->setMinimumHeight(84);
     btn->setCursor(Qt::PointingHandCursor);
     auto* vl = new QVBoxLayout(btn);
-    vl->setContentsMargins(12, 8, 12, 8);
-    vl->setSpacing(2);
+    ui::theme_gaps(btn, vl, "space_xxs", {"space_xl", "space_md"});
     auto* l1 = new QLabel(label, btn);
     l1->setObjectName("statCaption");
     l1->setWordWrap(true);
@@ -210,6 +131,8 @@ void OverviewWidget::build_ui() {
     vl->addWidget(l1);
     vl->addWidget(out_val);
     vl->addWidget(l2);
+    new ui::ContentHeight(btn, 84);
+    btn->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);  // the cards of a row are all as tall as the tallest
     connect(btn, &QPushButton::clicked, this, [this, route]() { emit_nav(route); });
     stat_grid->addWidget(btn, col / 4, col % 4);
     return btn;
@@ -227,16 +150,16 @@ void OverviewWidget::build_ui() {
 
   // Two-column body: Pipeline checklist + Review queue bars.
   auto* cols = new QHBoxLayout();
-  cols->setSpacing(10);
+  ui::theme_gaps(host, cols, "space_lg");
 
   auto* pipe_box = new QGroupBox("Pipeline", host);
   pipeline_layout_ = new QVBoxLayout(pipe_box);
-  pipeline_layout_->setSpacing(6);
+  ui::theme_gaps(pipe_box, pipeline_layout_, "space_sm");
   cols->addWidget(pipe_box, 1);
 
   auto* queue_box = new QGroupBox("Review queue", host);
   auto* ql = new QVBoxLayout(queue_box);
-  ql->setSpacing(8);
+  ui::theme_gaps(queue_box, ql, "space_md");
   queue_summary_label_ = new QLabel(queue_box);
   queue_summary_label_->setWordWrap(true);
   assets_summary_label_ = new QLabel(queue_box);

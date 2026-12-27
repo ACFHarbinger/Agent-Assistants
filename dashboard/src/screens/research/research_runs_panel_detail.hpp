@@ -34,6 +34,7 @@
 #include "ui/frame/layout_store.hpp"
 #include "ui/frame/screen_status_strip.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "research_insights_panels.hpp"
 #include "research_net.hpp"
 
@@ -98,8 +99,7 @@ class ImageTile : public QFrame {
     setFrameShape(QFrame::StyledPanel);
     setCursor(Qt::PointingHandCursor);
     auto* v = new QVBoxLayout(this);
-    v->setContentsMargins(4, 4, 4, 4);
-    v->setSpacing(2);
+    ui::theme_gaps(this, v, "space_xxs", {"space_xs"});
     image = new QLabel(this);
     image->setObjectName("researchTileImage");
     image->setFixedSize(kThumb);

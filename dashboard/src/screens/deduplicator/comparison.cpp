@@ -11,6 +11,7 @@
 #include <QTimer>
 
 #include "model.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #ifdef DEDUP_WITH_INSPECT
 #include "screens/inspect/inspect_screen.hpp"
 #endif
@@ -19,7 +20,7 @@ namespace rp::dashboard::deduplicator {
 
 Comparison::Comparison(QWidget* parent) : QWidget(parent) {
   auto* layout = new QGridLayout(this);
-  layout->setContentsMargins(10, 0, 0, 0);
+  ui::theme_gaps(this, layout, nullptr, {"space_lg", "0", "0", "0"});
   auto* top = new QHBoxLayout;
   heading_ = new QLabel(this);
   heading_->setTextFormat(Qt::PlainText);

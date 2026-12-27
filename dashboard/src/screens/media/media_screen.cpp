@@ -24,6 +24,8 @@
 #include <algorithm>
 #include <cctype>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::media {
 
 namespace {
@@ -91,7 +93,7 @@ MediaWidget::MediaWidget(QWidget* parent) : QWidget(parent) {
 
 void MediaWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
+    ui::theme_gaps(this, root, nullptr, {"space_md"});
 
     auto* top_row = new QHBoxLayout();
     root_combo_ = new QComboBox(this);

@@ -1,6 +1,8 @@
 #include "export_panel.hpp"
 
+#include "screens/extract/player/flow_layout.hpp"
 #include "screens/extract/queue/queue_model.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QCheckBox>
 #include <QDoubleSpinBox>
@@ -17,7 +19,8 @@ namespace rp::dashboard::extract {
 ExtractExportPanel::ExtractExportPanel(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
 
-    auto* actions_row = new QHBoxLayout();
+    auto* actions_row = new FlowLayout();  // wraps before the page is wider than its side of the divider
+    ui::theme_flow_gaps(this, actions_row, "space_sm", "space_xs");
     snapshot_btn_ = new QPushButton("Quick Snapshot", this);
     snapshot_btn_->setToolTip("Save the frame at the playhead now, without the picker (S)");
     pick_frame_btn_ = new QPushButton("Pick Frame…", this);
@@ -26,7 +29,7 @@ ExtractExportPanel::ExtractExportPanel(QWidget* parent) : QWidget(parent) {
     hold_btn_ = new QPushButton("Hold to Queue", this);
     actions_row->addWidget(snapshot_btn_);
     actions_row->addWidget(pick_frame_btn_);
-    actions_row->addWidget(extract_btn_, 1);
+    actions_row->addWidget(extract_btn_);
     actions_row->addWidget(hold_btn_);
     root->addLayout(actions_row);
 

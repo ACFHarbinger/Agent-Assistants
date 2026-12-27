@@ -29,7 +29,7 @@ void AtlasChangesPanel::rebuild_cards() {
 
     // Row 1: clickable short SHA pill + date + author + "Highlight on map" toggle (#303).
     auto* meta_row = new QHBoxLayout();
-    meta_row->setSpacing(6);
+    ui::theme_gaps(card, meta_row, "space_sm");
 
     const QString short_sha = QString::fromStdString(format_short_sha(entry.commit));
     auto* sha_btn = new QPushButton(short_sha, card);
@@ -145,7 +145,7 @@ void AtlasChangesPanel::rebuild_cards() {
       const size_t show_count = std::min(entry.entities.size(), kMaxChips);
       for (size_t i = 0; i < show_count; i += kPerRow) {
         auto* chip_row = new QHBoxLayout();
-        chip_row->setSpacing(5);
+        ui::theme_gaps(card, chip_row, "5");
         for (size_t j = i; j < std::min(i + kPerRow, show_count); ++j) {
           const auto& ref = entry.entities[j];
           const QString kind_q = QString::fromStdString(ref.kind);

@@ -366,7 +366,7 @@ did not are verbatim at the new pin.
 | `src/screens/bus/bus_screen.cpp` | adapted | A 403 on the claims read shows the reason without the "start the server" hint or Retry. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/bus/bus_screen_views.cpp` | ca-only | Definitions split out of `bus_screen.cpp`. |
 | `src/screens/bus/bus_screen.hpp` | adapted | Expose question focus, push refresh and waiting-count signals to the shell. |
-| `src/screens/bus/kanban_board.cpp` | verbatim | |
+| `src/screens/bus/kanban_board.cpp` | adapted | Its gaps follow the density. |
 | `src/screens/bus/kanban_board.hpp` | verbatim | |
 | `src/screens/bus/kanban_model.cpp` | verbatim | |
 | `src/screens/bus/kanban_model.hpp` | verbatim | |
@@ -708,7 +708,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/player_session.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/extract/player/player_session_detail.hpp` | ca-only | Helpers and private types split out of `player_session.cpp`. |
 | `src/screens/extract/player/player_session.hpp` | adapted | Extract tab fixes (2026-12-17): playback resolution preference. |
-| `src/screens/extract/player/scrub_bar_widget.cpp` | verbatim | |
+| `src/screens/extract/player/scrub_bar_widget.cpp` | adapted | Its gaps follow the density. |
 | `src/screens/extract/player/scrub_bar_widget.hpp` | verbatim | |
 | `src/screens/extract/player/shortcuts.cpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `src/screens/extract/player/shortcuts.hpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
@@ -800,7 +800,7 @@ did not are verbatim at the new pin.
 | `src/screens/gallery/register.hpp` | verbatim | |
 | `src/screens/hpo/hpo_model.cpp` | verbatim | |
 | `src/screens/hpo/hpo_model.hpp` | verbatim | |
-| `src/screens/hpo/hpo_screen.cpp` | verbatim | |
+| `src/screens/hpo/hpo_screen.cpp` | adapted | Its gaps follow the density. |
 | `src/screens/hpo/hpo_screen.hpp` | verbatim | |
 | `src/screens/hpo/register.cpp` | verbatim | |
 | `src/screens/hpo/register.hpp` | verbatim | |
@@ -817,10 +817,10 @@ did not are verbatim at the new pin.
 | `src/screens/jobs/README.md` | verbatim | |
 | `src/screens/jobs/jobs_model.cpp` | verbatim | |
 | `src/screens/jobs/jobs_model.hpp` | verbatim | |
-| `src/screens/jobs/jobs_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/jobs/jobs_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. The filter row wraps, and the columns start wide enough for their controls. |
 | `src/screens/jobs/jobs_screen_queue.cpp` | ca-only | Definitions split out of `jobs_screen.cpp`. |
 | `src/screens/jobs/jobs_screen_workbench.cpp` | ca-only | Definitions split out of `jobs_screen.cpp`. |
-| `src/screens/jobs/jobs_screen.hpp` | verbatim | |
+| `src/screens/jobs/jobs_screen.hpp` | adapted | Names the widths its columns start with. |
 | `src/screens/jobs/register.cpp` | verbatim | |
 | `src/screens/jobs/register.hpp` | verbatim | |
 | `src/screens/library/README.md` | adapted | Document vault browsing and opening notes in Editor. |
@@ -842,7 +842,7 @@ did not are verbatim at the new pin.
 | `src/screens/overview/README.md` | verbatim | |
 | `src/screens/overview/overview_model.cpp` | verbatim | |
 | `src/screens/overview/overview_model.hpp` | verbatim | |
-| `src/screens/overview/overview_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/overview/overview_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. The jump buttons use the shared wrapping layout. |
 | `src/screens/overview/overview_screen_render.cpp` | ca-only | Definitions split out of `overview_screen.cpp`. |
 | `src/screens/overview/overview_screen.hpp` | verbatim | |
 | `src/screens/overview/register.cpp` | verbatim | |
@@ -1171,7 +1171,8 @@ did not are verbatim at the new pin.
 | `src/ui/frame/workspace_accent_rail.cpp` | ca-only | Workspace accent rail for the dashboard frame. |
 | `src/ui/frame/workspace_accent_rail.hpp` | ca-only |  |
 | `src/ui/theme/theme_colors.hpp` | ca-only | Theme colours for screens: label tones, rich text, table rows and painting, repainted when the theme changes. |
-| `src/ui/theme/theme_metrics.hpp` | ca-only | `theme_px()` and `theme_font()`: the theme's sizes for a widget that lays out or paints with its own numbers. |
+| `src/ui/theme/density_style.hpp` | ca-only | The application's style with the layout gaps stretched by the density, for a layout nobody gave gaps. |
+| `src/ui/theme/theme_metrics.hpp` | ca-only | The theme's sizes for a widget that lays out or paints with its own numbers, and gaps that follow the density. |
 | `src/ui/theme/theme_studio_widget.cpp` | ca-only | Theme Studio controls and saved display options. |
 | `src/ui/theme/theme_studio_widget.hpp` | ca-only |  |
 | `test/app/account_session_test.cpp` | ca-only | Sign-in flows through the real window, chooser and badge. |
@@ -1223,6 +1224,7 @@ did not are verbatim at the new pin.
 | `test/app/screen_capture_looks.hpp` | ca-only | Interface of the above. |
 | `test/app/shell_dialogs_theme_gui_test.cpp` | ca-only | The command palette and the shortcut help take their colours and sizes from the theme of their window, also when it changes while they are open. |
 | `test/app/task_tray_gui_test.cpp` | ca-only | The open-tasks tray covers nothing until it has a task to show, from the moment the window opens. |
+| `test/app/density_gaps_gui_test.cpp` | ca-only | Every gap of every screen follows the density, whoever set it. |
 | `test/app/theme_sizes_gui_test.cpp` | ca-only | The main window hands its theme's sizes to the widgets in it and keeps them current. |
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
@@ -1294,7 +1296,7 @@ did not are verbatim at the new pin.
 | `test/screens/bus/fixtures/project_board_live.json` | verbatim | |
 | `test/screens/bus/fixtures/project_board_none.json` | verbatim | |
 | `test/screens/bus/kanban_core_test.cpp` | verbatim | |
-| `test/screens/bus/kanban_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/bus/kanban_gui_smoke_test.cpp` | adapted | Also checks that every card fits its column at each density. |
 | `test/screens/ca_board/ca_board_core_test.cpp` | ca-only |  |
 | `test/screens/ca_board/ca_board_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_channels/ca_channels_core_test.cpp` | ca-only |  |
@@ -1545,6 +1547,7 @@ did not are verbatim at the new pin.
 | `test/support/no_live_control.hpp` | ca-only | The closed port's number, for tests that assert where their clients aim. |
 | `test/support/no_live_control_test.cpp` | ca-only | The guard itself (ctests `no_live_control_*`). |
 | `test/support/theme_switch.hpp` | ca-only | Changes the theme of an open screen in a test. |
+| `test/support/density_round.hpp` | ca-only | Goes round the densities with a screen open, and finds rows that are cut, misplaced or of a stale size. |
 | `tools/check_upstream_drift.py` | ca-only | This drift check. |
 | `tools/style_literals.py` | ca-only | Counts colours, type sizes, spacing and radii written as literals outside the theme files, by lane, file or code; `--json` for a lint ratchet. Reports only. |
 | `tools/test_style_literals.py` | ca-only | The census on small pieces of C++ and a scratch tree (ctest `style_literals_selftest`). |
@@ -1583,5 +1586,6 @@ did not are verbatim at the new pin.
 | `test/screens/extract/auto_panels_test.cpp` | ca-only | Offscreen test for LTR/RTL, slanted-gutter splitting, vertex-drag isolation, batch manifest export, and stopping and continuing a batch (#594). Also the recorded panels: read back, kept for other folders, used again for a missing crop. |
 | `test/screens/stitch/stitch_handoff_regression_test.cpp` | ca-only | Regression test for JSON array special chars, sidecar filtering, Replace vs Append, manifest Panorama/roles, and blind pack/Inspect order (#597/#599). |
 | `src/ui/frame/contact_sheet_keys.hpp` | ca-only | Qt key mapping for the shared contact-sheet triage (#612). |
+| `src/ui/frame/content_height.hpp` | ca-only | Keeps a widget as tall as its wrapped contents need at its width. |
 | `test/app/api_client_owner_test.cpp` | ca-only | Destroyed owner drops `get_json` and `post_json` replies. |
 | `test/core/contact_sheet_triage_test.cpp` | ca-only | Qt-free checks for shot grouping, bulk undo, hidden ledger and Bridge roles (#612). |

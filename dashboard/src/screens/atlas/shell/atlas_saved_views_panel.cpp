@@ -24,7 +24,7 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
       on_rename_(std::move(on_rename)),
       on_delete_(std::move(on_delete)) {
   setWindowTitle(QStringLiteral("Atlas Saved Views"));
-  setMinimumSize(500, 390);
+  setMinimumHeight(390);  // the row of buttons says how narrow it may get
   resize(540, 420);
   atlas::set_style(this,
       "QDialog { background: @surface_alt; color: @text; }"
@@ -53,7 +53,7 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
   root->addWidget(header);
 
   auto* save_row = new QHBoxLayout();
-  save_row->setSpacing(8);
+  ui::theme_gaps(this, save_row, "space_md");
   name_edit_ = new QLineEdit(this);
   name_edit_->setPlaceholderText(QStringLiteral("View name (e.g. Causeway Deep Dive)…"));
   name_edit_->setMaxLength(static_cast<int>(kMaxSavedViewNameLength));
@@ -80,7 +80,7 @@ AtlasSavedViewsDialog::AtlasSavedViewsDialog(ViewsSupplier supplier, SaveCallbac
   root->addWidget(list_widget_, 1);
 
   auto* actions = new QHBoxLayout();
-  actions->setSpacing(8);
+  ui::theme_gaps(this, actions, "space_md");
   open_btn_ = new QPushButton(QStringLiteral("Open"), this);
   atlas::set_style(open_btn_,
       "QPushButton { background: @accent; color: @accent_text; border: none; border-radius: @radius_sm; "

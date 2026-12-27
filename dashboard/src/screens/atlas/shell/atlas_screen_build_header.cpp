@@ -14,6 +14,7 @@ void AtlasWidget::build_header_bar(QVBoxLayout* root) {
   // Keep the search and toolbar actions reachable when larger type needs two rows.
   atlas::set_style(header_bar, QStringLiteral("QPushButton, QToolButton { padding: @space_xs @space_md; font-size: @fs_small; }"));
   auto* bar = new extract::FlowLayout(header_bar, 4, 4);
+  ui::theme_flow_gaps(header_bar, bar, "space_xs", "space_xs");
   ui::theme_gaps(header_bar, bar, nullptr, {"space_md", "space_xs"});
 
   auto configure_header_button = [](QAbstractButton* btn) {

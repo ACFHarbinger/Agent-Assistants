@@ -1,6 +1,7 @@
 #include "dataset_screen.hpp"
 
 #include "core/selection_manifest.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QGridLayout>
 #include <QGroupBox>
@@ -21,7 +22,7 @@ DatasetWidget::DatasetWidget(QWidget* parent) : QWidget(parent) {
 
 void DatasetWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 8, 8, 8);
+    ui::theme_gaps(this, root, nullptr, {"space_md"});
 
     auto* top_row = new QHBoxLayout();
     dataset_edit_ = new QLineEdit(this);

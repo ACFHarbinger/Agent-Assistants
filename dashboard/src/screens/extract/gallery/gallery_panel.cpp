@@ -4,6 +4,7 @@
 #include "lightbox_dialog.hpp"
 #include "screens/extract/options/options_model.hpp"
 #include "ui/frame/contact_sheet_keys.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -98,7 +99,7 @@ ExtractGalleryPanel::ExtractGalleryPanel(QWidget* parent) : QWidget(parent) {
     grid_view_->setMovement(QListView::Static);
     grid_view_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     grid_view_->setWrapping(true);
-    grid_view_->setSpacing(8);
+    ui::theme_list_gap(grid_view_, "space_md");
     grid_view_->setContextMenuPolicy(Qt::CustomContextMenu);
     grid_view_->viewport()->installEventFilter(this);
     grid_view_->installEventFilter(this);

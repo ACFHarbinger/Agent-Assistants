@@ -33,6 +33,7 @@
 #include "screens/workbench/workbench_canvas.hpp"
 
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include "workbench_widget_detail.hpp"
 
@@ -69,8 +70,7 @@ void WorkbenchWidget::rebuild_inspector() {
       delete old_layout;
     }
     form = new QFormLayout(param_container_);
-    form->setContentsMargins(6, 6, 6, 6);
-    form->setSpacing(6);
+    ui::theme_gaps(param_container_, form, "space_sm", {"space_sm"});
   } else {
     // QFormLayout::takeAt(0) on an empty form prints "Invalid index 0".
     // removeRow(0) drops the label and field together while rows remain.

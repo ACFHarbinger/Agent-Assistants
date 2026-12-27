@@ -30,6 +30,7 @@
 #include "net/api_client.hpp"
 #include "core/settings_store.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include "extract_screen_detail.hpp"
 
 
@@ -60,18 +61,16 @@ void ExtractScreenWidget::build_ui() {
   outer->addWidget(status_strip_);
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
           [this] { poll_server_jobs(); });
-  outer->setContentsMargins(4, 4, 4, 4);
-  outer->setSpacing(4);
+  ui::theme_gaps(this, outer, "space_xs", {"space_xs"});
 
   mode_tabs_ = new QTabWidget(this);
   auto* video_page = new QWidget(mode_tabs_);
   auto* root = new QVBoxLayout(video_page);
-  root->setContentsMargins(6, 6, 6, 6);
-  root->setSpacing(6);
+  ui::theme_gaps(video_page, root, "space_sm", {"space_sm"});
 
   // Top source bar: Open Video / Open Folder / editable path + Load / Probe + probe readout.
   auto* top_bar = new QHBoxLayout();
-  top_bar->setSpacing(6);
+  ui::theme_gaps(video_page, top_bar, "space_sm");
   auto* open_vid_btn = new QPushButton("Open Video…", video_page);
   auto* open_dir_btn = new QPushButton("Open Folder…", video_page);
   source_edit_ = new QLineEdit(video_page);

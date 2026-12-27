@@ -316,7 +316,7 @@ void AtlasDocsHealthPanel::rebuild_cards() {
     ui::theme_gaps(card, clay, "space_xs", {"space_sm", "space_xs", "space_sm", "space_sm"});
 
     auto* hdr_row = new QHBoxLayout();
-    hdr_row->setSpacing(6);
+    ui::theme_gaps(card, hdr_row, "space_sm");
     auto* toggle_btn = new QPushButton(
         QStringLiteral("%1 %2  (%3)")
             .arg(collapsed ? QStringLiteral("▸") : QStringLiteral("▾"), file_q,
@@ -366,7 +366,7 @@ void AtlasDocsHealthPanel::rebuild_cards() {
         ui::theme_gaps(row, rlay, "space_xxs", {"space_sm", "space_xs"});
 
         auto* top = new QHBoxLayout();
-        top->setSpacing(5);
+        ui::theme_gaps(row, top, "5");
 
         auto* kind_lbl =
             new QLabel(QString::fromStdString(format_docs_health_kind_label(f.kind)), row);

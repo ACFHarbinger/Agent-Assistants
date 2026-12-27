@@ -1,6 +1,7 @@
 // Qt 6 MetaPanel for the Review viewer (#224). See meta_panel_widget.hpp.
 #include "meta_panel_widget.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QComboBox>
 #include <QCompleter>
@@ -47,7 +48,7 @@ std::vector<std::string> suggest_list(const meta::Suggestions& suggest, meta::Me
 MetaPanelWidget::MetaPanelWidget(rp::dashboard::ApiLink* link, QWidget* parent)
     : QWidget(parent), link_(link) {
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(4, 4, 4, 4);
+  ui::theme_gaps(this, layout, nullptr, {"space_xs"});
   info_label_ = new QLabel(this);
   info_label_->setObjectName(QStringLiteral("mutedLabel"));
   info_label_->setWordWrap(true);
@@ -343,11 +344,11 @@ void MetaPanelWidget::rebuild_chips(meta::MetaField field) {
     remove->setAutoRaise(true);
     remove->setAccessibleName(QStringLiteral("Remove %1").arg(qstr(value)));
     auto* box = new QHBoxLayout();
-    box->setContentsMargins(2, 0, 2, 0);
     box->addWidget(chip);
     box->addWidget(remove);
     auto* host = new QWidget(row.chips_host);
     host->setLayout(box);
+    ui::theme_gaps(host, box, nullptr, {"space_xxs", "0"});
     row.chips->addWidget(host);
     connect(remove, &QToolButton::clicked, this, [this, field, value] {
       if (meta::remove_chip(form_, field, value)) {

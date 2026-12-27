@@ -128,8 +128,7 @@ void AtlasWidget::refresh_inspector_character(bool animate_crossfade) {
     row_lay->addWidget(av, 0, Qt::AlignVCenter);
 
     auto* text_col = new QVBoxLayout();
-    text_col->setContentsMargins(0, 0, 0, 0);
-    text_col->setSpacing(2);
+    ui::theme_gaps(row_frame, text_col, "space_xxs", {"0"});
     auto* head_lbl = new QLabel(QStringLiteral("%1 %2  [%3]").arg(arrow, peer_name, style_tag),
                                 row_frame);
     head_lbl->setWordWrap(true);

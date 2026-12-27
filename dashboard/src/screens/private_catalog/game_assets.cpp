@@ -1,5 +1,6 @@
 #include "game_library.hpp"
 #include "private_catalog_controls.hpp"
+#include "ui/theme/theme_metrics.hpp"
 #include <QCheckBox>
 #include <QDateEdit>
 #include <QDialog>
@@ -12,9 +13,18 @@
 #include <QMessageBox>
 #include <QScrollArea>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace rp::dashboard::private_catalog {
+namespace {
+void fitLinkRows(QTableWidget* links) {
+  for (int r = 0; r < links->rowCount(); ++r)
+    if (const auto* roles = links->cellWidget(r, 1))
+      links->setRowHeight(r, roles->sizeHint().height() + ui::theme_gap(links, "space_xs"));
+}
+}  // namespace
+
 QString GameLibrary::title(QString kind, QString id) const {
   if (id.isEmpty()) return {};
   const auto& rows = kind == "ref" ? refs_ : kind == "asset" ? versions_ : listings_;
@@ -49,6 +59,9 @@ QTableWidget* GameLibrary::linkEditor(QWidget* parent, QVBoxLayout* column) {
   links->setMinimumHeight(130);
   links->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
   links->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  // After the change of theme has reached the role boxes, which are restyled after the table.
+  ui::follow_theme(links, QStringLiteral("inspirationRows"),
+                   [links] { QTimer::singleShot(0, links, [links] { fitLinkRows(links); }); });
   auto* actions = new QHBoxLayout;
   column->addLayout(actions);
   for (const auto& kind : {QString("character"), QString("ref")}) {
@@ -120,8 +133,8 @@ void GameLibrary::syncLinks(QTableWidget* target, QJsonArray rows) {
     roles->addItems(tag_names(roles_));
     roles->setCurrentText(link["role"].toString());
     target->setCellWidget(r, 1, roles);
-    target->setRowHeight(r, roles->sizeHint().height() + 4);
   }
+  fitLinkRows(target);
 }
 
 QJsonArray GameLibrary::links(QTableWidget* target) const {

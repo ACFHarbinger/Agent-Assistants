@@ -9,6 +9,8 @@
 #include <QWebEngineView>
 #endif
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::ca_terminals {
 
 #ifdef CA_TERMINALS_HAS_WEBENGINE
@@ -45,8 +47,7 @@ BrowserPane::BrowserPane(const std::string& leaf_id, QWebEngineProfile* profile,
   title_bar_ = new QWidget(this);
   title_bar_->setObjectName("caTerminalsPaneTitle");
   auto* bar = new QHBoxLayout(title_bar_);
-  bar->setContentsMargins(6, 3, 6, 3);
-  bar->setSpacing(4);
+  ui::theme_gaps(title_bar_, bar, "space_xs", {"space_sm", "3"});
   auto* name = new QLabel(QStringLiteral("DeepSeek GUI"), title_bar_);
   QFont f = name->font();
   f.setBold(true);

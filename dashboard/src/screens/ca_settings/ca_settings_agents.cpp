@@ -15,6 +15,7 @@
 #include "screens/ca_settings/ca_settings_tabs.hpp"
 #include "screens/ca_settings/ca_settings_widgets.hpp"
 #include "screens/ca_settings/ca_settings_agents_detail.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_settings {
 
@@ -71,7 +72,7 @@ AgentsTab::AgentsTab(CaTransport* transport, QWidget* parent) : SettingsTabBase(
   auto* rename_btn = new QPushButton(QStringLiteral("Rename"), pw);
   connect(rename_btn, &QPushButton::clicked, this, [this] { rename_selected(); });
   rename_row->addWidget(rename_btn);
-  rename_row->addSpacing(16);
+  ui::theme_add_space(team->parentWidget(), rename_row, "space_xxl");
   rename_row->addWidget(new QLabel(QStringLiteral("Team role:"), pw));
   team_role_box_ = new QComboBox(pw);
   team_role_box_->setObjectName("caSettingsTeamRole");

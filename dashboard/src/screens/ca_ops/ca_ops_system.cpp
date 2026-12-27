@@ -13,6 +13,7 @@
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_ops/ca_ops_tabs.hpp"
 #include "ui/charts/hub_charts.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_overview_ops {
 
@@ -40,8 +41,7 @@ QLabel* gauge_card(QWidget* parent, QHBoxLayout* row, const QString& caption, co
   card->setProperty("card", true);
   card->setFrameShape(QFrame::StyledPanel);
   auto* layout = new QVBoxLayout(card);
-  layout->setContentsMargins(10, 10, 10, 10);
-  layout->setSpacing(4);
+  ui::theme_gaps(card, layout, "space_xs", {"space_lg"});
 
   auto* gauge = new rp::dashboard::ui::RadialGaugeWidget(card);
   gauge->setObjectName(QString::fromLatin1(gauge_obj_name));

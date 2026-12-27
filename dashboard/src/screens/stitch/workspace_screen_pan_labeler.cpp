@@ -2,6 +2,7 @@
 
 #include "ui/frame/layout_store.hpp"
 #include "ui/theme/theme_colors.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -56,17 +57,15 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     connect(play_timer_, &QTimer::timeout, this, &PanLabelerWidget::on_playback_tick);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
-    root->setSpacing(6);
+    ui::theme_gaps(this, root, "space_sm", {"space_sm"});
 
     // ======================== TOP DECK: Source, Suggestions, Export ========================
     auto* deck = make_card(this, "panLabelerDeck");
     auto* deck_l = new QVBoxLayout(deck);
-    deck_l->setContentsMargins(8, 6, 8, 6);
-    deck_l->setSpacing(5);
+    ui::theme_gaps(deck, deck_l, "5", {"space_md", "space_sm"});
 
     auto* row1 = new QHBoxLayout();
-    row1->setSpacing(6);
+    ui::theme_gaps(deck, row1, "space_sm");
     folder_edit_ = new QLineEdit(deck);
     folder_edit_->setObjectName("panLabelerFolder");
     folder_edit_->setPlaceholderText("Extracted frames folder (e.g. …/episode_512b5105/frames)");
@@ -95,7 +94,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     deck_l->addLayout(row1);
 
     auto* row2 = new QHBoxLayout();
-    row2->setSpacing(6);
+    ui::theme_gaps(deck, row2, "space_sm");
     suggestions_edit_ = new QLineEdit(deck);
     suggestions_edit_->setObjectName("panLabelerSuggestionsPath");
     suggestions_edit_->setPlaceholderText(
@@ -114,7 +113,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     row2->addWidget(suggestions_edit_, 2);
     row2->addWidget(browse_sug);
     row2->addWidget(sug_btn);
-    row2->addSpacing(8);
+    ui::theme_add_space(deck, row2, "space_md");
     row2->addWidget(new QLabel("Export", deck));
     row2->addWidget(export_dir_edit_, 2);
     row2->addWidget(browse_exp);
@@ -124,7 +123,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
 
     // KPI & persistent feedback strip
     auto* meta_row = new QHBoxLayout();
-    meta_row->setSpacing(8);
+    ui::theme_gaps(deck, meta_row, "space_md");
     kpi_hash_ = new QLabel("Hash: —", deck);
     kpi_hash_->setObjectName("panLabelerKpiHash");
     ui::set_chip_tone(kpi_hash_, "muted");
@@ -164,11 +163,10 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     // --- Left/Center: Viewport + Primary Action Toolbar ---
     auto* stage_wrap = new QWidget(split);
     auto* stage_l = new QVBoxLayout(stage_wrap);
-    stage_l->setContentsMargins(0, 0, 0, 0);
-    stage_l->setSpacing(5);
+    ui::theme_gaps(stage_wrap, stage_l, "5", {"0"});
 
     auto* tools = new QHBoxLayout();
-    tools->setSpacing(4);
+    ui::theme_gaps(stage_wrap, tools, "space_xs");
     view_mode_combo_ = new QComboBox(stage_wrap);
     view_mode_combo_->setObjectName("panLabelerViewMode");
     view_mode_combo_->addItem("Side-by-Side (1)", static_cast<int>(ViewMode::SideBySide));
@@ -194,7 +192,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
 
     tools->addWidget(view_mode_combo_);
     tools->addWidget(side_by_side_chk_);
-    tools->addSpacing(6);
+    ui::theme_add_space(stage_wrap, tools, "space_sm");
     tools->addWidget(prev_btn);
     tools->addWidget(play_btn_);
     tools->addWidget(next_btn);
@@ -204,7 +202,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     stage_l->addLayout(tools);
 
     auto* mark_bar = new QHBoxLayout();
-    mark_bar->setSpacing(4);
+    ui::theme_gaps(stage_wrap, mark_bar, "space_xs");
     cut_btn_ = make_btn(stage_wrap, "✂ Cut after #i (C)", "panLabelerToggleCut", nullptr,
                         "Toggle a scene cut barrier between current frame i and frame i+1");
     auto* start_btn = make_btn(stage_wrap, "[ Start", "panLabelerSetStart", nullptr,
@@ -221,7 +219,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
                          "Undo last cut/pan/suggestion edit");
     undo_btn_->setEnabled(false);
     mark_bar->addWidget(cut_btn_);
-    mark_bar->addSpacing(6);
+    ui::theme_add_space(stage_wrap, mark_bar, "space_sm");
     mark_bar->addWidget(start_btn);
     mark_bar->addWidget(end_btn);
     mark_bar->addWidget(clear_span_btn_);
@@ -234,13 +232,11 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     // Consecutive frame stage with interactive Cut Seam Gutter
     auto* preview_box = new QWidget(stage_wrap);
     auto* preview_layout = new QHBoxLayout(preview_box);
-    preview_layout->setContentsMargins(0, 0, 0, 0);
-    preview_layout->setSpacing(4);
+    ui::theme_gaps(preview_box, preview_layout, "space_xs", {"0"});
 
     auto* left_card = new QWidget(preview_box);
     auto* left_l = new QVBoxLayout(left_card);
-    left_l->setContentsMargins(0, 0, 0, 0);
-    left_l->setSpacing(2);
+    ui::theme_gaps(left_card, left_l, "space_xxs", {"0"});
     preview_left_header_ = new QLabel("Frame #—", left_card);
     ui::set_caption(preview_left_header_, "secondary");
     preview_ = new QLabel("Load a frames folder to label pans and cuts.", left_card);
@@ -260,8 +256,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
 
     preview_right_card_ = new QWidget(preview_box);
     auto* right_l = new QVBoxLayout(preview_right_card_);
-    right_l->setContentsMargins(0, 0, 0, 0);
-    right_l->setSpacing(2);
+    ui::theme_gaps(preview_right_card_, right_l, "space_xxs", {"0"});
     preview_right_header_ = new QLabel("Next #—", preview_right_card_);
     ui::set_caption(preview_right_header_, "secondary");
     preview_next_ = new QLabel(preview_right_card_);
@@ -283,13 +278,11 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     // --- Right Dock: Active Draft + Candidate Triage + Marks Table ---
     auto* side = new QWidget(split);
     auto* side_l = new QVBoxLayout(side);
-    side_l->setContentsMargins(4, 0, 0, 0);
-    side_l->setSpacing(6);
+    ui::theme_gaps(side, side_l, "space_sm", {"space_xs", "0", "0", "0"});
 
     auto* draft_card = make_card(side, "panLabelerDraftCard");
     auto* draft_l = new QVBoxLayout(draft_card);
-    draft_l->setContentsMargins(8, 6, 8, 6);
-    draft_l->setSpacing(3);
+    ui::theme_gaps(draft_card, draft_l, "3", {"space_md", "space_sm"});
     draft_card_label_ = new QLabel("Active pan draft: set [ Start and ] End, then V or H.", draft_card);
     draft_card_label_->setWordWrap(true);
     ui::set_label_tone(draft_card_label_, "secondary");
@@ -298,15 +291,14 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
 
     auto* triage_card = make_card(side, "panLabelerTriageCard");
     auto* triage_l = new QVBoxLayout(triage_card);
-    triage_l->setContentsMargins(8, 6, 8, 6);
-    triage_l->setSpacing(4);
+    ui::theme_gaps(triage_card, triage_l, "space_xs", {"space_md", "space_sm"});
     triage_summary_ = new QLabel("Candidate triage: no suggestions loaded.", triage_card);
     triage_summary_->setObjectName("panLabelerTriageSummary");
     triage_summary_->setWordWrap(true);
     triage_l->addWidget(triage_summary_);
 
     auto* nav_sug_row = new QHBoxLayout();
-    nav_sug_row->setSpacing(4);
+    ui::theme_gaps(triage_card, nav_sug_row, "space_xs");
     prev_sug_btn_ = make_btn(triage_card, "◀ Prev Sug (P)", "panLabelerPrevSug");
     next_sug_btn_ = make_btn(triage_card, "Next Sug (N) ▶", "panLabelerNextSug");
     preview_end_btn_ = make_btn(triage_card, "Jump End", "panLabelerJumpSugEnd", "ghost",
@@ -317,7 +309,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     triage_l->addLayout(nav_sug_row);
 
     auto* act_sug_row = new QHBoxLayout();
-    act_sug_row->setSpacing(4);
+    ui::theme_gaps(triage_card, act_sug_row, "space_xs");
     accept_v_btn_ = make_btn(triage_card, "✓ Vert (Shift+V)", "panLabelerAcceptV", nullptr,
                              "Accept suggestion as vertical pan and advance");
     accept_h_btn_ = make_btn(triage_card, "✓ Horiz (Shift+H)", "panLabelerAcceptH", nullptr,
@@ -330,7 +322,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     triage_l->addLayout(act_sug_row);
 
     auto* act_sug_row2 = new QHBoxLayout();
-    act_sug_row2->setSpacing(4);
+    ui::theme_gaps(triage_card, act_sug_row2, "space_xs");
     trim_btn_ = make_btn(triage_card, "[ ] Trim (T)", "panLabelerTrim", nullptr,
                          "Copy suggestion into active span; committing V/H replaces it");
     reject_btn_ = make_btn(triage_card, "✕ Reject (X)", "panLabelerReject", "danger",
@@ -341,7 +333,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     side_l->addWidget(triage_card);
 
     auto* list_head = new QHBoxLayout();
-    list_head->setSpacing(6);
+    ui::theme_gaps(side, list_head, "space_sm");
     filter_combo_ = new QComboBox(side);
     filter_combo_->setObjectName("panLabelerFilterMode");
     filter_combo_->addItem("All marks & suggestions", 0);
@@ -380,7 +372,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     root->addWidget(overview_bar_);
 
     auto* scrub_row = new QHBoxLayout();
-    scrub_row->setSpacing(6);
+    ui::theme_gaps(this, scrub_row, "space_sm");
     frame_label_ = new QLabel("frame 0 / 0", this);
     frame_label_->setObjectName("panLabelerFrameLabel");
     jump_spin_ = new QSpinBox(this);
@@ -404,7 +396,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     root->addLayout(scrub_row);
 
     auto* film_row = new QHBoxLayout();
-    film_row->setSpacing(6);
+    ui::theme_gaps(this, film_row, "space_sm");
     film_mode_combo_ = new QComboBox(this);
     film_mode_combo_->setObjectName("panLabelerFilmMode");
     film_mode_combo_->addItem("Continuous strip", "continuous");

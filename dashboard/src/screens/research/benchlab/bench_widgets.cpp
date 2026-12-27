@@ -25,6 +25,7 @@
 #include "bench_web.hpp"
 #include "screens/research/research_net.hpp"
 #include "bench_widgets_detail.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 
 
@@ -159,7 +160,7 @@ CompareView::CompareView(ResearchClient* client, QWidget* parent) : QWidget(pare
   grid_host_ = new QWidget(grid_scroll_);
   grid_host_->setObjectName("benchGrid");
   grid_ = new QGridLayout(grid_host_);
-  grid_->setSpacing(6);
+  ui::theme_gaps(grid_host_, grid_, "space_sm");
   grid_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   grid_scroll_->setWidget(grid_host_);
   stack_->addWidget(grid_scroll_);

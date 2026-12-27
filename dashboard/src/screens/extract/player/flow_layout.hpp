@@ -19,6 +19,11 @@ class FlowLayout final : public QLayout {
   // Items after the marker on the same line are right-aligned.
   void add_stretch_marker();
 
+  // The gaps between items and between lines; ui::theme_flow_gaps() keeps them the theme's.
+  void set_gaps(int across, int down);
+  int gap_across() const { return h_space_; }
+  int gap_down() const { return v_space_; }
+
   void addItem(QLayoutItem* item) override;
   Qt::Orientations expandingDirections() const override { return {}; }
   bool hasHeightForWidth() const override { return true; }

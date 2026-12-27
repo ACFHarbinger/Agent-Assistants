@@ -15,6 +15,7 @@
 #include <QTableWidget>
 
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::studio {
 namespace fl = figure_lab;
@@ -56,7 +57,7 @@ void ModelLineup::buildControls() {
   scroll->setMaximumWidth(295);
   auto* rail = new QWidget;
   auto* column = new QVBoxLayout(rail);
-  column->setContentsMargins(3, 3, 6, 3);
+  ui::theme_gaps(rail, column, nullptr, {"3", "3", "space_sm", "3"});
   auto* search = new QLineEdit(rail);
   search->setPlaceholderText(tr("Find models…"));
   search->setClearButtonEnabled(true);

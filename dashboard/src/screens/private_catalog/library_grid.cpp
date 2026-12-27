@@ -1,6 +1,7 @@
 #include "screens/private_catalog/library_grid.hpp"
 
 #include "private_catalog_controls.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -11,6 +12,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -73,10 +75,9 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
   setAttribute(Qt::WA_StyledBackground);
 
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(10, 10, 10, 8);
-  root->setSpacing(8);
+  ui::theme_gaps(this, root, "space_md", {"space_lg", "space_lg", "space_lg", "space_md"});
   auto* toolbar = new QGridLayout;
-  toolbar->setSpacing(8);
+  ui::theme_gaps(this, toolbar, "space_md");
   root->addLayout(toolbar);
   search_ = new QLineEdit(this);
   search_->setObjectName("librarySearch");
@@ -165,6 +166,8 @@ LibraryGrid::LibraryGrid(QString kind, QWidget* parent)
   root->addWidget(scroll_, 1);
   scroll_->viewport()->installEventFilter(this);
   connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this, &LibraryGrid::layoutVisible);
+  ui::follow_theme(this, QStringLiteral("libraryCardSize"),
+                   [this] { QTimer::singleShot(0, this, &LibraryGrid::layoutVisible); });
 }
 
 void LibraryGrid::resizeEvent(QResizeEvent* event) {
@@ -257,6 +260,7 @@ void LibraryGrid::filterRows() {
   qDeleteAll(visible_);
   visible_.clear();
   scroll_->verticalScrollBar()->setValue(0);
+  place_ = {};
   layoutVisible();
 }
 
@@ -289,16 +293,33 @@ void LibraryGrid::layoutVisible() {
   // Keep the full scroll range, but only allocate cards and request image bytes
   // for visible rows. Each label belongs to exactly one reference for its lifetime.
   auto* view = scroll_->viewport();
-  if (!view->isVisible()) return;
+  if (placing_ || !view->isVisible()) return;
   auto* canvas = scroll_->widget();
-  const int width = images_ ? 192 : 180;
-  const int height = images_ ? 152 : 228;
-  const int stride = height + 10;
-  const int columns = std::max(1, (view->width() - 10) / (width + 10));
+  // What makeCard() puts in a card, all of fixed size but the name, and the gaps around it.
+  const int margins = 2 * ui::theme_gap(this, "space_sm");
+  const int gap = ui::theme_gap(this, "space_xs");
+  const int width = margins + (images_ ? 180 : std::max(168, 2 * 82 + gap));
+  const int height = margins + (images_ ? std::max(140, 118 + gap + 18) : 204 + 3 * gap);
+  const int gutter = ui::theme_gap(this, "space_lg");
+  const int stride = height + gutter;
+  const int columns = std::max(1, (view->width() - gutter) / (width + gutter));
   const int count = static_cast<int>(filtered_.size());
   const int lines = (count + columns - 1) / columns;
-  canvas->resize(view->width(), std::max(view->height(), lines * stride + 10));
-  const int top = scroll_->verticalScrollBar()->value();
+  auto* bar = scroll_->verticalScrollBar();
+  {
+    // Another density or width gives other lines. The card a person scrolled to stays at the top,
+    // also through several changes in a row, and the end of the list stays the end.
+    const QScopedValueRollback<bool> placing(placing_, true);
+    if (const int at = bar->value(); at != top_ && stride_ > 0)
+      place_ = {at / stride_ * columns_, double(at % stride_) / stride_, at > 0 && at == bar->maximum()};
+    canvas->resize(view->width(), std::max(view->height(), lines * stride + gutter));
+    if (stride_ > 0 && (stride != stride_ || columns != columns_))
+      bar->setValue(place_.end ? bar->maximum() : qRound((place_.card / columns + place_.part) * stride));
+    stride_ = stride;
+    columns_ = columns;
+    top_ = bar->value();
+  }
+  const int top = bar->value();
   const int first = top / stride * columns;
   const int last = std::min(count, ((top + view->height()) / stride + 1) * columns);
   for (auto it = visible_.begin(); it != visible_.end();) {
@@ -312,7 +333,7 @@ void LibraryGrid::layoutVisible() {
   for (int i = first; i < last; ++i) {
     auto*& card = visible_[i];
     if (!card) card = makeCard(filtered_.at(i));
-    card->setGeometry(10 + (i % columns) * (width + 10), 10 + i / columns * stride, width, height);
+    card->setGeometry(gutter + (i % columns) * (width + gutter), gutter + i / columns * stride, width, height);
     card->show();
   }
 }
@@ -333,8 +354,7 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
     if (selected) selected(id);
   });
   auto* layout = new QVBoxLayout(card);
-  layout->setContentsMargins(6, 6, 6, 6);
-  layout->setSpacing(4);
+  ui::theme_gaps(card, layout, "space_xs", {"space_sm"});
   auto label = [card](const QString& text) {
     auto* out = new QLabel(text, card);
     out->setTextFormat(Qt::PlainText);
@@ -387,7 +407,7 @@ QPushButton* LibraryGrid::makeCard(const QJsonObject& row) {
   layout->addWidget(title, 0, Qt::AlignHCenter);
 
   auto* chips = new QHBoxLayout;
-  chips->setSpacing(4);
+  ui::theme_gaps(card, chips, "space_xs");
   for (const auto* key : {"type", "status"}) {
     const auto text = caption(row.value(key).toString());
     auto* chip = label({});

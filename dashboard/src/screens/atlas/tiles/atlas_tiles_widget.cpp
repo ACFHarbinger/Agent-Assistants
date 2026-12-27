@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "screens/atlas/map/atlas_map_widget.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::atlas_tiles {
 
@@ -29,8 +30,7 @@ using rp::dashboard::atlas::AtlasMapWidget;
 
 PinNudgeWorkbench::PinNudgeWorkbench(QWidget* parent) : QWidget(parent) {
   auto* lay = new QVBoxLayout(this);
-  lay->setContentsMargins(10, 8, 10, 10);
-  lay->setSpacing(6);
+  ui::theme_gaps(this, lay, "space_sm", {"space_lg", "space_md", "space_lg", "space_lg"});
 
   auto* title = new QLabel(QStringLiteral("Pin nudge workbench"), this);
   QFont tf = title->font();

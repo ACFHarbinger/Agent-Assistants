@@ -12,6 +12,7 @@
 
 #include "core/json/json_util.hpp"
 #include "net/api_client.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::agents {
 
@@ -104,7 +105,7 @@ void CaChatWidget::build_ui() {
   message_list_ = new QListWidget(main);
   message_list_->setObjectName("caChatMessageList");
   message_list_->setWordWrap(true);
-  message_list_->setSpacing(4);
+  ui::theme_list_gap(message_list_, "space_xs");
   message_list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
   message_list_->setSelectionMode(QAbstractItemView::SingleSelection);
   connect(message_list_, &QListWidget::itemSelectionChanged, this,

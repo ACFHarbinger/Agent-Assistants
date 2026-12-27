@@ -10,6 +10,7 @@
 #include "research_lab_panel.hpp"
 #include "research_net.hpp"
 #include "research_runs_panel.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::research {
 
@@ -17,7 +18,7 @@ ResearchWidget::ResearchWidget(QWidget* parent) : QWidget(parent) {
   setObjectName("researchScreen");
   client_ = new ResearchClient(this);
   auto* root = new QVBoxLayout(this);
-  root->setContentsMargins(8, 8, 8, 8);
+  ui::theme_gaps(this, root, nullptr, {"space_md"});
   tabs_ = new QTabWidget(this);
   tabs_->setObjectName("researchTabs");
   journals_ = new JournalsPanel(client_, tabs_);

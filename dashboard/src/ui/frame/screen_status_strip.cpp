@@ -7,13 +7,15 @@
 #include <QPushButton>
 #include <QStyle>
 
+#include "ui/theme/theme_metrics.hpp"
+
 namespace rp::dashboard::common {
 
 ScreenStatusStrip::ScreenStatusStrip(QWidget* parent) : QFrame(parent) {
   setObjectName(QStringLiteral("screen_status_strip"));
   setFrameShape(QFrame::StyledPanel);
   auto* row = new QHBoxLayout(this);
-  row->setContentsMargins(10, 6, 10, 6);
+  ui::theme_gaps(this, row, nullptr, {"space_lg", "space_sm"});
   icon_label_ = new QLabel(this);
   busy_ = new QProgressBar(this);
   busy_->setRange(0, 0);  // indeterminate

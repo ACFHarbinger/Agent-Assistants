@@ -16,6 +16,13 @@ FlowLayout::~FlowLayout() {
   items_.clear();
 }
 
+void FlowLayout::set_gaps(int across, int down) {
+  if (across == h_space_ && down == v_space_) return;
+  h_space_ = across;
+  v_space_ = down;
+  invalidate();
+}
+
 void FlowLayout::add_stretch_marker() { pending_stretch_ = true; }
 
 void FlowLayout::addItem(QLayoutItem* item) {

@@ -32,6 +32,7 @@
 #include <set>
 
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #include "tasks_screen_detail.hpp"
 
@@ -186,7 +187,7 @@ void TasksWidget::rebuild_cards(bool keep_place) {
         QString("%1 (%2)").arg(QString::fromStdString(status_label(status)), QString::number(bucket.size())),
         cards_host_);
     auto* sl = new QVBoxLayout(section);
-    sl->setSpacing(8);
+    ui::theme_gaps(section, sl, "space_md");
 
     if (bucket.empty()) {
       auto* none = new QLabel("None.", section);
@@ -199,7 +200,7 @@ void TasksWidget::rebuild_cards(bool keep_place) {
       cards_.push_back({task.id, task.status, card});
       card->setFrameShape(QFrame::StyledPanel);
       auto* cl = new QVBoxLayout(card);
-      cl->setSpacing(6);
+      ui::theme_gaps(card, cl, "space_sm");
 
       // Header row.
       auto* head = new QHBoxLayout();

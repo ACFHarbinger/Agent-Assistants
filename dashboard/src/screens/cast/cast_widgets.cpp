@@ -19,6 +19,7 @@
 
 #include "screens/cast/cast_model.hpp"
 #include "screens/cast/cast_view_base.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::cast {
 namespace {
@@ -164,8 +165,7 @@ QLabel* muted_label(const QString& text, QWidget* parent) {
 QWidget* section(const QString& title, QWidget* parent, QVBoxLayout** body) {
   auto* box = new QWidget(parent);
   auto* layout = new QVBoxLayout(box);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(4);
+  ui::theme_gaps(box, layout, "space_xs", {"0"});
   layout->addWidget(heading(title, box));
   *body = layout;
   return box;
@@ -233,7 +233,7 @@ void note_empty(QTableWidget* table, const QString& none) {
     note = muted_label(QString(), table->viewport());
     note->setAlignment(Qt::AlignCenter);
     auto* layout = new QVBoxLayout(table->viewport());
-    layout->setContentsMargins(6, 0, 6, 0);
+    ui::theme_gaps(table->viewport(), layout, nullptr, {"space_sm", "0"});
     layout->addWidget(note);
     note->setProperty("emptyNote", true);
   }

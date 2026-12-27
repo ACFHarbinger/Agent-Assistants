@@ -15,6 +15,7 @@
 
 #include "bus_row_style.hpp"
 #include "core/json/json_lite.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -27,7 +28,7 @@ namespace {
 QString qs(const std::string& s) { return QString::fromStdString(s); }
 
 constexpr int kRefreshMs = 60 * 1000;
-constexpr int kColumnWidth = 250;
+constexpr int kTextWidth = 224;  // a column is this and the gaps across it: 250 at Comfortable
 
 std::string mime_id(const QMimeData* mime) {
   if (!mime || !mime->hasFormat(kKanbanCardMime)) return {};
@@ -47,8 +48,7 @@ KanbanCardWidget::KanbanCardWidget(const KanbanCard& card, QWidget* parent)
   if (!card.url.empty()) setToolTip(qs(card.url));
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(6, 4, 6, 4);
-  layout->setSpacing(2);
+  ui::theme_gaps(this, layout, "space_xxs", {"space_sm", "space_xs"});
 
   auto* top = new QHBoxLayout();
   auto* title = new QLabel(qs(card.title), this);
@@ -71,6 +71,7 @@ KanbanCardWidget::KanbanCardWidget(const KanbanCard& card, QWidget* parent)
   if (!meta.empty()) {
     auto* m = new QLabel(qs(meta), this);
     m->setObjectName("kanbanCardMeta");
+    m->setWordWrap(true);
     layout->addWidget(m);
   }
   if (!card.labels.empty()) {
@@ -87,12 +88,14 @@ KanbanCardWidget::KanbanCardWidget(const KanbanCard& card, QWidget* parent)
     if (updated.isValid()) {
       auto* time = new QLabel(updated.toUTC().toString("'Updated' yyyy-MM-dd HH:mm 'UTC'"), this);
       time->setObjectName("kanbanCardUpdated");
+      time->setWordWrap(true);
       layout->addWidget(time);
     }
   }
   if (!card.agent.empty()) {
     auto* a = new QLabel(qs(card.agent), this);
     a->setObjectName("kanbanCardAgent");
+    a->setWordWrap(true);
     layout->addWidget(a);
   }
 }
@@ -128,10 +131,16 @@ KanbanColumnWidget::KanbanColumnWidget(const KanbanColumn& column, AcceptFn acce
   setObjectName("kanbanColumn");
   setFrameShape(QFrame::StyledPanel);
   setAcceptDrops(true);
-  setFixedWidth(kColumnWidth);
+  // The words keep their width whatever the density. Beside them are two margins of the column, two
+  // of the card, and the gap before a STALE badge.
+  const auto fit = [this] {
+    setFixedWidth(kTextWidth + 4 * ui::theme_gap(this, "space_sm") + ui::theme_gap(this, "space_xxs"));
+  };
+  fit();
+  ui::follow_theme(this, QStringLiteral("columnWidth"), fit);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(6, 6, 6, 6);
+  ui::theme_gaps(this, layout, nullptr, {"space_sm"});
   auto* header = new QLabel(
       QString("%1 (%2)").arg(qs(column.name)).arg(static_cast<int>(column.cards.size())), this);
   header->setObjectName("kanbanColumnHeader");
@@ -145,8 +154,7 @@ KanbanColumnWidget::KanbanColumnWidget(const KanbanColumn& column, AcceptFn acce
   scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   auto* body = new QWidget(scroll);
   cards_ = new QVBoxLayout(body);
-  cards_->setContentsMargins(0, 0, 0, 0);
-  cards_->setSpacing(6);
+  ui::theme_gaps(body, cards_, "space_sm", {"0"});
   cards_->addStretch();
   scroll->setWidget(body);
   layout->addWidget(scroll, 1);
@@ -210,8 +218,7 @@ KanbanBoard::KanbanBoard(QWidget* parent) : QWidget(parent) {
   scroll_->setWidgetResizable(true);
   strip_ = new QWidget(scroll_);
   strip_layout_ = new QHBoxLayout(strip_);
-  strip_layout_->setContentsMargins(0, 0, 0, 0);
-  strip_layout_->setSpacing(8);
+  ui::theme_gaps(strip_, strip_layout_, "space_md", {"0"});
   strip_layout_->addStretch();
   scroll_->setWidget(strip_);
   layout->addWidget(scroll_, 1);

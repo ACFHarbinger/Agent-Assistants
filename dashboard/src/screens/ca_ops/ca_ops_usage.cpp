@@ -14,6 +14,7 @@
 #include "screens/ca_overview/ca_tone.hpp"
 #include "screens/ca_overview/ca_widgets.hpp"
 #include "screens/ca_ops/ca_ops_tabs.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::ca_overview_ops {
 
@@ -88,7 +89,7 @@ OpsUsageTab::OpsUsageTab(CaTransport* transport, QWidget* parent) : OpsTabBase(t
   set_btn->setObjectName("caOpsBudgetSet");
   connect(set_btn, &QPushButton::clicked, this, [this] { set_budget(); });
   form->addWidget(set_btn);
-  form->addSpacing(16);
+  ui::theme_add_space(budget_card, form, "space_xxl");
   form->addWidget(new QLabel(QStringLiteral("Usage:"), budget_card));
   amount_spin_ = new QDoubleSpinBox(budget_card);
   amount_spin_->setObjectName("caOpsBudgetAmount");

@@ -59,7 +59,7 @@ void AtlasCommitDiffDialog::build_ui() {
   ui::theme_gaps(header_card, hlay, "space_sm", {"space_xl", "space_lg"});
 
   auto* top_row = new QHBoxLayout();
-  top_row->setSpacing(8);
+  ui::theme_gaps(header_card, top_row, "space_md");
 
   sha_btn_ = new QPushButton(QStringLiteral("?"), header_card);
   sha_btn_->setCursor(Qt::PointingHandCursor);
@@ -94,7 +94,7 @@ void AtlasCommitDiffDialog::build_ui() {
   hlay->addWidget(subject_label_);
 
   auto* ctrl_row = new QHBoxLayout();
-  ctrl_row->setSpacing(6);
+  ui::theme_gaps(header_card, ctrl_row, "space_sm");
 
   stats_label_ = new QLabel(QStringLiteral("Waiting for lore diff…"), header_card);
   atlas::set_style(stats_label_,

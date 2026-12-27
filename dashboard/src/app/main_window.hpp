@@ -248,6 +248,7 @@ class MainWindow : public QMainWindow {
   void paintEvent(QPaintEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
+  void changeEvent(QEvent* event) override;
 
  private:
   friend class ApplicationSettingsDialog;

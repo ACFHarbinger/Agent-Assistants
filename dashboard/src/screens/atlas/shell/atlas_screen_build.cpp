@@ -120,6 +120,7 @@ void AtlasWidget::build_ui() {
   tab_bar->setObjectName("atlasDrawerTabs");
   atlas::set_style(tab_bar, QStringLiteral("QPushButton { padding: @space_xxs @space_sm; font-size: @fs_caption; }"));
   auto* tab_lay = new extract::FlowLayout(tab_bar, 3, 3);
+  ui::theme_flow_gaps(tab_bar, tab_lay, "3", "3");
   ui::theme_gaps(tab_bar, tab_lay, nullptr, {"space_sm", "space_xs"});
 
   tab_inspector_btn_ = new QPushButton(QStringLiteral("Inspector"), tab_bar);

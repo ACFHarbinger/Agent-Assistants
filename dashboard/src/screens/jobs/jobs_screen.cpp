@@ -18,6 +18,8 @@
 #include <algorithm>
 
 #include "core/json/json_lite.hpp"
+#include "screens/extract/player/flow_layout.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::jobs {
 
@@ -33,8 +35,7 @@ void JobQueueWidget::build_ui() {
   outer->insertWidget(0, status_strip_);
   connect(status_strip_, &rp::dashboard::common::ScreenStatusStrip::retry_clicked, this,
           [this] { reload(); });
-  outer->setContentsMargins(8, 8, 8, 8);
-  outer->setSpacing(6);
+  ui::theme_gaps(this, outer, "space_sm", {"space_md"});
 
   auto* top = new QHBoxLayout();
   auto* subtitle = new QLabel("Queue ComfyUI jobs, attach PNGs, crop/rotate, rate, and Keep/Reject", this);
@@ -56,7 +57,6 @@ void JobQueueWidget::build_ui() {
 
   // 1. Left column: Queue new job.
   auto* left_box = new QGroupBox("Queue job", split);
-  left_box->setMinimumWidth(180);
   auto* lf = new QVBoxLayout(left_box);
   auto* form = new QFormLayout();
   form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
@@ -91,9 +91,9 @@ void JobQueueWidget::build_ui() {
 
   // 2. Middle column: Jobs list + filters.
   auto* mid_box = new QGroupBox("Jobs", split);
-  mid_box->setMinimumWidth(200);
   auto* ml = new QVBoxLayout(mid_box);
-  auto* filter_row = new QHBoxLayout();
+  auto* filter_row = new extract::FlowLayout(nullptr, 6, 4);  // wraps when the column is narrow
+  ui::theme_flow_gaps(mid_box, filter_row, "space_sm", "space_xs");
   jobs_count_label_ = new QLabel(QString::fromStdString(format_showing_count(0, 0)), mid_box);
   jobs_count_label_->setObjectName(QStringLiteral("mutedLabel"));
   filter_combo_ = new QComboBox(mid_box);
@@ -112,7 +112,7 @@ void JobQueueWidget::build_ui() {
   sort_combo_->setMinimumContentsLength(10);
   filter_row->addWidget(filter_combo_);
   filter_row->addWidget(sort_combo_);
-  filter_row->addStretch(1);
+  filter_row->add_stretch_marker();
   filter_row->addWidget(jobs_count_label_);
   ml->addLayout(filter_row);
 
@@ -143,8 +143,7 @@ void JobQueueWidget::build_ui() {
 
   detail_panel_ = new QWidget(right_box);
   auto* dl = new QVBoxLayout(detail_panel_);
-  dl->setContentsMargins(0, 0, 0, 0);
-  dl->setSpacing(6);
+  ui::theme_gaps(detail_panel_, dl, "space_sm", {"0"});
 
   selected_header_ = new QLabel(detail_panel_);
   selected_header_->setWordWrap(true);
@@ -236,13 +235,13 @@ void JobQueueWidget::build_ui() {
   split->setStretchFactor(0, 1);
   split->setStretchFactor(1, 1);
   split->setStretchFactor(2, 2);
-  rp::dashboard::common::LayoutStore::bind_splitter("jobs", "main", split, {310, 330, 460});
+  rp::dashboard::common::LayoutStore::bind_splitter("jobs", "main", split, kColumnWidths);
   outer->addWidget(split, 1);
 
   // Workbench L2 Runs monitor (solver, comfyui, train, finetune).
   auto* wb_box = new QGroupBox("Workbench L2 Runs (Solver / ComfyUI / Train)", this);
   auto* wb_l = new QVBoxLayout(wb_box);
-  wb_l->setSpacing(6);
+  ui::theme_gaps(wb_box, wb_l, "space_sm");
   auto* wb_bar = new QHBoxLayout();
   wb_kind_combo_ = new QComboBox(wb_box);
   wb_kind_combo_->addItems({"solver", "comfyui", "train", "finetune"});

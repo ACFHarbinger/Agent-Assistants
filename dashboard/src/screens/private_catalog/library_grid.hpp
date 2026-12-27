@@ -59,6 +59,16 @@ class LibraryGrid : public QWidget {
   QComboBox *type_ = nullptr, *status_ = nullptr, *role_ = nullptr, *sort_ = nullptr, *order_ = nullptr;
   QWidget* filters_ = nullptr;
   QScrollArea* scroll_;
+  // The last layout: from one line of cards to the next, the cards in a line, and the scroll value.
+  int stride_ = 0, columns_ = 1, top_ = 0;
+  bool placing_ = false;
+  // Where a person scrolled to: the first card of the line at the top, and how much of that line
+  // is above the view.
+  struct Place {
+    int card = 0;
+    double part = 0;
+    bool end = false;
+  } place_;
 };
 
 }  // namespace rp::dashboard::private_catalog
