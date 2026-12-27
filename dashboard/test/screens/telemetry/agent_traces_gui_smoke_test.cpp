@@ -1,7 +1,13 @@
 // Offscreen GUI smoke tests for the native Qt 6 Agent Traces tab (AGENT-TELEMETRY-V1).
 
 #include <QApplication>
+#include <QByteArray>
+#include <QDialog>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QImage>
+#include <QPixmap>
+#include <QStandardPaths>
 #include <iostream>
 
 #if defined(__GLIBC__)
@@ -16,6 +22,7 @@
 #endif
 
 #include "screens/telemetry/agent_traces_tab.hpp"
+#include "screens/telemetry/telemetry_screen.hpp"
 #include "support/isolated_settings.hpp"
 
 namespace {
@@ -57,25 +64,50 @@ void test_live_roundtrip_and_close_while_pending() {
              "branch":"agent/codex-finish","started_at":"2026-12-27T04:00:00Z","status":"failed",
              "input_tokens":2000,"output_tokens":800,"cache_tokens":100,"total_tokens":2900,
              "event_count":2,"error_count":1,"max_severity":"HIGH",
+             "artifact_count":1,"latest_artifact":"~/RoguePlay-Data/screenshots/codex/fail.png",
+             "latest_output":"~/RoguePlay-Data/screenshots/codex/fail.png",
+             "status_pill":{"facet":"Tests","state":"1 HIGH flag","label":"Tests | 1 HIGH flag","tone":"error"},
              "flag_counts":{"HIGH":1,"MEDIUM":1,"LOW":0,"total":2}},
             {"session_id":"claude:s1","agent":"claude","model":"opus","worktree":"~/wt/claude",
              "branch":"agent/claude-ui","started_at":"2026-12-27T01:00:00Z","status":"done",
              "input_tokens":1000,"output_tokens":500,"cache_tokens":200,"total_tokens":1700,
              "event_count":1,"error_count":0,"max_severity":"CLEAN",
+             "artifact_count":0,"latest_output":"dashboard/src/app/main.cpp",
+             "status_pill":{"facet":"Dashboard","state":"Verified","label":"Dashboard | Verified","tone":"ok"},
              "flag_counts":{"HIGH":0,"MEDIUM":0,"LOW":0,"total":0}}]})");
   control.reply(
       "GET /api/telemetry/agent-traces/sessions/codex%3As2/events?limit=1000", 200,
       R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"codex:s2",
           "flags":[{"flag_id":"f1","rule_id":"SCOPE_BREACH","severity":"HIGH",
                     "title":"Protected path","evidence_json":"{\"path\":\"config/x\"}"}],
+          "artifacts":[{"path":"~/RoguePlay-Data/screenshots/codex/fail.png",
+                        "display_path":"~/RoguePlay-Data/screenshots/codex/fail.png",
+                        "name":"fail.png","exists":true,"tone":"error",
+                        "verdict":"FLAGGED [HIGH] SCOPE_BREACH · Protected path",
+                        "event_id":"e2","seq":2}],
           "events":[
             {"event_id":"e1","seq":1,"ts":"2026-12-27T04:01:00Z","kind":"prompt","summary":"go",
-             "is_error":false,"is_loop":false,"max_flag_severity":"CLEAN","flags":[]},
+             "is_error":false,"is_loop":false,"max_flag_severity":"CLEAN","flags":[],"artifacts":[]},
             {"event_id":"e2","seq":2,"ts":"2026-12-27T04:02:00Z","kind":"error","tool_name":"bash",
              "target_path":"config/x","command":"touch config/x","exit_code":2,
              "summary":"scope breach","is_error":true,"is_loop":false,"max_flag_severity":"HIGH",
              "flags":[{"flag_id":"f1","rule_id":"SCOPE_BREACH","severity":"HIGH",
-                       "title":"Protected path","evidence_json":"{\"path\":\"config/x\"}"}]}]})");
+                       "title":"Protected path","evidence_json":"{\"path\":\"config/x\"}"}],
+             "artifacts":[{"path":"~/RoguePlay-Data/screenshots/codex/fail.png",
+                           "display_path":"~/RoguePlay-Data/screenshots/codex/fail.png",
+                           "name":"fail.png","exists":true,"tone":"error",
+                           "verdict":"FLAGGED [HIGH] SCOPE_BREACH · Protected path",
+                           "event_id":"e2","seq":2}]}]})");
+  // Minimal valid 1x1 PNG served by FakeControl for inline visual artifact preview.
+  static const unsigned char kPng1x1[] = {
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+      0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00,
+      0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x78,
+      0x9C, 0x63, 0x60, 0x60, 0x60, 0x00, 0x00, 0x00, 0x04, 0x00, 0x01, 0xF6, 0x17, 0x38,
+      0x55, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82};
+  control.reply(
+      "GET /api/telemetry/agent-traces/artifact?path=~%2FRoguePlay-Data%2Fscreenshots%2Fcodex%2Ffail.png",
+      200, QByteArray(reinterpret_cast<const char*>(kPng1x1), sizeof(kPng1x1)));
   control.reply(
       "GET /api/telemetry/agent-traces/hotspots?limit=50", 200,
       R"({"db_exists":true,"schema_ready":true,"total":1,"hotspots":[
@@ -108,7 +140,21 @@ void test_live_roundtrip_and_close_while_pending() {
   check(tab.compare_table()->rowCount() == 1, "compare table populated");
 
   tab.timeline_table()->selectRow(1);
+  pump_until_settled(*api);
   check(tab.step_detail()->toPlainText().contains("SCOPE_BREACH"), "step detail shows flag");
+  check(tab.rendered_agent_tiles() == 2, "agent summary tiles rendered");
+  check(tab.rendered_artifact_cards() == 1, "inline visual artifact card rendered");
+
+  // Clicking the artifact thumbnail opens a preview dialog cleanly.
+  auto* thumb = tab.artifacts_strip()->findChild<QPushButton*>();
+  check(thumb != nullptr, "artifact thumbnail button present");
+  if (thumb) {
+    thumb->click();
+    QApplication::processEvents();
+    auto* dlg = tab.findChild<QDialog*>();
+    check(dlg != nullptr && dlg->isVisible(), "artifact preview dialog opened");
+    if (dlg) dlg->close();
+  }
 
   // Destroy tab while requests are still in flight (must drop callbacks cleanly).
   control.delay("GET /api/telemetry/agent-traces/sessions?limit=100", 60);
@@ -187,6 +233,83 @@ int main(int argc, char* argv[]) {
   }
 
   test_live_roundtrip_and_close_while_pending();
+
+  // --- v1.1: Pinned live watch strip persists across TelemetryWidget tabs ---
+  {
+    TelemetryWidget screen;
+    screen.resize(1360, 860);
+    screen.show();
+    check(!screen.pinned_watch_strip()->isVisible(), "watch strip hidden with 0 pins");
+
+    AgentTracesSnapshot snap;
+    snap.db_exists = true;
+    snap.schema_ready = true;
+    TraceSessionRow s1;
+    s1.session_id = "claude:s1";
+    s1.agent = "claude";
+    s1.branch = "agent/claude-ui";
+    s1.status = "done";
+    s1.status_pill = {"Dashboard", "Verified", "Dashboard | Verified", "ok"};
+    s1.latest_output = "dashboard/src/app/main.cpp";
+    TraceSessionRow s2;
+    s2.session_id = "gemini:s2";
+    s2.agent = "gemini";
+    s2.branch = "agent/gemini-2-telemetry-v11";
+    s2.status = "done";
+    s2.status_pill = {"Project files", "Captured", "Project files | Captured", "ok"};
+    s2.artifact_count = 1;
+    s2.latest_artifact = "~/RoguePlay-Data/screenshots/gemini-2/preview.png";
+    s2.latest_output = s2.latest_artifact;
+    snap.sessions = {s2, s1};
+    TraceArtifactRef art;
+    art.path = s2.latest_artifact;
+    art.display_path = s2.latest_artifact;
+    art.name = "preview.png";
+    art.verdict = "PASS · exit 0 · Captured offscreen UI render";
+    art.tone = "ok";
+    art.exists = true;
+    snap.session_artifacts = {art};
+    screen.agent_traces_tab()->set_snapshot(snap);
+
+    screen.agent_traces_tab()->toggle_pin_agent("gemini");
+    screen.agent_traces_tab()->toggle_pin_agent("claude");
+    QApplication::processEvents();
+    check(screen.pinned_watch_strip()->isVisible(), "watch strip visible with 2 pinned agents");
+    check(screen.pinned_watch_strip()->tile_count() == 2, "watch strip shows 2 tiles");
+
+    // Switch away to Overview tab: watch strip must remain visible.
+    screen.tabs()->setCurrentIndex(0);
+    QApplication::processEvents();
+    check(screen.pinned_watch_strip()->isVisible(), "watch strip stays visible on Overview tab");
+
+    // One-click Jump switches back to Agent Traces tab and selects the pinned session.
+    auto* jump = screen.pinned_watch_strip()->jump_button_for("gemini");
+    check(jump != nullptr, "jump button present for pinned gemini tile");
+    if (jump) {
+      jump->click();
+      QApplication::processEvents();
+    }
+    check(screen.tabs()->currentWidget() == screen.agent_traces_tab(),
+          "Jump switched to Agent Traces tab");
+    check(screen.agent_traces_tab()->snapshot().selected_session_id == "gemini:s2",
+          "Jump selected pinned session");
+
+    // Capture external offscreen verification PNG when requested via env var.
+    const QByteArray capture_out = qgetenv("RP_AGENT_TRACES_CAPTURE_PNG");
+    if (!capture_out.isEmpty()) {
+      screen.repaint();
+      QApplication::processEvents();
+      check(screen.export_png(QString::fromUtf8(capture_out)), "exported verification PNG");
+    }
+
+    // Unpin one agent and verify tile count drops to 1.
+    auto* unpin = screen.pinned_watch_strip()->unpin_button_for("claude");
+    if (unpin) {
+      unpin->click();
+      QApplication::processEvents();
+    }
+    check(screen.pinned_watch_strip()->tile_count() == 1, "Unpin removed claude tile");
+  }
 
   if (failures == 0) std::cout << "agent_traces_gui_smoke_test: all passed\n";
   return failures == 0 ? 0 : 1;

@@ -46,6 +46,23 @@ TraceFlag parse_flag_obj(const json_lite::Value& fv) {
   return f;
 }
 
+TraceArtifactRef parse_artifact_obj(const json_lite::Value& av) {
+  TraceArtifactRef a;
+  a.path = av.string_or("path");
+  a.display_path = av.string_or("display_path", a.path);
+  a.name = av.string_or("name");
+  if (a.name.empty() && !a.display_path.empty()) {
+    const auto slash = a.display_path.find_last_of('/');
+    a.name = slash == std::string::npos ? a.display_path : a.display_path.substr(slash + 1);
+  }
+  a.verdict = av.string_or("verdict");
+  a.tone = av.string_or("tone", "info");
+  a.event_id = av.string_or("event_id");
+  a.seq = av.int_or("seq", 0);
+  a.exists = av.bool_or("exists", false);
+  return a;
+}
+
 void append_query_param(std::string& qs, const std::string& key, const std::string& value) {
   if (value.empty()) return;
   qs += qs.empty() ? '?' : '&';
@@ -99,6 +116,16 @@ void parse_agent_traces_sessions(const json_lite::Value& root, AgentTracesSnapsh
       row.low_flags = fc->int_or("LOW", 0);
       row.total_flags = fc->int_or("total", row.high_flags + row.medium_flags + row.low_flags);
     }
+    row.artifact_count = sv.int_or("artifact_count", 0);
+    row.latest_artifact = sv.string_or("latest_artifact");
+    row.latest_output = sv.string_or("latest_output");
+    if (const auto* sp = sv.find("status_pill"); sp && sp->is_object()) {
+      row.status_pill.facet = sp->string_or("facet");
+      row.status_pill.state = sp->string_or("state");
+      row.status_pill.label = sp->string_or("label");
+      row.status_pill.tone = sp->string_or("tone", "muted");
+    }
+    if (row.status_pill.label.empty()) row.status_pill = compute_session_status_pill(row);
     out.sessions.push_back(std::move(row));
   }
 }
@@ -112,6 +139,13 @@ void parse_agent_traces_events(const json_lite::Value& root, AgentTracesSnapshot
   if (const auto* flags = root.find("flags"); flags && flags->is_array()) {
     for (const auto& fv : flags->arr_val) {
       if (fv.is_object()) out.session_flags.push_back(parse_flag_obj(fv));
+    }
+  }
+
+  out.session_artifacts.clear();
+  if (const auto* arts = root.find("artifacts"); arts && arts->is_array()) {
+    for (const auto& av : arts->arr_val) {
+      if (av.is_object()) out.session_artifacts.push_back(parse_artifact_obj(av));
     }
   }
 
@@ -147,7 +181,19 @@ void parse_agent_traces_events(const json_lite::Value& root, AgentTracesSnapshot
         if (fv.is_object()) row.flags.push_back(parse_flag_obj(fv));
       }
     }
+    if (const auto* earts = ev.find("artifacts"); earts && earts->is_array()) {
+      for (const auto& av : earts->arr_val) {
+        if (av.is_object()) row.artifacts.push_back(parse_artifact_obj(av));
+      }
+    } else {
+      row.artifacts = extract_trace_artifacts_from_event(row);
+    }
     out.events.push_back(std::move(row));
+  }
+  if (out.session_artifacts.empty()) {
+    for (const auto& ev : out.events) {
+      for (const auto& art : ev.artifacts) out.session_artifacts.push_back(art);
+    }
   }
 }
 

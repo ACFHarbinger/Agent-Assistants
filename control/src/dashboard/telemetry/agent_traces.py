@@ -17,6 +17,12 @@ from pathlib import Path
 from typing import Any, Iterator
 from urllib.parse import quote, unquote
 
+from src.dashboard.telemetry.agent_traces_artifacts import (
+    _allowed_roots,
+    artifact_image,
+    derive_status_pill,
+    extract_event_artifacts,
+)
 from src.shared.errors import JobError
 from src.shared.paths import data_root
 
@@ -187,30 +193,94 @@ def _load_session_stats(
     conn: sqlite3.Connection,
     tables: set[str],
     session_ids: list[str],
-) -> tuple[dict[str, tuple[int, int]], dict[str, dict[str, int]]]:
-    """Return (event_counts_by_sid, flag_counts_by_sid) for the given sessions."""
+    worktrees_by_sid: dict[str, str] | None = None,
+) -> tuple[dict[str, tuple[int, int]], dict[str, dict[str, int]], dict[str, dict[str, Any]]]:
+    """Return (event_counts_by_sid, flag_counts_by_sid, summary_meta_by_sid)."""
     ev_stats: dict[str, tuple[int, int]] = {}
     flag_stats: dict[str, dict[str, int]] = {}
+    meta_by_sid: dict[str, dict[str, Any]] = {}
     if not session_ids:
-        return ev_stats, flag_stats
+        return ev_stats, flag_stats, meta_by_sid
 
     placeholders = ",".join("?" for _ in session_ids)
+    roots = _allowed_roots()
     if "events" in tables:
         ecols = _table_columns(conn, "events")
         if "session_id" in ecols:
-            kind_expr = "LOWER(COALESCE(kind, ''))" if "kind" in ecols else "''"
-            exit_expr = (
-                "(exit_code IS NOT NULL AND exit_code != 0)"
-                if "exit_code" in ecols
-                else "0"
-            )
+            eselect = ", ".join([
+                _col_expr(ecols, "e", "event_id"),
+                _col_expr(ecols, "e", "session_id"),
+                _col_expr(ecols, "e", "seq", "0"),
+                _col_expr(ecols, "e", "kind"),
+                _col_expr(ecols, "e", "target_path"),
+                _col_expr(ecols, "e", "command"),
+                _col_expr(ecols, "e", "exit_code", "NULL"),
+                _col_expr(ecols, "e", "summary"),
+                _col_expr(ecols, "e", "raw_ref"),
+                _col_expr(ecols, "e", "artifacts_json", "''"),
+            ])
             sql = (
-                f"SELECT session_id, COUNT(*) AS cnt, "
-                f"SUM(CASE WHEN {kind_expr} = 'error' OR {exit_expr} THEN 1 ELSE 0 END) AS errs "
-                f"FROM events WHERE session_id IN ({placeholders}) GROUP BY session_id"
+                f"SELECT {eselect} FROM events e "
+                f"WHERE e.session_id IN ({placeholders}) "
+                "ORDER BY COALESCE(e.seq, 0) ASC, e.event_id ASC"
             )
             for row in conn.execute(sql, session_ids).fetchall():
-                ev_stats[str(row["session_id"])] = (_safe_int(row["cnt"]), _safe_int(row["errs"]))
+                sid = str(row["session_id"])
+                cnt, errs = ev_stats.get(sid, (0, 0))
+                kind = str(row["kind"] or "")
+                raw_exit = row["exit_code"]
+                exit_code = None if raw_exit is None else _safe_int(raw_exit)
+                is_err = kind.lower() == "error" or (exit_code is not None and exit_code != 0)
+                ev_stats[sid] = (cnt + 1, errs + (1 if is_err else 0))
+
+                meta = meta_by_sid.setdefault(
+                    sid,
+                    {
+                        "kinds": [],
+                        "commands": [],
+                        "targets": [],
+                        "shell_total": 0,
+                        "shell_ok": 0,
+                        "trailing_error": False,
+                        "artifact_count": 0,
+                        "latest_artifact": "",
+                        "latest_output": "",
+                    },
+                )
+                meta["kinds"].append(kind)
+                cmd = str(row["command"] or "")
+                tpath = _redact_home(row["target_path"])
+                if cmd:
+                    meta["commands"].append(cmd)
+                if tpath:
+                    meta["targets"].append(tpath)
+                    if kind.lower() in ("file_touch", "git_commit", "tool_call", "tool_result"):
+                        meta["latest_output"] = tpath
+                if kind.lower() == "shell":
+                    meta["shell_total"] += 1
+                    if exit_code == 0:
+                        meta["shell_ok"] += 1
+                meta["trailing_error"] = is_err
+
+                wt = (worktrees_by_sid or {}).get(sid, "")
+                arts = extract_event_artifacts(
+                    event_id=str(row["event_id"] or ""),
+                    seq=_safe_int(row["seq"]),
+                    kind=kind,
+                    target_path=str(row["target_path"] or ""),
+                    command=cmd,
+                    summary=str(row["summary"] or ""),
+                    raw_ref=str(row["raw_ref"] or ""),
+                    exit_code=exit_code,
+                    flags=[],
+                    worktree=wt,
+                    explicit_artifacts_raw=row["artifacts_json"],
+                    allowed_roots=roots,
+                )
+                if arts:
+                    meta["artifact_count"] += len(arts)
+                    meta["latest_artifact"] = arts[-1]["display_path"]
+                    meta["latest_output"] = arts[-1]["display_path"]
 
     if "flags" in tables:
         fcols = _table_columns(conn, "flags")
@@ -230,13 +300,14 @@ def _load_session_stats(
                 bucket[sev] += cnt
                 bucket["total"] += cnt
 
-    return ev_stats, flag_stats
+    return ev_stats, flag_stats, meta_by_sid
 
 
 def _format_session_row(
     row: sqlite3.Row,
     ev_stats: dict[str, tuple[int, int]],
     flag_stats: dict[str, dict[str, int]],
+    meta_by_sid: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     sid = str(row["session_id"])
     inp = _safe_int(row["input_tokens"])
@@ -244,6 +315,7 @@ def _format_session_row(
     cache = _safe_int(row["cache_tokens"])
     ev_count, err_count = ev_stats.get(sid, (0, 0))
     fcounts = dict(flag_stats.get(sid, {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0}))
+    meta = (meta_by_sid or {}).get(sid, {})
     max_sev = "CLEAN"
     if fcounts["HIGH"] > 0:
         max_sev = "HIGH"
@@ -251,6 +323,20 @@ def _format_session_row(
         max_sev = "MEDIUM"
     elif fcounts["LOW"] > 0:
         max_sev = "LOW"
+    status_pill = derive_status_pill(
+        status=str(row["status"] or ""),
+        event_count=ev_count,
+        error_count=err_count,
+        high_flags=fcounts["HIGH"],
+        medium_flags=fcounts["MEDIUM"],
+        artifact_count=_safe_int(meta.get("artifact_count", 0)),
+        kinds=list(meta.get("kinds", ())),
+        commands=list(meta.get("commands", ())),
+        targets=list(meta.get("targets", ())),
+        shell_total=_safe_int(meta.get("shell_total", 0)),
+        shell_ok=_safe_int(meta.get("shell_ok", 0)),
+        trailing_error=bool(meta.get("trailing_error", False)),
+    )
     return {
         "session_id": sid,
         "agent": str(row["agent"] or ""),
@@ -268,6 +354,10 @@ def _format_session_row(
         "error_count": err_count,
         "flag_counts": fcounts,
         "max_severity": max_sev,
+        "status_pill": status_pill,
+        "artifact_count": _safe_int(meta.get("artifact_count", 0)),
+        "latest_artifact": str(meta.get("latest_artifact") or ""),
+        "latest_output": str(meta.get("latest_output") or ""),
         "source_path": _redact_home(row["source_path"]),
     }
 
@@ -337,8 +427,9 @@ def sessions(query: dict[str, list[str]]) -> dict[str, Any]:
                 params,
             ).fetchall()
             all_ids = [str(r["session_id"]) for r in rows]
-            ev_stats, flag_stats = _load_session_stats(conn, tables, all_ids)
-            formatted = [_format_session_row(r, ev_stats, flag_stats) for r in rows]
+            wt_by_sid = {str(r["session_id"]): str(r["worktree"] or "") for r in rows}
+            ev_stats, flag_stats, meta_by_sid = _load_session_stats(conn, tables, all_ids, wt_by_sid)
+            formatted = [_format_session_row(r, ev_stats, flag_stats, meta_by_sid) for r in rows]
             if severity:
                 formatted = [item for item in formatted if item["max_severity"] == severity]
             total = len(formatted)
@@ -380,6 +471,7 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
         "session": None,
         "events": [],
         "flags": [],
+        "artifacts": [],
         "total_events": 0,
         "limit": limit,
         "offset": offset,
@@ -418,8 +510,9 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
             if srow is None:
                 raise JobError(f"session {session_id!r} not found", 404)
 
-            ev_stats, flag_stats = _load_session_stats(conn, tables, [session_id])
-            session_obj = _format_session_row(srow, ev_stats, flag_stats)
+            wt_map = {session_id: str(srow["worktree"] or "")}
+            ev_stats, flag_stats, meta_by_sid = _load_session_stats(conn, tables, [session_id], wt_map)
+            session_obj = _format_session_row(srow, ev_stats, flag_stats, meta_by_sid)
 
             flags_list: list[dict[str, Any]] = []
             flags_by_event: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -459,6 +552,9 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
                         flags_by_event[fobj["event_id"]].append(fobj)
 
             events_list: list[dict[str, Any]] = []
+            session_artifacts: list[dict[str, Any]] = []
+            seen_session_arts: set[str] = set()
+            roots = _allowed_roots()
             total_events = 0
             if "events" in tables:
                 ecols = _table_columns(conn, "events")
@@ -476,6 +572,7 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
                     _col_expr(ecols, "e", "lines_deleted", "0"),
                     _col_expr(ecols, "e", "summary"),
                     _col_expr(ecols, "e", "raw_ref"),
+                    _col_expr(ecols, "e", "artifacts_json", "''"),
                 ])
                 clauses = ["e.session_id = ?"]
                 params: list[Any] = [session_id]
@@ -501,6 +598,25 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
                     unresolved = [f for f in attached if not f["resolved"]]
                     is_error = kind.lower() == "error" or (exit_code is not None and exit_code != 0)
                     is_loop = any(f["rule_id"] == "RETRY_LOOP" for f in unresolved)
+                    ev_artifacts = extract_event_artifacts(
+                        event_id=eid,
+                        seq=_safe_int(er["seq"]),
+                        kind=kind,
+                        target_path=str(er["target_path"] or ""),
+                        command=str(er["command"] or ""),
+                        summary=str(er["summary"] or ""),
+                        raw_ref=str(er["raw_ref"] or ""),
+                        exit_code=exit_code,
+                        flags=attached,
+                        worktree=str(srow["worktree"] or ""),
+                        explicit_artifacts_raw=er["artifacts_json"],
+                        allowed_roots=roots,
+                    )
+                    for art in ev_artifacts:
+                        key = art["display_path"].lower()
+                        if key not in seen_session_arts:
+                            seen_session_arts.add(key)
+                            session_artifacts.append(art)
                     events_list.append({
                         "event_id": eid,
                         "session_id": str(er["session_id"] or ""),
@@ -519,6 +635,7 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
                         "is_loop": is_loop,
                         "max_flag_severity": _max_severity([f["severity"] for f in unresolved]),
                         "flags": attached,
+                        "artifacts": ev_artifacts,
                     })
 
             return {
@@ -530,6 +647,7 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
                 "session": session_obj,
                 "events": events_list,
                 "flags": flags_list,
+                "artifacts": session_artifacts,
                 "total_events": total_events,
                 "limit": limit,
                 "offset": offset,

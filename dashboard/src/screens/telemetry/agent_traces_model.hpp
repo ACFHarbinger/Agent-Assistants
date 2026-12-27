@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/json/json_lite.hpp"
+#include "core/screen.h"
 
 namespace rp::dashboard::telemetry {
 
@@ -22,6 +23,24 @@ struct TraceFlag {
   std::string title;
   std::string evidence_json;
   bool resolved = false;
+};
+
+struct TraceStatusPill {
+  std::string facet;
+  std::string state;
+  std::string label;
+  std::string tone = "muted";
+};
+
+struct TraceArtifactRef {
+  std::string path;
+  std::string display_path;
+  std::string name;
+  std::string verdict;
+  std::string tone = "info";
+  std::string event_id;
+  int64_t seq = 0;
+  bool exists = false;
 };
 
 struct TraceSessionRow {
@@ -44,6 +63,10 @@ struct TraceSessionRow {
   int64_t low_flags = 0;
   int64_t total_flags = 0;
   std::string max_severity = "CLEAN";
+  TraceStatusPill status_pill;
+  int64_t artifact_count = 0;
+  std::string latest_artifact;
+  std::string latest_output;
 };
 
 struct TraceEventRow {
@@ -65,6 +88,7 @@ struct TraceEventRow {
   bool is_loop = false;
   std::string max_flag_severity = "CLEAN";
   std::vector<TraceFlag> flags;
+  std::vector<TraceArtifactRef> artifacts;
 };
 
 struct TraceHotspotRow {
@@ -137,6 +161,7 @@ struct AgentTracesSnapshot {
   std::string selected_session_id;
   std::vector<TraceEventRow> events;
   std::vector<TraceFlag> session_flags;
+  std::vector<TraceArtifactRef> session_artifacts;
   std::vector<TraceHotspotRow> hotspots;
   std::string compare_mode = "agents";
   std::string compare_cutoff;
@@ -158,11 +183,45 @@ std::string percent_encode_component(const std::string& raw);
 std::string build_agent_traces_sessions_path(const AgentTracesFilter& filter, int limit = 100);
 std::string build_agent_traces_events_path(const std::string& session_id, int limit = 1000);
 std::string build_agent_traces_hotspots_path(const AgentTracesFilter& filter, int limit = 50);
+struct PinnedWatchTile {
+  std::string agent;
+  std::string session_id;
+  std::string branch;
+  std::string worktree;
+  TraceStatusPill pill;
+  std::string latest_artifact;
+  std::string latest_output;
+  int64_t event_count = 0;
+  int64_t error_count = 0;
+  bool pinned = false;
+  bool has_session = false;
+};
+
+struct QuickOpenTarget {
+  enum class Kind { None, ArtifactPreview, Navigate };
+  Kind kind = Kind::None;
+  std::string artifact_path;
+  std::string label;
+  rp::dashboard::NavigationRequest nav;
+};
+
 std::string build_agent_traces_compare_path(const AgentTracesFilter& filter,
                                             const std::string& mode,
                                             const std::string& agent_a,
                                             const std::string& agent_b,
                                             const std::string& cutoff);
+std::string build_agent_traces_artifact_path(const std::string& path);
+
+TraceStatusPill compute_session_status_pill(const TraceSessionRow& row);
+std::vector<TraceArtifactRef> extract_trace_artifacts_from_event(const TraceEventRow& ev);
+std::vector<std::string> toggle_pinned_agent(const std::vector<std::string>& current,
+                                             const std::string& agent,
+                                             std::size_t max_pins = 2);
+std::vector<PinnedWatchTile> compute_agent_tiles(const AgentTracesSnapshot& snap,
+                                                 const std::vector<std::string>& pinned_agents);
+std::vector<PinnedWatchTile> compute_watch_tiles(const AgentTracesSnapshot& snap,
+                                                 const std::vector<std::string>& pinned_agents);
+QuickOpenTarget resolve_quick_open_target(const PinnedWatchTile& tile);
 
 // Semantic theme tokens matching ui/theme/theme_colors.hpp ("error", "warn", "info", "ok", "muted").
 const char* severity_tone(const std::string& severity);

@@ -71,6 +71,7 @@ QString join_strings(const std::vector<std::string>& items) {
 }  // namespace
 
 AgentTracesTab::AgentTracesTab(QWidget* parent) : QWidget(parent) {
+  load_pinned_agents();
   build_ui();
   render();
 }
@@ -117,6 +118,12 @@ void AgentTracesTab::build_ui() {
   ui::set_boxed_tone(status_banner_, "info");
   root->addWidget(status_banner_);
 
+  agent_tiles_strip_ = new QWidget(this);
+  agent_tiles_layout_ = new QHBoxLayout(agent_tiles_strip_);
+  agent_tiles_layout_->setContentsMargins(0, 0, 0, 0);
+  agent_tiles_strip_->setVisible(false);
+  root->addWidget(agent_tiles_strip_);
+
   auto* main_split = new QSplitter(Qt::Vertical, this);
   auto* top_split = new QSplitter(Qt::Horizontal, main_split);
   auto* sessions_box = new QWidget(top_split);
@@ -124,9 +131,9 @@ void AgentTracesTab::build_ui() {
   sessions_lay->addWidget(section_title(sessions_box, QStringLiteral("Live & Recent Sessions")));
   sessions_table_ = make_trace_table(
       sessions_box, {QStringLiteral("Severity"), QStringLiteral("Agent"),
-                     QStringLiteral("Branch / Worktree"), QStringLiteral("Started"),
-                     QStringLiteral("Status"), QStringLiteral("Tokens"), QStringLiteral("Events"),
-                     QStringLiteral("Flags")});
+                     QStringLiteral("Status Pill"), QStringLiteral("Branch / Worktree"),
+                     QStringLiteral("Started"), QStringLiteral("Tokens"),
+                     QStringLiteral("Events"), QStringLiteral("Flags")});
   connect(sessions_table_, &QTableWidget::itemSelectionChanged, this, [this] {
     const auto* item = sessions_table_->item(sessions_table_->currentRow(), 0);
     if (!item) return;
@@ -150,6 +157,20 @@ void AgentTracesTab::build_ui() {
   step_detail_->setPlaceholderText(
       QStringLiteral("Select a timeline step to inspect command, diff stats, and flag evidence."));
   timeline_lay->addWidget(step_detail_, 1);
+  timeline_lay->addWidget(section_title(timeline_box, QStringLiteral("Inline Visual Artifacts")));
+  artifacts_empty_ = new QLabel(
+      QStringLiteral("No visual artifacts referenced in this step or session yet."), timeline_box);
+  ui::set_caption(artifacts_empty_, "muted");
+  timeline_lay->addWidget(artifacts_empty_);
+  artifacts_scroll_ = new QScrollArea(timeline_box);
+  artifacts_scroll_->setWidgetResizable(true);
+  artifacts_scroll_->setFrameShape(QFrame::NoFrame);
+  artifacts_strip_ = new QWidget(artifacts_scroll_);
+  artifacts_layout_ = new QHBoxLayout(artifacts_strip_);
+  artifacts_layout_->setContentsMargins(0, 0, 0, 0);
+  artifacts_scroll_->setWidget(artifacts_strip_);
+  artifacts_scroll_->setVisible(false);
+  timeline_lay->addWidget(artifacts_scroll_, 1);
 
   auto* bottom_split = new QSplitter(Qt::Horizontal, main_split);
   auto* hotspots_box = new QWidget(bottom_split);
@@ -243,7 +264,9 @@ void AgentTracesTab::reload() {
     parse_agent_traces_sessions(root, snapshot_);
     refresh_agent_combos();
     render_banner();
+    render_agent_tiles();
     render_sessions();
+    emit watch_tiles_updated(watch_tiles());
     if (!snapshot_.sessions.empty() && snapshot_.selected_session_id.empty()) {
       load_session_events(snapshot_.sessions.front().session_id);
     }
@@ -330,30 +353,12 @@ void AgentTracesTab::update_compare_inputs() {
 
 void AgentTracesTab::render() {
   render_banner();
+  render_agent_tiles();
   render_sessions();
   render_timeline();
   render_hotspots();
   render_compare();
-}
-
-void AgentTracesTab::render_banner() {
-  auto show = [&](const QString& text, const char* tone) {
-    status_banner_->setText(text);
-    ui::set_boxed_tone(status_banner_, tone);
-    status_banner_->setVisible(true);
-  };
-  if (!transport_error_.isEmpty()) return show(transport_error_, "error");
-  if (!snapshot_.loaded) {
-    return show(QStringLiteral("Waiting for Agent Traces data (/api/telemetry/agent-traces/sessions)…"),
-                "info");
-  }
-  if (!snapshot_.db_exists || !snapshot_.schema_ready) {
-    const QString msg = snapshot_.notice.empty()
-        ? QStringLiteral("No agent_traces.db ingested yet. Run 'just telemetry ingest' to populate local CLI traces.")
-        : QString::fromStdString(snapshot_.notice);
-    return show(msg, "warn");
-  }
-  status_banner_->setVisible(false);
+  emit watch_tiles_updated(watch_tiles());
 }
 
 void AgentTracesTab::render_sessions() {
@@ -367,15 +372,20 @@ void AgentTracesTab::render_sessions() {
     const char* tint = (s.max_severity == "HIGH" || s.max_severity == "MEDIUM") ? tone : "";
     QString where = QString::fromStdString(s.branch);
     if (!s.worktree.empty()) where += (where.isEmpty() ? QString() : QStringLiteral(" · ")) + QString::fromStdString(s.worktree);
+    const TraceStatusPill pill = compute_session_status_pill(s);
     const QString flags_text = s.total_flags > 0
         ? QStringLiteral("%1 (%2H/%3M/%4L)").arg(s.total_flags).arg(s.high_flags).arg(s.medium_flags).arg(s.low_flags)
         : QString::number(0);
     set_table_row(sessions_table_, r,
-                  {QString::fromStdString(s.max_severity), QString::fromStdString(s.agent), where,
-                   QString::fromStdString(s.started_at), QString::fromStdString(s.status),
+                  {QString::fromStdString(s.max_severity), QString::fromStdString(s.agent),
+                   QString::fromStdString(pill.label), where,
+                   QString::fromStdString(s.started_at),
                    QString::fromStdString(format_token_count(s.total_tokens)),
                    QStringLiteral("%1 (%2 err)").arg(s.event_count).arg(s.error_count), flags_text},
                   tone, tint);
+    if (auto* pill_item = sessions_table_->item(r, 2); pill_item && !pill.tone.empty()) {
+      ui::set_item_tone(sessions_table_, pill_item, pill.tone.c_str());
+    }
     if (auto* first = sessions_table_->item(r, 0))
       first->setData(Qt::UserRole, QString::fromStdString(s.session_id));
   }
@@ -418,11 +428,13 @@ void AgentTracesTab::update_step_detail() {
   const int row = timeline_table_->currentRow();
   if (snapshot_.events.empty()) {
     step_detail_->setPlainText(QString());
+    render_artifacts_for_selection();
     return;
   }
   const std::size_t idx =
       (row >= 0 && row < static_cast<int>(snapshot_.events.size())) ? static_cast<std::size_t>(row) : 0;
   step_detail_->setPlainText(QString::fromStdString(format_step_detail(snapshot_.events[idx])));
+  render_artifacts_for_selection();
 }
 
 void AgentTracesTab::render_hotspots() {
@@ -474,19 +486,6 @@ void AgentTracesTab::render_compare() {
         : QStringLiteral("Showing %1 agent buckets (pick Agent A & B or a Cutoff ISO to compute Δ).")
               .arg(static_cast<int>(snapshot_.compare_buckets.size())));
   }
-}
-
-std::string AgentTracesTab::csv_for(const std::string& section) const {
-  return agent_traces_to_csv(snapshot_, section);
-}
-
-void AgentTracesTab::export_csv_dialog() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, QStringLiteral("Export Agent Traces CSV"),
-      QDir::homePath() + QStringLiteral("/RoguePlay-Data/screenshots/agent_traces.csv"),
-      QStringLiteral("CSV (*.csv)"));
-  if (path.isEmpty()) return;
-  std::ofstream(path.toStdString(), std::ios::binary) << csv_for("sessions");
 }
 
 }  // namespace rp::dashboard::telemetry

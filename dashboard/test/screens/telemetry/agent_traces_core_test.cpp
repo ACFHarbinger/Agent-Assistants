@@ -165,6 +165,67 @@ int main() {
     check(format_rate_pct(0.125) == "12.5%", "rate pct");
   }
 
+  // --- v1.1: status pills, visual artifacts, pinned watch tiles & quick-open ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 2,
+                  "agents": ["claude", "codex", "gemini"],
+                  "sessions": [
+                    {"session_id": "gemini:s3", "agent": "gemini", "branch": "agent/gemini-2-telemetry-v11",
+                     "worktree": "~/wt/gemini-2", "started_at": "2026-12-27T07:00:00Z", "status": "done",
+                     "event_count": 4, "error_count": 0, "max_severity": "CLEAN",
+                     "artifact_count": 1, "latest_artifact": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                     "latest_output": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                     "status_pill": {"facet": "Dashboard", "state": "Captured",
+                                     "label": "Dashboard | Captured", "tone": "ok"},
+                     "flag_counts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0}},
+                    {"session_id": "codex:s2", "agent": "codex", "branch": "agent/codex-playtest",
+                     "worktree": "~/wt/codex", "started_at": "2026-12-27T06:00:00Z", "status": "done",
+                     "event_count": 3, "error_count": 0, "max_severity": "CLEAN",
+                     "latest_output": "game/art/concepts/char_a.png",
+                     "flag_counts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0}}]})"),
+        snap);
+    check(snap.sessions[0].status_pill.label == "Dashboard | Captured", "server status pill parsed");
+    check(snap.sessions[0].artifact_count == 1, "artifact count parsed");
+    check(snap.sessions[1].status_pill.label == "Playtest | Verified",
+          "fallback status pill computed: " + snap.sessions[1].status_pill.label);
+    check(build_agent_traces_artifact_path("~/RoguePlay-Data/screenshots/a b.png") ==
+              "/api/telemetry/agent-traces/artifact?path=~%2FRoguePlay-Data%2Fscreenshots%2Fa%20b.png",
+          "artifact URL percent-encoded");
+
+    parse_agent_traces_events(
+        parse(R"({"db_exists": true, "session_id": "gemini:s3",
+                  "artifacts": [{"path": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                                 "display_path": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                                 "name": "preview.png", "exists": true, "tone": "ok",
+                                 "verdict": "PASS · exit 0 · Captured", "event_id": "e1", "seq": 1}],
+                  "events": [{"event_id": "e1", "seq": 1, "ts": "2026-12-27T07:05:00Z",
+                              "kind": "tool_result", "tool_name": "screen_capture",
+                              "target_path": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                              "exit_code": 0, "summary": "Captured", "is_error": false, "is_loop": false,
+                              "max_flag_severity": "CLEAN", "flags": []}]})"),
+        snap);
+    check(snap.session_artifacts.size() == 1, "session artifacts parsed");
+    check(snap.events[0].artifacts.size() == 1, "fallback event artifact extracted");
+    check(snap.events[0].artifacts[0].tone == "ok", "event artifact tone ok");
+
+    // Pinning caps at 2 agents and rotates oldest when a 3rd is pinned.
+    std::vector<std::string> pins;
+    pins = toggle_pinned_agent(pins, "gemini", 2);
+    pins = toggle_pinned_agent(pins, "codex", 2);
+    check(pins.size() == 2 && pins[0] == "gemini" && pins[1] == "codex", "2 agents pinned");
+    pins = toggle_pinned_agent(pins, "claude", 2);
+    check(pins.size() == 2 && pins[0] == "codex" && pins[1] == "claude", "3rd pin caps at 2");
+    pins = toggle_pinned_agent(pins, "codex", 2);
+    check(pins.size() == 1 && pins[0] == "claude", "toggle unpins existing agent");
+
+    const auto tiles = compute_watch_tiles(snap, {"gemini", "codex"});
+    check(tiles.size() == 2 && tiles[0].pill.label == "Dashboard | Captured", "watch tiles built");
+    const auto qopen = resolve_quick_open_target(tiles[0]);
+    check(qopen.kind == QuickOpenTarget::Kind::ArtifactPreview, "image quick-open resolves to preview");
+  }
+
   if (failures == 0) std::cout << "agent_traces_core_tests: all passed\n";
   return failures == 0 ? 0 : 1;
 }

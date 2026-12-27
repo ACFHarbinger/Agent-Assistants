@@ -6,15 +6,22 @@
 // (zero literal colours/spacing/font-sizes), and degrades gracefully when agent_traces.db
 // does not exist yet.
 
+#include <QCache>
 #include <QComboBox>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTableWidget>
 #include <QWidget>
 
+#include <set>
 #include <string>
+#include <vector>
 
 #include "agent_traces_model.hpp"
 
@@ -32,6 +39,7 @@ class AgentTracesTab : public QWidget {
 
   void set_api(ApiClient* api);
   void reload();
+  void reload_watch_sessions();
   void load_session_events(const std::string& session_id);
   void load_compare();
   void set_snapshot(const AgentTracesSnapshot& snapshot);
@@ -39,8 +47,21 @@ class AgentTracesTab : public QWidget {
   bool has_loaded() const { return snapshot_.loaded; }
   std::string csv_for(const std::string& section = "sessions") const;
 
+  // v1.1 polish: agent pinning, focus jump, and inline artifact preview.
+  void set_pinned_agents(const std::vector<std::string>& agents, bool persist = true);
+  void toggle_pin_agent(const std::string& agent);
+  const std::vector<std::string>& pinned_agents() const { return pinned_agents_; }
+  std::vector<PinnedWatchTile> watch_tiles() const;
+  void focus_agent_session(const std::string& agent, const std::string& session_id);
+  void open_artifact_preview(const TraceArtifactRef& artifact);
+  void open_artifact_preview_path(const std::string& path, const std::string& verdict = {});
+
   // Test & inspection accessors.
   QLabel* status_banner() const { return status_banner_; }
+  QWidget* agent_tiles_strip() const { return agent_tiles_strip_; }
+  QWidget* artifacts_strip() const { return artifacts_strip_; }
+  int rendered_artifact_cards() const { return rendered_artifact_cards_; }
+  int rendered_agent_tiles() const { return rendered_agent_tiles_; }
   QComboBox* agent_combo() const { return agent_combo_; }
   QComboBox* severity_combo() const { return severity_combo_; }
   QLineEdit* worktree_edit() const { return worktree_edit_; }
@@ -58,6 +79,10 @@ class AgentTracesTab : public QWidget {
   QLabel* compare_summary() const { return compare_summary_; }
   QTableWidget* compare_table() const { return compare_table_; }
 
+ signals:
+  void watch_tiles_updated(const std::vector<PinnedWatchTile>& tiles);
+  void quick_open_navigation_requested(const rp::dashboard::NavigationRequest& nav);
+
  private:
   void build_ui();
   AgentTracesFilter current_filter() const;
@@ -65,18 +90,29 @@ class AgentTracesTab : public QWidget {
   void update_compare_inputs();
   void render();
   void render_banner();
+  void render_agent_tiles();
   void render_sessions();
   void render_timeline();
+  void render_artifacts_for_selection();
+  void request_artifact_image(const TraceArtifactRef& artifact, QPushButton* thumb_btn);
   void render_hotspots();
   void render_compare();
   void update_step_detail();
   void export_csv_dialog();
+  void load_pinned_agents();
 
   ApiClient* api_ = nullptr;
   AgentTracesSnapshot snapshot_{};
   QString transport_error_;
+  std::vector<std::string> pinned_agents_;
+  QCache<QString, QImage> image_cache_{32};
+  std::set<QString> inflight_images_;
+  int rendered_agent_tiles_ = 0;
+  int rendered_artifact_cards_ = 0;
 
   QLabel* status_banner_ = nullptr;
+  QWidget* agent_tiles_strip_ = nullptr;
+  QHBoxLayout* agent_tiles_layout_ = nullptr;
   QComboBox* agent_combo_ = nullptr;
   QComboBox* severity_combo_ = nullptr;
   QLineEdit* worktree_edit_ = nullptr;
@@ -88,6 +124,10 @@ class AgentTracesTab : public QWidget {
   QTableWidget* sessions_table_ = nullptr;
   QTableWidget* timeline_table_ = nullptr;
   QPlainTextEdit* step_detail_ = nullptr;
+  QScrollArea* artifacts_scroll_ = nullptr;
+  QWidget* artifacts_strip_ = nullptr;
+  QHBoxLayout* artifacts_layout_ = nullptr;
+  QLabel* artifacts_empty_ = nullptr;
   QTableWidget* hotspots_table_ = nullptr;
 
   QComboBox* compare_mode_combo_ = nullptr;

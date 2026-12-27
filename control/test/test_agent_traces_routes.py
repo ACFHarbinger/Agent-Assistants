@@ -498,6 +498,86 @@ class AgentTracesRoutesTest(unittest.TestCase):
         self.assertEqual(ba["buckets"][1]["session_count"], 2)
         self.assertEqual(ba["delta"]["session_count"], 1)
 
+    def test_status_pills_artifact_extraction_and_image_endpoint(self) -> None:
+        _seed_db(self.db_file)
+        # Create a real 1x1 PNG under the isolated ROGUE_PLAY_DATA/screenshots/ folder.
+        shots_dir = self.data_dir / "screenshots" / "gemini-2"
+        shots_dir.mkdir(parents=True, exist_ok=True)
+        png_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00"
+            b"\x00\x04\x00\x01\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        shot_file = shots_dir / "preview.png"
+        shot_file.write_bytes(png_bytes)
+
+        # Insert an event referencing that PNG on agy:sess-3.
+        conn = sqlite3.connect(str(self.db_file))
+        try:
+            conn.execute(
+                "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "ev-art-1",
+                    "agy:sess-3",
+                    2,
+                    "2026-12-27T05:10:00Z",
+                    "tool_result",
+                    "screen_capture",
+                    str(shot_file),
+                    "screen_capture --out preview.png",
+                    0,
+                    0,
+                    0,
+                    f"Captured UI preview at {shot_file}",
+                    "",
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # Sessions payload includes status_pill, artifact_count, and latest_artifact.
+        sessions_res = self._get("/api/telemetry/agent-traces/sessions")
+        by_id = {s["session_id"]: s for s in sessions_res["sessions"]}
+        self.assertEqual(by_id["codex:sess-2"]["status_pill"]["tone"], "error")
+        self.assertIn("HIGH", by_id["codex:sess-2"]["status_pill"]["label"])
+        self.assertEqual(by_id["agy:sess-3"]["artifact_count"], 1)
+        self.assertTrue(by_id["agy:sess-3"]["latest_artifact"].endswith("preview.png"))
+        self.assertIn("|", by_id["agy:sess-3"]["status_pill"]["label"])
+        self.assertEqual(by_id["agy:sess-3"]["status_pill"]["tone"], "ok")
+
+        # Events payload includes extracted artifacts and 1-line verdict.
+        sid = quote("agy:sess-3", safe="")
+        ev_res = self._get(f"/api/telemetry/agent-traces/sessions/{sid}/events")
+        self.assertEqual(len(ev_res["artifacts"]), 1)
+        art = ev_res["artifacts"][0]
+        self.assertTrue(art["exists"])
+        self.assertEqual(art["tone"], "ok")
+        self.assertIn("PASS", art["verdict"])
+
+        # /artifact serves valid PNG bytes under allowlisted screenshots dir.
+        conn_http = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=15)
+        self.addCleanup(conn_http.close)
+        q = urlencode({"path": str(shot_file)})
+        conn_http.request("GET", f"/api/telemetry/agent-traces/artifact?{q}")
+        resp = conn_http.getresponse()
+        body = resp.read()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.getheader("Content-Type"), "image/png")
+        self.assertEqual(body, png_bytes)
+
+        # Reject bad magic bytes (400), missing path (400), outside-allowlist path (403), missing (404).
+        bad_png = shots_dir / "corrupt.png"
+        bad_png.write_bytes(b"not-a-png")
+        for target, code in (
+            (str(bad_png), 400),
+            (str(shots_dir / "missing.png"), 404),
+            ("/etc/passwd.png", 403),
+            ("config/secret.png", 403),
+        ):
+            self._get(f"/api/telemetry/agent-traces/artifact?{urlencode({'path': target})}", expected_status=code)
+        self._get("/api/telemetry/agent-traces/artifact", expected_status=400)
+
 
 if __name__ == "__main__":
     unittest.main()

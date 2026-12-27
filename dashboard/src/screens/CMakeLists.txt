@@ -449,9 +449,10 @@ add_screen_test(NAME bus_gui_smoke_test DIR bus SOURCES bus_gui_smoke_test.cpp L
 
 add_screen(telemetry ANY_QT API_CLIENT
   CORE telemetry_theme.hpp telemetry_model.cpp telemetry_model_analysis.cpp telemetry_model.hpp
-    agent_traces_model.cpp agent_traces_model.hpp
+    agent_traces_model.cpp agent_traces_v11_model.cpp agent_traces_model.hpp
   QT register.cpp register.hpp telemetry_screen.cpp telemetry_screen_render.cpp telemetry_screen.hpp
-    agent_traces_tab.cpp agent_traces_tab.hpp
+    agent_traces_tab.cpp agent_traces_inspector.cpp agent_traces_tab.hpp
+    agent_traces_watch.cpp agent_traces_watch.hpp
     telemetry_widgets.cpp telemetry_widgets_charts.cpp telemetry_widgets_detail.hpp
     telemetry_widgets.hpp)
 add_screen_test(NAME telemetry_core_tests DIR telemetry SOURCES telemetry_core_test.cpp LINK telemetry_core)

@@ -495,6 +495,8 @@ _AGENT_TRACES = (
      lambda r: agent_traces.session_events(r.args[0], r.query)),
     ("GET", _AT + "/hotspots", OVERSEER_READ, lambda r: agent_traces.hotspots(r.query)),
     ("GET", _AT + "/compare", OVERSEER_READ, lambda r: agent_traces.compare(r.query)),
+    ("GET", _AT + "/artifact", OVERSEER_READ,
+     lambda r: agent_traces.artifact_image(r.query), 200, FROM_CALL),
 )
 
 ROUTES: tuple[Route, ...] = tuple(

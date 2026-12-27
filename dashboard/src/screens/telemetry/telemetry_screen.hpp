@@ -16,6 +16,7 @@
 #include <QWidget>
 
 #include "agent_traces_tab.hpp"
+#include "agent_traces_watch.hpp"
 #include "telemetry_model.hpp"
 #include "telemetry_widgets.hpp"
 #include "ui/frame/screen_status_strip.hpp"
@@ -35,6 +36,7 @@ class TelemetryWidget : public QWidget {
   explicit TelemetryWidget(QWidget* parent = nullptr);
 
   void set_api(ApiClient* api);
+  void set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> nav);
   void reload();
   void set_snapshot(const Snapshot& snapshot);
   const Snapshot& snapshot() const { return snapshot_; }
@@ -79,6 +81,7 @@ class TelemetryWidget : public QWidget {
   QLabel* trial_detail_label() const { return trial_detail_; }
   QString selected_trial_text() const;
   AgentTracesTab* agent_traces_tab() const { return agent_traces_tab_; }
+  PinnedAgentWatchStrip* pinned_watch_strip() const { return pinned_watch_strip_; }
 
  private:
   void build_ui();
@@ -154,6 +157,8 @@ class TelemetryWidget : public QWidget {
   QLabel* dataset_summary_ = nullptr;
 
   AgentTracesTab* agent_traces_tab_ = nullptr;
+  PinnedAgentWatchStrip* pinned_watch_strip_ = nullptr;
+  std::function<void(const rp::dashboard::NavigationRequest&)> navigate_;
 
   std::string selected_trial_params_;  // last clicked trial, for the detail label/CSV export
 };

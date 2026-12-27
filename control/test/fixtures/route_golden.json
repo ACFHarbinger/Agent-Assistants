@@ -45,6 +45,7 @@
   "/accountsx": ["", "", "- - - - - -"],
   "/adult-confirm": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/api/tasks": ["", "", "- - - - - -"],
+  "/api/telemetry/agent-traces/artifact": ["GET", "", "r - - - - -"],
   "/api/telemetry/agent-traces/compare": ["GET", "", "r - - - - -"],
   "/api/telemetry/agent-traces/hotspots": ["GET", "", "r - - - - -"],
   "/api/telemetry/agent-traces/sessions": ["GET", "", "r - - - - -"],
