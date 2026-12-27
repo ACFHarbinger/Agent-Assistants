@@ -25,6 +25,7 @@
 #include "app/main_window.hpp"
 #ifdef RP_ATLAS_HAS_BUILDING_VIEWER
 #include "screens/atlas/buildings/atlas_building_viewer.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 #endif
 #ifdef RP_ATLAS_HAS_GRAPH_3D
 #include "screens/atlas/graph3d/atlas_graph_3d_window.hpp"
@@ -128,6 +129,9 @@ bool AtlasPictures::load(QString* why) {
   if (loaded_) return true;
   if (!window_.navigate_to("atlas") || atlas() == nullptr) return *why = QStringLiteral("no Atlas screen"), false;
   AtlasWidget* a = atlas();
+  // Day counts, date buttons and the exports' dated names all follow the day: one fixed day, a
+  // day after the newest sample question, or the same code would give other pictures tomorrow.
+  atlas::set_today(QDate(2026, 11, 29));
   quiet_();  // a request that fails later would put the error line back over what is loaded here
   a->set_animations_enabled(false);
   // Refused by the absent server, a portrait is asked for again at every repaint, so the map
@@ -225,7 +229,6 @@ bool AtlasPictures::load(QString* why) {
     *why = QString::fromLatin1(feed.what) + QStringLiteral(": ") + QString::fromStdString(error);
     return false;
   }
-  a->open_questions_panel()->set_reference_date_override(QStringLiteral("2026-02-01"));
   loaded_ = true;
   return true;
 }

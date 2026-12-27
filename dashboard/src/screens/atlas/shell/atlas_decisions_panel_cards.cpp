@@ -1,4 +1,5 @@
 #include "screens/atlas/shell/atlas_decisions_panel_detail.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 namespace rp::dashboard::atlas_shell {
 
@@ -72,7 +73,7 @@ void AtlasDecisionsPanel::refresh_filter_controls() {
   };
   sync_checked(preset_all_btn_, !has_dates && !filter_opts_.canon_rules_only);
   sync_checked(preset_rules_btn_, filter_opts_.canon_rules_only);
-  const QDate today = QDate::currentDate();
+  const QDate today = atlas::today();
   const QString today_s = today.toString(Qt::ISODate);
   sync_checked(preset_7d_btn_,
                !filter_opts_.canon_rules_only &&

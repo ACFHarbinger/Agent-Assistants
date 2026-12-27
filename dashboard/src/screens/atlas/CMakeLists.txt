@@ -186,6 +186,10 @@ add_screen_test(NAME atlas_timeline_core_tests DIR shell SOURCES atlas_timeline_
   LINK atlas_shell_core)
 add_screen_test(NAME atlas_timeline_gui_tests DIR shell SOURCES atlas_timeline_gui_test.cpp
   LINK atlas_shell_qt GUI)
+add_screen_test(NAME atlas_today_gui_tests DIR shell SOURCES atlas_today_gui_test.cpp
+  LINK atlas_shell_qt GUI
+  DEFINES RP_ATLAS_LORE_INDEX_FIXTURE="${PROJECT_SOURCE_DIR}/../control/test/fixtures/lore_index_v0.json"
+    RP_ATLAS_OPEN_QUESTIONS_FIXTURE="${shell_fixtures}/lore_open_questions_sample.json")
 add_screen_test(NAME atlas_concordance_core_tests DIR shell SOURCES atlas_concordance_core_test.cpp
   LINK atlas_shell_core
   DEFINES RP_ATLAS_CONCORDANCE_FIXTURE="${shell_fixtures}/lore_concordance_sample.json")

@@ -1,4 +1,5 @@
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 namespace rp::dashboard::atlas_shell {
 
@@ -137,7 +138,7 @@ CharacterSheetExportSnapshot AtlasWidget::capture_character_sheet_snapshot(
   snap.base_font = font();
 
   const std::string cid = char_id.trimmed().toStdString();
-  const std::string today = QDate::currentDate().toString(Qt::ISODate).toStdString();
+  const std::string today = atlas::today().toString(Qt::ISODate).toStdString();
   const OpenQuestionsReport* oq_ptr = open_questions_loaded_ ? &open_questions_ : nullptr;
   if (!build_character_sheet_data(index_, cid, oq_ptr, today, eff_safe, show_mechanics_,
                                   snap.data)) {

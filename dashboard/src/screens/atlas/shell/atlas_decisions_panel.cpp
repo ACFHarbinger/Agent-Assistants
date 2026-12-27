@@ -1,4 +1,5 @@
 #include "screens/atlas/shell/atlas_decisions_panel_detail.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 namespace rp::dashboard::atlas_shell {
 
@@ -138,13 +139,13 @@ void AtlasDecisionsPanel::build_ui() {
   preset_7d_btn_ = make_preset(
       QStringLiteral("7d"), QStringLiteral("Decisions from the last 7 days"), [this]() {
         filter_opts_.canon_rules_only = false;
-        const QDate today = QDate::currentDate();
+        const QDate today = atlas::today();
         set_date_range(today.addDays(-7).toString(Qt::ISODate), today.toString(Qt::ISODate));
       });
   preset_30d_btn_ = make_preset(
       QStringLiteral("30d"), QStringLiteral("Decisions from the last 30 days"), [this]() {
         filter_opts_.canon_rules_only = false;
-        const QDate today = QDate::currentDate();
+        const QDate today = atlas::today();
         set_date_range(today.addDays(-30).toString(Qt::ISODate), today.toString(Qt::ISODate));
       });
   preset_rules_btn_ = make_preset(QStringLiteral("§1 Rules"),

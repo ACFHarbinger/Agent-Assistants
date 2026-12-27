@@ -1,4 +1,5 @@
 #include "atlas_poster_export.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -39,7 +40,7 @@ AtlasPosterExportDialog::AtlasPosterExportDialog(AtlasMapWidget* map,
       repo_root_(std::move(repo_root)),
       data_root_(std::move(data_root)),
       focus_label_(std::move(focus_label)),
-      date_iso_(QDate::currentDate().toString(Qt::ISODate)) {
+      date_iso_(atlas::today().toString(Qt::ISODate)) {
   setWindowTitle(QStringLiteral("Export Lore Atlas Poster"));
   setModal(true);
   setMinimumWidth(540);

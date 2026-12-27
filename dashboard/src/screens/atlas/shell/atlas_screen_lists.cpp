@@ -1,4 +1,5 @@
 #include "screens/atlas/shell/atlas_screen_detail.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 namespace rp::dashboard::atlas_shell {
 
@@ -193,7 +194,7 @@ CompletenessFeeds AtlasWidget::current_completeness_feeds() const {
   feeds.concordance_loaded = concordance_loaded_;
   feeds.docs_health = &docs_health_;
   feeds.docs_health_loaded = docs_health_loaded_;
-  feeds.ref_date_iso = QDate::currentDate().toString(Qt::ISODate).toStdString();
+  feeds.ref_date_iso = atlas::today().toString(Qt::ISODate).toStdString();
   return feeds;
 }
 

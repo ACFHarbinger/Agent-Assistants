@@ -1,4 +1,5 @@
 #include "screens/atlas/shell/atlas_changes_panel_detail.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 namespace rp::dashboard::atlas_shell {
 
@@ -100,9 +101,9 @@ void AtlasChangesPanel::build_ui() {
   add_preset(QStringLiteral("HEAD~50"), QStringLiteral("Last 50 commits"),
              []() { return QStringLiteral("HEAD~50"); });
   add_preset(QStringLiteral("Today"), QStringLiteral("Lore commits from today (YYYY-MM-DD)"),
-             []() { return QDate::currentDate().toString(Qt::ISODate); });
+             []() { return atlas::today().toString(Qt::ISODate); });
   add_preset(QStringLiteral("7d"), QStringLiteral("Lore commits in the last 7 days"),
-             []() { return QDate::currentDate().addDays(-7).toString(Qt::ISODate); });
+             []() { return atlas::today().addDays(-7).toString(Qt::ISODate); });
   preset_row->addStretch(1);
   flay->addLayout(preset_row);
 

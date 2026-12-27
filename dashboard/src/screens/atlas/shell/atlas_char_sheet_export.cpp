@@ -1,4 +1,5 @@
 #include "screens/atlas/shell/atlas_char_sheet_export_detail.hpp"
+#include "screens/atlas/common/atlas_today.hpp"
 
 namespace rp::dashboard::atlas_shell {
 
@@ -100,7 +101,7 @@ AtlasCharacterSheetExportDialog::AtlasCharacterSheetExportDialog(
       snap_(std::move(snap)),
       repo_root_(std::move(repo_root)),
       data_root_(std::move(data_root)),
-      date_iso_(QDate::currentDate().toString(Qt::ISODate)) {
+      date_iso_(atlas::today().toString(Qt::ISODate)) {
   setWindowTitle(QStringLiteral("Export Character Sheet — %1")
                      .arg(QString::fromStdString(snap_.data.name)));
   setMinimumWidth(520);

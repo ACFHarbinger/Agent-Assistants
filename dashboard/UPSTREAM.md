@@ -171,6 +171,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/buildings/atlas_buildings.qrc` | verbatim | |
 | `src/screens/atlas/buildings/qml/AtlasBuildingViewer3D.qml` | verbatim | |
 | `src/screens/atlas/common/atlas_json.hpp` | verbatim | |
+| `src/screens/atlas/common/atlas_today.hpp` | ca-only | The day the Atlas takes for today; a test or a capture sets it so day counts, date buttons and dated export names do not move with the clock. |
 | `src/screens/atlas/graph/atlas_graph_model.cpp` | verbatim | |
 | `src/screens/atlas/graph/atlas_graph_model.hpp` | verbatim | |
 | `src/screens/atlas/graph/atlas_graph_path.cpp` | verbatim | |
@@ -237,7 +238,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/scene/scene_viewport_paint_detail.hpp` | ca-only | Helpers and private types split out of `scene_viewport.cpp`. |
 | `src/screens/atlas/scene/scene_viewport.hpp` | adapted | Plot accessors, plots override root, plot and billboard state. Declares the private `paint_backdrop`. Keeps the LOD rule shared with the game and each building's level. |
 | `src/screens/atlas/shell/atlas_cast_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/atlas/shell/atlas_cast_export_dialog.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. |
+| `src/screens/atlas/shell/atlas_cast_export_dialog.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. Today comes from `atlas::today()`. |
 | `src/screens/atlas/shell/atlas_cast_export_render.cpp` | ca-only | Definitions split out of `atlas_cast_export.cpp`. |
 | `src/screens/atlas/shell/atlas_cast_export.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_cast_export_model.cpp` | verbatim | |
@@ -246,12 +247,12 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_changes_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_changes_model.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_model_format.cpp` | ca-only | Definitions split out of `atlas_changes_model.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_changes_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_changes_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Today comes from `atlas::today()`. |
 | `src/screens/atlas/shell/atlas_changes_panel_cards.cpp` | ca-only | Definitions split out of `atlas_changes_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_panel_detail.hpp` | ca-only | Helpers and private types split out of `atlas_changes_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_panel_filters.cpp` | ca-only | Definitions split out of `atlas_changes_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_changes_panel.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_char_sheet_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/shell/atlas_char_sheet_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Today comes from `atlas::today()`. |
 | `src/screens/atlas/shell/atlas_char_sheet_export_detail.hpp` | ca-only | Helpers and private types split out of `atlas_char_sheet_export.cpp`. |
 | `src/screens/atlas/shell/atlas_char_sheet_export_render.cpp` | ca-only | Definitions split out of `atlas_char_sheet_export.cpp`. |
 | `src/screens/atlas/shell/atlas_char_sheet_export.hpp` | verbatim | |
@@ -276,8 +277,8 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_connection_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_decisions_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_decisions_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_decisions_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/atlas/shell/atlas_decisions_panel_cards.cpp` | ca-only | Definitions split out of `atlas_decisions_panel.cpp`. |
+| `src/screens/atlas/shell/atlas_decisions_panel.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Today comes from `atlas::today()`. |
+| `src/screens/atlas/shell/atlas_decisions_panel_cards.cpp` | ca-only | Definitions split out of `atlas_decisions_panel.cpp`. Today comes from `atlas::today()`. |
 | `src/screens/atlas/shell/atlas_decisions_panel_detail.hpp` | ca-only | Helpers and private types split out of `atlas_decisions_panel.cpp`. |
 | `src/screens/atlas/shell/atlas_decisions_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_docs_health_model.cpp` | verbatim | |
@@ -293,7 +294,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_mentions_section.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_open_questions_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_open_questions_model.hpp` | verbatim | |
-| `src/screens/atlas/shell/atlas_open_questions_panel.cpp` | verbatim | |
+| `src/screens/atlas/shell/atlas_open_questions_panel.cpp` | adapted | Its reference day comes from `atlas::today()` (`common/atlas_today.hpp`), not the system clock directly. |
 | `src/screens/atlas/shell/atlas_open_questions_panel.hpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_retired_names_model.cpp` | verbatim | |
 | `src/screens/atlas/shell/atlas_retired_names_model.hpp` | verbatim | |
@@ -314,11 +315,11 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/atlas_screen_index.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
 | `src/screens/atlas/shell/atlas_screen_inspector.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
 | `src/screens/atlas/shell/atlas_screen_inspector_character.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
-| `src/screens/atlas/shell/atlas_screen_lists.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_lists.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. Today comes from `atlas::today()`. |
 | `src/screens/atlas/shell/atlas_screen_navigation.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
 | `src/screens/atlas/shell/atlas_screen_saved_views.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
 | `src/screens/atlas/shell/atlas_screen_sources.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
-| `src/screens/atlas/shell/atlas_screen_tools.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. |
+| `src/screens/atlas/shell/atlas_screen_tools.cpp` | ca-only | Definitions split out of `atlas_screen.cpp`. Today comes from `atlas::today()`. |
 | `src/screens/atlas/shell/atlas_screen.hpp` | adapted | Adds the Timeline drawer tab. Declares the private parts of `build_ui` and `refresh_inspector`. |
 | `src/screens/atlas/shell/atlas_timeline_model.cpp` | ca-only | Backstory timeline tab: parser and search for `/lore/timeline`. |
 | `src/screens/atlas/shell/atlas_timeline_model.hpp` | ca-only | |
@@ -327,7 +328,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/shell/register.cpp` | verbatim | |
 | `src/screens/atlas/shell/register.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_export.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
-| `src/screens/atlas/tiles/atlas_poster_export_dialog.cpp` | ca-only | Definitions split out of `atlas_poster_export.cpp`. |
+| `src/screens/atlas/tiles/atlas_poster_export_dialog.cpp` | ca-only | Definitions split out of `atlas_poster_export.cpp`. Today comes from `atlas::today()`. |
 | `src/screens/atlas/tiles/atlas_poster_export.hpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_model.cpp` | verbatim | |
 | `src/screens/atlas/tiles/atlas_poster_model.hpp` | verbatim | |
@@ -1187,6 +1188,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_timeline_core_test.cpp` | ca-only | |
 | `test/screens/atlas/shell/atlas_timeline_fixture.hpp` | ca-only | Made-up timeline reply. |
 | `test/screens/atlas/shell/atlas_timeline_gui_test.cpp` | ca-only | |
+| `test/screens/atlas/shell/atlas_today_gui_test.cpp` | ca-only | Every part of the Atlas that reads the day follows a day that is set. |
 | `test/screens/private_catalog/catalog_access_gui_test.cpp` | ca-only | Catalog access on unlocks; access off stays locked. |
 | `test/screens/private_catalog/private_catalog_live_test.cpp` | ca-only | Real synthetic curator edits, evidence traces and cross-window relock. |
 | `test/screens/private_catalog/library_dedup_test.cpp` | ca-only | Synthetic duplicate review. |

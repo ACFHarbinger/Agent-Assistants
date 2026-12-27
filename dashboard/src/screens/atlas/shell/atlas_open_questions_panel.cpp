@@ -12,6 +12,7 @@
 
 #include <algorithm>
 
+#include "screens/atlas/common/atlas_today.hpp"
 #include "screens/atlas/shell/atlas_index_model.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -160,7 +161,7 @@ void AtlasOpenQuestionsPanel::set_reference_date_override(const QString& iso_yyy
 
 QString AtlasOpenQuestionsPanel::effective_reference_date() const {
   if (!ref_date_override_.isEmpty()) return ref_date_override_;
-  return QDate::currentDate().toString(Qt::ISODate);
+  return atlas::today().toString(Qt::ISODate);
 }
 
 void AtlasOpenQuestionsPanel::set_loading(const QString& message) {

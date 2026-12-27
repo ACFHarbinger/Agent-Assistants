@@ -27,6 +27,7 @@
 #include <system_error>
 #include <utility>
 
+#include "screens/atlas/common/atlas_today.hpp"
 #include "screens/atlas/tiles/atlas_poster_export.hpp"
 
 namespace rp::dashboard::atlas_shell {
@@ -45,7 +46,7 @@ AtlasCastExportDialog::AtlasCastExportDialog(CountProvider count_provider,
       show_mechanics_(show_mechanics),
       repo_root_(std::move(repo_root)),
       data_root_(std::move(data_root)),
-      date_iso_(QDate::currentDate().toString(Qt::ISODate)),
+      date_iso_(atlas::today().toString(Qt::ISODate)),
       exporter_(new AtlasCastExporter(this)) {
   setWindowTitle(QStringLiteral("Export Cast Sheets & Contact Sheet"));
   setMinimumWidth(640);
