@@ -492,10 +492,15 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     set_tests_properties(shell_dialogs_theme_gui_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Pictures of every screen for a before-and-after comparison. Run by hand, not a test.
-    add_executable(screen_capture test/app/screen_capture.cpp)
+    add_executable(screen_capture test/app/screen_capture.cpp test/app/screen_capture_atlas.cpp)
     target_link_libraries(screen_capture PRIVATE dashboard_shell)
     target_include_directories(screen_capture PRIVATE ${DASHBOARD_TEST_ROOT})
     target_compile_options(screen_capture PRIVATE -Wall -Wextra -Wpedantic)
+    # What --atlas fills the Atlas from: fixtures the tests already use, nothing of the host's.
+    set(CAPTURE_SAMPLES "${CMAKE_CURRENT_SOURCE_DIR}/test/screens/atlas/shell/fixtures")
+    set(CAPTURE_LORE "${CMAKE_CURRENT_SOURCE_DIR}/../control/test/fixtures/lore_index_v0.json")
+    target_compile_definitions(screen_capture PRIVATE
+        RP_CAPTURE_LORE_INDEX="${CAPTURE_LORE}" RP_CAPTURE_ATLAS_SAMPLES="${CAPTURE_SAMPLES}")
 
     # A widget can ask its window for the theme's sizes (#546).
     add_executable(theme_sizes_gui_test test/app/theme_sizes_gui_test.cpp)

@@ -4,7 +4,7 @@
 //   build/debug/screen_capture --out ~/RoguePlay-Data/screenshots/<name>/ui-overhaul --label before
 //       [--screens tasks,jobs | none]  [--themes velvet,obsidian,parchment]  [--scales 1.0,2.0]
 //       [--densities compact,comfortable,spacious]  [--sizes 1280x800]  [--dialogs]
-//       [--desks review,game | every]  [--jobs]  [--settle-ms 1500]
+//       [--desks review,game | every]  [--jobs]  [--atlas]  [--settle-ms 1500]
 //
 // Without --screens it takes every registered screen; "none" with --dialogs takes the command
 // palette and the shortcut help alone. Without --densities it takes Comfortable, and only the
@@ -13,7 +13,9 @@
 // themselves are always taken with every screen listed. The manifest's `sidebar` column is the
 // sidebar's place in a picture, for a comparison that leaves it out. --jobs adds the job strip
 // with made-up jobs in it (jobs-strip__...), the list it opens (jobs-list__...) and the strip
-// with only images waiting for review (jobs-review__...).
+// with only images waiting for review (jobs-review__...). --atlas fills the Atlas from the
+// repository's fixtures and takes its views, tabs, toggles, selections and dialogs (atlas-...__),
+// after everything else, so the other pictures are the same with and without it.
 //
 // The app runs offscreen with no server (the closed port every test program gets), an empty
 // data folder and a home of its own, so the pictures show empty states and no project file.
@@ -51,6 +53,7 @@
 #include <clocale>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -59,6 +62,7 @@
 #include "app/job_list_panel.hpp"
 #include "app/main_window.hpp"
 #include "app/pipeline_status_strip.hpp"
+#include "app/screen_capture_atlas.hpp"
 #include "app/shortcut_help_dialog.hpp"
 #include "core/command_palette.hpp"
 #include "core/nav_desks.hpp"
@@ -83,6 +87,7 @@ struct Options {
   QStringList desks;  // sidebar desks to take a picture of
   bool dialogs = false;
   bool jobs = false;  // the job strip and its list, with made-up jobs
+  bool atlas = false;  // the Atlas, filled from fixtures
   int settle_ms = 1500;
 };
 
@@ -109,8 +114,8 @@ Options parse(const QStringList& args) {
   Options o;
   for (int i = 1; i < args.size(); ++i) {
     const QString& a = args[i];
-    if (a == QStringLiteral("--dialogs") || a == QStringLiteral("--jobs")) {
-      (a == QStringLiteral("--jobs") ? o.jobs : o.dialogs) = true;
+    if (a == QStringLiteral("--dialogs") || a == QStringLiteral("--jobs") || a == QStringLiteral("--atlas")) {
+      (a == QStringLiteral("--jobs") ? o.jobs : a == QStringLiteral("--atlas") ? o.atlas : o.dialogs) = true;
       continue;
     }
     if (i + 1 >= args.size()) stop(a + QStringLiteral(" needs a value"));
@@ -341,9 +346,8 @@ int main(int argc, char* argv[]) {
     }
 
     const std::vector<const QObject*> owners{&window, &api};
-    QString density;  // of the pictures being taken
-    const auto save = [&](QWidget* what, const QString& name, const QString& theme, const QString& scale,
-                          const QString& size, bool opened) {
+    QString theme, density, scale, size;  // the look of the pictures being taken
+    const auto save = [&](QWidget* what, const QString& name, bool opened) {
       const Rested rested = rest(what, owners, o.settle_ms);
       const QString suffix = density == QStringLiteral("comfortable") ? QString() : QStringLiteral("__") + density;
       const QString file = QStringLiteral("%1__%2__%3__s%4%5.png")
@@ -366,68 +370,91 @@ int main(int argc, char* argv[]) {
       ++saved;
     };
 
-    for (const QString& theme : o.themes) {
-      window.apply_theme(theme.toStdString(), false);
-      for (const QString& each : o.densities) {
-        density = each;
-        ThemeOptions with = window.current_theme_options();
-        with.density = parse_density(density.toStdString());
-        window.apply_theme_options(with, false);
-        for (const QString& scale : o.scales) {
-          window.set_font_scale(scale.toDouble(), false);
-          for (const QString& size : o.sizes) {
-            const QStringList wh = size.split(QLatin1Char('x'));
-            window.resize(wh[0].toInt(), wh[1].toInt());
-            for (const QString& screen : screens) {
-              const bool opened = window.navigate_to(screen.toStdString());
-              window.dismiss_notification();
-              save(&window, screen, theme, scale, size, opened);
-            }
-            if (o.dialogs) {
-              if (QDialog* palette = window.open_command_palette()) {
-                save(palette, QStringLiteral("dialog-command-palette"), theme, scale, size, true);
-                palette->close();
-              }
-              if (QDialog* help = window.open_shortcut_help()) {
-                save(help, QStringLiteral("dialog-shortcut-help"), theme, scale, size, true);
-                help->close();
-              }
-              QApplication::processEvents();
-            }
-            // After the dialogs, which are taken on the last screen of the list as they always were.
-            for (const QString& desk : o.desks) {
-              const bool opened = window.navigate_to("overview");
-              window.set_nav_desk(desk.toStdString());
-              save(&window, QStringLiteral("desk-") + desk, theme, scale, size, opened);
-            }
-            if (!o.desks.isEmpty()) window.set_nav_desk(kAllDesk);
-            if (o.jobs) {
-              // No server answers here, so what is put in the strip stays until it is taken out.
-              const bool opened = window.navigate_to("overview");
-              PipelineStatusStrip* strip = window.pipeline_strip();
-              strip->apply_pipeline_jobs_json(R"({"jobs":[
-                {"id":"a1","kind":"extract","state":"running","progress":0.42,"status_text":"frame 42/100"},
-                {"id":"a2","kind":"train","state":"running","progress":0.08,"status_text":"epoch 1 of 12"},
-                {"id":"a3","kind":"stitch","state":"queued"}]})");
-              strip->apply_workbench_runs_json(
-                  R"({"runs":[{"id":"b1","name":"night sweep","status":"waiting_gpu"}]})");
-              strip->apply_generation_jobs_json(
-                  R"({"jobs":[{"id":"c1","status":"pending"},{"id":"c2","status":"pending"},
-                              {"id":"c3","status":"pending"}]})");
-              save(&window, QStringLiteral("jobs-strip"), theme, scale, size, opened);
-              strip->show_list();
-              save(strip->list_panel(), QStringLiteral("jobs-list"), theme, scale, size, opened);
-              strip->list_panel()->close();
-              // Nothing going, three images waiting: the strip's line is the review queue.
-              strip->apply_pipeline_jobs_json("{}");
-              strip->apply_workbench_runs_json("{}");
-              save(&window, QStringLiteral("jobs-review"), theme, scale, size, opened);
-              strip->apply_generation_jobs_json("{}");
-              QApplication::processEvents();
+    // Puts the window in every look that was asked for, one after the other.
+    const auto each_look = [&](const std::function<void()>& take) {
+      for (const QString& a_theme : o.themes) {
+        theme = a_theme;
+        window.apply_theme(theme.toStdString(), false);
+        for (const QString& a_density : o.densities) {
+          density = a_density;
+          ThemeOptions with = window.current_theme_options();
+          with.density = parse_density(density.toStdString());
+          window.apply_theme_options(with, false);
+          for (const QString& a_scale : o.scales) {
+            scale = a_scale;
+            window.set_font_scale(scale.toDouble(), false);
+            for (const QString& a_size : o.sizes) {
+              size = a_size;
+              const QStringList wh = size.split(QLatin1Char('x'));
+              window.resize(wh[0].toInt(), wh[1].toInt());
+              take();
             }
           }
         }
       }
+    };
+    each_look([&] {
+      for (const QString& screen : screens) {
+        const bool opened = window.navigate_to(screen.toStdString());
+        window.dismiss_notification();
+        save(&window, screen, opened);
+      }
+      if (o.dialogs) {
+        if (QDialog* palette = window.open_command_palette()) {
+          save(palette, QStringLiteral("dialog-command-palette"), true);
+          palette->close();
+        }
+        if (QDialog* help = window.open_shortcut_help()) {
+          save(help, QStringLiteral("dialog-shortcut-help"), true);
+          help->close();
+        }
+        QApplication::processEvents();
+      }
+      // After the dialogs, which are taken on the last screen of the list as they always were.
+      for (const QString& desk : o.desks) {
+        const bool opened = window.navigate_to("overview");
+        window.set_nav_desk(desk.toStdString());
+        save(&window, QStringLiteral("desk-") + desk, opened);
+      }
+      if (!o.desks.isEmpty()) window.set_nav_desk(kAllDesk);
+      if (o.jobs) {
+        // No server answers here, so what is put in the strip stays until it is taken out.
+        const bool opened = window.navigate_to("overview");
+        PipelineStatusStrip* strip = window.pipeline_strip();
+        strip->apply_pipeline_jobs_json(R"({"jobs":[
+          {"id":"a1","kind":"extract","state":"running","progress":0.42,"status_text":"frame 42/100"},
+          {"id":"a2","kind":"train","state":"running","progress":0.08,"status_text":"epoch 1 of 12"},
+          {"id":"a3","kind":"stitch","state":"queued"}]})");
+        strip->apply_workbench_runs_json(
+            R"({"runs":[{"id":"b1","name":"night sweep","status":"waiting_gpu"}]})");
+        strip->apply_generation_jobs_json(
+            R"({"jobs":[{"id":"c1","status":"pending"},{"id":"c2","status":"pending"},
+                        {"id":"c3","status":"pending"}]})");
+        save(&window, QStringLiteral("jobs-strip"), opened);
+        strip->show_list();
+        save(strip->list_panel(), QStringLiteral("jobs-list"), opened);
+        strip->list_panel()->close();
+        // Nothing going, three images waiting: the strip's line is the review queue.
+        strip->apply_pipeline_jobs_json("{}");
+        strip->apply_workbench_runs_json("{}");
+        save(&window, QStringLiteral("jobs-review"), opened);
+        strip->apply_generation_jobs_json("{}");
+        QApplication::processEvents();
+      }
+    });
+    if (o.atlas) {
+      capture::AtlasPictures atlas(
+          window, [&](QWidget* what, const QString& name) { save(what, name, true); },
+          [&] {
+            for (int waited = 0; busy(owners) && waited < 5000; waited += 20) pump(20);
+          },
+          QString::fromStdString((root / "repo").string()));
+      QString why;
+      if (!atlas.load(&why)) stop(QStringLiteral("--atlas: ") + why);
+      each_look([&] { atlas.unselected(); });
+      each_look([&] { atlas.selected(unblock); });
+      for (const QString& name : atlas.missing()) g_misspelt << QStringLiteral("--atlas: no picture of ") + name;
+      g_misspelt.removeDuplicates();
     }
   }
   manifest.flush();
