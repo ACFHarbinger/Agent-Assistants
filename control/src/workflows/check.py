@@ -3,18 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-
-from common.paths import repo_root
 
 from src.dashboard.scope import load_lock
+from src.shared.paths import workflows_dir
 
 _FORMAT = "rp-comfy-segments@1"
 _MODEL_SUFFIXES = (".safetensors", ".pth", ".pt", ".ckpt", ".onnx")
-
-
-def _art() -> Path:
-    return repo_root() / "pipeline" / "data" / "comfyui"
 
 
 def _walk_strings(value: object) -> list[str]:
@@ -56,7 +50,7 @@ def _is_model_reference(text: str) -> bool:
 
 
 def check_workflows() -> dict:
-    directory = _art() / "workflows"
+    directory = workflows_dir()
     keys = _model_keys()
     workflows = []
     paths = sorted(path for path in directory.glob("*.json") if path.is_file()) if directory.is_dir() else []

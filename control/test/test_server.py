@@ -24,7 +24,6 @@ from unittest.mock import patch
 
 from src.agents import events
 from src.agents.routes import ANY, OVERSEER, Route, all_params, all_routes
-from src.artlab.jobs import workflow_names
 from src.artlab.png_edit import encode_png
 from src.server import (
     accounts,
@@ -40,6 +39,7 @@ from src.server import (
 from src.server.accounts import bootstrap_overseer
 from src.shared.errors import JobError
 
+from rp_host import missing as host_lacks
 from support import ServerCase
 
 
@@ -308,8 +308,9 @@ class ServerTests(unittest.TestCase):
         status, health = self._json("GET", "/health")
         self.assertEqual(status, 200)
         self.assertTrue(health["ok"])
-        if not workflow_names():
-            self.skipTest("needs the host repository's pipeline/data/comfyui/workflows (Rogue Play's)")
+        # Asked of the host, never of the list under test: an empty list has to fail here.
+        if (reason := host_lacks("generation/output/workflows")) is not None:
+            self.skipTest(reason)
         status, created = self._json(
             "POST",
             "/jobs",

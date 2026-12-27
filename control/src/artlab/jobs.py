@@ -16,12 +16,10 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
-from common.paths import repo_root
-
 from src.artlab.png_edit import crop, decode_png, encode_png, rotate
 from src.shared.clock import utc_now
 from src.shared.errors import JobError
-from src.shared.paths import data_root
+from src.shared.paths import data_root, workflows_dir
 from src.shared.request import require_integer
 
 JOB_ID = re.compile(r"^[a-f0-9]{32}$")
@@ -39,7 +37,7 @@ def jobs_dir() -> Path:
 
 
 def workflow_names() -> list[str]:
-    directory = repo_root() / "pipeline" / "data" / "comfyui" / "workflows"
+    directory = workflows_dir()
     if not directory.is_dir():
         return []
     names = []

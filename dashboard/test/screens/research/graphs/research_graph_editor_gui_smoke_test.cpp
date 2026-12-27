@@ -57,6 +57,25 @@ bool image_not_blank(const QImage& img) {
   return false;
 }
 
+constexpr const char* kMovedTo = "generation/output/workflows";
+constexpr const char* kMovedFrom = "pipeline/data/comfyui/workflows";
+
+// The folder the Open and Save As dialogs start in, for a host that holds `folders` and nothing else.
+QString start_folder(const QTemporaryDir& host, std::initializer_list<const char*> folders) {
+  for (const char* folder : folders) QDir().mkpath(host.filePath(QString::fromLatin1(folder)));
+  qputenv("ROGUE_PLAY_HOST_ROOT", QFile::encodeName(host.path()));
+  return rg::ResearchGraphEditor(nullptr, false).workflows_dir();
+}
+
+void test_start_folder() {
+  QTemporaryDir moved, behind, both, bare;
+  check(start_folder(moved, {kMovedTo}) == moved.filePath(kMovedTo), "a host that moved its workflows");
+  check(start_folder(behind, {kMovedFrom}) == behind.filePath(kMovedFrom), "a host that has not moved them");
+  check(start_folder(both, {kMovedFrom, kMovedTo}) == both.filePath(kMovedTo), "both there: the new one wins");
+  check(start_folder(bare, {}) == QDir::homePath(), "neither there: the home folder");
+  check(QDir(bare.path()).isEmpty(), "and asking creates no folder in the host");
+}
+
 template <typename Pred>
 bool pump_until(QApplication& app, Pred pred, int ms) {
   QElapsedTimer t;
@@ -75,10 +94,12 @@ int main(int argc, char** argv) {
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
 
+  test_start_folder();
+
   QTemporaryDir tmp;
   check(tmp.isValid(), "temp dir");
 
-  const QString workflows = tmp.filePath("pipeline/data/comfyui/workflows");
+  const QString workflows = tmp.filePath(kMovedTo);
   check(QDir().mkpath(workflows), "create host workflow folder");
   qputenv("ROGUE_PLAY_HOST_ROOT", QFile::encodeName(tmp.path()));
 

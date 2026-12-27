@@ -110,7 +110,7 @@ class SandboxTests(unittest.TestCase):
             self.assertNotIn("CA_HOME", env)
             self.assertNotIn("CA_DASHBOARD_TOKEN", env)
 
-    @needs_host("pipeline/data/comfyui/workflows")
+    @needs_host("generation/output/workflows")
     def test_seed_only_end_to_end_and_clean(self) -> None:
         with TemporaryDirectory(prefix="rp_244_test_") as tmp:
             sb_root = Path(tmp) / "sandbox"

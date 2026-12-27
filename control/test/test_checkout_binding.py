@@ -70,7 +70,7 @@ class CheckoutBindingTests(unittest.TestCase):
         return done.stdout
 
     def test_cli_checks_the_workflows_of_its_own_checkout(self) -> None:
-        expected = sorted(p.name for p in (self.host / "pipeline/data/comfyui/workflows").glob("*.json"))
+        expected = sorted(p.name for p in (self.host / "generation/output/workflows").glob("*.json"))
         for module in ("src.main", "controllers"):
             with self.subTest(module=module):
                 report = self._run("-m", module, "workflows")
