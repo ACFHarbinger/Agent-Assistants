@@ -52,7 +52,8 @@ and card approval are independent actions.
 
 The offscreen tests use synthetic files and an in-memory Cast transport.
 Set `STUDIO_TEST_BLENDER` to a Blender executable for a headless import
-and export in `studio_edit_gui_smoke`.
+and export in `studio_blender_roundtrip`. Without it that test reports a skip.
+The separate `studio_edit_gui_smoke` covers the local file handoff.
 
 ## Compare models in millimetres
 

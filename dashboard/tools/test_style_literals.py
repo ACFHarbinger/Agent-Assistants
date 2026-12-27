@@ -107,7 +107,6 @@ class TreeTest(unittest.TestCase):
         files = {
             "src/core/theme.cpp": 'const char* bg = "#101010";\n',
             "src/ui/theme/theme_colors.hpp": 'inline QColor x(1, 2, 3);\n',
-            "src/screens/atlas/common/atlas_data_colors_qt.hpp": 'inline QColor rim("#e5b254");\n',
             "src/screens/atlas/a.cpp": 'x("#aabbcc");\ny("#aabbcc"); f.setPointSize(9);\n',
             "src/screens/atlas/map/b.hpp": "p.setPen(Qt::red);\n",
             "src/app/shell.cpp": "lay->setSpacing(6);\n",
@@ -124,6 +123,14 @@ class TreeTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = style.main(["--root", str(self.root), *args])
         return code, out.getvalue()
+
+    def test_atlas_color_tables_and_wrappers_are_counted(self) -> None:
+        path = self.root / "src/screens/atlas/common/atlas_data_colors.hpp"
+        path.parent.mkdir(parents=True)
+        path.write_text('DataColor fill{9, 8, 7}; auto ink = data_rgb(0x998877); QColor rim("#e5b254");')
+        _, out = self.run_tool("--json")
+        self.assertEqual([row["code"] for row in json.loads(out) if row["filename"].endswith(path.name)],
+                         ["color-rgb", "color-rgb", "color-hex"])
 
     def test_json_lists_findings_outside_the_theme_files(self) -> None:
         code, out = self.run_tool("--json")

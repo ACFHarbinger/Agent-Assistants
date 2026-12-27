@@ -525,6 +525,9 @@ if(TARGET studio_qt)
     LINK studio_qt screen_common_qt GUI)
   add_screen_test(NAME studio_edit_gui_smoke DIR studio SOURCES studio_edit_gui_smoke.cpp
     LINK studio_qt screen_common_qt GUI)
+  add_test(NAME studio_blender_roundtrip COMMAND studio_edit_gui_smoke --blender)
+  set_tests_properties(studio_blender_roundtrip PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen" SKIP_RETURN_CODE 77)
   add_screen_test(NAME studio_card_gui_smoke DIR studio SOURCES studio_card_gui_smoke.cpp
     LINK studio_qt screen_common_qt GUI)
   add_screen_test(NAME studio_glb_tests DIR studio SOURCES studio_glb_tests.cpp

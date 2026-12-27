@@ -1516,7 +1516,7 @@ did not are verbatim at the new pin.
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/studio/studio_workspace_gui_smoke.cpp` | ca-only | Exercise the Studio workspace with synthetic locks and an in-memory mesh. |
 | `test/screens/studio/studio_models_gui_smoke.cpp` | ca-only | Interactive lineup, masking, station and variant checks. |
-| `test/screens/studio/studio_edit_gui_smoke.cpp` | ca-only | Edit, export and re-import a synthetic mannequin, with optional Blender round trip. |
+| `test/screens/studio/studio_edit_gui_smoke.cpp` | ca-only | Synthetic edit and handoff smoke test plus a separate Blender integration test, skipped without STUDIO_TEST_BLENDER. |
 | `test/screens/studio/studio_card_gui_smoke.cpp` | ca-only | Target selection, stale replies, exact diffs, roles, hash checks and conflicts. |
 | `test/screens/studio/studio_glb_tests.cpp` | ca-only | Transformed, indexed, interleaved geometry and pass-through checks. |
 | `test/screens/studio/studio_live_test.cpp` | verbatim | |

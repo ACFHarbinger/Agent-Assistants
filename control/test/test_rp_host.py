@@ -68,9 +68,9 @@ class HostChecks(_Host):
         self.host("pipeline/", "game/present.json")
         self.assertTrue(rp_host.is_rogue_play_host())
         self.assertIsNone(rp_host.missing("game/present.json"))
-        reason = rp_host.missing("game/present.json", "game/gone.json")
-        self.assertIn("game/gone.json", reason)
-        self.assertNotIn("present.json", reason)
+        with self.assertRaisesRegex(FileNotFoundError, "game/gone.json") as error:
+            rp_host.missing("game/present.json", "game/gone.json")
+        self.assertNotIn("present.json", str(error.exception))
 
     def test_needs_host_skips_a_foreign_host_and_leaves_a_rogue_play_host_alone(self) -> None:
         self.host("docs/")
@@ -78,7 +78,9 @@ class HostChecks(_Host):
         self.host("pipeline/", "game/x.json")
         self.assertIsNone(_skip_reason(rp_host.needs_host()))
         self.assertIsNone(_skip_reason(rp_host.needs_host("game/x.json")))
-        self.assertIn("game/missing.json", _skip_reason(rp_host.needs_host("game/missing.json")))
+        for check in (rp_host.needs_host, rp_host.require_host):
+            with self.assertRaisesRegex(FileNotFoundError, "game/missing.json"):
+                check("game/missing.json")
 
     def test_needs_host_skips_a_whole_test_case(self) -> None:
         self.host("docs/")

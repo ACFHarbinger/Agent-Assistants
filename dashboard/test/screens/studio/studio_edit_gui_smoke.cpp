@@ -48,10 +48,7 @@ ApiResponse response(const QByteArray& data) {
   return result;
 }
 
-// Opt in on a machine with Blender. The ordinary offscreen test needs no DCC.
-bool roundTrip(const QString& sent, const QString& returned) {
-  const auto blender = qEnvironmentVariable("STUDIO_TEST_BLENDER");
-  if (blender.isEmpty()) return QFile::copy(sent, returned);
+bool blenderRoundTrip(const QString& blender, const QString& sent, const QString& returned) {
   QProcess process;
   process.setProcessChannelMode(QProcess::ForwardedChannels);
   process.start(blender, {"--background", "--factory-startup", "--python-exit-code", "1",
@@ -69,6 +66,12 @@ bool roundTrip(const QString& sent, const QString& returned) {
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
   QApplication app(argc, argv);
+  const bool useBlender = app.arguments().contains("--blender");
+  const auto blender = qEnvironmentVariable("STUDIO_TEST_BLENDER");
+  if (useBlender && blender.isEmpty()) {
+    std::cout << "Blender integration requires STUDIO_TEST_BLENDER\n";
+    return 77;
+  }
   std::setlocale(LC_NUMERIC, "C");
   QTemporaryDir folder;
   if (!folder.isValid()) return 1;
@@ -176,7 +179,12 @@ int main(int argc, char** argv) {
   CHECK(instructions.open(QIODevice::ReadOnly) && instructions.readAll().contains(sent.digest.toUtf8()));
   const auto returned = dir.filePath("return.glb");
   CHECK(!studio::readReturn(sent, path).ok());
-  if (!roundTrip(sent.path, returned)) return 1;
+  if (useBlender) {
+    if (!blenderRoundTrip(blender, sent.path, returned)) return 1;
+  } else {
+    // Synthetic file handoff only. The separate Blender test exercises the DCC.
+    if (!QFile::copy(sent.path, returned)) return 1;
+  }
   const auto read = studio::readReturn(sent, returned);
   CHECK(read.ok() && std::abs(read.mesh->height - output.mesh->height) < 0.0001);
   editor->openLocal(returned, true);

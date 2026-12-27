@@ -6,8 +6,8 @@ neither, so such a test declares the need and skips, with one line that names wh
 
 - ``HOST``: the host repository, ``common.paths.repo_root()`` (``ROGUE_PLAY_HOST_ROOT``, else the
   superproject of a submodule, else this repository).
-- ``needs_host(*paths)``: decorator for a test, a TestCase or a pytest function. It skips unless
-  the host is Rogue Play's (it has ``pipeline/``) and holds every named path (relative to HOST).
+- ``needs_host(*paths)``: skip on other hosts. On Rogue Play a missing declared path
+  is a broken test dependency and reports an error during collection.
 - ``require_host(*paths)``: the same check for a module; call it at the top and the whole module
   skips (use it when the module cannot even be imported without the host).
 - ``package(name, pip=None)``: import an optional package, or skip the module naming it.
@@ -62,19 +62,19 @@ def add_host_to_path() -> None:
 
 
 def missing(*paths: str) -> str | None:
-    """The skip reason, or ``None`` when the host is Rogue Play's and holds every path."""
+    """Return a foreign-host skip reason. Missing dependencies on the real host fail."""
     if not is_rogue_play_host():
         what = ", ".join(paths) if paths else "pipeline/"
         return (f"needs Rogue Play as the host repository ({what}); the host here is {HOST} "
                 "and has no pipeline/ (set ROGUE_PLAY_HOST_ROOT)")
     gone = [p for p in paths if not (HOST / p).exists()]
     if gone:
-        return f"the host repository {HOST} lacks {', '.join(gone)}"
+        raise FileNotFoundError(f"the host repository {HOST} lacks {', '.join(gone)}")
     return None
 
 
 def needs_host(*paths: str) -> Callable[[_F], _F]:
-    """Skip the test, class or function unless the host is Rogue Play's and has every path."""
+    """Skip a test, class or function on a foreign host."""
     reason = missing(*paths)
     if reason is None:
         return lambda obj: obj
@@ -82,7 +82,7 @@ def needs_host(*paths: str) -> Callable[[_F], _F]:
 
 
 def require_host(*paths: str) -> None:
-    """Skip the whole module (raise ``unittest.SkipTest``) unless the host has every path."""
+    """Skip a module on a foreign host. Check required paths on Rogue Play."""
     reason = missing(*paths)
     if reason is not None:
         raise unittest.SkipTest(reason)

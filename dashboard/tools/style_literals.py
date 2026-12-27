@@ -30,10 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CODES = ("color-hex", "color-rgb", "color-named", "font-size", "spacing", "radius")
-# The files that define the theme: the one place these values belong. And the tables of
-# colours that carry data and so are the same in every theme: an agent's, the Atlas's.
-OWNERS = ("src/core/theme", "src/core/agent_colors", "src/core/design_tokens", "src/ui/theme/",
-          "src/screens/atlas/common/atlas_data_colors")
+OWNERS = ("src/core/theme", "src/core/agent_colors", "src/core/design_tokens", "src/ui/theme/")
 SUFFIXES = (".cpp", ".hpp", ".h", ".cc", ".hh")
 
 PX = r"(\d+(?:\.\d+)?)px"
@@ -47,6 +44,8 @@ IN_STRING = (
 )
 NUMBER = r"\d+(?:\.\d+)?"
 IN_CODE = (
+    ("color-rgb", re.compile(r"\bdata_rgb\s*\(\s*(?:0[xX][\da-fA-F]+|\d+)")),
+    ("color-rgb", re.compile(r"\bDataColor\s*(?:\w+\s*)?[({]\s*\d+\s*,\s*\d+\s*,\s*\d+")),
     ("color-rgb", re.compile(r"\bQColor\s*(?:\w+\s*)?[({]\s*(?:0[xX][0-9a-fA-F]+|\d+\s*,\s*\d+\s*,\s*\d+)")),
     ("color-rgb", re.compile(r"\bqRgba?\s*\(\s*\d")),
     ("color-rgb", re.compile(r"\bQColor::from(?:Rgba?|Hsv|Hsl|Cmyk)F?\s*\(\s*[\d.]")),
