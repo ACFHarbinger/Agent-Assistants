@@ -373,7 +373,7 @@ void full_script(Context& c) {
     c.settings->set_string("ui.theme", "parchment");
     c.settings->set_string("ui.font_scale", "1.25");
     c.settings->set_string("ca.board.workspace", "AA-TEST-EVENT lead's workspace");
-    // How lead keeps the sidebar: hidden, on the Crew Desk.
+    // How lead keeps the sidebar: hidden, on the Agent Desk.
     c.settings->set_string("ui.nav_desk", "crew");
     c.settings->set_string("ui.sidebar_collapsed", "true");
     c.settings->save();
@@ -560,7 +560,7 @@ void override_script(Context& c) {
 // the control server share them. What each of them had open in the sidebar is still its own.
 void profile_script(Context& c) {
   sign_in_as(c, "lead", "AA_LEAD_TOKEN", "lead · overseer");
-  c.add("lead hides the sidebar on Crew Desk", [&c] {
+  c.add("lead hides the sidebar on Agent Desk", [&c] {
     require(c.settings->account() == "operator", "the profile's preferences, not " + c.settings->account());
     window()->set_nav_desk("crew");
     window()->set_sidebar_collapsed(true);

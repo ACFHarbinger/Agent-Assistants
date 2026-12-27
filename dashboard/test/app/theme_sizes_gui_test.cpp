@@ -131,21 +131,21 @@ void test_layout_gaps() {
   check(followers(panel) == 4, "one follower per layout, and one more for the grid's margins");
 
   restyle(window, UiDensity::Compact, {&panel});
-  check(column->spacing() == 8 && column->contentsMargins() == QMargins(12, 9, 12, 9) && inner->spacing() == 2 &&
-            grid->horizontalSpacing() == 9 && grid->verticalSpacing() == 4 &&
-            grid->contentsMargins() == QMargins(3, 3, 3, 3),
+  check(column->spacing() == 5 && column->contentsMargins() == QMargins(8, 6, 8, 6) && inner->spacing() == 1 &&
+            grid->horizontalSpacing() == 6 && grid->verticalSpacing() == 3 &&
+            grid->contentsMargins() == QMargins(2, 2, 2, 2),
         "a change to Compact moves every gap of an open screen");
   restyle(window, UiDensity::Spacious, {&panel});
-  check(column->spacing() == 13 && column->contentsMargins() == QMargins(20, 15, 20, 15) &&
-            inner->spacing() == 3 && grid->horizontalSpacing() == 15 && grid->verticalSpacing() == 8,
+  check(column->spacing() == 15 && column->contentsMargins() == QMargins(24, 18, 24, 18) &&
+            inner->spacing() == 3 && grid->horizontalSpacing() == 18 && grid->verticalSpacing() == 9,
         "and one to Spacious");
 
   // One name is all four sides, four are left, top, right, bottom, and "0" is no margin.
   ui::theme_gaps(&panel, inner, nullptr, {"space_md"});
-  check(inner->contentsMargins() == QMargins(10, 10, 10, 10) && inner->spacing() == 3,
+  check(inner->contentsMargins() == QMargins(12, 12, 12, 12) && inner->spacing() == 3,
         "one margin name is all four sides, and no spacing name leaves the spacing alone");
   ui::theme_gaps(&panel, inner, "space_sm", {"0", "space_xs", "space_lg", "0"});
-  check(inner->contentsMargins() == QMargins(0, 5, 13, 0) && inner->spacing() == 8,
+  check(inner->contentsMargins() == QMargins(0, 6, 15, 0) && inner->spacing() == 9,
         "four names are left, top, right and bottom, and \"0\" is none");
   check(followers(panel) == 4, "setting a layout again replaces what it follows");
   restyle(window, UiDensity::Comfortable, {&panel});
@@ -163,7 +163,7 @@ void test_layout_gaps() {
   delete column->takeAt(column->indexOf(grid));
   delete column->takeAt(column->indexOf(inner));
   restyle(window, UiDensity::Compact, {&panel});
-  check(column->spacing() == 8, "a theme change after two layouts were deleted still moves the third");
+  check(column->spacing() == 5, "a theme change after two layouts were deleted still moves the third");
   QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   check(followers(panel) == 1, "the deleted layouts' followers are gone");
 }
@@ -189,9 +189,9 @@ void test_gaps_of_a_screen_built_first() {
         "a screen built outside a window has the default gaps");
   stack->addWidget(screen);
   QApplication::processEvents();
-  check(outer->spacing() == 8 && outer->contentsMargins() == QMargins(12, 12, 12, 12),
+  check(outer->spacing() == 5 && outer->contentsMargins() == QMargins(8, 8, 8, 8),
         "put in a Compact window, its layout has Compact's gaps (" + std::to_string(outer->spacing()) + ")");
-  check(inner->spacing() == 6,
+  check(inner->spacing() == 4,
         "and so has the layout of a panel inside it (" + std::to_string(inner->spacing()) + ")");
 }
 

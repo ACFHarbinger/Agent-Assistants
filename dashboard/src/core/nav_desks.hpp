@@ -22,7 +22,7 @@ namespace rp::dashboard {
 
 struct NavDesk {
   std::string id;                    // "review": what ui.nav_desk stores
-  std::string label;                 // "Review Desk"
+  std::string label;                 // "Art Desk"
   std::vector<std::string> screens;  // screen ids top to bottom, without the pinned ones
 };
 
@@ -40,7 +40,7 @@ bool is_desk_id(std::string_view id);
 // What a desk selector offers, top to bottom: the six desks, then "all".
 std::vector<std::string> desk_choices();
 
-// "Review Desk"; "All Screens" for "all" and for an id that is not a desk.
+// "Art Desk"; "All Screens" for "all" and for an id that is not a desk.
 std::string desk_label(std::string_view id);
 
 // What a desk lists, top to bottom: the pinned screens, then its own, leaving out any id that

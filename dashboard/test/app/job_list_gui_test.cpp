@@ -326,7 +326,7 @@ void test_theme_and_place() {
   QApplication::processEvents();
 
   const int compact = ui::theme_px(&stage.host, QStringLiteral("space_xl"));
-  check(panel->layout()->contentsMargins().left() == compact && compact == 9,
+  check(panel->layout()->contentsMargins().left() == compact && compact == 6,
         "the list takes its gaps from the window it hangs in: compact (" +
             std::to_string(panel->layout()->contentsMargins().left()) + ")");
   const QRect room(stage.host.mapToGlobal(QPoint(0, 0)), stage.host.size());
@@ -337,16 +337,16 @@ void test_theme_and_place() {
             std::to_string(button.x() + stage.strip->list_button()->width() - 1) + ")");
   check(room.contains(panel->geometry()), "and inside the window");
   check(panel->styleSheet().isEmpty(), "it carries no stylesheet of its own: the window's reaches it");
-  check(panel->progress_bar(0)->height() == 6, "a row's bar is thin: the theme's compact gap (" +
+  check(panel->progress_bar(0)->height() == 4, "a row's bar is thin: the theme's compact gap (" +
                                                    std::to_string(panel->progress_bar(0)->height()) + ")");
 
   dress(stage.host, UiDensity::Spacious);
   QApplication::processEvents();
   const int spacious = ui::theme_px(&stage.host, QStringLiteral("space_xl"));
-  check(panel->layout()->contentsMargins().left() == spacious && spacious == 15,
+  check(panel->layout()->contentsMargins().left() == spacious && spacious == 18,
         "a change of density reaches the open list (" +
             std::to_string(panel->layout()->contentsMargins().left()) + ")");
-  check(panel->progress_bar(0)->height() == 10, "and its bars (" +
+  check(panel->progress_bar(0)->height() == 12, "and its bars (" +
                                                     std::to_string(panel->progress_bar(0)->height()) + ")");
 
   // A line far longer than the window is wide.

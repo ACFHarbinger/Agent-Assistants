@@ -83,8 +83,8 @@ void test_density() {
           {"radius_xs", 2}, {"fs_body", 13}},
          "Compact");
   expect(resolved_metrics(o),
-         {{"space_xxs", 2}, {"space_xs", 3}, {"space_sm", 4}, {"space_md", 6},
-          {"space_lg", 8}, {"space_xl", 9}, {"space_xxl", 12}, {"space_xxxl", 18}},
+         {{"space_xxs", 1}, {"space_xs", 2}, {"space_sm", 3}, {"space_md", 4},
+          {"space_lg", 5}, {"space_xl", 6}, {"space_xxl", 8}, {"space_xxxl", 12}},
          "gaps at Compact");
   o.density = UiDensity::Spacious;
   expect(resolved_metrics(o),
@@ -93,8 +93,8 @@ void test_density() {
           {"radius_xs", 6}},
          "Spacious");
   expect(resolved_metrics(o),
-         {{"space_xxs", 3}, {"space_xs", 5}, {"space_sm", 8}, {"space_md", 10},
-          {"space_lg", 13}, {"space_xl", 15}, {"space_xxl", 20}, {"space_xxxl", 30}},
+         {{"space_xxs", 3}, {"space_xs", 6}, {"space_sm", 9}, {"space_md", 12},
+          {"space_lg", 15}, {"space_xl", 18}, {"space_xxl", 24}, {"space_xxxl", 36}},
          "gaps at Spacious");
 
   // Whatever the numbers become: a larger name is a larger gap at every density, so two

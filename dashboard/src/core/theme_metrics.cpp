@@ -19,8 +19,8 @@ constexpr Step kType[] = {
 };
 
 // Layout gaps and margins, by density. Comfortable is the scale the screens were drawn with:
-// nine in ten of the gaps written in them are one of its values. Compact is three quarters of
-// it and Spacious five quarters, to a pixel that keeps every step apart from the next.
+// nine in ten of the gaps written in them are one of its values. Compact is half of it
+// and Spacious one and a half times it.
 struct Gap {
   const char* name;
   int compact;
@@ -29,8 +29,8 @@ struct Gap {
 };
 
 constexpr Gap kSpace[] = {
-    {"space_xxs", 2, 2, 3},  {"space_xs", 3, 4, 5},  {"space_sm", 4, 6, 8},     {"space_md", 6, 8, 10},
-    {"space_lg", 8, 10, 13}, {"space_xl", 9, 12, 15}, {"space_xxl", 12, 16, 20}, {"space_xxxl", 18, 24, 30},
+    {"space_xxs", 1, 2, 3},  {"space_xs", 2, 4, 6},   {"space_sm", 3, 6, 9},    {"space_md", 4, 8, 12},
+    {"space_lg", 5, 10, 15}, {"space_xl", 6, 12, 18}, {"space_xxl", 8, 16, 24}, {"space_xxxl", 12, 24, 36},
 };
 
 constexpr int kSmallestText = 8;

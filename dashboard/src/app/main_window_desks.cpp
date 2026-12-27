@@ -89,7 +89,12 @@ void MainWindow::size_desk_rule() {
     QTreeWidgetItem* row = nav_tree_->topLevelItem(i);
     const QWidget* line = nav_tree_->itemWidget(row, 0);
     if (line == nullptr || line->objectName() != QLatin1String("navDeskRule")) continue;
-    row->setSizeHint(0, QSize(0, 2 * ui::theme_px(nav_tree_, "space_xs") + 1));
+    const QSize size(0, 2 * ui::theme_px(nav_tree_, "space_xs") + 1);
+    if (row->sizeHint(0) == size) continue;
+    row->setSizeHint(0, size);
+    // A new height moves the rows under the line and leaves the line's own widget as tall as it
+    // was, over the desk's first screen. Laying the list out again gives the widget its row.
+    nav_tree_->doItemsLayout();
   }
 }
 

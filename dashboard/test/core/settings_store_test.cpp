@@ -171,7 +171,7 @@ void test_coercion_and_validators() {
       // The accounts lane's format: names joined by a bare comma.
       {"auth.profiles", "lead, partner1"}, {"auth.profiles", "lead,"},
       {"auth.profiles", "lead token=x"}, {"auth.last_account", "a b"},
-      {"ui.nav_desk", "Review Desk"},  {"ui.nav_desk", "jobs"},
+      {"ui.nav_desk", "Art Desk"},  {"ui.nav_desk", "jobs"},
   };
   for (const auto& [key, value] : invalid) {
     check(!store.set_value(key, value), std::string("rejects ") + key + "=" + value);

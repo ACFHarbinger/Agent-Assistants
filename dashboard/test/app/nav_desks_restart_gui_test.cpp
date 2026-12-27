@@ -80,7 +80,7 @@ void test_the_saved_desk_survives(const fs::path& root) {
     Run second(root);
     check(second.before == "crew", "the choice was in the settings file (" + second.before + ")");
     check(second.window->active_screen_id() == "stats", "the next window reopens the screen that was open");
-    check(second.window->nav_desk() == "crew" && second.window->nav_desk_box()->currentText() == "Crew Desk",
+    check(second.window->nav_desk() == "crew" && second.window->nav_desk_box()->currentText() == "Agent Desk",
           "on the saved desk, though that desk does not list it (" + second.where() + ")");
     check(second.settings.value("ui.nav_desk") == "crew", "and the saved choice is untouched");
     check(second.window->selected_nav_screen_id().empty(), "no row is selected, as when the window closed");

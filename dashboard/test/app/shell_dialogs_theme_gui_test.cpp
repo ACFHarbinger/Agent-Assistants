@@ -206,9 +206,9 @@ void test_command_palette(QWidget* window) {
   ThemeOptions compact = second;
   compact.density = UiDensity::Compact;
   apply(window, compact);
-  check(list->visualItemRect(list->item(0)).height() == 26 + 9, "and follow the density");
+  check(list->visualItemRect(list->item(0)).height() == 26 + 6, "and follow the density");
   // The palette was open through that change: its own margins moved with it.
-  check(dialog.layout()->contentsMargins() == QMargins(12, 9, 12, 9) && dialog.layout()->spacing() == 8,
+  check(dialog.layout()->contentsMargins() == QMargins(8, 6, 8, 6) && dialog.layout()->spacing() == 5,
         "at Compact the open palette's margins and gaps are Compact's");
   apply(window, second);
   check(list->visualItemRect(list->item(0)).height() == normal, "back at 100%, rows are as before");
@@ -318,10 +318,10 @@ void test_shortcut_help(QWidget* window) {
   ThemeOptions spacious = second;
   spacious.density = UiDensity::Spacious;
   apply(window, spacious);
-  check(dialog.layout()->contentsMargins() == QMargins(20, 15, 20, 15) && dialog.layout()->spacing() == 13,
+  check(dialog.layout()->contentsMargins() == QMargins(24, 18, 24, 18) && dialog.layout()->spacing() == 15,
         "at Spacious the open help's margins are Spacious's");
-  check(cards_have(15, 8, 10), "and so are the gaps of the cards already built");
-  check(list->contentsMargins() == QMargins(0, 0, 5, 0) && list->spacing() == 13 && heading &&
+  check(cards_have(18, 9, 12), "and so are the gaps of the cards already built");
+  check(list->contentsMargins() == QMargins(0, 0, 6, 0) && list->spacing() == 15 && heading &&
             heading->spacing() == 3,
         "and those between the cards and under the title");
   apply(window, second);

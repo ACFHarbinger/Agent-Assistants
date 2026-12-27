@@ -2,6 +2,7 @@
 // after a screen is opened from another.
 #include <algorithm>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -43,13 +44,15 @@ void test_table() {
         "whiteboard", "ca-memory", "ca-graph", "ca-journal", "ca-topology", "ca-overview", "ca-ops", "telemetry",
         "server", "ca-settings"}},
   };
+  // The name says what the desk holds; the id is what a person's settings keep, and stays.
+  const char* const labels[] = {"Art Desk",      "Studio Desk", "Source Desk",
+                                "Training Desk", "Game Desk",   "Agent Desk"};
   const auto& desks = nav_desks();
   check(desks.size() == want.size(), "six desks");
   for (size_t i = 0; i < std::min(desks.size(), want.size()); ++i) {
     check(desks[i].id == want[i].first, "desk " + std::to_string(i + 1) + " is " + want[i].first);
     check(desks[i].screens == want[i].second, want[i].first + " lists " + joined(want[i].second));
-    std::string label = want[i].first + " Desk";
-    label[0] = static_cast<char>(label[0] - 'a' + 'A');
+    const std::string label = i < std::size(labels) ? labels[i] : "";
     check(desks[i].label == label && desk_label(desks[i].id) == label, "it is called " + label);
   }
   check(pinned_screens() == Ids({"overview", "tasks", "bus"}), "Overview, Tasks and the bus are on every desk");

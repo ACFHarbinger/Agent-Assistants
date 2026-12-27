@@ -9,6 +9,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QStyle>
+#include <QStyleOptionComboBox>
 #include <QTreeWidget>
 
 #include <algorithm>
@@ -87,6 +89,32 @@ QTreeWidgetItem* rule_of(const MainWindow& window) {
   return nullptr;
 }
 
+// The line covers its own row and no part of the screen under it.
+bool rule_keeps_to_its_row(const MainWindow& window) {
+  QTreeWidgetItem* rule = rule_of(window);
+  if (rule == nullptr) return false;
+  const QTreeWidget* tree = window.nav_tree();
+  const QRect line = tree->itemWidget(rule, 0)->geometry();
+  return line.height() == tree->visualItemRect(rule).height() &&
+         !line.intersects(tree->visualItemRect(tree->itemBelow(rule)));
+}
+
+// The first name the selector has no room for, or nothing.
+std::string cut_desk_name(MainWindow& window) {
+  const QComboBox* box = window.nav_desk_box();
+  QStyleOptionComboBox option;
+  option.initFrom(box);
+  option.editable = false;
+  const int room = box->style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, box).width();
+  for (int i = 0; i < box->count(); ++i) {
+    const int needs = box->fontMetrics().horizontalAdvance(box->itemText(i));
+    if (needs > room) {
+      return box->itemText(i).toStdString() + " needs " + std::to_string(needs) + " of " + std::to_string(room);
+    }
+  }
+  return {};
+}
+
 bool run_command(MainWindow& window, const std::string& id) {
   std::vector<std::function<void()>> actions;
   for (const auto& entry : window.collect_palette_entries(&actions)) {
@@ -142,8 +170,8 @@ void test_selector(MainWindow& window, int every) {
   check(window.nav_desk() == "all", "a new window shows every screen");
   check(box && box->count() == 7, "the selector offers six desks and All Screens");
   if (!box) return;
-  const char* labels[] = {"Review Desk", "Create Desk", "Collect Desk", "Train Desk",
-                          "Game Desk",   "Crew Desk",   "All Screens"};
+  const char* labels[] = {"Art Desk", "Studio Desk", "Source Desk", "Training Desk",
+                          "Game Desk",   "Agent Desk",   "All Screens"};
   const char* ids[] = {"review", "create", "collect", "train", "game", "crew", "all"};
   for (int i = 0; i < 7 && i < box->count(); ++i) {
     check(box->itemText(i) == labels[i] && box->itemData(i).toString() == ids[i],
@@ -170,10 +198,10 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
   const std::string was_open = window.active_screen_id();
   window.set_nav_desk("review");
   QApplication::processEvents();
-  check(window.nav_desk() == "review" && window.nav_desk_box()->currentText() == "Review Desk",
+  check(window.nav_desk() == "review" && window.nav_desk_box()->currentText() == "Art Desk",
         "choosing a desk shows it in the selector");
   check(listed(window) == with_pinned(desk("review").screens),
-        "Review Desk lists the pinned screens, then its own: " + joined(listed(window)));
+        "Art Desk lists the pinned screens, then its own: " + joined(listed(window)));
   check(window.active_screen_id() == was_open, "choosing a desk opens no screen");
   check(settings.value("ui.nav_desk") == "review", "the choice is saved");
 
@@ -237,7 +265,7 @@ void test_jumps(MainWindow& window, SettingsStore& settings) {
         "a jump that keeps the desk leaves the sidebar's rows as they are");
   check(window.navigate_to("tasks") && window.nav_desk() == "review" && window.selected_nav_screen_id() == "tasks",
         "a pinned screen opens on the open desk");
-  check(window.navigate_to("jobs") && window.nav_desk() == "review", "Job Queue stays on Review Desk");
+  check(window.navigate_to("jobs") && window.nav_desk() == "review", "Job Queue stays on Art Desk");
   check(g_said.empty() && status_line(window) == "as it was",
         "nothing is said while the desk stays (" + status_line(window) + ")");
   check(window.navigate_to("stats") && window.nav_desk() == "game" && window.selected_nav_screen_id() == "stats",
@@ -255,8 +283,8 @@ void test_jumps(MainWindow& window, SettingsStore& settings) {
   palette->set_query("go to blind");
   QApplication::processEvents();
   const bool to_blind = palette->selected_entry_id() == "screen.blind" && palette->execute_selected();
-  check(to_blind && window.nav_desk() == "review", "the palette jumps to Blind, on Review Desk");
-  check(status_line(window) == "Jumped to Blind · sidebar: Review Desk",
+  check(to_blind && window.nav_desk() == "review", "the palette jumps to Blind, on Art Desk");
+  check(status_line(window) == "Jumped to Blind · sidebar: Art Desk",
         "and says so on the status line (" + status_line(window) + ")");
   // The used palette goes when the event loop next turns; only then does a new one open.
   QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -340,7 +368,7 @@ void test_setting_and_theme(MainWindow& window, SettingsStore& settings) {
   QApplication::processEvents();
   check(window.nav_desk() == "train" && listed(window) == with_pinned(desk("train").screens),
         "a desk set elsewhere opens here");
-  check(!settings.set_value("ui.nav_desk", "Train Desk") && window.nav_desk() == "train",
+  check(!settings.set_value("ui.nav_desk", "Training Desk") && window.nav_desk() == "train",
         "a value that is no desk is refused");
 
   QTreeWidgetItem* rule = rule_of(window);
@@ -348,12 +376,12 @@ void test_setting_and_theme(MainWindow& window, SettingsStore& settings) {
   options.density = UiDensity::Compact;
   window.apply_theme_options(options, false);
   QApplication::processEvents();
-  check(rule_of(window) == rule && rule && rule->sizeHint(0).height() == 7,
-        "the line's row is 3 + 1 + 3 px at Compact");
+  check(rule_of(window) == rule && rule && rule->sizeHint(0).height() == 5,
+        "the line's row is 2 + 1 + 2 px at Compact");
   options.density = UiDensity::Spacious;
   window.apply_theme_options(options, false);
   QApplication::processEvents();
-  check(rule && rule->sizeHint(0).height() == 11, "and 5 + 1 + 5 px at Spacious");
+  check(rule && rule->sizeHint(0).height() == 13, "and 6 + 1 + 6 px at Spacious");
   // The line goes with its list: All Screens has none, and a density change there finds none.
   window.set_nav_desk("all");
   options.density = UiDensity::Comfortable;
@@ -369,7 +397,7 @@ void test_setting_and_theme(MainWindow& window, SettingsStore& settings) {
   check(run_command(window, "global.desk.collect") && window.nav_desk() == "collect",
         "the palette opens a desk while the sidebar is hidden");
   check(window.is_sidebar_collapsed(), "and leaves it hidden");
-  check(status_line(window) == "Sidebar: Collect Desk" && g_said == said("Sidebar: Collect Desk"),
+  check(status_line(window) == "Sidebar: Source Desk" && g_said == said("Sidebar: Source Desk"),
         "with the sidebar out of sight, the status line and a screen reader say which desk (" +
             status_line(window) + ")");
   window.set_sidebar_collapsed(false);
@@ -401,6 +429,36 @@ void test_settings_dialog(MainWindow& window, SettingsStore& settings) {
   QApplication::processEvents();
   check(window.nav_desk() == "crew" && settings.value("ui.nav_desk") == "crew", "Update opens the desk and saves it");
   dialog->reject();
+}
+
+// What a person sees of it, so the window is on show: a list that never was has no real places.
+void test_on_show(MainWindow& window) {
+  window.resize(1280, 800);
+  window.show();
+  ThemeOptions options = window.current_theme_options();
+  for (const UiDensity density : {UiDensity::Comfortable, UiDensity::Compact, UiDensity::Spacious}) {
+    options.density = density;
+    window.apply_theme_options(options, false);
+    QApplication::processEvents();
+    check(window.nav_desk() == "all" || rule_keeps_to_its_row(window),
+          "the line follows a change of density to " + density_id(density));
+    for (const NavDesk& each : nav_desks()) {
+      window.set_nav_desk(each.id);
+      QApplication::processEvents();
+      check(rule_keeps_to_its_row(window),
+            each.label + " shows its first screen, not covered by the line, at " + density_id(density));
+    }
+    options.font_scale = 2.0;
+    window.apply_theme_options(options, false);
+    QApplication::processEvents();
+    const std::string cut = cut_desk_name(window);
+    check(cut.empty(), "every name fits the selector at 200% text, " + density_id(density) + ": " + cut);
+    options.font_scale = 1.0;
+  }
+  options.density = UiDensity::Comfortable;
+  window.apply_theme_options(options, false);
+  window.set_nav_desk("all");
+  window.hide();
 }
 
 }  // namespace
@@ -435,7 +493,7 @@ int main(int argc, char* argv[]) {
     // The next window opens on the saved desk.
     MainWindow again(&api, &settings, &launcher, root.string(), root.string());
     QApplication::processEvents();
-    check(again.nav_desk() == "crew" && again.nav_desk_box()->currentText() == "Crew Desk",
+    check(again.nav_desk() == "crew" && again.nav_desk_box()->currentText() == "Agent Desk",
           "a new window opens on the saved desk (" + again.nav_desk() + ", at " + again.active_screen_id() + ")");
     check(listed(again) == with_pinned(desk("crew").screens), "and lists it");
 
@@ -463,6 +521,7 @@ int main(int argc, char* argv[]) {
               bare.nav_desk_box()->currentText().toStdString() + ")");
     bare.set_nav_desk("game");
     check(bare.nav_desk() == "game" && listed(bare) == with_pinned(desk("game").screens), "and still opens a desk");
+    test_on_show(bare);
   }
   std::filesystem::remove_all(root, ec);
   std::cout << "nav_desks_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
