@@ -25,6 +25,7 @@ from src.server.bus_sender import bus_sender_for
 from src.server.rp_handlers import (
     accept_draft,
     agent_bus,
+    agent_traces,
     assist_board,
     bench_annotations,
     bench_api,
@@ -484,10 +485,22 @@ _FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, 
     ("GET", _FL + "/traitmap", lambda r: figure_lab.traitmap(r.query)),
 ))
 
+# Local CLI agent telemetry (AGENT-TELEMETRY-V1): strictly read-only views over
+# $ROGUE_PLAY_DATA/telemetry/agent_traces.db. OVERSEER_READ protects local CLI
+# transcripts on network binds without writing audit-log spam on 2s polling.
+_AT = "/api/telemetry/agent-traces"
+_AGENT_TRACES = (
+    ("GET", _AT + "/sessions", OVERSEER_READ, lambda r: agent_traces.sessions(r.query)),
+    ("GET", _AT + "/sessions/{segment}/events", OVERSEER_READ,
+     lambda r: agent_traces.session_events(r.args[0], r.query)),
+    ("GET", _AT + "/hotspots", OVERSEER_READ, lambda r: agent_traces.hotspots(r.query)),
+    ("GET", _AT + "/compare", OVERSEER_READ, lambda r: agent_traces.compare(r.query)),
+)
+
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
     for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BLIND, _STUDIO, _SETS, _FILES,
-                  _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST, _FIGURE_LAB)
+                  _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST, _FIGURE_LAB, _AGENT_TRACES)
     for row in group
 )
 

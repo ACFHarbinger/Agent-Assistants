@@ -15,6 +15,7 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "agent_traces_tab.hpp"
 #include "telemetry_model.hpp"
 #include "telemetry_widgets.hpp"
 #include "ui/frame/screen_status_strip.hpp"
@@ -77,6 +78,7 @@ class TelemetryWidget : public QWidget {
   SparklineWidget* bench_eval_sparkline() const { return bench_eval_sparkline_; }
   QLabel* trial_detail_label() const { return trial_detail_; }
   QString selected_trial_text() const;
+  AgentTracesTab* agent_traces_tab() const { return agent_traces_tab_; }
 
  private:
   void build_ui();
@@ -150,6 +152,8 @@ class TelemetryWidget : public QWidget {
   QLineEdit* dataset_search_ = nullptr;
   QTableWidget* dataset_table_ = nullptr;
   QLabel* dataset_summary_ = nullptr;
+
+  AgentTracesTab* agent_traces_tab_ = nullptr;
 
   std::string selected_trial_params_;  // last clicked trial, for the detail label/CSV export
 };

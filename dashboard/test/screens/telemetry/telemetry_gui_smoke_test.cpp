@@ -131,7 +131,8 @@ int main(int argc, char* argv[]) {
   check(widget->refresh_button() && widget->refresh_button()->text() == "Refresh", "refresh button");
   check(widget->refresh_timer() && widget->refresh_timer()->isActive(), "live refresh timer on");
   check(widget->animation_timer() && widget->animation_timer()->isActive(), "animation timer on");
-  check(widget->tabs() && widget->tabs()->count() == 6, "six analysis tabs");
+  check(widget->tabs() && widget->tabs()->count() == 7, "seven analysis tabs");
+  check(widget->agent_traces_tab() != nullptr, "agent traces tab wired");
   check(widget->live_dot() != nullptr, "live pulse dot");
 
   // --- fixture: every panel gets data ---------------------------------------

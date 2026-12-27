@@ -1097,14 +1097,18 @@ did not are verbatim at the new pin.
 | `src/screens/tasks/tasks_screen_cards.cpp` | ca-only | Definitions split out of `tasks_screen.cpp`. |
 | `src/screens/tasks/tasks_screen_detail.hpp` | ca-only | Helpers and private types split out of `tasks_screen.cpp`. |
 | `src/screens/tasks/tasks_screen.hpp` | adapted | The widget owns a `TaskImageLoader`; cards show attachment thumbnails. |
+| `src/screens/telemetry/agent_traces_model.cpp` | ca-only | Qt-free parser, filter, URL builder, and formatter for the Agent Traces tab (AGENT-TELEMETRY-V1). |
+| `src/screens/telemetry/agent_traces_model.hpp` | ca-only | Qt-free model types for the Agent Traces tab (AGENT-TELEMETRY-V1). |
+| `src/screens/telemetry/agent_traces_tab.cpp` | ca-only | Native Qt 6 Agent Traces tab inside Command Telemetry (AGENT-TELEMETRY-V1). |
+| `src/screens/telemetry/agent_traces_tab.hpp` | ca-only | Native Qt 6 Agent Traces tab header (AGENT-TELEMETRY-V1). |
 | `src/screens/telemetry/register.cpp` | verbatim | |
 | `src/screens/telemetry/register.hpp` | verbatim | |
 | `src/screens/telemetry/telemetry_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/telemetry/telemetry_model_analysis.cpp` | ca-only | Definitions split out of `telemetry_model.cpp`. |
 | `src/screens/telemetry/telemetry_model.hpp` | verbatim | |
-| `src/screens/telemetry/telemetry_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Its requests name the screen as their owner, so a reply after the window closed is dropped. |
+| `src/screens/telemetry/telemetry_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. Its requests name the screen as their owner, so a reply after the window closed is dropped. Wires the Agent Traces tab (AGENT-TELEMETRY-V1). |
 | `src/screens/telemetry/telemetry_screen_render.cpp` | ca-only | Definitions split out of `telemetry_screen.cpp`. |
-| `src/screens/telemetry/telemetry_screen.hpp` | verbatim | |
+| `src/screens/telemetry/telemetry_screen.hpp` | adapted | Exposes the Agent Traces tab widget inside Command Telemetry. |
 | `src/screens/telemetry/telemetry_theme.hpp` | verbatim | |
 | `src/screens/telemetry/telemetry_widgets.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/telemetry/telemetry_widgets_charts.cpp` | ca-only | Definitions split out of `telemetry_widgets.cpp`. |
@@ -1527,8 +1531,10 @@ did not are verbatim at the new pin.
 | `test/screens/tasks/tasks_core_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |
+| `test/screens/telemetry/agent_traces_core_test.cpp` | ca-only | Qt-free core tests for Agent Traces parsers, query builder, tones, and CSV export. |
+| `test/screens/telemetry/agent_traces_gui_smoke_test.cpp` | ca-only | Offscreen GUI smoke tests for the Agent Traces tab (missing DB, FakeControl round-trip, close-while-pending). |
 | `test/screens/telemetry/telemetry_core_test.cpp` | verbatim | |
-| `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | adapted | Also closes the screen with every request pending: a reply must not reach it. |
+| `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | adapted | Also closes the screen with every request pending: a reply must not reach it. Expects seven analysis tabs including Agent Traces. |
 | `test/screens/training/training_core_test.cpp` | verbatim | |
 | `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |

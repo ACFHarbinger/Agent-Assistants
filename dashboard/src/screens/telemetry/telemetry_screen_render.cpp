@@ -358,6 +358,9 @@ std::string TelemetryWidget::csv_for(const std::string& panel) const {
                       std::to_string(study.failed), study.has_best ? std::to_string(study.best) : ""});
     return to_csv({"study", "source", "trials", "failed", "best"}, rows);
   }
+  if (panel == "agent_traces" && agent_traces_tab_) {
+    return agent_traces_tab_->csv_for("sessions");
+  }
   return {};
 }
 

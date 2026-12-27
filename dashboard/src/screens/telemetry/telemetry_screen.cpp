@@ -136,6 +136,11 @@ void TelemetryWidget::build_ui() {
   tabs_->addTab(build_benchmarks(), QStringLiteral("Benchmarks"));
   tabs_->addTab(build_playtests(), QStringLiteral("Playtests"));
   tabs_->addTab(build_datasets(), QStringLiteral("Datasets"));
+  agent_traces_tab_ = new AgentTracesTab(this);
+  tabs_->addTab(agent_traces_tab_, QStringLiteral("Agent Traces"));
+  connect(tabs_, &QTabWidget::currentChanged, this, [this](int) {
+    if (api_ && tabs_->currentWidget() == agent_traces_tab_) agent_traces_tab_->reload();
+  });
   layout->addWidget(tabs_, 1);
 }
 
@@ -330,7 +335,10 @@ QWidget* TelemetryWidget::build_datasets() {
   return page;
 }
 
-void TelemetryWidget::set_api(ApiClient* api) { api_ = api; }
+void TelemetryWidget::set_api(ApiClient* api) {
+  api_ = api;
+  if (agent_traces_tab_) agent_traces_tab_->set_api(api);
+}
 
 void TelemetryWidget::set_snapshot(const Snapshot& snapshot) {
   snapshot_ = snapshot;
@@ -369,6 +377,9 @@ void TelemetryWidget::reload() {
   get(QStringLiteral("/workbench/runs"), &parse_workbench_runs);
   get(QStringLiteral("/playtests/sessions"), &parse_playtests);
   get(QStringLiteral("/research/datasets"), &parse_datasets);
+  if (agent_traces_tab_ && tabs_ && tabs_->currentWidget() == agent_traces_tab_) {
+    agent_traces_tab_->reload();
+  }
   QTimer::singleShot(200, this, [this] {
     status_strip_->settle();
     if (api_) {
