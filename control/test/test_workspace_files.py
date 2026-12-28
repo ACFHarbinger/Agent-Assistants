@@ -99,14 +99,30 @@ class HiddenPathTest(TempDir):
 
 
 class ReadTest(TempDir):
+    def setUp(self) -> None:
+        super().setUp()
+        home = mock.patch.dict(os.environ, {"HOME": str(self.root), "CA_HOME": str(self.root / "ca-home")})
+        home.start()
+        self.addCleanup(home.stop)
+
     def test_resource_must_start_with_dot_agent(self) -> None:
         self.write(".agent/prompts/test_planner.md", "plan\n")
         self.assertEqual(files.get_resource_content(str(self.root), ".agent/prompts/test_planner.md"), "plan\n")
         err = self.refusal(files.get_resource_content, str(self.root), "notes.md")
         self.assertEqual((str(err), err.status), ("Invalid path: must be within .agent directory", 400))
-        # A text prefix, as in Rust: ".agentx/..." passes the check and is read if it exists.
         self.write(".agentx/a.md", "a")
-        self.assertEqual(files.get_resource_content(str(self.root), ".agentx/a.md"), "a")
+        err = self.refusal(files.get_resource_content, str(self.root), ".agentx/a.md")
+        self.assertEqual((str(err), err.status), ("Invalid path: must be within .agent directory", 400))
+
+    def test_resource_refuses_dot_dot_and_symlink_escape(self) -> None:
+        self.write("secret.txt", "nope")
+        self.write(".agent/prompts/ok.md", "ok")
+        err = self.refusal(files.get_resource_content, str(self.root), ".agent/../secret.txt")
+        self.assertEqual(str(err), "Invalid path: must be within .agent directory")
+        os.symlink(self.root / "secret.txt", self.root / ".agent/prompts/leak.md")
+        err = self.refusal(files.get_resource_content, str(self.root), ".agent/prompts/leak.md")
+        self.assertEqual(str(err), "Invalid path: must be within .agent directory")
+        self.assertEqual(files.get_resource_content(str(self.root), ".agent/prompts/ok.md"), "ok")
 
     def test_read_errors_keep_rusts_io_text(self) -> None:
         err = self.refusal(files.read_file_absolute, str(self.root / "missing.txt"))
@@ -125,6 +141,14 @@ class ReadTest(TempDir):
             self.assertEqual(files.read_file_absolute("~/.config/tool/.settings.json"), '{"ok": true}')
         self.write("~literal", "kept")
         self.assertEqual(files.read_file_absolute(str(self.root / "~literal")), "kept")
+
+    def test_read_file_absolute_refuses_paths_outside_configured_roots(self) -> None:
+        err = self.refusal(files.read_file_absolute, "/etc/passwd")
+        self.assertEqual((str(err), err.status), ("path is outside configured roots", 403))
+        outside = Path("/usr/bin/python3")
+        if outside.exists():
+            err = self.refusal(files.read_file_absolute, str(outside))
+            self.assertEqual(str(err), "path is outside configured roots")
 
 
 if __name__ == "__main__":

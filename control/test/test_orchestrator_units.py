@@ -32,7 +32,8 @@ from src.agents.file_tools import FileTools
 from src.agents.memory.text import f32
 from src.agents.store import open_hub
 from src.agents.store.audit import verify_audit_chain
-from src.agents.store.budgets import set_agent_budget, try_consume_budget
+from src.agents.store.budgets import get_budget, record_budget_usage, set_agent_budget, try_consume_budget
+from src.agents.store.errors import StoreError
 from src.agents.store.jsontext import to_compact
 from support import TempHome
 from test_orchestrator_support import ScriptedClient, model, published
@@ -178,6 +179,42 @@ class BudgetRustTest(unittest.TestCase):
         with self.assertRaises(BudgetStop) as caught:
             BudgetContext("p10", home=self.dir).deny_unless_allowed("dev")
         self.assertEqual(str(caught.exception), "agent dev reached its budget (0/0.5 units); handoff written")
+
+    def test_usage_refuses_non_positive_amounts(self) -> None:
+        with open_hub(self.dir) as hub:
+            set_agent_budget(hub, "dev", 5.0)
+            record_budget_usage(hub, "dev", 1.0)
+            for amount in (0.0, -1.0, float("nan"), float("inf")):
+                with self.subTest(amount=amount):
+                    with self.assertRaises(StoreError) as caught:
+                        record_budget_usage(hub, "dev", amount)
+                    self.assertIn("budget amount must be finite and > 0", str(caught.exception))
+            self.assertEqual(get_budget(hub, "dev")["spent_units"], 1.0)
+
+    def test_concurrent_consume_does_not_overspend(self) -> None:
+        with open_hub(self.dir) as hub:
+            set_agent_budget(hub, "dev", 1.0)
+        barrier = threading.Barrier(2)
+        outcomes: list[str] = []
+
+        def consume() -> None:
+            with open_hub(self.dir) as hub:
+                barrier.wait()
+                try:
+                    try_consume_budget(hub, "dev", 1.0)
+                    outcomes.append("ok")
+                except StoreError:
+                    outcomes.append("refused")
+
+        threads = [threading.Thread(target=consume) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(sorted(outcomes), ["ok", "refused"])
+        with open_hub(self.dir) as hub:
+            status = get_budget(hub, "dev")
+        self.assertEqual((status["spent_units"], status["paused"]), (1.0, True))
 
     def test_shutdown_writes_a_shutdown_handoff_only_when_cancelled(self) -> None:
         budget = BudgetContext("objective", home=self.dir)
