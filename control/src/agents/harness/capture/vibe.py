@@ -27,6 +27,7 @@ def vibe_session_log_path(sessions_root: str, session_id: str) -> str | None:
     session_id = trim(session_id)
     if not session_id:
         return None
+    session_id = files.require_segment(session_id)
     log = files.join(sessions_root, session_id, "messages.jsonl")
     return log if files.is_file(log) else None
 

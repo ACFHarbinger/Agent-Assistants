@@ -26,6 +26,7 @@ def latest_transcript_path(projects_dir: str, workspace: str, chat_id: str | Non
     """An explicit chat is used only if its transcript exists; otherwise the newest chat."""
     root = agent_transcripts_dir(projects_dir, workspace)
     if chat_id is not None:
+        chat_id = files.require_segment(chat_id)
         candidate = files.join(root, chat_id, f"{chat_id}.jsonl")
         return candidate if files.is_file(candidate) else None
 

@@ -26,7 +26,7 @@ Web-app harnesses (DeepSeek ``dsh --profile web``) are not PTYs. Control owns th
 server and the dashboard embeds the printed URL:
 
 | (not in Rust) | ``POST /ca/harness/web/start`` ``{harness, workspace}`` | OVERSEER |
-| (not in Rust) | ``GET /ca/harness/web/status?harness=&workspace=`` | ANY |
+| (not in Rust) | ``GET /ca/harness/web/status?harness=&workspace=`` | ANY (launch URL: OVERSEER) |
 | (not in Rust) | ``POST /ca/harness/web/stop`` ``{harness, workspace}`` | OVERSEER |
 
 Processes are started on plain pipes and stopped when the server exits
@@ -53,6 +53,7 @@ from src.agents.store import harness_sessions as hs
 from src.agents.store.errors import StoreError
 from src.agents.store.hub import Hub
 from src.agents.store.text import trim
+from src.server.accounts import authenticate
 from src.shared.errors import JobError
 from src.shared.request import Request
 
@@ -231,7 +232,17 @@ def hub_web_harness_status(request: Request) -> dict | None:
     harness, workspace = b.query_text(request, "harness"), b.query_text(request, "workspace")
     if harness is None or workspace is None:
         raise JobError("harness and workspace are required")
-    return _no_hub(lambda: web_app.status(harness, workspace))
+    session = _no_hub(lambda: web_app.status(harness, workspace))
+    if session is None:
+        return None
+    # The launch URL carries the web app token. Start is OVERSEER, so only that role sees it.
+    try:
+        account = authenticate(request.authorization)
+    except JobError:
+        account = None
+    if account is None or account.get("role") != "overseer":
+        session = {key: value for key, value in session.items() if key != "url"}
+    return session
 
 
 def hub_web_harness_stop(request: Request) -> dict:

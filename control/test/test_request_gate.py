@@ -270,8 +270,11 @@ class LegitimateClientTests(GateBase):
                                           X_Image_Name="a.png")[0], 400)  # reached the job store
 
     def test_an_http_1_0_client_without_a_host_header(self):
-        self.assertEqual(self.not_refused("GET", "/health", host=None)[0], 200)
-        self.assertEqual(self.not_refused("POST", "/tasks", TASK, host=None)[0], 201)
+        for method, path, body in (("GET", "/health", None), ("POST", "/tasks", TASK),
+                                   ("OPTIONS", "/tasks", None)):
+            with self.subTest(method=method, path=path):
+                status, parsed, _ = self.send(method, path, body, host=None)
+                self.assertEqual((status, parsed.get("error")), (403, BAD_HOST), f"{method} {path}")
 
     def test_the_servers_own_studio_page(self):
         # fetch() from http://<host>:<port>/studio: Origin is the origin the page was loaded from.

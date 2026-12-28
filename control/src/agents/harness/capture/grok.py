@@ -26,6 +26,7 @@ TAIL_LINES = 200
 def latest_chat_history(sessions_root: str, workspace: str, grok_session_id: str | None) -> str | None:
     root = files.join(sessions_root, grok_dir_name(workspace))
     if grok_session_id is not None:
+        grok_session_id = files.require_segment(grok_session_id)
         candidate = files.join(root, grok_session_id, "chat_history.jsonl")
         if files.is_file(candidate):
             return candidate

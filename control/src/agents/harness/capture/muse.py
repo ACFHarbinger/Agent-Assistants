@@ -32,6 +32,7 @@ def muse_session_log_path(sessions_root: str, session_id: str) -> str | None:
     session_id = trim(session_id)
     if not session_id:
         return None
+    session_id = files.require_segment(session_id)
     stack = [sessions_root]
     visited = 0
     while stack:

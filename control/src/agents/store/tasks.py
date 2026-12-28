@@ -363,6 +363,8 @@ def retry_task(hub: Hub, task_id: str, from_agent: str | None, note: str | None)
     task = must_get_task(hub, task_id)
     if try_status(task["status"]) not in IN_PROGRESS:
         raise invalid("can only retry a running task")
+    if try_status(task["status"]) in INTERRUPTED:
+        raise invalid("approval gates are still unresolved")
     stages = workflow_stages(task["steps"])
     stage_index = task["step_index"]
     if not 0 <= stage_index < len(stages):
@@ -399,13 +401,9 @@ def retry_task(hub: Hub, task_id: str, from_agent: str | None, note: str | None)
         raise invalid(
             f"max_retries ({max_retries}) exhausted for stage {stage_index} (attempts={attempts}); task marked failed"
         )
-    persist_task_runtime(
-        hub, task_id, "running", stage_index, task["last_message_id"], task["output_watermark_id"],
-        task["attempts"], [], [],
-    )
-    task = must_get_task(hub, task_id)
     from src.agents.store.tasks_dispatch import activate_stage
 
+    # Keep the current window until redispatch succeeds; activate_stage writes the new one.
     return activate_stage(hub, task_id, task, task["step_index"], sender, note if note is not None else "retry")
 
 
