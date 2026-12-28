@@ -17,7 +17,7 @@ import serde_text
 import project_server
 from server import build
 from test_server import LOCAL_TOOLS, SERVER_PY
-from testing import INITIALIZE, INITIALIZED, python_command
+from testing import INITIALIZE, INITIALIZED, mcp_test_env, python_command
 from constants import GATED_TOOL, MEMORY_TOOLS, TOOL_NAMES
 
 
@@ -119,7 +119,11 @@ def test_a_link_call_is_still_sent_to_the_plugin() -> None:
         )
         thread.join(5)
     assert (text, is_error) == ("from the plugin", False)
-    assert received == [b'{"args":{},"op":"list_layers"}\n']
+    payload = json.loads(received[0])
+    assert payload["op"] == "list_layers"
+    assert payload["args"] == {}
+    from plugin_auth import load_or_create_token
+    assert payload.get("token") == load_or_create_token()
 
 
 def test_local_reply_text_is_serde_style_json(tmp_path: Path) -> None:
@@ -230,7 +234,7 @@ def test_served_over_stdio_without_touching_the_plugin(tmp_path: Path) -> None:
             text=True,
             timeout=60,
             check=False,
-            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "CA_HOME": f"{tmp}/ca"},
+            env=mcp_test_env(HOME=tmp, CA_HOME=f"{tmp}/ca"),
             cwd=tmp,
         )
         assert connections(plugin) == 0

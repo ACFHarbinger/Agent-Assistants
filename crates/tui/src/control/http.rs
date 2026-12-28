@@ -60,6 +60,42 @@ struct Endpoint {
     prefix: String,
 }
 
+/// Hosts that may receive `CA_CONTROL_TOKEN` over plain HTTP.
+///
+/// Matches the Android companion cleartext allowlist: loopback, the emulator
+/// alias `10.0.2.2`, and local / Tailscale names (`.local`, `.lan`, `.ts.net`).
+/// Any other host is untrusted; the TUI refuses the URL and never attaches the
+/// bearer token. Default control remains `http://127.0.0.1:8878`.
+fn host_is_trusted(host: &str) -> bool {
+    let bare = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if bare.is_empty() {
+        return false;
+    }
+    if matches!(
+        bare.as_str(),
+        "localhost" | "127.0.0.1" | "::1" | "10.0.2.2"
+    ) {
+        return true;
+    }
+    if let Ok(ip) = bare.parse::<std::net::Ipv4Addr>() {
+        return ip.is_loopback();
+    }
+    if let Ok(ip) = bare.parse::<std::net::Ipv6Addr>() {
+        return ip.is_loopback();
+    }
+    bare == "local"
+        || bare == "lan"
+        || bare == "ts.net"
+        || bare.ends_with(".local")
+        || bare.ends_with(".lan")
+        || bare.ends_with(".ts.net")
+}
+
 fn parse_url(url: &str) -> Result<Endpoint, ControlError> {
     let bad = |why: &str| ControlError::Unreachable(format!("bad control URL {url:?}: {why}"));
     let rest = url
@@ -89,6 +125,11 @@ fn parse_url(url: &str) -> Result<Endpoint, ControlError> {
             None => (authority.to_string(), 80),
         }
     };
+    if !host_is_trusted(&host) {
+        return Err(bad(
+            "refusing to send credentials to an untrusted host; use loopback, .local, .lan, or .ts.net",
+        ));
+    }
     Ok(Endpoint { host, port, prefix })
 }
 
@@ -173,6 +214,12 @@ impl ControlClient {
         body: Option<&Value>,
     ) -> Result<Response, ControlError> {
         let endpoint = parse_url(&self.config.url)?;
+        if self.config.token.is_some() && !host_is_trusted(&endpoint.host) {
+            return Err(ControlError::Unreachable(format!(
+                "bad control URL {:?}: refusing to send credentials to an untrusted host",
+                self.config.url
+            )));
+        }
         let unreachable =
             |e: std::io::Error| ControlError::Unreachable(format!("{}: {e}", self.config.url));
         let host = endpoint.host.trim_start_matches('[').trim_end_matches(']');
@@ -354,6 +401,35 @@ mod tests {
     }
 
     #[test]
+    fn untrusted_hosts_are_refused_and_never_receive_the_token() {
+        assert!(parse_url("http://example.com:8878").is_err());
+        assert!(parse_url("http://192.168.1.20:8878").is_err());
+        assert!(parse_url("http://8.8.8.8:8878").is_err());
+        assert!(parse_url("http://[2001:db8::1]:8878").is_err());
+        assert!(parse_url("http://127.0.0.1.attacker.example:8878").is_err());
+
+        let local = parse_url("http://127.0.0.1:8878").unwrap();
+        assert_eq!(local.host, "127.0.0.1");
+        assert!(parse_url("http://localhost:8878").is_ok());
+        assert!(parse_url("http://[::1]:8878").is_ok());
+        assert!(parse_url("http://studio.local:8878").is_ok());
+        assert!(parse_url("http://nas.lan:8878").is_ok());
+        assert!(parse_url("http://box.tailnet.ts.net:8878").is_ok());
+        assert!(parse_url("http://10.0.2.2:8878").is_ok());
+
+        let err = ControlClient::new(ControlConfig::new(
+            "http://evil.example:8878",
+            Some("secret-token".into()),
+        ))
+        .request("GET", "/health", None)
+        .unwrap_err();
+        let text = err.to_string();
+        assert!(text.contains("untrusted host"), "{text}");
+        assert!(!text.contains("secret-token"), "the token is never logged");
+        assert_eq!(DEFAULT_CONTROL_URL, "http://127.0.0.1:8878");
+    }
+
+    #[test]
     fn query_values_are_percent_encoded() {
         assert_eq!(encode_query_value("500 LoC+x/y"), "500%20LoC%2Bx%2Fy");
         assert_eq!(encode_query_value("session:abc-1"), "session%3Aabc-1");
@@ -397,12 +473,14 @@ mod tests {
 
     #[test]
     fn empty_token_is_not_sent() {
-        assert!(ControlConfig::new("http://x", Some("  ".into()))
-            .token
-            .is_none());
+        assert!(
+            ControlConfig::new("http://127.0.0.1:8878", Some("  ".into()))
+                .token
+                .is_none()
+        );
         let shown = format!(
             "{:?}",
-            ControlConfig::new("http://x", Some("secret".into()))
+            ControlConfig::new("http://127.0.0.1:8878", Some("secret".into()))
         );
         assert!(shown.contains("<set>") && !shown.contains("secret"));
     }

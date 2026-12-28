@@ -2,7 +2,7 @@
 
 Ableton, Unity and Unreal share this shape in Rust: a fixed tool list, one
 arbitrary-code tool listed only when its ``--allow-...`` flag is given, and
-``call`` that sends ``{op, args}`` to the plugin and returns its result.
+``call`` that sends ``{op, args, token}`` to the plugin and returns its result.
 
 A server may also carry ``local_tools`` (godot does): tools that run inside the
 server process and are never sent to the plugin. They are listed after the link

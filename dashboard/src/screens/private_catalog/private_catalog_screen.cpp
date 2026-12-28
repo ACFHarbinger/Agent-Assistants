@@ -31,6 +31,7 @@ ApiRequest post(const QString& route, const QJsonObject& body, const QByteArray&
   request.content_type = "application/json";
   request.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
   request.parse_json = route != "preview";
+  // watch stays open until the server closes it; 0 keeps that hold unbounded.
   request.timeout_ms = route == "watch" ? 0 : 8000;
   if (!lease.isEmpty()) request.headers.append({"X-Catalog-Lease", lease});
   return request;

@@ -41,6 +41,10 @@ struct ApiTarget {
   AuthResolution auth;
 };
 
+// Default transfer timeout for dashboard control requests. Nearby screens already
+// use 10000 or 30000; 30000 matches the CA transport default.
+inline constexpr int kDefaultApiTimeoutMs = 30000;
+
 // One request for `ApiClient::send`. `body` goes out as given, under `content_type`.
 struct ApiRequest {
   QByteArray verb = "GET";
@@ -48,7 +52,9 @@ struct ApiRequest {
   QByteArray body;
   QByteArray content_type;
   QList<QPair<QByteArray, QByteArray>> headers;
-  int timeout_ms = 0;      // 0 = no transfer timeout
+  // Transfer timeout in milliseconds. 0 means no timeout and is only for a
+  // caller that must wait on a held route (catalog watch, long orchestrate).
+  int timeout_ms = kDefaultApiTimeoutMs;
   bool parse_json = true;  // false for images and other binary replies
 };
 
@@ -134,7 +140,7 @@ class ApiClient : public QObject {
                     const RawHeaders& extra_headers = {},
                     QIODevice* device = nullptr,
                     QObject* context = nullptr,
-                    int timeout_ms = 0);
+                    int timeout_ms = kDefaultApiTimeoutMs);
 
   std::filesystem::path data_root_;
   ParsedControlUrl base_url_;

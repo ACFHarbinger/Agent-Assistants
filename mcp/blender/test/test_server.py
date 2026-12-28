@@ -23,6 +23,7 @@ from testing import (
     Scenario,
     comparable,
     load_fixture,
+    mcp_test_env,
     python_command,
     run_scenario,
 )
@@ -119,7 +120,7 @@ def test_piped_requests_are_all_answered_in_order_before_eof() -> None:
             text=True,
             timeout=30,
             check=False,
-            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "CA_HOME": f"{tmp}/ca"},
+            env=mcp_test_env(HOME=tmp, CA_HOME=f"{tmp}/ca"),
             cwd=tmp,
         )
     replies = [json.loads(line) for line in proc.stdout.splitlines()]

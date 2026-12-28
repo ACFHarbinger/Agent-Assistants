@@ -62,7 +62,7 @@ CaOrchestrateWidget::CaOrchestrateWidget(QWidget* parent, CaTransport* transport
     own_transport_ = std::make_unique<ov::ApiTransport>(this);
     own_long_transport_ = std::make_unique<ov::ApiTransport>(this);
     // POST /ca/run is held until the task ends; an approved OS tool call is answered only after
-    // its command ran (up to os_tool's 30 s timeout).
+    // its command ran (up to os_tool's 30 s timeout). 0 keeps that hold unbounded.
     own_long_transport_->set_timeout_ms(0);
     transport_ = own_transport_.get();
     long_transport_ = own_long_transport_.get();

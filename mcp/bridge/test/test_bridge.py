@@ -19,6 +19,7 @@ from app_link import LinkError, TcpAppLink, parse_response, result_to_text
 from hub_memory import HubMemoryBackend
 from memory import Memory, MemoryTools, clean_workspace
 from bridge_server import parse_port
+from testing import mcp_test_env
 from transport import Lockstep
 
 
@@ -352,7 +353,7 @@ def test_server_survives_provider_exceptions_and_unencodable_text() -> None:
             text=True,
             timeout=30,
             check=False,
-            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "CA_HOME": f"{tmp}/ca"},
+            env=mcp_test_env(HOME=tmp, CA_HOME=f"{tmp}/ca"),
             cwd=tmp,
         )
     replies = [json.loads(line) for line in proc.stdout.splitlines()]

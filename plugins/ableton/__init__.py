@@ -3,8 +3,13 @@
 Opens a localhost line-JSON TCP server that `mcp/ableton`
 (`coding-assistants-mcp ableton`) connects to. One request per line:
 
-    {"op": "<tool>", "args": {...}}\\n  ->  {"ok": true, "result": ...}\\n
-                                     or  {"ok": false, "error": "..."}\\n
+    {"op": "<tool>", "args": {...}, "token": "<secret>"}\\n
+        ->  {"ok": true, "result": ...}\\n
+        or  {"ok": false, "error": "..."}\\n
+
+The token is read from ``<CA_HOME>/plugin.token`` (mode 0600) and is never
+printed. A request that omits it or presents the wrong value is refused.
+Loopback bind is kept.
 
 The Live Object Model is main-thread only, so the socket thread queues
 each job and `update_display` (Live calls this ~10 Hz) pumps it.
@@ -25,10 +30,13 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import queue
 import socket
+import sys
 import threading
 import traceback
+import uuid
 from contextlib import redirect_stdout
 
 try:
@@ -63,6 +71,71 @@ except ImportError:  # allow py_compile / ruff outside Live
 
 DEFAULT_PORT = 9770
 _HOST = "127.0.0.1"
+
+
+def _authorize_request(msg):
+    """Refuse a request whose token is missing or wrong. Never returns the token."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for folder in (here, os.path.dirname(here)):
+        candidate = os.path.join(folder, "plugin_auth.py")
+        if os.path.isfile(candidate):
+            if folder not in sys.path:
+                sys.path.insert(0, folder)
+            try:
+                from plugin_auth import authorize_request
+
+                return authorize_request(msg)
+            except ImportError:
+                break
+    return _authorize_request_embedded(msg)
+
+
+def _authorize_request_embedded(msg):
+    token_error = "plugin token missing or wrong"
+    try:
+        expected = _load_or_create_plugin_token()
+    except OSError:
+        return "plugin token unavailable"
+    if not isinstance(msg, dict):
+        return token_error
+    presented = msg.get("token")
+    if not isinstance(presented, str) or not presented:
+        return token_error
+    left = presented.encode("utf-8")
+    right = expected.encode("utf-8")
+    if len(left) != len(right):
+        return token_error
+    diff = 0
+    for a, b in zip(left, right):
+        diff |= a ^ b
+    return None if diff == 0 else token_error
+
+
+def _load_or_create_plugin_token():
+    ca_home = os.environ.get("CA_HOME", "").strip()
+    if not ca_home:
+        raw = os.environ.get("ROGUE_PLAY_DATA", "").strip()
+        rp_root = os.path.expanduser(raw) if raw else os.path.join(os.path.expanduser("~"), "RoguePlay-Data")
+        ca_home = os.path.join(rp_root, "ca")
+    os.makedirs(ca_home, exist_ok=True)
+    path = os.path.join(ca_home, "plugin.token")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as stream:
+            existing = stream.read().strip()
+        if len(existing) >= 32 and all(c in "0123456789abcdefABCDEF" for c in existing):
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+            return existing
+    token = uuid.uuid4().hex + uuid.uuid4().hex
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(token)
+        stream.flush()
+        os.fsync(stream.fileno())
+    return token
 
 
 def create_instance(c_instance):
@@ -263,6 +336,9 @@ class _BridgeServer(threading.Thread):
             msg = json.loads(line.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             return {"ok": False, "error": "invalid request JSON: %s" % exc}
+        denied = _authorize_request(msg)
+        if denied:
+            return {"ok": False, "error": denied}
         reply = queue.Queue()
         self._jobs.put((msg.get("op"), msg.get("args") or {}, reply))
         try:

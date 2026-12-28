@@ -14,13 +14,14 @@ import time
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import coding_assistants_bridge as bridge  # noqa: E402
+from plugin_auth import load_or_create_token  # noqa: E402
 
 PORT = 9765
 
 
 def call(op, **args):
     with socket.create_connection(("127.0.0.1", PORT), timeout=10) as s:
-        s.sendall((json.dumps({"op": op, "args": args}) + "\n").encode())
+        s.sendall((json.dumps({"op": op, "args": args, "token": load_or_create_token()}) + "\n").encode())
         buf = b""
         while b"\n" not in buf:
             buf += s.recv(4096)
