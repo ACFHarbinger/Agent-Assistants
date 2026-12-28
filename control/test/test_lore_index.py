@@ -30,6 +30,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "lore_index_v0.json"
 EXPECTED_CHARACTER_IDS = [
     "charlotte", "scarlett", "sabine", "seraphine",
     "aurora", "rin", "melisande", "yuzuki",
+    "blake", "delilah", "elizabeth", "inori",
     "thalassa", "aster", "circlet_guard",
     "louise", "maelis", "kestra", "victoria",
     "vaelen", "nyxara",
@@ -149,8 +150,8 @@ class LoreIndexShapeTests(unittest.TestCase):
         self.assertEqual(graph["source_anchor"], "#7-relationship-map")
         # §7 is generated from the cast cards (host/src/cast/relation_map.py); the Annex staff are
         # cards but not lore entities, so their nodes and edges stay out of the atlas graph.
-        self.assertEqual(len(graph["edges"]), 38)
-        self.assertEqual(len(graph["nodes"]), 21)
+        self.assertEqual(len(graph["edges"]), 48)
+        self.assertEqual(len(graph["nodes"]), 25)
         nodes = {n["mermaid_id"]: n for n in graph["nodes"]}
         self.assertEqual(nodes["x_iron_conservatory"]["id"], "conservatory_faction")
         self.assertEqual(nodes["x_sovereign_sanctum"]["id"], "sovereign_sanctum")
@@ -158,6 +159,11 @@ class LoreIndexShapeTests(unittest.TestCase):
         self.assertEqual(nodes["x_childhood_friend"]["id"], "childhood_friend")
         self.assertEqual(nodes["x_circlet_guard"]["id"], "circlet_guard")
         self.assertEqual(nodes["c_charlotte"]["id"], "charlotte")
+        for cid in ("blake", "delilah", "elizabeth", "inori"):
+            self.assertEqual(nodes[f"c_{cid}"]["id"], cid)
+            entry = next(c for c in self.index["characters"] if c["id"] == cid)
+            self.assertIsNone(entry["squad"])
+            self.assertIsNotNone(entry["brief"])
         self.assertEqual(nodes["c_aster"]["id"], "aster")
         self.assertFalse([m for m in nodes if m in ("c_cinder", "c_delphine", "c_juniper", "c_rook",
                                                     "c_sloane", "c_tally")])
@@ -187,7 +193,8 @@ class LoreIndexShapeTests(unittest.TestCase):
         self.assertEqual(sorted(subgraphs), ["bosses", "elites", "playable", "squad2"])
         self.assertEqual(subgraphs["playable"]["label"], "Playable")
         self.assertEqual(subgraphs["playable"]["members"],
-                         ["c_charlotte", "c_scarlett", "c_sabine", "c_seraphine"])
+                         ["c_charlotte", "c_scarlett", "c_sabine", "c_seraphine",
+                          "c_blake", "c_delilah", "c_elizabeth", "c_inori"])
         self.assertEqual(subgraphs["squad2"]["members"],
                          ["c_aurora", "c_rin", "c_melisande", "c_yuzuki"])
 
@@ -277,6 +284,21 @@ class MermaidDialectTests(unittest.TestCase):
         self.assertEqual(resolve("x_iron_conservatory", "x", kinds), "conservatory_faction")
         self.assertEqual(resolve("Charlotte", "Charlotte", kinds), "charlotte")
         self.assertIsNone(resolve("c_nobody", "Nobody", kinds))
+
+    def test_section7_blake_hale_resolves_to_the_playable_roster(self) -> None:
+        # Live §7 draws Blake Hale as c_blake. The old roster stopped at Yuzuki,
+        # so that node resolved to no known entity even though the card exists.
+        kinds = {row[0]: row[2] for row in lore_index._CHARACTERS}
+        resolve = lore_index.parse._resolve_node
+        for cid, display in (
+            ("blake", "Blake Hale"),
+            ("delilah", "Delilah Morrow"),
+            ("elizabeth", "Elizabeth Ashford"),
+            ("inori", "Inori Kagura"),
+        ):
+            self.assertIn(cid, kinds, cid)
+            self.assertEqual(resolve(f"c_{cid}", display, kinds), cid)
+            self.assertEqual(resolve(display, display, kinds), cid)
 
 
 class CommittedFixtureTests(unittest.TestCase):
@@ -477,7 +499,7 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(body["index_version"], 0)
         charlotte = next(c for c in body["characters"] if c["id"] == "charlotte")
         self.assertIsInstance(charlotte["lore"]["line"], int)
-        self.assertEqual(len(body["graph"]["edges"]), 38)
+        self.assertEqual(len(body["graph"]["edges"]), 48)
 
     @needs_host("docs/design/bibles/lore_bible.md")
     def test_fixture_shape_still_matches(self) -> None:

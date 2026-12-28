@@ -337,6 +337,134 @@
     },
     {
       "aliases": [
+        "Blake",
+        "Blake Hale"
+      ],
+      "brief": {
+        "anchor": "#blake-hale",
+        "file": "docs/design/characters/playable/blake-hale.md",
+        "line": null,
+        "quote": "Blake Hale"
+      },
+      "confidence": "doc",
+      "id": "blake",
+      "kind": "playable",
+      "links": [],
+      "lore": null,
+      "name": "Blake Hale",
+      "portrait": {
+        "available": true,
+        "crop": null,
+        "path": "game/art/concepts/trio/blake/blake-s1-locked.png",
+        "source": {
+          "file": "game/art/concepts/trio/blake/blake-s1-locked.png",
+          "manifest": "concept.portrait.blake"
+        },
+        "tier": "T1",
+        "url_full": "/lore/portrait/blake?size=full&safe=0",
+        "url_thumb": "/lore/portrait/blake?size=thumb&safe=0"
+      },
+      "squad": null,
+      "squad_source": null
+    },
+    {
+      "aliases": [
+        "Delilah",
+        "Delilah Morrow"
+      ],
+      "brief": {
+        "anchor": "#delilah-morrow",
+        "file": "docs/design/characters/playable/delilah-morrow.md",
+        "line": null,
+        "quote": "Delilah Morrow"
+      },
+      "confidence": "doc",
+      "id": "delilah",
+      "kind": "playable",
+      "links": [],
+      "lore": null,
+      "name": "Delilah Morrow",
+      "portrait": {
+        "available": true,
+        "crop": null,
+        "path": "game/art/concepts/trio/delilah/delilah-s1-locked.png",
+        "source": {
+          "file": "game/art/concepts/trio/delilah/delilah-s1-locked.png",
+          "manifest": "concept.portrait.delilah"
+        },
+        "tier": "T1",
+        "url_full": "/lore/portrait/delilah?size=full&safe=0",
+        "url_thumb": "/lore/portrait/delilah?size=thumb&safe=0"
+      },
+      "squad": null,
+      "squad_source": null
+    },
+    {
+      "aliases": [
+        "Elizabeth",
+        "Elizabeth Ashford"
+      ],
+      "brief": {
+        "anchor": "#elizabeth-ashford",
+        "file": "docs/design/characters/playable/elizabeth-ashford.md",
+        "line": null,
+        "quote": "Elizabeth Ashford"
+      },
+      "confidence": "doc",
+      "id": "elizabeth",
+      "kind": "playable",
+      "links": [],
+      "lore": null,
+      "name": "Elizabeth Ashford",
+      "portrait": {
+        "available": true,
+        "crop": null,
+        "path": "game/art/concepts/trio/elizabeth/elizabeth-s1-locked.png",
+        "source": {
+          "file": "game/art/concepts/trio/elizabeth/elizabeth-s1-locked.png",
+          "manifest": "concept.portrait.elizabeth"
+        },
+        "tier": "T1",
+        "url_full": "/lore/portrait/elizabeth?size=full&safe=0",
+        "url_thumb": "/lore/portrait/elizabeth?size=thumb&safe=0"
+      },
+      "squad": null,
+      "squad_source": null
+    },
+    {
+      "aliases": [
+        "Inori",
+        "Inori Kagura"
+      ],
+      "brief": {
+        "anchor": "#inori-kagura",
+        "file": "docs/design/characters/playable/inori-kagura.md",
+        "line": null,
+        "quote": "Inori Kagura"
+      },
+      "confidence": "doc",
+      "id": "inori",
+      "kind": "playable",
+      "links": [],
+      "lore": null,
+      "name": "Inori Kagura",
+      "portrait": {
+        "available": true,
+        "crop": null,
+        "path": "game/art/concepts/trio/inori/inori-s1-locked.png",
+        "source": {
+          "file": "game/art/concepts/trio/inori/inori-s1-locked.png",
+          "manifest": "concept.portrait.inori"
+        },
+        "tier": "T1",
+        "url_full": "/lore/portrait/inori?size=full&safe=0",
+        "url_thumb": "/lore/portrait/inori?size=thumb&safe=0"
+      },
+      "squad": null,
+      "squad_source": null
+    },
+    {
+      "aliases": [
         "Grand Arbiter Thalassa",
         "Thalassa",
         "Thalassa, the Iron Tide"
@@ -1248,8 +1376,36 @@
         "to": "yuzuki"
       },
       {
-        "from": "charlotte",
+        "from": "blake",
         "id": "e07",
+        "key": "31f6fea87e388252",
+        "label": "sprinter under the hypnotist",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_blake -.->|\"sprinter under the hypnotist\"| c_delilah"
+        },
+        "style": "dashed",
+        "to": "delilah"
+      },
+      {
+        "from": "blake",
+        "id": "e08",
+        "key": "adbccf7321b23085",
+        "label": "dodge-and-momentum partner to taunt-and-counter",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_blake -.->|\"dodge-and-momentum partner to taunt-and-counter\"| c_elizabeth"
+        },
+        "style": "dashed",
+        "to": "elizabeth"
+      },
+      {
+        "from": "charlotte",
+        "id": "e09",
         "key": "532899d199173a04",
         "label": "Field notes gate; romance optional",
         "source": {
@@ -1263,7 +1419,7 @@
       },
       {
         "from": "charlotte",
-        "id": "e08",
+        "id": "e10",
         "key": "68ca42ed68d35029",
         "label": "defeating Thalassa gate",
         "source": {
@@ -1277,7 +1433,7 @@
       },
       {
         "from": "charlotte",
-        "id": "e09",
+        "id": "e11",
         "key": "880fe1b1d4342113",
         "label": "guilt over the leaving",
         "source": {
@@ -1291,7 +1447,7 @@
       },
       {
         "from": "childhood_friend",
-        "id": "e10",
+        "id": "e12",
         "key": "f1fd5d7cb95bd14f",
         "label": "cap is a promise to the dead",
         "source": {
@@ -1304,8 +1460,120 @@
         "to": "charlotte"
       },
       {
+        "from": "delilah",
+        "id": "e13",
+        "key": "e32199faabd52d7f",
+        "label": "hypnotist and her sprinter",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_delilah -.->|\"hypnotist and her sprinter\"| c_blake"
+        },
+        "style": "dashed",
+        "to": "blake"
+      },
+      {
+        "from": "delilah",
+        "id": "e14",
+        "key": "88270cb0f2b681dc",
+        "label": "hypnotist and her heiress",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_delilah -.->|\"hypnotist and her heiress\"| c_elizabeth"
+        },
+        "style": "dashed",
+        "to": "elizabeth"
+      },
+      {
+        "from": "delilah",
+        "id": "e15",
+        "key": "f7f1b68c89d1f120",
+        "label": "hypnotist and her offering",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_delilah -.->|\"hypnotist and her offering\"| c_inori"
+        },
+        "style": "dashed",
+        "to": "inori"
+      },
+      {
+        "from": "elizabeth",
+        "id": "e16",
+        "key": "04f0e0fa8a2c3a67",
+        "label": "taunt-and-counter partner to dodge-and-momentum",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_elizabeth -.->|\"taunt-and-counter partner to dodge-and-momentum\"| c_blake"
+        },
+        "style": "dashed",
+        "to": "blake"
+      },
+      {
+        "from": "elizabeth",
+        "id": "e17",
+        "key": "9e9181c21941fd7d",
+        "label": "heiress under the hypnotist",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_elizabeth -.->|\"heiress under the hypnotist\"| c_delilah"
+        },
+        "style": "dashed",
+        "to": "delilah"
+      },
+      {
+        "from": "inori",
+        "id": "e18",
+        "key": "0214256774aa2e6c",
+        "label": "scouted by Blake; irritates her by taking her punishments",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_inori -.->|\"scouted by Blake; irritates her by taking her punishments\"| c_blake"
+        },
+        "style": "dashed",
+        "to": "blake"
+      },
+      {
+        "from": "inori",
+        "id": "e19",
+        "key": "96d5d63e4235d5bc",
+        "label": "offered herself to the hypnotist",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_inori -.->|\"offered herself to the hypnotist\"| c_delilah"
+        },
+        "style": "dashed",
+        "to": "delilah"
+      },
+      {
+        "from": "inori",
+        "id": "e20",
+        "key": "c0742fa4983e38b1",
+        "label": "shields her from punishments, which humiliates her",
+        "source": {
+          "anchor": "#7-relationship-map",
+          "file": "docs/design/bibles/lore_bible.md",
+          "line": null,
+          "quote": "c_inori -.->|\"shields her from punishments, which humiliates her\"| c_elizabeth"
+        },
+        "style": "dashed",
+        "to": "elizabeth"
+      },
+      {
         "from": "conservatory_faction",
-        "id": "e11",
+        "id": "e21",
         "key": "fc35eb1f98888708",
         "label": "employer",
         "source": {
@@ -1319,7 +1587,7 @@
       },
       {
         "from": "conservatory_faction",
-        "id": "e12",
+        "id": "e22",
         "key": "ce7b0b79e38888d9",
         "label": "Quicksilver Gallery officers",
         "source": {
@@ -1333,7 +1601,7 @@
       },
       {
         "from": "conservatory_faction",
-        "id": "e13",
+        "id": "e23",
         "key": "27820ccc0527f66b",
         "label": "already entangled with the Flesh-Smiths",
         "source": {
@@ -1347,7 +1615,7 @@
       },
       {
         "from": "conservatory_faction",
-        "id": "e14",
+        "id": "e24",
         "key": "ed07ec21e4151b14",
         "label": "senior instructor",
         "source": {
@@ -1361,7 +1629,7 @@
       },
       {
         "from": "conservatory_faction",
-        "id": "e15",
+        "id": "e25",
         "key": "3256a7c2d6eb0eab",
         "label": "duelling & investigation scholar",
         "source": {
@@ -1375,7 +1643,7 @@
       },
       {
         "from": "conservatory_faction",
-        "id": "e16",
+        "id": "e26",
         "key": "de704a30083d5f25",
         "label": "chief examiner",
         "source": {
@@ -1389,7 +1657,7 @@
       },
       {
         "from": "maerith",
-        "id": "e17",
+        "id": "e27",
         "key": "2d3785d754f19c24",
         "label": "taught her the railgun, handed it down; fights beside her",
         "source": {
@@ -1403,7 +1671,7 @@
       },
       {
         "from": "melisande",
-        "id": "e18",
+        "id": "e28",
         "key": "09f1025fe28c7ca4",
         "label": "Sunlit Edge gate; romance optional",
         "source": {
@@ -1417,7 +1685,7 @@
       },
       {
         "from": "melisande",
-        "id": "e19",
+        "id": "e29",
         "key": "d5fde6bb00976761",
         "label": "Safe Harbour gate; older, motherly commander",
         "source": {
@@ -1431,7 +1699,7 @@
       },
       {
         "from": "michiko",
-        "id": "e20",
+        "id": "e30",
         "key": "3ab0abd4e131251c",
         "label": "spared her: born poor, rose through the ranks",
         "source": {
@@ -1445,7 +1713,7 @@
       },
       {
         "from": "michiko",
-        "id": "e21",
+        "id": "e31",
         "key": "0c353b1a397d1a93",
         "label": "eastern empire beyond it; border absorbed; raises its dead",
         "source": {
@@ -1459,7 +1727,7 @@
       },
       {
         "from": "mireille",
-        "id": "e22",
+        "id": "e32",
         "key": "505882a39beae6a3",
         "label": "her teacher; heir to the railgun she handed down",
         "source": {
@@ -1473,7 +1741,7 @@
       },
       {
         "from": "nyxara",
-        "id": "e23",
+        "id": "e33",
         "key": "027997fd23c947b6",
         "label": "brand, care, willing devotion",
         "source": {
@@ -1487,7 +1755,7 @@
       },
       {
         "from": "rin",
-        "id": "e24",
+        "id": "e34",
         "key": "2a21ed683a9476fe",
         "label": "Rain on Steel gate; fallen mainland, surviving island",
         "source": {
@@ -1501,7 +1769,7 @@
       },
       {
         "from": "rose",
-        "id": "e25",
+        "id": "e35",
         "key": "22ad85a2ff332cbc",
         "label": "went freely; content pet, envious of the favourite",
         "source": {
@@ -1515,7 +1783,7 @@
       },
       {
         "from": "rose",
-        "id": "e26",
+        "id": "e36",
         "key": "3172fc7de1962e3e",
         "label": "rival for Arbiter",
         "source": {
@@ -1529,7 +1797,7 @@
       },
       {
         "from": "sabine",
-        "id": "e27",
+        "id": "e37",
         "key": "74c3ba7700f5978f",
         "label": "stayed with the wounded on that mission",
         "source": {
@@ -1543,7 +1811,7 @@
       },
       {
         "from": "sabine",
-        "id": "e28",
+        "id": "e38",
         "key": "f4f07a47446d34a7",
         "label": "Sterile field gate; romance optional",
         "source": {
@@ -1557,7 +1825,7 @@
       },
       {
         "from": "sabine",
-        "id": "e29",
+        "id": "e39",
         "key": "834fad3157b93e37",
         "label": "Marginalia gate; romance optional",
         "source": {
@@ -1571,7 +1839,7 @@
       },
       {
         "from": "sabine",
-        "id": "e30",
+        "id": "e40",
         "key": "9c2355aa9f07a57a",
         "label": "does not replace mentor or boss",
         "source": {
@@ -1585,7 +1853,7 @@
       },
       {
         "from": "scarlett",
-        "id": "e31",
+        "id": "e41",
         "key": "1c756c10809ca22c",
         "label": "recruited after the failed hit; later Comrades or Dating parity",
         "source": {
@@ -1599,7 +1867,7 @@
       },
       {
         "from": "scarlett",
-        "id": "e32",
+        "id": "e42",
         "key": "eddde3466f057a94",
         "label": "contract on",
         "source": {
@@ -1613,7 +1881,7 @@
       },
       {
         "from": "client",
-        "id": "e33",
+        "id": "e43",
         "key": "fc325cd66fe45bbd",
         "label": "hired; deliberately withheld",
         "source": {
@@ -1627,7 +1895,7 @@
       },
       {
         "from": "seraphine",
-        "id": "e34",
+        "id": "e44",
         "key": "928e48f2aa494291",
         "label": "Conservatory rivals",
         "source": {
@@ -1641,7 +1909,7 @@
       },
       {
         "from": "thalassa",
-        "id": "e35",
+        "id": "e45",
         "key": "6582059f1b438800",
         "label": "mentor, then stage-1 boss",
         "source": {
@@ -1655,7 +1923,7 @@
       },
       {
         "from": "vaelen",
-        "id": "e36",
+        "id": "e46",
         "key": "9d2e7789f39db0c2",
         "label": "scientific collaboration",
         "source": {
@@ -1669,7 +1937,7 @@
       },
       {
         "from": "vaelen",
-        "id": "e37",
+        "id": "e47",
         "key": "61dcf30c1cddef63",
         "label": "twins, shared face",
         "source": {
@@ -1683,7 +1951,7 @@
       },
       {
         "from": "vaelen",
-        "id": "e38",
+        "id": "e48",
         "key": "969144d5373d2a14",
         "label": "Thalassa defeated her, then was captured",
         "source": {
@@ -1727,6 +1995,38 @@
         "kind": "playable",
         "line": null,
         "mermaid_id": "c_seraphine",
+        "subgraph": "playable"
+      },
+      {
+        "display": "Blake Hale",
+        "id": "blake",
+        "kind": "playable",
+        "line": null,
+        "mermaid_id": "c_blake",
+        "subgraph": "playable"
+      },
+      {
+        "display": "Delilah Morrow",
+        "id": "delilah",
+        "kind": "playable",
+        "line": null,
+        "mermaid_id": "c_delilah",
+        "subgraph": "playable"
+      },
+      {
+        "display": "Elizabeth Ashford",
+        "id": "elizabeth",
+        "kind": "playable",
+        "line": null,
+        "mermaid_id": "c_elizabeth",
+        "subgraph": "playable"
+      },
+      {
+        "display": "Inori Kagura",
+        "id": "inori",
+        "kind": "playable",
+        "line": null,
+        "mermaid_id": "c_inori",
         "subgraph": "playable"
       },
       {
@@ -1875,7 +2175,11 @@
           "c_charlotte",
           "c_scarlett",
           "c_sabine",
-          "c_seraphine"
+          "c_seraphine",
+          "c_blake",
+          "c_delilah",
+          "c_elizabeth",
+          "c_inori"
         ]
       },
       {
@@ -1939,6 +2243,42 @@
             0.207,
             0.25
           ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "quill_post",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, quill_post), site proposed on the locked plate",
+          "title": "The Quill Post",
+          "world_uv": [
+            0.198565,
+            0.277365
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cats_eye",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, cats_eye), site proposed on the locked plate",
+          "title": "Cat’s Eye Library",
+          "world_uv": [
+            0.17823,
+            0.239107
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "bellwalk",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, bellwalk), site proposed on the locked plate",
+          "title": "The Bellwalk",
+          "world_uv": [
+            0.186005,
+            0.277365
+          ]
         }
       ],
       "characters": [
@@ -1976,6 +2316,42 @@
           "world_uv": [
             0.783,
             0.201
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "kite_yard",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, kite_yard), site proposed on the locked plate",
+          "title": "The Dispatch Loft",
+          "world_uv": [
+            0.761962,
+            0.176408
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "river_press",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, river_press), site proposed on the locked plate",
+          "title": "The Water Press",
+          "world_uv": [
+            0.752392,
+            0.210414
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "lantern_playhouse",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, lantern_playhouse), site proposed on the locked plate",
+          "title": "The Lantern Playhouse",
+          "world_uv": [
+            0.771531,
+            0.218916
           ]
         }
       ],
@@ -2031,6 +2407,30 @@
           "world_uv": [
             0.878,
             0.304
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "camellia_court",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, camellia_court), site proposed on the locked plate",
+          "title": "The Empty Scabbard",
+          "world_uv": [
+            0.838517,
+            0.300744
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "common_granary",
+          "kind": "compound",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, common_granary), site proposed on the locked plate",
+          "title": "The Free Granary",
+          "world_uv": [
+            0.854665,
+            0.312434
           ]
         }
       ],
@@ -2099,6 +2499,66 @@
             0.879,
             0.346
           ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "spring_inn",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (passages, baths_a), site proposed on the locked plate",
+          "title": "The Island Baths",
+          "world_uv": [
+            0.875598,
+            0.364506
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "harbour_hoist",
+          "kind": "harbour_town",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, harbour_hoist), site proposed on the locked plate",
+          "title": "Hydrangea Wharf",
+          "world_uv": [
+            0.886962,
+            0.367694
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "dye_loft",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, dye_loft), site proposed on the locked plate",
+          "title": "The Dye Loft",
+          "world_uv": [
+            0.894139,
+            0.376196
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "parasol_house",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, parasol_house), site proposed on the locked plate",
+          "title": "The Parasol House",
+          "world_uv": [
+            0.893541,
+            0.364506
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "rain_theatre",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, rain_theatre), site proposed on the locked plate",
+          "title": "The Rain Theatre",
+          "world_uv": [
+            0.885766,
+            0.350691
+          ]
         }
       ],
       "characters": [
@@ -2137,6 +2597,54 @@
           "world_uv": [
             0.678,
             0.354
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "twin_sights",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, lift_c), site proposed on the locked plate",
+          "title": "Twin Sights",
+          "world_uv": [
+            0.683612,
+            0.340064
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "thaw_station",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, thaw_station), site proposed on the locked plate",
+          "title": "The Thaw Engine",
+          "world_uv": [
+            0.666268,
+            0.376196
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "latch_foundry",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, latch_foundry), site proposed on the locked plate",
+          "title": "The Latch Foundry",
+          "world_uv": [
+            0.659091,
+            0.331562
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "twin_chapel",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, twin_chapel), site proposed on the locked plate",
+          "title": "Chapel of the Twin Vows",
+          "world_uv": [
+            0.684211,
+            0.382572
           ]
         }
       ],
@@ -2188,6 +2696,42 @@
             0.451,
             0.149
           ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "leaf_arcade",
+          "kind": "gallery",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (passages, wintergarden_b), site proposed on the locked plate",
+          "title": "The Common Winter Garden",
+          "world_uv": [
+            0.430024,
+            0.143464
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "common_oven",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, common_oven), site proposed on the locked plate",
+          "title": "The Common Oven",
+          "world_uv": [
+            0.441388,
+            0.158342
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "interpreter_bridge",
+          "kind": "shrine_gate",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, interpreter_bridge), site proposed on the locked plate",
+          "title": "The Interpreters’ Bridge",
+          "world_uv": [
+            0.444378,
+            0.125399
+          ]
         }
       ],
       "characters": [],
@@ -2217,6 +2761,42 @@
           "world_uv": [
             0.483,
             0.314
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "closed_college_hall",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (passages, closed_college_hall), site proposed on the locked plate",
+          "title": "Closed College Hall",
+          "world_uv": [
+            0.464713,
+            0.31881
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "assay_lantern",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, assay_lantern), site proposed on the locked plate",
+          "title": "The Assay Lantern",
+          "world_uv": [
+            0.455742,
+            0.345377
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "closed_stacks",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, closed_stacks), site proposed on the locked plate",
+          "title": "The Closed Stacks",
+          "world_uv": [
+            0.486244,
+            0.339001
           ]
         }
       ],
@@ -2286,6 +2866,42 @@
             0.606,
             0.268
           ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "rose_library",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (passages, archive_a), site proposed on the locked plate",
+          "title": "The Rose Library",
+          "world_uv": [
+            0.605263,
+            0.258236
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "bell_cloister",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, bell_cloister), site proposed on the locked plate",
+          "title": "The Bellwrights’ Cloister",
+          "world_uv": [
+            0.589115,
+            0.245484
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "ember_arcade",
+          "kind": "gallery",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, ember_arcade), site proposed on the locked plate",
+          "title": "The Ember Arcade",
+          "world_uv": [
+            0.596292,
+            0.270988
+          ]
         }
       ],
       "characters": [
@@ -2335,6 +2951,42 @@
           "world_uv": [
             0.589,
             0.278
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "coil_works",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, coil_works), site proposed on the locked plate",
+          "title": "The Coil Works",
+          "world_uv": [
+            0.585526,
+            0.287991
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "chalk_orbit",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, chalk_orbit), site proposed on the locked plate",
+          "title": "The Chalk Orrery",
+          "world_uv": [
+            0.59689,
+            0.298618
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "lumen_walk",
+          "kind": "gallery",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, lumen_walk), site proposed on the locked plate",
+          "title": "The Lumen Walk",
+          "world_uv": [
+            0.578947,
+            0.297556
           ]
         }
       ],
@@ -2391,6 +3043,138 @@
             0.624,
             0.285
           ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "verity_apothecary",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, verity_apothecary), site proposed on the locked plate",
+          "title": "Verity’s Apothecary",
+          "world_uv": [
+            0.615431,
+            0.269926
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cedar_baths",
+          "kind": "compound",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, cedar_baths), site proposed on the locked plate",
+          "title": "Infirmary and Bathhouse",
+          "world_uv": [
+            0.626196,
+            0.250797
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "parlour_quarters",
+          "kind": "salon",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, parlour_quarters), site proposed on the locked plate",
+          "title": "Parlour and Quarters",
+          "world_uv": [
+            0.623804,
+            0.269926
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "delphine_archive",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, delphine_archive), site proposed on the locked plate",
+          "title": "Delphine’s Archive",
+          "world_uv": [
+            0.632775,
+            0.253985
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cinder_lab",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, cinder_lab), site proposed on the locked plate",
+          "title": "Cinder’s Laboratory",
+          "world_uv": [
+            0.642344,
+            0.273114
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "tally_exchange",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, tally_exchange), site proposed on the locked plate",
+          "title": "Tally’s Counting House",
+          "world_uv": [
+            0.630981,
+            0.281615
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "aster_workshop",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, aster_workshop), site proposed on the locked plate",
+          "title": "Aster’s Workshop",
+          "world_uv": [
+            0.638756,
+            0.287991
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "rook_armoury",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, rook_armoury), site proposed on the locked plate",
+          "title": "Rook’s Armoury",
+          "world_uv": [
+            0.645933,
+            0.282678
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "barracks_wing",
+          "kind": "compound",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, barracks_wing), site proposed on the locked plate",
+          "title": "The Barracks",
+          "world_uv": [
+            0.65311,
+            0.292242
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "love_room",
+          "kind": "salon",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, love_room), site proposed on the locked plate",
+          "title": "Love Room",
+          "world_uv": [
+            0.617225,
+            0.283741
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "research_observatory",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, research_observatory), site proposed on the locked plate",
+          "title": "Seraphine’s Research Observatory",
+          "world_uv": [
+            0.627392,
+            0.261424
+          ]
         }
       ],
       "characters": [
@@ -2432,7 +3216,56 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "sky_observatory",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, observatory), site proposed on the locked plate",
+          "title": "Sky Observatory",
+          "world_uv": [
+            0.188995,
+            0.543039
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "wind_court",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, wind_court), site proposed on the locked plate",
+          "title": "Court of the Sky Serpent",
+          "world_uv": [
+            0.201555,
+            0.567481
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cloud_throne",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, cloud_throne), site proposed on the locked plate",
+          "title": "The Coiled Throne",
+          "world_uv": [
+            0.214713,
+            0.533475
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cloud_loom",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, cloud_loom), site proposed on the locked plate",
+          "title": "The Cloud Loom",
+          "world_uv": [
+            0.228469,
+            0.564293
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "The serpent continent, western mountain spine. Serpent folk who follow the sky-serpent tradition: a highland aristocracy that sees itself as half-divine.",
@@ -2447,7 +3280,92 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "hanging_gardens",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, hanging_gardens), site proposed on the locked plate",
+          "title": "The Hanging Gardens",
+          "world_uv": [
+            0.261962,
+            0.549416
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "herb_mill",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, herb_mill), site proposed on the locked plate",
+          "title": "The Herb Mill",
+          "world_uv": [
+            0.270335,
+            0.580234
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "river_sanctuary",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, sanctuary), site proposed on the locked plate",
+          "title": "River Sanctuary",
+          "world_uv": [
+            0.257775,
+            0.606801
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "watershed_causeway",
+          "kind": "shrine_gate",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, causeway), site proposed on the locked plate",
+          "title": "Watershed Causeway",
+          "world_uv": [
+            0.236244,
+            0.58661
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "lotus_clinic",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, lotus_clinic), site proposed on the locked plate",
+          "title": "The Lotus Clinic",
+          "world_uv": [
+            0.248804,
+            0.632306
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "white_coil",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, white_coil), site proposed on the locked plate",
+          "title": "The White Coil",
+          "world_uv": [
+            0.268541,
+            0.619554
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "saffron_loft",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, saffron_loft), site proposed on the locked plate",
+          "title": "The Saffron Loft",
+          "world_uv": [
+            0.255383,
+            0.575983
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "The serpent continent, eastern river lowlands. Serpent folk who follow the water-serpent tradition: shamanic clans tied to rivers and healing.",
@@ -2462,7 +3380,68 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "spore_tree",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, spore_tree), site proposed on the locked plate",
+          "title": "The Spore Tree",
+          "world_uv": [
+            0.105861,
+            0.266738
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "root_exchange",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, lit_exchange), site proposed on the locked plate",
+          "title": "The Root Exchange",
+          "world_uv": [
+            0.119019,
+            0.299681
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "hive_dwelling",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, fungal_hive), site proposed on the locked plate",
+          "title": "The Hive Dwelling",
+          "world_uv": [
+            0.134569,
+            0.285866
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "quiet_bud",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, quiet_bud), site proposed on the locked plate",
+          "title": "The Quiet Bud",
+          "world_uv": [
+            0.120215,
+            0.243358
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "rain_ear",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, rain_ear), site proposed on the locked plate",
+          "title": "The Rain Ear",
+          "world_uv": [
+            0.099282,
+            0.22423
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "Western part of the feline continent, in the old-growth forests. A single mycelial network under the land that buds off individuals who stay linked; they share the continent with Sabine's felines.",
@@ -2477,7 +3456,80 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "waystation",
+          "kind": "compound",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, waystation), site proposed on the locked plate",
+          "title": "Migration Waystation",
+          "world_uv": [
+            0.719498,
+            0.706695
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "sail_tower",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, sail_tower), site proposed on the locked plate",
+          "title": "The Sail Tower",
+          "world_uv": [
+            0.744019,
+            0.709883
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "coastal_exchange",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, exchange), site proposed on the locked plate",
+          "title": "The Coastal Exchange",
+          "world_uv": [
+            0.703947,
+            0.741764
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "salt_weighhouse",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, sealed_salt), site proposed on the locked plate",
+          "title": "The Salt Weighhouse",
+          "world_uv": [
+            0.726675,
+            0.753454
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "pinion_house",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, pinion_house), site proposed on the locked plate",
+          "title": "The Pinion House",
+          "world_uv": [
+            0.751794,
+            0.74814
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "dust_baths",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, dust_baths), site proposed on the locked plate",
+          "title": "The Dust Baths",
+          "world_uv": [
+            0.719498,
+            0.724761
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "The southern island continent, dry inland plains west of the central mountains. Feathered saurian people, moved here from the serpent continent; they share it with the reef-and-tide folk.",
@@ -2492,7 +3544,92 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "boat_hall",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, boat_hall), site proposed on the locked plate",
+          "title": "The Boat Hall",
+          "world_uv": [
+            0.772727,
+            0.630181
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "sounding_bridge",
+          "kind": "shrine_gate",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, ebb_dial), site proposed on the locked plate",
+          "title": "The Sounding Bridge",
+          "world_uv": [
+            0.75,
+            0.594049
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "permanent_inn",
+          "kind": "salon",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, permanent_inn), site proposed on the locked plate",
+          "title": "The Fourth Cup",
+          "world_uv": [
+            0.766746,
+            0.568544
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cargo_clock",
+          "kind": "harbour_town",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (passages, ferry_b), site proposed on the locked plate",
+          "title": "The Cargo Clock",
+          "world_uv": [
+            0.777512,
+            0.582359
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "tide_beacon",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, beacon), site proposed on the locked plate",
+          "title": "Tide-lock Beacon",
+          "world_uv": [
+            0.735646,
+            0.594049
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "conch_court",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, conch_court), site proposed on the locked plate",
+          "title": "Conch Court",
+          "world_uv": [
+            0.75,
+            0.618491
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "diving_bell",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, diving_bell), site proposed on the locked plate",
+          "title": "The Diving Bell",
+          "world_uv": [
+            0.766746,
+            0.5983
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "The southern island continent, northern reef islands off the coast. Reef-and-tide folk tied to Thalassa's sea people; they share it with the feathered saurians.",
@@ -2507,7 +3644,68 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "furnace",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, furnace), site proposed on the locked plate",
+          "title": "The Scar Furnace",
+          "world_uv": [
+            0.464115,
+            0.45271
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "pump_hall",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, pump_hall), site proposed on the locked plate",
+          "title": "The Pump Hall",
+          "world_uv": [
+            0.456938,
+            0.48034
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "stillhouse",
+          "kind": "compound",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, stillhouse), site proposed on the locked plate",
+          "title": "Copper Stillhouse",
+          "world_uv": [
+            0.507775,
+            0.49203
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "sulphur_lift",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, sulphur_lift), site proposed on the locked plate",
+          "title": "Sulphur Lift",
+          "world_uv": [
+            0.483852,
+            0.442083
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "cinder_ward",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, cinder_ward), site proposed on the locked plate",
+          "title": "The Cinder Ward",
+          "world_uv": [
+            0.4689,
+            0.496281
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "Middle of the central continent, in the acid and volcanic wasteland below the Twin Sovereigns' homeland.",
@@ -2522,7 +3720,68 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "cistern",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, cistern), site proposed on the locked plate",
+          "title": "The Deep Cistern",
+          "world_uv": [
+            0.424043,
+            0.57067
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "glass_kiln",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, glass_kiln), site proposed on the locked plate",
+          "title": "The Glass Kiln",
+          "world_uv": [
+            0.466507,
+            0.555792
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "tally_house",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, tally_house), site proposed on the locked plate",
+          "title": "The Tally House",
+          "world_uv": [
+            0.452751,
+            0.596174
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "sun_bastion",
+          "kind": "shrine_gate",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, sun_bastion), site proposed on the locked plate",
+          "title": "Gate of the Eclipsed Sun",
+          "world_uv": [
+            0.447967,
+            0.544102
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "mirror_bazaar",
+          "kind": "courtyard",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, mirror_bazaar), site proposed on the locked plate",
+          "title": "The Mirror Bazaar",
+          "world_uv": [
+            0.439593,
+            0.58661
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "Desert south of the central continent; home of the stage-4 final bosses, the threat that justified the wall.",
@@ -2537,7 +3796,80 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "machine_wall",
+          "kind": "citadel",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, machine_wall), site proposed on the locked plate",
+          "title": "The Machine Wall",
+          "world_uv": [
+            0.424043,
+            0.744952
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "sentinel_roost",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (echoes, sentinel_roost), site proposed on the locked plate",
+          "title": "The Seven Bells",
+          "world_uv": [
+            0.465909,
+            0.736451
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "wall_seat",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, wall_seat), site proposed on the locked plate",
+          "title": "Wall-Seat",
+          "world_uv": [
+            0.447967,
+            0.754516
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "signal_gate",
+          "kind": "shrine_gate",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, signal_gate), site proposed on the locked plate",
+          "title": "The Signal Gate",
+          "world_uv": [
+            0.410885,
+            0.726886
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "walking_cradle",
+          "kind": "compound",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, walking_cradle), site proposed on the locked plate",
+          "title": "The Walking Cradle",
+          "world_uv": [
+            0.455742,
+            0.727949
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "order_drum",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, order_drum), site proposed on the locked plate",
+          "title": "The Order Drum",
+          "world_uv": [
+            0.422847,
+            0.716259
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "Northern ice continent, facing the southern land. Wall of machines (constructs) built by the diminished elf-like civilization as a defence against the southern land.",
@@ -2552,7 +3884,56 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "ice_tower",
+          "kind": "spires",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, ice_tower), site proposed on the locked plate",
+          "title": "The Ice Tower",
+          "world_uv": [
+            0.458134,
+            0.846971
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "ice_dwelling",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, elf_remnant), site proposed on the locked plate",
+          "title": "An Ice Dwelling",
+          "world_uv": [
+            0.489234,
+            0.845909
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "rime_foundry",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, rime_foundry), site proposed on the locked plate",
+          "title": "The Rime Foundry",
+          "world_uv": [
+            0.452153,
+            0.818278
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "double_sun",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, double_sun), site proposed on the locked plate",
+          "title": "The Double Sun",
+          "world_uv": [
+            0.474282,
+            0.835282
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "Ice continent, south of the wall. Remnant of the diminished elf-like civilization that built the wall; they once lived side by side with the Hermeti.",
@@ -2567,7 +3948,56 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "peat_house",
+          "kind": "villa",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (habitats, bog_folk), site proposed on the locked plate",
+          "title": "The Reed House",
+          "world_uv": [
+            0.388756,
+            0.140276
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "reed_shrine",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, reed_shrine), site proposed on the locked plate",
+          "title": "The Reed Shrine",
+          "world_uv": [
+            0.410287,
+            0.155154
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "house_of_names",
+          "kind": "hall",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, house_of_names), site proposed on the locked plate",
+          "title": "House of Returned Names",
+          "world_uv": [
+            0.397727,
+            0.125399
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "heron_lock",
+          "kind": "harbour_town",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, heron_lock), site proposed on the locked plate",
+          "title": "The Heron Lock",
+          "world_uv": [
+            0.398923,
+            0.163656
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "The meeting continent, northern marshes. Bog folk who preserve their dead in the peat and commune with them; will-o'-wisp lights drift over their bogs.",
@@ -2582,7 +4012,56 @@
     },
     {
       "aliases": [],
-      "buildings": [],
+      "buildings": [
+        {
+          "coord_confidence": "drafted",
+          "id": "remnant_ruin_ring",
+          "kind": "ruins",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (moorings, sighted_ring), site proposed on the locked plate",
+          "title": "The Empty Meridian",
+          "world_uv": [
+            0.732656,
+            0.2678
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "ring_shrine",
+          "kind": "temple",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (frontiers, ring_shrine), site proposed on the locked plate",
+          "title": "The Ring Shrine",
+          "world_uv": [
+            0.713517,
+            0.292242
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "rain_calendar",
+          "kind": "ruins",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, rain_calendar), site proposed on the locked plate",
+          "title": "The Rain Calendar",
+          "world_uv": [
+            0.738038,
+            0.302869
+          ]
+        },
+        {
+          "coord_confidence": "drafted",
+          "id": "shell_vault",
+          "kind": "ruins",
+          "placement_confidence": "inferred",
+          "source": "docs/planning/atlas/nightfall.md (nightfall, shell_vault), site proposed on the locked plate",
+          "title": "Vault of Shells",
+          "world_uv": [
+            0.754785,
+            0.27949
+          ]
+        }
+      ],
       "characters": [],
       "coord_confidence": "drafted",
       "description": "Western part of humanity's home continent, at a ring-shaped ruin site. Ruins and shrines of the continent's native species, exterminated by humans, with few if any hidden survivors.",
