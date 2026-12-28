@@ -105,10 +105,13 @@ class LoreIndexShapeTests(unittest.TestCase):
                 self.assertIn(ref["quote"], lines[ref["line"] - 1],
                               f"{char['id']}: quote not on computed line")
 
-    def test_squad2_has_no_bible_section_but_has_squad_source(self) -> None:
+    def test_squad2_has_bible_section_and_squad_source(self) -> None:
         by_id = {c["id"]: c for c in self.index["characters"]}
         for cid in ("aurora", "rin", "melisande", "yuzuki"):
-            self.assertIsNone(by_id[cid]["lore"], cid)
+            lore = by_id[cid]["lore"]
+            self.assertIsNotNone(lore, cid)
+            self.assertEqual(lore["file"], LORE_BIBLE_REL, cid)
+            self.assertTrue(lore["quote"], cid)
             self.assertIsNotNone(by_id[cid]["squad_source"], cid)
             self.assertEqual(by_id[cid]["squad_source"]["file"], SQUAD2_DOC_REL)
 

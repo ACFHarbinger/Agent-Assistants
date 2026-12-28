@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-const val DEFAULT_CONTROL_PORT = 8877
+const val DEFAULT_CONTROL_PORT = 8878
 
 data class AppState(
     val currentScreen: Screen = Screen.Connection,

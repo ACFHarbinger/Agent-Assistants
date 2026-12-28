@@ -168,7 +168,12 @@
       "id": "aurora",
       "kind": "playable",
       "links": [],
-      "lore": null,
+      "lore": {
+        "anchor": "#55-aurora-snowden--draft-squad-2",
+        "file": "docs/design/bibles/lore_bible.md",
+        "line": null,
+        "quote": "A Conservatory yard runner and kit woman whose dye leaves a mark that does not wash out"
+      },
       "name": "Aurora Snowden",
       "portrait": {
         "available": true,
@@ -213,7 +218,12 @@
           "source": "docs/design/characters/playable/rin-kurogane.md §9.1 hook (overseer)"
         }
       ],
-      "lore": null,
+      "lore": {
+        "anchor": "#56-rin-kurogane--draft-squad-2",
+        "file": "docs/design/bibles/lore_bible.md",
+        "line": null,
+        "quote": "A sword master from the eastern empire beyond the Sanctum"
+      },
       "name": "Rin Kurogane",
       "portrait": {
         "available": true,
@@ -249,7 +259,12 @@
       "id": "melisande",
       "kind": "playable",
       "links": [],
-      "lore": null,
+      "lore": {
+        "anchor": "#57-surgeon-commander-melisande--draft-squad-2",
+        "file": "docs/design/bibles/lore_bible.md",
+        "line": null,
+        "quote": "A naval officer and fleet medic of the **Sunward Fleet**"
+      },
       "name": "Melisande",
       "portrait": {
         "available": true,
@@ -293,7 +308,12 @@
           "source": "docs/design/characters/playable/yuzuki.md (overseer)"
         }
       ],
-      "lore": null,
+      "lore": {
+        "anchor": "#58-yuzuki-the-hydra--draft-squad-2",
+        "file": "docs/design/bibles/lore_bible.md",
+        "line": null,
+        "quote": "half human from the eastern empire's island offshoot that was never destroyed"
+      },
       "name": "Yuzuki, the Hydra",
       "portrait": {
         "available": true,
