@@ -35,10 +35,11 @@ int main(int argc, char** argv) {
     std::cerr << "FAIL: default query/source state changed\n";
     return 1;
   }
-  if (widget.role() != "overseer") {
-    std::cerr << "FAIL: role must fall back to overseer\n";
+  if (widget.role() != "partner") {
+    std::cerr << "FAIL: role must fall back to partner\n";
     return 1;
   }
+  widget.set_role("overseer");
 
   // Locked chips stay, including a payload that marks an age chip removable.
   PreviewResponse preview;

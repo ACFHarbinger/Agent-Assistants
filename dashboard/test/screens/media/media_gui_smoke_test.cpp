@@ -1,6 +1,7 @@
 #include "screens/media/media_screen.hpp"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -25,7 +26,14 @@ int main(int argc, char** argv) {
     MediaWidget w;
     w.set_api_client(&api);
     w.apply_roots_json(R"({"roots":[{"id":"concepts","present":true},{"id":"clips","present":true}]})");
-    w.apply_unreviewed_json(R"({"counts":{"concepts":2,"clips":0}})");
+    w.apply_unreviewed_json(R"({"total":2,"by_root":{"concepts":2,"clips":0},"truncated":false})");
+    bool concepts_badge = false;
+    for (auto* combo : w.findChildren<QComboBox*>()) {
+        for (int i = 0; i < combo->count(); ++i) {
+            if (combo->itemText(i).contains("concepts (2 new)")) concepts_badge = true;
+        }
+    }
+    assert(concepts_badge);
     w.apply_listing_json(R"({
       "root":"concepts",
       "path":"hero",
@@ -82,6 +90,16 @@ int main(int argc, char** argv) {
     assert(w.path_full_text().contains("delivery_candidate_folder"));
     assert(w.path_text().size() < w.path_full_text().size());
     assert(w.minimumSizeHint().width() < 1100);
+
+    w.apply_listing_json(R"({
+      "root":"concepts",
+      "path":"hero",
+      "dirs":[],
+      "files":[{"name":"pose_1.png","kind":"image","size":1,"mtime":1,"seen":false,"reviewed":false}],
+      "truncated":true
+    })");
+    assert(w.showing_count_text().contains("listing truncated"));
+    w.apply_unreviewed_json(R"({"total":9,"by_root":{"concepts":9},"truncated":true})");
 
     bool found_muted = false;
     for (auto* label : w.findChildren<QLabel*>()) {

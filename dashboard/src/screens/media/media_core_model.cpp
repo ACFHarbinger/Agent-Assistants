@@ -313,13 +313,19 @@ std::vector<MediaVerdict> parse_media_verdicts(const JsonValue& v) {
 
 std::map<std::string, int> parse_media_unreviewed(const JsonValue& v) {
     std::map<std::string, int> out;
-    const auto* counts = v.find("counts");
-    const JsonObject* obj = (counts && counts->is_object()) ? counts->as_object() : v.as_object();
+    const JsonValue* src = v.find("by_root");
+    if (!src || !src->is_object()) src = v.find("counts");
+    const JsonObject* obj = (src && src->is_object()) ? src->as_object() : nullptr;
     if (!obj) return out;
     for (const auto& [k, val] : *obj) {
         if (val.is_number()) out[k] = static_cast<int>(val.as_int(0));
     }
     return out;
+}
+
+bool media_unreviewed_truncated(const JsonValue& v) {
+    const auto* truncated = v.find("truncated");
+    return truncated && truncated->as_bool(false);
 }
 
 MediaSeenDirResult parse_media_seen_dir(const JsonValue& v) {

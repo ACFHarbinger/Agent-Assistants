@@ -39,8 +39,10 @@ std::vector<std::string> split_tags(const std::string& raw);
 
 enum class DashboardRole { Overseer, Partner };
 
-// GET /session -> role (defaults to overseer when the call fails, per the web UI).
-DashboardRole parse_session_role(const json_lite::Value& root, DashboardRole fallback = DashboardRole::Overseer);
+// GET /health -> role. Overseer only when the reply names overseer; a missing or
+// failed lookup uses `fallback`, which defaults to Partner.
+DashboardRole parse_session_role(const json_lite::Value& root,
+                                 DashboardRole fallback = DashboardRole::Partner);
 
 // POST /jobs/pipeline body for a crawl. confirm = !dry_run (overseer-only live).
 // A blank output_dir is left out, so the pipeline keeps its own archive folder.

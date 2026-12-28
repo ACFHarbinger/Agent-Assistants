@@ -189,13 +189,37 @@ void CurateWidget::on_promote_set() {
 
 void CurateWidget::on_refresh_catalog() {
     const std::string state_filter = catalog_state_combo_->currentData().toString().toStdString();
-    get_raw(catalog_images_url(state_filter, 200),
-            [this](bool ok, const QByteArray& bytes, const QString& err) {
+    catalog_images_.clear();
+    rebuild_catalog_table();
+    fetch_catalog_page(state_filter, "", 0, ++catalog_epoch_);
+}
+
+void CurateWidget::fetch_catalog_page(const std::string& state_filter, const std::string& cursor,
+                                      int pages, unsigned epoch) {
+    get_raw(catalog_images_url(state_filter, 200, cursor),
+            [this, state_filter, pages, epoch](bool ok, const QByteArray& bytes, const QString& err) {
+                if (epoch != catalog_epoch_) return;
                 if (!ok) {
                     catalog_status_label_->setText("Catalog unavailable (broker offline or empty): " + err);
                     return;
                 }
-                apply_catalog_images_json(bytes.toStdString());
+                const CatalogImagesPage page = catalog_images_page_from_json(bytes.toStdString());
+                catalog_images_.insert(catalog_images_.end(), page.images.begin(), page.images.end());
+                rebuild_catalog_table();
+                constexpr int kMaxCatalogPages = 40;
+                if (!page.cursor.empty() && pages + 1 < kMaxCatalogPages) {
+                    catalog_status_label_->setText(
+                        QString("Loaded %1 catalog image(s); fetching the rest…")
+                            .arg(catalog_images_.size()));
+                    fetch_catalog_page(state_filter, page.cursor, pages + 1, epoch);
+                    return;
+                }
+                if (!page.cursor.empty()) {
+                    catalog_status_label_->setText(
+                        QString("Loaded the first %1 catalog image(s); more remain.")
+                            .arg(catalog_images_.size()));
+                    return;
+                }
                 catalog_status_label_->setText(
                     QString("Loaded %1 catalog image(s).").arg(catalog_images_.size()));
             });

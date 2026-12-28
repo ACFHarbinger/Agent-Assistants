@@ -82,7 +82,18 @@ std::vector<std::string> split_tags(const std::string& raw) {
 }
 
 DashboardRole parse_session_role(const json_lite::Value& root, DashboardRole fallback) {
-  if (root.is_object() && root.string_or("role") == "partner") return DashboardRole::Partner;
+  if (!root.is_object()) return fallback;
+  std::string role = root.string_or("role");
+  if (role.empty()) {
+    if (const auto* session = root.find("session"); session != nullptr && session->is_object()) {
+      if (const auto* account = session->find("account"); account != nullptr) {
+        if (account->is_string()) role = account->str_val;
+        else if (account->is_object()) role = account->string_or("role");
+      }
+    }
+  }
+  if (role == "overseer") return DashboardRole::Overseer;
+  if (role == "partner") return DashboardRole::Partner;
   return fallback;
 }
 

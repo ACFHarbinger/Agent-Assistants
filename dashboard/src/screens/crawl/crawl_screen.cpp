@@ -39,7 +39,10 @@ QString output_dir_key(const QString& source) {
 
 }  // namespace
 
-CrawlWidget::CrawlWidget(QWidget* parent) : QWidget(parent) { build_ui(); }
+CrawlWidget::CrawlWidget(QWidget* parent) : QWidget(parent) {
+  build_ui();
+  set_role(DashboardRole::Partner);
+}
 
 void CrawlWidget::build_ui() {
   auto* layout = new QVBoxLayout(this);
@@ -295,20 +298,22 @@ void CrawlWidget::reload_session() {
   if (!api_) return;
   request_preview();
   ApiRequest request;
-  request.path = QStringLiteral("/session");
+  request.path = QStringLiteral("/health");
   api_->send(request, this, [this](const ApiResponse& resp) {
     if (!resp.ok) {
+      set_role(DashboardRole::Partner);
       if (resp.status == 0 || resp.status >= 500) {
         in_flight_ = 0;
         status_strip_->set_error(resp.error.isEmpty() ? QStringLiteral("Cannot reach the control server")
                                                       : resp.error);
       } else if (in_flight_ > 0 && --in_flight_ == 0) {
-        status_strip_->settle();  // no session configured is the default overseer state
+        status_strip_->settle();
       }
       return;
     }
     rp::dashboard::json_lite::Value root;
     if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      set_role(DashboardRole::Partner);
       if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
       return;
     }

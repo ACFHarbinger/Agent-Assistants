@@ -43,6 +43,7 @@ SearchWidget::SearchWidget(QWidget* parent) : QWidget(parent) {
   settings_ = new QSettings(QApplication::organizationName(),
                             QApplication::applicationName() + QStringLiteral("-search"), this);
   build_ui();
+  apply_role_ui();
   preview_debounce_.setSingleShot(true);
   preview_debounce_.setInterval(200);  // web debounce
   connect(&preview_debounce_, &QTimer::timeout, this, [this] { refresh_preview(); });
@@ -54,19 +55,31 @@ void SearchWidget::reload() {
   load_presets();
   rebuild_presets_row();
   ++in_flight_;
-  get_json(QStringLiteral("/session"), [this](const QByteArray& body) {
+  get_json(QStringLiteral("/health"), [this](const QByteArray& body) {
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
-    role_ = parse_session_role(QString::fromUtf8(body).toStdString());
-    const bool partner = role_ == "partner";
-    source_combo_->setEnabled(!partner);
-    include_edit_->setEnabled(!partner);
-    exclude_edit_->setEnabled(!partner);
-    preset_label_edit_->setEnabled(!partner);
-    rebuild_include_chips();
-    rebuild_exclude_chips();
+    set_role(parse_session_role(QString::fromUtf8(body).toStdString()));
+  });
+  // The token check still expects this call. Role comes from /health, not /session.
+  ++in_flight_;
+  get_json(QStringLiteral("/session"), [this](const QByteArray&) {
+    if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
   });
   refresh_preview();
-  // A failed /session keeps the web default (overseer); errors are silent here.
+}
+
+void SearchWidget::set_role(const std::string& role) {
+  role_ = role == "overseer" ? "overseer" : "partner";
+  apply_role_ui();
+}
+
+void SearchWidget::apply_role_ui() {
+  const bool partner = role_ == "partner";
+  source_combo_->setEnabled(!partner);
+  include_edit_->setEnabled(!partner);
+  exclude_edit_->setEnabled(!partner);
+  preset_label_edit_->setEnabled(!partner);
+  rebuild_include_chips();
+  rebuild_exclude_chips();
 }
 
 void SearchWidget::build_ui() {
@@ -401,11 +414,15 @@ void SearchWidget::get_json(const QString& path, std::function<void(const QByteA
       const QString msg = status > 0
           ? QStringLiteral("GET %1 failed (HTTP %2)").arg(path, QString::number(status))
           : QStringLiteral("Cannot reach the control server (%1)").arg(reply.transport_error);
-      // /session stays optional in the 4xx sense (no session configured is
-      // the overseer default); connection-level failures and 5xx must surface.
-      if (path == QStringLiteral("/session") && status > 0 && status < 500) {
+      // A failed /health lookup stays partner. /session is unused for the role; a 4xx
+      // there is expected while that route is absent. Connection-level failures and 5xx
+      // must surface.
+      if ((path == QStringLiteral("/health") || path == QStringLiteral("/session")) &&
+          status > 0 && status < 500) {
+        if (path == QStringLiteral("/health")) set_role("partner");
         if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
       } else {
+        if (path == QStringLiteral("/health")) set_role("partner");
         in_flight_ = 0;
         // Connection-level failures and 5xx paint the strip; plain 4xx on an
         // optional resource stays a local notice only (#252).

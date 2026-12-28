@@ -91,9 +91,15 @@ int main() {
     assert(path_elided.find("…") != std::string::npos);
 
     JsonValue unrev_v;
-    assert(json_parse(R"({"counts":{"concepts":3,"clips":1}})", unrev_v));
+    assert(json_parse(R"({"total":4,"by_root":{"concepts":3,"clips":1},"truncated":true})", unrev_v));
     const auto counts = parse_media_unreviewed(unrev_v);
     assert(counts.at("concepts") == 3 && counts.at("clips") == 1);
+    assert(media_unreviewed_truncated(unrev_v));
+    JsonValue unrev_legacy;
+    assert(json_parse(R"({"counts":{"concepts":3,"clips":1}})", unrev_legacy));
+    const auto legacy = parse_media_unreviewed(unrev_legacy);
+    assert(legacy.at("concepts") == 3 && legacy.at("clips") == 1);
+    assert(!media_unreviewed_truncated(unrev_legacy));
 
     JsonValue sd_v;
     assert(json_parse(R"({"files":4,"folders":2,"marked":3})", sd_v));

@@ -142,6 +142,7 @@ MediaDirListing parse_media_listing(const JsonValue& v);
 MediaFileInfo parse_media_info(const JsonValue& v);
 std::vector<MediaVerdict> parse_media_verdicts(const JsonValue& v);
 std::map<std::string, int> parse_media_unreviewed(const JsonValue& v);
+bool media_unreviewed_truncated(const JsonValue& v);
 MediaSeenDirResult parse_media_seen_dir(const JsonValue& v);
 
 // "Showing 2 of 5 files". The noun is used as given (always plural).

@@ -121,7 +121,15 @@ struct CatalogImage {
 };
 std::vector<CatalogImage> catalog_images_from_json(const std::string& body);
 
+struct CatalogImagesPage {
+  std::vector<CatalogImage> images;
+  std::string cursor;  // empty when this is the last page
+};
+CatalogImagesPage catalog_images_page_from_json(const std::string& body);
+
 enum class DashboardRole { Overseer, Partner };
+// GET /health: Overseer only when session.account.role (or session.account) names
+// overseer. A missing or failed lookup is Partner.
 DashboardRole dashboard_role_from_json(const std::string& body);
 
 // T1/T2 tiers require the overseer adult-appearance review before export.
@@ -154,7 +162,8 @@ std::string rating_request_json(const std::string& image, int overseer_rating);
 std::string move_request_json(const std::string& image, Bucket to);
 std::string promote_request_json(bool adult_confirmed);
 
-std::string catalog_images_url(const std::string& review_state_filter, int limit);
+std::string catalog_images_url(const std::string& review_state_filter, int limit,
+                              const std::string& cursor = "");
 std::string catalog_image_url(const std::string& image_id);
 std::string catalog_adult_review_url(const std::string& image_id);
 std::string catalog_datasets_url();

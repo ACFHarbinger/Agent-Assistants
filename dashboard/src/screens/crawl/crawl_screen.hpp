@@ -81,7 +81,7 @@ class CrawlWidget : public QWidget {
   void fail_preview(const QString& reason);
 
   ApiClient* api_ = nullptr;
-  DashboardRole role_ = DashboardRole::Overseer;
+  DashboardRole role_ = DashboardRole::Partner;
 
   QComboBox* source_box_ = nullptr;
   QLineEdit* include_edit_ = nullptr;

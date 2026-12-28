@@ -47,6 +47,7 @@ class SearchWidget : public QWidget {
   const std::string& source() const { return source_; }
   const std::vector<SavedPreset>& presets() const { return presets_; }
   std::string role() const { return role_; }
+  void set_role(const std::string& role);
   void reset_layout_state();
   void set_source_and_tags(const QString& source, const QStringList& include_tags,
                            const QStringList& exclude_tags);
@@ -75,6 +76,10 @@ class SearchWidget : public QWidget {
   void rebuild_presets_row();
   void refresh_preview();
   void run_search();
+  void fetch_search_page(const std::string& cursor, int pages, unsigned epoch,
+                         std::vector<SearchHit> hits, long long total_estimate);
+  void show_search_hits(const std::vector<SearchHit>& hits, long long total_estimate, bool more);
+  void apply_role_ui();
   void schedule_preview();
   void load_presets();
   void save_presets();
@@ -91,7 +96,8 @@ class SearchWidget : public QWidget {
   QSettings* settings_ = nullptr;
   TagQueryDraft query_;
   std::string source_ = "danbooru";
-  std::string role_ = "overseer";
+  std::string role_ = "partner";
+  unsigned search_epoch_ = 0;
   PreviewResponse preview_;
   std::vector<SavedPreset> presets_;
 

@@ -88,6 +88,7 @@ class MediaWidget : public QWidget {
 
     std::vector<MediaRootStatus> roots_;
     std::map<std::string, int> unreviewed_;
+    bool unreviewed_truncated_{false};
     MediaDirListing listing_;
     std::vector<MediaFileEntry> visible_files_;
 

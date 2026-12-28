@@ -150,7 +150,25 @@ int main() {
   // Role, trigger preview.
   expect(dashboard_role_from_json("{\"role\":\"partner\"}") == DashboardRole::Partner, "partner role");
   expect(dashboard_role_from_json("{\"role\":\"overseer\"}") == DashboardRole::Overseer, "overseer role");
-  expect(dashboard_role_from_json("junk") == DashboardRole::Overseer, "role default overseer");
+  expect(dashboard_role_from_json(
+             "{\"session\":{\"account\":{\"name\":\"local\",\"role\":\"overseer\"}}}") ==
+             DashboardRole::Overseer,
+         "health overseer role");
+  expect(dashboard_role_from_json(
+             "{\"session\":{\"account\":{\"name\":\"pat\",\"role\":\"partner\"}}}") ==
+             DashboardRole::Partner,
+         "health partner role");
+  expect(dashboard_role_from_json("{\"session\":{\"account\":null}}") == DashboardRole::Partner,
+         "health missing account is partner");
+  expect(dashboard_role_from_json("junk") == DashboardRole::Partner, "role default partner");
+  {
+    const auto page = catalog_images_page_from_json(
+        "{\"images\":[{\"id\":\"img1\",\"sha256\":\"abc\",\"review_state\":\"inbox\"}],"
+        "\"cursor\":\"next\"}");
+    expect(page.images.size() == 1 && page.cursor == "next", "catalog page cursor");
+    expect(catalog_images_url("", 80, "next").find("cursor=next") != std::string::npos,
+           "catalog cursor url");
+  }
   expect(trigger_preview("charlotte") == "rp_charlotte", "trigger preview");
   expect(trigger_preview("") == "rp_name", "trigger preview empty");
   expect(trigger_preview("  ") == "rp_name", "trigger preview blank");
@@ -183,10 +201,14 @@ int main() {
   expect(promote_request_json(true) == "{\"adult_confirmed\":true}", "promote body");
   expect(promote_request_json(false) == "{\"adult_confirmed\":false}", "promote body false");
   {
-    const std::string body = adult_review_request_json("passed");
-    expect(body.find("\"state\":\"passed\"") != std::string::npos &&
-               body.find("\"notes\":\"\"") != std::string::npos,
-           "adult review body");
+    const std::string passed = adult_review_request_json("passed");
+    expect(passed.find("\"state\":\"passed\"") != std::string::npos &&
+               passed.find("\"notes\":\"\"") != std::string::npos,
+           "adult review passed body");
+    const std::string failed = adult_review_request_json("failed");
+    expect(failed.find("\"state\":\"failed\"") != std::string::npos &&
+               failed.find("\"notes\":\"\"") != std::string::npos,
+           "adult review failed body");
   }
   {
     const std::string body =

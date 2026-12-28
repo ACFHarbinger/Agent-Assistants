@@ -195,9 +195,23 @@ int main() {
   expect(rp::dashboard::json_lite::parse(R"({"role": "partner"})", session), "parse session");
   expect(parse_session_role(session) == DashboardRole::Partner, "partner role");
   expect(parse_session_role(session, DashboardRole::Overseer) == DashboardRole::Partner, "partner kept");
+  Value overseer_session;
+  expect(rp::dashboard::json_lite::parse(R"({"role": "overseer"})", overseer_session),
+         "parse overseer session");
+  expect(parse_session_role(overseer_session) == DashboardRole::Overseer, "overseer role");
+  Value health_overseer;
+  expect(rp::dashboard::json_lite::parse(
+             R"({"session":{"account":{"name":"local","role":"overseer"}}})", health_overseer),
+         "parse health overseer");
+  expect(parse_session_role(health_overseer) == DashboardRole::Overseer, "health overseer role");
+  Value health_partner;
+  expect(rp::dashboard::json_lite::parse(
+             R"({"session":{"account":{"name":"pat","role":"partner"}}})", health_partner),
+         "parse health partner");
+  expect(parse_session_role(health_partner) == DashboardRole::Partner, "health partner role");
   Value empty_session;
   expect(rp::dashboard::json_lite::parse("{}", empty_session), "parse empty session");
-  expect(parse_session_role(empty_session) == DashboardRole::Overseer, "default overseer");
+  expect(parse_session_role(empty_session) == DashboardRole::Partner, "default partner");
 
   // Locked chips (#59): permanent badges and locked flags cannot be removed,
   // even when a payload sets removable=true. Partners are read-only.
