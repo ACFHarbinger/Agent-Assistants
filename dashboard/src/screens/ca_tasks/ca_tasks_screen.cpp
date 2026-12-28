@@ -208,6 +208,7 @@ void CaTasksWidget::show_detail() {
     for (auto* b : {advance_btn_, retry_btn_, cancel_btn_, complete_btn_}) b->setEnabled(false);
     member_combo_->setEnabled(false);
     timeline_tree_->clear();
+    timeline_tree_->setProperty("timelineTaskId", QString());
     timeline_label_->setText(QStringLiteral("Timeline"));
     return;
   }
@@ -253,10 +254,20 @@ void CaTasksWidget::show_detail() {
 }
 
 void CaTasksWidget::load_timeline() {
-  timeline_tree_->clear();
-  if (!selected_ || !api_) return;
-  timeline_label_->setText(QStringLiteral("Timeline"));
+  if (!selected_ || !api_) {
+    timeline_tree_->clear();
+    timeline_tree_->setProperty("timelineTaskId", QString());
+    return;
+  }
   const std::string id = selected_->id;
+  const QString id_q = q(id);
+  // Keep the previous events while this task's timeline reloads. Clear only when
+  // the tree still belongs to another task, so a failed reply cannot blank it.
+  if (timeline_tree_->property("timelineTaskId").toString() != id_q) {
+    timeline_tree_->clear();
+    timeline_label_->setText(QStringLiteral("Timeline"));
+    timeline_tree_->setProperty("timelineTaskId", id_q);
+  }
   api_->send(rp::dashboard::ApiRequest{"GET", q(timeline_path(id)), {}, {}, {}, 10000, true}, this,
              [this, id](const rp::dashboard::ApiResponse& res) {
                if (!selected_ || selected_->id != id) return;  // a newer selection won

@@ -281,10 +281,6 @@ void AtlasDecisionsPanel::refresh() {
                                             static_cast<size_t>(resp.raw_body.size()));
                      const std::string msg = format_decisions_fetch_error(
                          resp.status, resp.error.toStdString(), body);
-                     self->has_payload_ = false;
-                     self->ledger_ = LoreDecisionsLedger{};
-                     self->displayed_.clear();
-                     self->clear_cards();
                      self->status_strip_->set_error(QString::fromStdString(msg));
                      self->summary_label_->setText(
                          QStringLiteral("Could not load canon decisions."));

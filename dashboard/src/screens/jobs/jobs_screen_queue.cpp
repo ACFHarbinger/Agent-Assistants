@@ -87,8 +87,8 @@ void JobQueueWidget::reload() {
       std::vector<std::string> wfs;
       if (parse_workflows_json(std::string_view(body.constData(), body.size()), wfs)) {
         set_workflows(wfs);
-        complete_fetch_leg();
       }
+      complete_fetch_leg();
     } else {
       in_flight_ = 0;
       const QString err = wf_rep.error;
@@ -104,8 +104,8 @@ void JobQueueWidget::reload() {
       std::vector<JobRecord> list;
       if (parse_jobs_list_json(std::string_view(body.constData(), body.size()), list)) {
         set_jobs(list);
-        complete_fetch_leg();
       }
+      complete_fetch_leg();
     } else {
       in_flight_ = 0;
       const QString err = jobs_rep.error;

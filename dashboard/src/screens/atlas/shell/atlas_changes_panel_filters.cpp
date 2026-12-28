@@ -121,25 +121,11 @@ void AtlasChangesPanel::fetch_with_plan(const SinceQueryPlan& plan, int fallback
       const std::string body(resp.raw_body.constData(), static_cast<size_t>(resp.raw_body.size()));
       const std::string msg =
           format_changes_fetch_error(resp.status, resp.error.toStdString(), body, plan.raw_input);
-      last_feed_ = LoreRecentChangesFeed{};
-      displayed_changes_.clear();
-      raw_feed_json_.clear();
-      filtered_feed_json_.clear();
-      total_in_window_ = 0;
-      entityless_in_window_ = 0;
-      hidden_entityless_ = 0;
-      selected_commit_sha_.clear();
-      update_selected_commit_banner();
-      refresh_filter_controls();
-      refresh_author_combo();
-      refresh_entity_chip_row();
-      rebuild_cards();
       status_strip_->set_error(QString::fromStdString(msg));
       summary_label_->setText(
           resp.status == 400
               ? QStringLiteral("Invalid revision — enter a valid git ref or YYYY-MM-DD date, or pick a preset.")
               : QStringLiteral("Control server unavailable — start the server and click Retry."));
-      emit feed_changed();
       emit feed_load_completed(false);
       return;
     }

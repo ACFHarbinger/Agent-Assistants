@@ -384,7 +384,11 @@ bool WorkbenchWidget::run_graph(QString* error) {
       set_status(msg, true);
       return false;
     }
-    if (stop_btn_) stop_btn_->setEnabled(true);
+    // Stop stays off until this submit's run id is known. Clear any previous id
+    // so a Stop during submit cannot target the old run.
+    active_run_id_.clear();
+    if (poll_timer_) poll_timer_->stop();
+    if (stop_btn_) stop_btn_->setEnabled(false);
     set_status(dry_run ? QStringLiteral("Submitting dry-run to /workbench/runs…")
                        : QStringLiteral("Submitting run to /workbench/runs…"));
     QPointer<WorkbenchWidget> guard(this);
@@ -412,6 +416,7 @@ bool WorkbenchWidget::run_graph(QString* error) {
                       guard->apply_run_status(st, guard->active_log_lines_);
                       if (!guard->active_run_id_.isEmpty() && !is_terminal_status(st)) {
                         guard->poll_timer_->start();
+                        if (guard->stop_btn_) guard->stop_btn_->setEnabled(true);
                       } else if (guard->stop_btn_) {
                         guard->stop_btn_->setEnabled(false);
                       }
