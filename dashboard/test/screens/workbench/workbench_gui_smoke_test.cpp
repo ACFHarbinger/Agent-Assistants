@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QHostAddress>
+#include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -166,6 +167,64 @@ int main(int argc, char* argv[]) {
           "Graph Builder live logs read the lines array");
     w->set_api_client(nullptr);
     w->stop_run();
+  }
+
+  // 6c. Stop during a pending POST /workbench/runs must still reach the stop route.
+  {
+    QTcpServer server;
+    check(server.listen(QHostAddress::LocalHost, 0), "workbench stop fake control binds a spare port");
+    QPointer<QTcpSocket> held_launch;
+    bool saw_stop = false;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+      while (QTcpSocket* socket = server.nextPendingConnection()) {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+          const QByteArray req = socket->readAll();
+          const QByteArray path = req.split(' ').value(1);
+          if (req.startsWith("POST") && path == "/workbench/runs") {
+            held_launch = socket;
+            return;
+          }
+          QByteArray body = R"({"ok":true})";
+          if (path.contains("/stop")) {
+            saw_stop = path.startsWith("/workbench/runs/runstop01/stop");
+            body = R"({"id":"runstop01","status":"cancelled"})";
+          } else if (path.startsWith("/workbench/runs/runstop01/logs")) {
+            body = R"({"id":"runstop01","lines":[],"next_seq":0})";
+          } else if (path.startsWith("/workbench/runs/runstop01")) {
+            body = R"({"id":"runstop01","status":"cancelled"})";
+          }
+          socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                        QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+          socket->disconnectFromHost();
+        });
+      }
+    });
+    rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
+        rp::dashboard::validate_control_url("http://127.0.0.1:" + std::to_string(server.serverPort()))
+            .url,
+        {}});
+    w->set_api_client(&api);
+    QString stop_err;
+    check(w->run_graph(&stop_err), "pending-stop run submits to the fake control server");
+    QElapsedTimer wait_launch;
+    wait_launch.start();
+    while (wait_launch.elapsed() < 3000 && held_launch.isNull()) {
+      QApplication::processEvents();
+    }
+    check(!held_launch.isNull(), "launch POST is held until Stop is requested");
+    w->stop_run();
+    const QByteArray launch_body = R"({"id":"runstop01","status":"running"})";
+    held_launch->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                       QByteArray::number(launch_body.size()) + "\r\nConnection: close\r\n\r\n" +
+                       launch_body);
+    held_launch->disconnectFromHost();
+    QElapsedTimer wait_stop;
+    wait_stop.start();
+    while (wait_stop.elapsed() < 3000 && !saw_stop) {
+      QApplication::processEvents();
+    }
+    check(saw_stop, "Stop during a pending launch still posts /workbench/runs/{id}/stop");
+    w->set_api_client(nullptr);
   }
 
   // 7. Lane 22: Multi-select, copy/paste, undo, redo.

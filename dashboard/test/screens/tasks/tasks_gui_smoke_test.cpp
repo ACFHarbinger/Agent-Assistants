@@ -13,6 +13,7 @@
 #include <iostream>
 #include "support/isolated_settings.hpp"
 
+#include "core/screen.h"
 #include "screens/tasks/register.hpp"
 #include "screens/tasks/tasks_screen.hpp"
 
@@ -167,6 +168,47 @@ int main(int argc, char** argv) {
          "Reset filters restores Showing 2 of 2 tasks");
   expect(!widget->is_reset_filters_visible(),
          "Reset filters hides again after clearing");
+
+  // Deep links must decode query values the same way as shell navigation.
+  {
+    rp::dashboard::NavigationRequest got;
+    rp::dashboard::ScreenContext ctx;
+    ctx.navigate = [&](const rp::dashboard::NavigationRequest& req) { got = req; };
+    screen->attach(ctx);
+    const std::string go_payload = R"json({
+      "unread": 0,
+      "pending": 1,
+      "open": 1,
+      "tasks": [{
+        "id": "33333333333333333333333333333333",
+        "title": "Encoded Review Link",
+        "description": "Open the encoded folder",
+        "where": "Review",
+        "link": "#/review?dir=foo%2Fbar",
+        "created_by": "grok",
+        "created_at": "2026-12-28T12:00:00Z",
+        "status": "pending",
+        "read_at": "2026-12-28T12:00:00Z",
+        "items": [],
+        "history": []
+      }]
+    })json";
+    TaskList go_list;
+    expect(parse_task_list_json(go_payload, go_list), "parse encoded-link task list");
+    widget->set_task_list(go_list);
+    QPushButton* go = nullptr;
+    for (auto* btn : widget->findChildren<QPushButton*>()) {
+      if (btn->text() == QLatin1String("Go")) {
+        go = btn;
+        break;
+      }
+    }
+    expect(go != nullptr, "encoded-link task shows a Go button");
+    go->click();
+    expect(got.screen_id == "review", "Tasks Go navigates to review");
+    expect(got.params.count("dir") == 1 && got.params.at("dir") == "foo/bar",
+           "Tasks Go decodes dir=foo%2Fbar to foo/bar");
+  }
 
   // If RP_TASKS_LIVE_PORT is set, also drive real Qt network reload against live server.
   if (const char* port_env = std::getenv("RP_TASKS_LIVE_PORT"); port_env && *port_env) {

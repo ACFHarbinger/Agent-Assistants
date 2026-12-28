@@ -14,41 +14,12 @@
 #include <vector>
 
 #include "core/json/json_lite.hpp"
+#include "core/url_policy.hpp"
 #include "screens/extract/player/flow_layout.hpp"
 #include "ui/frame/content_height.hpp"
 #include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::overview {
-
-namespace {
-
-rp::dashboard::NavigationRequest parse_local_nav_uri(const std::string& raw) {
-  rp::dashboard::NavigationRequest req;
-  std::string s = raw;
-  if (s.rfind("#/", 0) == 0) s.erase(0, 2);
-  else if (!s.empty() && s[0] == '/') s.erase(0, 1);
-  const size_t qpos = s.find('?');
-  req.screen_id = (qpos == std::string::npos) ? s : s.substr(0, qpos);
-  if (qpos != std::string::npos) {
-    const std::string qs = s.substr(qpos + 1);
-    size_t start = 0;
-    while (start <= qs.size()) {
-      size_t amp = qs.find('&', start);
-      const std::string part =
-          (amp == std::string::npos) ? qs.substr(start) : qs.substr(start, amp - start);
-      if (!part.empty()) {
-        size_t eq = part.find('=');
-        if (eq == std::string::npos) req.params[part] = "";
-        else req.params[part.substr(0, eq)] = part.substr(eq + 1);
-      }
-      if (amp == std::string::npos) break;
-      start = amp + 1;
-    }
-  }
-  return req;
-}
-
-}  // namespace
 
 OverviewWidget::OverviewWidget(QWidget* parent) : QWidget(parent) {
   build_ui();
@@ -294,7 +265,7 @@ void OverviewScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api_client(ctx.api);
   if (ctx.navigate) {
     widget_->set_navigate_callback([nav = ctx.navigate](const std::string& uri) {
-      nav(parse_local_nav_uri(uri));
+      nav(rp::dashboard::parse_navigation_uri(uri));
     });
   }
 }

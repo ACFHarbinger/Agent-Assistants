@@ -7,6 +7,7 @@
 #include <iostream>
 #include "support/isolated_settings.hpp"
 
+#include "core/screen.h"
 #include "screens/overview/overview_screen.hpp"
 #include "screens/overview/register.hpp"
 
@@ -64,6 +65,18 @@ int main(int argc, char** argv) {
   widget->set_overview_data(zero_actionable);
   expect(!widget->is_pending_card_emphasized(), "pending card returns to neutral at 0");
   expect(!widget->is_ready_card_emphasized(), "ready card returns to neutral at 0");
+
+  // Deep links must decode query values the same way as shell navigation.
+  {
+    rp::dashboard::NavigationRequest got;
+    rp::dashboard::ScreenContext ctx;
+    ctx.navigate = [&](const rp::dashboard::NavigationRequest& req) { got = req; };
+    screen->attach(ctx);
+    widget->jump_to("#/review?dir=foo%2Fbar");
+    expect(got.screen_id == "review", "Overview jump navigates to review");
+    expect(got.params.count("dir") == 1 && got.params.at("dir") == "foo/bar",
+           "Overview jump decodes dir=foo%2Fbar to foo/bar");
+  }
 
   if (const char* port_env = std::getenv("RP_OVERVIEW_LIVE_PORT"); port_env && *port_env) {
     rp::dashboard::ApiClient live(rp::dashboard::ApiTarget{

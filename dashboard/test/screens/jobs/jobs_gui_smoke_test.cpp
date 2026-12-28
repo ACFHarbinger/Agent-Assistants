@@ -1,10 +1,13 @@
 #include <QApplication>
 #include <QEventLoop>
 #include <QFrame>
+#include <QHostAddress>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 #include <QTimer>
 
@@ -236,6 +239,57 @@ int main(int argc, char** argv) {
     if (cmd.id == "jobs.reload" && cmd.shortcut == "F5") saw_reload_cmd = true;
   }
   expect(saw_reload_cmd, "palette command jobs.reload is F5");
+
+  // A 200 whose body fails parse_jobs_list_json must finish the fetch, keep
+  // the previous jobs, and show the parse error instead of staying Loading.
+  {
+    QTcpServer server;
+    expect(server.listen(QHostAddress::LocalHost, 0), "jobs fake control binds a spare port");
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+      while (QTcpSocket* socket = server.nextPendingConnection()) {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+          const QByteArray req = socket->readAll();
+          const QByteArray path = req.split(' ').value(1);
+          QByteArray body = R"({"ok":true})";
+          if (path.startsWith("/workflows")) {
+            body = R"({"workflows":["character_lock.v1"]})";
+          } else if (path.startsWith("/jobs")) {
+            body = "{not-json";
+          } else if (path.startsWith("/workbench/runs")) {
+            body = R"({"runs":[]})";
+          }
+          socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                        QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+          socket->disconnectFromHost();
+        });
+      }
+    });
+    rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
+        rp::dashboard::validate_control_url("http://127.0.0.1:" + std::to_string(server.serverPort()))
+            .url,
+        {}});
+    widget->set_api_client(&api);
+    const std::string kept_id = widget->selected_job_id();
+    const std::size_t kept_count = widget->jobs().size();
+    expect(kept_count == 2, "parse-failure reload starts from the two seeded jobs");
+    bool saw_parse_error = false;
+    QObject::connect(widget, &JobQueueWidget::error_occurred, &app, [&](const QString& msg) {
+      if (msg.contains(QStringLiteral("Invalid JSON"))) saw_parse_error = true;
+    });
+    widget->reload();
+    for (int i = 0; i < 80 && strip->property("statusState").toString() == QLatin1String("loading");
+         ++i) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+      QTest::qWait(20);
+    }
+    expect(strip->property("statusState").toString() != QLatin1String("loading"),
+           "a 200 with unreadable /jobs JSON does not leave the strip Loading");
+    expect(saw_parse_error || strip_text(strip).contains(QStringLiteral("Invalid JSON")),
+           "a 200 with unreadable /jobs JSON shows the parse error");
+    expect(widget->jobs().size() == kept_count, "parse failure keeps the previous jobs");
+    expect(widget->selected_job_id() == kept_id, "parse failure keeps the selected job");
+    widget->set_api_client(nullptr);
+  }
 
   rp::dashboard::ApiClient closed_port(rp::dashboard::ApiTarget{
       rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
