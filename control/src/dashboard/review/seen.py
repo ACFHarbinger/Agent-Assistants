@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
+from src.shared.errors import JobError
 from src.shared.paths import data_root
 
 _ROOTS = {"concepts", "clips", "models", "ui", "art_models", "outfits"}
@@ -42,23 +43,36 @@ def _locked() -> Iterator[Path]:
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
-def _load(path: Path) -> list[dict]:
+def _unreadable(path: Path) -> JobError:
+    return JobError(
+        f"dashboard/{path.name} could not be read as a seen list. It has not been changed: "
+        "repair it or move it aside, then try again.",
+        409,
+    )
+
+
+def _load(path: Path) -> list:
+    """The stored rows. A store that exists but cannot be understood is refused, because
+    an empty or reduced answer here would be written back over it by the next save."""
     if not path.is_file():
         return []
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            return []
+        raw = json.loads(text)
+    except (OSError, ValueError) as exc:
+        raise _unreadable(path) from exc
     if isinstance(raw, dict) and isinstance(raw.get("items"), list):
         rows = raw["items"]
     elif isinstance(raw, list):
         rows = raw
     else:
-        return []
-    return [row for row in rows if isinstance(row, dict) and row.get("path") and row.get("root") in _ROOTS]
+        raise _unreadable(path)
+    return list(rows)
 
 
-def _save(path: Path, items: list[dict]) -> None:
+def _save(path: Path, items: list) -> None:
     payload = json.dumps({"items": items}, ensure_ascii=False, indent=2) + "\n"
     tmp = path.with_suffix(".tmp")
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -80,6 +94,8 @@ def index() -> set[tuple[str, str, str]]:
         items = _load(path)
     out: set[tuple[str, str, str]] = set()
     for row in items:
+        if not isinstance(row, dict) or row.get("root") not in _ROOTS or not row.get("path"):
+            continue
         rel = "/".join(p for p in str(row.get("path") or "").split("/") if p)
         out.add(_key(str(row.get("root") or ""), rel, str(row.get("worktree") or "")))
     return out
@@ -93,6 +109,8 @@ def mark(root: str, rel: str, worktree: str | None = None) -> dict:
     with _locked() as path:
         items = _load(path)
         for existing in items:
+            if not isinstance(existing, dict):
+                continue
             if _key(str(existing.get("root") or ""), "/".join(p for p in str(existing.get("path") or "").split("/") if p), str(existing.get("worktree") or "")) == _key(root, rel, tree):
                 return existing
         items.append(row)
@@ -115,7 +133,7 @@ def mark_many(entries: list[tuple[str, str, str]]) -> int:
         items = _load(path)
         have = {
             _key(str(r.get("root") or ""), "/".join(p for p in str(r.get("path") or "").split("/") if p), str(r.get("worktree") or ""))
-            for r in items
+            for r in items if isinstance(r, dict)
         }
         for key, row in wanted.items():
             if key not in have:

@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.agents.routes import ANY, OVERSEER
-from src.dashboard.review import media
+from src.dashboard.review import media, seen
 from src.server import routes, serve
 from src.server.accounts import bootstrap_overseer, save_account
 from src.shared.errors import JobError
@@ -157,7 +157,9 @@ class MediaTests(unittest.TestCase):
         listing = media.list_dir("ui", "icons")
         self.assertTrue(all(f["seen"] for f in listing["files"]))
         self.assertTrue(media.list_dir("ui", "icons/sub")["files"][0]["seen"])
-        self.assertEqual(media.mark_dir_seen("ui", "icons", None, True)["marked"], 0)
+        again = media.mark_dir_seen("ui", "icons", None, True)
+        self.assertEqual(again["marked"], 0)
+        self.assertFalse(again["truncated"])
         self.assertEqual(len(media.latest_verdicts("ui")["verdicts"]), 1)  # seen never writes a verdict
 
     def test_mark_dir_seen_not_recursive_and_rejects_bad_input(self):
@@ -362,6 +364,84 @@ class MediaTests(unittest.TestCase):
                 urllib.request.urlopen(req)
             self.assertEqual(ctx.exception.code, 403, path)
             ctx.exception.close()
+
+    def test_corrupt_seen_store_is_not_replaced_by_mark(self):
+        store = seen.store_path()
+        kept = {"items": [
+            {"root": "ui", "path": "icons/cost.png", "worktree": "", "seen_at": "2026-01-01T00:00:00Z"},
+            {"root": "legacy", "path": "old.png", "worktree": "", "seen_at": "2026-01-01T00:00:00Z"},
+        ]}
+        store.write_text(json.dumps(kept), encoding="utf-8")
+        media.mark_seen("ui", "icons/cost.svg")
+        saved = json.loads(store.read_text(encoding="utf-8"))
+        roots = {(row["root"], row["path"]) for row in saved["items"]}
+        self.assertIn(("legacy", "old.png"), roots)
+        self.assertIn(("ui", "icons/cost.png"), roots)
+        self.assertIn(("ui", "icons/cost.svg"), roots)
+
+        store.write_text("{not json", encoding="utf-8")
+        with self.assertRaises(JobError) as ctx:
+            media.mark_seen("ui", "icons/cost.png")
+        self.assertEqual(ctx.exception.status, 409)
+        self.assertEqual(store.read_text(encoding="utf-8"), "{not json")
+
+        store.write_text('{"items": "nope"}', encoding="utf-8")
+        with self.assertRaises(JobError):
+            seen.mark("ui", "icons/cost.png")
+        self.assertEqual(store.read_text(encoding="utf-8"), '{"items": "nope"}')
+
+        store.write_text(json.dumps(kept), encoding="utf-8")
+        with patch.object(Path, "read_text", side_effect=OSError("denied")):
+            with self.assertRaises(JobError):
+                seen.mark("ui", "icons/cost.svg")
+        self.assertEqual(json.loads(store.read_text(encoding="utf-8")), kept)
+
+    def test_mark_dir_seen_reports_listing_and_walk_caps(self):
+        many = self.ui / "many"
+        many.mkdir()
+        for i in range(media._MAX + 1):
+            (many / f"f{i:04d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        capped = media.mark_dir_seen("ui", "many", None, False)
+        self.assertEqual(capped["files"], media._MAX)
+        self.assertTrue(capped["truncated"])
+
+        walk = self.ui / "walk"
+        walk.mkdir()
+        (walk / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (walk / "b.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (walk / "sub").mkdir()
+        (walk / "sub" / "c.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        with patch.object(media, "_MARK_DIR_CAP", 2):
+            cut = media.mark_dir_seen("ui", "walk", None, True)
+        self.assertEqual(cut["files"], 2)
+        self.assertTrue(cut["truncated"])
+
+    def test_merged_listing_skips_unknown_worktree_and_keeps_invalid_path(self):
+        trees = {}
+        for ident in ("tree-a", "tree-b"):
+            root = Path(self._tmp.name) / ident
+            folder = root / "game" / "art" / "ui" / "icons"
+            folder.mkdir(parents=True)
+            (folder / f"{ident}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            trees[ident] = root
+        def path_for(ident):
+            if ident == "gone":
+                raise JobError("unknown worktree", 404)
+            return trees[ident]
+        with patch.dict(os.environ, {"ROGUE_PLAY_MEDIA_UI": ""}), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("tree-a", trees["tree-a"]), ("gone", Path("/nope")),
+                                           ("tree-b", trees["tree-b"])]), \
+                patch.object(media.worktrees, "path_for", side_effect=path_for):
+            listing = media.list_dir("ui", "icons")
+            names = {(f["name"], f.get("worktree")) for f in listing["files"]}
+            self.assertEqual(names, {("tree-a.png", "tree-a"), ("tree-b.png", "tree-b")})
+            with self.assertRaises(JobError) as ctx:
+                media.list_dir("ui", "../etc")
+            self.assertEqual(str(ctx.exception), "invalid media path")
+            missing = media.list_dir("ui", "absent")
+            self.assertEqual(missing["files"], [])
+            self.assertEqual(missing["dirs"], [])
 
 
 if __name__ == "__main__":

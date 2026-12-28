@@ -11,8 +11,9 @@ from urllib.parse import urlencode
 
 import pytest
 from src.artlab.png_edit import encode_png
-from src.dashboard.review import caption_review
+from src.dashboard.review import caption_bundles, caption_review
 from src.server import routes, serve
+from src.shared.errors import JobError
 
 from rp_host import needs_host, needs_package
 
@@ -164,9 +165,24 @@ def test_configured_root_large_edit_and_no_trigger(review, monkeypatch):
 def test_new_bundle_can_use_a_plan_without_html(review):
     port, folder, source, data = review
     (folder / "captions.html").unlink()
-    source.rename(folder.parent / "relocated")
-    (folder.parent / "plan.json").write_text('{"trigger":"marker","images":"relocated"}')
+    source.rename(folder / "relocated")
+    (folder / "plan.json").write_text('{"trigger":"marker","images":"relocated"}')
     assert _request(port, "image", bundle=data["bundle"], file="other.png", size="full") == _png(4)
+
+
+def test_caption_config_path_cannot_leave_the_bundle(tmp_path, monkeypatch):
+    monkeypatch.delenv("ROGUE_PLAY_CAPTION_IMAGES", raising=False)
+    folder = tmp_path / "bundle"
+    inside = folder / "images"
+    outside = tmp_path / "outside"
+    inside.mkdir(parents=True)
+    outside.mkdir()
+    assert caption_bundles.images(folder, {"images": "images"}, {}, "main.png") == inside.resolve()
+    for source in (str(outside), "../outside", ".."):
+        with pytest.raises(JobError, match="stay inside the review bundle"):
+            caption_bundles.images(folder, {"images": source}, {}, "main.png")
+    monkeypatch.setenv("ROGUE_PLAY_CAPTION_IMAGES", str(outside))
+    assert caption_bundles.images(folder, {"images": str(outside)}, {}, "main.png") == outside
 
 
 def _snapshot(folder):
