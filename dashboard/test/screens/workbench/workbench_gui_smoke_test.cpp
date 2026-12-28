@@ -1,12 +1,19 @@
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 
 #include <clocale>
 #include <cstdlib>
 #include <iostream>
+#include <string>
 
+#include "core/url_policy.hpp"
+#include "net/api_client.hpp"
 #include "screens/workbench/register.hpp"
 #include "screens/workbench/workbench_widget.hpp"
 #include "support/isolated_settings.hpp"
@@ -118,6 +125,48 @@ int main(int argc, char* argv[]) {
         "run log records offline dry-run trace");
   check(w->run_log_text().contains(QStringLiteral("[node:n1] done")),
         "run log records per-node completion");
+
+  // 6b. Live run logs come from GET /workbench/runs/{id}/logs as {id, lines, next_seq}.
+  {
+    QTcpServer server;
+    check(server.listen(QHostAddress::LocalHost, 0), "workbench fake control binds a spare port");
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+      while (QTcpSocket* socket = server.nextPendingConnection()) {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+          const QByteArray req = socket->readAll();
+          const QByteArray path = req.split(' ').value(1);
+          QByteArray body = R"({"ok":true})";
+          if (req.startsWith("POST") && path == "/workbench/runs") {
+            body = R"({"id":"runlive01","status":"running"})";
+          } else if (path.startsWith("/workbench/runs/runlive01/logs")) {
+            body = R"({"id":"runlive01","lines":[{"seq":1,"line":"[workbench] live line from lines"}],"next_seq":1})";
+          } else if (path.startsWith("/workbench/runs/runlive01")) {
+            body = R"({"id":"runlive01","status":"running"})";
+          }
+          socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                        QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+          socket->disconnectFromHost();
+        });
+      }
+    });
+    rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
+        rp::dashboard::validate_control_url("http://127.0.0.1:" + std::to_string(server.serverPort()))
+            .url,
+        {}});
+    w->set_api_client(&api);
+    QString live_err;
+    check(w->run_graph(&live_err), "live run submits to the fake control server");
+    QElapsedTimer wait;
+    wait.start();
+    while (wait.elapsed() < 3000 &&
+           !w->run_log_text().contains(QStringLiteral("live line from lines"))) {
+      QApplication::processEvents();
+    }
+    check(w->run_log_text().contains(QStringLiteral("live line from lines")),
+          "Graph Builder live logs read the lines array");
+    w->set_api_client(nullptr);
+    w->stop_run();
+  }
 
   // 7. Lane 22: Multi-select, copy/paste, undo, redo.
   const std::size_t base_nodes = w->graph().nodes.size();

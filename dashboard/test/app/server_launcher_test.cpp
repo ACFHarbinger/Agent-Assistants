@@ -405,7 +405,7 @@ int main(int argc, char* argv[]) {
           "no second server is started next to it");
     std::string error;
     check(control.snapshot().state == RunState::kRunningAttached && !control.stop(&error) &&
-              !control.restart(&error) && !other.stop_server(),
+              !control.restart(other.options(), &error) && !other.stop_server(),
           "Server screen refuses to stop or restart it");
     other.stop_if_owned();
     app.processEvents();

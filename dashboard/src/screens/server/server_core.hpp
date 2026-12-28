@@ -74,7 +74,7 @@ class ServerControl {
   virtual StatusSnapshot snapshot() const = 0;
   virtual bool start(const ServerLaunchOptions& options, std::string* error) = 0;
   virtual bool stop(std::string* error) = 0;
-  virtual bool restart(std::string* error) = 0;
+  virtual bool restart(const ServerLaunchOptions& options, std::string* error) = 0;
   virtual std::vector<std::string> log_tail(std::size_t max_lines) const = 0;
 };
 

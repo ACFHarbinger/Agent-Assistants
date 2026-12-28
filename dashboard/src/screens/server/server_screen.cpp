@@ -12,6 +12,8 @@
 #include <QScrollBar>
 #include <QVBoxLayout>
 
+#include <string>
+
 #include "core/ca_control.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
@@ -24,6 +26,27 @@ namespace {
 
 constexpr int kPollMs = 1000;
 constexpr std::size_t kLogTailLines = 200;
+
+bool endpoint_is_up(RunState state) {
+  return state == RunState::kStarting || state == RunState::kRunningOwned ||
+         state == RunState::kRunningAttached;
+}
+
+ServerLaunchOptions endpoint_that_came_up(const StatusSnapshot& snap,
+                                          const ServerLaunchOptions& fallback) {
+  ServerLaunchOptions out = fallback;
+  const auto colon = snap.endpoint.rfind(':');
+  if (colon == std::string::npos || colon == 0 || colon + 1 >= snap.endpoint.size()) return out;
+  try {
+    const int port = std::stoi(snap.endpoint.substr(colon + 1));
+    if (port > 0 && port <= 65535) {
+      out.host = snap.endpoint.substr(0, colon);
+      out.port = port;
+    }
+  } catch (...) {
+  }
+  return out;
+}
 
 QLabel* card_title(QWidget* parent, const QString& text) {
   auto* label = new QLabel(text, parent);
@@ -291,12 +314,18 @@ void ServerWidget::on_restart() {
   }
   persist_form();
   std::string error;
-  if (control_->restart(&error)) {
+  if (control_->restart(form.options, &error)) {
     status_strip_->clear();
-    apply_endpoint_to_api(form.options);
-  } else {
-    status_strip_->set_error(QString::fromStdString(error));
+    refresh_now();
+    const StatusSnapshot snap = control_->snapshot();
+    // Follow the endpoint the launcher actually applied, and only once it is
+    // starting or already answering. A refused restart leaves the client put.
+    if (endpoint_is_up(snap.state)) {
+      apply_endpoint_to_api(endpoint_that_came_up(snap, form.options));
+    }
+    return;
   }
+  status_strip_->set_error(QString::fromStdString(error));
   refresh_now();
 }
 

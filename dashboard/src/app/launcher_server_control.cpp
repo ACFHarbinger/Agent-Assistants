@@ -78,13 +78,22 @@ bool LauncherServerControl::stop(std::string* error) {
   return launcher_->stop_server();
 }
 
-bool LauncherServerControl::restart(std::string* error) {
+bool LauncherServerControl::restart(const ServerLaunchOptions& options, std::string* error) {
   if (!launcher_) {
     if (error) *error = "No server launcher in this build";
     return false;
   }
   if (launcher_->state() == ServerLauncher::State::kRunningAttached) {
     if (error) *error = "Attached to an external server; restart it where it was started";
+    return false;
+  }
+  const std::string invalid = validate_server_launch_options(options);
+  if (!invalid.empty()) {
+    if (error) *error = invalid;
+    return false;
+  }
+  if (!launcher_->set_options(options)) {
+    if (error) *error = launcher_->last_status().toStdString();
     return false;
   }
   launcher_->restart_server();
