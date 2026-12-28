@@ -344,14 +344,18 @@ void CaSettingsWidget::load_audit() {
       audit_notice_->setText(qs(describe_failure(reply, "Recent settings changes")));
       set_label_tone(audit_notice_, is_forbidden(reply) ? Tone::kError : Tone::kMuted);
       audit_notice_->show();
-      audit_table_->setRowCount(0);
-      audit_count_ = 0;
+      set_audit_open(audit_open_);
+      return;
+    }
+    std::vector<AuditRow> rows;
+    if (!parse_audit(reply.body, rows)) {
+      audit_notice_->setText(QStringLiteral("Recent settings changes sent a reply this screen cannot read."));
+      set_label_tone(audit_notice_, Tone::kError);
+      audit_notice_->show();
       set_audit_open(audit_open_);
       return;
     }
     audit_notice_->hide();
-    std::vector<AuditRow> rows;
-    parse_audit(reply.body, rows);
     std::sort(rows.begin(), rows.end(),
               [](const AuditRow& a, const AuditRow& b) { return a.observed_at > b.observed_at; });
     audit_count_ = static_cast<int>(rows.size());

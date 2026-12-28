@@ -156,6 +156,27 @@ int main(int argc, char* argv[]) {
         "health row");
   check(w->usage_tab()->quota_notice()->text().contains("needs the overseer role"), "quota refusal shown");
   check(w->usage_tab()->agent_box()->count() == 2, "budget agent picker");
+  fake.reply("GET", "/ca/budget?agent=grok", 200,
+             R"({"agent_id":"grok","limit_units":20.0,"spent_units":1.0,"paused":false,"updated_at":"t"})");
+  w->usage_tab()->refresh_budgets();
+  app.processEvents();
+  check(w->usage_tab()->budgets_table()->rowCount() == 2, "both agent budgets listed");
+  fake.reply("GET", "/ca/budget?agent=grok", 500, R"({"error":"budget store locked"})");
+  w->usage_tab()->refresh_budgets();
+  app.processEvents();
+  check(w->usage_tab()->budgets_table()->rowCount() == 2, "a failed budget GET keeps the last good rows");
+  check(w->usage_tab()->notice()->text().contains("budget store locked"),
+        "a failed budget GET shows the error: " + w->usage_tab()->notice()->text().toStdString());
+  fake.reply("GET", "/ca/budget?agent=grok", 200, "not-json");
+  w->usage_tab()->refresh_budgets();
+  app.processEvents();
+  check(w->usage_tab()->budgets_table()->rowCount() == 2, "an unreadable budget body keeps the last good rows");
+  check(w->usage_tab()->notice()->text().contains("cannot read"),
+        "an unreadable budget body shows the error: " + w->usage_tab()->notice()->text().toStdString());
+  fake.reply("GET", "/ca/budget?agent=grok", 200, "null");
+  w->usage_tab()->refresh_budgets();
+  app.processEvents();
+  check(w->usage_tab()->budgets_table()->rowCount() == 1, "a null budget is not listed after recovery");
   w->usage_tab()->limit_spin()->setValue(50);
   w->usage_tab()->agent_box()->setCurrentIndex(1);
   w->usage_tab()->set_budget();

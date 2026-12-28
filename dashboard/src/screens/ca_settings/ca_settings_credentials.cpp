@@ -72,11 +72,21 @@ void CredentialsTab::refresh() {
   ++generation_;
   set_notice({});
   load(kAccountsPath, "Connected accounts", [this](const std::string& body) {
-    parse_linked_accounts(body, accounts_);
+    std::vector<LinkedAccount> parsed;
+    if (!parse_linked_accounts(body, parsed)) {
+      set_notice("Connected accounts sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    accounts_ = std::move(parsed);
     show_accounts();
   });
   load(kCredentialFieldsPath, "Credential fields", [this](const std::string& body) {
-    parse_credential_fields(body, fields_);
+    std::vector<CredentialField> parsed;
+    if (!parse_credential_fields(body, parsed)) {
+      set_notice("Credential fields sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    fields_ = std::move(parsed);
     build_fields(fields_);
     for (const auto& f : fields_) {
       if (f.secret) load_status(f.id);

@@ -56,6 +56,8 @@ struct FakeServer {
   std::vector<ApiRequest> asked;
   int fail_status = -1;  // >= 0: every request gets this answer instead
   QByteArray fail_body;
+  QHash<QString, int> fail_status_for;     // path -> status, this path only
+  QHash<QString, QByteArray> fail_body_for;
   QString unlisted;  // a card /cast/meta does not list yet
   QHash<QString, QByteArray> instead;  // path -> body sent in place of the fixture
   bool long_names = false;             // longer made-up names, for the layout checks
@@ -107,6 +109,10 @@ struct FakeServer {
       return;
     }
     const QString path = request.path;
+    if (fail_status_for.contains(path)) {
+      done(reply(fail_status_for.value(path), fail_body_for.value(path)));
+      return;
+    }
     const char* name = nullptr;
     if (path == "/cast/meta") name = "meta";
     else if (path == "/cast/view?category=all&forms=0") name = "view_all";

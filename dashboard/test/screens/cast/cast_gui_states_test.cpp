@@ -29,6 +29,7 @@
 #include "screens/cast/cast_theme.hpp"
 #include "screens/cast/cast_widgets.hpp"
 #include "support/isolated_settings.hpp"
+#include "ui/frame/screen_status_strip.hpp"
 
 using namespace rp::dashboard::cast;
 using cast_test::ApiCallback;
@@ -431,6 +432,25 @@ void test_empty_tables_say_so() {
   CHECK(empty_note(shell.cast->health()->issues()).isEmpty());
 }
 
+void test_health_keeps_last_good_on_failed_get() {
+  Shell shell;
+  shell.cast->reload();
+  CHECK(shell.cast->health()->issues()->rowCount() == 2);
+  const QString summary = shell.cast->health()->summary();
+  shell.server.fail_status_for.insert("/cast/health", 503);
+  shell.server.fail_body_for.insert("/cast/health", cast_test::fixture("error_missing_dependency"));
+  shell.cast->reload();
+  CHECK(shell.cast->health()->issues()->rowCount() == 2);
+  CHECK(shell.cast->health()->locks()->rowCount() == 2);
+  CHECK(shell.cast->health()->summary() == summary);
+  CHECK(shell.cast->status_strip()->text().contains("yaml is not installed") ||
+        shell.cast->status_strip()->text().contains("missing"));
+  shell.server.fail_status_for.remove("/cast/health");
+  shell.server.fail_body_for.remove("/cast/health");
+  shell.cast->reload();
+  CHECK(shell.cast->health()->issues()->rowCount() == 2);
+}
+
 void test_footer_after_recovery() {
   Shell shell;
   std::string footer;
@@ -466,6 +486,7 @@ int main(int argc, char** argv) {
   test_names_in_charts_are_whole();
   test_matrix_scale();
   test_empty_tables_say_so();
+  test_health_keeps_last_good_on_failed_get();
   test_footer_after_recovery();
 
   if (g_failures) {
