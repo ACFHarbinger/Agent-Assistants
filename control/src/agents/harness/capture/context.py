@@ -106,14 +106,14 @@ def resolve_capture_session_id(hub: Hub, cx: Capture, harness: str, workspace: s
     nothing. A managed start still ``queued`` is not armed yet.
     """
     if explicit is not None and trim(explicit):
-        return trim(explicit)
+        return files.require_segment(explicit)
     disk_id = _registered_disk_session(hub, cx, harness, workspace)
     if disk_id is None:
         return None
     row = cx.seams.get_harness_session(hub, harness, files.lossy(workspace))
     if row is not None and row.get("mode") == "managed" and row.get("state") == "queued":
         return None
-    return disk_id
+    return files.require_segment(disk_id)
 
 
 def _registered_disk_session(hub: Hub, cx: Capture, harness: str, workspace: str) -> str | None:

@@ -27,6 +27,7 @@ _SKIP_PREFIXES = ("Created At:", "Completed At:", "File Path:", "<USER_REQUEST>"
 
 def latest_gemini_transcript_path(brain_dir: str, conversation_id: str | None) -> str | None:
     if conversation_id is not None:
+        conversation_id = files.require_segment(conversation_id)
         candidate = files.join(brain_dir, conversation_id, *_LOG)
         if files.is_file(candidate):
             return candidate

@@ -26,6 +26,7 @@ def latest_transcript_path(projects_dir: str, workspace: str, session_id: str | 
     """``<session_id>.jsonl`` when it exists, else the newest ``*.jsonl`` of the workspace."""
     directory = files.join(projects_dir, claude_dir_name(workspace))
     if session_id is not None:
+        session_id = files.require_segment(session_id)
         candidate = files.join(directory, f"{session_id}.jsonl")
         if files.is_file(candidate):
             return candidate

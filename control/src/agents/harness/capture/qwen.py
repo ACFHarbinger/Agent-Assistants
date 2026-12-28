@@ -27,6 +27,7 @@ def qwen_session_log_path(cx: Capture, projects_dir: str, workspace: str, sessio
         disk_id = trim(session_id)
     if not disk_id:
         return None
+    disk_id = files.require_segment(disk_id)
     log = files.join(projects_dir, qwen_dir_name(workspace), "chats", f"{disk_id}.jsonl")
     return log if files.is_file(log) else None
 

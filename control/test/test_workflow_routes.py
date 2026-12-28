@@ -19,6 +19,7 @@ OVERSEER_ROWS = {
     ("POST", "/ca/budget"),
     ("POST", "/ca/budget/resume"),
     ("GET", "/ca/scorecard"),
+    ("POST", "/ca/tasks/retry"),
 }
 
 

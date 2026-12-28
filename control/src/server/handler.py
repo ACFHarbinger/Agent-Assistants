@@ -19,7 +19,7 @@ import traceback
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from src.agents import events
 from src.agents.clipper.gate import clipper_cors_origin, clipper_extension_write
@@ -73,6 +73,28 @@ def _host_policy(path: str) -> str:
 def _family_of(path: str) -> str:
     """``"ca"`` for a path under ``/ca/``, ``"rp"`` (Rogue Play's, ``/health`` included) otherwise."""
     return "ca" if path.startswith("/ca/") else "rp"
+
+
+def _decoded_url_path(path: str) -> str:
+    """Percent-decode ``path`` until it stops changing, so mixed and nested encodings are visible."""
+    decoded = path
+    for _ in range(8):
+        nxt = unquote(decoded)
+        if nxt == decoded:
+            return decoded
+        decoded = nxt
+    return decoded
+
+
+def _unsafe_url_path(path: str) -> bool:
+    """True when ``path`` or its decoded form walks up, uses a backslash, or carries a NUL."""
+    decoded = _decoded_url_path(path)
+    return any(token in value for value in (path, decoded) for token in ("..", "\\", "\x00"))
+
+
+def _host_rejected(server: object, host: str, path: str) -> bool:
+    """True when Host is missing or not on the allow-list. The Host rule is always in force."""
+    return not host or not _host_allowed(server, host, _host_policy(path))
 
 
 def _log_attempt_now(server: object, key: tuple[str, str]) -> bool:
@@ -178,7 +200,10 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         if getattr(self.server, "catalog_session", None) is not None:
             self._send(404, {"error": "not found"})
             return
-        if host and not _host_allowed(self.server, host, _host_policy(urlparse(self.path).path)):
+        if _unsafe_url_path(path):
+            self._send(404, {"error": "not found"})
+            return
+        if _host_rejected(self.server, host, path):
             self._send(403, {"error": "host not allowed"})
             return
         self.send_response(204)
@@ -199,13 +224,13 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
         try:
             parsed = urlparse(self.path)
             path = parsed.path
-            if ".." in path or "\\" in path:
+            if _unsafe_url_path(path):
                 raise JobError("not found", 404)
             self._family = _family_of(path)
             # The request gate, before any route: see _host_allowed and _same_origin_write.
-            # An HTTP/1.0 client sends no Host; a browser always does.
+            # A missing Host skips DNS-rebinding defence, so it is refused like a foreign Host.
             host = self.headers.get("Host", "").strip().lower()
-            if host and not _host_allowed(self.server, host, _host_policy(path)):
+            if _host_rejected(self.server, host, path):
                 raise JobError("host not allowed", 403)
             if (method not in _SAFE_METHODS
                     and not _same_origin_write(self.server, self.headers, host)

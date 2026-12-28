@@ -19,7 +19,7 @@ Bodies are the commands' Rust argument names. ``max_parallel`` defaults to 4 and
 from __future__ import annotations
 
 from src.agents import events
-from src.agents.routes import ANY, Route
+from src.agents.routes import ANY, OVERSEER, Route
 from src.agents.routes._body import body_of, int_arg, object_arg, opt_text_arg, text_arg, with_hub
 from src.agents.store import tasks
 from src.agents.store.tasks_steps import U32_MAX, parse_steps_arg
@@ -100,7 +100,7 @@ ROUTES = (
     Route("GET", "/ca/tasks", ANY, hub_list_tasks),
     Route("POST", "/ca/tasks/advance", ANY, hub_advance_task),
     Route("POST", "/ca/tasks/cancel", ANY, hub_cancel_task),
-    Route("POST", "/ca/tasks/retry", ANY, hub_retry_task),
+    Route("POST", "/ca/tasks/retry", OVERSEER, hub_retry_task),
     Route("POST", "/ca/tasks/complete-member", ANY, hub_complete_parallel_member),
     Route("GET", "/ca/tasks/{id}", ANY, hub_get_task),
 )

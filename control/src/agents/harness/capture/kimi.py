@@ -62,6 +62,7 @@ def kimi_session_log_path(sessions_root: str, session_id: str) -> str | None:
     disk_id = kimi_disk_session_id(session_id)
     if disk_id is None or not files.is_dir(sessions_root):
         return None
+    disk_id = files.require_segment(disk_id)
     for wd in files.entries(sessions_root):
         if not files.is_dir(wd):
             continue

@@ -10,13 +10,15 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from urllib.parse import unquote
 
 from src.agents.providers import values as v
 from src.agents.providers.spend.turns import read_text
 from src.agents.store.text import rust_lines, trim
+from src.shared.errors import JobError
 
 __all__ = ["canonicalize", "lossy", "join", "is_file", "is_dir", "mtime", "entries", "newest",
-           "tail_values", "read_text", "file_name", "parent"]
+           "tail_values", "read_text", "file_name", "parent", "require_segment"]
 
 
 def lossy(text: str) -> str:
@@ -39,6 +41,22 @@ def canonicalize(path: str) -> str:
 def join(base: str, *parts: str) -> str:
     """``Path::join``: an absolute part replaces what came before (``os.path.join`` agrees)."""
     return os.path.join(base, *parts)
+
+
+def require_segment(name: str) -> str:
+    """A capture session id must be one path segment: no separators, ``.``, ``..`` or NUL."""
+    text = trim(name)
+    decoded = text
+    for _ in range(8):
+        nxt = unquote(decoded)
+        if nxt == decoded:
+            break
+        decoded = nxt
+    for value in (text, decoded):
+        if (not value or value in (".", "..") or "/" in value or "\\" in value or "\x00" in value
+                or (os.sep and os.sep in value) or (os.altsep and os.altsep in value)):
+            raise JobError("session id must be a single path segment", 400)
+    return text
 
 
 def is_file(path: str) -> bool:
