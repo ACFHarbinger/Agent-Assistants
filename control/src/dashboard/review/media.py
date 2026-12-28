@@ -204,9 +204,10 @@ def _list_one(root_name: str, rel: str, worktree_id: str | None) -> dict:
                 entry["worktree"] = worktree_id
             files.append(entry)
     base = "/".join(p for p in (rel or "").split("/") if p)
+    truncated = len(files) > _MAX
     files = _mark_reviewed(root_name, base, files[:_MAX], worktree_id)
     return {"root": root_name, "path": base, "dirs": dirs, "files": files,
-            "truncated": len(files) > _MAX, "worktree": worktree_id}
+            "truncated": truncated, "worktree": worktree_id}
 
 
 def list_dir(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
@@ -245,8 +246,8 @@ def list_dir(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
                 dirs.append(name)
         files.extend(one["files"])
         truncated = truncated or bool(one["truncated"])
-    files = files[:_MAX]
     truncated = truncated or len(files) > _MAX
+    files = files[:_MAX]
     base = "/".join(p for p in (rel or "").split("/") if p)
     return {"root": root_name, "path": base, "dirs": dirs, "files": files,
             "truncated": truncated, "worktree": None}

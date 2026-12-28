@@ -38,7 +38,8 @@ def _gate(method: str, path: str) -> str:
     seen: list[str] = []
     handler = ArtLabHandler.__new__(ArtLabHandler)
     handler.path = path
-    handler.headers = {}
+    # Dispatch refuses a missing Host before any route; the golden gate records the role check.
+    handler.headers = {"Host": "127.0.0.1:1"}
     handler.server = SimpleNamespace(server_address=("127.0.0.1", 1))
     handler._send = lambda status, *_: seen.append("static" if status == 200 else str(status))
     handler._pipeline_heartbeat = lambda _job: seen.append("heartbeat")
@@ -84,6 +85,18 @@ def test_overseer_rule_matches_the_golden_record() -> None:
 
 def test_server_gate_matches_the_golden_record() -> None:
     assert _differences(2) == []
+
+
+def test_review_and_workbench_writes_are_overseer() -> None:
+    golden = _golden()
+    for path in ("/media/verdict", "/media/seen", "/media/seen/dir",
+                 "/media/meta", "/media/meta/sync", "/workbench/runs"):
+        assert "POST" in golden[path][1].split(), path
+        assert golden[path][2].split()[2] == "ra", path
+    for path, row in golden.items():
+        if path.startswith("/workbench/runs/") and path.endswith("/stop") and row[0] == "POST":
+            assert row[1] == "POST", path
+            assert row[2] == "- - ra - - -", path
 
 
 def test_golden_record_covers_unknown_paths() -> None:

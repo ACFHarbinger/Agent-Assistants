@@ -89,8 +89,8 @@ def _read_jsonl(path: Path, *, since: int = 0, limit: int = 0) -> list[dict[str,
             continue
         if isinstance(row, dict) and int(row.get("seq", 0)) > since:
             out.append(row)
-    if limit > 0 and len(out) > limit:
-        return out[-limit:]
+    if limit > 0:
+        return out[:limit]
     return out
 
 
