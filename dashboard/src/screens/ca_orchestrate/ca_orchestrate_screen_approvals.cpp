@@ -43,6 +43,9 @@ void CaOrchestrateWidget::load_gates() {
     std::vector<Wake> wakes;
     std::vector<GateApproval> sends;
     std::vector<OversightRow> oversight;
+    bool tasks_ok = false;
+    bool wakes_ok = false;
+    bool sends_ok = false;
     bool oversight_ok = false;
     std::vector<std::string> problems;
   };
@@ -51,7 +54,8 @@ void CaOrchestrateWidget::load_gates() {
   auto finish = [this, batch, generation] {
     if (--batch->left > 0) return;
     if (generation != gates_generation_) return;  // a newer batch is out; this list is stale
-    gates_ = build_gates(batch->tasks, batch->wakes);
+    // A failed tasks or wakes GET leaves the vectors empty; keep the last good approvals.
+    if (batch->tasks_ok && batch->wakes_ok) gates_ = build_gates(batch->tasks, batch->wakes);
     // A decision's buttons come back only once a list asked for after it no longer shows the
     // decided row. A batch that was already out when the decision landed does not count.
     if (resolve_clears_at_ > 0 && generation >= resolve_clears_at_) {
@@ -59,7 +63,7 @@ void CaOrchestrateWidget::load_gates() {
       set_resolving(false);
     }
     approval_dialog_->show_gates(gates_);
-    gated_sends_ = batch->sends;
+    if (batch->sends_ok) gated_sends_ = batch->sends;
     approval_dialog_->show_gated_sends(gated_sends_);
     if (batch->oversight_ok) oversight_ = std::move(batch->oversight);
     approval_dialog_->show_oversight(oversight_);
@@ -73,6 +77,8 @@ void CaOrchestrateWidget::load_gates() {
       batch->problems.push_back(failure(reply, "Workflow tasks"));
     } else if (!ca_tasks::parse_task_list(reply.body, batch->tasks, &error)) {
       batch->problems.push_back(error);
+    } else {
+      batch->tasks_ok = true;
     }
     finish();
   });
@@ -82,6 +88,8 @@ void CaOrchestrateWidget::load_gates() {
       batch->problems.push_back(failure(reply, "Pending wakes"));
     } else if (!parse_wakes(reply.body, batch->wakes, &error)) {
       batch->problems.push_back(error);
+    } else {
+      batch->wakes_ok = true;
     }
     finish();
   });
@@ -91,6 +99,8 @@ void CaOrchestrateWidget::load_gates() {
       batch->problems.push_back(failure(reply, "Gated sends"));
     } else if (!parse_gate_approvals(reply.body, batch->sends, &error)) {
       batch->problems.push_back(error);
+    } else {
+      batch->sends_ok = true;
     }
     finish();
   });

@@ -240,14 +240,17 @@ int main(int argc, char* argv[]) {
   check(w->trigger_pill()->text() == "Not installed" && !w->remove_button()->isEnabled(),
         "removed: no Remove");
 
-  // A trigger status that loads, then one that fails again: Remove goes away.
+  // A trigger status that loads, then a failed GET: keep the last status and show the error.
   fake.reply("GET /ca/schedule/trigger", 200, kInstalled);
   w->refresh();
   check(wait_for([&] { return w->remove_button()->isEnabled(); }), "installed status loads");
   fake.reply("GET /ca/schedule/trigger", 403, R"({"error":"overseer role required"})");
   w->refresh();
-  check(wait_for([&] { return w->trigger_pill()->text() == "Unknown"; }), "status unknown again");
-  check(!w->remove_button()->isEnabled(), "no Remove once the status is unknown again");
+  check(wait_for([&] { return w->trigger_problem_text().contains("overseer role required"); }),
+        "a failed trigger GET shows the error");
+  check(w->trigger_pill()->text() == "Installed, enabled and active",
+        "a failed trigger GET keeps the last status");
+  check(w->remove_button()->isEnabled(), "Remove stays offered while the last status is installed");
 
   // The selected goal is gone from a new list: the first live goal is picked instead.
   w->select_task(QStringLiteral("s1"));

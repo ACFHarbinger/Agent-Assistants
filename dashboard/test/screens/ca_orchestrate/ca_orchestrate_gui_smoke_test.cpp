@@ -746,18 +746,19 @@ int main(int argc, char* argv[]) {
   w->remote_toggle("discord")->click();
   check(fake.count("POST", "/ca/remote/discord/stop") == 1, "Stop bot stops it");
 
-  // A status read that fails after a good one leaves the remote unknown: no Pair either.
+  // A status read that fails after a good one keeps the last bound users and shows the error.
   check(w->remote_pair("telegram")->isEnabled(), "pair is on after a good status read");
+  const int telegram_bound = w->remote_table("telegram")->rowCount();
   fake.reply("GET", "/ca/remote/telegram/status", 500, R"({"error":"boom"})");
   w->refresh_remote();
-  check(!w->remote_pair("telegram")->isEnabled() && !w->remote_unbind("telegram")->isEnabled() &&
-            !w->remote_toggle("telegram")->isEnabled() && w->remote_note("telegram")->text().contains("boom"),
-        "a 500 status read disables Pair, Unbind and the toggle");
+  check(w->remote_table("telegram")->rowCount() == telegram_bound &&
+            w->remote_note("telegram")->text().contains("boom"),
+        "a 500 status read keeps the bound users and shows the error");
   fake.reply("GET", "/ca/remote/telegram/status", 200, "[]");
   w->refresh_remote();
-  check(!w->remote_pair("telegram")->isEnabled() && w->remote_table("telegram")->rowCount() == 0 &&
+  check(w->remote_table("telegram")->rowCount() == telegram_bound &&
             w->remote_note("telegram")->text() == "The Telegram remote: the reply is not a JSON object",
-        "a status reply that is not an object disables Pair and clears the list");
+        "a status reply that is not an object keeps the last bound users");
   fake.reply("GET", "/ca/remote/telegram/status", 200,
              R"({"token":"set","bound":[],"running":false,"started_at":null,"stopped_at":null,"error":null})");
   w->refresh_remote();
@@ -1027,6 +1028,114 @@ int main(int argc, char* argv[]) {
     const size_t before = closing.sent.size();
     delete cw;
     check(closing.sent.size() == before, std::string("closing while editing sends nothing: ") + name);
+  }
+
+  // ---- failed GETs keep the last good approvals and bound users; roles sync only after
+  // the POSTs succeed; a failed events cursor GET does not launch the task
+  {
+    FakeTransport fake6;
+    fake6.reply("GET", "/ca/events", 200, R"({"boot":"b6","events":[],"next":1})");
+    fake6.reply("GET", "/ca/tasks", 200,
+                R"([{"id":"t1","title":"Release","workspace_path":"/w","status":"input_required","step_index":0,
+                     "steps":[{"agent":"claude","instruction":"x"}],"created_at":"c","updated_at":"u",
+                     "open_agents":[],"pending_agents":[],"max_parallel":4,"require_human_approval":true,"attempts":{}}])");
+    fake6.reply("GET", "/ca/wakes?pending_only=true", 200,
+                R"([{"id":"w1","target_agent":"claude","message_id":"m1","reason":"task t1 stage 1/1","status":"pending",
+                     "requires_human_gate":true,"created_at":"c"}])");
+    fake6.reply("GET", "/ca/agents", 200, "[]");
+    fake6.reply("GET", "/ca/roles/gate-approvals?status=pending", 200,
+                R"([{"id":"g1","subject":"Deploy","from_agent":"grok","to_agents":["claude"],"is_task":true,
+                     "is_wake":false,"body":"ship it","workspace_path":null,"task_id":null,"session_id":null,
+                     "reason":"gate","status":"pending","created_at":"2026-12-11T09:00:00+00:00","resolved_at":null}])");
+    fake6.reply("GET", "/ca/remote/telegram/status", 200,
+                R"({"token":"set","bound":[{"user_id":7,"chat_id":70,"username":"cross","bound_at":"2026-12-11T09:00:00+00:00"}],
+                    "running":false,"started_at":null,"stopped_at":null,"error":null})");
+    fake6.reply("GET", "/ca/remote/discord/status", 200,
+                R"({"token":"set","bound":[],"running":false,"started_at":null,"stopped_at":null,"error":null})");
+    fake6.reply("POST", "/ca/roles", 500, R"({"error":"hub down"})");
+    fake6.reply("POST", "/ca/roles/provider-defaults", 200, "null");
+    CaOrchestrateScreen screen6(nullptr, &fake6, &fake6);
+    CaOrchestrateWidget* w6 = screen6.orchestrate_widget();
+    w6->set_clock([] { return int64_t{6000}; });
+    screen6.on_activated({"ca-orchestrate", {}});
+    pump(40);
+    w6->open_approval_dialog();
+    check(w6->approval_dialog()->gates_table()->rowCount() >= 1, "gates listed from a good load");
+    check(w6->approval_dialog()->gated_sends_table()->rowCount() == 1, "gated sends listed from a good load");
+    fake6.reply("GET", "/ca/tasks", 500, R"({"error":"boom"})");
+    fake6.reply("GET", "/ca/wakes?pending_only=true", 500, R"({"error":"boom"})");
+    fake6.reply("GET", "/ca/roles/gate-approvals?status=pending", 500, R"({"error":"boom"})");
+    w6->approval_dialog()->on_refresh();
+    check(w6->approval_dialog()->gates_table()->rowCount() >= 1, "a failed tasks/wakes GET keeps the last gates");
+    check(w6->approval_dialog()->gated_sends_table()->rowCount() == 1,
+          "a failed gated-sends GET keeps the last approvals");
+    check(w6->approval_dialog()->note_label()->text().contains("boom") ||
+              !w6->approval_dialog()->note_label()->text().isEmpty(),
+          "the failed approvals GET is shown");
+
+    w6->select_tab("remote");
+    w6->refresh_remote();
+    check(w6->remote_table("telegram")->rowCount() == 1, "telegram bound users listed");
+    fake6.reply("GET", "/ca/remote/telegram/status", 500, R"({"error":"boom"})");
+    w6->refresh_remote();
+    check(w6->remote_table("telegram")->rowCount() == 1, "a failed remote status GET keeps the bound users");
+    check(w6->remote_note("telegram")->text().contains("boom") ||
+              w6->remote_note("telegram")->text().contains("Telegram"),
+          "the failed remote status GET is shown");
+
+    w6->select_tab("setup");
+    w6->work_dir_edit()->setText("/w");
+    w6->task_edit()->setPlainText("Retry roles");
+    fake6.reply("POST", "/ca/run", 500, R"({"error":"run refused"})");
+    auto role_posts = [&fake6] {
+      size_t n = 0;
+      for (const auto& sent : fake6.sent) {
+        if (sent.verb == "POST" && sent.path == "/ca/roles") ++n;
+      }
+      return n;
+    };
+    const size_t roles_before = role_posts();
+    w6->run_button()->click();
+    pump(20);
+    check(role_posts() > roles_before, "a failed role POST is sent");
+    check(!w6->run().live(), "the refused run is not left live");
+    const size_t roles_after_fail = role_posts();
+    w6->run_button()->click();
+    pump(20);
+    check(role_posts() > roles_after_fail,
+          "roles are posted again because the earlier POSTs did not succeed");
+    fake6.reply("POST", "/ca/roles", 200, R"({"id":"planner"})");
+    w6->run_button()->click();
+    pump(20);
+    const size_t roles_after_ok = role_posts();
+    check(!w6->run().live(), "the refused run after a successful role save is not left live");
+    w6->run_button()->click();
+    pump(20);
+    check(role_posts() == roles_after_ok, "roles are marked synced only after the POSTs succeed");
+    screen6.on_deactivated();
+  }
+
+  {
+    FakeTransport fake7;
+    HoldRun run7(fake7);
+    fake7.reply("GET", "/ca/events", 500, R"({"error":"events down"})");
+    fake7.reply("POST", "/ca/roles", 200, R"({"id":"planner"})");
+    fake7.reply("POST", "/ca/roles/provider-defaults", 200, "null");
+    CaOrchestrateScreen screen7(nullptr, &run7, &run7);
+    CaOrchestrateWidget* w7 = screen7.orchestrate_widget();
+    w7->set_clock([] { return int64_t{7000}; });
+    screen7.on_activated({"ca-orchestrate", {}});
+    pump(40);
+    check(w7->cursor().next < 0, "a failed events GET leaves the cursor unset");
+    w7->work_dir_edit()->setText("/w");
+    w7->task_edit()->setPlainText("Do not launch");
+    w7->run_button()->click();
+    pump(20);
+    check(fake7.count("POST", "/ca/run") == 0, "a failed events cursor GET does not launch the task");
+    check(!w7->run().live(), "the run stays idle when the cursor GET failed");
+    check(w7->run_note()->text().contains("event") || w7->run_note()->text().contains("events"),
+          "the failed cursor GET is shown");
+    screen7.on_deactivated();
   }
 
   check(files_under(config_dir) == 0 && files_under(home_dir) == 0,

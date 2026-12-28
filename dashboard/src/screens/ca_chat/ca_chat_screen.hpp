@@ -79,6 +79,9 @@ class CaChatWidget : public QWidget {
   rp::dashboard::ApiLink link_;
   bool api_set_ = false;
   QTimer poll_timer_;
+  int refresh_serial_ = 0;
+  int channel_serial_ = 0;
+  std::string pending_delete_id_;
   std::string active_channel_ = "general";
   std::vector<chat::Channel> channels_;
   std::vector<chat::Message> all_rows_;

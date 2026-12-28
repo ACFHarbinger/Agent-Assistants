@@ -67,6 +67,7 @@ class CaJournalWidget : public QWidget {
   rp::dashboard::ApiLink link_;
   bool api_set_ = false;
   bool busy_ = false;
+  int refresh_serial_ = 0;
   std::vector<journal::AuditEvent> events_;
 
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;

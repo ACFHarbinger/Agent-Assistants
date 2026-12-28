@@ -2,6 +2,7 @@
 // client: replies are fed straight to the widget.
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QTest>
 
 #include <iostream>
@@ -9,6 +10,7 @@
 
 #include "core/theme.hpp"
 #include "screens/ca_memory/ca_memory_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 #include "support/isolated_settings.hpp"
 
 namespace {
@@ -134,6 +136,59 @@ int main(int argc, char* argv[]) {
 
   const auto cmds = screen.commands();
   check(cmds.size() == 2 && cmds[1].id == "ca-memory.graph", "palette commands");
+
+  // Drop a graph reply for a previous memory, including the first graph, and keep the last
+  // graph when a later GET fails.
+  {
+    rp::dashboard::test::FakeControl control;
+    control.reply("GET /ca/memory/graph?memory_id=mem-a&depth=1", 200,
+                  R"({"memory_id":"mem-a","depth":1,"nodes":[{"id":"mem-a","title":"A","body":"A body","tier":"episodic","scope":"global"}],"links":[],"total_nodes":1,"node_limit":200,"truncated":false})");
+    control.reply("GET /ca/memory/graph?memory_id=mem-b&depth=1", 200,
+                  R"({"memory_id":"mem-b","depth":1,"nodes":[{"id":"mem-b","title":"B","body":"B body","tier":"episodic","scope":"global"},{"id":"mem-c","title":"C","body":"C body","tier":"episodic","scope":"global"}],"links":[],"total_nodes":2,"node_limit":200,"truncated":false})");
+    control.reply("GET /ca/memory/mem-a/links", 200, "[]");
+    control.reply("GET /ca/memory/mem-b/links", 200, "[]");
+    control.delay("GET /ca/memory/graph?memory_id=mem-a&depth=1", 400);
+    CaMemoryScreen stale(nullptr);
+    stale.attach(rp::dashboard::ScreenContext{});
+    CaMemoryWidget* mw = stale.memory_widget();
+    mw->set_api(control.make_client(mw));
+    mw->resize(1100, 720);
+    mw->show();
+    mw->show_results({record("mem-a", "A"), record("mem-b", "B")});
+    check(mw->graph_view()->graph().memory_id.empty(), "no graph is loaded yet");
+    mw->select_memory(QStringLiteral("mem-a"));
+    QElapsedTimer clock;
+    clock.start();
+    while (control.count("GET", "/ca/memory/graph?memory_id=mem-a&depth=1") < 1 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(control.count("GET", "/ca/memory/graph?memory_id=mem-a&depth=1") >= 1, "memory A graph GET is out");
+    mw->select_memory(QStringLiteral("mem-b"));
+    clock.restart();
+    while (mw->graph_view()->node_items() != 2 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(mw->current_id() == "mem-b", "memory B is selected");
+    check(mw->graph_view()->node_items() == 2, "memory B's graph is shown");
+    {
+      QElapsedTimer settle;
+      settle.start();
+      while (settle.elapsed() < 600) app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    control.delay("GET /ca/memory/graph?memory_id=mem-a&depth=1", 0);
+    check(mw->graph_view()->node_items() == 2, "a late first graph reply for memory A is dropped");
+    check(mw->graph_view()->graph().memory_id == "mem-b", "the graph still belongs to memory B");
+
+    control.reply("GET /ca/memory/graph?memory_id=mem-b&depth=1", 500, R"({"error":"boom"})");
+    mw->load_graph();
+    clock.restart();
+    while (mw->status_strip()->state() != rp::dashboard::common::ScreenStatusStrip::State::Error &&
+           clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(mw->graph_view()->node_items() == 2, "a failed graph GET keeps the last graph");
+    check(mw->graph_view()->graph().memory_id == "mem-b", "the kept graph is still memory B");
+  }
 
   if (g_failures == 0) {
     std::cout << "ca_memory_gui_smoke_test: all tests passed\n";

@@ -83,8 +83,10 @@ int CaChatWidget::unread_for(const std::string& channel_id) const {
 
 void CaChatWidget::refresh() {
   if (!online()) return;
+  const int serial = ++refresh_serial_;
   status_strip_->set_loading(QStringLiteral("Loading channels and messages..."));
-  link_.get(QStringLiteral("/ca/channels"), [this](const rp::dashboard::ApiResponse& res) {
+  link_.get(QStringLiteral("/ca/channels"), [this, serial](const rp::dashboard::ApiResponse& res) {
+    if (serial != refresh_serial_) return;
     if (!res.ok) return show_error(QStringLiteral("Channels: ") + error_text(res));
     std::vector<chat::Channel> channels;
     std::string error;
@@ -94,7 +96,8 @@ void CaChatWidget::refresh() {
     show_channels(channels);
     for (const chat::Channel& channel : channels_) {
       const std::string id = channel.id;
-      link_.get(qs(chat::read_markers_path(id)), [this, id](const rp::dashboard::ApiResponse& r) {
+      link_.get(qs(chat::read_markers_path(id)), [this, id, serial](const rp::dashboard::ApiResponse& r) {
+        if (serial != refresh_serial_) return;
         std::vector<chat::ReadMarker> markers;
         if (r.ok && chat::parse_read_markers(r.raw_body.toStdString(), markers)) {
           show_read_markers(id, markers);
@@ -103,21 +106,30 @@ void CaChatWidget::refresh() {
     }
     load_active_channel();
   });
-  link_.get(QStringLiteral("/ca/agents"), [this](const rp::dashboard::ApiResponse& res) {
+  link_.get(QStringLiteral("/ca/agents"), [this, serial](const rp::dashboard::ApiResponse& res) {
+    if (serial != refresh_serial_) return;
     std::vector<chat::AgentEntry> agents;
     if (res.ok && chat::parse_agents(res.raw_body.toStdString(), agents)) show_agents(agents);
   });
-  link_.get(QStringLiteral("/ca/messages"), [this](const rp::dashboard::ApiResponse& res) {
+  link_.get(QStringLiteral("/ca/messages"), [this, serial](const rp::dashboard::ApiResponse& res) {
+    if (serial != refresh_serial_) return;
     std::vector<chat::Message> rows;
     if (!res.ok) return show_error(QStringLiteral("Messages: ") + error_text(res));
-    if (chat::parse_messages(res.raw_body.toStdString(), rows)) show_all_messages(rows);
+    std::string error;
+    if (!chat::parse_messages(res.raw_body.toStdString(), rows, &error)) {
+      return show_error(QStringLiteral("Messages: ") +
+                        qs(error.empty() ? "reply is not a JSON array" : error));
+    }
+    show_all_messages(rows);
   });
 }
 
 void CaChatWidget::load_active_channel() {
   if (!online()) return;
   const std::string id = active_channel_;
-  link_.get(qs(chat::channel_messages_path(id)), [this, id](const rp::dashboard::ApiResponse& res) {
+  const int serial = ++channel_serial_;
+  link_.get(qs(chat::channel_messages_path(id)), [this, id, serial](const rp::dashboard::ApiResponse& res) {
+    if (serial != channel_serial_ || id != active_channel_) return;
     if (!res.ok) return show_error(QStringLiteral("#") + qs(id) + QStringLiteral(": ") + error_text(res));
     std::vector<chat::Message> rows;
     std::string error;
@@ -125,7 +137,8 @@ void CaChatWidget::load_active_channel() {
     status_strip_->settle();
     show_channel_messages(id, rows);
   });
-  link_.get(qs(chat::read_markers_path(id)), [this, id](const rp::dashboard::ApiResponse& res) {
+  link_.get(qs(chat::read_markers_path(id)), [this, id, serial](const rp::dashboard::ApiResponse& res) {
+    if (serial != channel_serial_ || id != active_channel_) return;
     std::vector<chat::ReadMarker> markers;
     if (res.ok && chat::parse_read_markers(res.raw_body.toStdString(), markers)) {
       show_read_markers(id, markers);
@@ -177,6 +190,7 @@ void CaChatWidget::show_error(const QString& text) { status_strip_->set_error(te
 
 void CaChatWidget::select_channel(const std::string& channel_id) {
   if (channel_id.empty()) return;
+  if (channel_id != active_channel_) pending_delete_id_.clear();
   active_channel_ = channel_id;
   clear_reply();
   rebuild_channel_list();
@@ -206,6 +220,14 @@ void CaChatWidget::rebuild_channel_list() {
     }
   }
   delete_channel_btn_->setEnabled(!builtin && online());
+  if (pending_delete_id_ != active_channel_) {
+    pending_delete_id_.clear();
+    delete_channel_btn_->setText(QStringLiteral("Delete"));
+    delete_channel_btn_->setToolTip(QStringLiteral("Built-in channels cannot be deleted"));
+  } else if (!pending_delete_id_.empty()) {
+    delete_channel_btn_->setText(QStringLiteral("Confirm delete"));
+    delete_channel_btn_->setToolTip(QStringLiteral("Click again to delete this channel"));
+  }
 }
 
 void CaChatWidget::rebuild_message_list() {
@@ -324,6 +346,15 @@ void CaChatWidget::delete_channel() {
   if (!online()) return;
   for (const auto& channel : channels_) {
     if (channel.id != active_channel_ || channel.builtin) continue;
+    if (pending_delete_id_ != channel.id) {
+      pending_delete_id_ = channel.id;
+      delete_channel_btn_->setText(QStringLiteral("Confirm delete"));
+      delete_channel_btn_->setToolTip(QStringLiteral("Click again to delete this channel"));
+      return;
+    }
+    pending_delete_id_.clear();
+    delete_channel_btn_->setText(QStringLiteral("Delete"));
+    delete_channel_btn_->setToolTip(QStringLiteral("Built-in channels cannot be deleted"));
     rp::dashboard::ApiRequest request;
     request.verb = "DELETE";
     request.path = qs(chat::delete_channel_path(channel.id));

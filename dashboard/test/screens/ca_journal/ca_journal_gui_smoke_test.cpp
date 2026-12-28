@@ -2,11 +2,13 @@
 // fed straight to the widget.
 
 #include <QApplication>
+#include <QElapsedTimer>
 
 #include <iostream>
 #include <string>
 
 #include "screens/ca_journal/ca_journal_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 #include "support/isolated_settings.hpp"
 
 namespace {
@@ -93,6 +95,49 @@ int main(int argc, char* argv[]) {
 
   const auto cmds = screen.commands();
   check(cmds.size() == 3 && cmds[1].id == "ca-journal.approve", "palette commands");
+
+  // A slow pending-only reply must not replace a later show-all reply.
+  {
+    rp::dashboard::test::FakeControl control;
+    const char* pending = R"([{"id":"p1","root_path":"/w","path":"/w/p.txt","operation":"fs.write",
+      "observed_at":"2026-12-11T10:00:00Z","process_json":"{}","content_hash":null,"previous_hash":null,
+      "event_hash":"aaaaaaaaaaaaaaaa","status":"pending"}])";
+    const char* all = R"([{"id":"p1","root_path":"/w","path":"/w/p.txt","operation":"fs.write",
+      "observed_at":"2026-12-11T10:00:00Z","process_json":"{}","content_hash":null,"previous_hash":null,
+      "event_hash":"aaaaaaaaaaaaaaaa","status":"pending"},
+      {"id":"a1","root_path":"/w","path":"/w/a.txt","operation":"fs.write",
+      "observed_at":"2026-12-11T11:00:00Z","process_json":"{}","content_hash":null,"previous_hash":null,
+      "event_hash":"bbbbbbbbbbbbbbbb","status":"approved"}])";
+    control.reply("GET /ca/audit?pending_only=true", 200, pending);
+    control.reply("GET /ca/audit?pending_only=false", 200, all);
+    control.delay("GET /ca/audit?pending_only=true", 400);
+    CaJournalScreen stale(nullptr);
+    stale.attach(rp::dashboard::ScreenContext{});
+    CaJournalWidget* jw = stale.journal_widget();
+    jw->set_api(control.make_client(jw));
+    jw->resize(1000, 700);
+    jw->show();
+    jw->refresh();
+    QElapsedTimer clock;
+    clock.start();
+    while (control.count("GET", "/ca/audit?pending_only=true") < 1 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(control.count("GET", "/ca/audit?pending_only=true") >= 1, "pending-only GET is out");
+    jw->show_all_check()->setChecked(true);
+    clock.restart();
+    while (jw->event_tree()->topLevelItemCount() != 2 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(jw->event_tree()->topLevelItemCount() == 2, "show-all lists every event");
+    {
+      QElapsedTimer settle;
+      settle.start();
+      while (settle.elapsed() < 600) app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    control.delay("GET /ca/audit?pending_only=true", 0);
+    check(jw->event_tree()->topLevelItemCount() == 2, "a late pending-only reply is dropped");
+  }
 
   if (g_failures == 0) {
     std::cout << "ca_journal_gui_smoke_test: all tests passed\n";

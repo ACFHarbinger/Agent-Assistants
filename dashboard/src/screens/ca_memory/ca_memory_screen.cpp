@@ -191,19 +191,17 @@ void CaMemoryWidget::show_links(const QString& memory_id, const std::vector<memo
 void CaMemoryWidget::load_graph() {
   if (!online() || current_id_.isEmpty()) return;
   const QString id = current_id_;
+  const int serial = ++graph_serial_;
   link_.get(qs(memory::graph_path(id.toStdString(), depth_spin_->value())),
-            [this, id](const rp::dashboard::ApiResponse& res) {
-              if (id != current_id_ && !graph_view_->graph().memory_id.empty()) return;
-              if (!res.ok) {
-                graph_view_->clear_graph(QStringLiteral("Graph unavailable: ") + error_text(res));
-                graph_summary_->clear();
-                return;
-              }
+            [this, id, serial](const rp::dashboard::ApiResponse& res) {
+              // Drop a reply for a previous memory, including the first graph (no graph
+              // loaded yet, so graph().memory_id is still empty).
+              if (serial != graph_serial_ || id != current_id_) return;
+              if (!res.ok) return show_error(QStringLiteral("Graph: ") + error_text(res));
               memory::Graph graph;
               std::string error;
               if (!memory::parse_graph(res.raw_body.toStdString(), graph, &error)) {
-                graph_view_->clear_graph(qs(error));
-                return;
+                return show_error(qs(error));
               }
               show_graph(graph);
             });

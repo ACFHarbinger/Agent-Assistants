@@ -2,11 +2,13 @@
 // fed straight to the widget, and every action that would send a request is a no-op.
 
 #include <QApplication>
+#include <QElapsedTimer>
 
 #include <iostream>
 #include <string>
 
 #include "screens/ca_chat/ca_chat_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 #include "support/isolated_settings.hpp"
 
 namespace {
@@ -107,6 +109,91 @@ int main(int argc, char* argv[]) {
   check(cmds.size() == 2 && cmds[0].id == "ca-chat.refresh", "palette commands");
   check(!screen.shortcuts().empty(), "shortcut hints");
   screen.on_deactivated();
+
+  {
+    rp::dashboard::test::FakeControl control;
+    const char* first_channels =
+        R"([{"id":"general","name":"#general","topic":"Team-wide","builtin":true,"created_at":"t"},
+            {"id":"design","name":"#design","topic":"Look","builtin":false,"created_at":"t"}])";
+    const char* second_channels =
+        R"([{"id":"general","name":"#general","topic":"Team-wide","builtin":true,"created_at":"t"},
+            {"id":"ops","name":"#ops","topic":"Ops","builtin":false,"created_at":"t"}])";
+    control.reply("GET /ca/channels", 200, first_channels);
+    control.reply("GET /ca/messages", 200, "[]");
+    control.reply("GET /ca/agents", 200, "[]");
+    control.reply("GET /ca/channels/messages?channel=general&limit=200", 200, "[]");
+    control.reply("GET /ca/channels/messages?channel=design&limit=200", 200, "[]");
+    control.reply("GET /ca/channels/messages?channel=ops&limit=200", 200, "[]");
+    control.reply("GET /ca/messages/read?scope=channel%3Ageneral", 200, "[]");
+    control.reply("GET /ca/messages/read?scope=channel%3Adesign", 200, "[]");
+    control.reply("GET /ca/messages/read?scope=channel%3Aops", 200, "[]");
+    control.reply("DELETE /ca/channels?id=design", 200, "{}");
+
+    CaChatScreen live(nullptr);
+    live.attach(rp::dashboard::ScreenContext{});
+    CaChatWidget* cw = live.chat_widget();
+    cw->set_api(control.make_client(cw));
+    cw->resize(1000, 700);
+    cw->show();
+    cw->refresh();
+    QElapsedTimer clock;
+    clock.start();
+    while (cw->channel_list()->count() != 2 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(cw->channel_list()->count() == 2, "channels from the first refresh");
+
+    // A slow first refresh must not replace a later one.
+    control.delay("GET /ca/channels", 400);
+    cw->refresh();
+    clock.restart();
+    while (control.count("GET", "/ca/channels") < 2 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    control.reply("GET /ca/channels", 200, second_channels);
+    control.delay("GET /ca/channels", 0);
+    cw->refresh();
+    clock.restart();
+    while ((cw->channel_list()->count() != 2 || cw->channel_list()->item(1)->text() != "#ops") &&
+           clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(cw->channel_list()->item(1)->text() == "#ops", "the later refresh lists #ops");
+    {
+      QElapsedTimer settle;
+      settle.start();
+      while (settle.elapsed() < 600) app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(cw->channel_list()->count() == 2 && cw->channel_list()->item(1)->text() == "#ops",
+          "a late channels reply from the earlier refresh is dropped");
+
+    // A 200 whose /ca/messages body does not parse is shown, and channels stay.
+    control.reply("GET /ca/messages", 200, R"({"error":"not a list"})");
+    cw->refresh();
+    clock.restart();
+    while (!cw->status_strip()->text().contains("Messages") && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(cw->status_strip()->text().contains("Messages"), "an unreadable messages body is shown");
+    check(cw->channel_list()->count() == 2 && cw->channel_list()->item(1)->text() == "#ops",
+          "a bad messages body does not replace the channels");
+
+    // Delete needs a second click.
+    control.reply("GET /ca/messages", 200, "[]");
+    cw->select_channel("ops");
+    app.processEvents();
+    check(cw->delete_channel_button()->isEnabled(), "a custom channel can be deleted");
+    cw->delete_channel_button()->click();
+    app.processEvents();
+    check(control.count("DELETE", "/ca/channels?id=ops") == 0, "the first delete click sends nothing");
+    check(cw->delete_channel_button()->text() == "Confirm delete", "the first click asks to confirm");
+    cw->delete_channel_button()->click();
+    clock.restart();
+    while (control.count("DELETE", "/ca/channels?id=ops") < 1 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(control.count("DELETE", "/ca/channels?id=ops") == 1, "the second click deletes the channel");
+  }
 
   if (g_failures == 0) {
     std::cout << "ca_chat_gui_smoke_test: all tests passed\n";

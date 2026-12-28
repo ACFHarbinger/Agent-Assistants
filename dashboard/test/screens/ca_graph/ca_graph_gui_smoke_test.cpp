@@ -101,6 +101,55 @@ int main(int argc, char* argv[]) {
     check(fw->detail_body()->toPlainText() != QString(), "an empty hit is not treated as a loaded note");
   }
 
+  // A slow graph reply for note A must not replace the graph after the user selected note B.
+  {
+    rp::dashboard::test::FakeControl control;
+    control.reply("GET /ca/knowledge/graph?node_id=note-a&depth=1", 200,
+                  R"({"node_id":"note-a","depth":1,"nodes":[{"id":"note-a","title":"A","path":"a.md","body":"A body","node_type":"note"}],"edges":[],"total_nodes":1,"node_limit":200,"truncated":false})");
+    control.reply("GET /ca/knowledge/graph?node_id=note-b&depth=1", 200,
+                  R"({"node_id":"note-b","depth":1,"nodes":[{"id":"note-b","title":"B","path":"b.md","body":"B body","node_type":"note"},{"id":"note-c","title":"C","path":"c.md","body":"C body","node_type":"note"}],"edges":[],"total_nodes":2,"node_limit":200,"truncated":false})");
+    control.delay("GET /ca/knowledge/graph?node_id=note-a&depth=1", 400);
+    CaGraphScreen stale_screen(nullptr);
+    stale_screen.attach(rp::dashboard::ScreenContext{});
+    CaGraphWidget* sw = stale_screen.graph_widget();
+    sw->set_api(control.make_client(sw));
+    sw->resize(1100, 720);
+    sw->show();
+    sw->show_results({record("note-a", "A"), record("note-b", "B")});
+    sw->select_note(QStringLiteral("note-a"));
+    QElapsedTimer clock;
+    clock.start();
+    while (control.count("GET", "/ca/knowledge/graph?node_id=note-a&depth=1") < 1 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(control.count("GET", "/ca/knowledge/graph?node_id=note-a&depth=1") >= 1, "note A graph GET is out");
+    sw->select_note(QStringLiteral("note-b"));
+    clock.restart();
+    while (sw->graph_view()->node_items() != 2 && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(sw->current_id() == "note-b", "note B is selected");
+    check(sw->graph_view()->node_items() == 2, "note B's graph is shown");
+    {
+      QElapsedTimer settle;
+      settle.start();
+      while (settle.elapsed() < 600) app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    control.delay("GET /ca/knowledge/graph?node_id=note-a&depth=1", 0);
+    check(sw->graph_view()->node_items() == 2, "a late graph reply for note A is dropped");
+    check(sw->graph_summary()->text().contains("2"), "the summary still describes note B");
+
+    // A failed GET for the current note keeps the last graph.
+    control.reply("GET /ca/knowledge/graph?node_id=note-b&depth=1", 500, R"({"error":"boom"})");
+    sw->load_graph();
+    clock.restart();
+    while (sw->status_strip()->state() != rp::dashboard::common::ScreenStatusStrip::State::Error &&
+           clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(sw->graph_view()->node_items() == 2, "a failed graph GET keeps the last graph");
+  }
+
   knowledge::Graph graph;
   graph.node_id = "a";
   graph.depth = 2;

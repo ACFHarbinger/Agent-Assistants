@@ -231,14 +231,18 @@ void CaGraphWidget::select_note(const QString& note_id) {
 
 void CaGraphWidget::load_graph() {
   if (current_id_.isEmpty()) {
+    ++graph_serial_;  // drop a graph reply still out for a note that is no longer selected
     graph_view_->clear_graph(QStringLiteral("Select a note to see its graph."));
     graph_summary_->clear();
     return;
   }
   if (!online()) return;
+  const QString note_id = current_id_;
+  const int serial = ++graph_serial_;
   const int depth = depth_spin_->value();
-  link_.get(qs(knowledge::graph_path(current_id_.toStdString(), depth)),
-            [this](const rp::dashboard::ApiResponse& res) {
+  link_.get(qs(knowledge::graph_path(note_id.toStdString(), depth)),
+            [this, note_id, serial](const rp::dashboard::ApiResponse& res) {
+              if (serial != graph_serial_ || current_id_ != note_id) return;
               if (!res.ok) return show_error(error_text(res));
               knowledge::Graph graph;
               std::string error;
