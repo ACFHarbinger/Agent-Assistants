@@ -3,11 +3,16 @@ extends EditorPlugin
 
 ## Agent-Assistants Godot bridge.
 ##
-## Opens a localhost line-JSON TCP server that `crates/mcp/godot`
-## (`coding-assistants-mcp-godot`) connects to. One request per line:
+## Opens a localhost line-JSON TCP server that `mcp/godot`
+## (`coding-assistants-mcp godot`) connects to. One request per line:
 ##
-##   {"op": "<tool>", "args": {...}}\n  ->  {"ok": true, "result": ...}\n
-##                                    or  {"ok": false, "error": "..."}\n
+##   {"op": "<tool>", "args": {...}, "token": "<secret>"}\n
+##       ->  {"ok": true, "result": ...}\n
+##       or  {"ok": false, "error": "..."}\n
+##
+## The token is read from `<CA_HOME>/plugin.token` (mode 0600) and is never
+## printed. A request that omits it or presents the wrong value is refused.
+## Loopback bind is kept.
 ##
 ## Everything runs on the editor's main thread, polled from `_process`, so
 ## no thread marshalling is needed (unlike the Blender/Krita plugins).
@@ -17,6 +22,7 @@ extends EditorPlugin
 
 const PORT := 9767
 const MAX_DEPTH_DEFAULT := 6
+const PluginAuth := preload("plugin_auth.gd")
 
 var _server: TCPServer
 var _clients: Array = []  # [{ peer: StreamPeerTCP, buf: PackedByteArray }]
@@ -77,6 +83,9 @@ func _handle_line(line: String) -> Dictionary:
 	var parsed = JSON.parse_string(line)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {"ok": false, "error": "invalid request JSON"}
+	var denied := PluginAuth.authorize_request(parsed)
+	if denied != "":
+		return {"ok": false, "error": denied}
 	var op: String = parsed.get("op", "")
 	var args: Dictionary = parsed.get("args", {})
 	var result

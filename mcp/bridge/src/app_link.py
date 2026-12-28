@@ -3,8 +3,11 @@
 The application's plugin (``plugins/<tool>/``) opens a localhost line-JSON
 TCP server; the bridge connects once per ``tools/call``::
 
-    bridge --connect-- {"args":{...},"op":<tool>}\\n -->  plugin
+    bridge --connect-- {"args":{...},"op":<tool>,"token":<secret>}\\n -->  plugin
     bridge <---------- {"ok":bool,"result"|"error":...}\\n
+
+The token comes from ``plugin_auth.load_or_create_token`` and is never logged.
+A plugin refuses a request that omits it or presents the wrong value.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import socket
 from typing import Any, Protocol
 
 import serde_text
+from plugin_auth import TOKEN_UNAVAILABLE, load_or_create_token
 from runtime import MAX_PLUGIN_LINE_BYTES
 
 CONNECT_TIMEOUT = 3.0
@@ -84,7 +88,11 @@ class TcpAppLink:
             ) from None
         with sock:
             sock.settimeout(IO_TIMEOUT)
-            payload = serde_text.dumps({"op": op, "args": args}) + "\n"
+            try:
+                token = load_or_create_token()
+            except OSError:
+                raise LinkError(TOKEN_UNAVAILABLE) from None
+            payload = serde_text.dumps({"op": op, "args": args, "token": token}) + "\n"
             encoded = payload.encode("utf-8")
             if len(encoded) > MAX_PLUGIN_LINE_BYTES:
                 raise LinkError(

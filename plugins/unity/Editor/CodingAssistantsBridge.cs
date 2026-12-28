@@ -5,8 +5,13 @@
 // server; `EditorApplication.update` pumps queued jobs on the editor main
 // thread (Unity editor APIs are main-thread only). Protocol:
 //
-//   {"op": "<tool>", "args": {...}}\n  ->  {"ok": true, "result": ...}\n
-//                                    or  {"ok": false, "error": "..."}\n
+//   {"op": "<tool>", "args": {...}, "token": "<secret>"}\n
+//       ->  {"ok": true, "result": ...}\n
+//       or  {"ok": false, "error": "..."}\n
+//
+// The token is read from <CA_HOME>/plugin.token (mode 0600) and is never
+// printed. A request that omits it or presents the wrong value is refused.
+// Loopback bind is kept.
 //
 // Tested target: Unity 2021.3+ (uses SceneManager, EditorSceneManager,
 // AssetDatabase, GameObject.CreatePrimitive). No Newtonsoft dependency —
@@ -17,8 +22,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using UnityEditor;
@@ -125,6 +132,8 @@ namespace CodingAssistants
             try { msg = MiniJSON.Deserialize(line) as Dictionary<string, object>; }
             catch (Exception e) { return Err($"invalid request JSON: {e.Message}"); }
             if (msg == null) return Err("request was not a JSON object");
+            var denied = PluginAuth.Authorize(msg);
+            if (denied != null) return Err(denied);
 
             var job = new Job
             {
@@ -149,6 +158,103 @@ namespace CodingAssistants
 
         private static Dictionary<string, object> Err(string msg) =>
             new Dictionary<string, object> { { "ok", false }, { "error", msg } };
+    }
+
+    // Shared token: loopback bind is not authentication. Never log the token.
+    internal static class PluginAuth
+    {
+        private const string TokenFile = "plugin.token";
+        public const string TokenError = "plugin token missing or wrong";
+        public const string TokenUnavailable = "plugin token unavailable";
+
+        public static string CaHome()
+        {
+            var caHome = Environment.GetEnvironmentVariable("CA_HOME");
+            if (!string.IsNullOrWhiteSpace(caHome)) return caHome.Trim();
+            var raw = Environment.GetEnvironmentVariable("ROGUE_PLAY_DATA");
+            var rpRoot = string.IsNullOrWhiteSpace(raw)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "RoguePlay-Data")
+                : raw.Trim();
+            return Path.Combine(rpRoot, "ca");
+        }
+
+        public static string Authorize(Dictionary<string, object> msg)
+        {
+            string expected;
+            try { expected = LoadOrCreateToken(); }
+            catch { return TokenUnavailable; }
+            if (msg == null || !msg.TryGetValue("token", out var presentedObj)) return TokenError;
+            var presented = presentedObj as string;
+            if (string.IsNullOrEmpty(presented) || !TokensMatch(presented, expected)) return TokenError;
+            return null;
+        }
+
+        public static string LoadOrCreateToken()
+        {
+            var dir = CaHome();
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, TokenFile);
+            if (File.Exists(path))
+            {
+                var existing = File.ReadAllText(path).Trim();
+                if (IsToken(existing))
+                {
+                    TryChmod600(path);
+                    return existing;
+                }
+            }
+            var token = NewToken();
+            File.WriteAllText(path, token);
+            TryChmod600(path);
+            return token;
+        }
+
+        private static string NewToken()
+        {
+            var bytes = new byte[32];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
+            var sb = new StringBuilder(bytes.Length * 2);
+            foreach (var b in bytes) sb.Append(b.ToString("x2"));
+            return sb.ToString();
+        }
+
+        private static bool IsToken(string token)
+        {
+            if (token == null || token.Length < 32) return false;
+            foreach (var c in token)
+            {
+                var hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return false;
+            }
+            return true;
+        }
+
+        private static bool TokensMatch(string presented, string expected)
+        {
+            var left = Encoding.UTF8.GetBytes(presented);
+            var right = Encoding.UTF8.GetBytes(expected);
+            if (left.Length != right.Length) return false;
+            var diff = 0;
+            for (int i = 0; i < left.Length; i++) diff |= left[i] ^ right[i];
+            return diff == 0;
+        }
+
+        private static void TryChmod600(string path)
+        {
+            try
+            {
+                var chmod = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "chmod",
+                    Arguments = "600 \"" + path.Replace("\"", "") + "\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (var proc = System.Diagnostics.Process.Start(chmod))
+                    proc?.WaitForExit(2000);
+            }
+            catch { /* Windows has no chmod; the file stays user-scoped by the profile. */ }
+        }
     }
 
     // ------------------------------------------------------------- ops

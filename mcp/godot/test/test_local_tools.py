@@ -17,7 +17,7 @@ from PIL import Image
 
 import serde_text
 from server import build
-from testing import INITIALIZE, INITIALIZED, python_command
+from testing import INITIALIZE, INITIALIZED, mcp_test_env, python_command
 
 
 import project_server
@@ -110,7 +110,11 @@ def test_a_link_call_is_still_sent_to_the_plugin() -> None:
         text, is_error = provider(plugin.getsockname()[1]).call("get_scene_summary", {})
         thread.join(5)
     assert (text, is_error) == ("from the plugin", False)
-    assert received == [b'{"args":{},"op":"get_scene_summary"}\n']
+    payload = json.loads(received[0])
+    assert payload["op"] == "get_scene_summary"
+    assert payload["args"] == {}
+    from plugin_auth import load_or_create_token
+    assert payload.get("token") == load_or_create_token()
 
 
 def test_local_reply_text_is_serde_style_json(tmp_path: Path) -> None:
@@ -246,7 +250,7 @@ def test_served_over_stdio_without_touching_the_plugin(tmp_path: Path) -> None:
             text=True,
             timeout=60,
             check=False,
-            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "CA_HOME": f"{tmp}/ca"},
+            env=mcp_test_env(HOME=tmp, CA_HOME=f"{tmp}/ca"),
             cwd=tmp,
         )
         assert connections(plugin) == 0

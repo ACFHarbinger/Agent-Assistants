@@ -22,7 +22,7 @@ import serde_text
 from constants import GATED_TOOL, MEMORY_TOOLS, TOOL_NAMES
 from server import build
 from test_server import LOCAL_TOOLS, SERVER_PY
-from testing import INITIALIZE, INITIALIZED, python_command
+from testing import INITIALIZE, INITIALIZED, mcp_test_env, python_command
 
 FAKE_BLENDER = """#!/bin/sh
 printf '%s\\n' "$*" >> "${0%/*}/argv.log"
@@ -155,7 +155,11 @@ def test_a_link_call_is_still_sent_to_the_addon() -> None:
         text, is_error = provider(plugin.getsockname()[1]).call("list_objects", {})
         thread.join(5)
     assert (text, is_error) == ("from the add-on", False)
-    assert received == [b'{"args":{},"op":"list_objects"}\n']
+    payload = json.loads(received[0])
+    assert payload["op"] == "list_objects"
+    assert payload["args"] == {}
+    from plugin_auth import load_or_create_token
+    assert payload.get("token") == load_or_create_token()
 
 
 def test_local_reply_text_is_serde_style_json(
@@ -238,12 +242,7 @@ def test_served_over_stdio_without_touching_the_addon(tmp_path: Path) -> None:
             text=True,
             timeout=60,
             check=False,
-            env={
-                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                "HOME": tmp,
-                "CA_HOME": f"{tmp}/ca",
-                "BLENDER_BIN": str(fake),
-            },
+            env=mcp_test_env(HOME=tmp, CA_HOME=f"{tmp}/ca", BLENDER_BIN=str(fake)),
             cwd=tmp,
         )
         assert connections(plugin) == 0

@@ -191,6 +191,9 @@ def run_scenario(command: list[str], scenario: Scenario) -> dict[str, Any]:
             "LANG": "C.UTF-8",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+        # Keep a caller-supplied module path so a stdlib venv can still import mcp.
+        if os.environ.get("PYTHONPATH"):
+            env["PYTHONPATH"] = os.environ["PYTHONPATH"]
         env.update(_substitute(scenario.env, forward))
         proc = subprocess.Popen(
             [*command, *_substitute(scenario.args, forward)],
@@ -266,6 +269,26 @@ def run_scenario(command: list[str], scenario: Scenario) -> dict[str, Any]:
         }
 
 
+def _without_plugin_token(line: str) -> str:
+    """Drop the request token so golden plugin lines stay comparable."""
+    ended = line.endswith("\n")
+    text = line[:-1] if ended else line
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return line
+    if not isinstance(value, dict) or "token" not in value:
+        return line
+    value = {key: item for key, item in value.items() if key != "token"}
+    try:
+        import serde_text
+
+        dumped = serde_text.dumps(value)
+    except (TypeError, ValueError):
+        dumped = json.dumps(value, separators=(",", ":"), sort_keys=True)
+    return dumped + ("\n" if ended else "")
+
+
 def comparable(transcript: dict[str, Any]) -> dict[str, Any]:
     """Drop what the Python SDK and the Rust core legitimately differ on.
 
@@ -275,8 +298,13 @@ def comparable(transcript: dict[str, Any]) -> dict[str, Any]:
     - ``tools/call``: a missing ``isError`` equals ``false``.
     - JSON-RPC errors: ``data`` is dropped (the SDK adds it, Rust never does).
     - stderr: only lines with ``STDERR_PREFIXES`` were kept when recording.
+    - plugin requests now carry a shared token; fixtures recorded without it
+      still match after the token field is dropped.
     """
     out = json.loads(json.dumps(transcript))
+    received = out.get("plugin_received")
+    if isinstance(received, list):
+        out["plugin_received"] = [_without_plugin_token(line) for line in received]
     for step in out["steps"]:
         response = step["response"]
         if response is None:
@@ -297,6 +325,19 @@ def comparable(transcript: dict[str, Any]) -> dict[str, Any]:
 
 def python_command(server_py: Path) -> list[str]:
     return [sys.executable, str(server_py)]
+
+
+def mcp_test_env(**extra: str) -> dict[str, str]:
+    """Scrubbed env for a server subprocess; forwards PYTHONPATH when the caller set it."""
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "LANG": "C.UTF-8",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    if os.environ.get("PYTHONPATH"):
+        env["PYTHONPATH"] = os.environ["PYTHONPATH"]
+    env.update(extra)
+    return env
 
 
 def fixture_path(server_dir: Path, scenario: Scenario) -> Path:

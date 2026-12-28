@@ -181,6 +181,7 @@ QNetworkReply* ApiClient::get_to_device(const QString& path, QIODevice* device,
   req.setRawHeader("Cache-Control", "no-store");
   req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                    QNetworkRequest::ManualRedirectPolicy);
+  req.setTransferTimeout(kDefaultApiTimeoutMs);
   apply_cache_policy(req, nam_);
   if (!auth_.authorization_header.empty()) {
     req.setRawHeader("Authorization", QByteArray::fromStdString(auth_.authorization_header));
