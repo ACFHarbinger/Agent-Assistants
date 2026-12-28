@@ -111,6 +111,7 @@ class ControlHTTPServer(ThreadingHTTPServer):
                  catalog_factory=None, catalog_token=None, catalog_mode="synthetic"):
         address = (bind_host(address[0]), *address[1:])
         host = address[0]
+        check_start(host)
         if ":" in host:
             self.address_family = socket.AF_INET6
         # Built before the bind, so a broken table never holds the port.
