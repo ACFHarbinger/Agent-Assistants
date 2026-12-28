@@ -90,12 +90,19 @@ def record_adult_review(
     except sqlite3.Error as exc:
         raise JobError("catalog storage unavailable", 503) from exc
     if canonical == "failed" and isinstance(blob_path, str) and blob_path.strip():
+        hot = path.parent.parent.parent.resolve()
         blob = Path(blob_path).expanduser()
         if not blob.is_absolute():
-            blob = path.parent.parent.parent / blob
+            blob = hot / blob
         try:
-            if blob.is_file():
-                blob.unlink()
+            resolved = blob.resolve()
+        except OSError as exc:
+            raise JobError("catalog blob could not be deleted", 503) from exc
+        if not resolved.is_relative_to(hot):
+            raise JobError("catalog blob path is outside catalog storage", 400)
+        try:
+            if resolved.is_file():
+                resolved.unlink()
         except OSError as exc:
             raise JobError("catalog blob could not be deleted", 503) from exc
     return {"id": image_id, "adult_review": review}

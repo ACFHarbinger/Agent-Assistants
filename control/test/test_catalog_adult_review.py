@@ -111,3 +111,16 @@ class CatalogAdultReviewTests(unittest.TestCase):
             "POST", "/catalog/images/missing/adult-review",
             {"state": "rejected"}, self.overseer)
         self.assertEqual(status, 404, body)
+
+    def test_failed_review_does_not_delete_a_blob_outside_hot(self) -> None:
+        outside = self.root / "outside.bin"
+        outside.write_bytes(b"keep")
+        conn = sqlite3.connect(self.catalog)
+        conn.execute("UPDATE images SET blob_path = ? WHERE id = 'img-1'", (str(outside),))
+        conn.commit()
+        conn.close()
+        status, body = self.call(
+            "POST", "/catalog/images/img-1/adult-review",
+            {"state": "failed"}, self.overseer)
+        self.assertEqual(status, 400, body)
+        self.assertTrue(outside.is_file())
