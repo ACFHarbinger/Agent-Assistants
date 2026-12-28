@@ -19,6 +19,7 @@ from typing import Any
 from app_link import AppLink, LinkError, TcpAppLink, result_to_text
 from memory import MemoryTools
 from bridge_server import BridgeServer, WithMemory, ignore_argument, parse_port
+from runtime import apply_workspace_root, confine_link_args
 
 
 @dataclass(frozen=True)
@@ -82,8 +83,9 @@ class LinkProvider:
             except Exception as exc:
                 return str(exc) or type(exc).__name__, True
         try:
-            return result_to_text(self.link.request(name, arguments)), False
-        except LinkError as exc:
+            confined = confine_link_args(name, arguments)
+            return result_to_text(self.link.request(name, confined)), False
+        except (LinkError, ValueError, FileNotFoundError) as exc:
             return str(exc), True
 
 
@@ -117,6 +119,7 @@ def build_link_server(
         else:
             ignore_argument(arg)
         i += 1
+    apply_workspace_root(workspace, default_cwd=False)
     provider = LinkProvider(
         server_name, version, tools, gate, TcpAppLink(port, app_label), allow_gated,
         local_tools,

@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from runtime import error_response
+from runtime import confined_glob, error_response, safe_filename_token, safe_path
 from PIL import Image
 
 from project_constants import MAX_LIST_ITEMS
@@ -141,7 +141,10 @@ def pack_spritesheet_impl(
         in_dir = resolve_path(input_dir)
         if not in_dir.is_dir():
             return error_response(f"Input directory not found: {in_dir}")
-        matched = [p for p in in_dir.glob(pattern) if p.is_file()]
+        try:
+            matched = [p for p in confined_glob(in_dir, pattern) if p.is_file()]
+        except (ValueError, FileNotFoundError) as exc:
+            return error_response(str(exc))
         matched.sort(key=lambda p: natural_sort_key(p.name))
         frame_paths = matched
     else:
@@ -359,7 +362,11 @@ def slice_spritesheet_impl(
     if padding < 0 or margin < 0:
         return error_response("padding and margin must be >= 0.")
 
-    out_dir = resolve_path(output_dir)
+    try:
+        prefix = safe_filename_token(prefix, field="prefix", allow_empty=False)
+        out_dir = resolve_path(output_dir)
+    except (ValueError, FileNotFoundError) as exc:
+        return error_response(str(exc))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     try:
@@ -404,7 +411,7 @@ def slice_spritesheet_impl(
 
             raw_name = str(entry.get("name") or f"{prefix}_{idx:03d}")
             safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", raw_name)
-            dest = out_dir / f"{safe_name}.png"
+            dest = safe_path(out_dir / f"{safe_name}.png", root=out_dir)
             tile.save(dest, format="PNG")
             saved_files.append(str(dest))
 
@@ -456,7 +463,7 @@ def slice_spritesheet_impl(
             tile = sheet.crop((x0, y0, x1, y1))
             if skip_empty and tile.getbbox() is None:
                 continue
-            dest = out_dir / f"{prefix}_{idx:03d}.png"
+            dest = safe_path(out_dir / f"{prefix}_{idx:03d}.png", root=out_dir)
             tile.save(dest, format="PNG")
             saved_files.append(str(dest))
             idx += 1

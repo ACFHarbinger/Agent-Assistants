@@ -10,14 +10,23 @@ from __future__ import annotations
 import errno
 import os
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import serde_text
 from app_link import LinkError
+from runtime import safe_path
 
 from constants import RUN_TIMEOUT_SECS
 from tnz import parse_tnz
 from tools import RENDER_DISABLED, SCENE_INFO_NEEDS_PATH
+
+MAX_SCENE_BYTES = 2 * 1024 * 1024
+_PATH_SUFFIXES = {
+    ".tnz", ".tpl", ".pli", ".tlv", ".png", ".tif", ".tiff", ".tga", ".bmp",
+    ".gif", ".jpg", ".jpeg", ".avi", ".mov", ".mp4", ".json", ".xml",
+}
+_PATH_FLAGS = {"-o", "-output", "--output", "-render", "-scene", "-out"}
 
 # std's text for invalid UTF-8 from ``fs::read_to_string``.
 _NOT_UTF8 = "stream did not contain valid UTF-8"
@@ -25,12 +34,64 @@ _NOT_UTF8 = "stream did not contain valid UTF-8"
 _NUL_ARGUMENT = "nul byte found in provided data"
 
 
+def _looks_like_path(value: str) -> bool:
+    if not value or value.isspace() or value in {".", "..", "-"}:
+        return value in {".", ".."}
+    if value.startswith(("/", "\\", "~")) or "/" in value or "\\" in value:
+        return True
+    suffix = Path(value).suffix.lower()
+    return suffix in _PATH_SUFFIXES
+
+
+def _confine_render_args(extra: list[str]) -> list[str]:
+    confined: list[str] = []
+    i = 0
+    while i < len(extra):
+        arg = extra[i]
+        if arg in _PATH_FLAGS:
+            confined.append(arg)
+            if i + 1 >= len(extra):
+                raise LinkError(f"render flag {arg} needs a path")
+            try:
+                confined.append(str(safe_path(extra[i + 1])))
+            except (ValueError, FileNotFoundError) as exc:
+                raise LinkError(str(exc)) from None
+            i += 2
+            continue
+        if arg.startswith("-") and "=" in arg:
+            flag, _, value = arg.partition("=")
+            if flag in _PATH_FLAGS or _looks_like_path(value):
+                try:
+                    confined.append(f"{flag}={safe_path(value)}")
+                except (ValueError, FileNotFoundError) as exc:
+                    raise LinkError(str(exc)) from None
+                i += 1
+                continue
+        if _looks_like_path(arg):
+            try:
+                confined.append(str(safe_path(arg)))
+            except (ValueError, FileNotFoundError) as exc:
+                raise LinkError(str(exc)) from None
+        else:
+            if ".." in arg:
+                raise LinkError("render argument is not allowed")
+            confined.append(arg)
+        i += 1
+    return confined
+
+
 def _read_scene(path: str) -> str:
     try:
-        with open(path, "rb") as handle:
-            raw = handle.read()
+        resolved = safe_path(path)
+    except (ValueError, FileNotFoundError) as exc:
+        raise LinkError(f"could not read {path}: {exc}") from None
+    try:
+        with open(resolved, "rb") as handle:
+            raw = handle.read(MAX_SCENE_BYTES + 1)
     except (OSError, ValueError) as exc:
         raise LinkError(f"could not read {path}: {serde_text.io_error(exc)}") from None
+    if len(raw) > MAX_SCENE_BYTES:
+        raise LinkError(f"could not read {path}: scene file is larger than {MAX_SCENE_BYTES} bytes")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -54,11 +115,15 @@ class OpenToonzLink:
             path = serde_text.as_str(serde_text.get(args, "path"))
             if path is None:
                 raise LinkError(SCENE_INFO_NEEDS_PATH)
+            try:
+                safe_path(path)
+            except (ValueError, FileNotFoundError) as exc:
+                raise LinkError(f"could not read {path}: {exc}") from None
             return parse_tnz(_read_scene(path), path)
         if op == "render":
             if not self.allow_render:
                 raise LinkError(RENDER_DISABLED)
-            return self._render(_string_items(serde_text.get(args, "args")))
+            return self._render(_confine_render_args(_string_items(serde_text.get(args, "args"))))
         raise LinkError(f"unknown op {op}")
 
     def _render(self, extra: list[str]) -> dict[str, Any]:

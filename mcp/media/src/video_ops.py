@@ -7,7 +7,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from runtime import error_response, ok_response
+from runtime import (
+    error_response,
+    ok_response,
+    safe_color_token,
+    safe_filename_token,
+    safe_path,
+)
 
 from media import (
     POST_ALIASES,
@@ -46,12 +52,19 @@ def convert_to_ogv_impl(
             )
         vf_filters.append(POST_FILTERS[key])
 
-    dst = resolve_path(output_path)
+    try:
+        dst = resolve_path(output_path)
+        raw_in = Path(str(input_path).strip()).expanduser()
+        is_printf_pattern = "%" in raw_in.name
+        if is_printf_pattern:
+            if "/" in raw_in.name or "\\" in raw_in.name or ".." in raw_in.name:
+                return error_response("Input sequence pattern must be a filename token.")
+            resolved_in = resolve_path(str(raw_in.parent) if str(raw_in.parent) != "." else ".") / raw_in.name
+        else:
+            resolved_in = resolve_path(input_path)
+    except (ValueError, FileNotFoundError) as exc:
+        return error_response(str(exc))
     dst.parent.mkdir(parents=True, exist_ok=True)
-
-    raw_in = Path(input_path).expanduser()
-    is_printf_pattern = "%" in raw_in.name
-    resolved_in = raw_in.resolve()
 
     argv = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
     input_mode = "video"
@@ -153,8 +166,11 @@ def extract_frames_impl(
     if not ffmpeg_bin:
         return error_response("ffmpeg binary not found on PATH or FFMPEG_BIN")
 
-    src = resolve_path(input_path)
-    out_dir = resolve_path(output_dir)
+    try:
+        src = resolve_path(input_path)
+        out_dir = resolve_path(output_dir)
+    except (ValueError, FileNotFoundError) as exc:
+        return error_response(str(exc))
     if not src.is_file():
         return error_response(f"Input video not found: {src}")
     fmt = image_format.lower().lstrip(".")
@@ -165,8 +181,16 @@ def extract_frames_impl(
     if max_frames is not None and max_frames <= 0:
         return error_response(f"max_frames must be > 0, got {max_frames}")
 
+    try:
+        prefix = safe_filename_token(prefix, field="prefix", allow_empty=True)
+    except ValueError as exc:
+        return error_response(str(exc))
     out_dir.mkdir(parents=True, exist_ok=True)
     pattern = out_dir / f"{prefix}%04d.{fmt}"
+    try:
+        safe_path(out_dir / f"{prefix}0000.{fmt}")
+    except ValueError as exc:
+        return error_response(str(exc))
 
     argv = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
     if start_sec is not None:
@@ -198,7 +222,11 @@ def extract_frames_impl(
             command=argv,
         )
 
-    extracted = sorted(str(p) for p in out_dir.glob(f"{prefix}*.{fmt}"))
+    extracted = sorted(
+        str(p)
+        for p in out_dir.glob(f"{prefix}*.{fmt}")
+        if p.resolve().is_relative_to(out_dir.resolve())
+    )
     max_listed = 200
     return ok_response(
         input_path=str(src),
@@ -235,9 +263,16 @@ def make_contact_sheet_impl(
         return error_response(f"padding must be >= 0, got {padding}")
     if fps is not None and fps <= 0:
         return error_response(f"fps must be > 0, got {fps}")
+    try:
+        background = safe_color_token(background)
+    except ValueError as exc:
+        return error_response(str(exc))
 
-    src = resolve_path(input_path)
-    dst = resolve_path(output_path)
+    try:
+        src = resolve_path(input_path)
+        dst = resolve_path(output_path)
+    except (ValueError, FileNotFoundError) as exc:
+        return error_response(str(exc))
     if not src.exists():
         return error_response(f"Input path not found: {src}")
 

@@ -18,8 +18,8 @@ TOOL_CALLS = [
     ("list_objects", {}),
     ("create_primitive", {"kind": "cube", "location": [1, 2, 3], "size": 2.5, "name": "Crate"}),
     ("delete_object", {"name": "Ghost"}),
-    ("export_scene", {"path": "/tmp/out.glb", "selection_only": True}),
-    ("render_still", {"path": "/tmp/frame.png"}),
+    ("export_scene", {"path": "$ROOT/out.glb", "selection_only": True}),
+    ("render_still", {"path": "$ROOT/frame.png"}),
 ]
 
 GATE_ARGUMENTS = {"code": "result = 1 + 1"}

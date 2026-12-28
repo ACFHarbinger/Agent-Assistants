@@ -23,6 +23,7 @@ for _p in (_SRC_DIR, _BRIDGE_SRC):
 
 from link_provider import Gate, build_link_server
 from bridge_server import BridgeServer
+from runtime import allowed_root, apply_workspace_root
 
 from constants import (
     APP_LABEL,
@@ -40,6 +41,9 @@ GATE = Gate(schema=RUN_PYTHON, flag=GATE_FLAG, disabled=RUN_PYTHON_DISABLED)
 
 def build(argv: list[str]) -> BridgeServer:
     """The server for these command-line arguments."""
+    from operations import set_allow_caller_scripts
+
+    set_allow_caller_scripts(GATE_FLAG in argv)
     return build_link_server(
         argv,
         tool=MEMORY_TOOL,
@@ -54,4 +58,7 @@ def build(argv: list[str]) -> BridgeServer:
 
 
 if __name__ == "__main__":
-    build(sys.argv[1:]).run(transport="stdio")
+    server = build(sys.argv[1:])
+    if allowed_root() is None:
+        apply_workspace_root(None, default_cwd=True)
+    server.run(transport="stdio")

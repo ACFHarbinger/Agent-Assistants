@@ -262,6 +262,10 @@ def create_primitive_scene(
 
 
 def main() -> None:
+    from runtime import allowed_root, apply_workspace_root
+
+    if allowed_root() is None:
+        apply_workspace_root(None, default_cwd=True)
     mcp.run(transport="stdio")
 
 

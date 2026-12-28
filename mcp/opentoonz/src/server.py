@@ -29,6 +29,7 @@ from app_link import LinkError, result_to_text
 from memory import MemoryTools
 from bridge_server import BridgeServer, WithMemory, ignore_argument
 from link_provider import LocalTool
+from runtime import allowed_root, apply_workspace_root
 
 from constants import (
     DEFAULT_BIN,
@@ -96,9 +97,13 @@ def build(argv: list[str]) -> BridgeServer:
         else:
             ignore_argument(arg)
         i += 1
+    apply_workspace_root(workspace, default_cwd=False)
     provider = OpenToonzProvider(OpenToonzLink(binary, allow_render), project_tools())
     return BridgeServer(WithMemory(provider, MemoryTools(MEMORY_TOOL, workspace)))
 
 
 if __name__ == "__main__":
-    build(sys.argv[1:]).run(transport="stdio")
+    server = build(sys.argv[1:])
+    if allowed_root() is None:
+        apply_workspace_root(None, default_cwd=True)
+    server.run(transport="stdio")

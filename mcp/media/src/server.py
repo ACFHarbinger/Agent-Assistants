@@ -17,6 +17,7 @@ for _p in (_SRC_DIR, _BRIDGE_SRC):
         sys.path.insert(0, str(_p))
 
 from mcp.server.fastmcp import FastMCP
+from runtime import allowed_root, apply_workspace_root
 
 from audio_ops import mix_audio_impl, process_sfx_impl
 from media import (
@@ -245,6 +246,8 @@ def make_contact_sheet(
 
 
 def main() -> None:
+    if allowed_root() is None:
+        apply_workspace_root(None, default_cwd=True)
     mcp.run(transport="stdio")
 
 

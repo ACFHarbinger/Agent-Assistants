@@ -13,6 +13,7 @@ import socket
 from typing import Any, Protocol
 
 import serde_text
+from runtime import MAX_PLUGIN_LINE_BYTES
 
 CONNECT_TIMEOUT = 3.0
 IO_TIMEOUT = 30.0
@@ -84,8 +85,13 @@ class TcpAppLink:
         with sock:
             sock.settimeout(IO_TIMEOUT)
             payload = serde_text.dumps({"op": op, "args": args}) + "\n"
+            encoded = payload.encode("utf-8")
+            if len(encoded) > MAX_PLUGIN_LINE_BYTES:
+                raise LinkError(
+                    f"plugin request exceeds {MAX_PLUGIN_LINE_BYTES} bytes"
+                )
             try:
-                sock.sendall(payload.encode("utf-8"))
+                sock.sendall(encoded)
             except OSError as exc:
                 raise LinkError(f"write to plugin failed: {_timeout_text(exc)}") from None
             return parse_response(self._read_line(sock))
@@ -94,6 +100,7 @@ class TcpAppLink:
     def _read_line(sock: socket.socket) -> str:
         """``BufRead::read_line``: up to and including ``\\n``, or EOF."""
         chunks: list[bytes] = []
+        total = 0
         while True:
             try:
                 chunk = sock.recv(65536)
@@ -102,10 +109,15 @@ class TcpAppLink:
             if not chunk:
                 break
             newline = chunk.find(b"\n")
+            piece = chunk[: newline + 1] if newline >= 0 else chunk
+            total += len(piece)
+            if total > MAX_PLUGIN_LINE_BYTES:
+                raise LinkError(
+                    f"plugin reply exceeds {MAX_PLUGIN_LINE_BYTES} bytes"
+                )
+            chunks.append(piece)
             if newline >= 0:
-                chunks.append(chunk[: newline + 1])
                 break
-            chunks.append(chunk)
         try:
             return b"".join(chunks).decode("utf-8")
         except UnicodeDecodeError:

@@ -170,20 +170,34 @@ def _scan(root: Path, *, bundled: bool) -> list[PluginInfo]:
 
 
 def discover(user_root: Path | None = None, bundled: Path | None = None) -> list[PluginInfo]:
-    """User plugins first, then bundled ones whose names are not already taken."""
+    """User plugins that do not shadow a bundled name, then the bundled plugins."""
     user_root = plugins_root() if user_root is None else user_root
     bundled = bundled_root() if bundled is None else bundled
-    user = _scan(user_root, bundled=False)
-    names = {item.name for item in user}
-    extra = [item for item in _scan(bundled, bundled=True) if item.name not in names]
-    return sorted(user + extra, key=lambda item: item.name)
+    bundled_items = _scan(bundled, bundled=True)
+    bundled_names = {item.name for item in bundled_items}
+    user: list[PluginInfo] = []
+    for item in _scan(user_root, bundled=False):
+        if item.name in bundled_names:
+            user.append(PluginInfo(
+                name=item.name,
+                directory=item.directory,
+                bundled=False,
+                manifest=None,
+                error=f"user plugin `{item.name}` shadows a bundled plugin and is refused",
+            ))
+            continue
+        user.append(item)
+    return sorted(user + bundled_items, key=lambda item: (item.name, item.bundled))
 
 
 def plugin_dir(name: str, user_root: Path | None = None, bundled: Path | None = None) -> Path:
     check_name(name)
-    for item in discover(user_root, bundled):
-        if item.name == name:
+    matches = [item for item in discover(user_root, bundled) if item.name == name]
+    for item in matches:
+        if item.error is None:
             return Path(item.directory)
+    if matches:
+        raise JobError(matches[0].error or f"plugin `{name}` is not installed")
     raise JobError(f"plugin `{name}` is not installed", 404)
 
 

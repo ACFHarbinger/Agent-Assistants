@@ -9,8 +9,8 @@
     "{\"args\":{},\"op\":\"list_objects\"}\n",
     "{\"args\":{\"kind\":\"cube\",\"location\":[1,2,3],\"name\":\"Crate\",\"size\":2.5},\"op\":\"create_primitive\"}\n",
     "{\"args\":{\"name\":\"Ghost\"},\"op\":\"delete_object\"}\n",
-    "{\"args\":{\"path\":\"/tmp/out.glb\",\"selection_only\":true},\"op\":\"export_scene\"}\n",
-    "{\"args\":{\"path\":\"/tmp/frame.png\"},\"op\":\"render_still\"}\n"
+    "{\"args\":{\"path\":\"$ROOT/out.glb\",\"selection_only\":true},\"op\":\"export_scene\"}\n",
+    "{\"args\":{\"path\":\"$ROOT/frame.png\"},\"op\":\"render_still\"}\n"
   ],
   "scenario": "calls_ok",
   "stderr": [],
@@ -142,7 +142,7 @@
         "method": "tools/call",
         "params": {
           "arguments": {
-            "path": "/tmp/out.glb",
+            "path": "$ROOT/out.glb",
             "selection_only": true
           },
           "name": "export_scene"
@@ -154,7 +154,7 @@
         "result": {
           "content": [
             {
-              "text": "{\n  \"echo\": {\n    \"path\": \"/tmp/out.glb\",\n    \"selection_only\": true\n  },\n  \"op\": \"export_scene\"\n}",
+              "text": "{\n  \"echo\": {\n    \"path\": \"$ROOT/out.glb\",\n    \"selection_only\": true\n  },\n  \"op\": \"export_scene\"\n}",
               "type": "text"
             }
           ]
@@ -166,7 +166,7 @@
         "method": "tools/call",
         "params": {
           "arguments": {
-            "path": "/tmp/frame.png"
+            "path": "$ROOT/frame.png"
           },
           "name": "render_still"
         }
@@ -177,7 +177,7 @@
         "result": {
           "content": [
             {
-              "text": "{\n  \"echo\": {\n    \"path\": \"/tmp/frame.png\"\n  },\n  \"op\": \"render_still\"\n}",
+              "text": "{\n  \"echo\": {\n    \"path\": \"$ROOT/frame.png\"\n  },\n  \"op\": \"render_still\"\n}",
               "type": "text"
             }
           ]

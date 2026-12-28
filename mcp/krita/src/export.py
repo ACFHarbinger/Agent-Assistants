@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from runtime import error_response, ok_response, run_subprocess
+from runtime import confined_glob, error_response, ok_response, run_subprocess, safe_filename_token, safe_path
 
 from project_constants import MAX_OUTPUT_TAIL_CHARS, SUPPORTED_EXPORT_FORMATS
 from discovery import (
@@ -109,6 +109,11 @@ def batch_export_impl(
     if not src_dir.is_dir():
         return error_response(f"Input directory not found: {src_dir}")
 
+    try:
+        suffix = safe_filename_token(suffix, field="suffix", allow_empty=True)
+    except ValueError as exc:
+        return error_response(str(exc))
+
     fmt = output_format.strip().lower().lstrip(".")
     ext = f".{fmt}"
     if ext not in SUPPORTED_EXPORT_FORMATS:
@@ -116,8 +121,10 @@ def batch_export_impl(
             f"Unsupported output_format '{output_format}'. Supported: {', '.join(SUPPORTED_EXPORT_FORMATS)}"
         )
 
-    iterator = src_dir.rglob(glob_pattern) if recursive else src_dir.glob(glob_pattern)
-    files = sorted(p for p in iterator if p.is_file())
+    try:
+        files = sorted(p for p in confined_glob(src_dir, glob_pattern, recursive=recursive) if p.is_file())
+    except (ValueError, FileNotFoundError) as exc:
+        return error_response(str(exc))
 
     dst_dir.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
@@ -127,7 +134,10 @@ def batch_export_impl(
     for f in files:
         rel = f.relative_to(src_dir)
         out_name = f"{f.stem}{suffix}{ext}"
-        out_file = dst_dir / rel.parent / out_name
+        try:
+            out_file = safe_path(dst_dir / rel.parent / out_name, root=dst_dir)
+        except ValueError as exc:
+            return error_response(str(exc))
 
         if prefer_zip_merged and ext == ".png" and f.suffix.lower() == ".kra":
             res = merged_extractor(

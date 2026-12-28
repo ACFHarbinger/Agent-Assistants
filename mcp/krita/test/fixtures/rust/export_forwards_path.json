@@ -5,7 +5,7 @@
   ],
   "env": {},
   "plugin_received": [
-    "{\"args\":{\"path\":\"/tmp/out.png\"},\"op\":\"export_document\"}\n",
+    "{\"args\":{\"path\":\"$ROOT/out.png\"},\"op\":\"export_document\"}\n",
     "{\"args\":{\"path\":\"relative/out.kra\"},\"op\":\"export_document\"}\n",
     "{\"args\":{},\"op\":\"export_document\"}\n"
   ],
@@ -44,7 +44,7 @@
         "method": "tools/call",
         "params": {
           "arguments": {
-            "path": "/tmp/out.png"
+            "path": "$ROOT/out.png"
           },
           "name": "export_document"
         }
@@ -55,7 +55,7 @@
         "result": {
           "content": [
             {
-              "text": "{\n  \"exported\": \"/tmp/out.png\"\n}",
+              "text": "{\n  \"exported\": \"$ROOT/out.png\"\n}",
               "type": "text"
             }
           ]

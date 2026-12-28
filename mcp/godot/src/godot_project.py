@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from runtime import error_response
+from runtime import error_response, resolve_res_path, safe_path
 
 from project_constants import MAX_LIST_ITEMS
 from toolchain import cap_text, find_godot_binary, resolve_path
@@ -154,7 +154,17 @@ def godot_inspect_project_impl(
                 continue
             rel_target = rel_target.split("::", 1)[0]
             total_refs_checked += 1
-            expected = proj / rel_target
+            try:
+                expected = resolve_res_path(proj, f"res://{rel_target}")
+            except (ValueError, FileNotFoundError):
+                broken_refs.append(
+                    {
+                        "source_file": source_rel,
+                        "res_path": ref,
+                        "expected_file": "",
+                    }
+                )
+                continue
             if not expected.exists():
                 broken_refs.append(
                     {
@@ -230,9 +240,16 @@ def godot_headless_check_impl(
     cmd = [godot_bin, "--headless", "--path", str(proj)]
     if script_path:
         if script_path.startswith("res://"):
-            cmd.extend(["--script", script_path])
+            try:
+                resolved_script = resolve_res_path(proj, script_path)
+            except (ValueError, FileNotFoundError) as exc:
+                return error_response(str(exc))
+            cmd.extend(["--script", str(resolved_script)])
         else:
-            sp = resolve_path(script_path)
+            try:
+                sp = safe_path(script_path, root=proj)
+            except (ValueError, FileNotFoundError) as exc:
+                return error_response(str(exc))
             if not sp.is_file():
                 return error_response(f"Script file not found: {sp}")
             cmd.extend(["--script", str(sp)])

@@ -11,7 +11,7 @@
     "{\"args\":{\"name\":\"Ink\"},\"op\":\"create_paint_layer\"}\n",
     "{\"args\":{\"name\":\"Ink\",\"visible\":false},\"op\":\"set_layer_visible\"}\n",
     "{\"args\":{\"name\":\"Ink\",\"opacity\":42.5},\"op\":\"set_layer_opacity\"}\n",
-    "{\"args\":{\"path\":\"/tmp/out.png\"},\"op\":\"export_document\"}\n"
+    "{\"args\":{\"path\":\"$ROOT/out.png\"},\"op\":\"export_document\"}\n"
   ],
   "scenario": "calls_ok",
   "stderr": [],
@@ -188,7 +188,7 @@
         "method": "tools/call",
         "params": {
           "arguments": {
-            "path": "/tmp/out.png"
+            "path": "$ROOT/out.png"
           },
           "name": "export_document"
         }
@@ -199,7 +199,7 @@
         "result": {
           "content": [
             {
-              "text": "{\n  \"echo\": {\n    \"path\": \"/tmp/out.png\"\n  },\n  \"op\": \"export_document\"\n}",
+              "text": "{\n  \"echo\": {\n    \"path\": \"$ROOT/out.png\"\n  },\n  \"op\": \"export_document\"\n}",
               "type": "text"
             }
           ]

@@ -10,6 +10,7 @@ from unittest import mock
 import pytest
 import project_server as server
 import runner
+from operations import set_allow_caller_scripts
 
 # The live tests start a real headless Blender. They run only when asked for with
 # CA_BLENDER_LIVE=1 (Rogue Play ran them whenever a Blender binary was found).
@@ -184,6 +185,7 @@ def test_health_when_binary_missing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_run_blender_script_timeout_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    set_allow_caller_scripts(True)
     monkeypatch.setattr(runner, "find_blender_binary", lambda: "/fake/blender")
 
     def _raise_timeout(*_args, **_kwargs):
@@ -293,6 +295,7 @@ def test_live_scene_inspect_export_render_roundtrip(tmp_path: Path) -> None:
 
 @requires_blender
 def test_live_run_blender_script_json_and_traceback() -> None:
+    set_allow_caller_scripts(True)
     ok_res = server.run_blender_script(
         script=(Path(__file__).parent / "fixtures" / "echo_args.py").read_text(),
         args=["hello", "world"],
