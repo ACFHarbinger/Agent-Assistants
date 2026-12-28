@@ -362,5 +362,97 @@ class SeenTests(unittest.TestCase):
 
 
 
+class WorkflowTaskRaceTest(unittest.TestCase):
+    """Retry and parallel complete must not lose updates under concurrent writers."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="ca-task-race-")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        env = patch.dict(os.environ, {"CA_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_concurrent_retries_serialize_attempt_bumps(self) -> None:
+        from src.agents.store import open_hub, tasks
+        from src.agents.store.errors import StoreError
+        from src.agents.store.tasks_steps import parse_step
+        from src.agents.store.wakes import set_wake_policy
+        import threading
+
+        with open_hub() as hub:
+            set_wake_policy(hub, {"default_requires_human_gate": False, "allow_auto_wake": True})
+            task = tasks.create_task(
+                hub, "retry", None, [parse_step({"agent": "claude", "instruction": "do it", "max_retries": 2})], 4, False
+            )
+            running = tasks.advance_task(hub, task["id"], None, None)
+            self.assertEqual(running["attempts"].get("0"), 1)
+            task_id = task["id"]
+
+        barrier = threading.Barrier(2)
+        outcomes: list[str] = []
+
+        def retry() -> None:
+            with open_hub() as hub:
+                barrier.wait()
+                try:
+                    tasks.retry_task(hub, task_id, None, None)
+                    outcomes.append("ok")
+                except StoreError:
+                    outcomes.append("refused")
+
+        threads = [threading.Thread(target=retry) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(outcomes.count("ok"), 2)
+        with open_hub() as hub:
+            after = tasks.get_task(hub, task_id)
+        self.assertEqual(after["attempts"].get("0"), 3)
+
+    def test_concurrent_parallel_complete_keeps_both_removals(self) -> None:
+        from src.agents.store import open_hub, tasks
+        from src.agents.store.errors import StoreError
+        from src.agents.store.tasks_steps import parse_step
+        from src.agents.store.wakes import set_wake_policy
+        import threading
+
+        with open_hub() as hub:
+            set_wake_policy(hub, {"default_requires_human_gate": False, "allow_auto_wake": True})
+            task = tasks.create_task(
+                hub, "parallel", None,
+                [parse_step({"agent": "claude", "instruction": "a", "parallel_group": "g"}),
+                 parse_step({"agent": "gemini", "instruction": "b", "parallel_group": "g"})],
+                2, False,
+            )
+            running = tasks.advance_task(hub, task["id"], None, None)
+            self.assertEqual(sorted(running["open_agents"]), ["claude", "gemini"])
+            task_id = task["id"]
+
+        barrier = threading.Barrier(2)
+        outcomes: list[str] = []
+
+        def complete(agent: str) -> None:
+            with open_hub() as hub:
+                barrier.wait()
+                try:
+                    tasks.complete_parallel_member(hub, task_id, agent, None)
+                    outcomes.append(agent)
+                except StoreError as err:
+                    outcomes.append(str(err))
+
+        threads = [threading.Thread(target=complete, args=(name,)) for name in ("claude", "gemini")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(sorted(outcomes), ["claude", "gemini"])
+        with open_hub() as hub:
+            after = tasks.get_task(hub, task_id)
+        self.assertEqual(after["open_agents"], [])
+        self.assertEqual(after["pending_agents"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

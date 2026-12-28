@@ -36,6 +36,26 @@ SET status = ?, step_index = ?, updated_at = ?, last_message_id = ?,
     output_watermark_id = ?, attempts_json = ?, open_agents_json = ?, pending_agents_json = ?
 WHERE id = ?
 
+-- name: persist_task_runtime_cas
+UPDATE tasks
+SET status = ?, step_index = ?, updated_at = ?, last_message_id = ?,
+    output_watermark_id = ?, attempts_json = ?, open_agents_json = ?, pending_agents_json = ?
+WHERE id = ? AND status = ? AND attempts_json = ? AND open_agents_json = ? AND pending_agents_json = ?
+
+-- name: get_task_runtime
+SELECT status, attempts_json, open_agents_json, pending_agents_json
+FROM tasks
+WHERE id = ?
+
+-- name: begin_immediate
+BEGIN IMMEDIATE
+
+-- name: rollback
+ROLLBACK
+
+-- name: commit
+COMMIT
+
 -- name: list_attempt_handoff_ids
 SELECT id FROM messages
 WHERE task_id = ? AND kind = 'handoff' AND subject LIKE ?

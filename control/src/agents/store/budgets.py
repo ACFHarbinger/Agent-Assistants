@@ -56,15 +56,35 @@ def set_agent_budget(hub: Hub, agent_id: str, limit_units: float) -> dict:
     return _must_get(hub, agent_id)
 
 
+def _begin(hub: Hub) -> None:
+    hub.conn.execute(_SQL["begin_immediate"])
+
+
+def _commit(hub: Hub) -> None:
+    hub.conn.execute(_SQL["commit"])
+
+
+def _rollback(hub: Hub) -> None:
+    if hub.conn.in_transaction:
+        hub.conn.execute(_SQL["rollback"])
+
+
 def record_budget_usage(hub: Hub, agent_id: str, amount: float) -> dict:
     """Add spend after the fact; pauses at the limit but writes no handoff."""
-    budget = get_budget(hub, agent_id)
-    if budget is None:
-        raise not_found(f"no budget set for {agent_id}")
-    spent = budget["spent_units"] + float(amount)
-    paused = budget["paused"] or spent >= budget["limit_units"]
-    hub.conn.execute(_SQL["update_spend"], (spent, 1 if paused else 0, now_rfc3339(), agent_id))
-    return _must_get(hub, agent_id)
+    amount = float(amount)
+    _check_amount(amount)
+    _begin(hub)
+    try:
+        budget = get_budget(hub, agent_id)
+        if budget is None:
+            raise not_found(f"no budget set for {agent_id}")
+        hub.conn.execute(_SQL["add_spend"], (amount, amount, now_rfc3339(), agent_id))
+        status = _must_get(hub, agent_id)
+        _commit(hub)
+        return status
+    except BaseException:
+        _rollback(hub)
+        raise
 
 
 def _check_amount(amount: float) -> None:
@@ -76,22 +96,39 @@ def try_consume_budget(hub: Hub, agent_id: str, amount: float) -> dict:
     """Reserve spend before a call; a reservation past the limit pauses and is refused."""
     amount = float(amount)
     _check_amount(amount)
-    budget = get_budget(hub, agent_id)
-    if budget is None:
-        raise not_found(f"no budget set for {agent_id}")
-    if budget["paused"]:
-        raise invalid(f"{agent_id} budget is paused")
-    next_spent = budget["spent_units"] + amount
-    if next_spent > budget["limit_units"]:
-        hub.conn.execute(_SQL["pause_budget"], (now_rfc3339(), agent_id))
-        raise invalid(
-            f"budget exceeded for {agent_id}: {f64_display(next_spent)}/{f64_display(budget['limit_units'])} units"
-        )
-    hub.conn.execute(
-        _SQL["update_spend"],
-        (next_spent, 1 if next_spent >= budget["limit_units"] else 0, now_rfc3339(), agent_id),
-    )
-    return _must_get(hub, agent_id)
+    _begin(hub)
+    try:
+        budget = get_budget(hub, agent_id)
+        if budget is None:
+            raise not_found(f"no budget set for {agent_id}")
+        if budget["paused"]:
+            raise invalid(f"{agent_id} budget is paused")
+        now = now_rfc3339()
+        changed = hub.conn.execute(
+            _SQL["consume_spend"],
+            (amount, amount, now, agent_id, amount),
+        ).rowcount
+        if changed == 0:
+            current = get_budget(hub, agent_id)
+            if current is None:
+                raise not_found(f"no budget set for {agent_id}")
+            if current["paused"]:
+                raise invalid(f"{agent_id} budget is paused")
+            next_spent = current["spent_units"] + amount
+            hub.conn.execute(_SQL["pause_budget"], (now, agent_id))
+            _commit(hub)
+            raise invalid(
+                f"budget exceeded for {agent_id}: {f64_display(next_spent)}/{f64_display(current['limit_units'])} units"
+            )
+        status = _must_get(hub, agent_id)
+        _commit(hub)
+        return status
+    except StoreError:
+        _rollback(hub)
+        raise
+    except BaseException:
+        _rollback(hub)
+        raise
 
 
 def resume_agent(hub: Hub, agent_id: str) -> dict:

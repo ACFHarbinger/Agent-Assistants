@@ -38,12 +38,24 @@ class CasRoutesTest(ServerCase):
                 "POST", "/ca/cas/verify-derivation", {"source": 1, "target": "x"}, token=self.partner
             )
             self.assertEqual(status, 400)
+            status, _, payload = self.call(
+                "POST",
+                "/ca/cas/verify-derivation",
+                {"source": "__import__('os').getcwd()", "target": "1"},
+                token=self.partner,
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["verified"], False)
 
     def _call(self, name, method, params=None, timeout=None):
         self.assertEqual(name, "cas")
         if method == "health":
             return {"status": "ok"}
         if method == "verify_derivation":
-            return {"verified": params["source"] == "x + 1" and params["target"] == "1 + x",
-                    "difference": None}
+            source, target = params["source"], params["target"]
+            if source == "x + 1" and target == "1 + x":
+                return {"verified": True, "difference": None}
+            if source == "__import__('os').getcwd()":
+                return {"verified": False, "difference": "expression is not a symbol expression"}
+            return {"verified": False, "difference": "1"}
         raise AssertionError(method)

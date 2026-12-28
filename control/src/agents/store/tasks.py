@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import contextmanager
 
 from src.agents.store import guardrails, sync_lock, tasks_branch
 from src.agents.store._sql import load_sql
@@ -46,6 +47,69 @@ from src.shared.errors import JobError
 
 NOT_PORTED = 501
 _SQL = load_sql("tasks")
+
+
+class _ImmediateConn:
+    """Forward SQL, turning a nested ``BEGIN IMMEDIATE`` into a savepoint.
+
+    Dispatch writes audit rows that start their own immediate transaction. Retry and
+    parallel complete hold one outer ``BEGIN IMMEDIATE``, so those inner begins must
+    not fail and must not commit the outer write.
+    """
+
+    def __init__(self, conn) -> None:
+        self._conn = conn
+        self._depth = 0
+
+    def execute(self, sql, parameters=()):
+        text = " ".join(sql.split()).upper() if isinstance(sql, str) else ""
+        if text == "BEGIN IMMEDIATE":
+            if self._conn.in_transaction:
+                self._depth += 1
+                return self._conn.execute(f"SAVEPOINT task_nest_{self._depth}")
+            return self._conn.execute(sql) if parameters == () else self._conn.execute(sql, parameters)
+        if text == "COMMIT" and self._depth:
+            depth = self._depth
+            self._depth -= 1
+            return self._conn.execute(f"RELEASE SAVEPOINT task_nest_{depth}")
+        if text == "ROLLBACK" and self._depth:
+            depth = self._depth
+            self._depth -= 1
+            self._conn.execute(f"ROLLBACK TO SAVEPOINT task_nest_{depth}")
+            return self._conn.execute(f"RELEASE SAVEPOINT task_nest_{depth}")
+        if parameters == ():
+            return self._conn.execute(sql)
+        return self._conn.execute(sql, parameters)
+
+    def __getattr__(self, name: str):
+        return getattr(self._conn, name)
+
+
+@contextmanager
+def _immediate(hub: Hub):
+    """``BEGIN IMMEDIATE`` for one task write; nested audit begins become savepoints."""
+    original = hub.conn
+    proxy = _ImmediateConn(original)
+    hub.conn = proxy
+    proxy.execute(_SQL["begin_immediate"])
+    try:
+        yield
+    except BaseException:
+        if original.in_transaction:
+            original.execute(_SQL["rollback"])
+        raise
+    else:
+        if original.in_transaction:
+            original.execute(_SQL["commit"])
+    finally:
+        hub.conn = original
+
+
+def _runtime_snapshot(hub: Hub, task_id: str) -> tuple[str, str, str, str]:
+    row = hub.conn.execute(_SQL["get_task_runtime"], (task_id,)).fetchone()
+    if row is None:
+        raise not_found(task_id)
+    return row[0], row[1], row[2], row[3]
 
 
 PEER_HINT = (
@@ -176,8 +240,13 @@ def persist_task_runtime(
     attempts: dict,
     open_agents: list[str],
     pending_agents: list[str],
+    expected: tuple[str, str, str, str] | None = None,
 ) -> None:
-    """Store a task's runtime fields; a terminal status releases parents waiting on it."""
+    """Store a task's runtime fields; a terminal status releases parents waiting on it.
+
+    ``expected`` is the ``(status, attempts_json, open_agents_json, pending_agents_json)``
+    snapshot read under ``BEGIN IMMEDIATE``. A mismatch means another writer won.
+    """
     from src.agents.store import tasks_subflow as sub
 
     now = now_rfc3339()
@@ -186,20 +255,23 @@ def persist_task_runtime(
     if output_watermark_id == sub.SUB_DISPATCH_TOKEN:
         output_watermark_id = None
     open_agents, pending_agents = sub.adjusted_sub_wait_sets(hub, task_id, status, stage_index, open_agents, pending_agents)
-    hub.conn.execute(
-        _SQL["persist_task_runtime"],
-        (
-            status,
-            stage_index,
-            now,
-            last_message_id,
-            output_watermark_id,
-            to_compact(attempts),
-            to_compact(open_agents),
-            to_compact(pending_agents),
-            task_id,
-        ),
+    values = (
+        status,
+        stage_index,
+        now,
+        last_message_id,
+        output_watermark_id,
+        to_compact(attempts),
+        to_compact(open_agents),
+        to_compact(pending_agents),
+        task_id,
     )
+    if expected is None:
+        hub.conn.execute(_SQL["persist_task_runtime"], values)
+    else:
+        changed = hub.conn.execute(_SQL["persist_task_runtime_cas"], values + expected).rowcount
+        if changed == 0:
+            raise invalid("task changed concurrently")
     if is_terminal(status):
         sub.reconcile_after_terminal(hub, task_id)
 
@@ -327,84 +399,102 @@ def advance_task(hub: Hub, task_id: str, from_agent: str | None, note: str | Non
 
 def complete_parallel_member(hub: Hub, task_id: str, agent: str, note: str | None) -> dict:
     """Mark one agent finished in the current parallel stage and refill the window."""
-    task = must_get_task(hub, task_id)
-    status = try_status(task["status"]) or "pending"
-    if status in INTERRUPTED:
-        raise invalid("approval gates are still unresolved")
-    if status not in IN_PROGRESS:
-        raise invalid("task is not running")
-    if not task["open_agents"] and not task["pending_agents"]:
-        raise invalid("no open parallel stage (use advance_task for sequential steps)")
-    if agent not in task["open_agents"]:
-        raise invalid(f"agent '{agent}' is not in the open parallel set")
-    from src.agents.store.tasks_dispatch import _Window
+    with _immediate(hub):
+        snapshot = _runtime_snapshot(hub, task_id)
+        task = must_get_task(hub, task_id)
+        status = try_status(task["status"]) or "pending"
+        if status in INTERRUPTED:
+            raise invalid("approval gates are still unresolved")
+        if status not in IN_PROGRESS:
+            raise invalid("task is not running")
+        if not task["open_agents"] and not task["pending_agents"]:
+            raise invalid("no open parallel stage (use advance_task for sequential steps)")
+        if agent not in task["open_agents"]:
+            raise invalid(f"agent '{agent}' is not in the open parallel set")
+        from src.agents.store.tasks_dispatch import _Window
 
-    guardrails.enforce_stage_output_guardrails(hub, task, [agent], note)
-    window = _Window(task["last_message_id"], [a for a in task["open_agents"] if a != agent], list(task["pending_agents"]))
-    watermark = task["output_watermark_id"]
-    stage_index = task["step_index"]
-    attempts = dict(task["attempts"])
-    attempt = attempts.get(str(stage_index), 1)
-    # The completion is stored before the refill, so a failed refill keeps it.
-    persist_task_runtime(hub, task_id, "running", stage_index, window.last_handoff, watermark, attempts, window.open, window.pending)
+        guardrails.enforce_stage_output_guardrails(hub, task, [agent], note)
+        window = _Window(task["last_message_id"], [a for a in task["open_agents"] if a != agent], list(task["pending_agents"]))
+        watermark = task["output_watermark_id"]
+        stage_index = task["step_index"]
+        attempts = dict(task["attempts"])
+        attempt = attempts.get(str(stage_index), 1)
+        # The completion is stored before the refill, so a failed refill keeps it.
+        persist_task_runtime(
+            hub, task_id, "running", stage_index, window.last_handoff, watermark, attempts, window.open, window.pending,
+            expected=snapshot,
+        )
     from src.agents.store.tasks_dispatch import _fill_parallel_window
 
-    _fill_parallel_window(hub, task_id, task, agent, note, window, watermark)
-    final = aggregate_wait_status(hub, task, stage_index, attempt)
-    if final == "failed":
-        window.open.clear()
-        window.pending.clear()
-    persist_task_runtime(hub, task_id, final, stage_index, window.last_handoff, watermark, attempts, window.open, window.pending)
+    try:
+        _fill_parallel_window(hub, task_id, task, agent, note, window, watermark)
+        final = aggregate_wait_status(hub, task, stage_index, attempt)
+        if final == "failed":
+            window.open.clear()
+            window.pending.clear()
+        persist_task_runtime(hub, task_id, final, stage_index, window.last_handoff, watermark, attempts, window.open, window.pending)
+    except BaseException:
+        # Completion already committed; a failed refill must not put the agent back.
+        raise
     return must_get_task(hub, task_id)
 
 
 def retry_task(hub: Hub, task_id: str, from_agent: str | None, note: str | None) -> dict:
     """Dispatch queued members, or re-dispatch the current stage within ``max_retries``."""
-    task = must_get_task(hub, task_id)
-    if try_status(task["status"]) not in IN_PROGRESS:
-        raise invalid("can only retry a running task")
-    if try_status(task["status"]) in INTERRUPTED:
-        raise invalid("approval gates are still unresolved")
-    stages = workflow_stages(task["steps"])
-    stage_index = task["step_index"]
-    if not 0 <= stage_index < len(stages):
-        raise invalid("invalid stage index")
-    idxs = stages[stage_index]
-    sender = from_agent if from_agent is not None else "human"
-    if task["pending_agents"]:
-        window_full = len(task["open_agents"]) >= task["max_parallel"]
-        nothing_completed_yet = len(task["open_agents"]) + len(task["pending_agents"]) == len(idxs)
-        if not window_full or not nothing_completed_yet:
-            if window_full:
-                raise invalid("parallel window is full; complete an open member to wake queued agents")
-            from src.agents.store.tasks_dispatch import _fill_parallel_window, _Window
+    with _immediate(hub):
+        snapshot = _runtime_snapshot(hub, task_id)
+        task = must_get_task(hub, task_id)
+        if try_status(task["status"]) not in IN_PROGRESS:
+            raise invalid("can only retry a running task")
+        if try_status(task["status"]) in INTERRUPTED:
+            raise invalid("approval gates are still unresolved")
+        stages = workflow_stages(task["steps"])
+        stage_index = task["step_index"]
+        if not 0 <= stage_index < len(stages):
+            raise invalid("invalid stage index")
+        idxs = stages[stage_index]
+        sender = from_agent if from_agent is not None else "human"
+        if task["pending_agents"]:
+            window_full = len(task["open_agents"]) >= task["max_parallel"]
+            nothing_completed_yet = len(task["open_agents"]) + len(task["pending_agents"]) == len(idxs)
+            if not window_full or not nothing_completed_yet:
+                if window_full:
+                    raise invalid("parallel window is full; complete an open member to wake queued agents")
+                from src.agents.store.tasks_dispatch import _fill_parallel_window, _Window
 
-            window = _Window(task["last_message_id"], list(task["open_agents"]), list(task["pending_agents"]))
-            _fill_parallel_window(hub, task_id, task, sender, note, window, task["output_watermark_id"])
-            attempt = task["attempts"].get(str(stage_index), 1)
-            status = aggregate_wait_status(hub, task, stage_index, attempt)
-            if status == "failed":
-                window.open.clear()
-                window.pending.clear()
+                window = _Window(task["last_message_id"], list(task["open_agents"]), list(task["pending_agents"]))
+                _fill_parallel_window(hub, task_id, task, sender, note, window, task["output_watermark_id"])
+                attempt = task["attempts"].get(str(stage_index), 1)
+                status = aggregate_wait_status(hub, task, stage_index, attempt)
+                if status == "failed":
+                    window.open.clear()
+                    window.pending.clear()
+                persist_task_runtime(
+                    hub, task_id, status, stage_index, window.last_handoff, task["output_watermark_id"],
+                    task["attempts"], window.open, window.pending,
+                )
+                return must_get_task(hub, task_id)
+        max_retries = max((task["steps"][i]["max_retries"] for i in idxs), default=0)
+        attempts = task["attempts"].get(str(stage_index), 1)
+        if attempts > max_retries:
             persist_task_runtime(
-                hub, task_id, status, stage_index, window.last_handoff, task["output_watermark_id"],
-                task["attempts"], window.open, window.pending,
+                hub, task_id, "failed", stage_index, task["last_message_id"], task["output_watermark_id"],
+                task["attempts"], [], [], expected=snapshot,
             )
-            return must_get_task(hub, task_id)
-    max_retries = max((task["steps"][i]["max_retries"] for i in idxs), default=0)
-    attempts = task["attempts"].get(str(stage_index), 1)
-    if attempts > max_retries:
-        persist_task_runtime(
-            hub, task_id, "failed", stage_index, task["last_message_id"], task["output_watermark_id"],
-            task["attempts"], [], [],
-        )
-        raise invalid(
-            f"max_retries ({max_retries}) exhausted for stage {stage_index} (attempts={attempts}); task marked failed"
-        )
-    from src.agents.store.tasks_dispatch import activate_stage
+            exhausted = invalid(
+                f"max_retries ({max_retries}) exhausted for stage {stage_index} (attempts={attempts}); task marked failed"
+            )
+            retried = None
+        else:
+            from src.agents.store.tasks_dispatch import activate_stage
 
-    # Keep the current window until redispatch succeeds; activate_stage writes the new one.
-    return activate_stage(hub, task_id, task, task["step_index"], sender, note if note is not None else "retry")
+            # Keep the current window until redispatch succeeds; activate_stage writes the new one.
+            # activate_stage bumps the attempt counter; the IMMEDIATE lock serialises that bump.
+            exhausted = None
+            retried = activate_stage(hub, task_id, task, task["step_index"], sender, note if note is not None else "retry")
+    if exhausted is not None:
+        raise exhausted
+    return retried
 
 
 def cancel_task(hub: Hub, task_id: str) -> dict:
