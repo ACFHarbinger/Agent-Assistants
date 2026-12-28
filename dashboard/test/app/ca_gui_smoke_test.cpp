@@ -445,6 +445,17 @@ int main(int argc, char* argv[]) {
     window.check_control_health();
     check(window.health_pill_text() == "Control: sign-in required", "the pill does not flicker at each check");
   }
+  // Loopback /health after accounts exist: 200 with a null account is sign-in, not online.
+  {
+    FakeHealthServer unsigned_in(
+        R"({"ok": true, "service": "ca-control", "session": {"accounts_initialized": true, "account": null}})");
+    api.set_base_url(unsigned_in.url());
+    window.check_control_health();
+    check(wait_for(app, [&] { return window.health_pill_text() == "Control: sign-in required"; }),
+          "a 200 health reply with a null account asks for sign-in");
+    check(!window.is_control_online() && !window.is_offline_banner_visible(),
+          "a null account is not treated as Control online");
+  }
   api.set_base_url(dead_url);
 
   // 7. Theme and screen cycling.

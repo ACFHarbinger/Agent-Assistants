@@ -47,6 +47,11 @@ int main() {
     const auto listing = parse_gallery_listing(v);
     assert(listing.dirs.size() == 2);  // PRIVATE & reviews stripped
     assert(listing.images.size() == 3);
+    assert(!listing.truncated);
+    JsonValue truncated_v;
+    assert(json_parse(R"({"path":"pack_01","dirs":[],"images":[{"name":"a.png"}],"truncated":true})",
+                      truncated_v));
+    assert(parse_gallery_listing(truncated_v).truncated);
 
     GalleryBrowserState browser;
     browser.apply_listing(listing);

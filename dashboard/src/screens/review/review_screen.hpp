@@ -129,6 +129,7 @@ class ReviewWidget : public QWidget {
   void mark_shown_read();
   void refresh_all();      // roots + unreviewed + listing + verdicts + meta
   void refresh_listing();
+  std::vector<std::string> selected_worktrees() const;
   void rebuild_library_tabs();
   void rebuild_type_tabs();
   void rebuild_breadcrumbs();

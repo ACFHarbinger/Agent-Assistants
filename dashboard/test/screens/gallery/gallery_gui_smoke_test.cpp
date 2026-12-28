@@ -35,6 +35,22 @@ int main(int argc, char** argv) {
     assert(w.browser().visible_images()[0].name == "img_2.png");
     assert(w.showing_count_text() == "Showing 2 of 2 images");
     assert(w.empty_state_text().isEmpty());
+    assert(!w.browser().truncated());
+
+    w.apply_listing_json(R"({
+      "path": "pack_01",
+      "dirs": ["sub"],
+      "images": [{"name": "img_2.png"}],
+      "truncated": true
+    })");
+    assert(w.browser().truncated());
+    assert(w.showing_count_text().contains("list truncated"));
+    w.apply_listing_json(R"({
+      "path": "pack_01",
+      "dirs": ["sub", "PRIVATE"],
+      "images": [{"name": "img_10.png"}, {"name": "img_2.png"}],
+      "truncated": false
+    })");
 
     QLineEdit* search = nullptr;
     for (auto* edit : w.findChildren<QLineEdit*>()) {

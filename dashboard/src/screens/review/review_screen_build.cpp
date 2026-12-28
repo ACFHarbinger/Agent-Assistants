@@ -38,6 +38,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include <functional>
 
@@ -395,27 +396,54 @@ void ReviewWidget::build_ui() {
       // Lazy-load the subfolders of the expanded node.
       auto* placeholder_parent = item;
       const QString base_dir = rel;
-      get_json(qstr(is_pack_root(library_) ? gallery_url(stdstr(base_dir), std::nullopt)
-                                           : media_list_url(library_, stdstr(base_dir), std::nullopt)),
-               [this, placeholder_parent](const QString& body) {
-                 std::vector<std::string> dirs;
-                 if (is_pack_root(library_)) {
-                   if (auto listing = pack_listing_from_json(stdstr(body))) dirs = listing->dirs;
-                 } else if (auto listing = media_listing_from_json(stdstr(body))) {
-                   dirs = listing->dirs;
-                 }
-                 for (const std::string& name : dirs) {
-                   auto* child = new QTreeWidgetItem(placeholder_parent);
-                   child->setText(0, qstr(name) + QStringLiteral("/"));
-                   const QString parent_rel = placeholder_parent->data(0, Qt::UserRole).toString();
-                   child->setData(0, Qt::UserRole,
-                                  parent_rel.isEmpty() ? qstr(name)
-                                                       : parent_rel + QStringLiteral("/") + qstr(name));
-                   child->addChild(new QTreeWidgetItem());
-                   child->child(0)->setData(0, Qt::UserRole + 2, QStringLiteral("__loading__"));
-                 }
-                 placeholder_parent->setExpanded(true);
-               });
+      const std::vector<std::string> trees = selected_worktrees();
+      std::vector<std::string> urls;
+      if (trees.empty()) {
+        urls.push_back(is_pack_root(library_) ? gallery_url(stdstr(base_dir), std::nullopt)
+                                              : media_list_url(library_, stdstr(base_dir), std::nullopt));
+      } else {
+        for (const std::string& tree : trees) {
+          urls.push_back(is_pack_root(library_) ? gallery_url(stdstr(base_dir), tree)
+                                                : media_list_url(library_, stdstr(base_dir), tree));
+        }
+      }
+      auto remaining = std::make_shared<int>(static_cast<int>(urls.size()));
+      auto dirs = std::make_shared<std::vector<std::string>>();
+      auto apply_dirs = [this, placeholder_parent, dirs]() {
+        for (const std::string& name : *dirs) {
+          auto* child = new QTreeWidgetItem(placeholder_parent);
+          child->setText(0, qstr(name) + QStringLiteral("/"));
+          const QString parent_rel = placeholder_parent->data(0, Qt::UserRole).toString();
+          child->setData(0, Qt::UserRole,
+                         parent_rel.isEmpty() ? qstr(name)
+                                              : parent_rel + QStringLiteral("/") + qstr(name));
+          child->addChild(new QTreeWidgetItem());
+          child->child(0)->setData(0, Qt::UserRole + 2, QStringLiteral("__loading__"));
+        }
+        placeholder_parent->setExpanded(true);
+      };
+      for (const std::string& url : urls) {
+        get_json(qstr(url),
+                 [this, remaining, dirs, apply_dirs](const QString& body) {
+                   if (is_pack_root(library_)) {
+                     if (auto listing = pack_listing_from_json(stdstr(body))) {
+                       for (const std::string& name : listing->dirs) {
+                         if (std::find(dirs->begin(), dirs->end(), name) == dirs->end())
+                           dirs->push_back(name);
+                       }
+                     }
+                   } else if (auto listing = media_listing_from_json(stdstr(body))) {
+                     for (const std::string& name : listing->dirs) {
+                       if (std::find(dirs->begin(), dirs->end(), name) == dirs->end())
+                         dirs->push_back(name);
+                     }
+                   }
+                   if (--(*remaining) == 0) apply_dirs();
+                 },
+                 [remaining, apply_dirs](const QString&) {
+                   if (--(*remaining) == 0) apply_dirs();
+                 });
+      }
     }
   });
   connect(folder_tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {

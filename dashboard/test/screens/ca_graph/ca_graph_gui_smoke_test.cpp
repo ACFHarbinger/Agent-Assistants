@@ -8,7 +8,10 @@
 
 #include "core/theme.hpp"
 #include "screens/ca_graph/ca_graph_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 #include "support/isolated_settings.hpp"
+
+#include <QElapsedTimer>
 
 namespace {
 
@@ -67,6 +70,36 @@ int main(int argc, char* argv[]) {
   check(w->current_id() == "a", "selecting a row selects the note");
   check(w->detail_title()->text() == "Sparse gradients", "detail title");
   check(w->detail_body()->toPlainText() == "Sparse gradients body", "detail body");
+
+  // Search hits omit the note body; opening one fetches the note instead of
+  // treating the empty hit as a successful load.
+  {
+    rp::dashboard::test::FakeControl control;
+    control.reply("GET /ca/knowledge/notes/hit-1", 200,
+                  R"({"id":"hit-1","title":"Hit","path":"hit.md","body":"Fetched body","node_type":"note"})");
+    control.reply("GET /ca/knowledge/graph?node_id=hit-1&depth=2", 200,
+                  R"({"node_id":"hit-1","depth":2,"nodes":[],"edges":[],"total_nodes":0,"node_limit":200,"truncated":false})");
+    CaGraphScreen fetch_screen(nullptr);
+    fetch_screen.attach(rp::dashboard::ScreenContext{});
+    CaGraphWidget* fw = fetch_screen.graph_widget();
+    fw->set_api(control.make_client(fw));
+    fw->resize(1100, 720);
+    fw->show();
+    knowledge::Note hit;
+    hit.id = "hit-1";
+    hit.title = "Hit";
+    hit.path = "hit.md";
+    fw->show_results({hit});
+    fw->result_tree()->setCurrentItem(fw->result_tree()->topLevelItem(0));
+    QElapsedTimer clock;
+    clock.start();
+    while (fw->detail_body()->toPlainText() != "Fetched body" && clock.elapsed() < 3000) {
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    check(control.count("GET", "/ca/knowledge/notes/hit-1") >= 1, "a hit without a body fetches the note");
+    check(fw->detail_body()->toPlainText() == "Fetched body", "fetched note body is shown");
+    check(fw->detail_body()->toPlainText() != QString(), "an empty hit is not treated as a loaded note");
+  }
 
   knowledge::Graph graph;
   graph.node_id = "a";

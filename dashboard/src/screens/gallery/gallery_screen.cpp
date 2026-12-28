@@ -268,9 +268,11 @@ void GalleryWidget::load_dir(const std::string& rel, const std::string& worktree
         }
         if (guard->in_flight_ > 0 && --guard->in_flight_ == 0) guard->status_strip_->settle();
         guard->apply_listing_json(r.raw_body.toStdString());
-        guard->set_status(QString("Loaded %1 folder(s), %2 image(s).")
-                              .arg(guard->browser_.dirs().size())
-                              .arg(guard->browser_.visible_images().size()));
+        QString loaded = QString("Loaded %1 folder(s), %2 image(s).")
+                             .arg(guard->browser_.dirs().size())
+                             .arg(guard->browser_.visible_images().size());
+        if (guard->browser_.truncated()) loaded += QStringLiteral(" · list truncated");
+        guard->set_status(loaded);
     });
 }
 
@@ -318,7 +320,11 @@ void GalleryWidget::rebuild_views() {
     const std::size_t shown = displayed_images_.size();
     const std::size_t total = browser_.image_total();
     if (count_label_) {
-        count_label_->setText(QString::fromStdString(format_showing_count(shown, total, "images")));
+        QString count = QString::fromStdString(format_showing_count(shown, total, "images"));
+        if (browser_.truncated()) count += QStringLiteral(" · list truncated");
+        count_label_->setText(count);
+        count_label_->setToolTip(browser_.truncated() ? QStringLiteral("Listing truncated")
+                                                      : QString());
     }
     const bool filter_active = search_edit_ && !search_edit_->text().trimmed().isEmpty();
     const QString empty = (listing_ready_ && shown == 0)

@@ -200,15 +200,31 @@ void CaGraphWidget::refresh() {
 void CaGraphWidget::select_note(const QString& note_id) {
   current_id_ = note_id;
   const knowledge::Note* found = find(note_id);
-  show_detail(found);
-  if (!found && online()) {
-    link_.get(qs(knowledge::note_path(note_id.toStdString())), [this, note_id](const rp::dashboard::ApiResponse& res) {
-      if (!res.ok || current_id_ != note_id) return;
-      knowledge::Note note;
-      if (!knowledge::parse_note(res.raw_body.toStdString(), note)) return;
-      graph_nodes_.push_back(note);
-      show_detail(&graph_nodes_.back());
-    });
+  const bool needs_body = !found || found->body.empty();
+  if (found && !needs_body) {
+    show_detail(found);
+  } else if (found) {
+    show_detail(found);
+    detail_body_->setPlainText(QStringLiteral("Loading note…"));
+  } else {
+    show_detail(nullptr);
+  }
+  if (needs_body && online()) {
+    const int serial = ++note_serial_;
+    link_.get(qs(knowledge::note_path(note_id.toStdString())),
+              [this, note_id, serial](const rp::dashboard::ApiResponse& res) {
+                if (serial != note_serial_ || current_id_ != note_id) return;
+                if (!res.ok) return show_error(error_text(res));
+                knowledge::Note note;
+                std::string error;
+                if (!knowledge::parse_note(res.raw_body.toStdString(), note, &error)) {
+                  return show_error(qs(error.empty() ? "note reply is not a note" : error));
+                }
+                graph_nodes_.push_back(note);
+                show_detail(&graph_nodes_.back());
+              });
+  } else if (needs_body && found) {
+    detail_body_->setPlainText(QStringLiteral("Note body is not loaded."));
   }
   load_graph();
 }

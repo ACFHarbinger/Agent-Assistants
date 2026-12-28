@@ -192,7 +192,9 @@ void ExtractScreenWidget::load_output_folder_gallery(const QString& dir_path) {
     if (json_util::json_parse(resp.raw_body.toStdString(), parsed)) {
       const auto items = extract::parse_outputs_response(parsed);
       self->gallery_panel_->set_items(items, "");
-      self->set_status(QString("Loaded %1 file(s) from %2.").arg(items.size()).arg(clean));
+      QString status = QString("Loaded %1 file(s) from %2.").arg(items.size()).arg(clean);
+      if (extract::listing_truncated(parsed)) status += QStringLiteral(" · list truncated");
+      self->set_status(status);
     }
   });
 }

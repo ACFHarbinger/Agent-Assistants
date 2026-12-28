@@ -99,11 +99,24 @@ void MainWindow::check_control_health() {
   api_->check_health([this, alive = QPointer<MainWindow>(this)](const ApiResponse& res) {
     if (!alive) return;
     health_check_in_flight_ = false;
-    sign_in_required_ = account::parse_health_identity(res.status, res.raw_body.toStdString()).kind ==
-                        account::HealthIdentity::Kind::kSignInNeeded;
+    const auto identity = account::parse_health_identity(res.status, res.raw_body.toStdString());
+    sign_in_required_ = identity.kind == account::HealthIdentity::Kind::kSignInNeeded;
     const bool is_dashboard_health =
         res.ok && res.status == 200 && ca::is_control_health(res.raw_body.toStdString());
-    if (is_dashboard_health) {
+    // A 200 with a null account is sign-in required, not an online session.
+    if (sign_in_required_) {
+      // Control is up and does not know our token. The session handles the sign-in.
+      control_online_ = false;
+      status_bar_state_.server_online = true;
+      update_status_bar_pills();
+      reactivated_online_ = false;
+      health_pill_->setText("Control: sign-in required");
+      update_offline_banner(BannerMode::Hidden, {});
+      footer_status_->setText("The control server requires sign-in");
+      if (health_timer_) {
+        health_timer_->start(2000);
+      }
+    } else if (is_dashboard_health) {
       const QString svc = QString::fromLatin1(ca::kControlService);
       const bool was_online = control_online_;
       control_online_ = true;
@@ -127,18 +140,6 @@ void MainWindow::check_control_health() {
             cur->on_activated(req);
           }
         }
-      }
-    } else if (sign_in_required_) {
-      // Control is up and does not know our token. The session handles the sign-in.
-      control_online_ = false;
-      status_bar_state_.server_online = true;
-      update_status_bar_pills();
-      reactivated_online_ = false;
-      health_pill_->setText("Control: sign-in required");
-      update_offline_banner(BannerMode::Hidden, {});
-      footer_status_->setText("The control server requires sign-in");
-      if (health_timer_) {
-        health_timer_->start(2000);
       }
     } else if (res.status > 0) {
       // Another HTTP server answered on our control port.

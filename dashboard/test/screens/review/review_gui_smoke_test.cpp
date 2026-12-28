@@ -235,6 +235,29 @@ int main(int argc, char** argv) {
   test_image_graph();
   test_model_figure_link();
 
+  // Selected worktree is passed on packs, unreviewed, listing, and expand.
+  {
+    FakeControl control;
+    control.reply("GET /media", 200, R"({"roots":[{"id":"concepts","present":true}]})");
+    control.reply("GET /media/unreviewed?worktree=art-lab", 200,
+                  R"({"total":1,"by_root":{"concepts":1}})");
+    control.reply("GET /media/list?root=concepts&worktree=art-lab", 200,
+                  R"({"root":"concepts","path":"","dirs":["batch-1"],"files":[{"name":"a.png","kind":"image","size":10,"mtime":5,"revision":"v","has_record":false,"reviewed":false,"seen":false,"worktree":"art-lab"}],"truncated":false,"worktree":"art-lab"})");
+    control.reply("GET /media/verdicts?root=concepts&worktree=art-lab", 200, R"({"verdicts":[]})");
+    control.reply("GET /media/meta/list?root=concepts&worktree=art-lab", 200, R"({"items":[]})");
+    control.reply("GET /gallery?worktree=art-lab", 200,
+                  R"({"path":"","dirs":["pack_01"],"images":[],"truncated":false,"worktree":"art-lab"})");
+    ReviewWidget widget;
+    widget.set_api_client(control.make_client(&widget));
+    widget.resize(1280, 800);
+    widget.show();
+    widget.apply_nav_string("#/review?library=concepts&worktree=art-lab");
+    assert(until([&] { return control.count("GET", "/media/unreviewed?worktree=art-lab") >= 1; }));
+    assert(until([&] { return control.count("GET", "/media/list?root=concepts&worktree=art-lab") >= 1; }));
+    widget.apply_nav_string("#/review?library=packs&worktree=art-lab");
+    assert(until([&] { return control.count("GET", "/gallery?worktree=art-lab") >= 1; }));
+  }
+
   // closed port: error path only
   rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
       rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
