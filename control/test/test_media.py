@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -13,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.agents.routes import ANY, OVERSEER
-from src.dashboard.review import media
+from src.dashboard.review import media, meta
 from src.server import routes, serve
 from src.server.accounts import bootstrap_overseer, save_account
 from src.shared.errors import JobError
@@ -338,6 +340,63 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(saved["sha256"], hashlib.sha256(bytes(range(200))).hexdigest())
         with urllib.request.urlopen(urllib.request.Request(f"{base}/media/verdicts?root=clips", headers=headers)) as r:
             self.assertIn("cut/take_seed7.ogv", [row["path"] for row in json.load(r)["verdicts"]])
+
+    def test_nan_verdict_body_is_400_and_is_not_stored(self):
+        headers = {"Authorization": "Bearer " + bootstrap_overseer("test-overseer"),
+                   "content-type": "application/json"}
+        server = serve("127.0.0.1", 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        host, port = server.server_address[:2]
+        before = media._read_log()
+        for raw in (b'{"root": "clips", "path": "cut/take_seed7.ogv", "verdict": "keep", "score": NaN}',
+                    b'{"root": "clips", "path": "cut/take_seed7.ogv", "verdict": "keep", "n": Infinity}'):
+            req = urllib.request.Request(f"http://{host}:{port}/media/verdict", data=raw,
+                                         method="POST", headers=headers)
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req)
+            self.assertEqual(ctx.exception.code, 400)
+            self.assertEqual(json.loads(ctx.exception.read()), {"error": "body must be JSON"})
+            ctx.exception.close()
+        self.assertEqual(media._read_log(), before)
+
+    def test_verdict_and_meta_appends_take_an_exclusive_lock(self):
+        held: list[int] = []
+        real = fcntl.flock
+
+        def spy(fd, op):
+            held.append(op)
+            return real(fd, op)
+
+        with patch("src.dashboard.review.media.fcntl.flock", side_effect=spy):
+            media.save_verdict("ui", "icons/cost.png", "keep", "locked", False)
+        self.assertIn(fcntl.LOCK_EX, held)
+        self.assertTrue(media._log().with_suffix(".lock").is_file())
+
+        held.clear()
+        with patch("src.dashboard.review.meta.fcntl.flock", side_effect=spy):
+            meta.save("ui", "icons/cost.png", None, {"note": "locked"}, sync=False)
+        self.assertIn(fcntl.LOCK_EX, held)
+        self.assertTrue(meta._log().with_suffix(".lock").is_file())
+
+        errors: list[BaseException] = []
+
+        def write_verdict(i: int) -> None:
+            try:
+                media.save_verdict("ui", "icons/cost.png", "maybe", f"thread-{i}", False)
+            except BaseException as exc:  # noqa: BLE001 — collect from worker threads
+                errors.append(exc)
+
+        threads = [threading.Thread(target=write_verdict, args=(i,)) for i in range(12)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
+        lines = media._log().read_text(encoding="utf-8").splitlines()
+        parsed = [json.loads(line) for line in lines]
+        notes = {row.get("note") for row in parsed}
+        self.assertTrue({f"thread-{i}" for i in range(12)} <= notes)
 
     def test_review_writes_refuse_a_partner(self):
         bootstrap_overseer("test-overseer")

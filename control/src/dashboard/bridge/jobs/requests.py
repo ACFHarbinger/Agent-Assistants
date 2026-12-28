@@ -75,22 +75,35 @@ def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
         fh.write(json.dumps(row, sort_keys=True, separators=(",", ":"), default=str) + "\n")
 
 
+# Workbench log polls default to 200 lines. A client may ask for more, up to this cap.
+LOG_LIMIT_DEFAULT = 200
+LOG_LIMIT_MAX = 2000
+
+
+def bound_log_limit(limit: int) -> int:
+    """``0`` keeps the default page; anything above ``LOG_LIMIT_MAX`` is capped."""
+    if limit <= 0:
+        return LOG_LIMIT_DEFAULT
+    return min(limit, LOG_LIMIT_MAX)
+
+
 def _read_jsonl(path: Path, *, since: int = 0, limit: int = 0) -> list[dict[str, Any]]:
     if not path.is_file():
         return []
     out: list[dict[str, Any]] = []
-    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            row = json.loads(raw)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict) and int(row.get("seq", 0)) > since:
-            out.append(row)
-    if limit > 0:
-        return out[:limit]
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for raw in handle:
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                row = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(row, dict) and int(row.get("seq", 0)) > since:
+                out.append(row)
+                if limit > 0 and len(out) >= limit:
+                    break
     return out
 
 

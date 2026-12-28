@@ -255,6 +255,34 @@ class WorkbenchRunsTests(unittest.TestCase):
         self.assertEqual([row["seq"] for row in page["logs"]], [1, 2, 3])
         self.assertEqual(page["next_log_seq"], 3)
 
+    def test_oversize_log_limit_is_capped(self) -> None:
+        from src.dashboard.bridge.jobs.requests import LOG_LIMIT_DEFAULT, LOG_LIMIT_MAX
+
+        run_id = "fedcba9876543210"
+        rdir = self.mgr._run_dir(run_id)
+        rdir.mkdir(parents=True)
+        (rdir / "run.json").write_text(json.dumps({"id": run_id, "status": "done"}), encoding="utf-8")
+        rows = [{"seq": seq, "line": f"row-{seq}"} for seq in range(1, LOG_LIMIT_MAX + 6)]
+        (rdir / "logs.jsonl").write_text(
+            "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+        )
+        huge = self.mgr.logs(run_id, since=0, limit=10**9)
+        self.assertEqual(len(huge["lines"]), LOG_LIMIT_MAX)
+        self.assertEqual(huge["lines"][0]["seq"], 1)
+        self.assertEqual(huge["next_seq"], LOG_LIMIT_MAX)
+        nxt = self.mgr.logs(run_id, since=huge["next_seq"], limit=10**9)
+        self.assertEqual([row["seq"] for row in nxt["lines"]], list(range(LOG_LIMIT_MAX + 1, LOG_LIMIT_MAX + 6)))
+        zero = self.mgr.logs(run_id, since=0, limit=0)
+        self.assertEqual(len(zero["lines"]), LOG_LIMIT_DEFAULT)
+        page = self.mgr.get(run_id, since_log=0, log_limit=10**9)
+        self.assertEqual(len(page["logs"]), LOG_LIMIT_MAX)
+        with patch.object(wb.manager, "_DEFAULT_MANAGER", self.mgr):
+            code, logs, _ = routes.handle(
+                "GET", f"/workbench/runs/{run_id}/logs", {"limit": ["999999"]}, None, b"", None
+            )
+        self.assertEqual(code, 200)
+        self.assertEqual(len(logs["lines"]), LOG_LIMIT_MAX)
+
     def test_submit_and_stop_are_overseer_only(self) -> None:
         self.assertEqual(routes.find("POST", "/workbench/runs")[0].role, OVERSEER)
         self.assertEqual(routes.find("POST", "/workbench/runs/0123456789abcdef/stop")[0].role, OVERSEER)

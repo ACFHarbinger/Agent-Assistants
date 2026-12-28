@@ -30,11 +30,13 @@ from src.shared.errors import JobError
 from src.shared.request import Request
 
 from .requests import (
+    LOG_LIMIT_DEFAULT,
     _RUN_ID_RE,
     RUN_KINDS,
     _atomic_write_json,
     _read_jsonl,
     _utc_now,
+    bound_log_limit,
     default_bus_path,
     default_command,
     default_workbench_root,
@@ -229,7 +231,7 @@ class WorkbenchRunManager(_RunWorkerMixin):
         since_log: int = 0,
         since_metric: int = 0,
         since_checkpoint: int = 0,
-        log_limit: int = 200,
+        log_limit: int = LOG_LIMIT_DEFAULT,
     ) -> dict[str, Any]:
         if not _RUN_ID_RE.fullmatch(run_id):
             raise JobError("invalid run id", 400)
@@ -240,7 +242,7 @@ class WorkbenchRunManager(_RunWorkerMixin):
         if base is None:
             raise JobError(f"unknown workbench run {run_id}", 404)
         rdir = self._run_dir(run_id)
-        logs = _read_jsonl(rdir / "logs.jsonl", since=since_log, limit=log_limit)
+        logs = _read_jsonl(rdir / "logs.jsonl", since=since_log, limit=bound_log_limit(log_limit))
         metrics = _read_jsonl(rdir / "metrics.jsonl", since=since_metric)
         checkpoints = _read_jsonl(rdir / "checkpoints.jsonl", since=since_checkpoint)
         base["logs"] = logs
@@ -274,13 +276,13 @@ class WorkbenchRunManager(_RunWorkerMixin):
                 counts[st] += 1
         return {"runs": rows, "counts": counts, "kinds": list(RUN_KINDS)}
 
-    def logs(self, run_id: str, *, since: int = 0, limit: int = 200) -> dict[str, Any]:
+    def logs(self, run_id: str, *, since: int = 0, limit: int = LOG_LIMIT_DEFAULT) -> dict[str, Any]:
         if not _RUN_ID_RE.fullmatch(run_id):
             raise JobError("invalid run id", 400)
         rdir = self._run_dir(run_id)
         if not (rdir / "run.json").is_file() and run_id not in self._runs:
             raise JobError(f"unknown workbench run {run_id}", 404)
-        lines = _read_jsonl(rdir / "logs.jsonl", since=since, limit=limit)
+        lines = _read_jsonl(rdir / "logs.jsonl", since=since, limit=bound_log_limit(limit))
         return {"id": run_id, "lines": lines, "next_seq": lines[-1]["seq"] if lines else since}
 
     def metrics(self, run_id: str, *, since: int = 0, limit: int = 500) -> dict[str, Any]:
@@ -350,13 +352,13 @@ def get_request(r: Request):
         since_log=_qint(r.query, "since_log", 0),
         since_metric=_qint(r.query, "since_metric", 0),
         since_checkpoint=_qint(r.query, "since_checkpoint", 0),
-        log_limit=_qint(r.query, "log_limit", 200) or 200,
+        log_limit=bound_log_limit(_qint(r.query, "log_limit", LOG_LIMIT_DEFAULT)),
     )
 
 
 def logs_request(r: Request):
     return default_manager().logs(r.args[0], since=_qint(r.query, "since", 0),
-                                  limit=_qint(r.query, "limit", 200) or 200)
+                                  limit=bound_log_limit(_qint(r.query, "limit", LOG_LIMIT_DEFAULT)))
 
 
 def metrics_request(r: Request):

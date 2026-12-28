@@ -348,7 +348,9 @@ class ControlHandler(RPHandlerMixin, BaseHTTPRequestHandler):
             return {}
         if self._family == "rp":
             try:
-                value = json.loads(raw.decode("utf-8"))
+                # Same serde reader as CA bodies: NaN/Infinity, overflow, lone
+                # surrogates and nesting past 127 are refused.
+                value = serde_loads(raw.decode("utf-8"))
             # ValueError also covers an integer past Python's digit limit.
             except (ValueError, RecursionError) as exc:
                 raise JobError("body must be JSON") from exc

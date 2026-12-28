@@ -20,12 +20,15 @@ top-level folders (``curated`` and ``batches``) are reachable.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import re
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 from common.paths import repo_root
 
@@ -285,19 +288,32 @@ def _log() -> Path:
     return path
 
 
-def _read_log() -> list[dict]:
+@contextmanager
+def _locked_log() -> Iterator[Path]:
+    """Exclusive flock on ``verdicts.lock``, the same pattern as ``seen.json``."""
     path = _log()
-    if not path.is_file():
-        return []
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    lock_path = path.with_suffix(".lock")
+    with lock_path.open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+            yield path
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def _read_log() -> list[dict]:
+    with _locked_log() as path:
+        if not path.is_file():
+            return []
+        rows = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+        return rows
 
 
 def latest_verdicts(root_name: str, rel_dir: str = "", worktree_id: str | None = None) -> dict:
@@ -375,8 +391,9 @@ def save_verdict(root_name: str, rel: str, verdict: str, note: str, watched_all:
         row["score"] = score
     if tree:
         row["worktree"] = tree
-    with _log().open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    with _locked_log() as path:
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     return row
 
 
