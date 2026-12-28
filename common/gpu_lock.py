@@ -413,6 +413,8 @@ def acquire(devices: Device | Iterable[Device], *, purpose: str = "", holder: st
                 record = gpu_lock_os.build_record(key, purpose, holder, info)
                 bus_claim_id = gpu_lock_bus.claim_gpu(key, record, conflict_cls=LockHeld)
             except BaseException:
+                with contextlib.suppress(OSError):
+                    fcntl.flock(handle, fcntl.LOCK_UN)
                 handle.close()
                 raise
             held[files[key]] = _Entry(key, handle, record, bus_claim_id=bus_claim_id)

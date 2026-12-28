@@ -94,11 +94,16 @@ class ExtractPreviewTests(unittest.TestCase):
         self.assertEqual(headers["Content-Range"], f"bytes 10-99/{len(data)}")
         self.assertEqual(headers["Content-Length"], "90")
         self.assertEqual(got, data[10:100])
-        # <video> tags cannot send headers: ?token= works for the file URL.
-        request = urllib.request.Request(f"{self.base}{body['url']}?token={self.overseer}",
+        # <video> tags cannot send headers: the signed preview URL carries sig/exp, not the bearer.
+        request = urllib.request.Request(f"{self.base}{body['signed_url']}",
                                          headers={"Range": "bytes=0-3"})
         with urllib.request.urlopen(request) as r:
             self.assertEqual((r.status, r.read()), (206, data[:4]))
+        leaked = urllib.request.Request(f"{self.base}{body['url']}?token={self.overseer}",
+                                        headers={"Range": "bytes=0-3"})
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            urllib.request.urlopen(leaked)
+        self.assertEqual(raised.exception.code, 401)
 
     def test_window_ids_and_progress(self):
         a = self.build()

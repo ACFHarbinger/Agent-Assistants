@@ -399,6 +399,7 @@
   "/catalog/images/some-id": ["", "", "- - - - - -"],
   "/catalog/images/some-id/": ["", "", "- - - - - -"],
   "/catalog/images/some-id/adult-confirm": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
+  "/catalog/images/some-id/adult-review": ["", "POST", "- - ra - - -"],
   "/catalog/images/some-id/promote": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/catalog/images/some-id/x": ["", "", "- - - - - -"],
   "/catalog/images/some-idx": ["", "", "- - - - - -"],

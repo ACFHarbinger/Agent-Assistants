@@ -489,6 +489,89 @@ class BoardClientTests(unittest.TestCase):
         self.assertEqual(bad, 1)
         self.assertIn("#9999", err.getvalue())
 
+    def test_mirror_pages_past_the_first_issue_window(self) -> None:
+        """A previously mirrored issue beyond the first 200 must not be created again."""
+        tasks_path = self.cfg.dashboard_dir / "tasks.json"
+        tasks_path.parent.mkdir(parents=True, exist_ok=True)
+        task_id = "task-beyond-window"
+        tasks_path.write_text(json.dumps([{
+            "id": task_id,
+            "title": "Review later stills",
+            "status": "pending",
+            "created_by": "codex",
+        }]), encoding="utf-8")
+
+        for number in range(1, 201):
+            self.gh.issues[number] = {
+                "number": number,
+                "title": f"Filler {number}",
+                "body": f"no marker {number}",
+                "state": "OPEN",
+                "url": f"https://github.com/ACFHarbinger/Project-Rogue-Play/issues/{number}",
+            }
+        marked = 201
+        self.gh.issues[marked] = {
+            "number": marked,
+            "title": "[Dashboard] Review later stills",
+            "body": f"<!-- dashboard-task:{task_id} -->\nAlready mirrored.",
+            "state": "OPEN",
+            "url": f"https://github.com/ACFHarbinger/Project-Rogue-Play/issues/{marked}",
+        }
+
+        inner = self.gh
+
+        def limited(args: list[str], input_text: str | None = None):
+            result = inner(args, input_text)
+            if args[:2] == ["issue", "list"] and result.returncode == 0:
+                limit = int(args[args.index("--limit") + 1])
+                rows = json.loads(result.stdout)
+                rows = sorted(rows, key=lambda row: int(row["number"]))
+                return type(result)(0, json.dumps(rows[:limit]))
+            return result
+
+        client = BoardClient(self.cfg, runner=limited, now_fn=lambda: self.now, sleep_fn=self.sleeps.append)
+        summary = mirror_dashboard_tasks(client, tasks_path=tasks_path, dry_run=False)
+        self.assertEqual(summary.created, [])
+        self.assertEqual(len(self.gh.issues), 201)
+        self.assertTrue(any(call[0][:2] == ["issue", "list"] and int(call[0][call[0].index("--limit") + 1]) > 200
+                            for call in self.gh.calls))
+
+    def test_mirror_does_not_create_when_the_project_item_has_the_task_id(self) -> None:
+        tasks_path = self.cfg.dashboard_dir / "tasks.json"
+        tasks_path.parent.mkdir(parents=True, exist_ok=True)
+        task_id = "task-on-project"
+        tasks_path.write_text(json.dumps([{
+            "id": task_id,
+            "title": "Already on the board",
+            "status": "pending",
+            "created_by": "kimi",
+        }]), encoding="utf-8")
+        self.gh.add_item(
+            77,
+            title="[Dashboard] Already on the board",
+            status=STATUS_NEEDS_OWNER,
+            dashboard_task=task_id,
+            issue_body="no marker in this listing",
+            next_action="Overseer review in art dashboard",
+            now="Dashboard task (pending) by kimi",
+        )
+        # Hide the issue body from the repo listing so only the Project field remains.
+        self.gh.issues[77]["body"] = "no marker"
+
+        inner = self.gh
+
+        def hide_issues(args: list[str], input_text: str | None = None):
+            if args[:2] == ["issue", "list"]:
+                inner.calls.append((list(args), input_text))
+                return type(inner(args, input_text))(0, "[]")
+            return inner(args, input_text)
+
+        client = BoardClient(self.cfg, runner=hide_issues, now_fn=lambda: self.now, sleep_fn=self.sleeps.append)
+        summary = mirror_dashboard_tasks(client, tasks_path=tasks_path, dry_run=False)
+        self.assertEqual(summary.created, [])
+        self.assertEqual(len([num for num in self.gh.issues if num != 77]), 0)
+        self.assertFalse(any(call[0][:2] == ["issue", "create"] for call in self.gh.calls))
+
 
 if __name__ == "__main__":
     unittest.main()

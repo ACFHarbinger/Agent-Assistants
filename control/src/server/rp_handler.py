@@ -86,10 +86,6 @@ class RPHandlerMixin:
             # Short-lived signed URL bound to this preview id (no bearer in the URL).
             signed = extract_dashboard.verify_preview(
                 preview_file.group(1), (query.get("sig") or [""])[0], (query.get("exp") or [""])[0])
-            if not signed:
-                # #207 legacy: a <video> tag cannot send headers; accept ?token= for the proxy file only.
-                token = (query.get("token") or [""])[0]
-                authorization = f"Bearer {token}" if token else ""
         if path == "/health":
             try:
                 self.account = authenticate(authorization)

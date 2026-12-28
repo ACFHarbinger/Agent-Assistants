@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from src.dashboard.scope import load_lock
 from src.shared.paths import workflows_dir
@@ -35,33 +36,53 @@ def _model_keys() -> set[str]:
 
 
 def _known_model(text: str, keys: set[str]) -> bool:
+    """True when ``text`` matches a ledger lock_key, basename, or folder/file."""
     if text in keys:
         return True
-    suffix = "/" + text
-    return any(key.endswith(suffix) for key in keys)
+    basename = Path(text).name
+    if basename in keys:
+        return True
+    folder_file = text.replace("\\", "/")
+    for key in keys:
+        key_norm = key.replace("\\", "/")
+        if key_norm == folder_file or key_norm.endswith("/" + folder_file):
+            return True
+        if Path(key_norm).name == basename:
+            return True
+    return False
 
 
 def _is_model_reference(text: str) -> bool:
     if text.startswith("http"):
         return False
-    if "/" not in text:
-        return False
     return text.endswith(_MODEL_SUFFIXES)
+
+
+def _workflow_name(path: Path, directory: Path) -> str:
+    relative = path.relative_to(directory)
+    if relative.parent == Path("."):
+        return path.stem
+    return relative.with_suffix("").as_posix()
 
 
 def check_workflows() -> dict:
     directory = workflows_dir()
     keys = _model_keys()
     workflows = []
-    paths = sorted(path for path in directory.glob("*.json") if path.is_file()) if directory.is_dir() else []
+    paths = (
+        sorted(path for path in directory.rglob("*.json") if path.is_file())
+        if directory.is_dir()
+        else []
+    )
     for path in paths:
+        name = _workflow_name(path, directory)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            workflows.append({"name": path.stem, "format": "", "issues": ["not a JSON object"]})
+            workflows.append({"name": name, "format": "", "issues": ["not a JSON object"]})
             continue
         if not isinstance(data, dict):
-            workflows.append({"name": path.stem, "format": "", "issues": ["not a JSON object"]})
+            workflows.append({"name": name, "format": "", "issues": ["not a JSON object"]})
             continue
         raw_format = data.get("format")
         format_text = raw_format if isinstance(raw_format, str) else ""
@@ -78,5 +99,5 @@ def check_workflows() -> dict:
             seen.add(text)
             if not _known_model(text, keys):
                 issues.append(f"unknown model reference: {text}")
-        workflows.append({"name": path.stem, "format": format_text, "issues": issues})
+        workflows.append({"name": name, "format": format_text, "issues": issues})
     return {"ok": all(not item["issues"] for item in workflows), "workflows": workflows}

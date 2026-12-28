@@ -149,6 +149,7 @@ _BY_SERVER = (
     ("POST", "/playtests/sessions/{id32}/media", OVERSEER, "_playtests_stream"),
     ("GET", "/catalog/images", ANY, "catalog_routes"),
     ("GET", "/catalog/images/{image_id}", ANY, "catalog_routes"),
+    ("POST", "/catalog/images/{image_id}/adult-review", OVERSEER, "catalog_routes"),
     ("GET", "/catalog/search", ANY, "catalog_routes"),
     ("GET", "/catalog/stats", ANY, "catalog_routes"),
     ("GET", "/ingest/tag-vocab", ANY, "catalog_routes"),
