@@ -69,7 +69,7 @@ class LiveRepoTests(unittest.TestCase):
     def test_live_repo_reports_gaps_and_warnings_without_failing(self):
         report = lore_lint.lint(REPO)
         rules = {g["rule"] for g in report["gaps"]}
-        self.assertIn("squad2-bible-gap", rules)  # open gaps, not failures
+        self.assertNotIn("squad2-bible-gap", rules)  # Squad 2 §5.5–§5.8 now resolve
         warn_rules = {w["rule"] for w in report["warnings"]}
         self.assertIn("box-only-path", warn_rules)
         self.assertTrue(report["ok"])
