@@ -287,6 +287,19 @@ void test_frames_of_two_runs_keep_their_own_identity() {
     assert(a[0].id != b[0].id);
 }
 
+void test_outputs_listing_honors_truncated() {
+    JsonValue v;
+    assert(json_parse(
+        R"({"dir":"/tmp/out","items":[{"path":"/tmp/out/a.png","name":"a.png"}],"truncated":true})",
+        v));
+    const auto items = parse_outputs_response(v);
+    assert(items.size() == 1);
+    assert(listing_truncated(v));
+    JsonValue full;
+    assert(json_parse(R"({"dir":"/tmp/out","items":[],"truncated":false})", full));
+    assert(!listing_truncated(full));
+}
+
 void test_run_frames_keep_shot_hold_and_cut_barrier() {
     JsonValue v;
     assert(json_parse(
@@ -782,6 +795,7 @@ int main() {
     test_export_payloads_and_confirmations();
     test_each_extraction_gets_its_own_run_folder();
     test_frames_of_two_runs_keep_their_own_identity();
+    test_outputs_listing_honors_truncated();
     test_run_frames_keep_shot_hold_and_cut_barrier();
     test_finished_job_reports_a_reused_run();
     test_queue_hold_retarget_and_server_jobs();

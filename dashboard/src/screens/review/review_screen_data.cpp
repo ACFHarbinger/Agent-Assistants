@@ -38,6 +38,8 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
+#include <optional>
 
 #include "meta_panel_widget.hpp"
 
@@ -110,12 +112,43 @@ void ReviewWidget::on_reload() {
   refresh_all();
 }
 
+std::vector<std::string> ReviewWidget::selected_worktrees() const {
+  if (is_shared_root(library_) || linked_worktrees_.empty()) return {};
+  return linked_worktrees_;
+}
+
 void ReviewWidget::refresh_all() {
-  get_json(qstr(media_unreviewed_url(std::nullopt)), [this](const QString& body) {
-    unreviewed_ = unreviewed_from_json(stdstr(body));
-    rebuild_library_tabs();
-    rebuild_type_tabs();
-  });
+  const std::vector<std::string> trees = selected_worktrees();
+  if (trees.empty()) {
+    get_json(qstr(media_unreviewed_url(std::nullopt)), [this](const QString& body) {
+      unreviewed_ = unreviewed_from_json(stdstr(body));
+      rebuild_library_tabs();
+      rebuild_type_tabs();
+    });
+  } else {
+    auto remaining = std::make_shared<int>(static_cast<int>(trees.size()));
+    auto merged = std::make_shared<UnreviewedCount>();
+    for (const std::string& tree : trees) {
+      get_json(qstr(media_unreviewed_url(tree)),
+               [this, remaining, merged](const QString& body) {
+                 const UnreviewedCount part = unreviewed_from_json(stdstr(body));
+                 merged->total += part.total;
+                 for (const auto& [root, count] : part.by_root) merged->by_root[root] += count;
+                 if (--(*remaining) == 0) {
+                   unreviewed_ = *merged;
+                   rebuild_library_tabs();
+                   rebuild_type_tabs();
+                 }
+               },
+               [this, remaining, merged](const QString&) {
+                 if (--(*remaining) == 0) {
+                   unreviewed_ = *merged;
+                   rebuild_library_tabs();
+                   rebuild_type_tabs();
+                 }
+               });
+    }
+  }
   get_json(QStringLiteral("/media"), [this](const QString& body) {
     roots_ = roots_from_json(stdstr(body));
     rebuild_library_tabs();
@@ -132,9 +165,7 @@ void ReviewWidget::refresh_listing() {
   // the real window: switching Packs -> Stills while the packs listing was
   // still in flight left the packs grid/tree on screen.
   const int generation = ++listing_generation_;
-  const bool shared = is_shared_root(library_);
-  const std::vector<std::string> trees =
-      (!shared && !linked_worktrees_.empty()) ? linked_worktrees_ : std::vector<std::string>{};
+  const std::vector<std::string> trees = selected_worktrees();
   // A task link that names items but no folder lists each item's own folder, so items
   // spread across folders (boss-1/a.jpg, elite-3/b.jpg) all show up highlighted.
   std::vector<std::string> list_dirs{dir_};
@@ -150,8 +181,15 @@ void ReviewWidget::refresh_listing() {
   std::vector<std::string> list_urls;
   std::vector<std::string> url_dirs;  // folder each listing URL covers
   if (library_ == Library::Packs) {
-    list_urls.push_back(gallery_url(dir_, std::nullopt));
-    url_dirs.push_back(dir_);
+    if (trees.empty()) {
+      list_urls.push_back(gallery_url(dir_, std::nullopt));
+      url_dirs.push_back(dir_);
+    } else {
+      for (const std::string& tree : trees) {
+        list_urls.push_back(gallery_url(dir_, tree));
+        url_dirs.push_back(dir_);
+      }
+    }
   } else {
     for (const std::string& d : list_dirs) {
       if (trees.empty()) {
@@ -258,7 +296,7 @@ void ReviewWidget::refresh_listing() {
     rebuild_folder_tree_with(dirs);
     // #240: "Include subfolders" expands the folder BFS-style (web parity:
     // <= 4 levels, <= 500 files), which is also the large-library view.
-    if (!is_pack_root(library_) && trees.empty() && !multi_dir &&
+    if (!is_pack_root(library_) && !multi_dir &&
         should_auto_expand(include_subfolders_, rows.size(), dirs.size())) {
       std::vector<std::string> subs;
       for (const std::string& name : dirs) subs.push_back(join_dir(dir_, name));
@@ -388,29 +426,40 @@ void ReviewWidget::expand_subfolders_bfs(std::vector<std::string> top_subs, int 
     }
     std::vector<Pending> batch;
     batch.swap(*queue);
-    *wave_remaining = static_cast<int>(batch.size());
+    const std::vector<std::string> trees = selected_worktrees();
+    const int per_folder = trees.empty() ? 1 : static_cast<int>(trees.size());
+    *wave_remaining = static_cast<int>(batch.size()) * per_folder;
     for (const Pending& pending : batch) {
-      get_json(qstr(media_list_url(library_, pending.rel, std::nullopt)),
-               [this, generation, pending, collected, wave_remaining, queue,
-                run_wave](const QString& body) {
-                 if (generation == listing_generation_) {
-                   if (auto listing = media_listing_from_json(stdstr(body))) {
-                     std::vector<MediaFile> prefixed =
-                         prefix_subfolder_files(listing->files, pending.rel);
-                     for (MediaFile& file : prefixed) collected->push_back(std::move(file));
-                     if (pending.depth < kExpandMaxDepth &&
-                         !expansion_cap_reached(collected->size())) {
-                       for (const std::string& sub : listing->dirs) {
-                         queue->push_back({join_dir(pending.rel, sub), pending.depth + 1});
+      std::vector<std::optional<std::string>> worktrees;
+      if (trees.empty()) {
+        worktrees.push_back(std::nullopt);
+      } else {
+        for (const std::string& tree : trees) worktrees.push_back(tree);
+      }
+      for (const std::optional<std::string>& tree : worktrees) {
+        get_json(qstr(media_list_url(library_, pending.rel, tree)),
+                 [this, generation, pending, collected, wave_remaining, queue,
+                  run_wave](const QString& body) {
+                   if (generation == listing_generation_) {
+                     if (auto listing = media_listing_from_json(stdstr(body))) {
+                       std::vector<MediaFile> prefixed =
+                           prefix_subfolder_files(listing->files, pending.rel);
+                       for (MediaFile& file : prefixed) collected->push_back(std::move(file));
+                       if (listing->truncated) listing_truncated_ = true;
+                       if (pending.depth < kExpandMaxDepth &&
+                           !expansion_cap_reached(collected->size())) {
+                         for (const std::string& sub : listing->dirs) {
+                           queue->push_back({join_dir(pending.rel, sub), pending.depth + 1});
+                         }
                        }
                      }
                    }
-                 }
-                 if (--(*wave_remaining) == 0) (*run_wave)();
-               },
-               [wave_remaining, run_wave](const QString&) {
-                 if (--(*wave_remaining) == 0) (*run_wave)();
-               });
+                   if (--(*wave_remaining) == 0) (*run_wave)();
+                 },
+                 [wave_remaining, run_wave](const QString&) {
+                   if (--(*wave_remaining) == 0) (*run_wave)();
+                 });
+      }
     }
   };
   (*run_wave)();

@@ -469,7 +469,14 @@ void ReviewWidget::render_band() {
     if (item.kind == Kind::Image || item.kind == Kind::Model) {
       const QString root_id = QString::fromStdString(library_id(item.library));
       const QString rel = QString::fromStdString(item_rel(item, ""));
-      thumb_key = thumbs_->request(root_id, rel, item.mtime, thumb_px_);
+      QString worktree;
+      if (item.worktree) {
+        worktree = QString::fromStdString(*item.worktree);
+      } else {
+        const auto trees = selected_worktrees();
+        if (trees.size() == 1) worktree = QString::fromStdString(trees[0]);
+      }
+      thumb_key = thumbs_->request(root_id, rel, item.mtime, thumb_px_, worktree);
       thumb_cells_[thumb_key].append(cell);
       thumbs_total_count_ += 1;
     }

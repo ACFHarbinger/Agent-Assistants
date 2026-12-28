@@ -105,6 +105,7 @@ int natural_compare(const std::string& a, const std::string& b);
 // Parses `/extract/runs/{id}/frames` or `/extract/outputs?dir=...` JSON into GalleryItems.
 std::vector<GalleryItem> parse_run_frames_response(const json_util::JsonValue& v);
 std::vector<GalleryItem> parse_outputs_response(const json_util::JsonValue& v);
+bool listing_truncated(const json_util::JsonValue& v);
 
 // Operator search: supports `-exclude`, `"quoted phrase"`, `a|b` OR, case-insensitive.
 bool matches_gallery_query(const GalleryItem& item, const std::string& query);

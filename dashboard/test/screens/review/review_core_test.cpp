@@ -250,6 +250,9 @@ void test_url_builders() {
   assert(media_file_url(Library::Ui, "icons/a b.svg", std::nullopt) == "/media/file?root=ui&path=icons%2Fa%20b.svg");
   assert(gallery_image_url("p/hero.png", "kimi", 4) == "/gallery/image?path=p%2Fhero.png&worktree=kimi&v=4");
   assert(gallery_url("", std::nullopt) == "/gallery");
+  assert(gallery_url("pack_01", "art-lab") == "/gallery?dir=pack_01&worktree=art-lab");
+  assert(media_unreviewed_url(std::nullopt) == "/media/unreviewed");
+  assert(media_unreviewed_url("art-lab") == "/media/unreviewed?worktree=art-lab");
   assert(media_info_url(Library::Models, "m.glb", std::nullopt) == "/media/info?root=models&path=m.glb");
   JsonValue seen;
   assert(json_parse(seen_request_json(Library::Concepts, "a.png", std::nullopt), seen));

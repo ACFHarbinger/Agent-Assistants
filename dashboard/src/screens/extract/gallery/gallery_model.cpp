@@ -136,6 +136,11 @@ std::vector<GalleryItem> parse_outputs_response(const json_util::JsonValue& v) {
     return out;
 }
 
+bool listing_truncated(const json_util::JsonValue& v) {
+    const auto* f = v.find("truncated");
+    return f && f->is_bool() && f->as_bool();
+}
+
 bool matches_gallery_query(const GalleryItem& item, const std::string& query) {
     const auto tokens = tokenize_search(query);
     if (tokens.empty()) return true;

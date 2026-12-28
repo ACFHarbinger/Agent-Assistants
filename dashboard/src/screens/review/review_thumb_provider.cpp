@@ -23,14 +23,15 @@ namespace {
 class ThumbTask : public QRunnable {
  public:
   ThumbTask(ThumbnailProvider* provider, QString key, QString root, QString rel, long long mtime,
-            int px, std::optional<rp::dashboard::ApiTarget> target, QMap<QString, QString> roots,
-            QString cache_file)
+            int px, QString worktree, std::optional<rp::dashboard::ApiTarget> target,
+            QMap<QString, QString> roots, QString cache_file)
       : provider_(provider),
         key_(std::move(key)),
         root_(std::move(root)),
         rel_(std::move(rel)),
         mtime_(mtime),
         px_(px),
+        worktree_(std::move(worktree)),
         target_(std::move(target)),
         roots_(std::move(roots)),
         cache_file_(std::move(cache_file)) {}
@@ -46,8 +47,9 @@ class ThumbTask : public QRunnable {
         image = reader.read();
       }
     }
-    // 2. Local scaled decode.
-    if (image.isNull()) {
+    // 2. Local scaled decode. A named worktree is fetched over HTTP so another
+    // checkout's file is not taken from this repo root.
+    if (image.isNull() && worktree_.isEmpty()) {
       const QString dir = roots_.value(root_);
       if (!dir.isEmpty()) {
         const QString path = dir + QLatin1Char('/') + rel_;
@@ -84,6 +86,10 @@ class ThumbTask : public QRunnable {
       rp::dashboard::ApiRequest request;
       request.path = QStringLiteral("/media/file?root=") + root_ + QStringLiteral("&path=") +
                      QString::fromStdString(url_encode(stdstr(rel_)));
+      if (!worktree_.isEmpty()) {
+        request.path += QStringLiteral("&worktree=") +
+                        QString::fromStdString(url_encode(stdstr(worktree_)));
+      }
       request.timeout_ms = 8000;
       request.parse_json = false;
       QByteArray bytes;
@@ -127,6 +133,7 @@ class ThumbTask : public QRunnable {
   QString rel_;
   long long mtime_;
   int px_;
+  QString worktree_;
   std::optional<rp::dashboard::ApiTarget> target_;
   QMap<QString, QString> roots_;
   QString cache_file_;
@@ -160,9 +167,10 @@ QString ThumbnailProvider::cache_file_for(const QString& key) const {
 }
 
 QString ThumbnailProvider::request(const QString& root, const QString& rel, long long mtime,
-                                   int px) {
-  const QString key = QString::fromStdString(
-      thumb_cache_key(root.toStdString(), rel.toStdString(), mtime, px));
+                                   int px, const QString& worktree) {
+  std::string key_src = thumb_cache_key(root.toStdString(), rel.toStdString(), mtime, px);
+  if (!worktree.isEmpty()) key_src += "|" + worktree.toStdString();
+  const QString key = QString::fromStdString(key_src);
   {
     QMutexLocker lock(&mutex_);
     if (const auto* hit = memory_.object(key)) {
@@ -175,7 +183,8 @@ QString ThumbnailProvider::request(const QString& root, const QString& rel, long
     pending_.insert(key);
   }
   const QString cache_file = mtime > 0 ? cache_file_for(key) : QString();
-  auto* task = new ThumbTask(this, key, root, rel, mtime, px, target_, roots_, cache_file);
+  auto* task =
+      new ThumbTask(this, key, root, rel, mtime, px, worktree, target_, roots_, cache_file);
   QThreadPool::globalInstance()->start(task);
   return key;
 }

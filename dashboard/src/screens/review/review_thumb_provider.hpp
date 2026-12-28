@@ -39,7 +39,8 @@ class ThumbnailProvider : public QObject {
   // pins the key to "unknown version" — used for packs listings that carry no
   // mtime. The returned key identifies the request; exactly one thumbReady()
   // follows per request (memory/disk hits arrive almost immediately).
-  QString request(const QString& root, const QString& rel, long long mtime, int px);
+  QString request(const QString& root, const QString& rel, long long mtime, int px,
+                  const QString& worktree = QString());
 
   void clear_memory_cache();
 

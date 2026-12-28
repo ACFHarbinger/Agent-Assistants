@@ -430,9 +430,11 @@ void ExtractScreenWidget::append_run_frames(const QString& job_id) {
     if (json_util::json_parse(resp.raw_body.toStdString(), parsed)) {
       const size_t added =
           self->gallery_panel_->append_items(extract::parse_run_frames_response(parsed));
-      self->set_status(QString("Added %1 frame(s) from run %2 to the gallery.")
+      QString status = QString("Added %1 frame(s) from run %2 to the gallery.")
                            .arg(added)
-                           .arg(job_id.left(8)));
+                           .arg(job_id.left(8));
+      if (extract::listing_truncated(parsed)) status += QStringLiteral(" · list truncated");
+      self->set_status(status);
     }
   });
 }
