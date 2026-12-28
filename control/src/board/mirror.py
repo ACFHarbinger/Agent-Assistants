@@ -149,23 +149,35 @@ def _load_dashboard_tasks(tasks_path: Path) -> list[dict[str, Any]]:
 
 
 def _list_repo_dashboard_issues(client: BoardClient) -> dict[str, dict[str, Any]]:
-    """Index existing GitHub issues containing ``<!-- dashboard-task:<uuid> -->`` (legacy ``desk-task`` still matched)."""
-    raw = client._run_gh_json(
-        [
-            "issue",
-            "list",
-            "--repo",
-            client.config.repo,
-            "--state",
-            "all",
-            "--limit",
-            "200",
-            "--json",
-            "number,state,title,body,url",
-        ]
-    )
-    if not isinstance(raw, list):
-        return {}
+    """Index existing GitHub issues containing ``<!-- dashboard-task:<uuid> -->`` (legacy ``desk-task`` still matched).
+
+    Pages by growing ``--limit`` until the listing is shorter than the window, so a
+    previously mirrored issue is not missed once the repo has more than 200 issues.
+    """
+    fetch_limit = 200
+    raw: Any = []
+    while True:
+        raw = client._run_gh_json(
+            [
+                "issue",
+                "list",
+                "--repo",
+                client.config.repo,
+                "--state",
+                "all",
+                "--limit",
+                str(fetch_limit),
+                "--json",
+                "number,state,title,body,url",
+            ]
+        )
+        if not isinstance(raw, list):
+            return {}
+        if len(raw) < fetch_limit:
+            break
+        fetch_limit *= 2
+        if fetch_limit > 10_000:
+            break
     by_task_id: dict[str, dict[str, Any]] = {}
     for row in raw:
         if not isinstance(row, dict):
@@ -227,6 +239,12 @@ def mirror_dashboard_tasks(
         existing_issue = repo_issues.get(task_id)
         if existing_item is None and existing_issue is not None:
             existing_item = by_issue_num.get(int(existing_issue["number"]))
+        # A Project item that already carries this dashboard task id is the
+        # mirrored row, even when the issue body is outside the current listing.
+        if existing_item is not None and existing_issue is None:
+            issue_number = existing_item.get("issue_number")
+            if issue_number is not None:
+                existing_issue = {"number": issue_number, "state": ""}
 
         if existing_item is None and existing_issue is None:
             record = {

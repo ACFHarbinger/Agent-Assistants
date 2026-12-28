@@ -104,7 +104,8 @@ _UNREADABLE = (b"{", b'{"n": ' + b"9" * 5000 + b"}", b"[" * 60_000)
 # (its session).
 _SERVER_JSON = {
     ("POST", "/catalog/search"), ("POST", "/pipeline/query/preview"),
-    ("POST", "/catalog/datasets"), ("PUT", "/settings/cloud"),
+    ("POST", "/catalog/datasets"), ("POST", "/catalog/images/{image_id}/adult-review"),
+    ("PUT", "/settings/cloud"),
     ("POST", "/accounts"), ("PUT", "/accounts"), ("POST", "/jobs"), ("POST", "/jobs/pipeline"),
     ("POST", "/jobs/pipeline/{id32}/cancel"), ("POST", "/extract/export-job"),
     ("POST", "/jobs/{id32}/edit"), ("POST", "/jobs/{id32}/decision"),

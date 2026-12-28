@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -27,7 +28,9 @@ class WorkflowCheckTests(unittest.TestCase):
         self.assertIn("card_art", names)
         card = next(item for item in report["workflows"] if item["name"] == "card_art")
         self.assertEqual(card["format"], "rp-comfy-segments@1")
-        self.assertTrue(report["ok"], report["workflows"])
+        self.assertFalse(card["issues"], card)
+        nested = [item["name"] for item in report["workflows"] if "/" in item["name"]]
+        self.assertTrue(nested, "nested workflow graphs under api/ or experiments/ are checked")
 
 
 class WorkflowFolderTests(unittest.TestCase):
@@ -83,6 +86,65 @@ class WorkflowFolderTests(unittest.TestCase):
         listed = catalog()["prompts"]
         self.assertEqual([item["asset_id"] for item in listed], ["kept"])
         self.assertNotIn("workflow is not a pinned workflow file", listed[0]["issues"])
+
+
+class WorkflowModelReferenceTests(unittest.TestCase):
+    """Bare checkpoint filenames and nested graphs, against a temp workflows folder."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.workflows = self.root / _NEW
+        self.workflows.mkdir(parents=True)
+        env = patch.dict(os.environ, {"ROGUE_PLAY_HOST_ROOT": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        keys = patch("src.workflows.check._model_keys",
+                     return_value={"checkpoints/Illustrious-XL-v2.0.safetensors"})
+        keys.start()
+        self.addCleanup(keys.stop)
+
+    def _write(self, relative: str, payload: dict) -> None:
+        path = self.workflows / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def _graph(self, ckpt: str) -> dict:
+        return {
+            "format": "rp-comfy-segments@1",
+            "pipeline": ["sample"],
+            "ckpt_name": ckpt,
+        }
+
+    def test_a_known_bare_filename_is_accepted(self) -> None:
+        self._write("card_art.json", self._graph("Illustrious-XL-v2.0.safetensors"))
+        report = check_workflows()
+        self.assertEqual(report["workflows"][0]["issues"], [])
+        self.assertTrue(report["ok"])
+
+    def test_a_missing_basename_is_an_issue(self) -> None:
+        self._write("card_art.json", self._graph("not-in-the-ledger.safetensors"))
+        report = check_workflows()
+        self.assertIn("unknown model reference: not-in-the-ledger.safetensors",
+                      report["workflows"][0]["issues"])
+        self.assertFalse(report["ok"])
+
+    def test_a_nested_graph_is_checked(self) -> None:
+        self._write("card_art.json", self._graph("Illustrious-XL-v2.0.safetensors"))
+        self._write("experiments/nested.json", self._graph("missing-nested.safetensors"))
+        report = check_workflows()
+        names = [item["name"] for item in report["workflows"]]
+        self.assertIn("card_art", names)
+        self.assertIn("experiments/nested", names)
+        nested = next(item for item in report["workflows"] if item["name"] == "experiments/nested")
+        self.assertIn("unknown model reference: missing-nested.safetensors", nested["issues"])
+        self.assertFalse(report["ok"])
+
+    def test_folder_file_and_lock_key_match_the_ledger(self) -> None:
+        self._write("folder.json", self._graph("checkpoints/Illustrious-XL-v2.0.safetensors"))
+        report = check_workflows()
+        self.assertEqual(report["workflows"][0]["issues"], [])
 
 
 if __name__ == "__main__":

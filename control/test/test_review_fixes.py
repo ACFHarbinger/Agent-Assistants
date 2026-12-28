@@ -347,8 +347,8 @@ class PreviewTests(ServerCase):
         bad = state["signed_url"].replace(pid, other)
         self.assertEqual(self.call("GET", bad)[0], 401)
         self.assertEqual(self.call("GET", f"/extract/preview/{pid}.ogv")[0], 401)
-        self.assertEqual(self.call("GET", f"/extract/preview/{pid}.ogv?token={self.overseer}")[0], 200)  # legacy
-        self.assertEqual(self.call("GET", f"/extract/preview/{pid}.ogv?token={self.partner}")[0], 403)
+        self.assertEqual(self.call("GET", f"/extract/preview/{pid}.ogv?token={self.overseer}")[0], 401)
+        self.assertEqual(self.call("GET", f"/extract/preview/{pid}.ogv?token={self.partner}")[0], 401)
 
 
 class DrainTests(unittest.TestCase):

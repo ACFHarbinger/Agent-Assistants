@@ -7,6 +7,7 @@ import re
 from src.shared.errors import JobError
 
 _IMAGE = re.compile(r"^/catalog/images/([^/]{1,256})$")
+_ADULT_REVIEW = re.compile(r"^/catalog/images/([^/]{1,256})/adult-review$")
 _CAST_REF = re.compile(r"^/catalog/cast-refs/([A-Za-z0-9._-]{1,64})$")
 _READS = {"/catalog/images": "images", "/catalog/search": "search",
           "/catalog/stats": "stats", "/ingest/tag-vocab": "tag-vocab"}
@@ -27,6 +28,29 @@ def handle(handler, method, path, query):
             raise JobError("not found", 404)
         body, content_type = found
         handler._send(200, body, content_type)
+        return True
+    adult = _ADULT_REVIEW.fullmatch(path) if method == "POST" else None
+    if adult:
+        if query:
+            raise JobError("unknown catalog query parameter")
+        from src.server.accounts import require_role
+        from src.supervise.catalog_adult_review import record_adult_review
+
+        require_role(handler.account)
+        body = handler._read_json()
+        unknown = set(body) - {"state", "notes"}
+        if unknown:
+            raise JobError("unknown adult-review field")
+        reviewer = ""
+        if isinstance(handler.account, dict):
+            reviewer = str(handler.account.get("name") or "")
+        result = record_adult_review(
+            adult.group(1),
+            state=body.get("state"),
+            notes=body.get("notes", ""),
+            reviewer=reviewer or "overseer",
+        )
+        handler._send(200, result)
         return True
     if method == "GET" and (path in _READS or _IMAGE.fullmatch(path)):
         unknown = set(query) - _ALLOWED - {"tag"}
