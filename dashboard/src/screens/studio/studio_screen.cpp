@@ -163,14 +163,13 @@ void StudioWidget::refresh_all() {
     ++in_flight_;
     get_raw(workflows_list_path(), [this](bool ok, const QByteArray& bytes, const QString& err) {
         if (in_flight_ > 0) --in_flight_;
-        if (in_flight_ == 0) status_strip_->settle();
         if (!ok) {
-            return;  // the boards handler reports the strip error
-        }
-        if (!ok) {
-            set_status("Failed to load workflows: " + err, true);
+            const QString msg = QStringLiteral("Failed to load workflows: %1").arg(err);
+            set_status(msg, true);
+            status_strip_->set_error(msg);
             return;
         }
+        if (in_flight_ == 0) status_strip_->settle();
         apply_workflows_json(bytes.toStdString());
     });
     get_raw(boards_list_path(), [this](bool ok, const QByteArray& bytes, const QString& err) {
@@ -182,6 +181,10 @@ void StudioWidget::refresh_all() {
         }
         if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
         apply_boards_json(bytes.toStdString());
+        if (status_strip_->state() == rp::dashboard::common::ScreenStatusStrip::State::Error) {
+            set_status(status_strip_->text(), true);
+            return;
+        }
         set_status(QString("Loaded %1 studio board(s).").arg(boards_.size()));
         if (!pending_status_.isEmpty()) {
           set_status(pending_status_);

@@ -120,6 +120,40 @@ int main(int argc, char** argv) {
   CHECK(studio::bakeGlb(editor->source(), editor->edit()).bytes == bytes);
   CHECK(!studio::readGlb(bytes.chopped(1)).ok());
   CHECK(status->text().contains("checked"));
+  const auto kept = editor->source();
+  bool fail_model = false;
+  studio.lab()->set_transport([&](const ApiRequest& req, ApiCallback done) {
+    if (req.verb != "GET") ++writes;
+    if (req.path == "/figure-lab/subjects") subjects = std::move(done);
+    else if (req.path.startsWith("/figure-lab/model?")) {
+      if (fail_model) {
+        ApiResponse failed;
+        failed.status = 500;
+        failed.ok = false;
+        failed.raw_body = R"({"error":"model store is down"})";
+        failed.error = QStringLiteral("model store is down");
+        done(failed);
+      } else {
+        done(response(bytes));
+      }
+    } else {
+      done(response("{}"));
+    }
+  });
+  fail_model = true;
+  editor->activate(true);
+  CHECK(waitUntil([&] { return status->text().contains("model store is down"); }));
+  CHECK(editor->source().ok() && editor->source().hash == kept.hash && editor->source().bytes == kept.bytes);
+  CHECK(status->text().contains("model store is down"));
+  fail_model = false;
+  editor->activate(true);
+  CHECK(waitUntil(ready));
+  studio.lab()->set_transport([&](const ApiRequest& req, ApiCallback done) {
+    if (req.verb != "GET") ++writes;
+    if (req.path == "/figure-lab/subjects") subjects = std::move(done);
+    else if (req.path.startsWith("/figure-lab/model?")) done(response(bytes));
+    else done(response("{}"));
+  });
   auto* height = editor->findChild<QSlider*>("editHeight");
   auto* at = editor->findChild<QDoubleSpinBox*>("editBustAt");
   const auto centre = at->value();

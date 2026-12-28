@@ -241,24 +241,23 @@ void OverviewWidget::reload() {
   api_.get("/overview", [this](const rp::dashboard::ApiResponse& reply) {
     refresh_btn_->setEnabled(true);
     const QByteArray& body = reply.raw_body;
-    const int status = reply.status;
     if (reply.ok) {
       OverviewData parsed;
       std::string err;
       if (parse_overview_json(std::string_view(body.constData(), body.size()), parsed, &err)) {
         set_overview_data(parsed);
-        if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+        if (in_flight_ > 0) --in_flight_;
+        if (in_flight_ == 0) status_strip_->settle();
       } else {
-        in_flight_ = 0;
+        if (in_flight_ > 0) --in_flight_;
         status_strip_->set_error(QString::fromStdString(err));
         error_label_->setText(QString::fromStdString(err));
         error_label_->show();
         emit error_occurred(QString::fromStdString(err));
       }
     } else {
-      const QString msg = status > 0 ? QString("HTTP %1: %2").arg(status).arg(reply.transport_error)
-                                     : reply.transport_error;
-      in_flight_ = 0;
+      const QString msg = !reply.error.isEmpty() ? reply.error : reply.transport_error;
+      if (in_flight_ > 0) --in_flight_;
       status_strip_->set_error(msg);
       error_label_->setText(msg);
       error_label_->show();
