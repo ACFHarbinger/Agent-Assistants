@@ -6,6 +6,7 @@ never touches real GPUs, ComfyUI, or the real agent bus.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -15,6 +16,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from src.agents.routes import ANY, OVERSEER
 from src.core.fsm import WORKBENCH_RUN_MACHINE, read_records, replay, verify
 from src.dashboard.bridge import jobs as wb
 from src.server import routes
@@ -230,6 +232,34 @@ class WorkbenchRunsTests(unittest.TestCase):
         solver_req = wb.normalize_run_request({"schema": "rp-workbench-run@1", "mode": "solver", "name": "vrp_alns"})
         self.assertEqual(solver_req["kind"], "solver")
         self.assertFalse(solver_req["gpu"])
+
+    def test_log_cursor_returns_the_next_page_after_since(self) -> None:
+        run_id = "0123456789abcdef"
+        rdir = self.mgr._run_dir(run_id)
+        rdir.mkdir(parents=True)
+        (rdir / "run.json").write_text(json.dumps({"id": run_id, "status": "done"}), encoding="utf-8")
+        rows = [{"seq": seq, "line": f"row-{seq}"} for seq in range(1, 8)]
+        (rdir / "logs.jsonl").write_text(
+            "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+        )
+        first = self.mgr.logs(run_id, since=0, limit=3)
+        self.assertEqual([row["seq"] for row in first["lines"]], [1, 2, 3])
+        self.assertEqual(first["next_seq"], 3)
+        second = self.mgr.logs(run_id, since=first["next_seq"], limit=3)
+        self.assertEqual([row["seq"] for row in second["lines"]], [4, 5, 6])
+        self.assertEqual(second["next_seq"], 6)
+        third = self.mgr.logs(run_id, since=second["next_seq"], limit=3)
+        self.assertEqual([row["seq"] for row in third["lines"]], [7])
+        self.assertEqual(third["next_seq"], 7)
+        page = self.mgr.get(run_id, since_log=0, log_limit=3)
+        self.assertEqual([row["seq"] for row in page["logs"]], [1, 2, 3])
+        self.assertEqual(page["next_log_seq"], 3)
+
+    def test_submit_and_stop_are_overseer_only(self) -> None:
+        self.assertEqual(routes.find("POST", "/workbench/runs")[0].role, OVERSEER)
+        self.assertEqual(routes.find("POST", "/workbench/runs/0123456789abcdef/stop")[0].role, OVERSEER)
+        self.assertEqual(routes.find("GET", "/workbench/runs")[0].role, ANY)
+        self.assertEqual(routes.find("GET", "/workbench/runs/0123456789abcdef/logs")[0].role, ANY)
 
     def test_api_routing_and_filters(self) -> None:
         self.assertTrue(routes.claims("GET", "/workbench/runs"))

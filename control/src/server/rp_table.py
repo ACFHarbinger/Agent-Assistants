@@ -222,14 +222,14 @@ _MEDIA = (
     ("GET", "/media/info", ANY, media.info),
     ("GET", "/media/verdicts", ANY, media.verdicts),
     ("GET", "/media/unreviewed", ANY, media.unreviewed),
-    ("POST", "/media/verdict", ANY, media.save_verdict),
-    ("POST", "/media/seen", ANY, media.seen),
-    ("POST", "/media/seen/dir", ANY, media.seen_dir),
+    ("POST", "/media/verdict", OVERSEER, media.save_verdict),
+    ("POST", "/media/seen", OVERSEER, media.seen),
+    ("POST", "/media/seen/dir", OVERSEER, media.seen_dir),
     ("GET", "/media/meta", ANY, media.meta_get),
     ("GET", "/media/meta/list", ANY, media.meta_list),
     ("GET", "/media/meta/suggest", ANY, lambda r: media_meta.suggestions()),
-    ("POST", "/media/meta", ANY, media.meta_save),
-    ("POST", "/media/meta/sync", ANY, lambda r: media_meta.sync_curated()),
+    ("POST", "/media/meta", OVERSEER, media.meta_save),
+    ("POST", "/media/meta/sync", OVERSEER, lambda r: media_meta.sync_curated()),
 )
 
 _LORE = (
@@ -346,13 +346,13 @@ _PLAYTESTS = (
 _WB = "/workbench/runs/{workbench}"
 _WORKBENCH = (
     ("GET", "/workbench/runs", ANY, workbench.list_request),
-    ("POST", "/workbench/runs", ANY, workbench.submit_request, 201),
+    ("POST", "/workbench/runs", OVERSEER, workbench.submit_request, 201),
     ("GET", "/workbench/runs/transitions", ANY, workbench.transitions_request),
     ("GET", _WB, ANY, workbench.get_request),
     ("GET", _WB + "/logs", ANY, workbench.logs_request),
     ("GET", _WB + "/metrics", ANY, workbench.metrics_request),
     ("GET", _WB + "/checkpoints", ANY, workbench.checkpoints_request),
-    ("POST", _WB + "/stop", ANY, workbench.stop_request),
+    ("POST", _WB + "/stop", OVERSEER, workbench.stop_request),
 )
 
 _HPO = "/hpo/studies/{study}"

@@ -12,9 +12,10 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from src.agents.routes import ANY, OVERSEER
 from src.dashboard.review import media
 from src.server import routes, serve
-from src.server.accounts import bootstrap_overseer
+from src.server.accounts import bootstrap_overseer, save_account
 from src.shared.errors import JobError
 
 
@@ -51,6 +52,48 @@ class MediaTests(unittest.TestCase):
         })
         env.start()
         self.addCleanup(env.stop)
+
+    def test_listing_reports_truncation_before_the_slice(self):
+        many = self.ui / "many"
+        many.mkdir()
+        for i in range(media._MAX + 1):
+            (many / f"f{i:04d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        listing = media.list_dir("ui", "many")
+        self.assertEqual(len(listing["files"]), media._MAX)
+        self.assertTrue(listing["truncated"])
+        exact = self.ui / "exact"
+        exact.mkdir()
+        for i in range(media._MAX):
+            (exact / f"f{i:04d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        full = media.list_dir("ui", "exact")
+        self.assertEqual(len(full["files"]), media._MAX)
+        self.assertFalse(full["truncated"])
+
+    def test_merged_listing_reports_truncation_before_the_slice(self):
+        trees = {}
+        for ident, prefix in (("tree-a", "a"), ("tree-b", "b")):
+            root = Path(self._tmp.name) / ident
+            folder = root / "game" / "art" / "ui" / "icons"
+            folder.mkdir(parents=True)
+            for i in range(300):
+                (folder / f"{prefix}{i:04d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            trees[ident] = root
+        with patch.dict(os.environ, {"ROGUE_PLAY_MEDIA_UI": ""}), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("tree-a", trees["tree-a"]), ("tree-b", trees["tree-b"])]), \
+                patch.object(media.worktrees, "path_for", side_effect=trees.__getitem__):
+            listing = media.list_dir("ui", "icons")
+        self.assertEqual(len(listing["files"]), media._MAX)
+        self.assertTrue(listing["truncated"])
+        self.assertIsNone(listing["worktree"])
+
+    def test_review_writes_are_overseer_only(self):
+        for path in ("/media/verdict", "/media/seen", "/media/seen/dir",
+                     "/media/meta", "/media/meta/sync"):
+            row, _args = routes.find("POST", path)
+            self.assertEqual(row.role, OVERSEER, path)
+        self.assertEqual(routes.find("GET", "/media/meta")[0].role, ANY)
+        self.assertEqual(routes.find("GET", "/media/list")[0].role, ANY)
 
     def test_listing_kinds_and_hidden(self):
         top = media.list_dir("clips", "")
@@ -295,6 +338,30 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(saved["sha256"], hashlib.sha256(bytes(range(200))).hexdigest())
         with urllib.request.urlopen(urllib.request.Request(f"{base}/media/verdicts?root=clips", headers=headers)) as r:
             self.assertIn("cut/take_seed7.ogv", [row["path"] for row in json.load(r)["verdicts"]])
+
+    def test_review_writes_refuse_a_partner(self):
+        bootstrap_overseer("test-overseer")
+        partner = save_account("pal", "partner")["token"]
+        server = serve("127.0.0.1", 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        host, port = server.server_address[:2]
+        headers = {"Authorization": "Bearer " + partner, "content-type": "application/json"}
+        for path, body in (
+            ("/media/verdict", {"root": "clips", "path": "cut/take_seed7.ogv", "verdict": "keep"}),
+            ("/media/seen", {"root": "clips", "path": "cut/take_seed7.ogv"}),
+            ("/media/seen/dir", {"root": "ui", "dir": "icons"}),
+            ("/media/meta", {"root": "ui", "path": "icons/cost.png"}),
+            ("/media/meta/sync", {}),
+        ):
+            req = urllib.request.Request(
+                f"http://{host}:{port}{path}", data=json.dumps(body).encode(),
+                method="POST", headers=headers,
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req)
+            self.assertEqual(ctx.exception.code, 403, path)
+            ctx.exception.close()
 
 
 if __name__ == "__main__":
