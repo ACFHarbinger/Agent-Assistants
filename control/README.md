@@ -48,8 +48,8 @@ PYTHONPATH=. python3 -m src.main serve --host 127.0.0.1 --port 8878
 PYTHONPATH=. python3 -m src.main routes   # method, path, role and handler of every row
 ```
 
-`--port` defaults to 8878 (RP's own `config/default.yaml` still says 8877: pass
-`--port 8877` for an RP client that has not moved). `--host` defaults to
+`--port` defaults to 8878, which is the live Rogue Play control port. Current
+RP clients use 8878; do not pass `--port 8877`. `--host` defaults to
 `network.control_host` in `settings.toml`, else `host` in `config/default.yaml`, else
 `127.0.0.1`. Any host is allowed (plan D5), but the server refuses to start on a
 non-loopback host until an account exists (a clear message names the bootstrap command):
