@@ -25,7 +25,10 @@ void MainWindow::refresh_active_screen() {
   auto it = screens_.find(active_screen_id_);
   if (it == screens_.end() || !it->second) return;
   const std::string label = it->second->descriptor().label;
-  it->second->on_activated(NavigationRequest{active_screen_id_, {}});
+  const NavigationRequest req = (active_route_.screen_id == active_screen_id_)
+                                    ? active_route_
+                                    : NavigationRequest{active_screen_id_, {}};
+  it->second->on_activated(req);
   if (footer_status_) {
     footer_status_->setText(
         QString("Refreshed %1").arg(QString::fromStdString(label.empty() ? active_screen_id_ : label)));

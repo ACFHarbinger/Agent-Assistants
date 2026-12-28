@@ -515,6 +515,36 @@ int main(int argc, char** argv) {
               << " of " << scroll->verticalScrollBar()->maximum() << "\n";
   assert(found_last && shown < 300);
 
+  // Task links that list several folders can contain two a.png files. Open/seen/grid
+  // must key on the relative path so those files stay distinct.
+  {
+    GridItem first;
+    first.library = Library::Concepts;
+    first.kind = Kind::Image;
+    first.name = "a.png";
+    first.rel = "boss-1/a.png";
+    first.seen = true;
+    GridItem second = first;
+    second.rel = "elite-3/a.png";
+    ReviewWidget keyed;
+    keyed.set_api_client(&api);
+    keyed.resize(1280, 800);
+    keyed.show();
+    keyed.show_grid_items({first, second});
+    assert(item_key(first) != item_key(second));
+    keyed.open_filtered_index(2);
+    assert(keyed.open_key() == item_key(second));
+    assert(keyed.open_key() != item_key(first));
+    int checked = 0;
+    for (auto* cell : keyed.findChildren<QToolButton*>()) {
+      if (cell->objectName() != QLatin1String("reviewCell")) continue;
+      if (cell->isChecked()) ++checked;
+      if (cell->property("review_key").toString().toStdString() == item_key(first))
+        assert(!cell->isChecked());
+    }
+    assert(checked == 1);
+  }
+
   std::cout << "review_gui_smoke_test OK (offscreen)\n";
   return 0;
 }

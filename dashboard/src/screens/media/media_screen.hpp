@@ -117,6 +117,7 @@ class MediaWidget : public QWidget {
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
     int in_flight_ = 0;
+    int listing_generation_ = 0;  // stale-response guard for async listings
 };
 
 class MediaScreen : public rp::dashboard::Screen {

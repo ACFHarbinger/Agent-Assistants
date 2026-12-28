@@ -1,7 +1,10 @@
 #include "screens/media/media_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
+#include "ui/frame/screen_status_strip.hpp"
 
 #include <QApplication>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -12,6 +15,24 @@
 #include "support/isolated_settings.hpp"
 
 using namespace rp::dashboard::media;
+using rp::dashboard::test::FakeControl;
+
+namespace {
+
+template <typename Predicate>
+bool until(Predicate done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    return done();
+}
+
+rp::dashboard::common::ScreenStatusStrip* status_strip_of(MediaWidget& w) {
+    return w.findChild<rp::dashboard::common::ScreenStatusStrip*>();
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
@@ -128,5 +149,42 @@ int main(int argc, char** argv) {
         if (hint.keys == "F5") hinted = true;
     }
     assert(hinted);
+
+    // A refused path must not leave in_flight_ stuck, or a later listing never settles.
+    {
+        FakeControl control;
+        control.reply("GET /media/list?root=concepts&dir=hero", 200,
+                      R"({"root":"concepts","path":"hero","dirs":[],"files":[{"name":"pose_1.png","kind":"image","size":1,"mtime":1,"seen":false,"reviewed":false}],"truncated":false})");
+        MediaWidget refused;
+        refused.set_api_client(control.make_client(&refused));
+        refused.load_dir("concepts", "../secret");
+        auto* strip = status_strip_of(refused);
+        assert(strip != nullptr);
+        refused.load_dir("concepts", "hero");
+        assert(until([&] { return refused.listing().path == "hero"; }));
+        assert(strip->state() != rp::dashboard::common::ScreenStatusStrip::State::Loading);
+    }
+
+    // A slow listing of the previous folder must not paint over a newer folder.
+    {
+        FakeControl control;
+        control.reply("GET /media/list?root=concepts&dir=slow", 200,
+                      R"({"root":"concepts","path":"slow","dirs":[],"files":[{"name":"old.png","kind":"image","size":1,"mtime":1,"seen":false,"reviewed":false}],"truncated":false})");
+        control.reply("GET /media/list?root=concepts&dir=fast", 200,
+                      R"({"root":"concepts","path":"fast","dirs":[],"files":[{"name":"new.png","kind":"image","size":1,"mtime":1,"seen":false,"reviewed":false}],"truncated":false})");
+        control.delay("GET /media/list?root=concepts&dir=slow", 400);
+        MediaWidget raced;
+        raced.set_api_client(control.make_client(&raced));
+        raced.load_dir("concepts", "slow");
+        raced.load_dir("concepts", "fast");
+        assert(until([&] { return raced.listing().path == "fast"; }));
+        QElapsedTimer wait;
+        wait.start();
+        while (wait.elapsed() < 600)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        assert(raced.listing().path == "fast");
+        assert(raced.visible_files().size() == 1);
+        assert(raced.visible_files()[0].name == "new.png");
+    }
     return 0;
 }

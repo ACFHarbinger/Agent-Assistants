@@ -5,6 +5,7 @@
 //
 // NAV_CONTRACT_DUMP=1 prints the table in the form kSidebar takes, to paste after such a choice.
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QTreeWidget>
 
 #include <clocale>
@@ -24,6 +25,8 @@
 #include "core/settings_store.hpp"
 #include "core/url_policy.hpp"
 #include "net/api_client.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
+#include "screens/gallery/gallery_screen.hpp"
 #include "support/isolated_settings.hpp"
 
 namespace {
@@ -232,6 +235,58 @@ void test_filter(MainWindow& window) {
   check(window.visible_nav_item_count() == all, "an empty filter shows every screen again");
 }
 
+template <typename Predicate>
+bool until(Predicate done) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done() && clock.elapsed() < 5000)
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  return done();
+}
+
+// F5 / Ctrl+R must re-activate with the current route, so Gallery dir= and
+// Tasks open= survive refresh.
+void test_refresh_keeps_route_params(MainWindow& window, ApiClient& api) {
+  rp::dashboard::test::FakeControl control;
+  const std::string url = "http://127.0.0.1:" + std::to_string(control.port());
+  std::string err;
+  check(api.set_base_url(url, &err), "the contract client retargets to a fake control");
+  control.reply("GET /gallery?dir=pack_01", 200,
+                R"({"path":"pack_01","dirs":["sub"],"images":[{"name":"img_2.png"}],"truncated":false})");
+  control.reply("GET /gallery", 200,
+                R"({"path":"","dirs":["pack_01"],"images":[],"truncated":false})");
+  check(window.navigate_to("#/gallery?dir=pack_01"), "gallery dir= opens");
+  auto* gallery = dynamic_cast<gallery::GalleryScreen*>(window.screen_by_id("gallery"));
+  check(gallery != nullptr && gallery->gallery_widget() != nullptr, "gallery screen is live");
+  if (gallery == nullptr || gallery->gallery_widget() == nullptr) return;
+  check(until([&] { return gallery->gallery_widget()->browser().current_path() == "pack_01"; }),
+        "gallery lists the dir= folder");
+  check(window.active_route().params.count("dir") == 1 &&
+            window.active_route().params.at("dir") == "pack_01",
+        "the gallery route keeps dir=");
+  window.refresh_active_screen();
+  check(until([&] { return control.count("GET", "/gallery?dir=pack_01") >= 2; }),
+        "F5 reloads the gallery folder named in the route");
+  check(gallery->gallery_widget()->browser().current_path() == "pack_01",
+        "F5 keeps the gallery dir= folder on screen");
+  check(control.count("GET", "/gallery") == 0, "F5 does not drop dir= and list the pack root");
+  check(window.active_route().params.count("dir") == 1 &&
+            window.active_route().params.at("dir") == "pack_01",
+        "F5 leaves the gallery route params in place");
+
+  check(window.navigate_to("#/tasks?open=0123456789abcdef0123456789abcdef"),
+        "tasks open= opens");
+  check(window.active_route().screen_id == "tasks" &&
+            window.active_route().params.count("open") == 1 &&
+            window.active_route().params.at("open") == "0123456789abcdef0123456789abcdef",
+        "the tasks route keeps open=");
+  window.refresh_active_screen();
+  QApplication::processEvents();
+  check(window.active_route().params.count("open") == 1 &&
+            window.active_route().params.at("open") == "0123456789abcdef0123456789abcdef",
+        "F5 leaves the tasks open= param on the route");
+}
+
 // Every screen the window has is on a desk or pinned on top of them, and a desk names only
 // screens the window has. A new screen fails here until it is given a desk.
 void test_desks(const std::vector<Entry>& now) {
@@ -280,6 +335,7 @@ int main(int argc, char* argv[]) {
       test_desks(now);
       test_links(window);
       test_filter(window);
+      test_refresh_keeps_route_params(window, api);
       rc = g_failures == 0 ? 0 : 1;
       std::cout << (rc == 0 ? "navigation contract: PASS" : "navigation contract: FAIL") << "\n";
     }

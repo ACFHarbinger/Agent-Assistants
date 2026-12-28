@@ -236,6 +236,7 @@ void GalleryWidget::set_status(const QString& msg) {
 
 void GalleryWidget::load_dir(const std::string& rel, const std::string& worktree) {
   status_strip_->set_loading(QStringLiteral("Loading the gallery…"));
+  const int generation = ++listing_generation_;
   ++in_flight_;
     worktree_ = worktree;
     const auto safe = sanitize_gallery_path(rel);
@@ -248,8 +249,12 @@ void GalleryWidget::load_dir(const std::string& rel, const std::string& worktree
     const std::string url = gallery_list_url(*safe, worktree_);
 
     QPointer<GalleryWidget> guard(this);
-    api_.get_bytes(QString::fromStdString(url), [guard](const rp::dashboard::ApiResponse& r) {
+    api_.get_bytes(QString::fromStdString(url), [guard, generation](const rp::dashboard::ApiResponse& r) {
         if (!guard) return;
+        if (generation != guard->listing_generation_) {
+            if (guard->in_flight_ > 0 && --guard->in_flight_ == 0) guard->status_strip_->settle();
+            return;
+        }
         if (!r.ok) {
             guard->in_flight_ = 0;
             // A missing pack folder (404) is an empty gallery, not an outage.

@@ -197,8 +197,9 @@ std::map<std::string, MetaBadge> index_meta_badges(const JsonValue& payload) {
 }
 
 std::string item_key(const GridItem& item) {
+  const std::string rel = item_rel(item, "");
   const std::string lib = library_id(item.library);
-  return item.worktree.has_value() ? lib + "::" + *item.worktree + "::" + item.name : lib + "::" + item.name;
+  return item.worktree.has_value() ? lib + "::" + *item.worktree + "::" + rel : lib + "::" + rel;
 }
 
 std::string item_rel(const GridItem& item, const std::string& dir) {
