@@ -327,33 +327,61 @@ void SearchWidget::apply_preview(PreviewResponse preview) {
 }
 
 void SearchWidget::run_search() {
-  const std::string payload = build_search_payload(source_, query_, 24);
-  post_json(QStringLiteral("/catalog/search"), payload, [this](const QByteArray& body) {
-    SearchResponse result;
-    if (!parse_search_response(QString::fromUtf8(body).toStdString(), result)) {
-      emit error_occurred(QStringLiteral("could not parse the search reply"));
-      return;
-    }
-    hits_table_->setSortingEnabled(false);
-    hits_table_->setRowCount(static_cast<int>(result.hits.size()));
-    for (size_t i = 0; i < result.hits.size(); ++i) {
-      const SearchHit& hit = result.hits[i];
-      QStringList tags;
-      const size_t shown = std::min<size_t>(hit.tags.size(), 6);
-      for (size_t t = 0; t < shown; ++t) tags << QString::fromStdString(hit.tags[t]);
-      hits_table_->setItem(static_cast<int>(i), 0,
-                           new QTableWidgetItem(QString::fromStdString(hit.image_id)));
-      hits_table_->setItem(static_cast<int>(i), 1,
-                           new QTableWidgetItem(QString::fromStdString(hit.sha256_prefix)));
-      hits_table_->setItem(static_cast<int>(i), 2, new QTableWidgetItem(tags.join(QStringLiteral(", "))));
-    }
-    hits_table_->setSortingEnabled(true);
-    hits_table_->sortItems(sort_column_, sort_order_);
+  fetch_search_page("", 0, ++search_epoch_, {}, 0);
+}
+
+void SearchWidget::fetch_search_page(const std::string& cursor, int pages, unsigned epoch,
+                                     std::vector<SearchHit> hits, long long total_estimate) {
+  const std::string payload = build_search_payload(source_, query_, 24, cursor);
+  post_json(QStringLiteral("/catalog/search"), payload,
+            [this, pages, epoch, hits = std::move(hits), total_estimate](const QByteArray& body) mutable {
+              if (epoch != search_epoch_) return;
+              SearchResponse result;
+              if (!parse_search_response(QString::fromUtf8(body).toStdString(), result)) {
+                emit error_occurred(QStringLiteral("could not parse the search reply"));
+                return;
+              }
+              hits.insert(hits.end(), result.hits.begin(), result.hits.end());
+              const long long total = result.total_estimate > 0 ? result.total_estimate : total_estimate;
+              constexpr int kMaxSearchPages = 40;
+              if (!result.cursor.empty() && pages + 1 < kMaxSearchPages) {
+                estimate_label_->setText(
+                    QStringLiteral("Loaded %1 hits; fetching the rest…").arg(hits.size()));
+                fetch_search_page(result.cursor, pages + 1, epoch, std::move(hits), total);
+                return;
+              }
+              show_search_hits(hits, total, !result.cursor.empty());
+            });
+}
+
+void SearchWidget::show_search_hits(const std::vector<SearchHit>& hits, long long total_estimate,
+                                    bool more) {
+  hits_table_->setSortingEnabled(false);
+  hits_table_->setRowCount(static_cast<int>(hits.size()));
+  for (size_t i = 0; i < hits.size(); ++i) {
+    const SearchHit& hit = hits[i];
+    QStringList tags;
+    const size_t shown = std::min<size_t>(hit.tags.size(), 6);
+    for (size_t t = 0; t < shown; ++t) tags << QString::fromStdString(hit.tags[t]);
+    hits_table_->setItem(static_cast<int>(i), 0,
+                         new QTableWidgetItem(QString::fromStdString(hit.image_id)));
+    hits_table_->setItem(static_cast<int>(i), 1,
+                         new QTableWidgetItem(QString::fromStdString(hit.sha256_prefix)));
+    hits_table_->setItem(static_cast<int>(i), 2, new QTableWidgetItem(tags.join(QStringLiteral(", "))));
+  }
+  hits_table_->setSortingEnabled(true);
+  hits_table_->sortItems(sort_column_, sort_order_);
+  if (more) {
+    estimate_label_->setText(
+        QStringLiteral("Showing the first %1 of %2 hits; more remain (permanent-list hits hidden server-side)")
+            .arg(hits.size())
+            .arg(total_estimate));
+  } else {
     estimate_label_->setText(
         QStringLiteral("Estimate: %1 rows (permanent-list hits hidden server-side)")
-            .arg(result.total_estimate));
-    emit search_finished(static_cast<int>(result.hits.size()), result.total_estimate);
-  });
+            .arg(total_estimate));
+  }
+  emit search_finished(static_cast<int>(hits.size()), total_estimate);
 }
 
 void SearchWidget::load_presets() {

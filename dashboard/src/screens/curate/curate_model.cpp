@@ -305,19 +305,40 @@ std::string sanitize_upload_name(std::string name) {
 bool is_valid_rating(int rating) { return rating >= 1 && rating <= 5; }
 
 std::vector<CatalogImage> catalog_images_from_json(const std::string& body) {
-  std::vector<CatalogImage> out;
-  JsonValue root;
-  if (!json_parse(body, root)) return out;
-  const JsonValue& images = root.at("images");
-  if (!images.is_array()) return out;
-  for (const JsonValue& item : images.array) out.push_back(catalog_image_from_json(item));
-  return out;
+  return catalog_images_page_from_json(body).images;
 }
+
+CatalogImagesPage catalog_images_page_from_json(const std::string& body) {
+  CatalogImagesPage page;
+  JsonValue root;
+  if (!json_parse(body, root)) return page;
+  const JsonValue& images = root.at("images");
+  if (images.is_array()) {
+    for (const JsonValue& item : images.array) page.images.push_back(catalog_image_from_json(item));
+  }
+  const JsonValue& cursor = root.at("cursor");
+  if (cursor.is_string()) page.cursor = cursor.str;
+  return page;
+}
+
+namespace {
+
+std::string health_role_name(const JsonValue& root) {
+  if (root.at("role").is_string() && !root.at("role").str.empty()) return root.at("role").str;
+  const JsonValue& session = root.at("session");
+  if (!session.is_object()) return {};
+  const JsonValue& account = session.at("account");
+  if (account.is_string()) return account.str;
+  if (account.is_object() && account.at("role").is_string()) return account.at("role").str;
+  return {};
+}
+
+}  // namespace
 
 DashboardRole dashboard_role_from_json(const std::string& body) {
   JsonValue root;
-  if (json_parse(body, root) && root.at("role").as_string() == "partner") return DashboardRole::Partner;
-  return DashboardRole::Overseer;
+  if (json_parse(body, root) && health_role_name(root) == "overseer") return DashboardRole::Overseer;
+  return DashboardRole::Partner;
 }
 
 bool tier_needs_adult(const CatalogImage& image) {
@@ -416,9 +437,11 @@ std::string promote_request_json(bool adult_confirmed) {
   return json_stringify(body);
 }
 
-std::string catalog_images_url(const std::string& review_state_filter, int limit) {
+std::string catalog_images_url(const std::string& review_state_filter, int limit,
+                              const std::string& cursor) {
   std::string url = "/catalog/images?limit=" + std::to_string(limit);
   if (!review_state_filter.empty()) url += "&review_state=" + url_encode(review_state_filter);
+  if (!cursor.empty()) url += "&cursor=" + url_encode(cursor);
   return url;
 }
 

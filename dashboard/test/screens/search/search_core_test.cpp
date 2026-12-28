@@ -102,8 +102,18 @@ int main() {
 
   check(parse_session_role(R"({"role": "partner"})") == "partner", "partner role");
   check(parse_session_role(R"({"role": "overseer"})") == "overseer", "overseer role");
-  check(parse_session_role("not json") == "overseer", "overseer fallback on garbage");
-  check(parse_session_role("{}") == "overseer", "overseer fallback on empty");
+  check(parse_session_role(
+            R"({"session":{"account":{"name":"local","role":"overseer"}}})") == "overseer",
+        "health overseer role");
+  check(parse_session_role(
+            R"({"session":{"account":{"name":"pat","role":"partner"}}})") == "partner",
+        "health partner role");
+  check(parse_session_role(R"({"session":{"account":null}})") == "partner",
+        "health missing account is partner");
+  check(parse_session_role("not json") == "partner", "partner fallback on garbage");
+  check(parse_session_role("{}") == "partner", "partner fallback on empty");
+  check(build_search_payload("danbooru", draft, 24, "cur").find("cur") != std::string::npos,
+        "search payload carries cursor");
 
   // Same locked-chip rule the Crawl screen uses (#59). A removable=true flag
   // on a permanent badge does not make the chip removable.

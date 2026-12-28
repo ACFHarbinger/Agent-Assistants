@@ -55,6 +55,7 @@ int main(int argc, char* argv[]) {
     if (box->text().contains(QStringLiteral("Dry run"))) dry_run = box;
   }
   check(dry_run && dry_run->isChecked(), "dry-run is the default");
+  widget.set_role(DashboardRole::Overseer);
 
   auto make = [](const char* tag, const char* badge, bool locked, bool removable, const char* reason) {
     ChipView chip;
@@ -198,6 +199,7 @@ int main(int argc, char* argv[]) {
     fake.reply(poll, 200, c.job);
     CrawlWidget tracked;
     tracked.set_api(fake.make_client(&tracked));
+    tracked.set_role(DashboardRole::Overseer);
     tracked.set_draft(wanted);
     auto* button = queue_button(tracked);
     check(button != nullptr, "queue button exists");
@@ -213,6 +215,7 @@ int main(int argc, char* argv[]) {
     CrawlWidget stuck;
     stuck.set_queued_warning_after(0);
     stuck.set_api(fake.make_client(&stuck));
+    stuck.set_role(DashboardRole::Overseer);
     stuck.set_draft(wanted);
     if (auto* button = queue_button(stuck)) button->click();
     auto* error = stuck.findChild<QLabel*>(QStringLiteral("crawl-error"));
@@ -234,6 +237,7 @@ int main(int argc, char* argv[]) {
     fake.reply(poll, 200, R"({"state":"running","status_text":"1 of 3 posts checked"})");
     CrawlWidget busy;
     busy.set_api(fake.make_client(&busy));
+    busy.set_role(DashboardRole::Overseer);
     busy.set_draft(wanted);
     auto* button = queue_button(busy);
     if (button) button->click();
@@ -255,6 +259,7 @@ int main(int argc, char* argv[]) {
     fake.reply("POST /jobs/pipeline", 403, R"({"error":"example: refused"})");
     CrawlWidget refused;
     refused.set_api(fake.make_client(&refused));
+    refused.set_role(DashboardRole::Overseer);
     refused.set_draft(wanted);
     auto* button = queue_button(refused);
     if (button) button->click();
@@ -272,6 +277,7 @@ int main(int argc, char* argv[]) {
     rp::dashboard::test::FakeControl fake;
     CrawlWidget bare;
     bare.set_api(fake.make_client(&bare));
+    bare.set_role(DashboardRole::Overseer);
     if (auto* button = queue_button(bare)) button->click();
     check(wait_for([&] { return shows(bare, "at least one include tag"); }),
           "an empty query is explained");
@@ -308,6 +314,7 @@ int main(int argc, char* argv[]) {
     check(dir && dir->text() == QStringLiteral("/example/gelbooru-out"),
           "the folder survives a new widget");
     second.set_api(fake.make_client(&second));
+    second.set_role(DashboardRole::Overseer);
     second.set_draft(wanted);
     if (auto* spin = second.findChild<QSpinBox*>(QStringLiteral("crawl-max-items"))) spin->setValue(3);
     if (auto* button = queue_button(second)) button->click();
@@ -365,6 +372,7 @@ int main(int argc, char* argv[]) {
     fake.reply(poll, 200, R"({"state":"failed","error":"done"})");
     CrawlWidget w;
     w.set_api(fake.make_client(&w));
+    w.set_role(DashboardRole::Overseer);
     if (auto* box = w.findChild<QComboBox*>()) box->setCurrentText(QStringLiteral("  danbooru "));
     w.set_draft(previewed);
     check(wait_for([&] { return label(w, "crawl-preview-count").contains("Local catalog matches: 5"); }),
@@ -435,7 +443,8 @@ int main(int argc, char* argv[]) {
   {
     // Partner: opening the screen loads the preview, and nothing in it can be removed.
     rp::dashboard::test::FakeControl fake;
-    fake.reply("GET /session", 200, R"({"role":"partner"})");
+    fake.reply("GET /health", 200,
+               R"({"session":{"account":{"name":"pat","role":"partner"}}})");
     fake.reply(preview, 200, preview_reply("example_tag", 5));
     CrawlWidget w;
     w.set_api(fake.make_client(&w));
@@ -463,6 +472,7 @@ int main(int argc, char* argv[]) {
       fake.reply(preview, 200, preview_reply("example_tag", 5));
       CrawlWidget w;
       w.set_api(fake.make_client(&w));
+      w.set_role(DashboardRole::Overseer);
       w.set_draft(previewed);
       check(wait_for([&] { return locked_rows(w).size() == 2; }), "a good preview comes first");
       fake.reply(preview, b.status, b.body);
@@ -487,6 +497,7 @@ int main(int argc, char* argv[]) {
     fake.reply(preview, 200, preview_reply("example_tag", 5));
     CrawlWidget w;
     w.set_api(fake.make_client(&w));
+    w.set_role(DashboardRole::Overseer);
     w.set_draft(previewed);
     check(wait_for([&] { return locked_rows(w).size() == 2; }), "a reply with locked rules comes first");
     fake.reply(preview, 200,
@@ -506,6 +517,7 @@ int main(int argc, char* argv[]) {
     fake.delay(preview, held_ms);
     CrawlWidget w;
     w.set_api(fake.make_client(&w));
+    w.set_role(DashboardRole::Overseer);
     w.set_draft(previewed);
     check(wait_for([&] { return fake.count("POST", preview_path) == 1; }), "older preview asked");
     fake.reply(preview, 200, preview_reply("newer_draft", 2));
@@ -528,7 +540,7 @@ int main(int argc, char* argv[]) {
     rp::dashboard::test::FakeControl fake;
     fake.reply(preview, 200, preview_reply("example_tag", 5));
     fake.delay(preview, 200);
-    fake.delay("GET /session", 200);
+    fake.delay("GET /health", 200);
     auto* client = fake.make_client(&fake);
     auto w = std::make_unique<CrawlWidget>();
     w->set_api(client);
@@ -543,6 +555,7 @@ int main(int argc, char* argv[]) {
     rp::dashboard::test::FakeControl fake;
     CrawlWidget w;
     w.set_api(fake.make_client(&w));
+    w.set_role(DashboardRole::Overseer);
     const int width = w.minimumSizeHint().width();
     std::vector<ChipView> many;
     for (int i = 0; i < 300; ++i)

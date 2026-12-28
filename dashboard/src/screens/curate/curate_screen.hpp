@@ -81,7 +81,7 @@ class CurateWidget : public QWidget {
     friend class CurateScreen;
     QCache<QString, QPixmap> previews_{48};
     std::function<void(const NavigationRequest&)> navigate_;
-    unsigned detail_epoch_ = 0, preview_epoch_ = 0, sets_epoch_ = 0;
+    unsigned detail_epoch_ = 0, preview_epoch_ = 0, sets_epoch_ = 0, catalog_epoch_ = 0;
 
   private slots:
     void on_create_set();
@@ -96,6 +96,8 @@ class CurateWidget : public QWidget {
     void on_check_diversity();
     void on_promote_set();
     void on_refresh_catalog();
+    void fetch_catalog_page(const std::string& state_filter, const std::string& cursor, int pages,
+                            unsigned epoch);
     void on_adult_review(const QString& state);
     void on_export_dataset();
 
@@ -140,7 +142,7 @@ class CurateWidget : public QWidget {
     std::vector<SetWarning> warnings_;
     std::optional<DiversitySpread> diversity_;
     std::vector<CatalogImage> catalog_images_;
-    DashboardRole role_{DashboardRole::Overseer};
+    DashboardRole role_{DashboardRole::Partner};
 
     QTabWidget* tabs_{nullptr};
 

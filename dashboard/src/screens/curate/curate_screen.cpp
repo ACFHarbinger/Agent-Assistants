@@ -198,12 +198,13 @@ void CurateWidget::build_ui() {
     auto* cat_root = new QVBoxLayout(cat_page);
 
     auto* cat_top = new QHBoxLayout();
-    role_label_ = new QLabel("Role: overseer", cat_page);
+    role_label_ = new QLabel("Role: partner (read-only adult gate)", cat_page);
     catalog_state_combo_ = new QComboBox(cat_page);
     catalog_state_combo_->addItem("All states", "");
-    catalog_state_combo_->addItem("pending", "pending");
-    catalog_state_combo_->addItem("approved", "approved");
+    catalog_state_combo_->addItem("inbox", "inbox");
+    catalog_state_combo_->addItem("kept", "kept");
     catalog_state_combo_->addItem("rejected", "rejected");
+    catalog_state_combo_->addItem("flagged", "flagged");
     auto* cat_refresh_btn = new QPushButton("Refresh Catalog", cat_page);
     cat_top->addWidget(role_label_);
     cat_top->addWidget(catalog_state_combo_);
@@ -281,8 +282,8 @@ void CurateWidget::build_ui() {
 
     connect(cat_refresh_btn, &QPushButton::clicked, this, &CurateWidget::on_refresh_catalog);
     connect(catalog_state_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &CurateWidget::on_refresh_catalog);
-    connect(adult_ok_btn, &QPushButton::clicked, this, [this]() { on_adult_review("approved"); });
-    connect(adult_rej_btn, &QPushButton::clicked, this, [this]() { on_adult_review("rejected"); });
+    connect(adult_ok_btn, &QPushButton::clicked, this, [this]() { on_adult_review("passed"); });
+    connect(adult_rej_btn, &QPushButton::clicked, this, [this]() { on_adult_review("failed"); });
     connect(trigger_edit_, &QLineEdit::textChanged, this, [this](const QString& t) {
         trigger_preview_label_->setText(QString::fromStdString(trigger_preview(t.toStdString())));
     });
@@ -332,10 +333,10 @@ void CurateWidget::refresh_all() {
                                      QStringLiteral("Create a set to organise and caption images."));
         }
     });
-    get_raw("/me", [this](bool ok, const QByteArray& bytes, const QString&) {
-        if (!ok) return;
-        role_ = dashboard_role_from_json(bytes.toStdString());
-        role_label_->setText(role_ == DashboardRole::Overseer ? "Role: overseer" : "Role: partner (read-only adult gate)");
+    get_raw("/health", [this](bool ok, const QByteArray& bytes, const QString&) {
+        role_ = ok ? dashboard_role_from_json(bytes.toStdString()) : DashboardRole::Partner;
+        role_label_->setText(role_ == DashboardRole::Overseer ? "Role: overseer"
+                                                             : "Role: partner (read-only adult gate)");
     });
     on_refresh_catalog();
 }

@@ -383,11 +383,15 @@ void MediaWidget::apply_unreviewed_json(const std::string& body) {
     JsonValue v;
     if (!rp::dashboard::json_util::json_parse(body, v)) return;
     unreviewed_ = parse_media_unreviewed(v);
+    unreviewed_truncated_ = media_unreviewed_truncated(v);
     for (int i = 0; i < root_combo_->count(); ++i) {
         const std::string id = root_combo_->itemData(i).toString().toStdString();
         const int cnt = unreviewed_.count(id) ? unreviewed_.at(id) : 0;
         root_combo_->setItemText(i, cnt > 0 ? QString("%1 (%2 new)").arg(QString::fromStdString(id), QString::number(cnt))
                                             : QString::fromStdString(id));
+    }
+    if (unreviewed_truncated_) {
+        set_status(QStringLiteral("Unreviewed counts are truncated; some files were not counted."));
     }
 }
 

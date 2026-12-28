@@ -179,7 +179,8 @@ struct Desk {
     QListWidget* set_list() { return list_in("Art Sets"); }
     QListWidget* list() { return list_in("Set Images"); }
     QComboBox* filter() {
-        for (auto* box : w->findChildren<QComboBox*>()) if (box->findData("kept") >= 0) return box;
+        for (auto* box : w->findChildren<QComboBox*>())
+            if (box->findData("all") >= 0 && box->findData("kept") >= 0) return box;
         qFatal("no bucket filter");
     }
     void show_bucket(const char* id) { filter()->setCurrentIndex(filter()->findData(id)); }
@@ -680,7 +681,7 @@ int main(int argc, char** argv) {
     route.screen_id = "curate";
     screen.on_activated(route);
     assert(caption->toPlainText() == "unsaved");
-    w.apply_catalog_images_json(R"({"images":[{"id":"img1","sha256":"abc","review_state":"pending","content_tier":"T1"}]})");
+    w.apply_catalog_images_json(R"({"images":[{"id":"img1","sha256":"abc","review_state":"inbox","content_tier":"T1"}]})");
     assert(w.catalog_images().size() == 1);
 
     run("returning from the Editor", returning_from_the_editor);

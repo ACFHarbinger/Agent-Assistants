@@ -104,11 +104,13 @@ bool query_draft_from_json(const std::string& body, TagQueryDraft& out) {
   return true;
 }
 
-std::string build_search_payload(const std::string& source, const TagQueryDraft& draft, int limit) {
+std::string build_search_payload(const std::string& source, const TagQueryDraft& draft, int limit,
+                                  const std::string& cursor) {
   JsonObject body;
   body["source"] = JsonValue(source);
   body["query"] = draft_to_json(draft);
   body["limit"] = JsonValue(static_cast<int64_t>(limit));
+  if (!cursor.empty()) body["cursor"] = JsonValue(cursor);
   return json_stringify(JsonValue(std::move(body)));
 }
 
@@ -197,12 +199,21 @@ bool parse_preview_response(const std::string& body, PreviewResponse& out) {
 
 std::string parse_session_role(const std::string& body) {
   JsonValue root;
-  if (json_parse(body, root) && root.is_object()) {
-    if (const JsonValue* role = root.find("role"); role != nullptr && role->is_string()) {
-      if (role->as_string() == "partner") return "partner";
+  if (!json_parse(body, root) || !root.is_object()) return "partner";
+  std::string role;
+  if (const JsonValue* top = root.find("role"); top != nullptr && top->is_string()) {
+    role = top->as_string();
+  } else if (const JsonValue* session = root.find("session");
+             session != nullptr && session->is_object()) {
+    if (const JsonValue* account = session->find("account"); account != nullptr) {
+      if (account->is_string()) role = account->as_string();
+      else if (account->is_object()) {
+        if (const JsonValue* nested = account->find("role"); nested != nullptr && nested->is_string())
+          role = nested->as_string();
+      }
     }
   }
-  return "overseer";
+  return role == "overseer" ? "overseer" : "partner";
 }
 
 }  // namespace rp::dashboard::search

@@ -95,7 +95,9 @@ void MediaWidget::rebuild_file_list() {
     const std::size_t shown = visible_files_.size();
     const std::size_t total = listing_.files.size();
     if (count_label_) {
-        count_label_->setText(QString::fromStdString(format_showing_count(shown, total, "files")));
+        QString text = QString::fromStdString(format_showing_count(shown, total, "files"));
+        if (listing_.truncated) text += QStringLiteral(" (listing truncated)");
+        count_label_->setText(text);
     }
     const bool filter_active = (search_edit_ && !search_edit_->text().trimmed().isEmpty()) ||
                                (kind_combo_ && !kind_combo_->currentData().toString().isEmpty()) ||

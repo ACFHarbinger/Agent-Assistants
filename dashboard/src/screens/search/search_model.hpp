@@ -29,7 +29,8 @@ bool query_draft_from_json(const std::string& body, TagQueryDraft& out);
 // Web input normalization: trim, then underscores become spaces.
 std::string normalize_tag_input(const std::string& raw);
 
-std::string build_search_payload(const std::string& source, const TagQueryDraft& draft, int limit);
+std::string build_search_payload(const std::string& source, const TagQueryDraft& draft, int limit,
+                                  const std::string& cursor = "");
 std::string build_preview_payload(const std::string& source, const TagQueryDraft& draft,
                                   const std::string& role);
 
@@ -94,8 +95,9 @@ struct PreviewResponse {
 
 bool parse_preview_response(const std::string& body, PreviewResponse& out);
 
-// /session role; "partner" only on an explicit {"role": "partner"}, else
-// "overseer" (the web screen defaults to overseer on any failure).
+// GET /health role: "overseer" only when session.account.role (or session.account,
+// or a top-level role) names overseer. Anything else, including a failed lookup,
+// is "partner".
 std::string parse_session_role(const std::string& body);
 
 }  // namespace rp::dashboard::search
