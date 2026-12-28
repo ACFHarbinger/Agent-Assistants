@@ -65,16 +65,23 @@ int main() {
     check(s.jobs.size() == 2, "two jobs");
     check(s.jobs[0].progress == 0.5, "job progress");
     check(s.jobs[1].progress == 0.0, "missing progress defaults to 0");
+    parse_jobs(parse(R"({"jobs": [{"id": "abc", "kind": "comfy", "state": "done", "progress": 1.0}]})"),
+               s);
+    check(s.jobs.size() == 1 && s.jobs[0].state == "done", "job refresh replaces the previous rows");
   }
   {
     Snapshot s;
-    parse_studies(parse(R"({"studies": [{"name": "cast_ipa", "trials": 30, "failed": 0, "best": 0.71},
-                                        {"name": "wb-x", "source": "workbench", "trials": 1}]})"),
+    parse_studies(parse(R"({"studies": [{"name": "cast_ipa", "n_trials": 30, "n_failed": 0, "best_objective": 0.71},
+                                        {"name": "wb-x", "source": "workbench", "n_trials": 1}]})"),
                   s);
     check(s.studies.size() == 2, "two studies");
-    check(s.studies[0].has_best && std::fabs(s.studies[0].best - 0.71) < 1e-9, "best parsed");
+    check(s.studies[0].trials == 30 && s.studies[0].failed == 0, "HPO list reads n_trials and n_failed");
+    check(s.studies[0].has_best && std::fabs(s.studies[0].best - 0.71) < 1e-9, "best_objective parsed");
     check(!s.studies[1].has_best, "missing best stays unknown");
     check(s.studies[1].source == "workbench", "source parsed");
+    parse_studies(parse(R"({"studies": [{"name": "cast_ipa", "n_trials": 31, "n_failed": 1, "best_objective": 0.8}]})"),
+                  s);
+    check(s.studies.size() == 1 && s.studies[0].trials == 31, "study refresh replaces the previous rows");
   }
   {
     Snapshot s;
@@ -83,6 +90,9 @@ int main() {
                        s);
     check(s.bench_dev.size() == 2 && std::fabs(s.bench_dev[1] - 0.75) < 1e-9, "dev series");
     check(s.bench_eval.size() == 1, "eval series");
+    parse_bench_trends(parse(R"({"series": {"dev": [{"value": 0.80}], "eval": []}})"), s);
+    check(s.bench_dev.size() == 1 && std::fabs(s.bench_dev[0] - 0.80) < 1e-9, "bench refresh replaces dev");
+    check(s.bench_eval.empty(), "bench refresh replaces eval");
   }
   {
     // Defensive: wrong shapes degrade to empty, never crash.
@@ -232,9 +242,14 @@ int main() {
     Snapshot s;
     parse_playtests(parse(R"({"sessions": [
       {"id": "p1", "status": "done", "tester": "afonso", "prototype": "A", "score_avg": 3.5,
-       "created_at": "2026-12-02T08:00:00Z", "build_commit": "abc"},
-      {"id": "p2", "status": "needs_review", "tester": "kim", "prototype": "B"}]})"), s);
-    check(s.playtests.size() == 2 && s.playtests[0].has_score, "playtests parsed");
+       "created_at": "2026-12-02T08:00:00Z", "build": {"commit": "abc", "version": "0.3.1"}},
+      {"id": "p2", "status": "needs_review", "tester": "kim", "prototype": "B",
+       "build": {"commit": null, "version": "0.3.2"}},
+      {"id": "p3", "status": "draft", "build_commit": "legacy"}]})"), s);
+    check(s.playtests.size() == 3 && s.playtests[0].has_score, "playtests parsed");
+    check(s.playtests[0].build == "abc", "playtest build reads nested build.commit");
+    check(s.playtests[1].build == "0.3.2", "playtest build falls back to nested build.version");
+    check(s.playtests[2].build == "legacy", "playtest build still accepts top-level build_commit");
     check(filter_playtests(s.playtests, "kim").size() == 1, "playtest filter by tester");
   }
   {

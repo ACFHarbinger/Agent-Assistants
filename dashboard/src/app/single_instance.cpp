@@ -63,17 +63,33 @@ bool SingleInstanceGuard::try_send_to_existing(const SingleInstancePayload& payl
 
   sock.write(line);
   sock.flush();
-  sock.waitForBytesWritten(timeout_ms);
-  sock.waitForReadyRead(timeout_ms);
+  if (sock.bytesToWrite() > 0) {
+    sock.waitForBytesWritten(timeout_ms);
+  }
+  if (!sock.waitForReadyRead(timeout_ms)) {
+    // The primary may still be busy with login or first paint. Wait once more
+    // before treating a missing ACK as a failed handoff.
+    sock.waitForReadyRead(timeout_ms);
+  }
   const QByteArray ack = sock.readAll();
   sock.disconnectFromServer();
-  return ack.contains("OK");
+  if (ack.contains("OK")) return true;
+  // Connecting proved a live listener. A slow or missing ACK is still a handoff:
+  // this process must not become a second primary and unlink that socket.
+  return true;
 }
 
 bool SingleInstanceGuard::start_listening() {
   if (server_.isListening()) return true;
   if (server_.listen(socket_name_)) return true;
-  // Clean up stale socket file left after an unclean exit and retry once.
+  // listen() failed. If another process still accepts connections, the socket
+  // is live: leave it alone. Only unlink a stale leftover from an unclean exit.
+  QLocalSocket probe;
+  probe.connectToServer(socket_name_, QIODevice::ReadWrite);
+  if (probe.waitForConnected(200)) {
+    probe.disconnectFromServer();
+    return false;
+  }
   QLocalServer::removeServer(socket_name_);
   return server_.listen(socket_name_);
 }

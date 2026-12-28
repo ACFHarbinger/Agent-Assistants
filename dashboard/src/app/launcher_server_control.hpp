@@ -22,7 +22,7 @@ class LauncherServerControl : public server::ServerControl {
   server::StatusSnapshot snapshot() const override;
   bool start(const ServerLaunchOptions& options, std::string* error) override;
   bool stop(std::string* error) override;
-  bool restart(std::string* error) override;
+  bool restart(const ServerLaunchOptions& options, std::string* error) override;
   std::vector<std::string> log_tail(std::size_t max_lines) const override;
 
  private:

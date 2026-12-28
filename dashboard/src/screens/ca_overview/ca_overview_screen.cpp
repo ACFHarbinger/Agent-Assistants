@@ -94,7 +94,12 @@ void CaOverviewWidget::refresh_overview() {
     }
     if (--batch->remaining > 0) return;
     status_strip_->clear();
-    show_error(batch->failed ? batch->error : std::string());
+    if (batch->failed) {
+      // Keep the previous roster, tasks and KPIs. Only the error line changes.
+      show_error(batch->error);
+      return;
+    }
+    show_error(std::string());
     agents_ = batch->agents;
     tasks_ = batch->tasks;
     last_sends_ = batch->sends;

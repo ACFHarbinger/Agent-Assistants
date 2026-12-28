@@ -173,6 +173,10 @@ int main(int argc, char* argv[]) {
   app.processEvents();
   check(!w->error_label()->isHidden() && w->error_label()->text().contains("not reachable"),
         "an unreachable route shows in the error line");
+  check(w->roster_table()->rowCount() == 2 && w->recent_tasks_table()->rowCount() == 2,
+        "a failed overview GET keeps the previous roster and tasks");
+  check(w->kpi_values()[0]->text() == "2", "a failed overview GET keeps the previous KPI cards");
+  fake.reply("GET", "/ca/tasks", 200, kTasks);
 
   // A deep link opens the timeline of a task.
   fake.reply("GET", "/ca/activity/timeline", 200, kTimeline);

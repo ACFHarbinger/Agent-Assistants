@@ -70,13 +70,15 @@ class FakeControl : public rp::dashboard::server::ServerControl {
     return true;
   }
 
-  bool restart(std::string* error) override {
+  bool restart(const rp::dashboard::ServerLaunchOptions& options, std::string* error) override {
     (void)error;
     ++restart_calls;
+    last_options = options;
     snap.state = rp::dashboard::server::RunState::kRunningOwned;
     snap.owned = true;
     snap.pid = 4322;
     snap.uptime_seconds = 0;
+    snap.endpoint = options.host + ":" + std::to_string(options.port);
     return true;
   }
 
@@ -193,10 +195,13 @@ int main(int argc, char* argv[]) {
   widget.refresh_now();
   check(fake->stop_calls == 1, "stop called once");
   check(widget.state_value()->text() == "Stopped", "stopped after stop");
+  widget.cap_spin()->setValue(3);
   widget.restart_button()->click();
   app.processEvents();
   widget.refresh_now();
   check(fake->restart_calls == 1, "restart called once");
+  check(fake->last_options.port == 8891 && fake->last_options.cpu_job_cap == 3,
+        "restart forwards the edited launch form");
   check(widget.pid_value()->text() == "4322", "restart updates pid");
 
   // 5. Attached (external) server: never stoppable/restartable from here.

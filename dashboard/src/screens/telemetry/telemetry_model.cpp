@@ -62,6 +62,7 @@ void parse_gpu_lock(const json_lite::Value& root, Snapshot& s) {
 }
 
 void parse_jobs(const json_lite::Value& root, Snapshot& s) {
+  s.jobs.clear();
   const json_lite::Value* jobs = root.find("jobs");
   if (!jobs && root.is_array()) jobs = &root;
   if (!jobs || !jobs->is_array()) return;
@@ -76,15 +77,17 @@ void parse_jobs(const json_lite::Value& root, Snapshot& s) {
 }
 
 void parse_studies(const json_lite::Value& root, Snapshot& s) {
+  s.studies.clear();
   const json_lite::Value* studies = root.find("studies");
   if (!studies || !studies->is_array()) return;
   for (const auto& sv : studies->arr_val) {
     StudyRow row;
     row.name = sv.string_or("name");
     row.source = sv.string_or("source", "hpo");
-    row.trials = sv.int_or("trials", 0);
-    row.failed = sv.int_or("failed", 0);
-    if (const auto* best = sv.find("best")) {
+    // GET /hpo/studies rows match the HPO screen: n_trials, n_failed, best_objective.
+    row.trials = sv.int_or("n_trials", 0);
+    row.failed = sv.int_or("n_failed", 0);
+    if (const auto* best = sv.find("best_objective")) {
       if (best->is_number()) {
         row.has_best = true;
         row.best = number_of(best);
@@ -95,6 +98,8 @@ void parse_studies(const json_lite::Value& root, Snapshot& s) {
 }
 
 void parse_bench_trends(const json_lite::Value& root, Snapshot& s) {
+  s.bench_dev.clear();
+  s.bench_eval.clear();
   auto read_series = [](const json_lite::Value* series, std::vector<double>& out) {
     if (!series || !series->is_array()) return;
     for (const auto& pv : series->arr_val) {
@@ -379,7 +384,12 @@ void parse_playtests(const json_lite::Value& root, Snapshot& s) {
     row.status = sv.string_or("status");
     row.tester = sv.string_or("tester");
     row.prototype = sv.string_or("prototype");
-    row.build = sv.string_or("build_commit", sv.string_or("build_version"));
+    if (const auto* build = sv.find("build"); build && build->is_object()) {
+      row.build = build->string_or("commit", build->string_or("version"));
+    }
+    if (row.build.empty()) {
+      row.build = sv.string_or("build_commit", sv.string_or("build_version"));
+    }
     row.created_at = sv.string_or("created_at");
     if (const auto* score = sv.find("score_avg"); score && score->is_number()) {
       row.score = number_of(score);

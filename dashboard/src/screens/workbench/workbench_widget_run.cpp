@@ -66,7 +66,12 @@ void WorkbenchWidget::poll_active_run() {
                  [guard, run_id](const rp::dashboard::ApiResponse& resp) {
                    if (!guard || guard->active_run_id_ != run_id) return;
                    if (!resp.ok || !resp.json.isObject()) return;
-                   const QJsonArray arr = resp.json.object().value("logs").toArray();
+                   const QJsonObject log_obj = resp.json.object();
+                   // GET /workbench/runs/{id}/logs returns {id, lines, next_seq}.
+                   // Keep "logs" only as a fallback for older replies.
+                   const QJsonArray arr = log_obj.value("lines").isArray()
+                                              ? log_obj.value("lines").toArray()
+                                              : log_obj.value("logs").toArray();
                    std::vector<std::string> lines;
                    lines.reserve(static_cast<std::size_t>(arr.size()));
                    for (const auto& v : arr) {

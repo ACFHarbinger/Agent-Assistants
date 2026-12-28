@@ -726,6 +726,28 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // 6b. A live primary stays primary when the ACK is slow, and a second listen
+  // must not unlink that socket.
+  {
+    const auto slow_root = tmp_root / "single_instance_slow_ack";
+    std::filesystem::create_directories(slow_root);
+    rp::dashboard::SingleInstanceGuard primary(slow_root);
+    check(primary.start_listening(), "slow-ACK primary listens");
+    bool sent = false;
+    std::thread sender([&]() {
+      rp::dashboard::SingleInstanceGuard secondary(slow_root);
+      rp::dashboard::SingleInstancePayload p;
+      p.screen_uri = "server";
+      sent = secondary.try_send_to_existing(p, 250);
+    });
+    sender.join();  // primary does not spin the event loop, so the ACK is late
+    check(sent, "a live listener is treated as primary even when the ACK is slow");
+    check(primary.is_listening(), "slow ACK leaves the primary listening");
+    rp::dashboard::SingleInstanceGuard thief(slow_root);
+    check(!thief.start_listening(), "start_listening refuses to steal a live socket");
+    check(primary.is_listening(), "primary still owns the socket after a refused steal");
+  }
+
   // 7. #250: Verify Ctrl+K command palette + F1 shortcut help across screens,
   // including dynamic per-screen command registration without touching MainWindow.
   {

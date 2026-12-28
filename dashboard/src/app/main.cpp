@@ -9,6 +9,7 @@
 #include <QProcess>
 #include <QString>
 #include <QTimer>
+#include <QWidget>
 
 #include <clocale>
 #include <cstdio>
@@ -136,6 +137,8 @@ int main(int argc, char* argv[]) {
   } relaunch_on_exit{QCoreApplication::applicationFilePath(), QCoreApplication::arguments().mid(1)};
   rp::dashboard::SingleInstanceGuard instance_guard(data_root);
   const bool use_single_instance = !one_shot && !parser.isSet(new_instance);
+  std::optional<rp::dashboard::SingleInstancePayload> queued_activation;
+  bool main_window_ready = false;
   if (use_single_instance) {
     rp::dashboard::SingleInstancePayload payload;
     payload.video_path = requested_video;
@@ -143,7 +146,15 @@ int main(int argc, char* argv[]) {
     if (instance_guard.try_send_to_existing(payload)) {
       return 0;
     }
-    instance_guard.start_listening();
+    if (!instance_guard.start_listening()) {
+      // Another launch won the socket. Hand off if it is answering; otherwise
+      // this process must not continue as a second unbound window.
+      if (instance_guard.try_send_to_existing(payload)) {
+        return 0;
+      }
+      std::cerr << "could not claim the dashboard single-instance socket\n";
+      return 1;
+    }
   }
 
   rp::dashboard::SettingsStore settings(rp::dashboard::SettingsStore::default_path(data_root));
@@ -154,13 +165,22 @@ int main(int argc, char* argv[]) {
     rp::dashboard::dashboard_logging::open_log_file(rp::dashboard::dashboard_logging::log_dir(data_root));
   }
 
-  // A second launch while the account chooser is up brings it forward.
-  QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested, &app, []() {
-    if (QWidget* dialog = QApplication::activeModalWidget()) {
-      dialog->raise();
-      dialog->activateWindow();
-    }
-  });
+  // A second launch while the account chooser is up brings it forward. Queue
+  // --screen / --video until the main window exists; the chooser cannot open them.
+  QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested, &app,
+                   [&queued_activation, &main_window_ready](const QString& video_path,
+                                                            const QString& screen_uri) {
+                     if (!main_window_ready) {
+                       rp::dashboard::SingleInstancePayload pending;
+                       pending.video_path = video_path;
+                       pending.screen_uri = screen_uri;
+                       queued_activation = pending;
+                     }
+                     if (QWidget* dialog = QApplication::activeModalWidget()) {
+                       dialog->raise();
+                       dialog->activateWindow();
+                     }
+                   });
 
   int screenshot_status = 0;
   if (!screenshot_path.isEmpty()) {
@@ -292,6 +312,11 @@ int main(int argc, char* argv[]) {
     if (use_single_instance) {
       QObject::connect(&instance_guard, &rp::dashboard::SingleInstanceGuard::activation_requested,
                        window.get(), &rp::dashboard::MainWindow::activate_from_external);
+      main_window_ready = true;
+      if (queued_activation) {
+        window->activate_from_external(queued_activation->video_path, queued_activation->screen_uri);
+        queued_activation.reset();
+      }
     }
     if (first_window && print_startup) {
       QObject::connect(window.get(), &rp::dashboard::MainWindow::first_painted, &app, [&startup_timer]() {
