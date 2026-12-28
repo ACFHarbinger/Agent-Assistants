@@ -243,7 +243,7 @@
         "result": {
           "content": [
             {
-              "text": "could not read : No such file or directory (os error 2)",
+              "text": "could not read : Path must not be empty.",
               "type": "text"
             }
           ],
@@ -291,10 +291,11 @@
         "result": {
           "content": [
             {
-              "text": "{\n  \"camera_height\": null,\n  \"camera_width\": null,\n  \"frame_count\": null,\n  \"level_count\": 0,\n  \"levels\": [],\n  \"note\": \"parsed from the .tnz XML directly; OpenToonz has no scripting API to query a live scene\",\n  \"path\": \"/dev/null\"\n}",
+              "text": "could not read /dev/null: Path escapes the allowed root: /dev/null",
               "type": "text"
             }
-          ]
+          ],
+          "isError": true
         }
       }
     },
@@ -314,7 +315,7 @@
         "result": {
           "content": [
             {
-              "text": "could not read $ROOT/scenes/a\u0000b.tnz: file name contained an unexpected NUL byte",
+              "text": "could not read $ROOT/scenes/a\u0000b.tnz: Path must not contain null bytes.",
               "type": "text"
             }
           ],
@@ -338,7 +339,7 @@
         "result": {
           "content": [
             {
-              "text": "could not read \u0000: file name contained an unexpected NUL byte",
+              "text": "could not read \u0000: Path must not contain null bytes.",
               "type": "text"
             }
           ],
@@ -386,10 +387,11 @@
         "result": {
           "content": [
             {
-              "text": "{\n  \"camera_height\": \"1080\",\n  \"camera_width\": \"1920\",\n  \"frame_count\": 48,\n  \"level_count\": 2,\n  \"levels\": [\n    {\n      \"name\": \"bg\",\n      \"path\": \"+drawings/bg.tlv\",\n      \"type\": \"raster\"\n    },\n    {\n      \"name\": \"char\",\n      \"path\": \"+drawings/char.pli\",\n      \"type\": \"vector\"\n    }\n  ],\n  \"note\": \"parsed from the .tnz XML directly; OpenToonz has no scripting API to query a live scene\",\n  \"path\": \"scenes/../scenes/sample.tnz\"\n}",
+              "text": "could not read scenes/../scenes/sample.tnz: Path must not contain '..'.",
               "type": "text"
             }
-          ]
+          ],
+          "isError": true
         }
       }
     }

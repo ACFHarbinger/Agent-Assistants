@@ -23,6 +23,7 @@ for _p in (_SRC_DIR, _BRIDGE_SRC):
 
 from link_provider import Gate, build_link_server
 from bridge_server import BridgeServer
+from runtime import allowed_root, apply_workspace_root
 
 from constants import (
     APP_LABEL,
@@ -54,4 +55,7 @@ def build(argv: list[str]) -> BridgeServer:
 
 
 if __name__ == "__main__":
-    build(sys.argv[1:]).run(transport="stdio")
+    server = build(sys.argv[1:])
+    if allowed_root() is None:
+        apply_workspace_root(None, default_cwd=True)
+    server.run(transport="stdio")

@@ -30,6 +30,11 @@ def resolve_path(path_str: str) -> Path:
     return safe_path(path_str)
 
 
+def resolve_unconfined(path_str: str) -> Path:
+    """Resolve a trusted discovery path such as KRITA_BIN without workspace confinement."""
+    return Path(path_str).expanduser().resolve()
+
+
 def is_locked_path(path: Path) -> bool:
     """Guard matching .agent/skills/krita/SKILL.md: never overwrite *-locked.* by accident."""
     return "-locked." in path.name.lower() or path.stem.lower().endswith("-locked")
@@ -55,7 +60,7 @@ def find_krita_binary() -> tuple[str | None, str]:
     """
     env_bin = os.environ.get("KRITA_BIN", "").strip()
     if env_bin:
-        candidate = resolve_path(env_bin)
+        candidate = resolve_unconfined(env_bin)
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate), "env:KRITA_BIN"
 
@@ -80,7 +85,7 @@ def find_krita_resource_dir() -> Path | None:
     """Locate Krita's user resource directory."""
     env_dir = os.environ.get("KRITA_RESOURCE_DIR", "").strip()
     if env_dir:
-        p = resolve_path(env_dir)
+        p = resolve_unconfined(env_dir)
         if p.is_dir():
             return p
 

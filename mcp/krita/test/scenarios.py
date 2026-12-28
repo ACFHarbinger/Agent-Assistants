@@ -24,7 +24,7 @@ TOOL_CALLS = [
     ("create_paint_layer", {"name": "Ink"}),
     ("set_layer_visible", {"name": "Ink", "visible": False}),
     ("set_layer_opacity", {"name": "Ink", "opacity": 42.5}),
-    ("export_document", {"path": "/tmp/out.png"}),
+    ("export_document", {"path": "$ROOT/out.png"}),
 ]
 GATE = ("run_python", {"code": "result = Krita.instance().version()"})
 
@@ -36,7 +36,7 @@ _PLUGIN_ERRORS = [
     '{"ok":false,"error":"no active document"}\n',
     '{"ok":false,"error":"no layer named \\"Ink\\""}\n',
     '{"ok":false,"error":"no layer named \\"Ink\\""}\n',
-    '{"ok":false,"error":"export failed: /tmp/out.png"}\n',
+    '{"ok":false,"error":"export failed: $ROOT/out.png"}\n',
 ]
 
 SCENARIOS = [
@@ -57,13 +57,13 @@ SCENARIOS = [
     Scenario(
         "export_forwards_path",
         [
-            call("export_document", {"path": "/tmp/out.png"}),
+            call("export_document", {"path": "$ROOT/out.png"}),
             call("export_document", {"path": "relative/out.kra"}),
             call("export_document", {}),
         ],
         args=PORT_ARGS,
         plugin=[
-            '{"ok":true,"result":{"exported":"/tmp/out.png"}}\n',
+            '{"ok":true,"result":{"exported":"$ROOT/out.png"}}\n',
             '{"ok":true,"result":{"exported":"relative/out.kra"}}\n',
             '{"ok":false,"error":"path is required"}\n',
         ],

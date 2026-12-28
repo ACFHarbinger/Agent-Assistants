@@ -224,7 +224,7 @@ def test_served_over_stdio_without_touching_the_plugin(tmp_path: Path) -> None:
     ]
     with plugin, tempfile.TemporaryDirectory(prefix="ca-mcp-") as tmp:
         proc = subprocess.run(
-            [*python_command(SERVER_PY), "--port", str(plugin.getsockname()[1])],
+            [*python_command(SERVER_PY), "--port", str(plugin.getsockname()[1]), "--workspace", str(tmp_path)],
             input="".join(json.dumps(line) + "\n" for line in lines),
             capture_output=True,
             text=True,

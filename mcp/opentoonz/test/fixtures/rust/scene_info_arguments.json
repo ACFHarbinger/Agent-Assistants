@@ -428,7 +428,7 @@
         "result": {
           "content": [
             {
-              "text": "could not read $ROOT/scenes/bare.tnz\u0000x: file name contained an unexpected NUL byte",
+              "text": "could not read $ROOT/scenes/bare.tnz\u0000x: Path must not contain null bytes.",
               "type": "text"
             }
           ],

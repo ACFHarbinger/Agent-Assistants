@@ -99,6 +99,31 @@ def test_safe_path_validation(tmp_path: Path) -> None:
     assert out.parent.is_dir()
 
 
+def test_safe_path_confines_to_the_allowed_root(tmp_path: Path) -> None:
+    from runtime import set_allowed_root
+
+    root = tmp_path / "ws"
+    root.mkdir()
+    inside = root / "ok.txt"
+    inside.write_text("ok", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("no", encoding="utf-8")
+    set_allowed_root(root)
+    try:
+        assert safe_path(inside) == inside.resolve()
+        assert safe_path("ok.txt") == inside.resolve()
+        with pytest.raises(ValueError, match=r"\.\."):
+            safe_path("../outside.txt")
+        with pytest.raises(ValueError, match="escapes"):
+            safe_path(outside)
+        link = root / "leak"
+        link.symlink_to(outside)
+        with pytest.raises(ValueError, match="escapes"):
+            safe_path(link)
+    finally:
+        set_allowed_root(None)
+
+
 def test_truncate_text() -> None:
     assert truncate_text("short", max_chars=100) == "short"
     truncated = truncate_text("0123456789abcdef", max_chars=6)

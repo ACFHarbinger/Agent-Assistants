@@ -195,23 +195,25 @@ def test_render_scene_runs_flatpak_found_on_a_temp_path(
 def test_stdio_round_trip_lists_and_runs_a_local_tool(tmp_path: Path) -> None:
     marker = tmp_path / "ran"
     binary = fake_executable(tmp_path / "opentoonz", f"touch {marker}")
+    sample = tmp_path / "sample.tnz"
+    sample.write_bytes(SAMPLE_TNZ.read_bytes())
     lines = [
         {"jsonrpc": "2.0", "id": 1, **INITIALIZE},
         {"jsonrpc": "2.0", **INITIALIZED},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
         {
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
-            "params": {"name": "inspect_tnz", "arguments": {"tnz_path": str(SAMPLE_TNZ)}},
+            "params": {"name": "inspect_tnz", "arguments": {"tnz_path": str(sample)}},
         },
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "inspect_tnz", "arguments": {}}},
         {
             "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-            "params": {"name": "scene_info", "arguments": {"path": str(SAMPLE_TNZ)}},
+            "params": {"name": "scene_info", "arguments": {"path": str(sample)}},
         },
     ]
     with tempfile.TemporaryDirectory(prefix="ca-mcp-") as tmp:
         proc = subprocess.run(
-            [*python_command(SERVER_PY), "--opentoonz", str(binary)],
+            [*python_command(SERVER_PY), "--opentoonz", str(binary), "--workspace", str(tmp_path)],
             input="".join(json.dumps(line) + "\n" for line in lines),
             capture_output=True,
             text=True,

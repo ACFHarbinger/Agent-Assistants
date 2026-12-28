@@ -13,9 +13,23 @@ from runtime import error_response
 
 import runner
 
+_ALLOW_CALLER_SCRIPTS = False
+SCRIPT_DISABLED = (
+    "run_blender_script is disabled. Start the bridge with --allow-run-python "
+    "to enable caller Blender scripts."
+)
+
+
+def set_allow_caller_scripts(allowed: bool) -> None:
+    global _ALLOW_CALLER_SCRIPTS
+    _ALLOW_CALLER_SCRIPTS = bool(allowed)
+
 
 def inspect_blend_impl(blend_path: str, timeout: int = 60) -> dict[str, Any]:
-    resolved = runner.resolve_path(blend_path)
+    try:
+        resolved = runner.resolve_path(blend_path)
+    except (ValueError, FileNotFoundError) as exc:
+        return error_response(str(exc))
     if not resolved.is_file():
         return error_response(f"Blend file not found: {resolved}")
     if resolved.suffix.lower() != ".blend":
@@ -173,6 +187,8 @@ def run_blender_script_impl(
     factory_startup: bool = True,
     timeout: int = 120,
 ) -> dict[str, Any]:
+    if not _ALLOW_CALLER_SCRIPTS:
+        return error_response(SCRIPT_DISABLED)
     if bool(script) == bool(script_path):
         return error_response("Provide exactly one of 'script' or 'script_path'.")
 
@@ -182,15 +198,23 @@ def run_blender_script_impl(
 
     resolved_blend: Path | None = None
     if blend_path:
-        resolved_blend = runner.resolve_path(blend_path)
+        try:
+            resolved_blend = runner.resolve_path(blend_path)
+        except (ValueError, FileNotFoundError) as exc:
+            return error_response(str(exc))
         if not resolved_blend.is_file():
             return error_response(f"Blend file not found: {resolved_blend}")
 
     with tempfile.TemporaryDirectory(prefix="blender_mcp_script_") as tmpdir:
         if script_path:
-            resolved_script = runner.resolve_path(script_path)
+            try:
+                resolved_script = runner.resolve_path(script_path)
+            except (ValueError, FileNotFoundError) as exc:
+                return error_response(str(exc))
             if not resolved_script.is_file():
                 return error_response(f"Script file not found: {resolved_script}")
+            if resolved_script.suffix.lower() != ".py":
+                return error_response(f"Expected a .py script, got: {resolved_script.name}")
         else:
             resolved_script = Path(tmpdir) / "inline_script.py"
             resolved_script.write_text(script or "", encoding="utf-8")

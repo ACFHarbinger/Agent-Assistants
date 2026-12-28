@@ -114,7 +114,7 @@ def test_a_local_call_runs_in_process_and_never_reaches_the_addon(
     argv_log = fake_blender(tmp_path, monkeypatch)
     plugin = listening_socket()
     with plugin:
-        local = provider(plugin.getsockname()[1])
+        local = provider(plugin.getsockname()[1], "--allow-run-python")
         text, is_error = local.call("run_blender_script", {"script": "print(1)"})
         assert not is_error
         result = json.loads(text)
@@ -232,7 +232,7 @@ def test_served_over_stdio_without_touching_the_addon(tmp_path: Path) -> None:
     ]
     with plugin, tempfile.TemporaryDirectory(prefix="ca-mcp-") as tmp:
         proc = subprocess.run(
-            [*python_command(SERVER_PY), "--port", str(plugin.getsockname()[1])],
+            [*python_command(SERVER_PY), "--port", str(plugin.getsockname()[1]), "--allow-run-python"],
             input="".join(json.dumps(line) + "\n" for line in lines),
             capture_output=True,
             text=True,
@@ -249,7 +249,7 @@ def test_served_over_stdio_without_touching_the_addon(tmp_path: Path) -> None:
         assert connections(plugin) == 0
     replies = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
     names = [t["name"] for t in replies[2]["result"]["tools"]]
-    assert names == [*TOOL_NAMES, *LOCAL_TOOLS, *MEMORY_TOOLS]
+    assert names == [*TOOL_NAMES, GATED_TOOL, *LOCAL_TOOLS, *MEMORY_TOOLS]
     ran = replies[3]["result"]
     assert ran.get("isError", False) is False
     assert json.loads(ran["content"][0]["text"])["json_output"] == {"hello": "world"}
