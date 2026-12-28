@@ -268,20 +268,41 @@ void SearchWidget::schedule_preview() {
 
 void SearchWidget::refresh_preview() {
   ++in_flight_;
+  const int generation = property("previewGeneration").toInt() + 1;
+  setProperty("previewGeneration", generation);
   const std::string payload = build_preview_payload(source_, query_, role_);
-  post_json(QStringLiteral("/pipeline/query/preview"), payload, [this](const QByteArray& body) {
-    if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
-    PreviewResponse parsed;
-    if (!parse_preview_response(QString::fromUtf8(body).toStdString(), parsed)) {
-      preview_ = PreviewResponse{};
-      preview_error_label_->setText(
-          QStringLiteral("Query preview unavailable: could not parse the reply. The counts, drop "
-                         "stats and locked rules below are not current."));
-      preview_count_label_->setText(QStringLiteral("Preview count: —"));
-      return;
-    }
-    apply_preview(std::move(parsed));
-  });
+  api_.post(QStringLiteral("/pipeline/query/preview"), QByteArray::fromStdString(payload),
+            [this, generation](const rp::dashboard::ApiResponse& reply) {
+              if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+              if (property("previewGeneration").toInt() != generation) return;
+              if (reply.status < 200 || reply.status >= 300) {
+                preview_ = PreviewResponse{};
+                preview_error_label_->setText(
+                    QStringLiteral("Query preview unavailable (HTTP %1). The counts, drop stats "
+                                   "and locked rules below are not current.")
+                        .arg(reply.status));
+                preview_count_label_->setText(QStringLiteral("Preview count: —"));
+                if (reply.status == 0 || reply.status >= 500) {
+                  status_strip_->set_error(
+                      reply.status > 0
+                          ? QStringLiteral("POST /pipeline/query/preview failed (HTTP %1)")
+                                .arg(reply.status)
+                          : QStringLiteral("Cannot reach the control server (%1)")
+                                .arg(reply.transport_error));
+                }
+                return;
+              }
+              PreviewResponse parsed;
+              if (!parse_preview_response(QString::fromUtf8(reply.raw_body).toStdString(), parsed)) {
+                preview_ = PreviewResponse{};
+                preview_error_label_->setText(
+                    QStringLiteral("Query preview unavailable: could not parse the reply. The counts, drop "
+                                   "stats and locked rules below are not current."));
+                preview_count_label_->setText(QStringLiteral("Preview count: —"));
+                return;
+              }
+              apply_preview(std::move(parsed));
+            });
 }
 
 void SearchWidget::show_source_status(const std::string& source, const std::string& sources_json) {

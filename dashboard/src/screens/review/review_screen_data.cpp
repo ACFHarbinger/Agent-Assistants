@@ -446,8 +446,9 @@ void ReviewWidget::expand_subfolders_bfs(std::vector<std::string> top_subs, int 
                            prefix_subfolder_files(listing->files, pending.rel);
                        for (MediaFile& file : prefixed) collected->push_back(std::move(file));
                        if (listing->truncated) listing_truncated_ = true;
-                       if (pending.depth < kExpandMaxDepth &&
-                           !expansion_cap_reached(collected->size())) {
+                       if (expansion_cap_reached(collected->size())) {
+                         listing_truncated_ = true;
+                       } else if (pending.depth < kExpandMaxDepth) {
                          for (const std::string& sub : listing->dirs) {
                            queue->push_back({join_dir(pending.rel, sub), pending.depth + 1});
                          }

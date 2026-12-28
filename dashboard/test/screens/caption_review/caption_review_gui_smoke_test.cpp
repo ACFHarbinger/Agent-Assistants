@@ -158,5 +158,34 @@ int main(int argc, char** argv) {
           "send approvals and revision");
     check(group["overrides"].toObject()["b.png"] == "study, gold", "send image override");
   }
+
+  // A bundle deep link during load must run once the screen is idle.
+  {
+    constexpr auto other = R"({
+      "bundle":"other","revision":"r1","brief":"Other bundle.","approved":null,
+      "groups":[{"files":["d.png"],"caption":"other study","approved":null,"warning":false}]
+    })";
+    server.reply("GET /caption-review/bundles", 200,
+                 R"({"bundles":[{"id":"test","label":"Color studies / ready"},
+                                {"id":"other","label":"Other / ready"}]})");
+    server.reply("GET /caption-review/load?bundle=other", 200, other);
+    server.reply("GET /caption-review/image?bundle=other&file=d.png&size=thumb", 200,
+                 picture(QColor("#88aaff"), 120));
+    server.reply("GET /caption-review/image?bundle=other&file=d.png&size=full", 200,
+                 picture(QColor("#88aaff"), 1440));
+    server.delay("GET /caption-review/load?bundle=test", 250);
+    rp::dashboard::caption_review::CaptionReviewWidget queued;
+    queued.set_api_client(server.make_client(&queued));
+    queued.resize(1100, 800);
+    queued.show();
+    queued.activate("test");
+    check(QTest::qWaitFor([&] {
+      return server.count("GET", "/caption-review/load?bundle=test") >= 1;
+    }), "start the first bundle load");
+    queued.activate("other");
+    auto* queued_bundles = find<QComboBox>(queued, "captionBundle");
+    check(QTest::qWaitFor([&] { return queued_bundles->currentData().toString() == "other"; }),
+          "queued bundle deep link loads after the in-flight review");
+  }
   return 0;
 }

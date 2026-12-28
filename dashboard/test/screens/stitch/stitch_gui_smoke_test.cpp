@@ -2,9 +2,12 @@
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/stitch/repair_compare.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QKeyEvent>
+#include <QMetaObject>
 #include <QTabWidget>
 #include <QCryptographicHash>
 #include <QFile>
@@ -247,6 +250,41 @@ int main(int argc, char** argv) {
     assert(pack["case_id"] == "cut_0001" && pack["revision"] == "rev1");
     assert(pack["method"] == "scans" && pack["side"] == "baseline");
     assert(pack["output_sha256"].toString() == digest(pa));
+
+    // A late poll for the previously active job must not overwrite a newer selection.
+    {
+        rp::dashboard::test::FakeControl fake;
+        fake.reply("GET /jobs/pipeline/job-a", 200,
+                   R"({"id":"job-a","kind":"stitch","state":"succeeded",
+                       "result":{"output_path":"/tmp/a.png","width":4,"height":4,"engine_used":"opencv"}})");
+        fake.delay("GET /jobs/pipeline/job-a", 250);
+        StitchWidget poll;
+        poll.set_api_client(fake.make_client(&poll));
+        poll.apply_recent_jobs_json(R"({"jobs":[
+          {"id":"job-a","kind":"stitch","state":"running"},
+          {"id":"job-b","kind":"stitch","state":"succeeded",
+           "result":{"output_path":"/tmp/b.png","width":2,"height":2,"engine_used":"opencv"}}
+        ]})");
+        poll.apply_job_json(R"({"id":"job-a","kind":"stitch","state":"running"})");
+        assert(poll.active_job().has_value() && poll.active_job()->id == "job-a");
+        assert(QMetaObject::invokeMethod(&poll, "on_poll_active_job", Qt::DirectConnection));
+        QElapsedTimer clock;
+        clock.start();
+        while (fake.count("GET", "/jobs/pipeline/job-a") < 1 && clock.elapsed() < 2000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QListWidget* recent = nullptr;
+        for (auto* list : poll.findChildren<QListWidget*>()) {
+            if (list->count() == 2 && list->item(0)->text().contains("job-a")) recent = list;
+        }
+        assert(recent);
+        recent->setCurrentRow(1);
+        assert(poll.active_job().has_value() && poll.active_job()->id == "job-b");
+        clock.restart();
+        while (clock.elapsed() < 400) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        assert(poll.active_job().has_value() && poll.active_job()->id == "job-b");
+        assert(poll.active_job()->result.has_value() &&
+               poll.active_job()->result->output_path == "/tmp/b.png");
+    }
 
     return 0;
 }

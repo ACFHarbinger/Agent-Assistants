@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 
 #include <algorithm>
 #include <cstdlib>
@@ -700,6 +701,35 @@ int main(int argc, char** argv) {
            "Extract shortcut help lists Keep, Hide, Uncertain and Bridge");
     expect(has_hint("Z / Ctrl+Z") && has_hint("[ / ]"),
            "Extract shortcut help lists Undo and shot brackets");
+  }
+
+  // A late /extract/outputs reply must not replace a newer folder.
+  {
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("GET /jobs/pipeline?summary=1", 200, R"({"jobs":[]})");
+    const QString dir_a = (root / "out-a").string().c_str();
+    const QString dir_b = (root / "out-b").string().c_str();
+    const QByteArray key_a = "GET /extract/outputs?dir=" + QUrl::toPercentEncoding(dir_a);
+    const QByteArray key_b = "GET /extract/outputs?dir=" + QUrl::toPercentEncoding(dir_b);
+    fake.reply(key_a, 200,
+               R"({"items":[{"path":"/tmp/out-a/old.png","name":"old.png","kind":"image"}]})");
+    fake.reply(key_b, 200,
+               R"({"items":[{"path":"/tmp/out-b/new.png","name":"new.png","kind":"image"}]})");
+    fake.delay(key_a, 250);
+    ExtractScreenWidget gallery;
+    gallery.set_data_root((root / "missing-extract").string());
+    gallery.set_api_client(fake.make_client(&gallery));
+    gallery.load_output_folder_gallery(dir_a);
+    gallery.load_output_folder_gallery(dir_b);
+    QElapsedTimer clock;
+    clock.start();
+    while (gallery.gallery_panel()->visible_items().empty() && clock.elapsed() < 2000)
+      app.processEvents(QEventLoop::AllEvents, 20);
+    clock.restart();
+    while (clock.elapsed() < 400) app.processEvents(QEventLoop::AllEvents, 20);
+    const auto items = gallery.gallery_panel()->visible_items();
+    expect(items.size() == 1 && items.front().name == "new.png",
+           "late output-folder reply must not replace the newer folder");
   }
 
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";

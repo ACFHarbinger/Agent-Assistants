@@ -20,6 +20,8 @@ std::vector<size_t> ProvenanceWidget::filtered_indices() const {
 }
 
 void ProvenanceWidget::reload(int limit) {
+  const int generation = property("reloadGeneration").toInt() + 1;
+  setProperty("reloadGeneration", generation);
   status_strip_->set_loading(QStringLiteral("Loading the provenance log…"));
   ++in_flight_;
   limit_ = limit;
@@ -27,7 +29,11 @@ void ProvenanceWidget::reload(int limit) {
     const int index = limit_combo_->findData(limit);
     if (index >= 0) limit_combo_->setCurrentIndex(index);
   }
-  get_json(QStringLiteral("/provenance?limit=%1").arg(limit), [this](const QByteArray& body) {
+  get_json(QStringLiteral("/provenance?limit=%1").arg(limit), [this, generation](const QByteArray& body) {
+    if (generation != property("reloadGeneration").toInt()) {
+      if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+      return;
+    }
     if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
     ProvenanceData parsed;
     if (!parse_provenance_json(QString::fromUtf8(body).toStdString(), parsed)) {
@@ -121,8 +127,13 @@ void ProvenanceWidget::rebuild_table() {
 }
 
 void ProvenanceWidget::get_json(const QString& path, std::function<void(const QByteArray&)> on_ok) {
-  api_.get(path, [this, path, on_ok = std::move(on_ok)](
+  const int generation = property("reloadGeneration").toInt();
+  api_.get(path, [this, path, generation, on_ok = std::move(on_ok)](
                      const rp::dashboard::ApiResponse& reply) {
+    if (generation != property("reloadGeneration").toInt()) {
+      if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+      return;
+    }
     const QByteArray& body = reply.raw_body;
     const int status = reply.status;
     if (status >= 200 && status < 300) {

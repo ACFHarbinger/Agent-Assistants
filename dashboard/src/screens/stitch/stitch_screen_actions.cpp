@@ -54,8 +54,9 @@ void StitchWidget::on_poll_active_job() {
     }
     const std::string id = active_job_->id;
     get_raw("/jobs/pipeline/" + rp::dashboard::json_util::url_encode(id),
-            [this](bool ok, const QByteArray& bytes, const QString&) {
+            [this, id](bool ok, const QByteArray& bytes, const QString&) {
                 if (!ok) return;
+                if (!active_job_.has_value() || active_job_->id != id) return;
                 apply_job_json(bytes.toStdString());
                 if (active_job_.has_value() && active_job_->is_terminal()) {
                     poll_timer_.stop();
