@@ -32,13 +32,19 @@ _CHARACTERS = (
     ("seraphine", "Seraphine", "playable", 1, "playable/seraphine.md",
      "### 5.4 Seraphine — draft", "Rose Halo's former star student", "doc"),
     ("aurora", "Aurora Snowden", "playable", 2, "playable/aurora-snowden.md",
-     None, None, "doc"),
+     "### 5.5 Aurora Snowden — draft; Squad 2",
+     "A Conservatory yard runner and kit woman whose dye leaves a mark that does not wash out",
+     "doc"),
     ("rin", "Rin Kurogane", "playable", 2, "playable/rin-kurogane.md",
-     None, None, "doc"),
+     "### 5.6 Rin Kurogane — draft; Squad 2",
+     "A sword master from the eastern empire beyond the Sanctum", "doc"),
     ("melisande", "Melisande", "playable", 2, "playable/melisande.md",
-     None, None, "doc"),
+     "### 5.7 Surgeon Commander Melisande — draft; Squad 2",
+     "A naval officer and fleet medic of the **Sunward Fleet**", "doc"),
     ("yuzuki", "Yuzuki, the Hydra", "playable", 2, "playable/yuzuki.md",
-     None, None, "doc"),
+     "### 5.8 Yuzuki, the Hydra — draft; Squad 2",
+     "half human from the eastern empire's island offshoot that was never destroyed",
+     "doc"),
     ("thalassa", "Thalassa", "boss", None, "bosses/thalassa.md",
      "### 6.1 Grand Arbiter Thalassa, the Iron Tide — demo boss",
      "**Name:** **Thalassa** (Greek, the sea)", "doc"),
@@ -121,7 +127,7 @@ _FACTIONS = (
     },
 )
 
-# Squad 2 has no lore_bible §5 section; membership evidence is the roster doc.
+# Squad 2 lore is lore_bible §5.5–§5.8. Membership evidence is still the roster doc.
 _SQUAD2_QUOTE = "**Squad 2**, with Aurora, Rin and Melisande"
 
 # Retired fiction (lore_bible §1 canon rule 5): names that used to belong to a
