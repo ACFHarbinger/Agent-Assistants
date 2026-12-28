@@ -283,20 +283,21 @@ _STUDIO = (
 
 _SETS = (
     ("GET", "/sets", ANY, lambda r: {"sets": list_sets()}),
-    ("POST", "/sets", ANY, lambda r: create_set(str(r.body.get("name") or "")), 201),
+    ("POST", "/sets", OVERSEER, lambda r: create_set(str(r.body.get("name") or "")), 201),
     ("GET", "/sets/{slug}", ANY, lambda r: get_set(r.args[0])),
     ("GET", "/sets/{slug}/image", ANY, review.set_image, 200, PNG),
-    ("POST", "/sets/{slug}/image", ANY, review.set_add_image),
-    ("POST", "/sets/{slug}/move", ANY, review.set_move),
-    ("POST", "/sets/{slug}/caption", ANY, review.set_set_caption),
-    ("POST", "/sets/{slug}/tags", ANY, review.set_set_tags),
-    ("POST", "/sets/{slug}/rating", ANY, review.set_rate),
-    ("POST", "/sets/{slug}/edit", ANY, review.set_edit),
-    ("POST", "/sets/{slug}/undo", ANY, review.set_undo),
+    ("POST", "/sets/{slug}/image", OVERSEER, review.set_add_image),
+    ("POST", "/sets/{slug}/move", OVERSEER, review.set_move),
+    ("POST", "/sets/{slug}/caption", OVERSEER, review.set_set_caption),
+    ("POST", "/sets/{slug}/tags", OVERSEER, review.set_set_tags),
+    ("POST", "/sets/{slug}/rating", OVERSEER, review.set_rate),
+    ("POST", "/sets/{slug}/edit", OVERSEER, review.set_edit),
+    ("POST", "/sets/{slug}/undo", OVERSEER, review.set_undo),
     ("GET", "/sets/{slug}/warnings", ANY, lambda r: warnings(r.args[0])),
     ("GET", "/sets/{slug}/diversity", ANY, lambda r: diversity(r.args[0])),
     ("POST", "/sets/{slug}/promote", OVERSEER, review.set_promote),
     # Any other method on a set path is claimed too. These two stay below the rows above.
+    # Writes that land here are overseer-only through the /sets prefix defaults.
     ("*", "/sets/{slug}", ANY, None),
     ("*", "/sets/{slug}/{set_action}", ANY, None),
 )
@@ -468,7 +469,9 @@ _CAST_OTHER = tuple(
                          ("PUT", "rest"), ("PATCH", "rest"), ("DELETE", "rest"))
 )
 # A card save rewrites a tracked design card, its status included: the overseer's alone.
-_CAST = tuple((method, path, OVERSEER if path == "/cast/card/save" else ANY, call,
+# POST /cast/html writes temp/character_stats/character_stats.html, so that write is too.
+_CAST_OVERSEER = frozenset({"/cast/card/save", "/cast/html"})
+_CAST = tuple((method, path, OVERSEER if path in _CAST_OVERSEER else ANY, call,
                FROM_CALL, FROM_CALL)
               for method, path, call in (*_CAST_OWN, *_CAST_OTHER))
 
@@ -516,12 +519,13 @@ _ALL_PREFIXES = (
 # Overseer-only for writes.
 _WRITE_PATHS = frozenset({
     "/filters", "/settings", "/sources", "/training", "/comfy", "/worktree", "/tasks",
-    "/tasks/read",
+    "/tasks/read", "/sets",
     "/extract/probe", "/extract/snapshot", "/extract/export", "/extract/preview",  # #202
     "/extract/still", "/extract/export-job", "/extract/delete",
 })
 _WRITE_PREFIXES = (
     "/filters/", "/settings/", "/sources/", "/training/", "/comfy/", "/tasks/",
+    "/sets/",  # Curate writes, including methods claimed only by the set catch-all
     "/research/",  # round 11l: journal appends, T1 checks, run launches
 )
 _WRITE_SUFFIXES = ("/promote", "/adult-confirm")

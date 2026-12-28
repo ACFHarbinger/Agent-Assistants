@@ -99,12 +99,31 @@ def test_review_and_workbench_writes_are_overseer() -> None:
             assert row[2] == "- - ra - - -", path
 
 
+def test_curate_set_and_cast_html_writes_are_overseer() -> None:
+    golden = _golden()
+    assert golden["/sets"][1] == "POST PUT PATCH DELETE"
+    assert golden["/sets"][2] == "- - ra ra ra ra"
+    for action in ("image", "move", "caption", "tags", "rating", "edit", "undo", "promote"):
+        path = f"/sets/my-set/{action}"
+        assert "POST" in golden[path][1].split(), path
+        assert golden[path][2].split()[2] == "ra", path
+        assert golden[path][2].split()[0] == "-", path  # GET stays a read
+    # Catch-all set writes (PUT/PATCH/DELETE, and POST with no row of its own) are overseer too.
+    assert golden["/sets/my-set"][1] == "POST PUT PATCH DELETE"
+    assert golden["/sets/my-set"][2] == "- - ra ra ra ra"
+    assert golden["/cast/html"][1] == "POST"
+    assert golden["/cast/html"][2] == "- - ra - - -"
+    assert golden["/cast/meta"][1] == ""
+    assert golden["/cast/card/save"][1] == "POST"
+
+
 def test_golden_record_covers_unknown_paths() -> None:
     golden = _golden()
     assert golden["/no/such/route"][:2] == ["", ""]
     # Writes nobody has defined yet are still overseer-only under these prefixes.
     for prefix in ("/filters", "/settings", "/sources", "/training", "/comfy", "/tasks", "/research"):
         assert golden[f"{prefix}/unknown"][:2] == ["", "POST PUT PATCH DELETE"], prefix
+    assert golden["/sets/unknown"][1] == "POST PUT PATCH DELETE"
     for prefix in ("/accounts", "/playtests", "/blind4", "/research/bench", "/research/viz"):
         assert golden[f"{prefix}/unknown"][1] == " ".join(METHODS), prefix
 

@@ -28,7 +28,8 @@ from rp_host import needs_host
 
 GETS = ("/cast/meta", "/cast/view?category=all&forms=1", "/cast/profile?id=alder%2Fstorm",
         "/cast/health", "/cast/composition")
-POSTS = ("/cast/whatif", "/cast/suggest", "/cast/stub", "/cast/html")
+POSTS = ("/cast/whatif", "/cast/suggest", "/cast/stub")
+HTML_POST = "/cast/html"
 LOCK = "game/art/concepts/fixture/one.jpg"
 
 
@@ -222,7 +223,7 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(_call(self.base, path)[0], 200, path)
         body = {"op": "html", "traits": {}, "fixed": {}, "count": 2, "seed": 3, "category": "all",
                 "forms": 0, "extra": 1}
-        for path in POSTS:
+        for path in (*POSTS, HTML_POST):
             self.assertEqual(_call(self.base, path, body=json.dumps(body).encode())[0], 200, path)
         self.assertEqual(self.asked, [
             {"op": "meta"}, {"op": "view", "category": "all", "forms": True},
@@ -279,6 +280,22 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(_call(self.base, "/cast/card/diff", partner, body)[0], 200)
         self.assertEqual(_call(self.base, "/cast/card/save", overseer, body)[0], 200)
         self.assertEqual([r["op"] for r in self.asked], ["card_diff", "card_save"])
+
+    @needs_host()
+    def test_writing_the_html_explorer_is_for_the_overseer(self):
+        """POST /cast/html writes temp/character_stats/character_stats.html."""
+        self.assertTrue(table.overseer_route("POST", HTML_POST))
+        for path in GETS:
+            self.assertFalse(table.overseer_route("GET", path.partition("?")[0]), path)
+        overseer = bootstrap_overseer("owner")
+        partner = save_account("helper", "partner")["token"]
+        body = b"{}"
+        self.assertEqual(_call(self.base, HTML_POST, body=body)[0], 401)
+        self.assertEqual(_call(self.base, HTML_POST, partner, body)[0], 403)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(_call(self.base, HTML_POST, overseer, body)[0], 200)
+        self.assertEqual([r["op"] for r in self.asked], ["html"])
+        self.assertEqual(_call(self.base, "/cast/meta", partner)[0], 200)
 
 
 @fixture.needs_jsonschema
