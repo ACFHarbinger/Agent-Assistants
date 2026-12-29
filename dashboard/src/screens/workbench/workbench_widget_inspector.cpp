@@ -391,10 +391,18 @@ bool WorkbenchWidget::run_graph(QString* error) {
     if (stop_btn_) stop_btn_->setEnabled(false);
     set_status(dry_run ? QStringLiteral("Submitting dry-run to /workbench/runs…")
                        : QStringLiteral("Submitting run to /workbench/runs…"));
+    if (poll_timer_) poll_timer_->stop();
+    active_run_id_.clear();
+    setProperty("workbenchLaunchPending", true);
+    setProperty("workbenchStopAfterLaunch", false);
     QPointer<WorkbenchWidget> guard(this);
     api_->post_json(QStringLiteral("/workbench/runs"), doc.object(),
                     [guard](const rp::dashboard::ApiResponse& resp) {
                       if (!guard) return;
+                      const bool stop_after =
+                          guard->property("workbenchStopAfterLaunch").toBool();
+                      guard->setProperty("workbenchLaunchPending", false);
+                      guard->setProperty("workbenchStopAfterLaunch", false);
                       if (!resp.ok || !resp.json.isObject()) {
                         guard->apply_run_status("failed", {});
                         guard->run_log_view_->appendPlainText(
@@ -414,6 +422,10 @@ bool WorkbenchWidget::run_graph(QString* error) {
                           QStringLiteral("Started run %1 (status=%2)")
                               .arg(guard->active_run_id_, QString::fromStdString(st)));
                       guard->apply_run_status(st, guard->active_log_lines_);
+                      if (stop_after && !guard->active_run_id_.isEmpty()) {
+                        guard->stop_run();
+                        return;
+                      }
                       if (!guard->active_run_id_.isEmpty() && !is_terminal_status(st)) {
                         guard->poll_timer_->start();
                         if (guard->stop_btn_) guard->stop_btn_->setEnabled(true);
@@ -459,6 +471,14 @@ void WorkbenchWidget::stop_run() {
       guard->apply_run_status("cancelled", guard->active_log_lines_);
       guard->set_status(QStringLiteral("Run stop requested"));
     });
+    return;
+  }
+  if (api_ != nullptr && property("workbenchLaunchPending").toBool()) {
+    // The launch POST has not stored a run id yet. Remember the stop so the
+    // reply can post /workbench/runs/{id}/stop instead of leaving the server run.
+    setProperty("workbenchStopAfterLaunch", true);
+    apply_run_status("cancelled", active_log_lines_);
+    set_status(QStringLiteral("Run cancelled"));
     return;
   }
   apply_run_status("cancelled", active_log_lines_);

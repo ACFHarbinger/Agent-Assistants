@@ -32,6 +32,7 @@
 #include <set>
 
 #include "core/json/json_lite.hpp"
+#include "core/url_policy.hpp"
 
 #include "task_image_loader.hpp"
 #include "task_image_window.hpp"
@@ -47,32 +48,7 @@ namespace rp::dashboard::tasks {
 namespace detail_tasks_screen {
 
 inline rp::dashboard::NavigationRequest parse_local_nav_uri(const std::string& raw) {
-  rp::dashboard::NavigationRequest req;
-  std::string s = raw;
-  if (s.rfind("#/", 0) == 0) s.erase(0, 2);
-  else if (!s.empty() && s[0] == '/') s.erase(0, 1);
-  const size_t qpos = s.find('?');
-  req.screen_id = (qpos == std::string::npos) ? s : s.substr(0, qpos);
-  if (qpos != std::string::npos) {
-    const std::string qs = s.substr(qpos + 1);
-    size_t start = 0;
-    while (start <= qs.size()) {
-      size_t amp = qs.find('&', start);
-      const std::string part =
-          (amp == std::string::npos) ? qs.substr(start) : qs.substr(start, amp - start);
-      if (!part.empty()) {
-        size_t eq = part.find('=');
-        if (eq == std::string::npos) {
-          req.params[part] = "";
-        } else {
-          req.params[part.substr(0, eq)] = part.substr(eq + 1);
-        }
-      }
-      if (amp == std::string::npos) break;
-      start = amp + 1;
-    }
-  }
-  return req;
+  return rp::dashboard::parse_navigation_uri(raw);
 }
 
 // Embedded images: a markdown line that is only ``![label](path)`` renders as an image card

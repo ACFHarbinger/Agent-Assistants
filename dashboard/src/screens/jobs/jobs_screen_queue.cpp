@@ -85,8 +85,14 @@ void JobQueueWidget::reload() {
     const QByteArray& body = wf_rep.raw_body;
     if (wf_rep.ok) {
       std::vector<std::string> wfs;
-      if (parse_workflows_json(std::string_view(body.constData(), body.size()), wfs)) {
+      std::string parse_err;
+      if (parse_workflows_json(std::string_view(body.constData(), body.size()), wfs, &parse_err)) {
         set_workflows(wfs);
+      } else {
+        const QString err = QString::fromStdString(
+            parse_err.empty() ? "Invalid JSON for /workflows" : parse_err);
+        set_feedback(err, true);
+        status_strip_->set_error(err);
       }
       complete_fetch_leg();
     } else {
@@ -102,8 +108,14 @@ void JobQueueWidget::reload() {
     const QByteArray& body = jobs_rep.raw_body;
     if (jobs_rep.ok) {
       std::vector<JobRecord> list;
-      if (parse_jobs_list_json(std::string_view(body.constData(), body.size()), list)) {
+      std::string parse_err;
+      if (parse_jobs_list_json(std::string_view(body.constData(), body.size()), list, &parse_err)) {
         set_jobs(list);
+      } else {
+        const QString err = QString::fromStdString(
+            parse_err.empty() ? "Invalid JSON for /jobs" : parse_err);
+        set_feedback(err, true);
+        status_strip_->set_error(err);
       }
       complete_fetch_leg();
     } else {

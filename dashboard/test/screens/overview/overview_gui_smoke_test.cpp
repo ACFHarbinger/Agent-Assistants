@@ -11,6 +11,7 @@
 #include <iostream>
 #include "support/isolated_settings.hpp"
 
+#include "core/screen.h"
 #include "core/url_policy.hpp"
 #include "net/api_client.hpp"
 #include "screens/overview/overview_screen.hpp"
@@ -128,6 +129,18 @@ int main(int argc, char** argv) {
     expect(strip->state() != rp::dashboard::common::ScreenStatusStrip::State::Loading,
            "a later overview success settles the strip after an earlier failure");
     expect(widget->data().jobs.pending == 1, "later overview success applies the payload");
+  }
+
+  // Deep links must decode query values the same way as shell navigation.
+  {
+    rp::dashboard::NavigationRequest got;
+    rp::dashboard::ScreenContext ctx;
+    ctx.navigate = [&](const rp::dashboard::NavigationRequest& req) { got = req; };
+    screen->attach(ctx);
+    widget->jump_to("#/review?dir=foo%2Fbar");
+    expect(got.screen_id == "review", "Overview jump navigates to review");
+    expect(got.params.count("dir") == 1 && got.params.at("dir") == "foo/bar",
+           "Overview jump decodes dir=foo%2Fbar to foo/bar");
   }
 
   if (const char* port_env = std::getenv("RP_OVERVIEW_LIVE_PORT"); port_env && *port_env) {
