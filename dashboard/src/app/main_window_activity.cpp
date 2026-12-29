@@ -117,16 +117,39 @@ void MainWindow::refresh_tasks_unread() {
   tasks_unread_in_flight_ = true;
   api_->get_json("/tasks", this, [this](const ApiResponse& res) {
     tasks_unread_in_flight_ = false;
-    if (res.ok && res.json.isObject()) {
-      set_tasks_unread_count(res.json.object().value("unread").toInt(0));
-      if (task_tray_) {
-        tasks::TaskList list;
-        if (tasks::parse_task_list_json(res.raw_body.toStdString(), list)) {
-          task_tray_->set_task_list(list);
-          place_task_tray();
-        }
+    auto show_unread_error = [this](const QString& detail) {
+      const QString msg = detail.isEmpty() ? QStringLiteral("Could not refresh unread tasks")
+                                           : QStringLiteral("Could not refresh unread tasks: %1").arg(detail);
+      tasks_unread_error_ = msg;
+      if (footer_status_) footer_status_->setText(msg);
+      if (task_tray_ && task_tray_->header_button()) task_tray_->header_button()->setToolTip(msg);
+    };
+    if (!res.ok || !res.json.isObject()) {
+      QString detail = res.error;
+      if (detail.isEmpty()) detail = res.transport_error;
+      if (res.timed_out) {
+        detail = detail.isEmpty() ? QStringLiteral("timed out")
+                                  : QStringLiteral("timed out: %1").arg(detail);
       }
+      show_unread_error(detail);
+      return;
     }
+    tasks::TaskList list;
+    const bool parsed = tasks::parse_task_list_json(res.raw_body.toStdString(), list);
+    set_tasks_unread_count(res.json.object().value("unread").toInt(0));
+    if (task_tray_ && parsed) {
+      task_tray_->set_task_list(list);
+      place_task_tray();
+    }
+    if (!parsed) {
+      show_unread_error(QStringLiteral("unreadable reply"));
+      return;
+    }
+    if (!tasks_unread_error_.isEmpty() && footer_status_ && footer_status_->text() == tasks_unread_error_) {
+      footer_status_->setText(QStringLiteral("Control server online"));
+    }
+    tasks_unread_error_.clear();
+    if (task_tray_ && task_tray_->header_button()) task_tray_->header_button()->setToolTip(QString());
   });
 }
 

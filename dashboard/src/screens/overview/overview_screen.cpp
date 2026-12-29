@@ -235,10 +235,13 @@ void OverviewWidget::set_overview_data(const OverviewData& data) {
 
 void OverviewWidget::reload() {
   status_strip_->set_loading(QStringLiteral("Loading the overview…"));
-  ++in_flight_;
+  // in_flight_ is the reload serial: only the latest request may apply, settle, or
+  // show an error. A stale reply is dropped and the last good overview stays.
+  const int serial = ++in_flight_;
   error_label_->hide();
   refresh_btn_->setEnabled(false);
-  api_.get("/overview", [this](const rp::dashboard::ApiResponse& reply) {
+  api_.get("/overview", [this, serial](const rp::dashboard::ApiResponse& reply) {
+    if (serial != in_flight_) return;
     refresh_btn_->setEnabled(true);
     const QByteArray& body = reply.raw_body;
     const int status = reply.status;
@@ -247,9 +250,8 @@ void OverviewWidget::reload() {
       std::string err;
       if (parse_overview_json(std::string_view(body.constData(), body.size()), parsed, &err)) {
         set_overview_data(parsed);
-        if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+        status_strip_->settle();
       } else {
-        in_flight_ = 0;
         status_strip_->set_error(QString::fromStdString(err));
         error_label_->setText(QString::fromStdString(err));
         error_label_->show();
@@ -258,7 +260,6 @@ void OverviewWidget::reload() {
     } else {
       const QString msg = status > 0 ? QString("HTTP %1: %2").arg(status).arg(reply.transport_error)
                                      : reply.transport_error;
-      in_flight_ = 0;
       status_strip_->set_error(msg);
       error_label_->setText(msg);
       error_label_->show();
