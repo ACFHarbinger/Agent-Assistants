@@ -103,7 +103,7 @@ See [TESTING.md](../docs/TESTING.md): what each suite covers, how to run it, and
 - Do **not** invoke shells; pass explicit argument lists to `subprocess`.
 - Validate file paths and user input before use; workspace paths must be absolute.
 - Resource file reads are restricted to paths starting with `.agent`.
-- See [SECURITY.md](../docs/SECURITY.md) for the full security policy.
+- See [SECURITY.md](../docs/SECURITY.md) for the current security overview, and [control/README.md](../control/README.md) for the live request gate, accounts and host rules.
 
 ## Code Style
 

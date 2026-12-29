@@ -84,7 +84,7 @@ cp env/vars.env env/.env
 The Tauri desktop app, the React UI and the Rust hub, `ca` and ported MCP crates
 were replaced by this stack and deleted in lanes R2 and X2 (last at commit `fd1d01ee`); see
 [docs/planning/dashboard-migration.md](docs/planning/dashboard-migration.md) and
-[ADR 0004](docs/adr/0004-cpp-python-port.md). See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the older breakdown.
+[ADR 0004](docs/adr/0004-cpp-python-port.md). See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the live system design and data flow.
 
 ## Supported LLM Providers
 
@@ -107,13 +107,13 @@ The `android/` directory contains a Kotlin/Jetpack Compose app that drives CA co
 | Document                                    | Description                              |
 | ------------------------------------------- | ---------------------------------------- |
 | [AGENTS.md](AGENTS.md)                      | Governance and workflow for AI assistants |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md)     | System design and data flow              |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)     | Live Qt 6 / Python system design and data flow |
 | [DEPENDENCIES.md](docs/DEPENDENCIES.md)     | Dependency inventory and rationale       |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md)       | Developer setup and workflow guide       |
 | [TESTING.md](docs/TESTING.md)               | Testing strategy and instructions        |
-| [SECURITY.md](docs/SECURITY.md)             | Security policy and guidelines           |
+| [SECURITY.md](docs/SECURITY.md)             | Current security overview; request and account rules in control/README.md |
 | [CONTRIBUTING.md](git/CONTRIBUTING.md)      | Contribution workflow                    |
-| [TUTORIAL.md](docs/TUTORIAL.md)             | Step-by-step usage tutorial              |
+| [TUTORIAL.md](docs/TUTORIAL.md)             | Start the Qt dashboard, control, CLI, TUI and Android companion |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common issues and solutions            |
 | [ROADMAP.md](docs/moon/ROADMAP.md)          | Canonical project roadmap (moon index)   |
 
