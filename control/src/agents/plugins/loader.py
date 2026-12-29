@@ -28,7 +28,7 @@ def load_module(directory: Path, name: str, entry: str):
     sys.modules[key] = module
     try:
         spec.loader.exec_module(module)
-    except Exception as exc:  # noqa: BLE001 — plugin code; surface the type, not a path
+    except Exception as exc:  # plugin code; surface the type, not a path
         raise JobError(f"plugin `{name}` failed to load ({type(exc).__name__})") from exc
     return module
 
@@ -66,6 +66,7 @@ def invoke_plugin(
     running = host or PluginHost(
         name, granted, user_root=user_root, bundled=bundled, store=store, transport=transport
     )
+    read_entry(directory.parent, name)  # size / escape checks; directory is the plugin folder
     module = load_module(directory, name, manifest.entry)
     invoke = getattr(module, "invoke", None)
     if not callable(invoke):
@@ -74,5 +75,5 @@ def invoke_plugin(
         return invoke(running, method, params)
     except JobError:
         raise
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise JobError(f"plugin `{name}` failed ({type(exc).__name__}: {exc})") from exc

@@ -71,6 +71,19 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _plain_rel(rel: object) -> Path:
+    """A vault-relative path with no empty, current, parent, or absolute segments."""
+    if not isinstance(rel, str) or not rel or "\0" in rel:
+        raise JobError("vault path is not allowed")
+    raw = rel.replace("\\", "/")
+    if raw.startswith("/") or Path(rel).is_absolute():
+        raise JobError(f"vault path `{rel}` is not allowed")
+    parts = raw.split("/")
+    if any(part in ("", ".", "..") or Path(part).is_absolute() for part in parts):
+        raise JobError(f"vault path `{rel}` is not allowed")
+    return Path(*parts)
+
+
 class FileVault:
     """Markdown notes under ``<CA_HOME>/vault``. No Cozo; 029 lives as a schema file."""
 
@@ -85,6 +98,19 @@ class FileVault:
 
     def _clip_index_path(self) -> Path:
         return self.root / WEB_CLIP_INDEX
+
+    def _confined(self, rel: object) -> Path:
+        """Resolve ``rel`` under the vault root; refuse ``..``, absolute segments, and symlink escape."""
+        path = _plain_rel(rel)
+        root = self.root.resolve()
+        dest = (root / path).resolve()
+        try:
+            dest.relative_to(root)
+        except ValueError as exc:
+            raise JobError(f"vault path `{rel}` resolves outside the vault") from exc
+        if dest == root:
+            raise JobError(f"vault path `{rel}` is not allowed")
+        return dest
 
     def _load(self) -> None:
         path = self._index_path()
@@ -104,7 +130,7 @@ class FileVault:
 
     def _write_note(self, note: dict) -> dict:
         rel = note["path"]
-        dest = self.root / rel
+        dest = self._confined(rel)
         dest.parent.mkdir(parents=True, exist_ok=True)
         fm = [
             "---",
@@ -180,7 +206,7 @@ class FileVault:
         match = next((item for item in files if item.get("stored") == stored), None)
         if match is None:
             raise JobError("that file is not attached to this note", 404)
-        path = self.root / stored
+        path = self._confined(stored)
         try:
             return path.read_text(encoding="utf-8")
         except OSError as exc:
@@ -189,7 +215,7 @@ class FileVault:
     def attach_data_file(self, note_id: str, name: str, text: str, kind: str) -> dict:
         note = self.get_node(note_id)
         stored = f"data/{note_id}/{name}"
-        dest = self.root / stored
+        dest = self._confined(stored)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding="utf-8")
         files = list(note.get("data_files") or [])

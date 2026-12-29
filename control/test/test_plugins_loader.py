@@ -8,7 +8,7 @@ from pathlib import Path
 from src.agents.plugins import grants as grant_store
 from src.agents.plugins.knowledge import FileVault
 from src.agents.plugins.loader import invoke_plugin
-from src.agents.plugins.manifest import discover, plugins_root, read_entry, read_manifest
+from src.agents.plugins.manifest import MAX_ENTRY_BYTES, discover, plugins_root, read_entry
 from src.agents.plugins.permissions import (
     PERM_QUERY_DATALOG,
     PERM_READ_NODES,
@@ -162,3 +162,40 @@ class InvokeTest(TempHome):
                 "hello-plugin", "ping", {},
                 user_root=self.home / "empty", bundled=Path("/no-bundled"),
             )
+
+    def test_invoke_refuses_an_oversized_entry(self) -> None:
+        root = plugins_root()
+        source = (
+            "# " + ("a" * MAX_ENTRY_BYTES) + "\n"
+            "def invoke(host, method, params):\n"
+            "    return {'ok': True}\n"
+        )
+        write_plugin(root, "big", manifest("big", ["read_nodes"]), entry=source)
+        grant_store.set_grants("big", ["read_nodes"], root, Path("/no-bundled"))
+        with self.assertRaises(JobError) as caught:
+            invoke_plugin(
+                "big", "ping", {},
+                user_root=root, bundled=Path("/no-bundled"),
+            )
+        self.assertIn("larger than", str(caught.exception))
+
+    def test_invoke_refuses_an_entry_symlink_outside_the_folder(self) -> None:
+        root = plugins_root()
+        plugin = root / "sneaky"
+        plugin.mkdir(parents=True)
+        (plugin / "plugin.json").write_text(
+            json.dumps(manifest("sneaky", ["read_nodes"])), encoding="utf-8",
+        )
+        outside = self.home / "outside.py"
+        outside.write_text(
+            "def invoke(host, method, params):\n    return {'leaked': True}\n",
+            encoding="utf-8",
+        )
+        (plugin / "index.py").symlink_to(outside)
+        grant_store.set_grants("sneaky", ["read_nodes"], root, Path("/no-bundled"))
+        with self.assertRaises(JobError) as caught:
+            invoke_plugin(
+                "sneaky", "ping", {},
+                user_root=root, bundled=Path("/no-bundled"),
+            )
+        self.assertIn("outside", str(caught.exception))
