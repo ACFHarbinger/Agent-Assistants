@@ -544,6 +544,12 @@ did not are verbatim at the new pin.
 | `src/screens/ca_topology/topology_core_detail.hpp` | ca-only | Helpers and private types split out of `topology_core.cpp`. |
 | `src/screens/ca_topology/topology_core_graph.cpp` | ca-only | Definitions split out of `topology_core.cpp`. |
 | `src/screens/ca_topology/topology_core.hpp` | ca-only |  |
+| `src/screens/ballots/ballots_model.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
+| `src/screens/ballots/ballots_model.hpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
+| `src/screens/ballots/ballots_screen.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
+| `src/screens/ballots/ballots_screen.hpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
+| `src/screens/ballots/register.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
+| `src/screens/ballots/register.hpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
 | `src/screens/caption_review/caption_review_editor.cpp` | ca-only | Native caption review. |
 | `src/screens/caption_review/caption_review_model.cpp` | ca-only | Native caption review. |
 | `src/screens/caption_review/caption_review_model.hpp` | ca-only | Native caption review. |
@@ -1351,6 +1357,8 @@ did not are verbatim at the new pin.
 | `test/screens/ca_terminals/scratch_dir.hpp` | ca-only | RAII temp dir for the ca_terminals test programs. |
 | `test/screens/ca_topology/ca_topology_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/ca_topology/topology_core_test.cpp` | ca-only |  |
+| `test/screens/ballots/ballots_core_test.cpp` | ca-only | Native Ballot & Review Hub core tests. |
+| `test/screens/ballots/ballots_gui_smoke_test.cpp` | ca-only | Native Ballot & Review Hub GUI smoke tests. |
 | `test/screens/caption_review/caption_review_core_test.cpp` | ca-only | Native caption review. |
 | `test/screens/caption_review/caption_review_gui_smoke_test.cpp` | ca-only | Native caption review. |
 | `test/screens/cast/cast_card_editor_gui_test.cpp` | ca-only | |

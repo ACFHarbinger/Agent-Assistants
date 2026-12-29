@@ -210,7 +210,7 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
   check(tree->currentItem() && id_of(tree->currentItem()) == "tasks" && tree->currentItem()->isSelected(),
         "the open screen is the selected row of the desk's list");
   check(!tree->rootIsDecorated(), "a desk's list has no room for group arrows");
-  check(tree->topLevelItemCount() == 11, "ten screens and one line, with no group above them");
+  check(tree->topLevelItemCount() == 12, "eleven screens and one line, with no group above them");
   check(rule && tree->indexOfTopLevelItem(rule) == 3, "the line is under the three pinned screens");
   check(rule && rule->flags() == Qt::NoItemFlags && id_of(rule).empty(),
         "the line is no screen and cannot be chosen");

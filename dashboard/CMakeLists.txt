@@ -319,6 +319,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     curate_qt
     dataset_qt
     caption_review_qt
+    ballots_qt
     inspect_qt
     gallery_qt
     media_qt

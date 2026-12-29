@@ -16,6 +16,7 @@
 
 #include "core/json/json_lite.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
@@ -97,7 +98,7 @@ void BlindWidget::build_ui() {
   error_label_ = new QLabel(this);
   error_label_->setWordWrap(true);
   error_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  error_label_->setStyleSheet("color: #eb3b5a;");
+  ui::set_label_tone(error_label_, "error");
   error_label_->hide();
   layout->addWidget(error_label_);
 

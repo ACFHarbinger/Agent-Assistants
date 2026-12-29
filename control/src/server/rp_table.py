@@ -28,6 +28,7 @@ from src.server.rp_handlers import (
     agent_traces,
     agent_traces_artifacts,
     assist_board,
+    ballots,
     bench_annotations,
     bench_api,
     bench_launch,
@@ -252,6 +253,15 @@ _CAPTIONS = (
     ("GET", "/caption-review/load", OVERSEER_READ, caption_review.load),
     ("GET", "/caption-review/image", OVERSEER_READ, caption_review.image, 200, FROM_CALL),
     ("POST", "/caption-review/save", OVERSEER, caption_review.save),
+)
+
+_BALLOTS = (
+    ("GET", "/ballots", OVERSEER_READ, ballots.list_ballots),
+    ("GET", "/ballots/{slug}", OVERSEER_READ, lambda r: ballots.get_ballot(r.args[0])),
+    ("GET", "/ballots/{slug}/image", OVERSEER_READ,
+     lambda r: ballots.get_image(r.args[0], r.query), 200, FROM_CALL),
+    ("POST", "/ballots/{slug}/vote", OVERSEER, lambda r: ballots.record_vote(r.args[0], r.body)),
+    ("POST", "/ballots/{slug}/export", OVERSEER, lambda r: ballots.export_ballot(r.args[0])),
 )
 
 _AGENT_TRACES = (
@@ -506,8 +516,9 @@ _FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, 
 
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
-    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _AGENT_TRACES, _BLIND, _STUDIO, _SETS, _FILES,
-                  _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST, _FIGURE_LAB)
+    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BALLOTS, _AGENT_TRACES,
+                  _BLIND, _STUDIO, _SETS, _FILES, _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH,
+                  _BENCH, _CAST, _FIGURE_LAB)
     for row in group
 )
 

@@ -211,6 +211,16 @@ add_screen_test(NAME caption_review_core_tests DIR caption_review
 add_screen_test(NAME caption_review_gui_smoke_test DIR caption_review
   SOURCES caption_review_gui_smoke_test.cpp LINK caption_review_qt screen_common_qt Qt6::Test GUI)
 
+# ---- ballot & review hub (UI-OVERHAUL-02 / #637) -----------------------------
+add_screen(ballots
+  CORE ballots_model.cpp
+  CORE_LINK dashboard_core
+  QT ballots_screen.cpp ballots_screen.hpp register.cpp register.hpp)
+add_screen_test(NAME ballots_core_tests DIR ballots
+  SOURCES ballots_core_test.cpp LINK ballots_core)
+add_screen_test(NAME ballots_gui_smoke_test DIR ballots
+  SOURCES ballots_gui_smoke_test.cpp LINK ballots_qt screen_common_qt Qt6::Test GUI)
+
 # ---- inspect -----------------------------------------------------------------
 add_screen(inspect
   CORE inspect_model.cpp inspect_model_metrics.cpp

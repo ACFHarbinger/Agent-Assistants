@@ -178,7 +178,7 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     form->addRow("Planned output", planned_label_);
 
     error_label_ = new QLabel(form_box);
-    error_label_->setStyleSheet("color: #f87171;");
+    ui::set_label_tone(error_label_, "error");
     error_label_->setWordWrap(true);
     error_label_->hide();
     form->addRow("", error_label_);
@@ -247,7 +247,7 @@ StitchWidget::StitchWidget(QWidget* parent) : QWidget(parent) {
     preview_label_ = new QLabel("No stitch preview yet", prev_box);
     preview_label_->setAlignment(Qt::AlignCenter);
     preview_label_->setMinimumSize(360, 260);
-    preview_label_->setStyleSheet("border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.25);");
+    ui::set_boxed_tone(preview_label_, "muted");
     prev_layout->addWidget(preview_label_, 1);
 
     sidecar_label_ = new QLabel(prev_box);

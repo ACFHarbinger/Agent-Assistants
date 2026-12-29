@@ -244,8 +244,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     preview_->setAlignment(Qt::AlignCenter);
     preview_->setMinimumSize(220, 220);
     preview_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    preview_->setStyleSheet(
-        "border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.28);");
+    ui::set_boxed_tone(preview_, "muted");
     left_l->addWidget(preview_left_header_);
     left_l->addWidget(preview_, 1);
 
@@ -264,8 +263,7 @@ PanLabelerWidget::PanLabelerWidget(QWidget* parent) : QWidget(parent) {
     preview_next_->setAlignment(Qt::AlignCenter);
     preview_next_->setMinimumSize(220, 220);
     preview_next_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    preview_next_->setStyleSheet(
-        "border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.28);");
+    ui::set_boxed_tone(preview_next_, "muted");
     right_l->addWidget(preview_right_header_);
     right_l->addWidget(preview_next_, 1);
 

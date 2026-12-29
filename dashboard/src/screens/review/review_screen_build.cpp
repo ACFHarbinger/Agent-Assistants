@@ -68,7 +68,8 @@ void ReviewWidget::build_ui() {
 
   error_label_ = new QLabel(this);
   error_label_->setObjectName("reviewError");
-  error_label_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  ui::set_label_tone(error_label_, "error");
+  ui::set_text_role(error_label_, "section");
   error_label_->setWordWrap(true);
   error_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   error_label_->setVisible(false);

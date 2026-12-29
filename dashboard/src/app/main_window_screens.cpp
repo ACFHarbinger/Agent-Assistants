@@ -39,6 +39,7 @@
 #include "screens/deduplicator/screen.hpp"
 #include "screens/curate/register.hpp"
 #include "screens/dataset/register.hpp"
+#include "screens/ballots/register.hpp"
 #include "screens/caption_review/register.hpp"
 #include "screens/drafts/drafts_screen.hpp"
 #include "screens/economy/economy_screen.hpp"
@@ -199,6 +200,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("report", "Report", "Command & Telemetry", "Exportable pipeline reports"),
       []() { return std::make_unique<report::ReportScreen>(); });
 
+  reg(desc_or("ballots", "Ballot Hub", "Art Review",
+              "Card bake-offs (#468-#470), identity pilot (#477), same-character trial (#521), tag proposals (#516)"),
+      [this]() { return ballots::create_ballot_hub_screen(stack_); });
   reg(desc_or("blind", "Blind", "Art Review", "Blind A/B preference comparison"),
       []() { return std::make_unique<blind::BlindScreen>(); });
   reg(desc_or("editor", "Editor", "Art Review", "Quick image crop, rotate, and adjustments"),

@@ -1,4 +1,5 @@
 #include "best_of_four_compare.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -122,7 +123,7 @@ FourCompare::FourCompare(QWidget* parent) : QWidget(parent) {
     loupe_captions_[index] = new QLabel(this);
     loupe_labels_[index] = new QLabel(this);
     loupe_labels_[index]->setFixedSize(kLoupeSpan * kLoupeScale, kLoupeSpan * kLoupeScale);
-    loupe_labels_[index]->setStyleSheet("background: #121216;");
+    ui::set_boxed_tone(loupe_labels_[index], "muted");
     side->addWidget(loupe_captions_[index]);
     side->addWidget(loupe_labels_[index]);
   }

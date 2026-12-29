@@ -41,6 +41,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Monetization ledger: gross/cost/net, SKU bars, manual entries"},
       {"report", "Report", "Command & Telemetry",
        "Weekly report: telemetry + ledger markdown and pinned-workflow check"},
+      {"ballots", "Ballot Hub", "Art Review",
+       "Card bake-offs (#468-#470), identity pilot (#477), same-character trial (#521), tag proposals (#516)"},
       {"blind", "Blind", "Art Review",
        "Blind A/B stitch comparison: pair picks, review drafts, reveal CSV"},
       {"editor", "Editor", "Art Review",

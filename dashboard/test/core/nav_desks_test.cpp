@@ -34,7 +34,7 @@ std::string joined(const Ids& ids) {
 
 void test_table() {
   const std::vector<std::pair<std::string, Ids>> want = {
-      {"review", {"review", "blind", "inspect", "gallery", "media", "editor", "jobs"}},
+      {"review", {"review", "ballots", "blind", "inspect", "gallery", "media", "editor", "jobs"}},
       {"create", {"studio", "figure_lab", "cast", "curate", "drafts", "presets", "library", "provenance", "jobs"}},
       {"collect", {"crawl", "search", "private_catalog", "extract", "stitch", "stitch-workspace", "deduplicator"}},
       {"train", {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},
@@ -72,7 +72,7 @@ void test_table() {
     check(count == (twice ? 2 : 1), id + " is on " + (twice ? "two desks" : "one desk"));
   }
   for (const auto& id : pinned_screens()) check(seen.count(id) == 0, id + " is pinned, so on no desk's own list");
-  check(seen.size() == 52, "52 screens beside the three pinned ones (" + std::to_string(seen.size()) + ")");
+  check(seen.size() == 53, "53 screens beside the three pinned ones (" + std::to_string(seen.size()) + ")");
 
   check(is_desk_id("review") && is_desk_id("crew") && is_desk_id("all"), "the six ids and \"all\" are desks");
   check(!is_desk_id("") && !is_desk_id("Review") && !is_desk_id("review ") && !is_desk_id("jobs"),

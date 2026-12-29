@@ -21,7 +21,7 @@ const NavDesk* find_desk(std::string_view id) {
 
 const std::vector<NavDesk>& nav_desks() {
   static const std::vector<NavDesk> kDesks = {
-      {"review", "Art Desk", {"review", "blind", "inspect", "gallery", "media", "editor", "jobs"}},
+      {"review", "Art Desk", {"review", "ballots", "blind", "inspect", "gallery", "media", "editor", "jobs"}},
       {"create",
        "Studio Desk",
        {"studio", "figure_lab", "cast", "curate", "drafts", "presets", "library", "provenance", "jobs"}},

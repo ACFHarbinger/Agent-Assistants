@@ -1,5 +1,6 @@
 #include "workspace_screen.hpp"
 #include "repair_compare.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -54,7 +55,7 @@ void StitchWorkspaceWidget::build_adjustments_tab() {
     top_layout->addWidget(versions_label_);
 
     validation_label_ = new QLabel(top_box);
-    validation_label_->setStyleSheet("color: #f87171;");
+    ui::set_label_tone(validation_label_, "error");
     validation_label_->setWordWrap(true);
     validation_label_->hide();
     top_layout->addWidget(validation_label_);
@@ -91,11 +92,11 @@ void StitchWorkspaceWidget::build_adjustments_tab() {
     orig_preview_label_ = new QLabel("Original panorama", prev_box);
     orig_preview_label_->setAlignment(Qt::AlignCenter);
     orig_preview_label_->setMinimumHeight(140);
-    orig_preview_label_->setStyleSheet("border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.2);");
+    ui::set_boxed_tone(orig_preview_label_, "muted");
     rerun_preview_label_ = new QLabel("Re-run panorama (not yet run)", prev_box);
     rerun_preview_label_->setAlignment(Qt::AlignCenter);
     rerun_preview_label_->setMinimumHeight(140);
-    rerun_preview_label_->setStyleSheet("border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.2);");
+    ui::set_boxed_tone(rerun_preview_label_, "muted");
     prev_row->addWidget(orig_preview_label_, 1);
     prev_row->addWidget(rerun_preview_label_, 1);
     splitter->addWidget(prev_box);
@@ -315,7 +316,7 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     ab_img_a_label_ = new QLabel("Start Blind A/B to display Option A", page);
     ab_img_a_label_->setAlignment(Qt::AlignCenter);
     ab_img_a_label_->setMinimumSize(300, 200);
-    ab_img_a_label_->setStyleSheet("border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.22);");
+    ui::set_boxed_tone(ab_img_a_label_, "muted");
     col_a->addWidget(ab_title_a_label_);
     col_a->addWidget(ab_img_a_label_, 1);
 
@@ -324,7 +325,7 @@ void StitchWorkspaceWidget::build_blind_ab_tab() {
     ab_img_b_label_ = new QLabel("Start Blind A/B to display Option B", page);
     ab_img_b_label_->setAlignment(Qt::AlignCenter);
     ab_img_b_label_->setMinimumSize(300, 200);
-    ab_img_b_label_->setStyleSheet("border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.22);");
+    ui::set_boxed_tone(ab_img_b_label_, "muted");
     col_b->addWidget(ab_title_b_label_);
     col_b->addWidget(ab_img_b_label_, 1);
 

@@ -92,6 +92,17 @@ the tag checks, caption scan and image decoder through
 on a standalone installation. `test/test_caption_review.py` and
 `test/fixtures/route_golden.json` cover the routes and their access levels.
 
+## Native Ballot & Review Hub (UI-OVERHAUL-02 / #637)
+
+The app adds `src/dashboard/review/ballots.py` with bindings in
+`src/server/rp_handlers.py` and `src/server/rp_table.py` exposing three
+overseer-read routes (`GET /ballots`, `GET /ballots/{slug}`,
+`GET /ballots/{slug}/image`) and two audited overseer writes
+(`POST /ballots/{slug}/vote`, `POST /ballots/{slug}/export`). Source manifests
+are read-only and votes append to local JSONL under
+`$ROGUE_PLAY_DATA/ballots/votes/`. `test/test_ballots.py` and
+`test/fixtures/route_golden.json` cover the routes and access levels.
+
 ## Agent Traces
 
 The app adds `src/dashboard/telemetry/agent_traces.py` and
