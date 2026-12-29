@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 
@@ -28,10 +29,9 @@ def _walk_strings(value: object) -> list[str]:
 
 
 def _model_keys() -> set[str]:
-    try:
-        models = load_lock()["models"]
-    except (OSError, KeyError):
-        return set()
+    models = load_lock()["models"]
+    if not isinstance(models, dict):
+        raise TypeError("model ledger is missing or unreadable")
     return {key for key in models if isinstance(key, str)}
 
 
@@ -67,13 +67,18 @@ def _workflow_name(path: Path, directory: Path) -> str:
 
 def check_workflows() -> dict:
     directory = workflows_dir()
-    keys = _model_keys()
+    check_issues: list[str] = []
     workflows = []
-    paths = (
-        sorted(path for path in directory.rglob("*.json") if path.is_file())
-        if directory.is_dir()
-        else []
-    )
+    if directory.is_dir():
+        paths = sorted(path for path in directory.rglob("*.json") if path.is_file())
+    else:
+        check_issues.append("workflows directory is missing")
+        paths = []
+    try:
+        keys = _model_keys()
+    except (OSError, KeyError, TypeError, ValueError, csv.Error):
+        keys = set()
+        check_issues.append("model ledger is missing or unreadable")
     for path in paths:
         name = _workflow_name(path, directory)
         try:
@@ -100,4 +105,5 @@ def check_workflows() -> dict:
             if not _known_model(text, keys):
                 issues.append(f"unknown model reference: {text}")
         workflows.append({"name": name, "format": format_text, "issues": issues})
-    return {"ok": all(not item["issues"] for item in workflows), "workflows": workflows}
+    ok = not check_issues and all(not item["issues"] for item in workflows)
+    return {"ok": ok, "workflows": workflows, "issues": check_issues}

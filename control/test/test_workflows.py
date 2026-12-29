@@ -76,6 +76,9 @@ class WorkflowFolderTests(unittest.TestCase):
         self.assertEqual(workflows_dir(), root / _NEW)
         self.assertFalse(workflows_dir().exists(), "asking where the folder is never creates it")
         self._listed_everywhere([])
+        report = check_workflows()
+        self.assertFalse(report["ok"])
+        self.assertIn("workflows directory is missing", report["issues"])
 
     def test_what_stayed_behind_is_still_read_from_the_old_parent(self) -> None:
         """Only the workflows moved: prompts are still beside the model and node locks."""
@@ -145,6 +148,54 @@ class WorkflowModelReferenceTests(unittest.TestCase):
         self._write("folder.json", self._graph("checkpoints/Illustrious-XL-v2.0.safetensors"))
         report = check_workflows()
         self.assertEqual(report["workflows"][0]["issues"], [])
+
+
+class WorkflowLedgerFailClosedTests(unittest.TestCase):
+    """A missing or unreadable ledger must fail the check even when graphs look fine."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.workflows = self.root / _NEW
+        self.workflows.mkdir(parents=True)
+        env = patch.dict(os.environ, {"ROGUE_PLAY_HOST_ROOT": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        (self.workflows / "card_art.json").write_text(
+            json.dumps({
+                "format": "rp-comfy-segments@1",
+                "pipeline": ["sample"],
+                "ckpt_name": "Illustrious-XL-v2.0.safetensors",
+            }),
+            encoding="utf-8",
+        )
+
+    def test_a_missing_ledger_is_not_ok(self) -> None:
+        with patch("src.workflows.check.load_lock", side_effect=FileNotFoundError("ledger")):
+            report = check_workflows()
+        self.assertFalse(report["ok"])
+        self.assertIn("model ledger is missing or unreadable", report["issues"])
+
+    def test_an_unreadable_ledger_is_not_ok(self) -> None:
+        with patch("src.workflows.check.load_lock", side_effect=PermissionError("ledger")):
+            report = check_workflows()
+        self.assertFalse(report["ok"])
+        self.assertIn("model ledger is missing or unreadable", report["issues"])
+
+    def test_a_ledger_without_models_is_not_ok(self) -> None:
+        with patch("src.workflows.check.load_lock", return_value={}):
+            report = check_workflows()
+        self.assertFalse(report["ok"])
+        self.assertIn("model ledger is missing or unreadable", report["issues"])
+
+    def test_a_readable_ledger_and_known_model_stay_ok(self) -> None:
+        lock = {"models": {"checkpoints/Illustrious-XL-v2.0.safetensors": {}}}
+        with patch("src.workflows.check.load_lock", return_value=lock):
+            report = check_workflows()
+        self.assertEqual(report["issues"], [])
+        self.assertEqual(report["workflows"][0]["issues"], [])
+        self.assertTrue(report["ok"])
 
 
 if __name__ == "__main__":

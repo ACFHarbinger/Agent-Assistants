@@ -6,6 +6,8 @@ The ledger is not a Steamworks report and telemetry is local JSONL.
 
 from __future__ import annotations
 
+import math
+
 from src.dashboard.overseer.economy import summary
 from src.dashboard.overseer.stats import current_report
 
@@ -15,10 +17,45 @@ _DISCLAIMER = (
 )
 
 
+def _rate(value: object) -> float | None:
+    """Return a finite win rate, or None when the field is missing or unusable."""
+    if value is None or value == "" or value is False:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
 def _rate_text(value: float | None) -> str:
     if value is None:
         return "none"
     return f"{value:.4f}"
+
+
+def _count(value: object) -> int:
+    """Coerce a telemetry or ledger count. Empty stays 0; garbage does not raise."""
+    if value is None or value == "" or value is False:
+        return 0
+    try:
+        if isinstance(value, float) and not math.isfinite(value):
+            return 0
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        if isinstance(value, str):
+            try:
+                parsed = float(value.strip())
+            except ValueError:
+                return 0
+            if math.isfinite(parsed):
+                try:
+                    return int(parsed)
+                except (ValueError, OverflowError):
+                    return 0
+        return 0
 
 
 def weekly_report() -> dict:
@@ -27,17 +64,17 @@ def weekly_report() -> dict:
     rows = ledger.get("entries")
     entry_count = len(rows) if isinstance(rows, list) else 0
     view = {
-        "runs": int(telemetry.get("runs") or 0),
-        "wins": int(telemetry.get("wins") or 0),
-        "losses": int(telemetry.get("losses") or 0),
-        "win_rate": telemetry.get("win_rate"),
-        "events": int(telemetry.get("events") or 0),
+        "runs": _count(telemetry.get("runs")),
+        "wins": _count(telemetry.get("wins")),
+        "losses": _count(telemetry.get("losses")),
+        "win_rate": _rate(telemetry.get("win_rate")),
+        "events": _count(telemetry.get("events")),
         "source": str(telemetry.get("source") or "none"),
     }
     money = {
-        "gross_cents": int(ledger.get("gross_cents") or 0),
-        "cost_cents": int(ledger.get("cost_cents") or 0),
-        "net_cents": int(ledger.get("net_cents") or 0),
+        "gross_cents": _count(ledger.get("gross_cents")),
+        "cost_cents": _count(ledger.get("cost_cents")),
+        "net_cents": _count(ledger.get("net_cents")),
         "entries": entry_count,
     }
     markdown = "\n".join(
