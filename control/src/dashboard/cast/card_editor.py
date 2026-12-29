@@ -993,14 +993,17 @@ def save_card(
     front_matter: Any,
     expected_sha256: Any = None,
 ) -> dict[str, Any]:
-    """Validate and atomically save format-preserving front-matter changes."""
+    """Validate and atomically save format-preserving front-matter changes.
+
+    ``expected_sha256`` is required: a missing hash is refused, and a mismatch is a conflict.
+    """
     canonical, target = resolve_card_path(repo, rel_path)
-    if expected_sha256 is not None and not isinstance(expected_sha256, str):
-        raise CardBadRequest("expected_sha256 must be a string when provided")
+    if not isinstance(expected_sha256, str) or not expected_sha256.strip():
+        raise CardBadRequest("expected_sha256 is required")
 
     original_bytes = target.read_bytes()
     current_sha = _sha256(original_bytes)
-    if expected_sha256 is not None and expected_sha256 != current_sha:
+    if expected_sha256 != current_sha:
         raise CardConflict(
             f"card changed on disk (expected {expected_sha256[:12]}, current {current_sha[:12]})",
             current_sha256=current_sha,

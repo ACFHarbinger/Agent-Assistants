@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
 from src.artlab.png_edit import encode_png
 from src.dashboard.review import sets, sets_promote
+from src.server import routes as table
+from src.server import serve
+from src.server.accounts import bootstrap_overseer, save_account
 from src.shared.errors import JobError
 
 from rp_host import needs_host
@@ -97,3 +106,66 @@ def test_real_guard_refuses_an_impossible_copy():
         sets_promote._promote_payload_bytes = original
     ready = sets.data_root() / "dashboard" / "ready" / set_id
     assert not ready.exists()
+
+
+_SET_WRITES = (
+    ("POST", "/sets", {"name": "gated"}),
+    ("POST", "/sets/demo/image", {}),
+    ("POST", "/sets/demo/move", {}),
+    ("POST", "/sets/demo/caption", {}),
+    ("POST", "/sets/demo/tags", {}),
+    ("POST", "/sets/demo/rating", {}),
+    ("POST", "/sets/demo/edit", {}),
+    ("POST", "/sets/demo/undo", {}),
+    ("POST", "/sets/demo/promote", {}),
+    ("PUT", "/sets/demo", {}),
+    ("DELETE", "/sets/demo/caption", {}),
+)
+_SET_READS = ("/sets", "/sets/demo", "/sets/demo/warnings", "/sets/demo/diversity")
+
+
+def _http(base: str, method: str, path: str, token: str = "", body: dict | None = None):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as err:
+        with err:
+            raw = err.read()
+            try:
+                parsed = json.loads(raw) if raw else {}
+            except ValueError:
+                parsed = {"raw": raw.decode("utf-8", "replace")}
+            return err.code, parsed
+
+
+@needs_host()
+def test_curate_set_writes_are_overseer_and_reads_stay_open(monkeypatch):
+    tmp = tempfile.TemporaryDirectory()
+    try:
+        root = Path(tmp.name)
+        monkeypatch.setenv("ROGUE_PLAY_DATA", str(root / "data"))
+        monkeypatch.setenv("ROGUE_PLAY_HOT", str(root / "hot"))
+        monkeypatch.setenv("CA_HOME", str(root / "ca"))
+        for method, path, _body in _SET_WRITES:
+            assert table.overseer_route(method, path), f"{method} {path}"
+        for path in _SET_READS:
+            assert not table.overseer_route("GET", path), path
+        server = serve(port=0)
+        try:
+            base = f"http://127.0.0.1:{server.server_port}"
+            overseer = bootstrap_overseer("owner")
+            partner = save_account("helper", "partner")["token"]
+            for method, path, body in _SET_WRITES:
+                assert _http(base, method, path, body=body)[0] == 401, f"{method} {path}"
+                assert _http(base, method, path, partner, body)[0] == 403, f"{method} {path}"
+            assert _http(base, "GET", "/sets", partner)[0] == 200
+            created = _http(base, "POST", "/sets", overseer, {"name": "gated"})
+            assert created[0] == 201, created
+        finally:
+            server.shutdown()
+            server.server_close()
+    finally:
+        tmp.cleanup()

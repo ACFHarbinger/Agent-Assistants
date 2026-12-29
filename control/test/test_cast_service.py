@@ -257,5 +257,56 @@ class ServiceTests(FixtureRepo):
         self.assertIn("<html", path.read_text(encoding="utf-8"))
 
 
+@needs_jsonschema
+@needs_host("docs/design/characters/_card.schema.json")
+class CardSaveHashTests(unittest.TestCase):
+    """A card save must name the hash it read; a missing or stale hash writes nothing."""
+
+    REL = "docs/design/characters/playable/alder.md"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        cards = self.repo / "docs/design/characters"
+        playable = cards / "playable"
+        playable.mkdir(parents=True)
+        shutil.copy(SCHEMA, cards / "_card.schema.json")
+        for src in (FIXTURES / "valid").glob("*.md"):
+            shutil.copy(src, playable / src.name)
+        self.card = playable / "alder.md"
+        self.original = self.card.read_bytes()
+        self.sha = hashlib.sha256(self.original).hexdigest()
+        self.front_matter = service.handle({"op": "card", "path": self.REL}, self.repo)
+        self.assertTrue(self.front_matter["ok"], self.front_matter)
+        self.front_matter = dict(self.front_matter["data"]["front_matter"])
+        self.front_matter["role"] = "saved role"
+
+    def save(self, **extra):
+        request = {"op": "card_save", "path": self.REL, "front_matter": self.front_matter, **extra}
+        return service.handle(request, self.repo)
+
+    def test_a_missing_hash_is_refused_and_the_card_is_unchanged(self):
+        for extra in ({}, {"expected_sha256": None}, {"expected_sha256": ""},
+                      {"expected_sha256": "   "}):
+            with self.subTest(extra=extra):
+                answer = self.save(**extra)
+                self.assertEqual((answer["ok"], answer["error"]), (False, "bad_request"), answer)
+                self.assertIn("expected_sha256", answer["message"])
+                self.assertEqual(self.card.read_bytes(), self.original)
+
+    def test_a_mismatched_hash_is_a_conflict_and_the_card_is_unchanged(self):
+        answer = self.save(expected_sha256="0" * 64)
+        self.assertEqual((answer["ok"], answer["error"]), (False, "conflict"), answer)
+        self.assertEqual(answer["current_sha256"], self.sha)
+        self.assertEqual(self.card.read_bytes(), self.original)
+
+    def test_the_current_hash_lets_the_save_through(self):
+        answer = self.save(expected_sha256=self.sha)
+        self.assertTrue(answer["ok"], answer)
+        self.assertTrue(answer["data"]["written"])
+        self.assertNotEqual(self.card.read_bytes(), self.original)
+
+
 if __name__ == "__main__":
     unittest.main()
