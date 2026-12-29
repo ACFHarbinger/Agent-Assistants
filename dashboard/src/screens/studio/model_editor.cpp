@@ -99,13 +99,21 @@ void ModelEditor::loadVariant(int index) {
   inherited_ = 0;
   if (url_.isEmpty() || !url_.startsWith("/figure-lab/model?"))
     return clear(tr("This character has no model. Open a local GLB to edit a detached copy."));
-  clear(tr("Reading the original model…"));
+  ++generation_;
+  timer_->stop();
   loading_ = true;
+  status_->setText(tr("Reading the original model…"));
+  updateActions();
   const auto generation = generation_;
   QPointer<ModelEditor> self(this);
   lab_->fetch_art_data(url_, false, [self, generation](const fl::LabReply& reply) {
     if (!self || generation != self->generation_) return;
-    if (!reply.ok) return self->clear(reply.error);
+    if (!reply.ok) {
+      self->loading_ = false;
+      self->status_->setText(reply.error);
+      self->updateActions();
+      return;
+    }
     self->load([bytes = reply.bytes] { return readGlb(bytes); }, self->variant_->currentText(), false);
   });
 }
