@@ -48,7 +48,7 @@ class MetricsTests(unittest.TestCase):
             "wins": ["x"],
             "losses": {"n": 1},
             "events": object(),
-            "win_rate": None,
+            "win_rate": "bad",
             "source": "fixture",
         }
         ledger = {
@@ -65,6 +65,8 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(report["telemetry"]["wins"], 0)
         self.assertEqual(report["telemetry"]["losses"], 0)
         self.assertEqual(report["telemetry"]["events"], 0)
+        self.assertIsNone(report["telemetry"]["win_rate"])
+        self.assertIn("win_rate: none", report["markdown"])
         self.assertEqual(report["ledger"]["gross_cents"], 0)
         self.assertEqual(report["ledger"]["cost_cents"], 0)
         self.assertEqual(report["ledger"]["net_cents"], 0)

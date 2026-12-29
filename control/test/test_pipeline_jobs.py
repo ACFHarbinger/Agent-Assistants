@@ -377,8 +377,9 @@ class SupervisorTests(unittest.TestCase):
         row = self.supervisor.enqueue("frames")
         self.supervisor.start()
         deadline = time.monotonic() + 4
-        while time.monotonic() < deadline and self.store.get(row["id"])["state"] != "running":
+        while time.monotonic() < deadline and row["id"] not in self.supervisor._running:
             time.sleep(0.01)
+        self.assertIn(row["id"], self.supervisor._running)
         self.assertEqual(self.store.get(row["id"])["state"], "running")
         running = self.supervisor._running[row["id"]]
         pid = running.process.pid

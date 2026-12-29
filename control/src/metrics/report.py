@@ -17,6 +17,19 @@ _DISCLAIMER = (
 )
 
 
+def _rate(value: object) -> float | None:
+    """Return a finite win rate, or None when the field is missing or unusable."""
+    if value is None or value == "" or value is False:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
 def _rate_text(value: float | None) -> str:
     if value is None:
         return "none"
@@ -54,7 +67,7 @@ def weekly_report() -> dict:
         "runs": _count(telemetry.get("runs")),
         "wins": _count(telemetry.get("wins")),
         "losses": _count(telemetry.get("losses")),
-        "win_rate": telemetry.get("win_rate"),
+        "win_rate": _rate(telemetry.get("win_rate")),
         "events": _count(telemetry.get("events")),
         "source": str(telemetry.get("source") or "none"),
     }
