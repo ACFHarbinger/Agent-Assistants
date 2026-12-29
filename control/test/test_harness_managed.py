@@ -142,7 +142,10 @@ class ClaudeChannelTest(HarnessHome):
             hs.register_managed_harness_session(hub, "claude", "/abs/b", "s", os.getpid())
             managed.kill_prior_managed_pid(hub, "claude", "/abs/a", skip_self=True)
             managed.kill_prior_managed_pid(hub, "claude", "/abs/b", skip_self=True)
+            hs.register_managed_harness_session(hub, "grok", "/abs/c", "s", os.getpid())
+            managed.kill_prior_managed_pid(hub, "grok", "/abs/c")
         self.assertEqual(sleeper.wait(5), -signal.SIGTERM)
+        self.assertTrue(processes.is_pid_running(os.getpid()))
 
     def test_an_already_live_channel_is_registered_ready(self) -> None:
         with open_hub() as hub, mock.patch.object(bridges, "is_channel_session_live", lambda ws: True), \

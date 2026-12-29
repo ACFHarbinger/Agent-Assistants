@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from src.agents import knowledge
 from src.agents.vault import (
@@ -30,7 +31,7 @@ from src.agents.vault import (
 from src.agents.vault import anchors as anchor_mod
 from src.agents.vault import cards, frontmatter, markdown
 from src.agents.vault.errors import VaultError
-from src.agents.vault.paths import checked_vault_path, sha256_hex
+from src.agents.vault.paths import checked_vault_path, sha256_hex, write_atomic
 from src.agents.vault.sync import conflicts
 from support import TempHome
 
@@ -167,6 +168,38 @@ class VaultCase(TempHome):
         link.symlink_to(outside)
         with self.assertRaises(VaultError):
             checked_vault_path(self.vault, "alias.md")
+
+    def test_write_atomic_ignores_a_planted_fixed_temp_symlink(self) -> None:
+        dest = self.vault / "note.md"
+        dest.write_text("keep\n", encoding="utf-8")
+        outside = self.home / "outside.md"
+        outside.write_text("secret\n", encoding="utf-8")
+        planted = self.vault / ".note.md.tmp"
+        planted.symlink_to(outside)
+        write_atomic(dest, "new\n")
+        self.assertEqual(dest.read_text(encoding="utf-8"), "new\n")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "secret\n")
+        self.assertTrue(planted.is_symlink())
+
+    def test_write_atomic_refuses_a_symlink_destination(self) -> None:
+        outside = self.home / "outside.md"
+        outside.write_text("secret\n", encoding="utf-8")
+        link = self.vault / "alias.md"
+        link.symlink_to(outside)
+        with self.assertRaises(VaultError):
+            write_atomic(link, "pwned\n")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(outside.read_text(encoding="utf-8"), "secret\n")
+
+    def test_write_atomic_leaves_the_previous_file_when_replace_fails(self) -> None:
+        dest = self.vault / "note.md"
+        dest.write_text("keep\n", encoding="utf-8")
+        with mock.patch("src.agents.vault.paths.os.replace", side_effect=OSError("boom")), \
+                self.assertRaises(VaultError):
+            write_atomic(dest, "new\n")
+        self.assertEqual(dest.read_text(encoding="utf-8"), "keep\n")
+        leftovers = [p.name for p in self.vault.iterdir() if p.name.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
 
     def test_starred_anchor_becomes_a_card_source(self) -> None:
         body = f"The solver diverges. {anchor_mod.STAR} ^limit-1\n"

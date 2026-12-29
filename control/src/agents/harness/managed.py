@@ -62,13 +62,17 @@ def _finish(data_dir: Path, harness: str, workspace: str, pid: int, returncode: 
 
 
 def kill_prior_managed_pid(hub: Hub, harness: str, workspace: str, skip_self: bool = False) -> None:
+    del skip_self  # kept for callers; this process is never a kill target
     try:
         existing = hs.get_harness_session(hub, harness, workspace)
     except StoreError:
         return
     if existing is not None and (pid := existing["managed_pid"]) is not None:
-        if not (skip_self and pid == os.getpid()):
-            processes.kill_pid(pid)
+        # Always skip this process: a stored control pid must not signal control, even when
+        # the caller left skip_self false (Gemini/managed start). Claude still passes True.
+        if pid == os.getpid():
+            return
+        processes.kill_pid(pid)
 
 
 def start_managed_harness(hub: Hub, harness_id: str, workspace: str, disk_session_id: str,

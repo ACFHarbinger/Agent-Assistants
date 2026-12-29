@@ -173,7 +173,10 @@ class CommandTest(HarnessServer):
         self.assertIn("absolute", out["error"])
         status, _, out = self.post("/ca/harness/sessions/managed", {"harness": "chat", "workspace": "/abs",
                                                                      "disk_session_id": "t", "managed_pid": -1})
-        self.assertEqual((status, out["error"]), (400, "managed_pid must be an integer from 0 to 4294967295"))
+        self.assertEqual((status, out["error"]), (400, "managed_pid must be an integer from 1 to 4294967295"))
+        status, _, out = self.post("/ca/harness/sessions/managed", {"harness": "chat", "workspace": "/abs",
+                                                                     "disk_session_id": "t", "managed_pid": 0})
+        self.assertEqual((status, out["error"]), (400, "managed_pid must be an integer from 1 to 4294967295"))
 
     def test_gemini_general_id_is_inferred(self) -> None:
         with mock.patch.object(bridges, "latest_gemini_session_id", lambda ws: "conv-9"):

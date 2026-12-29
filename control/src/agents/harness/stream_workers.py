@@ -183,6 +183,20 @@ def _fail(err: Exception) -> JobError:
     return managed._fail(err)
 
 
+def _usable_worker_pid(pid: int | None) -> int | None:
+    """A managed worker pid, or None when the runner reported none. Never ``os.getpid()``."""
+    if pid is None or isinstance(pid, bool) or not isinstance(pid, int) or pid < 1:
+        return None
+    return pid
+
+
+def _kill_prior_agy(pid: int) -> None:
+    """Kill a prior ``agy``, skipping this process so a stored control pid cannot signal us."""
+    if pid == os.getpid():
+        return
+    kill_managed_agy_process(pid)
+
+
 def start_cursor_managed_harness(hub: Hub, workspace: str, prompt: str,
                                  runner: CursorRunner | None = None) -> tuple[dict, dict]:
     """Run one fresh turn under a ``pending`` registration and a start lease, then register the chat
@@ -193,7 +207,9 @@ def start_cursor_managed_harness(hub: Hub, workspace: str, prompt: str,
     try:
         existing = hs.get_harness_session(hub, "cursor", workspace)
         if existing is not None and existing["managed_pid"] is not None:
-            processes.kill_pid(existing["managed_pid"])
+            prior = existing["managed_pid"]
+            if prior != os.getpid():
+                processes.kill_pid(prior)
         if not (existing is not None and existing["mode"] == "managed"):
             hs.register_managed_harness_session_with_state(hub, "cursor", workspace, CURSOR_PENDING, None, "queued")
         try:
@@ -298,7 +314,7 @@ def start_gemini_managed_harness(hub: Hub, workspace: str, prompt: str,
     except StoreError:
         existing = None
     if existing is not None and existing["managed_pid"] is not None:
-        kill_managed_agy_process(existing["managed_pid"])
+        _kill_prior_agy(existing["managed_pid"])
     try:
         pid, output = (runner or run_agy_worker)(workspace, prompt, None)
     except WorkerFailed as err:
@@ -307,12 +323,15 @@ def start_gemini_managed_harness(hub: Hub, workspace: str, prompt: str,
     if conversation is None or not trim(conversation):
         raise JobError("agy started but reported no conversation id in its stream-json output; managed session "
                        "not registered")
+    worker_pid = _usable_worker_pid(pid)
+    if worker_pid is None:
+        raise JobError("agy started but reported no pid; managed session not registered")
     try:
         registration = hs.register_managed_harness_session_with_state(
-            hub, "gemini", workspace, conversation, pid if pid is not None else os.getpid(), "ready")
+            hub, "gemini", workspace, conversation, worker_pid, "ready")
     except StoreError as err:
         raise _fail(err) from None
-    return ({"harness": "gemini", "pid": pid, "status": "started",
+    return ({"harness": "gemini", "pid": worker_pid, "status": "started",
              "detail": f"Gemini managed session started (agy conversation {conversation})"}, registration)
 
 
@@ -376,7 +395,7 @@ def deliver_gemini_task(hub: Hub, request: dict, runner: AgyRunner | None = None
         and registration["managed_pid"] is not None
         and is_pid_running(registration["managed_pid"])
     ):
-        kill_managed_agy_process(registration["managed_pid"])
+        _kill_prior_agy(registration["managed_pid"])
     conversation = resolve_gemini_continuation_id(workspace, registration, request.get("session_id"), None)
     if registration is None or registration["mode"] != "managed":
         return result("unavailable", "Gemini/Antigravity active session delivery requires an app-owned managed "
@@ -392,19 +411,27 @@ def deliver_gemini_task(hub: Hub, request: dict, runner: AgyRunner | None = None
     except WorkerFailed as err:
         next_state, answer = "queued", result("errored", f"Gemini worker failed: {err}")
     else:
-        new_pid = pid if pid is not None else os.getpid()
-        final = output.session_id if output.session_id is not None else (conversation if conversation is not None else "general")
-        try:
-            hs.register_managed_harness_session(hub, "gemini", workspace, final, new_pid)
-        except StoreError:
-            pass  # `let _ =` in Rust
-        try:
-            record_gemini_worker_reply(hub, request.get("message_id"), "\n\n".join(output.assistant_texts))
-        except StoreError:
-            pass
-        next_state = "ready"
-        answer = result("ok", f"Gemini managed session relaunched and delivered successfully (conversation: {final})",
-                        new_pid)
+        new_pid = _usable_worker_pid(pid)
+        if new_pid is None:
+            next_state, answer = "queued", result(
+                "errored", "Gemini worker reported no pid; managed session not registered")
+        else:
+            final = (output.session_id if output.session_id is not None
+                     else (conversation if conversation is not None else "general"))
+            try:
+                hs.register_managed_harness_session(hub, "gemini", workspace, final, new_pid)
+            except StoreError:
+                pass  # `let _ =` in Rust
+            try:
+                record_gemini_worker_reply(
+                    hub, request.get("message_id"), "\n\n".join(output.assistant_texts))
+            except StoreError:
+                pass
+            next_state = "ready"
+            answer = result(
+                "ok",
+                f"Gemini managed session relaunched and delivered successfully (conversation: {final})",
+                new_pid)
     try:
         hs.release_harness_writer(hub, "gemini", workspace, owner, next_state)
     except StoreError:
