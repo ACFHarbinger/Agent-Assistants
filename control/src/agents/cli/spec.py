@@ -433,7 +433,7 @@ def build() -> Command:
     root = cmd(
         "ca", "Agent-Assistants shared hub CLI",
         opt("home", "Hub data directory (contains hub.db, journals/, markdown/, wake/). Defaults to "
-            "$CA_HOME or ~/.coding-assistants", parser=path, env="CA_HOME"),
+            "$CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca", parser=path, env="CA_HOME"),
         cmd("init", "Create the hub data directory and database if they don't exist yet"),
         _memory(), _msg(), _wake(), _journal(), _agent(),
         cmd("agents", "Backward-compatible alias for `agent list`"),

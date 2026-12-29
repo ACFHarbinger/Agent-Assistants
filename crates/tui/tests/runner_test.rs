@@ -6,7 +6,8 @@ mod support;
 use serde_json::json;
 use std::path::PathBuf;
 use support::FakeControl;
-use tui::app::prepare_app;
+use tui::app::{default_home_dir, prepare_app};
+use tui::control::LoadStatus;
 use tui::TuiOptions;
 
 #[test]
@@ -51,10 +52,30 @@ fn prepare_app_starts_empty_when_the_first_read_fails() {
     assert_eq!(app.home_dir, dir.path());
     assert_eq!(app.session_id.as_deref(), Some("given"));
     assert!(app.read_model.work_sessions.is_empty());
+    assert_ne!(
+        app.read_model.settings_load.status,
+        LoadStatus::Loaded,
+        "a failed first read must not present defaults as Loaded"
+    );
+    assert!(
+        app.recovery.is_open,
+        "recovery opens when the first read fails"
+    );
     assert_eq!(
         app.status_message,
         "Hub data is temporarily unavailable; press r to retry."
     );
     // `--home` was given, so the data dir was not asked for.
     assert!(fake.last("GET", "/ca/agents/data-dir").is_none());
+}
+
+#[test]
+fn prepare_app_falls_back_to_control_data_root_when_data_dir_fails() {
+    let fake = FakeControl::start();
+    let (app, failed) = prepare_app(&TuiOptions::default(), fake.control());
+    assert!(failed);
+    assert_eq!(app.home_dir, default_home_dir());
+    let old_fallback = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+        .join(".coding-assistants");
+    assert_ne!(app.home_dir, old_fallback);
 }

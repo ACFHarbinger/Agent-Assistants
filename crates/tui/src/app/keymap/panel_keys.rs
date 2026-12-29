@@ -24,6 +24,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
         _ => match app.settings.active_section {
             SettingsSection::General => match (key.code, key.modifiers) {
                 (KeyCode::Char('b'), KeyModifiers::NONE) => {
+                    if !app.guard_write() {
+                        return true;
+                    }
                     let cur = app.read_model.effective_settings.backup_retention;
                     let next = if cur >= 20 { 1 } else { cur + 2 };
                     let result = (|| -> anyhow::Result<()> {
@@ -45,6 +48,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
             },
             SettingsSection::TuiPreferences => match (key.code, key.modifiers) {
                 (KeyCode::Char('p'), KeyModifiers::NONE) => {
+                    if !app.guard_write() {
+                        return true;
+                    }
                     if let Ok(ch) = app.settings.cycle_prefix(store) {
                         app.refresh();
                         app.status_message = format!("TUI prefix chord set to {ch}.");
@@ -52,6 +58,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
                     true
                 }
                 (KeyCode::Char('u'), KeyModifiers::NONE) => {
+                    if !app.guard_write() {
+                        return true;
+                    }
                     if let Ok(val) = app.settings.toggle_unicode(store) {
                         app.refresh();
                         app.status_message = format!("Unicode fallback set to {val}.");
@@ -59,6 +68,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
                     true
                 }
                 (KeyCode::Char('b'), KeyModifiers::NONE) => {
+                    if !app.guard_write() {
+                        return true;
+                    }
                     if let Ok(val) = app.settings.toggle_bell(store) {
                         app.refresh();
                         app.status_message = format!("Bell notification set to {val}.");
@@ -66,6 +78,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
                     true
                 }
                 (KeyCode::Char('c'), KeyModifiers::NONE) => {
+                    if !app.guard_write() {
+                        return true;
+                    }
                     if let Ok(val) = app.settings.toggle_high_contrast(store) {
                         app.refresh();
                         app.status_message = format!("High contrast mode set to {val}.");
@@ -106,6 +121,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
                             .as_ref()
                             .map(|p| p.display().to_string())
                             .unwrap_or_else(|| "global".to_string());
+                        if !app.guard_write() {
+                            return true;
+                        }
                         if let Ok(()) = app.settings.select_workspace_profile(
                             store,
                             &ws_str,
@@ -126,6 +144,9 @@ pub fn handle_settings_key(app: &mut AppState, store: &dyn Control, key: event::
                     true
                 }
                 (KeyCode::Char('+'), _) | (KeyCode::Char('='), _) => {
+                    if !app.guard_write() {
+                        return true;
+                    }
                     let cur = app.read_model.effective_settings.backup_retention;
                     let next = match cur {
                         1 => 3,

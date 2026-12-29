@@ -247,6 +247,12 @@ impl HarnessWorkspaceState {
                 "deepseek is a web-app harness; embed dsh in the dashboard, not a TUI PTY".into(),
             );
         }
+        let exe_name = harness.executable();
+        let program = find_in_path(exe_name, self.exe_search_path.as_deref())
+            .ok_or_else(|| format!("executable not found: {exe_name}"))?
+            .display()
+            .to_string();
+
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
@@ -256,20 +262,6 @@ impl HarnessWorkspaceState {
                 pixel_height: 0,
             })
             .map_err(|e| format!("Failed to open PTY: {e}"))?;
-
-        let exe_name = harness.executable();
-        let program = find_in_path(exe_name, self.exe_search_path.as_deref())
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| {
-                // The fallback remains an explicitly owned interactive shell,
-                // but is spawned directly. Do not build a `sh -c` string from
-                // the workspace path: valid paths may contain shell syntax.
-                if cfg!(windows) {
-                    "cmd.exe".into()
-                } else {
-                    "sh".into()
-                }
-            });
 
         let mut cmd = CommandBuilder::new(&program);
         cmd.cwd(&workspace);

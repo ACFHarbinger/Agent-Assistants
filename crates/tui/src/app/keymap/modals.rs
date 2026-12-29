@@ -333,6 +333,10 @@ pub fn handle_danger_modal_key(
                 app.status_message = String::from("Danger action cancelled.");
             }
             DangerButton::Confirm => {
+                if !app.guard_write() {
+                    app.danger.error_message = Some(app.status_message.clone());
+                    return true;
+                }
                 match app.danger.execute(store, app.workspace_path.as_deref()) {
                     Ok(msg) => {
                         app.refresh();
@@ -380,6 +384,10 @@ pub fn handle_recovery_modal_key(
             app.recovery.select_next_backup(total);
         }
         KeyCode::Enter | KeyCode::Char('r') => {
+            if !app.guard_write() {
+                app.recovery.error_message = Some(app.status_message.clone());
+                return true;
+            }
             match app
                 .recovery
                 .restore_selected(store, &app.read_model.backups)
@@ -393,15 +401,21 @@ pub fn handle_recovery_modal_key(
                 }
             }
         }
-        KeyCode::Char('x') | KeyCode::Char('Q') => match app.recovery.quarantine_and_reset(store) {
-            Ok(quarantined) => {
-                app.refresh();
-                app.status_message = format!("Quarantined settings to {quarantined}.");
+        KeyCode::Char('x') | KeyCode::Char('Q') => {
+            if !app.guard_write() {
+                app.recovery.error_message = Some(app.status_message.clone());
+                return true;
             }
-            Err(e) => {
-                app.recovery.error_message = Some(e.to_string());
+            match app.recovery.quarantine_and_reset(store) {
+                Ok(quarantined) => {
+                    app.refresh();
+                    app.status_message = format!("Quarantined settings to {quarantined}.");
+                }
+                Err(e) => {
+                    app.recovery.error_message = Some(e.to_string());
+                }
             }
-        },
+        }
         _ => {}
     }
     true

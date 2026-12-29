@@ -5,6 +5,7 @@ mod support;
 use serde_json::json;
 use support::{golden_output, FakeControl};
 use tempfile::tempdir;
+use tui::control::{EffectiveSettings, LoadStatus};
 use tui::HubReadModel;
 
 #[test]
@@ -120,4 +121,16 @@ fn test_routes_control_lacks_fall_back_to_empty() {
         err.to_string(),
         "not available from control yet: settings_list_backups"
     );
+}
+
+#[test]
+fn test_empty_read_model_is_not_loaded() {
+    let model = HubReadModel::empty(EffectiveSettings::default());
+    assert_ne!(model.settings_load.status, LoadStatus::Loaded);
+    match model.settings_load.status {
+        LoadStatus::Unreadable { reason } => {
+            assert!(reason.contains("could not be read"), "{reason}");
+        }
+        other => panic!("expected Unreadable after a failed read, got {other:?}"),
+    }
 }

@@ -220,6 +220,19 @@ impl AppState {
         self.status_message = format!("Loaded work session '{name}' ({session_id}).");
     }
 
+    /// Reject a settings, danger, or recovery write when `settings.toml`
+    /// changed under this instance. Esc may hide the banner; the next write
+    /// still re-checks.
+    pub fn guard_write(&mut self) -> bool {
+        match self.conflict.guard_write(&self.home_dir) {
+            Ok(()) => true,
+            Err(err) => {
+                self.status_message = err.to_string();
+                false
+            }
+        }
+    }
+
     pub fn refresh(&mut self) {
         self.conflict.update_stamp(&self.home_dir);
         self.harnesses.drain_all();
