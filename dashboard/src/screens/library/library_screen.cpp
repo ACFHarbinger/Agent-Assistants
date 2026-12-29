@@ -257,13 +257,19 @@ void LibraryWidget::refresh_vault_view() {
 }
 
 void LibraryWidget::reload() {
+  const int generation = property("reloadGeneration").toInt() + 1;
+  setProperty("reloadGeneration", generation);
   status_strip_->set_loading(QStringLiteral("Loading the library…"));
   ++in_flight_;
   ++in_flight_;
   error_label_->hide();
   load_vault_notes();
 
-  api_.get("/catalog", [this](const rp::dashboard::ApiResponse& cat_rep) {
+  api_.get("/catalog", [this, generation](const rp::dashboard::ApiResponse& cat_rep) {
+    if (generation != property("reloadGeneration").toInt()) {
+      if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+      return;
+    }
     const QByteArray& body = cat_rep.raw_body;
     const int st = cat_rep.status;
     if (cat_rep.ok) {
@@ -290,7 +296,11 @@ void LibraryWidget::reload() {
     }
   });
 
-  api_.get("/ledger", [this](const rp::dashboard::ApiResponse& led_rep) {
+  api_.get("/ledger", [this, generation](const rp::dashboard::ApiResponse& led_rep) {
+    if (generation != property("reloadGeneration").toInt()) {
+      if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+      return;
+    }
     const QByteArray& body = led_rep.raw_body;
     const int st = led_rep.status;
     if (led_rep.ok) {

@@ -1,11 +1,15 @@
 // Offscreen GUI smoke for the native dashboard Search screen (#229).
 #include "screens/search/search_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
+#include <QMetaObject>
 #include <QPushButton>
 #include <QTest>
+#include <cassert>
 #include <clocale>
 #include <iostream>
 #include "support/isolated_settings.hpp"
@@ -138,6 +142,47 @@ int main(int argc, char** argv) {
   if (graph->text() != QStringLiteral("Graph neighbourhood: not ready")) {
     std::cerr << "FAIL: bad graph payload must fall back\n";
     return 1;
+  }
+
+  // A late preview reply must not replace a newer request.
+  {
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("POST /pipeline/query/preview", 200, R"({"preview_count":1})");
+    fake.delay("POST /pipeline/query/preview", 250);
+    SearchWidget preview;
+    preview.set_api_client(fake.make_client(&preview));
+    preview.show();
+    QPushButton* refresh = nullptr;
+    for (auto* button : preview.findChildren<QPushButton*>()) {
+      if (button->text() == QStringLiteral("Refresh")) refresh = button;
+    }
+    if (!refresh) {
+      std::cerr << "FAIL: search preview Refresh button missing\n";
+      return 1;
+    }
+    refresh->click();
+    QElapsedTimer clock;
+    clock.start();
+    while (fake.count("POST", "/pipeline/query/preview") < 1 && clock.elapsed() < 2000)
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    fake.reply("POST /pipeline/query/preview", 200, R"({"preview_count":9})");
+    fake.delay("POST /pipeline/query/preview", 0);
+    refresh->click();
+    clock.restart();
+    while (fake.count("POST", "/pipeline/query/preview") < 2 && clock.elapsed() < 2000)
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    clock.restart();
+    while (clock.elapsed() < 400) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    bool saw_new = false;
+    bool saw_old = false;
+    for (auto* label : preview.findChildren<QLabel*>()) {
+      saw_new |= label->text().contains(QStringLiteral("Preview count: 9"));
+      saw_old |= label->text().contains(QStringLiteral("Preview count: 1"));
+    }
+    if (!saw_new || saw_old) {
+      std::cerr << "FAIL: late preview reply replaced the newer request\n";
+      return 1;
+    }
   }
 
   std::cout << "search_gui_smoke_test OK (offscreen)\n";

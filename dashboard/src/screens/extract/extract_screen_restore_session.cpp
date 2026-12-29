@@ -181,9 +181,12 @@ void ExtractScreenWidget::load_output_folder_gallery(const QString& dir_path) {
     return;
   }
   const QString encoded = QString::fromUtf8(QUrl::toPercentEncoding(clean));
+  const int generation = property("outputFolderLoadGeneration").toInt() + 1;
+  setProperty("outputFolderLoadGeneration", generation);
   QPointer<ExtractScreenWidget> self(this);
-  api_->get_json("/extract/outputs?dir=" + encoded, [self, clean](const ApiResponse& resp) {
+  api_->get_json("/extract/outputs?dir=" + encoded, [self, clean, generation](const ApiResponse& resp) {
     if (!self) return;
+    if (self->property("outputFolderLoadGeneration").toInt() != generation) return;
     if (!resp.ok) {
       self->set_status("Failed to load output folder: " + resp.error);
       return;

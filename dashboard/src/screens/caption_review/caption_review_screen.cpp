@@ -216,7 +216,11 @@ bool CaptionReviewWidget::confirm_discard() {
 
 void CaptionReviewWidget::activate(const QString& bundle) {
     // Switching screens keeps the current editor alive, including its undo history.
-    if (busy_) return;
+    if (busy_) {
+        setProperty("pendingCaptionBundle", bundle);
+        setProperty("hasPendingCaptionBundle", true);
+        return;
+    }
     if (review_.bundle.empty()) {
         discover(bundle);
     } else if (!bundle.isEmpty() && bundle != bundle_id() && confirm_discard()) {
@@ -230,6 +234,12 @@ void CaptionReviewWidget::set_busy(bool busy) {
     reload_->setEnabled(!busy);
     content_->setEnabled(!busy && !review_.bundle.empty());
     save_->setEnabled(!busy && dirty());
+    if (!busy && property("hasPendingCaptionBundle").toBool()) {
+        const QString pending = property("pendingCaptionBundle").toString();
+        setProperty("hasPendingCaptionBundle", false);
+        setProperty("pendingCaptionBundle", QString());
+        activate(pending);
+    }
 }
 
 void CaptionReviewWidget::discover(const QString& requested) {

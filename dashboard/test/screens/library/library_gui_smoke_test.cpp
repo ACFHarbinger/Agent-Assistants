@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QListWidget>
 #include <QTimer>
@@ -7,6 +8,7 @@
 #include <iostream>
 #include "support/isolated_settings.hpp"
 
+#include "screens/ca_tasks/fake_control.hpp"
 #include "screens/library/library_screen.hpp"
 #include "screens/library/register.hpp"
 
@@ -65,6 +67,42 @@ int main(int argc, char** argv) {
     widget->reload();
     loop.exec();
     expect(cat_ok && led_ok, "LibraryWidget::reload() loaded live /catalog & /ledger");
+  }
+
+  // A late catalog/ledger reply must not replace a newer reload.
+  {
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("GET /catalog", 200,
+               R"({"workflows":[{"name":"old.v1","format":"x","pipeline":[],"issues":[]}],
+                   "prompts":[],"style":{},"nodes":[]})");
+    fake.reply("GET /ledger", 200, R"({"models_root":"/old","rows":[{"key":"old.safetensors"}]})");
+    fake.delay("GET /catalog", 250);
+    fake.delay("GET /ledger", 250);
+    LibraryWidget late;
+    late.set_api_client(fake.make_client(&late));
+    late.reload();
+    QElapsedTimer clock;
+    clock.start();
+    while ((fake.count("GET", "/catalog") < 1 || fake.count("GET", "/ledger") < 1) &&
+           clock.elapsed() < 2000)
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    fake.reply("GET /catalog", 200,
+               R"({"workflows":[{"name":"new.v1","format":"x","pipeline":[],"issues":[]}],
+                   "prompts":[],"style":{},"nodes":[]})");
+    fake.reply("GET /ledger", 200, R"({"models_root":"/new","rows":[{"key":"new.safetensors"}]})");
+    fake.delay("GET /catalog", 0);
+    fake.delay("GET /ledger", 0);
+    late.reload();
+    clock.restart();
+    while ((fake.count("GET", "/catalog") < 2 || fake.count("GET", "/ledger") < 2) &&
+           clock.elapsed() < 2000)
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    clock.restart();
+    while (clock.elapsed() < 400) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    expect(late.catalog().workflows.size() == 1 && late.catalog().workflows.front().name == "new.v1",
+           "late catalog reply must not replace the newer reload");
+    expect(late.ledger().rows.size() == 1 && late.ledger().rows.front().key == "new.safetensors",
+           "late ledger reply must not replace the newer reload");
   }
 
   std::cout << "library_gui_smoke_test: ALL PASS\n";

@@ -545,6 +545,44 @@ int main(int argc, char** argv) {
     assert(checked == 1);
   }
 
+  // Expand-cap truncation must mark the listing, not silently stop.
+  {
+    FakeControl control;
+    control.reply("GET /media", 200, R"({"roots":[{"id":"concepts","present":true}]})");
+    control.reply("GET /media/unreviewed", 200, R"({"total":0,"by_root":{}})");
+    control.reply("GET /media/list?root=concepts", 200,
+                  R"({"root":"concepts","path":"","dirs":["batch-1"],"files":[],"truncated":false})");
+    control.reply("GET /media/verdicts?root=concepts", 200, R"({"verdicts":[]})");
+    control.reply("GET /media/meta/list?root=concepts", 200, R"({"items":[]})");
+    QByteArray files = "[";
+    for (int i = 0; i < 501; ++i) {
+      if (i) files += ",";
+      files += QByteArray("{\"name\":\"f") + QByteArray::number(i) +
+               ".png\",\"kind\":\"image\",\"size\":10,\"mtime\":5,\"revision\":\"v\","
+               "\"has_record\":false,\"reviewed\":false,\"seen\":false}";
+    }
+    files += "]";
+    control.reply("GET /media/list?root=concepts&dir=batch-1", 200,
+                  QByteArray("{\"root\":\"concepts\",\"path\":\"batch-1\",\"dirs\":[],\"files\":") +
+                      files + ",\"truncated\":false}");
+    control.reply("GET /media/verdicts?root=concepts&dir=batch-1", 200, R"({"verdicts":[]})");
+    control.reply("GET /media/meta/list?root=concepts&dir=batch-1", 200, R"({"items":[]})");
+    ReviewWidget expand;
+    expand.set_api_client(control.make_client(&expand));
+    expand.resize(1280, 800);
+    expand.show();
+    expand.apply_nav_string("#/review?library=concepts");
+    assert(until([&] { return expand.filtered_items().size() >= 500; }));
+    assert(expand.position_text().contains(QStringLiteral("list truncated")));
+    // Drain thumbnail jobs before the widget dies; the provider's pool can
+    // otherwise deliver into a destroyed object.
+    QApplication::processEvents();
+    assert(until([&] {
+      const auto perf = expand.last_thumb_perf();
+      return perf.thumbs_total > 0 && perf.thumbs_ready >= perf.thumbs_total;
+    }));
+  }
+
   std::cout << "review_gui_smoke_test OK (offscreen)\n";
   return 0;
 }
