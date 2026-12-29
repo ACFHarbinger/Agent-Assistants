@@ -103,8 +103,19 @@ def roots() -> dict[str, Path]:
 
 
 def _tree_path(worktree_id: str | None) -> Path:
+    """Resolve a file lookup. An omitted id follows the listing read set.
+
+    A named known tree stays openable even when it is outside the current read
+    set, so task links and Review nav can still reach it. Several selected read
+    trees with no id must name a worktree instead of opening the write tree.
+    """
     if worktree_id:
         return worktrees.path_for(worktree_id)
+    trees = worktrees.read_paths()
+    if len(trees) == 1:
+        return trees[0][1]
+    if len(trees) > 1:
+        raise JobError("worktree is required")
     return worktrees.write_path()
 
 
@@ -234,8 +245,11 @@ def list_dir(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
     for ident, _path in trees:
         try:
             one = _list_one(root_name, rel, ident)
-        except JobError:
-            # A tree missing this folder is skipped when merging.
+        except JobError as exc:
+            # A bad path must not vanish from the merged listing. Skip only a
+            # missing folder (or a tree that disappeared) when merging.
+            if str(exc) == "invalid media path":
+                raise
             if rel:
                 continue
             one = {"root": root_name, "path": "", "dirs": [], "files": [], "truncated": False,
@@ -319,9 +333,24 @@ def latest_verdicts(root_name: str, rel_dir: str = "", worktree_id: str | None =
     current = []
     directories: dict[str, Path] = {}
     for (tree, rel), row in latest.items():
+        lookup_id = tree or worktree_id
         try:
+            # Untagged historical rows have no tree. With several read trees and
+            # no requested id, match the file in the read set instead of opening
+            # the write tree or dropping the row.
+            if (not lookup_id and not _fixed(root_name)
+                    and len(worktrees.read_paths()) > 1):
+                for ident, _path in worktrees.read_paths():
+                    try:
+                        candidate = _resolve(root_name, rel, ident)
+                    except (JobError, OSError, RuntimeError):
+                        continue
+                    if _matches_file(row, candidate):
+                        current.append(row)
+                        break
+                continue
             if tree not in directories:
-                directories[tree] = _root(root_name, tree or worktree_id)
+                directories[tree] = _root(root_name, lookup_id)
             path = _resolve_under(directories[tree], root_name, rel)
         except (JobError, OSError, RuntimeError):
             continue

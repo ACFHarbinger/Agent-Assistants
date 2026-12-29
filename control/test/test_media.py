@@ -87,6 +87,52 @@ class MediaTests(unittest.TestCase):
         self.assertTrue(listing["truncated"])
         self.assertIsNone(listing["worktree"])
 
+    def test_omitted_worktree_file_lookup_follows_the_read_set(self):
+        trees = {}
+        for ident, payload in (("read", b"read"), ("write", b"write"), ("other", b"other")):
+            root = Path(self._tmp.name) / ident
+            folder = root / "game" / "art" / "ui" / "icons"
+            folder.mkdir(parents=True)
+            (folder / "mark.png").write_bytes(b"\x89PNG\r\n\x1a\n" + payload)
+            trees[ident] = root
+        env = {"ROGUE_PLAY_MEDIA_UI": ""}
+        with patch.dict(os.environ, env), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("read", trees["read"])]), \
+                patch.object(media.worktrees, "write_path", return_value=trees["write"]), \
+                patch.object(media.worktrees, "path_for", side_effect=trees.__getitem__):
+            path, _mime = media.file_info("ui", "icons/mark.png")
+            self.assertEqual(path.read_bytes()[-4:], b"read")
+            named, _mime = media.file_info("ui", "icons/mark.png", "other")
+            self.assertEqual(named.read_bytes()[-5:], b"other")
+        with patch.dict(os.environ, env), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("read", trees["read"]), ("write", trees["write"])]), \
+                patch.object(media.worktrees, "write_path", return_value=trees["write"]), \
+                patch.object(media.worktrees, "path_for", side_effect=trees.__getitem__):
+            with self.assertRaises(JobError) as ctx:
+                media.file_info("ui", "icons/mark.png")
+            self.assertIn("worktree is required", str(ctx.exception))
+            path, _mime = media.file_info("ui", "icons/mark.png", "read")
+            self.assertEqual(path.read_bytes()[-4:], b"read")
+
+    def test_merged_listing_reraises_an_invalid_path(self):
+        trees = {}
+        for ident in ("tree-a", "tree-b"):
+            root = Path(self._tmp.name) / ident
+            (root / "game" / "art" / "ui" / "icons").mkdir(parents=True)
+            trees[ident] = root
+        with patch.dict(os.environ, {"ROGUE_PLAY_MEDIA_UI": ""}), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("tree-a", trees["tree-a"]), ("tree-b", trees["tree-b"])]), \
+                patch.object(media.worktrees, "path_for", side_effect=trees.__getitem__):
+            missing = media.list_dir("ui", "missing-folder")
+            self.assertEqual(missing["files"], [])
+            self.assertEqual(missing["dirs"], [])
+            with self.assertRaises(JobError) as ctx:
+                media.list_dir("ui", "../etc")
+            self.assertIn("invalid media path", str(ctx.exception))
+
     def test_review_writes_are_overseer_only(self):
         for path in ("/media/verdict", "/media/seen", "/media/seen/dir",
                      "/media/meta", "/media/meta/sync"):

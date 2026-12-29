@@ -52,6 +52,24 @@ except Exception as _exc:  # noqa: BLE001
 else:
     RP_HANDLER_ERROR = None
 
+_PIPELINE_SUMMARY_LIMIT_DEFAULT = 200
+_PIPELINE_SUMMARY_LIMIT_MAX = 200
+
+
+def _pipeline_summary_limit(query: dict[str, list[str]] | None) -> int:
+    """``limit`` for ``GET /jobs/pipeline?summary=1``. Omitted keeps the default 200."""
+    values = (query or {}).get("limit")
+    if not values:
+        return _PIPELINE_SUMMARY_LIMIT_DEFAULT
+    raw = (values[0] or "").strip()
+    try:
+        limit = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise JobError("limit must be an integer from 1 to 200") from exc
+    if not 1 <= limit <= _PIPELINE_SUMMARY_LIMIT_MAX:
+        raise JobError("limit must be an integer from 1 to 200")
+    return limit
+
 
 class RPHandlerMixin:
     def _dispatch_rp(self, method: str, path: str, parsed) -> None:
@@ -368,7 +386,8 @@ class RPHandlerMixin:
             if job_id:
                 body = supervisor.store.get(job_id)
             elif (query or {}).get("summary") == ["1"]:
-                body = {"jobs": supervisor.store.list_summaries()}
+                body = {"jobs": supervisor.store.list_summaries(
+                    limit=_pipeline_summary_limit(query))}
             else:
                 body = {"jobs": supervisor.store.list(newest_first=True)}
             self._send(200, body)

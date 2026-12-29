@@ -116,6 +116,31 @@ class LoreIndexShapeTests(unittest.TestCase):
             self.assertIsNotNone(by_id[cid]["squad_source"], cid)
             self.assertEqual(by_id[cid]["squad_source"]["file"], SQUAD2_DOC_REL)
 
+    @needs_host("docs/design/bibles/lore_bible.md")
+    def test_blake_delilah_elizabeth_inori_copy_bible_headers_when_present(self) -> None:
+        # Copy a §5 header only when the bible actually has one. A name that
+        # appears only on the §7 map is not a lore header.
+        lines = (self.repo / LORE_BIBLE_REL).read_text(encoding="utf-8").splitlines()
+        headers = [line.strip() for line in lines if line.startswith("### ")]
+        by_id = {c["id"]: c for c in self.index["characters"]}
+        table = {row[0]: row for row in lore_index._CHARACTERS}
+        for cid, token in (
+            ("blake", "Blake Hale"),
+            ("delilah", "Delilah Morrow"),
+            ("elizabeth", "Elizabeth Ashford"),
+            ("inori", "Inori Kagura"),
+        ):
+            found = [header for header in headers if token in header]
+            if found:
+                self.assertEqual(table[cid][5], found[0], cid)
+                self.assertTrue(table[cid][6], cid)
+                self.assertIsNotNone(by_id[cid]["lore"], cid)
+                self.assertEqual(by_id[cid]["lore"]["file"], LORE_BIBLE_REL, cid)
+            else:
+                self.assertIsNone(table[cid][5], cid)
+                self.assertIsNone(table[cid][6], cid)
+                self.assertIsNone(by_id[cid]["lore"], cid)
+
     def test_regions_pass_through_with_split_confidence(self) -> None:
         ids = [r["id"] for r in self.index["regions"]]
         self.assertEqual(ids, EXPECTED_REGION_IDS)
