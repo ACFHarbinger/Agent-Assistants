@@ -133,6 +133,7 @@ class MainWindow : public QMainWindow {
   void refresh_tasks_unread();
   void set_tasks_unread_count(int unread);
   int tasks_unread_count() const { return tasks_unread_count_; }
+  QString tasks_unread_error() const { return tasks_unread_error_; }
   // Floating open-tasks tray over every screen (collapsible).
   TaskTrayWidget* task_tray() const { return task_tray_; }
   // Global active /jobs/pipeline progress & cancel strip (#600).
@@ -362,6 +363,7 @@ class MainWindow : public QMainWindow {
   bool tasks_unread_in_flight_ = false;
   bool first_painted_ = false;
   int tasks_unread_count_ = 0;
+  QString tasks_unread_error_;
   int questions_waiting_count_ = 0;
   QString newest_question_id_;
   QString last_notified_question_id_;

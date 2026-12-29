@@ -3,9 +3,12 @@
 #include <QDialog>
 #include <QBuffer>
 #include <QElapsedTimer>
+#include <QFrame>
 #include <QImage>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QListWidget>
+#include <QNetworkReply>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -358,6 +361,86 @@ std::set<std::string> large_text_keeps_actions_reachable(const std::filesystem::
   qunsetenv("RP_CATALOG_SESSION_TOKEN");
   qunsetenv("RP_CATALOG_SESSION_ORIGIN");
   return skipped;
+}
+
+QByteArray overview_payload(int pending) {
+  return QByteArray("{\"jobs\":{\"pending\":") + QByteArray::number(pending) +
+         ",\"ready_for_batch\":0,\"kept\":0,\"rejected\":0},\"sets\":0,\"drafts\":0,\"prompts\":0,"
+         "\"workflows\":[],\"models_root\":\"\",\"pipeline\":[]}";
+}
+
+bool api_waiting(const rp::dashboard::ApiClient& api) {
+  for (const auto* reply : api.findChildren<QNetworkReply*>()) {
+    if (reply->isRunning()) return true;
+  }
+  return false;
+}
+
+template <typename Done>
+bool pump_until(Done done, int limit_ms = 8000) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done() && clock.elapsed() < limit_ms) QApplication::processEvents(QEventLoop::AllEvents, 20);
+  return done();
+}
+
+QFrame* overview_strip(QWidget* widget) {
+  return widget->findChild<QFrame*>(QStringLiteral("screen_status_strip"));
+}
+
+void overview_drops_stale_replies() {
+  using rp::dashboard::overview::OverviewWidget;
+  rp::dashboard::test::FakeControl control;
+  QObject holder;
+  rp::dashboard::ApiClient* api = control.make_client(&holder);
+  OverviewWidget widget;
+  widget.set_api_client(api);
+  widget.resize(960, 640);
+  widget.show();
+  QApplication::processEvents();
+
+  QFrame* strip = overview_strip(&widget);
+  check(strip != nullptr, "overview stale: status strip is present");
+
+  // A late older success must not overwrite a newer load.
+  control.reply("GET /overview", 200, overview_payload(1));
+  control.delay("GET /overview", 350);
+  widget.reload();
+  check(pump_until([&] { return control.count("GET", "/overview") >= 1; }),
+        "overview stale: first reload asked /overview");
+  control.reply("GET /overview", 200, overview_payload(7));
+  control.delay("GET /overview", 0);
+  widget.reload();
+  check(pump_until([&] { return widget.data().jobs.pending == 7 && !api_waiting(*api); }),
+        "overview stale: newer reply applied");
+  check(pump_until([&] { return !api_waiting(*api); }, 2000),
+        "overview stale: delayed older reply finished");
+  QApplication::processEvents();
+  check(widget.data().jobs.pending == 7, "overview stale: older reply did not overwrite the newer load");
+  check(strip && strip->property("statusState").toString() == QLatin1String("hidden"),
+        "overview stale: strip settles after the newer reply");
+
+  // A failed first request followed by a successful second one must settle.
+  control.reply("GET /overview", 500, R"({"error":"overview failed"})");
+  control.delay("GET /overview", 350);
+  widget.reload();
+  check(pump_until([&] { return control.count("GET", "/overview") >= 3; }),
+        "overview stale: failed reload asked /overview");
+  control.reply("GET /overview", 200, overview_payload(4));
+  control.delay("GET /overview", 0);
+  widget.reload();
+  check(pump_until([&] { return widget.data().jobs.pending == 4 && !api_waiting(*api); }),
+        "overview stale: success after a failed first request applied");
+  check(strip && strip->property("statusState").toString() == QLatin1String("hidden"),
+        "overview stale: failed then successful reload settles the strip");
+
+  // A failed latest reply keeps the last good overview and shows the error.
+  control.reply("GET /overview", 500, R"({"error":"overview failed"})");
+  control.delay("GET /overview", 0);
+  widget.reload();
+  check(pump_until([&] { return strip && strip->property("statusState").toString() == QLatin1String("error"); }),
+        "overview stale: latest failure shows on the strip");
+  check(widget.data().jobs.pending == 4, "overview stale: failed reply keeps the last good overview");
 }
 
 }  // namespace
@@ -1443,6 +1526,9 @@ int main(int argc, char* argv[]) {
     std::filesystem::create_directories(text_root, ec);
     skipped = large_text_keeps_actions_reachable(text_root);
   }
+
+  // 13. Overview reload drops a stale /overview reply and keeps the last good data.
+  overview_drops_stale_replies();
 
   std::filesystem::remove_all(tmp_root, ec);
   if (g_failures > 0) return 1;

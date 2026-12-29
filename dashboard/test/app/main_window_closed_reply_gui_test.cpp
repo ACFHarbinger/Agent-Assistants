@@ -5,6 +5,7 @@
 // go on to draw; freed memory is overwritten so that a call into it crashes every time.
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QNetworkReply>
 #include <QPushButton>
 
@@ -119,6 +120,70 @@ void test_status_replies(const std::filesystem::path& root) {
   shell.close_and_drain("status");
 }
 
+QLabel* status_label(const MainWindow& window) {
+  for (QLabel* label : window.findChildren<QLabel*>()) {
+    if (label->accessibleName() == "Status message") return label;
+  }
+  return nullptr;
+}
+
+const char* kUnreadTasks = R"({
+  "unread": 2, "pending": 1, "open": 1,
+  "tasks": [{
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "title": "Hold the tray",
+    "status": "pending",
+    "where": "Tasks",
+    "created_by": "grok",
+    "created_at": "2026-12-29T00:00:00Z",
+    "read_at": null,
+    "items": [],
+    "history": []
+  }]
+})";
+
+void test_unread_poll_failure(const std::filesystem::path& root) {
+  Shell shell(root);
+  shell.control.reply("GET /tasks", 200, kUnreadTasks);
+  shell.window->check_control_health();
+  check(pump_until([&] {
+          return shell.window->is_control_online() && shell.window->tasks_unread_count() == 2 &&
+                 shell.window->task_tray() && shell.window->task_tray()->row_count() == 1;
+        }),
+        "unread poll: first /tasks reply fills the badge and tray");
+  const int tray_rows = shell.window->task_tray() ? shell.window->task_tray()->row_count() : -1;
+  const QString tray_header = shell.window->task_tray() ? shell.window->task_tray()->header_text() : QString();
+
+  shell.control.reply("GET /tasks", 500, R"({"error":"tasks store unreadable"})");
+  const int asked = shell.control.count("GET", "/tasks");
+  shell.window->refresh_tasks_unread();
+  check(pump_until([&] { return shell.control.count("GET", "/tasks") > asked && !waiting(*shell.api); }),
+        "unread poll: failed /tasks GET finished");
+  check(shell.window->tasks_unread_count() == 2, "unread poll: failed GET keeps the last unread badge");
+  check(shell.window->task_tray() && shell.window->task_tray()->row_count() == tray_rows &&
+            shell.window->task_tray()->header_text() == tray_header,
+        "unread poll: failed GET keeps the last tray");
+  check(!shell.window->tasks_unread_error().isEmpty(), "unread poll: failed GET records an error");
+  check(shell.window->tasks_unread_error().contains(QStringLiteral("Could not refresh unread tasks")),
+        "unread poll: failed GET names the unread poll");
+  QLabel* footer = status_label(*shell.window);
+  check(footer != nullptr && footer->text().contains(QStringLiteral("Could not refresh unread tasks")),
+        "unread poll: failed GET is visible on the status line");
+  check(shell.window->task_tray() && shell.window->task_tray()->header_button() &&
+            shell.window->task_tray()->header_button()->toolTip().contains(
+                QStringLiteral("Could not refresh unread tasks")),
+        "unread poll: failed GET is visible on the tray");
+
+  shell.control.reply("GET /tasks", 200, R"({"unread":0,"pending":0,"open":0,"tasks":[]})");
+  const int asked_again = shell.control.count("GET", "/tasks");
+  shell.window->refresh_tasks_unread();
+  check(pump_until([&] {
+          return shell.control.count("GET", "/tasks") > asked_again &&
+                 shell.window->tasks_unread_count() == 0 && shell.window->tasks_unread_error().isEmpty();
+        }),
+        "unread poll: a later success clears the error and updates the badge");
+}
+
 void test_reminders_switch(const std::filesystem::path& root) {
   Shell shell(root);
   shell.window->check_control_health();
@@ -159,6 +224,7 @@ int main(int argc, char* argv[]) {
   test_health_reply(root);
   test_status_replies(root);
   test_reminders_switch(root);
+  test_unread_poll_failure(root);
 
   std::filesystem::remove_all(root, ec);
   std::cout << "main_window_closed_reply_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
