@@ -35,14 +35,20 @@ class BoardClient(_ClaimsMixin):
         self._schema_mem: dict[str, Any] | None = None
 
     def _run_gh(self, args: list[str], *, input_text: str | None = None) -> str:
+        """Run ``gh``. Retry transient failures only for reads and idempotent updates.
+
+        Timeouts already refuse replay in ``default_gh_runner``. Non-idempotent
+        writes such as ``issue create`` and ``issue comment`` are never retried.
+        """
         attempts = max(1, self.config.max_retries + 1)
         last_err = ""
+        retryable = _gh_may_retry(args, input_text)
         for attempt in range(attempts):
             res = self._runner(args, input_text)
             if res.returncode == 0:
                 return res.stdout
             last_err = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
-            if attempt + 1 < attempts and _is_transient(last_err):
+            if attempt + 1 < attempts and retryable and _is_transient(last_err):
                 cap = self.config.base_backoff_s * (2**attempt)
                 delay = self._rng.uniform(0.0, cap)
                 self._sleep_fn(delay)
@@ -363,4 +369,50 @@ from .config import (
     normalize_agent,
     utc_now,
 )
+
+_RETRYABLE_GH_PREFIXES = {
+    ("project", "view"),
+    ("project", "field-list"),
+    ("project", "item-list"),
+    ("issue", "view"),
+    ("issue", "list"),
+    ("issue", "close"),
+    ("issue", "reopen"),
+}
+_NON_IDEMPOTENT_GH_PREFIXES = {
+    ("issue", "create"),
+    ("issue", "comment"),
+    ("project", "item-add"),
+}
+
+
+def _graphql_may_retry(input_text: str | None) -> bool:
+    """Retry GraphQL reads and field-value updates; refuse other mutations."""
+    if not input_text:
+        return False
+    try:
+        payload = json.loads(input_text)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    query = str(payload.get("query") or "").lstrip()
+    if not query:
+        return False
+    if query.lower().startswith("mutation"):
+        return "updateProjectV2ItemFieldValue" in query
+    return True
+
+
+def _gh_may_retry(args: list[str], input_text: str | None = None) -> bool:
+    """True when a transient ``gh`` failure may be replayed safely."""
+    if len(args) >= 2:
+        prefix = (args[0], args[1])
+        if prefix in _NON_IDEMPOTENT_GH_PREFIXES:
+            return False
+        if prefix in _RETRYABLE_GH_PREFIXES:
+            return True
+        if prefix == ("api", "graphql"):
+            return _graphql_may_retry(input_text)
+    return False
 

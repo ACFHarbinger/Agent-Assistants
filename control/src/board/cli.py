@@ -60,22 +60,25 @@ def _build_parser() -> argparse.ArgumentParser:
     p_start = sub.add_parser("start", help="Move an issue to In progress with a Now message")
     p_start.add_argument("issue", type=int, help="GitHub issue number")
     p_start.add_argument("--now", dest="now_text", required=True, help="Current work summary")
-    p_start.add_argument("--agent", default=None, help="Optional Agent update")
+    p_start.add_argument("--agent", default=None, help="Acting agent; required when the item is held")
     p_start.add_argument("--next", dest="next_action", default=None, help="Optional Next action")
 
     p_beat = sub.add_parser("beat", help="Refresh the Heartbeat timestamp on an issue")
     p_beat.add_argument("issue", type=int, help="GitHub issue number")
+    p_beat.add_argument("--agent", default=None, help="Acting agent; required when the item is held")
     p_beat.add_argument("--now", dest="now_text", default=None, help="Optional updated Now summary")
     p_beat.add_argument("--next", dest="next_action", default=None, help="Optional updated Next action")
 
     p_block = sub.add_parser("block", help="Mark an issue Blocked or Needs ACFHarbinger")
     p_block.add_argument("issue", type=int, help="GitHub issue number")
     p_block.add_argument("--on", required=True, help="Who/what blocks it ('afonso' -> Needs ACFHarbinger)")
+    p_block.add_argument("--agent", default=None, help="Acting agent; required when the item is held")
     p_block.add_argument("--note", default="", help="Optional blocker context")
     p_block.add_argument("--comment", action="store_true", help="Also post blocker note as issue comment")
 
     p_done = sub.add_parser("done", help="Hand an issue off to Review (never Done)")
     p_done.add_argument("issue", type=int, help="GitHub issue number")
+    p_done.add_argument("--agent", default=None, help="Acting agent; required when the item is held")
     p_done.add_argument("--note", default="", help="Commit/branch review summary")
     p_done.add_argument("--next", dest="next_action", default="Overseer review", help="Next action text")
     p_done.add_argument("--comment", action="store_true", help="Also post review handoff comment")
@@ -143,7 +146,12 @@ def main(argv: list[str] | None = None, *, client: BoardClient | None = None) ->
             return 0
 
         if args.command == "beat":
-            res = board.heartbeat_issue(args.issue, now_text=args.now_text, next_action=args.next_action)
+            res = board.heartbeat_issue(
+                args.issue,
+                agent=args.agent,
+                now_text=args.now_text,
+                next_action=args.next_action,
+            )
             if args.as_json:
                 _print_json(res)
             else:
@@ -151,7 +159,13 @@ def main(argv: list[str] | None = None, *, client: BoardClient | None = None) ->
             return 0
 
         if args.command == "block":
-            res = board.block_issue(args.issue, on=args.on, note=args.note, comment=args.comment)
+            res = board.block_issue(
+                args.issue,
+                on=args.on,
+                note=args.note,
+                comment=args.comment,
+                agent=args.agent,
+            )
             if args.as_json:
                 _print_json(res)
             else:
@@ -164,6 +178,7 @@ def main(argv: list[str] | None = None, *, client: BoardClient | None = None) ->
                 note=args.note,
                 next_action=args.next_action,
                 comment=args.comment,
+                agent=args.agent,
             )
             if args.as_json:
                 _print_json(res)
