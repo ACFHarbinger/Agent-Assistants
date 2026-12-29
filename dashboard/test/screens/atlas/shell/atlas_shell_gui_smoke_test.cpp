@@ -541,6 +541,9 @@ class MockLoreServer {
   int concordance_requests() const { return concordance_requests_.load(); }
   void set_fail_concordance(bool fail) { fail_concordance_.store(fail); }
   void set_fail_docs_links(bool fail) { fail_docs_links_.store(fail); }
+  void set_fail_changes(bool fail) { fail_changes_.store(fail); }
+  void set_fail_decisions(bool fail) { fail_decisions_.store(fail); }
+  void set_fail_commit_diff(bool fail) { fail_commit_diff_.store(fail); }
 
   void start(std::vector<std::pair<int, std::string>> index_responses, std::string normal_png,
              std::string masked_png) {
@@ -581,6 +584,10 @@ class MockLoreServer {
           }
         } else if (req.find("GET /lore/changes/111122223333444455556666777788889999aaaa/diff") !=
                    std::string::npos) {
+          if (fail_commit_diff_.load()) {
+            code = 500;
+            body = R"({"error":"lore commit diff is not servable: simulated failure"})";
+          } else {
           code = 200;
           body = R"json({
             "commit": "111122223333444455556666777788889999aaaa",
@@ -611,6 +618,7 @@ class MockLoreServer {
               }
             ]
           })json";
+          }
         } else if (req.find("GET /lore/changes/deadbeef00000000000000000000000000000001/diff") !=
                    std::string::npos) {
           code = 200;
@@ -629,9 +637,18 @@ class MockLoreServer {
           code = 200;
           body = R"({"since":"HEAD~1","head":"ef02c0640123456789abcdef0123456789abcdef","changes":[]})";
         } else if (req.find("GET /lore/changes?since=") != std::string::npos) {
-          code = 200;
-          body = kRecentChangesJson;
+          if (fail_changes_.load()) {
+            code = 500;
+            body = R"({"error":"lore changes are not servable: simulated failure"})";
+          } else {
+            code = 200;
+            body = kRecentChangesJson;
+          }
         } else if (req.find("GET /lore/decisions") != std::string::npos) {
+          if (fail_decisions_.load()) {
+            code = 500;
+            body = R"({"error":"lore decisions are not servable: simulated failure"})";
+          } else {
           code = 200;
           body = R"json({
             "count": 4,
@@ -675,6 +692,7 @@ class MockLoreServer {
               }
             ]
           })json";
+          }
         } else if (req.find("GET /lore/open-questions?format=json") != std::string::npos) {
           code = 200;
           body = kOpenQuestionsJson;
@@ -777,6 +795,9 @@ class MockLoreServer {
   std::atomic<int> concordance_requests_{0};
   std::atomic<bool> fail_concordance_{false};
   std::atomic<bool> fail_docs_links_{false};
+  std::atomic<bool> fail_changes_{false};
+  std::atomic<bool> fail_decisions_{false};
+  std::atomic<bool> fail_commit_diff_{false};
   std::vector<std::pair<int, std::string>> index_responses_;
   std::string normal_png_;
   std::string masked_png_;
@@ -1088,6 +1109,21 @@ int main(int argc, char* argv[]) {
   check(cp->displayed_commit_count() == 2 &&
             cp->status_strip()->state() == StripState::Hidden,
         "Recent changes tab loads 2 commits from /lore/changes?since=HEAD~20");
+
+  // A failed /lore/changes reply keeps the last good feed and cards.
+  server.set_fail_changes(true);
+  cp->refresh();
+  wait_until(app, [&]() { return cp->status_strip()->state() == StripState::Error; });
+  check(cp->status_strip()->state() == StripState::Error && cp->displayed_commit_count() == 2 &&
+            cp->status_strip()->text().contains("HTTP 500"),
+        "Failed /lore/changes reply keeps the last good 2-commit feed");
+  server.set_fail_changes(false);
+  cp->refresh();
+  wait_until(app, [&]() {
+    return cp->status_strip()->state() == StripState::Hidden && cp->displayed_commit_count() == 2;
+  });
+  check(cp->displayed_commit_count() == 2 && cp->status_strip()->state() == StripState::Hidden,
+        "A later /lore/changes success replaces the kept feed");
 
   // Click a short SHA pill inside Recent changes -> copies full 40-char SHA + emits signal.
   QString copied_sha;
@@ -1903,6 +1939,24 @@ int main(int argc, char* argv[]) {
       });
       check(dp->displayed_decisions_count() == 4,
             "#319 loads all 4 decisions from GET /lore/decisions");
+
+      // A failed /lore/decisions reply keeps the last good ledger and cards.
+      server.set_fail_decisions(true);
+      dp->refresh();
+      wait_until(app, [&]() { return dp->status_strip()->state() == StripState::Error; });
+      check(dp->status_strip()->state() == StripState::Error &&
+                dp->displayed_decisions_count() == 4 &&
+                dp->status_strip()->text().contains("HTTP 500"),
+            "Failed /lore/decisions reply keeps the last good 4-decision ledger");
+      server.set_fail_decisions(false);
+      dp->refresh();
+      wait_until(app, [&]() {
+        return dp->status_strip()->state() == StripState::Hidden &&
+               dp->displayed_decisions_count() == 4;
+      });
+      check(dp->displayed_decisions_count() == 4 &&
+                dp->status_strip()->state() == StripState::Hidden,
+            "A later /lore/decisions success replaces the kept ledger");
       check(dp->displayed_decisions()[0].date.has_value() &&
                 *dp->displayed_decisions()[0].date == "2026-11-28" &&
                 dp->displayed_decisions()[0].has_supersedes(),
@@ -2191,6 +2245,22 @@ int main(int argc, char* argv[]) {
             "#314 single-file lore diff loads 1 expanded file with unified hunks");
       check(dlg->payload().total_added() == 1 && dlg->payload().total_removed() == 1,
             "#314 diff counts +1 / -1 lines accurately");
+
+      // A failed /lore/changes/<sha>/diff reply keeps the last good file cards.
+      server.set_fail_commit_diff(true);
+      dlg->refresh();
+      wait_until(app, [&]() { return dlg->status_strip()->state() == StripState::Error; });
+      check(dlg->status_strip()->state() == StripState::Error && dlg->file_count() == 1 &&
+                dlg->payload().total_added() == 1 &&
+                dlg->status_strip()->text().contains("HTTP 500"),
+            "Failed commit-diff reply keeps the last good 1-file diff");
+      server.set_fail_commit_diff(false);
+      dlg->refresh();
+      wait_until(app, [&]() {
+        return dlg->file_count() == 1 && dlg->status_strip()->state() == StripState::Hidden;
+      });
+      check(dlg->file_count() == 1 && dlg->status_strip()->state() == StripState::Hidden,
+            "A later commit-diff success replaces the kept diff");
 
       // Open Source from diff preview jumps read-only source preview to the exact new line.
       emit dlg->open_source_requested(QStringLiteral("docs/design/bibles/lore_bible.md"), 2);

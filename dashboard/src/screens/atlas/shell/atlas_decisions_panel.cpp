@@ -281,6 +281,7 @@ void AtlasDecisionsPanel::refresh() {
                                             static_cast<size_t>(resp.raw_body.size()));
                      const std::string msg = format_decisions_fetch_error(
                          resp.status, resp.error.toStdString(), body);
+                     // Keep the last good ledger and cards; a later success replaces them.
                      self->status_strip_->set_error(QString::fromStdString(msg));
                      self->summary_label_->setText(
                          QStringLiteral("Could not load canon decisions."));

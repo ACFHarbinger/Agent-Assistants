@@ -535,15 +535,25 @@ int main(int argc, char** argv) {
     return 1;
   }
   QStringList asked;
-  QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &asked] {
+  bool fail_norm_runs = false;
+  bool non_array_norm_runs = false;
+  QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &asked, &fail_norm_runs, &non_array_norm_runs] {
     while (QTcpSocket* socket = server.nextPendingConnection()) {
-      QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, &asked] {
+      QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, &asked, &fail_norm_runs, &non_array_norm_runs] {
         const QByteArray path = socket->readAll().split(' ').value(1);
         asked << path;
         QByteArray body = path == "/training"
                                     ? QByteArray(R"({"dataset_dir":"/srv/lora/set one"})")
                                     : QByteArray(R"({"variants":[]})");
-        if (path == "/research/bench/training") body = R"({"runs":[{"name":"demo"},{"name":"empty"},{"name":"wb-0123456789ab"},{"name":"wb-ba9876543210"}]})";
+        if (path == "/research/bench/training") {
+          if (fail_norm_runs) {
+            body = QByteArray(R"({"error":"unavailable"})");
+          } else {
+            body = non_array_norm_runs
+                       ? QByteArray(R"({"runs":"nope"})")
+                       : QByteArray(R"({"runs":[{"name":"demo"},{"name":"empty"},{"name":"wb-0123456789ab"},{"name":"wb-ba9876543210"}]})");
+          }
+        }
         if (path == "/research/bench/training/demo")
           body = R"({"name":"demo","meta":{},"steps":2,"curves":{"loss":[[0,1],[10,0.5]]}})";
         if (path == "/research/bench/training/wb-0123456789ab")
@@ -557,7 +567,10 @@ int main(int argc, char** argv) {
           body = R"({"name":"demo","warning":"Diagnostic only","epochs":[{"file":"sample","epoch":2,
                     "layers":[{"name":"block","norm":2.5,"stable_rank":1.25}]}]})";
         if (path == "/research/bench/training/empty/norms") body = R"({"name":"empty","epochs":[]})";
-        const QByteArray status = path.startsWith("/browse") ? "404 Not Found" : "200 OK";
+        const QByteArray status = path.startsWith("/browse") ? "404 Not Found"
+                                  : (path == "/research/bench/training" && fail_norm_runs)
+                                        ? "500 Internal Server Error"
+                                        : "200 OK";
         socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nContent-Length: " +
                       QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
         socket->disconnectFromHost();
@@ -630,6 +643,46 @@ int main(int argc, char** argv) {
   compute->click();
   for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
   if (!compute->isEnabled() || tree->topLevelItemCount() != 0) return 1;
+
+  // A failed or non-array /research/bench/training reply keeps the last good run list.
+  runs->setCurrentIndex(0);
+  compute->click();
+  for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
+  if (runs->count() != 4 || tree->topLevelItemCount() == 0) return fail("need a last good norms view"), 1;
+  QPushButton* refresh_runs = nullptr;
+  for (auto* btn : browsing.findChildren<QPushButton*>())
+    if (btn->text() == QStringLiteral("Refresh runs")) refresh_runs = btn;
+  if (!refresh_runs) return fail("missing Refresh runs button"), 1;
+  const auto norms_status_has = [&](const QString& text) {
+    for (auto* label : browsing.findChildren<QLabel*>())
+      if (label->text().contains(text)) return true;
+    return false;
+  };
+  const auto wait_norm_refresh = [&]() {
+    refresh_runs->click();
+    for (int i = 0; i < 80 && !norms_status_has(QStringLiteral("Loading training runs")); ++i)
+      QTest::qWait(20);
+    for (int i = 0; i < 80 && norms_status_has(QStringLiteral("Loading training runs")); ++i)
+      QTest::qWait(20);
+  };
+  fail_norm_runs = true;
+  wait_norm_refresh();
+  if (runs->count() != 4 || tree->topLevelItemCount() == 0)
+    return fail("failed /research/bench/training reply cleared the last good norms list"), 1;
+  if (!norms_status_has(QStringLiteral("Training runs unavailable")))
+    return fail("failed norms list reply did not show the status error"), 1;
+  fail_norm_runs = false;
+  non_array_norm_runs = true;
+  wait_norm_refresh();
+  if (runs->count() != 4 || tree->topLevelItemCount() == 0)
+    return fail("non-array /research/bench/training reply cleared the last good norms list"), 1;
+  if (!norms_status_has(QStringLiteral("Training runs unavailable")))
+    return fail("non-array norms list reply did not show the status error"), 1;
+  non_array_norm_runs = false;
+  wait_norm_refresh();
+  for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
+  if (runs->count() != 4 || !compute->isEnabled())
+    return fail("a later /research/bench/training success did not replace the kept list"), 1;
 
   std::cout << "training_gui_smoke_test OK (offscreen)\n";
   return 0;

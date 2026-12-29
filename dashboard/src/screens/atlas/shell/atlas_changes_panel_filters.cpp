@@ -121,6 +121,7 @@ void AtlasChangesPanel::fetch_with_plan(const SinceQueryPlan& plan, int fallback
       const std::string body(resp.raw_body.constData(), static_cast<size_t>(resp.raw_body.size()));
       const std::string msg =
           format_changes_fetch_error(resp.status, resp.error.toStdString(), body, plan.raw_input);
+      // Keep the last good feed and cards; a later success replaces them.
       status_strip_->set_error(QString::fromStdString(msg));
       summary_label_->setText(
           resp.status == 400

@@ -260,9 +260,7 @@ void AtlasCommitDiffDialog::refresh() {
       const std::string body(resp.raw_body.constData(), static_cast<size_t>(resp.raw_body.size()));
       const std::string msg = format_commit_diff_error(
           resp.status, resp.error.toStdString(), body, self->commit_sha_.toStdString());
-      self->payload_ = CommitDiffPayload{};
-      self->clear_file_cards();
-      if (self->truncation_banner_) self->truncation_banner_->setVisible(false);
+      // Keep the last good diff cards; a later success replaces them.
       self->status_strip_->set_error(QString::fromStdString(msg));
       self->stats_label_->setText(QStringLiteral("Could not load commit diff."));
       emit self->diff_load_completed(false);
