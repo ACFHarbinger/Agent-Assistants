@@ -23,6 +23,8 @@
 #include <cmath>
 #include <fstream>
 
+#include "ui/theme/theme_colors.hpp"
+
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 #include "net/api_client.hpp"
 #endif
@@ -37,9 +39,7 @@ constexpr std::size_t kLogCap = 200;
 
 QLabel* panel_title(QWidget* parent, const QString& text) {
   auto* label = new QLabel(text, parent);
-  QFont f = label->font();
-  f.setBold(true);
-  label->setFont(f);
+  ui::set_text_role(label, "section");
   return label;
 }
 
@@ -79,39 +79,13 @@ TelemetryWidget::TelemetryWidget(QWidget* parent) : QWidget(parent) {
 }
 
 void TelemetryWidget::build_ui() {
-  // Local dense-terminal palette (lane-24 look, lane-27 pass): the panels paint their own
-  // dark navy, so the surrounding widgets must not fall back to the light app palette.
-  setStyleSheet(QStringLiteral(R"(
-    QWidget { background: #0d1117; color: #d6e2f5; }
-    QTabWidget::pane { border: 1px solid #2a3449; }
-    QTabBar::tab { background: #161c28; color: #d6e2f5; padding: 5px 12px;
-                   border: 1px solid #2a3449; }
-    QTabBar::tab:selected { background: #2a3449; color: #38e0ff; }
-    QTableWidget { background: #161c28; alternate-background-color: #1a2232;
-                   gridline-color: #2a3449; color: #d6e2f5;
-                   selection-background-color: #2a3449; selection-color: #38e0ff; }
-    QTableWidget::item { padding: 2px 4px; }
-    QHeaderView::section { background: #222a3c; color: #d6e2f5;
-                           border: 1px solid #2a3449; padding: 3px 4px; }
-    QLineEdit, QComboBox { background: #161c28; color: #d6e2f5;
-                           border: 1px solid #2a3449; padding: 2px 4px; }
-    QComboBox QAbstractItemView { background: #161c28; color: #d6e2f5;
-                                  selection-background-color: #2a3449; }
-    QPushButton { background: #222a3c; color: #d6e2f5; border: 1px solid #2a3449;
-                  padding: 3px 9px; }
-    QPushButton:hover { background: #2a3449; color: #38e0ff; }
-    QLabel, QCheckBox { background: transparent; color: #d6e2f5; }
-  )"));
   auto* layout = new QVBoxLayout(this);
   status_strip_ = new rp::dashboard::common::ScreenStatusStrip(this);
   layout->addWidget(status_strip_);
 
   auto* header = new QHBoxLayout();
   auto* title = new QLabel(QStringLiteral("COMMAND TELEMETRY"), this);
-  QFont title_font = title->font();
-  title_font.setBold(true);
-  title_font.setPointSize(title_font.pointSize() + 2);
-  title->setFont(title_font);
+  ui::set_text_role(title, "title");
   header->addWidget(title);
   live_dot_ = new PulseDot(this);
   header->addWidget(live_dot_);
@@ -119,7 +93,7 @@ void TelemetryWidget::build_ui() {
   summary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   header->addWidget(summary_, 1);
   error_label_ = new QLabel(this);
-  error_label_->setStyleSheet(QStringLiteral("color: #ff6060;"));
+  ui::set_label_tone(error_label_, "error");
   header->addWidget(error_label_);
   refresh_btn_ = new QPushButton(QStringLiteral("Refresh"), this);
   connect(refresh_btn_, &QPushButton::clicked, this, [this] { reload(); });
