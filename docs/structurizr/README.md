@@ -16,4 +16,4 @@ structurizr-cli export -workspace docs/structurizr/workspace.dsl \
   -format mermaid -output docs/structurizr/diagrams/
 ```
 
-Edit [`workspace.dsl`](workspace.dsl) to update the model — it's the single source of truth for the Context/Container/Component diagrams referenced from [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
+Edit [`workspace.dsl`](workspace.dsl) to update the model. It is the single source of truth for the Context/Container/Component diagrams of the current stack: the Qt dashboard, Python control, TUI, and Android companion. [`../ARCHITECTURE.md`](../ARCHITECTURE.md) is the historical Tauri page. Current architecture is in [ADR 0004](../adr/0004-cpp-python-port.md) and [DEVELOPMENT.md](../DEVELOPMENT.md).

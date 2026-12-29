@@ -6,20 +6,37 @@ designed into the gaps. It reads the character cards (YAML front matter under
 
 ## Use
 
+From this Agent-Assistants tree, run the standalone Python commands with an interpreter
+that has PyYAML and jsonschema:
+
+```bash
+PYTHONPATH=control python3 -m src.dashboard.cast --help
+PYTHONPATH=control python3 -m src.dashboard.cast             # Markdown summary, plus JSON and HTML in temp/character_stats/
+PYTHONPATH=control python3 -m src.dashboard.cast --include-forms --category staff
+python3 control/src/dashboard/cast/validate_cards.py \
+    docs/design/characters/_card.schema.json path/to/draft.md
+```
+
+The same tools are also `PYTHONPATH=control python3 -m controllers character-stats` and
+`PYTHONPATH=control python3 -m controllers character-cards`.
+
+The Rogue Play host justfile has these recipes. This Agent-Assistants justfile does not:
+`tools/validation/justfile` only has `all`, `tui`, `source-length`, and `android`.
+
 ```bash
 just validation::character-stats             # Markdown summary, plus JSON and HTML in temp/character_stats/
 just validation::character-stats --include-forms --category staff
 just validation::character-stats-test        # unit tests
+just validation::character-cards             # every card
 ```
 
-The recipes run through `uv` with control's declared dependencies (PyYAML and jsonschema).
-Without `just`: `PYTHONPATH=control python3 -m src.dashboard.cast --help`, with an interpreter that has both.
+The host recipes run through `uv` with control's declared dependencies (PyYAML and jsonschema).
 
 The run validates every card first with `validate_cards.py`. If a card fails, nothing is
-computed and the failures are listed (exit code 2). Card authors can run the validator alone:
+computed and the failures are listed (exit code 2). Card authors can run the validator alone
+with the Python command above. On the Rogue Play host:
 
 ```bash
-just validation::character-cards     # every card
 uv run --frozen --package rogue-play-control python control/src/dashboard/cast/validate_cards.py \
     docs/design/characters/_card.schema.json path/to/draft.md
 ```

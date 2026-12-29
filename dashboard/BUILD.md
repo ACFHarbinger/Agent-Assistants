@@ -1,7 +1,8 @@
 # Building and testing the native dashboard (`dashboard/`) — #220
 
-Build/CI glue for the native dashboard planned in
-[docs/archive/planning/native-dashboard-plan.md](../docs/archive/planning/native-dashboard-plan.md).
+Build/CI glue for the native dashboard planned in the Rogue Play host checkout
+at `docs/archive/planning/native-dashboard-plan.md` (that file is not in this
+Agent-Assistants tree).
 The app code lives in `dashboard/` (scaffold `#216`, screens `#217`–`#219`); this
 file documents only how it is built, tested, linted and gated in CI.
 
@@ -15,8 +16,9 @@ Already present on the overseer PCs: cmake, libmpv2 (runtime), qt6-base-dev-tool
 
 ## just recipes
 
-These recipes belong to the host Rogue Play repository's `justfile`; a standalone Agent-Assistants
-checkout builds with the cmake presets below.
+A standalone Agent-Assistants checkout builds with the cmake presets in
+`dashboard/README.md`, or with `just start` / `just build::dashboard`.
+The `just dashboard-*` recipes below belong to the Rogue Play host justfile.
 
 ```bash
 just dashboard-build    # configure + build dashboard/ (delegates to build::dashboard-build)
@@ -31,9 +33,9 @@ just dashboard-sandbox-clean # remove ~/RoguePlay-Data/sandbox/ (#244)
 
 ### Sandbox mode (`#244`)
 
-`just dashboard-sandbox` creates a throwaway data root under
+`just dashboard-sandbox` (Rogue Play host recipe) creates a throwaway data root under
 `~/RoguePlay-Data/sandbox/` (never touching your real `~/RoguePlay-Data/` root
-or live port `8877`), starts a dedicated control server on a spare loopback port
+or the live dashboard/control port `8878`), starts a dedicated control server on a spare loopback port
 (`18877+`), seeds it through the control server's own HTTP APIs with locally
 generated SFW placeholder gradients (no models, no downloaded art), and launches
 the native dashboard against it:
@@ -100,7 +102,7 @@ Raw CMake (no just) works too — see `dashboard/README.md` for the preset comma
 ## Rule
 
 Never claim a UI fix without running the app in the real window
-(`docs/archive/planning/native-dashboard-plan.md` §Rules). Report what was and was not
+(Rogue Play host `docs/archive/planning/native-dashboard-plan.md` §Rules). Report what was and was not
 verified — on a machine without `qt6-base-dev` only the Qt-free `dashboard_core`
 tests and the configure fallback are verified locally; the full Qt build and
 the offscreen smoke are verified in the `dashboard.yml` `full` job.

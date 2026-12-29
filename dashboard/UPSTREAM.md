@@ -147,7 +147,7 @@ did not are verbatim at the new pin.
 | `src/screens/agents_screens.cmake` | ca-only | Targets of the Agents screens, split out of `CMakeLists.txt`; included in its scope. |
 | `src/screens/agents/ca_home_core.cpp` | ca-only | Planned Agents screens and `/health` description. |
 | `src/screens/agents/ca_home_core.hpp` | ca-only |  |
-| `src/screens/agents/ca_home_screen.cpp` | ca-only | The `ca-home` placeholder screen. |
+| `src/screens/agents/ca_home_screen.cpp` | ca-only | Agents Home: CA control health and the live Agents screens. |
 | `src/screens/agents/ca_home_screen.hpp` | ca-only |  |
 | `src/screens/agents/register.cpp` | ca-only |  |
 | `src/screens/agents/register.hpp` | ca-only |  |
