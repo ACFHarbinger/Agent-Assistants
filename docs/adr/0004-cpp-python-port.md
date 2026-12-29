@@ -27,8 +27,9 @@ replace that deferral with a full port, so the decision is recorded here.
 1. **Python owns state and everything that must outlive the window:** the
    SQLite store, files, processes, provider and network calls, and the
    listeners (TCP 5555, A2A). It runs as CA control, a service under
-   `control/`. It listens on `127.0.0.1:8878` by default until the two apps
-   merge.
+   `control/`. The two apps have merged. Control listens on
+   `127.0.0.1:8878` by default (`DEFAULT_PORT` in
+   `control/src/server/serving.py`).
 2. **C++ owns the UI:** Qt 6 Widgets screens, Qt-free view models, and the
    interactive PTY terminal. Today only the terminal grid uses a PTY, so the
    PTY moves into the dashboard process and keystrokes never cross HTTP.

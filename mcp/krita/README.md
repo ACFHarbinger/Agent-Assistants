@@ -42,8 +42,8 @@ The list order is: the live-link tools, `run_python` when its flag is given, the
 | `create_kra_from_layers` | Headless tool. Assembles a multi-layer `.kra` (VERSION 2 tiles, `mergedimage.png`, `preview.png`) from PNG layers in Python. |
 | `list_krita_presets` | Headless tool. Lists brush presets, brushes, palettes, templates and bundles from the resource dir and `resourcecache.sqlite`. |
 | `batch_export` | Headless tool. Exports the `.kra` (or glob-matched) files of a directory, optionally by extracting the merged PNG instead of starting Krita. |
-| `remember` | Save a short-term memory scoped to this tool and workspace. Store not wired in yet (lane M2). |
-| `recall` | Search this tool's memories. Store not wired in yet (lane M2). |
+| `remember` | Save a short-term memory scoped to this tool and workspace. Stored in hub.db (`CA_HOME`). |
+| `recall` | Search this tool's memories. Stored in hub.db (`CA_HOME`). |
 
 The process-running headless tools (`export_image`, `extract_kra_merged` with `prefer_cli`, `batch_export`, `health`'s `--version` probe) are always on, as in Rogue Play; there is no flag for them. The Krita binary is found as in Rogue Play: `KRITA_BIN`, then the newest `~/Downloads/Apps/krita-*-x86_64.appimage`, then `krita` on `PATH`; user resources from `KRITA_RESOURCE_DIR`, `$XDG_DATA_HOME/krita` or `~/.local/share/krita`. The write tools refuse `*-locked.*` files unless `allow_overwrite_locked` is true. A headless tool reports its own failures in the result (`{"ok": false, "error": ...}`); a tool error (`isError`) means bad arguments or an exception, with the message only.
 
@@ -93,9 +93,4 @@ No scenario uses the default port 9766.
 
 See [../README.md](../README.md). Nothing Krita-specific: the provider is the
 shared one in `link_provider`, the same as ableton, unity and
-unreal. `remember` and `recall` stay on the bridge's `UnavailableBackend`
-until lane M2 wires the hub memory.
-
-`plugins/krita/README.md` still says the MCP half has no Python port, and
-`mcp/bin/coding-assistants-mcp` and `mcp/README.md` still list krita as not
-ported; the integrator updates those.
+unreal. `remember` and `recall` use hub.db in-process (`HubMemoryBackend`).

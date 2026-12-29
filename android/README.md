@@ -1,75 +1,101 @@
-# Agent Assistants - Android Remote Control
+# Android companions
 
-This Android app allows you to remotely control the Agent Assistants PC application over WiFi.
+The repository contains two independent Android Studio projects. Both talk to
+the live Python control service (`control/`), not to the deleted Tauri app.
 
-The repository contains two independent Android Studio projects. From the repository root, select the directory for the service you use.
+| Companion | Project directory | Debug build | Control contract |
+| --- | --- | --- | --- |
+| Agent Assistants Remote Launcher | `android/` | `cd android && ./gradlew :app:assembleDebug` | TCP JSON on port 5555 |
+| [Rogue Play Remote](rogue-play/README.md) | `android/rogue-play/` | `cd android/rogue-play && ./gradlew :app:assembleDebug` | HTTP JSON on port 8878 |
 
-| Companion | Project directory | Debug build |
-| --- | --- | --- |
-| Agent Assistants Remote Launcher | `android/` | `cd android && ./gradlew :app:assembleDebug` |
-| [Rogue Play Remote](rogue-play/README.md) | `android/rogue-play/` | `cd android/rogue-play && ./gradlew :app:assembleDebug` |
+Rogue Play Remote is the HTTP companion: `GET /health`, board, tasks, jobs and
+bus routes, with `Authorization: Bearer <account-token>`. Its default port is
+8878 (`DEFAULT_CONTROL_PORT` in
+`android/rogue-play/app/src/main/kotlin/com/rogueplay/remote/viewmodel/MainViewModel.kt`).
+The rest of this file describes the Remote Launcher in `android/`.
 
-## Features
+## Remote Launcher
 
-- Connect to your PC over local WiFi network
+Kotlin + Jetpack Compose app (`com.codingassistants.remotelauncher`). It opens
+a TCP socket to control's Android listener and sends newline-delimited JSON.
+The default port is 5555 (`parseHostPort` in `MainViewModel.kt`). Port 5555 is
+used unless the address includes `:port`.
+
+The first request must be `Authenticate`. The token must match
+`CA_TCP_AUTH_TOKEN` (Settings, or the environment). An unauthenticated client
+is rejected.
+
+### Features
+
+- Connect to control's TCP listener on the LAN
 - Select LLM models and configure agent roles
-- Submit tasks for execution
-- Monitor task progress in real-time
-- Restore a verified cloud-sync snapshot for monitoring (download-only)
+- Submit a task, cancel it, and send input when an agent asks
+- Watch task events
+- List and resolve pending wakes
+- Restore a verified cloud-sync snapshot (download-only)
 
-## Requirements
+### Requirements
 
-- Android 7.0 (API 24) or higher
-- PC and Android device on the same local network
-- Agent Assistants PC app running with TCP server enabled
+- Android 7.0 (API 24) or higher (`minSdk` 24)
+- Control running (`just control` or `just start`) with the TCP listener started
+- Pairing token `CA_TCP_AUTH_TOKEN`
+- Phone and PC able to reach each other on the listener address
 
-## Building the App
+Port 5555 binds `0.0.0.0` by default
+(`control/src/agents/listeners/tcp_server.py`). HTTP control stays on 8878.
 
-### Prerequisites
+## Building the launcher
 
-- Android Studio (latest version recommended)
-- JDK 17 or higher
+Requires JDK 17 or higher (the Gradle JVM target is 17) and the Android SDK.
 
-### Build Steps
+```bash
+cd android
+./gradlew :app:assembleDebug
+```
 
-1. Open Android Studio
-2. Select "Open an Existing Project"
-3. Navigate to the `android` directory
-4. Wait for Gradle sync to complete
-5. Click "Build" → "Build Bundle(s) / APK(s)" → "Build APK(s)"
-
-The APK will be generated in `app/build/outputs/apk/debug/app-debug.apk`
+The APK is `app/build/outputs/apk/debug/app-debug.apk`. From Android Studio,
+open the `android` directory, wait for Gradle sync, then
+Build → Build Bundle(s) / APK(s) → Build APK(s).
 
 ## Usage
 
-### 1. Start the PC Server
+### 1. Start control and the TCP listener
 
-1. Launch the Agent Assistants app on your PC
-2. Navigate to the "Remote Control" section
-3. Click "Start Server"
-4. Note the IP address displayed (e.g., `192.168.1.100:5555`)
+1. Start control: `just control`, or `just start` and use the dashboard Server
+   screen.
+2. Start the TCP listener from the dashboard: **Agents → Orchestrate →
+   Remote control bridge → Start server**. That calls
+   `POST /ca/listeners/tcp/start` (overseer). The same card shows the LAN
+   address from `GET /ca/listeners/ip`.
+3. Note the address (for example `192.168.1.100:5555`) and the pairing token.
+
+The listener is owned by control
+(`control/src/agents/routes/listeners.py`).
 
 ### 2. Connect from Android
 
-1. Launch the Remote Launcher app on your Android device
-2. Enter the IP address from the PC app
-3. Tap "Connect"
+1. Launch Remote Launcher.
+2. Enter the IP address (optional `:port`).
+3. Enter the pairing token.
+4. Tap Connect.
 
-### 3. Configure Agents
+### 3. Configure agents
 
-After connecting, you'll see the model selection screen where you can:
-- View available LLM models from all configured providers
+After connecting, the model selection screen can:
+
+- View available LLM models from configured providers
 - Add or remove agent roles
 - Select provider and model for each role
-- The default configuration includes Planner, Developer, and Reviewer roles
+- Attach prompt, rule, workflow and skill files from the workspace
+- The default roles are Planner, Developer and Reviewer
 
-### 4. Execute Tasks
+### 4. Execute tasks
 
-1. Tap "Next" to proceed to the task execution screen
-2. Enter your task description
-3. Tap "Launch Sequence" to start the task
-4. Monitor progress on the PC app
-5. The Android app will show status updates
+1. Open the task execution screen.
+2. Enter the task description.
+3. Launch the sequence.
+4. Watch status and events. Submit input when the agent asks. Cancel from the
+   app if needed.
 
 ## Snapshot restore (S13, download-only)
 
@@ -85,101 +111,94 @@ connection).
 Invalid ciphertext or a bad manifest fails closed. Live `hub.db` on the
 phone is never replaced. See `docs/moon/android-snapshot-restore.md`.
 
-## Network Requirements
+## Network
 
-- Both devices must be on the same local network
-- Port 5555 must be accessible (no firewall blocking)
-- For security, the connection is limited to local network only
+- Port 5555 must be reachable from the phone
+- The launcher manifest sets `usesCleartextTraffic` true
+- Pairing is required; the token is not optional
 
 ## Troubleshooting
 
-### Connection Failed
+### Connection failed
 
-- Verify both devices are on the same WiFi network
-- Check the IP address is correct
-- Ensure the PC server is running
-- Check firewall settings on the PC
+- Confirm control is running and the Orchestrate card shows the TCP server as
+  started
+- Check the IP and port
+- Confirm the pairing token matches `CA_TCP_AUTH_TOKEN`
+- Check that a firewall is not blocking 5555 (`ss -tlnp | grep 5555`)
 
-### Models Not Loading
+### Models not loading
 
-- Ensure you have OpenCode CLI installed on the PC
-- Check that LLM API keys are configured correctly
-- Verify internet connection for cloud providers
+- Confirm providers and keys in dashboard Settings → Credentials
+- Confirm the TCP session authenticated
 
-### Task Not Starting
+### Task not starting
 
-- Check the PC app for error messages
-- Ensure the workspace directory exists
-- Verify MCP configuration is valid
+- Check control's log
+- Confirm the workspace directory exists
+- Confirm MCP configuration is valid JSON
 
 ## Protocol
 
-The app uses a JSON-based TCP protocol on port 5555. Messages are newline-delimited JSON objects.
+Newline-delimited JSON on TCP 5555. Wire types live in
+`android/app/src/main/kotlin/com/codingassistants/remotelauncher/network/TcpClient.kt`
+and `control/src/agents/listeners/`.
 
-### Request Types
+### Request types
 
-- `Authenticate` - Required first message; token must match `CA_TCP_AUTH_TOKEN`
-- `GetModels` - Fetch available LLM models
-- `StartTask` - Start a task with agent configuration
-- `CancelTask` - Cancel the running task
-- `SubmitInput` - Submit user input when agent asks
-- `GetStatus` - Get current task status
+- `Authenticate` — required first message; token must match `CA_TCP_AUTH_TOKEN`
+- `GetModels` — fetch available LLM models
+- `StartTask` — start a task with agent configuration
+- `CancelTask` — cancel the running task
+- `SubmitInput` — submit user input when an agent asks
+- `GetStatus` — current task status
+- `GetPendingWakes` — pending wakes
+- `ResolveWake` — approve or reject a wake
+- `GetAgentResources` — prompts, rules, workflows and skills for the workspace
 
-### Response Types
+### Response types
 
-- `ModelsList` - List of available models
-- `TaskStarted` - Confirmation that task started
-- `TaskEvent` - Real-time agent events (thoughts, responses)
-- `TaskComplete` - Task finished with result
-- `Status` - Status update
-- `Error` - Error message
+- `ModelsList`
+- `TaskStarted`
+- `TaskEvent`
+- `TaskComplete`
+- `Status`
+- `Error`
+- `PendingWakesList`
+- `WakeResolved`
+- `AgentResourcesList`
 
 ## Development
-
-### Project Structure
 
 ```
 android/
 ├── app/
 │   ├── src/main/kotlin/com/codingassistants/remotelauncher/
-│   │   ├── MainActivity.kt           # Main activity
-│   │   ├── network/                  # Network layer
-│   │   │   └── TcpClient.kt          # TCP network client & Protocol definitions
-│   │   ├── sync/                     # CAS1 + download-only snapshot restore
-│   │   ├── ui/                       # UI Components (Jetpack Compose)
+│   │   ├── MainActivity.kt
+│   │   ├── network/
+│   │   │   ├── TcpClient.kt
+│   │   │   └── ProviderCatalog.kt
+│   │   ├── sync/
+│   │   ├── ui/
 │   │   │   ├── ConnectionScreen.kt
 │   │   │   ├── DashboardScreen.kt
 │   │   │   ├── ModelSelectionScreen.kt
 │   │   │   ├── SnapshotScreen.kt
 │   │   │   └── TaskExecutionScreen.kt
-│   │   └── viewmodel/                # App state management
-│   │       └── MainViewModel.kt
+│   │   └── viewmodel/
+│   │       ├── MainViewModel.kt
+│   │       └── SnapshotRestoreViewModel.kt
 │   └── src/main/res/
-│       └── layout/
-│           └── activity_main.xml
-├── build.gradle.kts                  # Project build configuration
-└── README.md                         # This file
+├── rogue-play/                 # Rogue Play Remote (HTTP, port 8878)
+├── build.gradle.kts
+└── README.md
 ```
 
-### Tech Stack
-
-- **Kotlin** - Programming language
-- **Jetpack Compose** - Modern UI toolkit
-- **Material 3** - UI components
-- **Java Sockets** - TCP networking
-- **Kotlinx Serialization** - JSON serialization
-- **Coroutines & Flow** - Async programming
-- **BouncyCastle** - CAS1 ChaCha20-Poly1305 on API 24
-
-## Future Enhancements
-
-- [ ] Authentication support
-- [ ] Bluetooth connectivity option
-- [ ] Save and load task templates
-- [ ] View detailed agent logs on mobile
-- [ ] Push notifications for task completion
-- [ ] Multiple server connections
-- [ ] Dark/Light theme toggle
+- Kotlin, Jetpack Compose, Material 3
+- Java sockets / Ktor network for TCP
+- Kotlinx Serialization
+- Coroutines and Flow
+- BouncyCastle for CAS1 ChaCha20-Poly1305 on API 24
 
 ## License
 

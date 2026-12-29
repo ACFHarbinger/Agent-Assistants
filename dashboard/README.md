@@ -3,10 +3,11 @@
 The native dashboard: one Qt 6 Widgets shell (C++17) with two screen groups over one Python
 control server (`control/`, default `http://127.0.0.1:8878`).
 
-- **Agents** (Agent-Assistants): `ca-home`, `ca-chat`, `ca-memory`, `ca-journal`, `ca-topology`,
-  `ca-overview`, `ca-ops`, `ca-tasks`, `ca-board`, `ca-schedule`, `ca-channels`, `ca-terminals`,
-  `ca-settings`, `ca-orchestrate`. They call the `/ca/` routes (ADR 0004,
-  `docs/planning/dashboard-migration.md`).
+- **Agents** (Agent-Assistants): `ca-home`, `ca-chat`, `ca-memory`, `ca-graph`, `ca-journal`,
+  `ca-topology`, `ca-overview`, `ca-ops`, `ca-tasks`, `ca-board`, `ca-schedule`, `ca-channels`,
+  `ca-terminals`, `ca-settings`, `ca-orchestrate`, `whiteboard`. They call the `/ca/` routes
+  (ADR 0004, `docs/planning/dashboard-migration.md`). Registration is in
+  `dashboard/src/app/main_window_screens.cpp`.
 - **Rogue Play** art, atlas, research, review, bench, cast, playtests and pipeline screens (groups
   Command & Telemetry, Art Review, Creation & Pipeline, Dataset & Models). They call Rogue Play's
   control routes.

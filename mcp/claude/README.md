@@ -35,9 +35,10 @@ thread and handles Claude-specific notifications.
 ## Hub
 
 The bridge reads and writes CA control's hub.db (`CA_HOME`, else
-`$ROGUE_PLAY_DATA/ca`) directly, through `control/src/agents/store`. The Rust
-binary does the same through `hub::HubStore`. Run it from a checkout, because it
-imports `control/` from the same tree. It does not call the control HTTP service.
+`$ROGUE_PLAY_DATA/ca`) directly, through `control/src/agents/store`. Run it from
+a checkout, because it imports `control/` from the same tree. It does not call
+the control HTTP service. The Rust `crates/claude` binary was deleted in lane
+R2 (last at `fd1d01ee`).
 
 ## Running
 
@@ -50,10 +51,11 @@ mcp/claude/bin/coding-assistants-claude-channel --delete --workspace /abs/repo
 ```
 
 CA control's Channel connect (`control/src/agents/claude_channel/terminal.py`)
-writes this launcher into the workspace's `.mcp.json`. Set
-`CA_CLAUDE_CHANNEL_BRIDGE=rust` to use the Rust binary on `PATH` until R2 deletes
-it. `CA_CLAUDE_CHANNEL_POLL_SECONDS` changes the poll interval. It is not in
-Rust; the tests use it.
+writes this launcher into the workspace's `.mcp.json`. The default bridge is
+this Python launcher. `CA_CLAUDE_CHANNEL_BRIDGE=rust` still looks for a
+`coding-assistants-claude-channel` binary on `PATH`; that crate was deleted in
+R2, so leave the variable unset. `CA_CLAUDE_CHANNEL_POLL_SECONDS` changes the
+poll interval. The tests use it.
 
 A workspace that was set up earlier is moved on its next connect. If its Channel
 entry names the bridge executable, and that file is gone or is the other kind

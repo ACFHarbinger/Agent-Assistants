@@ -23,7 +23,8 @@ Common issues and their solutions when developing or running Agent Assistants.
 **Solutions**:
 
 1. Run it by hand from `control/` with `PYTHONPATH=.` to see the error.
-2. Port 8878 may be taken; pass `--port`. Port 8877 is Rogue Play's.
+2. Port 8878 may be taken; pass `--port`. 8878 is the default
+   (`control/src/server/serving.py`). 8877 is a former Rogue Play port.
 3. A non-loopback `--host` is refused until an account exists
    (`python3 -m src.main accounts bootstrap <name>`).
 
@@ -96,18 +97,13 @@ DeepSeek is the official `dsh` web app, not an OpenCode model. The grid runs `ds
 
 **Solutions**:
 
-1. Check that `env/.env` exists and contains valid keys:
-   ```bash
-   cat env/.env
-   ```
-
-2. Ensure keys are properly formatted (no trailing whitespace, correct quotes):
-   ```
-   OPENAI_API_KEY='sk-...'
-   GOOGLE_GENAI_API_KEY='...'
-   ```
-
-3. Restart the app after modifying `.env` -- the `dotenv` crate loads at startup
+1. Put the key in dashboard **Settings → Credentials**, or set the matching
+   environment variable for the control process (`OPENAI_API_KEY`,
+   `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, and the rest of the catalog in
+   `control/src/agents/secret/catalog.py`).
+2. Control reads the vault or keychain first, then a non-blank environment
+   variable (`control/src/agents/secret`). It does not load `env/.env`.
+3. Restart control after changing a credential.
 
 ### Agent hangs or produces no output
 
@@ -167,22 +163,28 @@ session as **unavailable** or **stopped**.
 
 **Solutions**:
 
-1. Verify the TCP server is started (green status in Remote Control section)
-2. Both devices must be on the **same local network** (same WiFi)
-3. Check the displayed IP address matches what you enter in the Android app
-4. Verify port 5555 is not blocked by a firewall:
+1. Start control, then start the TCP listener from **Agents → Orchestrate →
+   Remote control bridge → Start server** (or `POST /ca/listeners/tcp/start`).
+2. Both devices must be able to reach the listener address.
+3. Check the displayed IP address matches what you enter in the Android app.
+4. Enter the pairing token (`CA_TCP_AUTH_TOKEN`).
+5. Verify port 5555 is not blocked by a firewall:
    ```bash
    # Linux: check if port is listening
    ss -tlnp | grep 5555
    ```
-5. On Linux, allow the port through the firewall:
+6. On Linux, allow the port through the firewall:
    ```bash
    sudo ufw allow 5555/tcp
    ```
 
+Rogue Play Remote uses HTTP on port 8878 instead; see
+[android/rogue-play/README.md](../android/rogue-play/README.md).
+
 ### TCP server won't start
 
-**Symptom**: Clicking "Start Server" fails or shows an error.
+**Symptom**: Starting the TCP listener from Orchestrate (or
+`POST /ca/listeners/tcp/start`) fails or shows an error.
 
 **Solutions**:
 

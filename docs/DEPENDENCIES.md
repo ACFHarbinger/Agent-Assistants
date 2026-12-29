@@ -1,125 +1,107 @@
 # Dependencies
 
-> **Historical.** This page describes the Tauri 2 / React / Rust app, which was
-> deleted in lane R2 (last at commit `fd1d01ee`). The current stack is a Qt 6
-> dashboard over a Python control service: see [ADR 0004](adr/0004-cpp-python-port.md)
-> and [DEVELOPMENT.md](DEVELOPMENT.md).
+Inventory of the live stack: a Qt 6 dashboard (`dashboard/`) over a Python
+control service (`control/`), a Rust terminal client (`crates/tui/`), Python
+MCP servers (`mcp/`), and the Android companions (`android/`). The Tauri 2 /
+React / Rust hub crates were deleted in lane R2 (last at commit `fd1d01ee`).
+See [ADR 0004](adr/0004-cpp-python-port.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 
-[![npm](https://img.shields.io/badge/npm-packages-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com)
-[![Cargo](https://img.shields.io/badge/Cargo-crates-DEA584?logo=rust&logoColor=black)](https://crates.io)
-
-Complete inventory of all project dependencies, their versions, purposes, and license information.
-
----
-
-## Frontend Dependencies (npm)
-
-### Production
-
-| Package                       | Version | Purpose                                           | License   |
-| ----------------------------- | ------- | ------------------------------------------------- | --------- |
-| `@tauri-apps/api`             | ^2      | Tauri IPC bridge (`invoke`, `listen`, `emit`)     | MIT/Apache |
-| `@tauri-apps/plugin-dialog`   | ^2.6.0  | Native OS dialogs (file picker, message boxes)    | MIT/Apache |
-| `@tauri-apps/plugin-opener`   | ^2      | Open URLs and files with system default handler   | MIT/Apache |
-| `react`                       | ^19.1.0 | UI component library                              | MIT       |
-| `react-dom`                   | ^19.1.0 | React DOM renderer                                | MIT       |
-
-### Development
-
-| Package                  | Version  | Purpose                               | License   |
-| ------------------------ | -------- | ------------------------------------- | --------- |
-| `@tauri-apps/cli`        | ^2       | Tauri CLI for dev/build commands       | MIT/Apache |
-| `@types/react`           | ^19.1.8  | TypeScript type definitions for React  | MIT       |
-| `@types/react-dom`       | ^19.1.6  | TypeScript type definitions for ReactDOM | MIT     |
-| `@vitejs/plugin-react`   | ^4.6.0   | Vite plugin for React (JSX, HMR)      | MIT       |
-| `typescript`             | ~5.8.3   | TypeScript compiler                    | Apache-2.0 |
-| `vite`                   | ^7.0.4   | Frontend build tool and dev server     | MIT       |
+Policy for adding or bumping a dependency is in
+[DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md). Exact pins live in the manifests
+named below; this page does not freeze versions.
 
 ---
 
-## Backend Dependencies (Cargo)
+## Python
 
-### Production
+| Manifest | Role |
+| --- | --- |
+| [`pyproject.toml`](../pyproject.toml) | Repo `uv` environment. `requires-python` is `>=3.11`. Default groups are `migration` and `dev`. |
+| [`control/pyproject.toml`](../control/pyproject.toml) | Control package metadata. The HTTP server itself is standard library only. |
+| `mcp/<name>/pyproject.toml` | One uv environment per MCP server (`mcp>=1.2,<2`). |
 
-| Crate                    | Version | Features     | Purpose                                    | License       |
-| ------------------------ | ------- | ------------ | ------------------------------------------ | ------------- |
-| `tauri`                  | 2       | `tray-icon,unstable`  | Desktop app framework with webview          | MIT/Apache    |
-| `tauri-plugin-opener`    | 2       | --           | Open URLs and files from Rust               | MIT/Apache    |
-| `tauri-plugin-dialog`    | 2.5.0   | --           | Native dialog boxes from Rust               | MIT/Apache    |
-| `serde`                  | 1       | `derive`     | Serialization/deserialization framework      | MIT/Apache    |
-| `serde_json`             | 1       | --           | JSON parsing and generation                  | MIT/Apache    |
-| `tokio`                  | 1       | `full`       | Async runtime for all async operations       | MIT           |
-| `reqwest`                | 0.12    | `json,stream`| HTTP client for API calls                    | MIT/Apache    |
-| `async-openai`           | 0.26    | --           | OpenAI-compatible API client (P4)            | MIT           |
-| `futures-util`           | 0.3     | `std`        | Stream consumption for P4 SSE chat           | MIT/Apache    |
-| `dotenv`                 | 0.15    | --           | Load environment variables from `.env` files | MIT           |
-| `walkdir`                | 2       | --           | Recursive directory traversal                | Unlicense/MIT |
-| `toml_edit`              | 0.22    | --           | Comment-preserving `settings.toml` store     | MIT/Apache    |
+Root `migration` group (worker processes; `uv sync`):
 
-The `unstable` Tauri feature enables native child webviews for terminal-grid
-browser panes. CLIP STUDIO PAINT's MCP bridge uses target-specific `libc` 0.2
-(MIT/Apache-2.0) on Unix for descriptor-relative `openat` calls with no-follow
-flags; Windows handle checks use the system Win32 API without a new crate.
+| Package | Purpose |
+| --- | --- |
+| `keyring` | Credential entries |
+| `tomli-w` | Writing `settings.toml` |
+| `onnxruntime`, `tokenizers` | MiniLM vectors |
+| `sqlite-vec` | `vec0` tables in `hub.db` |
+| `pycozo[embedded]` | CozoDB knowledge store |
 
-### Build Dependencies
+Root `dev` group: `pytest`, `PyYAML`, `jsonschema`, `pillow`, `hypothesis`,
+`google-colab-cli` (on Python 3.12+), and `pycozo[embedded]`.
 
-| Crate          | Version | Purpose                              | License    |
-| -------------- | ------- | ------------------------------------ | ---------- |
-| `tauri-build`  | 2       | Tauri build script for code generation | MIT/Apache |
+Control runtime dependencies are `jsonschema` and `PyYAML` (character
+statistics run as a subprocess). Optional extras: `graph` (`pydantic`),
+`cas` (`sympy`), `knowledge` (`pycozo[embedded]`).
 
 ---
 
-## Android Dependencies (Gradle)
+## Dashboard (C++ / Qt 6)
 
-The Android companion app (`android/`) uses these key dependencies:
-
-| Dependency                | Purpose                                |
-| ------------------------- | -------------------------------------- |
-| Jetpack Compose           | Declarative UI framework               |
-| Material 3                | Material Design components             |
-| Kotlin Coroutines         | Async programming                      |
-| Kotlin Serialization      | JSON serialization                     |
-| Compose Navigation        | Screen navigation                      |
+`dashboard/` needs CMake 3.22+, Ninja and Qt 6 (Widgets, Network). Optional
+modules, used when installed: Multimedia and libmpv, WebEngine, OpenGLWidgets
+and Quick3D. See [dashboard/README.md](../dashboard/README.md).
 
 ---
 
-## System Requirements
+## Terminal client (Cargo)
 
-These external tools must be available on `$PATH` for full functionality:
-
-| Tool       | Purpose                                    | Required |
-| ---------- | ------------------------------------------ | -------- |
-| `node`     | Frontend build toolchain                   | Yes      |
-| `npm`      | Package manager                            | Yes      |
-| `rustc`    | Rust compiler                              | Yes      |
-| `cargo`    | Rust package manager and build tool        | Yes      |
-| `ollama`   | Local LLM inference (Ollama provider)      | Optional |
-| `opencode` | OpenCode CLI                               | Optional |
-| `dsh`      | Official DeepSeek Harness web app (`vendor/deepseek-harness`) | Optional |
-| `vibe`     | Mistral Vibe CLI (Mistral provider)        | Optional |
+The only Rust crate left is [`crates/tui`](../crates/tui/Cargo.toml):
+`ratatui`, `crossterm`, `anyhow`, `serde`, `serde_json`, `chrono`,
+`portable-pty`. Dev dependency: `tempfile`.
 
 ---
 
-## Dependency Update Policy
+## Android (Gradle)
 
-- **Tauri ecosystem** (`tauri`, `@tauri-apps/*`): Stay within major version 2. Update minor/patch versions regularly.
-- **React**: Stay on version 19.x. Major upgrades require careful migration.
-- **Tokio/Reqwest**: Keep current for security patches. These are foundational async crates.
-- **serde/serde_json**: Stable APIs. Update freely.
-- **async-openai**: Monitor for breaking changes as OpenAI APIs evolve.
+Two independent projects:
 
-### Checking for Updates
+| Companion | Directory | Talks to |
+| --- | --- | --- |
+| Remote Launcher | [`android/`](../android/README.md) | Control TCP listener on port 5555 |
+| Rogue Play Remote | [`android/rogue-play/`](../android/rogue-play/README.md) | Control HTTP JSON on port 8878 |
+
+The launcher (`android/app/build.gradle.kts`) uses Kotlin, Jetpack Compose,
+Material 3, Navigation, Coroutines, Kotlin Serialization, Ktor network, and
+BouncyCastle for CAS1. `minSdk` is 24; compile and target SDK are 37. JVM
+target is 17.
+
+---
+
+## System requirements
+
+| Tool | Purpose | Required |
+| --- | --- | --- |
+| Python 3.12+ | `control/`, Claude Channel bridge | Yes |
+| uv | Worker `.venv` and MCP server environments | Yes |
+| CMake, Ninja, Qt 6 | `dashboard/` | Yes, for the desktop app |
+| Rust (stable) | `crates/tui` | For the TUI |
+| JDK 17+ / Android Studio | `android/` | Optional |
+| `ollama` | Local LLM inference | Optional |
+| `opencode` | OpenCode CLI | Optional |
+| `dsh` | DeepSeek Harness web app | Optional |
+| `vibe` | Mistral Vibe CLI | Optional |
+
+On Ubuntu the dashboard packages are in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+---
+
+## Updating
 
 ```bash
-# Frontend
-npm outdated
-
-# Backend
-cd src-tauri && cargo outdated
+just update                  # uv lock --upgrade && uv sync; cargo update -p tui
+uv lock --upgrade && uv sync
+cargo update -p tui
 ```
+
+The remaining Cargo workspace is `crates/tui` (`Cargo.toml` at the repo root).
 
 ---
 
-## License Compatibility
+## License
 
-All dependencies use permissive licenses (MIT, Apache-2.0, or Unlicense) that are compatible with the project's AGPL-3.0 license. No copyleft dependency conflicts exist.
+This repository is AGPL-3.0. New dependencies must use a license compatible
+with that, per [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md).
