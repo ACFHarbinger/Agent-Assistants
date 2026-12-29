@@ -83,6 +83,7 @@ class GalleryWidget : public QWidget {
     QLabel* status_label_{nullptr};
     rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
     int in_flight_ = 0;
+    int listing_generation_ = 0;  // stale-response guard for async listings
     quint64 image_request_ = 0;  // the reply for an image we left is dropped
     common::BackgroundJob image_job_;
 };

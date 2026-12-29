@@ -342,9 +342,11 @@ void MediaWidget::refresh_roots_and_list() {
 
 void MediaWidget::load_dir(const std::string& root, const std::string& rel, const std::string& worktree) {
   status_strip_->set_loading(QStringLiteral("Loading media…"));
+  const int generation = ++listing_generation_;
   ++in_flight_;
     const auto safe = sanitize_media_path(root, rel);
     if (!safe.has_value()) {
+        in_flight_ = 0;
         set_status("Refused invalid media path.");
         return;
     }
@@ -358,7 +360,11 @@ void MediaWidget::load_dir(const std::string& root, const std::string& rel, cons
     }
 
     get_raw(media_list_url(current_root_, current_dir_, worktree_),
-            [this](bool ok, const QByteArray& bytes, const QString& err) {
+            [this, generation](bool ok, const QByteArray& bytes, const QString& err) {
+                if (generation != listing_generation_) {
+                    if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+                    return;
+                }
                 if (!ok) {
                     in_flight_ = 0;
                     set_status("Media list failed: " + err);

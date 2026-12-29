@@ -323,6 +323,25 @@ void test_keyboard_flow() {
   assert(!review_action_for_key("j", true).has_value());
 }
 
+void test_item_key_uses_rel() {
+  GridItem a;
+  a.library = Library::Concepts;
+  a.name = "a.png";
+  a.rel = "boss-1/a.png";
+  GridItem b = a;
+  b.rel = "elite-3/a.png";
+  assert(item_key(a) != item_key(b));
+  assert(item_key(a) == seen_key_of(a));
+  assert(item_key(b) == seen_key_of(b));
+  a.worktree = "art-lab";
+  assert(item_key(a).find("art-lab") != std::string::npos);
+  assert(item_key(a) == seen_key_of(a));
+  assert(item_key(a) != item_key(b));
+  std::vector<GridItem> items{a, b};
+  assert(review_selection_index(items, item_key(a)) == 1);
+  assert(review_selection_index(items, item_key(b)) == 2);
+}
+
 void test_position_and_hint() {
   assert(format_review_position(0, 0) == "0 of 0");
   assert(format_review_position(0, 12) == "0 of 12");
@@ -539,6 +558,7 @@ int main() {
   test_url_builders();
   test_parse_review_nav();
   test_keyboard_flow();
+  test_item_key_uses_rel();
   test_position_and_hint();
   test_display_helpers();
   test_struct_parsers();

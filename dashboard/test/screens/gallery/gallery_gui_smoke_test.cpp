@@ -1,6 +1,8 @@
 #include "screens/gallery/gallery_screen.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -11,6 +13,20 @@
 #include "support/isolated_settings.hpp"
 
 using namespace rp::dashboard::gallery;
+using rp::dashboard::test::FakeControl;
+
+namespace {
+
+template <typename Predicate>
+bool until(Predicate done) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    return done();
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   rp::dashboard::test::IsolatedSettings isolated_settings;
@@ -120,5 +136,27 @@ int main(int argc, char** argv) {
         if (hint.keys == "F5") hinted = true;
     }
     assert(hinted);
+
+    // A slow listing of the previous pack folder must not paint over a newer folder.
+    {
+        FakeControl control;
+        control.reply("GET /gallery?dir=slow", 200,
+                      R"({"path":"slow","dirs":[],"images":[{"name":"old.png"}],"truncated":false})");
+        control.reply("GET /gallery?dir=fast", 200,
+                      R"({"path":"fast","dirs":[],"images":[{"name":"new.png"}],"truncated":false})");
+        control.delay("GET /gallery?dir=slow", 400);
+        GalleryWidget raced;
+        raced.set_api_client(control.make_client(&raced));
+        raced.load_dir("slow");
+        raced.load_dir("fast");
+        assert(until([&] { return raced.browser().current_path() == "fast"; }));
+        QElapsedTimer wait;
+        wait.start();
+        while (wait.elapsed() < 600)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        assert(raced.browser().current_path() == "fast");
+        assert(raced.browser().visible_images().size() == 1);
+        assert(raced.browser().visible_images()[0].name == "new.png");
+    }
     return 0;
 }
