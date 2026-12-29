@@ -439,8 +439,6 @@ void TrainingWidget::rebuild_wb_runs_list() {
 
 void TrainingWidget::load_norm_runs() {
   const auto previous = norm_runs_->currentText();
-  norm_runs_->clear();
-  norm_tree_->clear();
   norm_load_->setEnabled(false);
   norm_status_->setText(tr("Loading training runs…"));
   api_.get("/research/bench/training", [this, previous, generation = ++norm_generation_](const ApiResponse& res) {
@@ -448,8 +446,11 @@ void TrainingWidget::load_norm_runs() {
     if (!res.ok || !res.json.object()["runs"].isArray()) {
       norm_status_->setText(res.status == 403 || res.status == 401
           ? tr("Training diagnostics require overseer access.") : tr("Training runs unavailable."));
+      norm_load_->setEnabled(norm_runs_->count() > 0);
       return;
     }
+    norm_runs_->clear();
+    norm_tree_->clear();
     const QSignalBlocker blocker(norm_runs_);
     for (const auto& value : res.json.object()["runs"].toArray()) {
       const auto name = value.toObject()["name"].toString();

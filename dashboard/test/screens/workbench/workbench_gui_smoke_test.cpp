@@ -3,6 +3,8 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QHostAddress>
+#include <QPushButton>
+#include <QStringList>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -164,6 +166,100 @@ int main(int argc, char* argv[]) {
     }
     check(w->run_log_text().contains(QStringLiteral("live line from lines")),
           "Graph Builder live logs read the lines array");
+    w->set_api_client(nullptr);
+    w->stop_run();
+  }
+
+  // 6c. Stop stays off until POST /workbench/runs returns a new id, and a Stop
+  //     during submit must not target the previous run.
+  {
+    QTcpServer server;
+    check(server.listen(QHostAddress::LocalHost, 0), "workbench submit fake binds a spare port");
+    bool hold_launch = false;
+    QTcpSocket* held_launch = nullptr;
+    QStringList stop_targets;
+    int launch_count = 0;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+      while (QTcpSocket* socket = server.nextPendingConnection()) {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+          const QByteArray req = socket->readAll();
+          const QByteArray path = req.split(' ').value(1);
+          if (req.startsWith("POST") && path.endsWith("/stop")) {
+            stop_targets << QString::fromUtf8(path);
+          }
+          if (req.startsWith("POST") && path == "/workbench/runs") {
+            ++launch_count;
+            if (hold_launch) {
+              held_launch = socket;
+              return;
+            }
+          }
+          QByteArray body = R"({"ok":true})";
+          if (req.startsWith("POST") && path == "/workbench/runs") {
+            body = launch_count == 1 ? QByteArray(R"({"id":"runhold01","status":"running"})")
+                                     : QByteArray(R"({"id":"runhold02","status":"running"})");
+          } else if (path.contains("/logs")) {
+            body = R"({"id":"runhold","lines":[],"next_seq":0})";
+          } else if (path.startsWith("/workbench/runs/")) {
+            body = R"({"id":"runhold","status":"running"})";
+          }
+          socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                        QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+          socket->disconnectFromHost();
+        });
+      }
+    });
+    rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
+        rp::dashboard::validate_control_url("http://127.0.0.1:" + std::to_string(server.serverPort()))
+            .url,
+        {}});
+    w->set_api_client(&api);
+    QPushButton* stop_btn = nullptr;
+    for (auto* btn : w->findChildren<QPushButton*>()) {
+      if (btn->text() == QLatin1String("Stop")) {
+        stop_btn = btn;
+        break;
+      }
+    }
+    check(stop_btn != nullptr, "Graph Builder exposes a Stop button");
+
+    QString first_err;
+    check(w->run_graph(&first_err), "first live run submits");
+    QElapsedTimer wait;
+    wait.start();
+    while (wait.elapsed() < 3000 && !w->run_log_text().contains(QStringLiteral("Started run runhold01"))) {
+      QApplication::processEvents();
+    }
+    check(w->run_log_text().contains(QStringLiteral("Started run runhold01")),
+          "first live run records its id");
+    check(stop_btn->isEnabled(), "Stop enables once the first run id is known");
+
+    hold_launch = true;
+    held_launch = nullptr;
+    QString second_err;
+    check(w->run_graph(&second_err), "second live run submits");
+    wait.restart();
+    while (wait.elapsed() < 3000 && held_launch == nullptr) {
+      QApplication::processEvents();
+    }
+    check(held_launch != nullptr, "second launch is held before the reply");
+    check(!stop_btn->isEnabled(), "Stop stays off until the new run id is known");
+    w->stop_run();
+    QApplication::processEvents();
+    check(stop_targets.isEmpty(), "Stop during submit does not target the previous run");
+
+    hold_launch = false;
+    const QByteArray body = R"({"id":"runhold02","status":"running"})";
+    held_launch->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                       QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+    held_launch->disconnectFromHost();
+    wait.restart();
+    while (wait.elapsed() < 3000 && !w->run_log_text().contains(QStringLiteral("Started run runhold02"))) {
+      QApplication::processEvents();
+    }
+    check(w->run_log_text().contains(QStringLiteral("Started run runhold02")),
+          "second live run records its new id");
+    check(stop_btn->isEnabled(), "Stop enables once the new run id is known");
     w->set_api_client(nullptr);
     w->stop_run();
   }

@@ -1,10 +1,13 @@
 #include <QApplication>
 #include <QEventLoop>
 #include <QFrame>
+#include <QHostAddress>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 #include <QTimer>
 
@@ -13,6 +16,8 @@
 #include <string>
 #include "support/isolated_settings.hpp"
 
+#include "core/url_policy.hpp"
+#include "net/api_client.hpp"
 #include "screens/jobs/jobs_screen.hpp"
 #include "screens/jobs/register.hpp"
 
@@ -260,6 +265,61 @@ int main(int argc, char** argv) {
   const QString error_copy = strip_text(strip);
   expect(error_copy.contains(QStringLiteral("just app control")),
          "error state says to start the control server");
+
+  // A 200 whose JSON fails parse must complete the fetch leg and keep the previous jobs.
+  {
+    QTcpServer server;
+    expect(server.listen(QHostAddress::LocalHost, 0), "jobs fake control binds a spare port");
+    bool serve_invalid = false;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &serve_invalid] {
+      while (QTcpSocket* socket = server.nextPendingConnection()) {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, &serve_invalid] {
+          const QByteArray path = socket->readAll().split(' ').value(1);
+          QByteArray body = R"({"ok":true})";
+          if (path == "/workflows") {
+            body = serve_invalid ? QByteArray("not-json")
+                                 : QByteArray(R"({"workflows":["character_lock.v1"]})");
+          } else if (path == "/jobs") {
+            body = serve_invalid
+                       ? QByteArray("not-json")
+                       : QByteArray(
+                             R"({"jobs":[{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","workflow":"character_lock.v1","prompt":"keep","seed":1,"asset_id":"smoke.asset","status":"pending","created":"2026-11-25T12:00:00Z","note":"","edits":[],"has_image":false}]})");
+          } else if (path == "/workbench/runs") {
+            body = R"({"runs":[]})";
+          }
+          socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                        QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+          socket->disconnectFromHost();
+        });
+      }
+    });
+    rp::dashboard::ApiClient local(rp::dashboard::ApiTarget{
+        rp::dashboard::validate_control_url("http://127.0.0.1:" + std::to_string(server.serverPort()))
+            .url,
+        {}});
+    widget->set_api_client(&local);
+    widget->reload();
+    for (int i = 0; i < 80 && widget->jobs().size() != 1; ++i) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+      QTest::qWait(20);
+    }
+    expect(widget->jobs().size() == 1, "reload loads one job from the fake control server");
+    expect(strip->property("statusState").toString() != QLatin1String("loading"),
+           "a successful reload leaves the loading strip");
+
+    serve_invalid = true;
+    widget->reload();
+    for (int i = 0; i < 80 && strip->property("statusState").toString() == QLatin1String("loading");
+         ++i) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+      QTest::qWait(20);
+    }
+    expect(strip->property("statusState").toString() != QLatin1String("loading"),
+           "a 200 with unreadable JSON completes the fetch leg");
+    expect(widget->jobs().size() == 1 &&
+               widget->jobs()[0].id == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "a parse failure keeps the previous jobs");
+  }
 
   if (const char* port_env = std::getenv("RP_JOBS_LIVE_PORT"); port_env && *port_env) {
     rp::dashboard::ApiClient live(rp::dashboard::ApiTarget{
