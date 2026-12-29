@@ -144,7 +144,8 @@ QWidget* FigureLabWidget::build_studio() {
                                    QStringLiteral("Height"), QStringLiteral("Grades")});
   subjects_list_->setRootIsDecorated(false);
   subjects_list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  subjects_list_->setMinimumWidth(220);
+  subjects_list_->setMinimumWidth(150);
+  subjects_list_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
   connect(subjects_list_, &QTreeWidget::currentItemChanged, this,
           [this](QTreeWidgetItem* item, QTreeWidgetItem*) {
             if (!item) return;
@@ -160,23 +161,32 @@ QWidget* FigureLabWidget::build_studio() {
 
   auto* box2d = new QWidget(views);
   auto* l2d = new QVBoxLayout(box2d);
-  l2d->setContentsMargins(0, 0, 0, 0);
-  auto* bar2d = new QHBoxLayout();
-  bar2d->addWidget(new QLabel(QStringLiteral("Concept"), box2d));
+  ui::theme_gaps(box2d, l2d, "space_xs", {"0"});
+  auto* bar2d_top = new QHBoxLayout();
+  ui::theme_gaps(box2d, bar2d_top, "space_xs");
+  bar2d_top->addWidget(new QLabel(QStringLiteral("Concept"), box2d));
   concept_box_ = new QComboBox(box2d);
   concept_box_->setObjectName(QStringLiteral("figureLabConcept"));
-  bar2d->addWidget(concept_box_, 1);
+  concept_box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  concept_box_->setMinimumContentsLength(5);
+  bar2d_top->addWidget(concept_box_, 1);
+  l2d->addLayout(bar2d_top);
+  auto* bar2d_actions = new QHBoxLayout();
+  ui::theme_gaps(box2d, bar2d_actions, "space_xs");
   side_box_ = new QComboBox(box2d);
   side_box_->setObjectName(QStringLiteral("figureLabSide"));
+  side_box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  side_box_->setMinimumContentsLength(4);
   side_box_->addItems({QStringLiteral("Front"), QStringLiteral("Side")});
   side_box_->setToolTip(QStringLiteral("Front measures widths, side measures depths."));
-  bar2d->addWidget(side_box_);
+  bar2d_actions->addWidget(side_box_);
   fit_edges_ = new QPushButton(QStringLiteral("Fit edges"), box2d);
   fit_edges_->setToolTip(QStringLiteral("Fit the band edges to the image's alpha outline. An "
                                         "alpha fit is an envelope (hair, arms, props count), so "
                                         "it reads low."));
-  bar2d->addWidget(fit_edges_);
-  l2d->addLayout(bar2d);
+  bar2d_actions->addWidget(fit_edges_);
+  bar2d_actions->addStretch(1);
+  l2d->addLayout(bar2d_actions);
   stack2d_ = new QStackedWidget(box2d);
   pane2d_ = new Pane2D(stack2d_);
   empty2d_ = new QLabel(stack2d_);
@@ -203,20 +213,29 @@ QWidget* FigureLabWidget::build_studio() {
   auto* box3d = new QWidget(views);
   view3d_box_ = box3d;
   auto* l3d = new QVBoxLayout(box3d);
-  l3d->setContentsMargins(0, 0, 0, 0);
-  auto* bar3d = new QHBoxLayout();
-  bar3d->addWidget(new QLabel(QStringLiteral("Model"), box3d));
+  ui::theme_gaps(box3d, l3d, "space_xs", {"0"});
+  auto* bar3d_top = new QHBoxLayout();
+  ui::theme_gaps(box3d, bar3d_top, "space_xs");
+  bar3d_top->addWidget(new QLabel(QStringLiteral("Model"), box3d));
   model_box_ = new QComboBox(box3d);
   model_box_->setObjectName(QStringLiteral("figureLabModel"));
-  bar3d->addWidget(model_box_, 1);
+  model_box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  model_box_->setMinimumContentsLength(5);
+  bar3d_top->addWidget(model_box_, 1);
+  l3d->addLayout(bar3d_top);
+  auto* bar3d_actions = new QHBoxLayout();
+  ui::theme_gaps(box3d, bar3d_actions, "space_xs");
   view_box_ = new QComboBox(box3d);
   view_box_->setObjectName(QStringLiteral("figureLabView"));
+  view_box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  view_box_->setMinimumContentsLength(8);
   view_box_->addItems(Pane3D::viewNames());
-  bar3d->addWidget(view_box_);
+  bar3d_actions->addWidget(view_box_);
   turntable_ = new QCheckBox(QStringLiteral("Turn"), box3d);
   turntable_->setToolTip(QStringLiteral("Turntable: 20 degrees a second."));
-  bar3d->addWidget(turntable_);
-  l3d->addLayout(bar3d);
+  bar3d_actions->addWidget(turntable_);
+  bar3d_actions->addStretch(1);
+  l3d->addLayout(bar3d_actions);
   stack3d_ = new QStackedWidget(box3d);
   pane3d_ = new Pane3D(stack3d_);
   empty3d_ = new QLabel(stack3d_);
@@ -272,11 +291,13 @@ QWidget* FigureLabWidget::build_studio() {
   auto* inspector = new QScrollArea(split);
   inspector->setWidgetResizable(true);
   inspector->setFrameShape(QFrame::NoFrame);
-  inspector->setMinimumWidth(296);
+  inspector->setMinimumWidth(268);
   inspector->setWidget(build_sliders());
+  views->setSizes({270, 270});
   split->setStretchFactor(0, 1);
   split->setStretchFactor(1, 5);
   split->setStretchFactor(2, 1);
+  split->setSizes({165, 535, 290});
 
   connect(pane2d_, &Pane2D::landmarksChanged, this, &FigureLabWidget::on_landmarks_changed);
   connect(pane2d_, &Pane2D::measurementsChanged, this, [this]() { readings_timer_.start(); });
@@ -296,7 +317,7 @@ QSlider* FigureLabWidget::make_slider(int lo, int hi) {
 
 void FigureLabWidget::connect_slider(QSlider* slider, QLabel* value) {
   value->setText(percent(slider->value()));
-  value->setMinimumWidth(56);
+  value->setMinimumWidth(48);
   connect(slider, &QSlider::sliderPressed, this, &FigureLabWidget::begin_edit);
   connect(slider, &QSlider::sliderReleased, this, &FigureLabWidget::end_edit);
   connect(slider, &QSlider::valueChanged, this, [this, slider, value](int v) {
@@ -308,18 +329,19 @@ void FigureLabWidget::connect_slider(QSlider* slider, QLabel* value) {
 QWidget* FigureLabWidget::build_sliders() {
   auto* panel = new QWidget(this);
   panel->setObjectName(QStringLiteral("figureLabSliders"));
-  panel->setMinimumWidth(260);
   auto* layout = new QVBoxLayout(panel);
   controls_ = layout;
-  ui::theme_gaps(panel, layout, nullptr, {"space_xs", "0", "0", "0"});
+  ui::theme_gaps(panel, layout, "space_sm", {"space_xs", "0", "0", "0"});
 
   auto* shape = new QGroupBox(QStringLiteral("Proportions (preview only)"), panel);
   auto* form = new QFormLayout(shape);
+  form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+  ui::theme_grid_gaps(shape, form, "space_sm", "space_xs");
   shape_form_ = form;
   auto row = [&](const QString& label, QSlider* slider, const QString& tip) {
     auto* holder = new QWidget(shape);
     auto* h = new QHBoxLayout(holder);
-    h->setContentsMargins(0, 0, 0, 0);
+    ui::theme_gaps(holder, h, "space_xs", {"0"});
     auto* value = new QLabel(holder);
     h->addWidget(slider, 1);
     h->addWidget(value);
@@ -361,6 +383,8 @@ QWidget* FigureLabWidget::build_sliders() {
 
   auto* look = new QGroupBox(QStringLiteral("Display"), panel);
   auto* lf = new QFormLayout(look);
+  lf->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+  ui::theme_grid_gaps(look, lf, "space_sm", "space_xs");
   ghost_ = new QCheckBox(QStringLiteral("Ghost of the original"), look);
   ghost_->setChecked(true);
   ghost_opacity_ = new QSlider(Qt::Horizontal, look);
@@ -403,8 +427,11 @@ QWidget* FigureLabWidget::build_sliders() {
   auto* save = new QGroupBox(QStringLiteral("Proposal for Overseer Cross"), panel);
   proposal_group_ = save;
   auto* sv = new QVBoxLayout(save);
+  ui::theme_gaps(save, sv, "space_xs");
   source_box_ = new QComboBox(save);
   source_box_->setObjectName(QStringLiteral("figureLabProposalSource"));
+  source_box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  source_box_->setMinimumContentsLength(12);
   source_box_->addItems({QStringLiteral("Readings from the 2D concept"),
                          QStringLiteral("Readings from the 3D model")});
   sv->addWidget(source_box_);

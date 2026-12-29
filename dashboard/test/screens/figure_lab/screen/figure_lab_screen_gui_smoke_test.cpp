@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
 #include <QDir>
@@ -740,6 +741,24 @@ int main(int argc, char** argv) {
   lab.reload_traitmap();
   settle(120);
   CHECK(save_shot(lab, shots, "traitmap-smoke.png"));
+
+  // ---- V-03 layout fit at 1280x800 content width (~1010x720 inside the shell) ----
+  {
+    lab.show_studio();
+    lab.resize(1010, 720);
+    settle(60);
+    CHECK(lab.minimumSizeHint().width() <= 1010);
+    auto* sliders = lab.findChild<QWidget*>(QStringLiteral("figureLabSliders"));
+    CHECK(sliders != nullptr);
+    if (sliders) {
+      const QPoint sliders_br = sliders->mapTo(&lab, sliders->rect().bottomRight());
+      CHECK(sliders_br.x() <= lab.width());
+    }
+    const QPoint save_br = lab.save_button()->mapTo(&lab, lab.save_button()->rect().bottomRight());
+    const QPoint lock_br = lab.ratio_lock_box()->mapTo(&lab, lab.ratio_lock_box()->rect().bottomRight());
+    CHECK(save_br.x() <= lab.width());
+    CHECK(lock_br.x() <= lab.width());
+  }
 
   if (g_failures) {
     std::cerr << g_failures << " check(s) failed\n";

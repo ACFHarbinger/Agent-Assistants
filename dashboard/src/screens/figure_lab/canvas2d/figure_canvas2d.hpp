@@ -121,7 +121,7 @@ class FigureCanvas2D : public QWidget {
   QImage previewImage() const { return preview_; }
 
   QSize sizeHint() const override { return {520, 720}; }
-  QSize minimumSizeHint() const override { return {240, 320}; }
+  QSize minimumSizeHint() const override { return {160, 240}; }
 
  signals:
   void guidesEdited();
