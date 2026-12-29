@@ -3,6 +3,7 @@
 //
 // Usage:
 //   ./atlas_building_demo [--screenshot-dir ~/RoguePlay-Data/screenshots/gemini-3] [--mode 285]
+//   RP_ATLAS_MODELS_DIR=/path/to/models ./atlas_building_demo --staged [city_studies] [--screenshot-dir DIR]
 
 #include <QApplication>
 #include <QDir>
@@ -25,7 +26,7 @@
 
 namespace {
 
-void capture_window(rp::dashboard::atlas_buildings::AtlasBuildingViewerWindow& win,
+bool capture_window(rp::dashboard::atlas_buildings::AtlasBuildingViewerWindow& win,
                     const QString& out_path) {
   QPixmap pm = win.grab();
   if (auto* qw = win.quick_widget()) {
@@ -36,9 +37,62 @@ void capture_window(rp::dashboard::atlas_buildings::AtlasBuildingViewerWindow& w
       p.drawImage(QRect(pos, qw->size()), fb);
     }
   }
-  pm.save(out_path);
+  if (!pm.save(out_path)) {
+    std::cerr << "Could not save " << out_path.toStdString() << "\n";
+    return false;
+  }
   std::cout << "saved " << out_path.toStdString() << " (" << pm.width() << "x" << pm.height()
             << ")\n";
+  return true;
+}
+
+int staged_viewer(QApplication& app, const QString& region, const QString& screenshot_dir) {
+  using namespace rp::dashboard::atlas_buildings;
+  AtlasBuildingViewerWindow win;
+  if (win.models_override_root().empty() || region.isEmpty() ||
+      sanitize_slug(region.toStdString()) != region.toStdString()) {
+    std::cerr << "Set RP_ATLAS_MODELS_DIR to a staged models directory and use a region ID.\n";
+    return 1;
+  }
+  // Keep the normal catalog and viewer, but never substitute an unstaged model.
+  win.set_data_root({});
+  win.set_repo_root({});
+  if (!screenshot_dir.isEmpty()) {
+    auto* controller = win.findChild<BuildingViewerController*>();
+    if (!controller || !QDir().mkpath(screenshot_dir)) {
+      std::cerr << "Could not prepare staged screenshot.\n";
+      return 1;
+    }
+    // The full city can take several seconds to import. Wait for the real loader
+    // and allow the fitted camera to settle before grabbing the rendered window.
+    QObject::connect(controller, &BuildingViewerController::load_finished, &win,
+                     [&](bool ok, const QString& error) {
+      if (!ok) {
+        std::cerr << "Staged model failed to load: " << error.toStdString() << "\n";
+        QTimer::singleShot(0, &win, [&]() { app.exit(1); });
+        return;
+      }
+      QTimer::singleShot(600, &win, [&]() {
+        const auto name = QStringLiteral("staged_%1.png").arg(win.active_building_id());
+        app.exit(win.quick_ready() && win.model_loaded() &&
+                         capture_window(win, QDir(screenshot_dir).filePath(name))
+                     ? 0 : 1);
+      });
+    });
+    QTimer::singleShot(60000, &win, [&]() {
+      std::cerr << "Timed out waiting for the staged model.\n";
+      app.exit(1);
+    });
+  }
+  const auto initial = region == QStringLiteral("city_studies") ? QStringLiteral("confluence")
+                                                                : QString();
+  win.resize(1440, 900);
+  if (!win.open_building(region, initial) || !win.has_active_model()) {
+    std::cerr << "No staged model available for " << region.toStdString() << "\n";
+    return 1;
+  }
+  win.show();
+  return app.exec();
 }
 
 }  // namespace
@@ -49,12 +103,17 @@ int main(int argc, char** argv) {
   std::setlocale(LC_NUMERIC, "C");
 
   QString screenshot_dir;
+  QString staged_region;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--screenshot-dir" && i + 1 < argc) {
       screenshot_dir = QString::fromUtf8(argv[++i]);
+    } else if (arg == "--staged") {
+      staged_region = i + 1 < argc && argv[i + 1][0] != '-' ? QString::fromUtf8(argv[++i])
+                                                             : QStringLiteral("city_studies");
     }
   }
+  if (!staged_region.isNull()) return staged_viewer(app, staged_region, screenshot_dir);
 
   // Seed a throwaway temporary data root using exact U8a (#283) building IDs:
   //   iron_conservatory: academy_courtyard (.glb), academy_halls (pending), velvet_salon (.glb)

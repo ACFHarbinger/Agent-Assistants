@@ -3,6 +3,8 @@
 
 #include <QCloseEvent>
 #include <QColor>
+#include <QComboBox>
+#include <QDir>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -78,6 +80,27 @@ AtlasBuildingViewerWindow::~AtlasBuildingViewerWindow() {
   }
 }
 
+// Staged manifests need no world-map pin. Read only the chosen catalog on demand.
+void AtlasBuildingViewerWindow::refresh_preview_folders() {
+  const QSignalBlocker blocker(preview_folders_);
+  preview_folders_->clear();
+  if (!override_root_.empty()) {
+    const QDir root(QString::fromStdString(override_root_.string()));
+    const auto dirs = root.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+    for (const auto& id : dirs) {
+      if (sanitize_slug(id.toStdString()) != id.toStdString()) continue;
+      const QDir folder(root.filePath(id));
+      const auto manifests = folder.entryList(
+          {QStringLiteral("buildings.json"), QStringLiteral("manifest.json")},
+          QDir::Files | QDir::NoSymLinks | QDir::Readable);
+      if (manifests.isEmpty()) continue;
+      preview_folders_->addItem(QString::fromStdString(humanize_slug(id.toStdString())), id);
+    }
+  }
+  preview_folders_->setCurrentIndex(preview_folders_->findData(active_region_id()));
+  preview_folders_->setVisible(preview_folders_->count() > 0);
+}
+
 void AtlasBuildingViewerWindow::build_ui() {
   setObjectName(QStringLiteral("AtlasBuildingViewerWindow"));
   atlas::set_style(this, QStringLiteral(
@@ -96,7 +119,7 @@ void AtlasBuildingViewerWindow::build_ui() {
   auto* side_lay = new QVBoxLayout(sidebar);
   ui::theme_gaps(sidebar, side_lay, "space_md", {"space_xl"});
 
-  auto* kicker = new QLabel(QStringLiteral("REGION BUILDINGS (U6 · LOCAL glTF)"), sidebar);
+  auto* kicker = new QLabel(QStringLiteral("ATLAS  ·  LOCAL MODELS"), sidebar);
   atlas::set_style(kicker, QStringLiteral(
       "color: @accent; font-size: @fs_micro; font-weight: 700; letter-spacing: 0.6px; border: none;"));
   side_lay->addWidget(kicker);
@@ -140,6 +163,19 @@ void AtlasBuildingViewerWindow::build_ui() {
   chips_row->addWidget(coord_chip_);
   chips_row->addStretch(1);
   side_lay->addLayout(chips_row);
+
+  preview_folders_ = new QComboBox(sidebar);
+  preview_folders_->setObjectName(QStringLiteral("AtlasPreviewFolders"));
+  preview_folders_->setPlaceholderText(QStringLiteral("Browse staged collections…"));
+  preview_folders_->setAccessibleName(QStringLiteral("Staged model collections"));
+  preview_folders_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  preview_folders_->setMaxVisibleItems(12);
+  connect(preview_folders_, &QComboBox::activated, this, [this](int index) {
+    const auto id = preview_folders_->itemData(index).toString();
+    if (!id.isEmpty()) load_region(id);
+  });
+  side_lay->addWidget(preview_folders_);
+  refresh_preview_folders();
 
   filter_edit_ = new QLineEdit(sidebar);
   filter_edit_->setObjectName(QStringLiteral("AtlasBuildingFilterEdit"));

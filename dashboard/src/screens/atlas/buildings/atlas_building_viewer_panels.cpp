@@ -200,7 +200,11 @@ void AtlasBuildingViewerWindow::rebuild_building_cards() {
 
     QString subtitle;
     if (b.has_model) {
-      const QString fname = QString::fromStdString(b.file_path.filename().string());
+      QString fname = QString::fromStdString(b.file_path.filename().string());
+      if (fname.startsWith(QStringLiteral("draft_")) && !b.source.empty()) {
+        fname = QString::fromStdString(b.source).section(QStringLiteral(" | "), 0, 0)
+                    .section(QLatin1Char('/'), -1);
+      }
       const QString tris = format_tris(b.triangle_count);
       subtitle = tris.isEmpty() ? fname : QStringLiteral("%1 · %2").arg(fname, tris);
     } else {
@@ -216,8 +220,17 @@ void AtlasBuildingViewerWindow::rebuild_building_cards() {
             .arg(QString::fromStdString(display_building_confidence(b.placement_confidence)),
                  QString::fromStdString(display_building_confidence(b.coord_confidence)));
 
-    card->setText(QStringLiteral("%1\n%2\n%3  ·  %4")
-                      .arg(QString::fromStdString(b.title), subtitle, status_tag, conf_tag));
+    const auto title = QString::fromStdString(b.title);
+    const auto status = QStringLiteral("%1  ·  %2").arg(status_tag, conf_tag);
+    const auto full = QStringLiteral("%1\n%2\n%3").arg(title, subtitle, status);
+    card->setToolTip(full);
+    card->setAccessibleName(full);
+    card->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    const auto fit = [card](const QString& line) {
+      // Allow for padding and the vertical scroll bar in the fixed 285 px sidebar.
+      return card->fontMetrics().elidedText(line, Qt::ElideRight, 207);
+    };
+    card->setText(QStringLiteral("%1\n%2\n%3").arg(fit(title), fit(subtitle), fit(status)));
     const QString bid = QString::fromStdString(b.id);
     connect(card, &QPushButton::clicked, this, [this, bid]() { select_building(bid); });
     cards_layout_->addWidget(card);
@@ -297,6 +310,13 @@ void AtlasBuildingViewerWindow::update_info_panel(const BuildingEntry* entry) {
   }
 
   model_info_ = describe_model_file(entry->file_path);
+  // The CPU preview only decodes a bounded prefix. Its extents can exclude
+  // whole districts. Let the runtime loader frame the complete scene instead.
+  const bool partial = model_info_.ok && entry->triangle_count > model_info_.triangles;
+  if (partial) {
+    model_info_.triangles = entry->triangle_count;
+    model_info_.has_bounds = false;
+  }
   const BuildingModelInfo& mi = model_info_;
 
   QString tris = mi.triangles > 0 ? QString::number(mi.triangles) : QStringLiteral("?");
@@ -328,7 +348,8 @@ void AtlasBuildingViewerWindow::update_info_panel(const BuildingEntry* entry) {
                                 .arg(format_metres(mi.size_m.x), format_metres(mi.size_m.z),
                                      format_metres(mi.size_m.y)));
   } else {
-    info_size_lbl_->setText(QStringLiteral("? (mesh not readable)"));
+    info_size_lbl_->setText(partial ? QStringLiteral("Full scene exceeds preview limit")
+                                    : QStringLiteral("? (mesh not readable)"));
   }
 
   if (mi.stats.present()) {
