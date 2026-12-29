@@ -117,9 +117,21 @@ def register_harness_session(hub: Hub, harness: str, workspace: str, disk_sessio
             "pid_alive": None}
 
 
+def _require_managed_pid(managed_pid: int | None, *, allow_none: bool) -> None:
+    """A stored worker pid is 1..U32_MAX. ``None`` is only for a Channel row with no pid."""
+    if managed_pid is None:
+        if allow_none:
+            return
+        raise invalid(f"managed_pid must be an integer from 1 to {U32_MAX}")
+    if (isinstance(managed_pid, bool) or not isinstance(managed_pid, int)
+            or not 1 <= managed_pid <= U32_MAX):
+        raise invalid(f"managed_pid must be an integer from 1 to {U32_MAX}")
+
+
 def register_managed_harness_session(hub: Hub, harness: str, workspace: str, disk_session_id: str,
                                      managed_pid: int) -> dict:
     """A session control owns: managed, ready, with its worker pid."""
+    _require_managed_pid(managed_pid, allow_none=False)
     registration = register_harness_session(hub, harness, workspace, disk_session_id, None)
     hub.conn.execute(_SQL["mark_managed_ready"], (managed_pid, trim(harness), trim(workspace)))
     registration.update(mode="managed", managed_pid=managed_pid)
@@ -132,6 +144,7 @@ def register_managed_harness_session_with_state(hub: Hub, harness: str, workspac
     """Managed, with an explicit state and an optional pid (Claude Channel liveness is not a pid)."""
     if state not in STATES:
         raise ValueError(f"unknown harness session state {state!r}")
+    _require_managed_pid(managed_pid, allow_none=True)
     registration = register_harness_session(hub, harness, workspace, disk_session_id, None)
     hub.conn.execute(
         _SQL["mark_managed_with_state"],

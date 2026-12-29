@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 from pathlib import Path
 
 from src.agents.vault.errors import VaultError, invalid, io_error
@@ -63,21 +64,65 @@ def _is_under(path: Path, root: Path) -> bool:
         return False
 
 
+def _temp_open_flags() -> int:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if nofollow:
+        flags |= nofollow
+    return flags
+
+
+def _create_unique_temp(path: Path) -> tuple[Path, int]:
+    """Create a unique sibling temp.
+
+    ``O_EXCL`` refuses a planted name; ``O_NOFOLLOW`` is set when the platform has it.
+    """
+    flags = _temp_open_flags()
+    for _ in range(128):
+        temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+        try:
+            return temporary, os.open(temporary, flags, 0o666)
+        except FileExistsError:
+            continue
+    raise OSError("could not create a unique temporary file")
+
+
 def write_atomic(path: Path, contents: str) -> None:
-    """Write through a sibling ``.name.tmp`` and rename, so a crash keeps the previous file."""
+    """Write a unique sibling temp, fsync, then rename, so a crash keeps the previous file."""
     name = path.name
     if not name:
         raise invalid("note path has no filename")
-    temporary = path.with_name(f".{name}.tmp")
+    data = contents.encode("utf-8")
+    temporary: Path | None = None
+    fd: int | None = None
     try:
-        temporary.write_text(contents, encoding="utf-8")
+        temporary, fd = _create_unique_temp(path)
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("short write")
+            view = view[written:]
+        os.fsync(fd)
+        os.close(fd)
+        fd = None
+        if path.is_symlink():
+            raise invalid(f"path `{name}` is a symlink")
         os.replace(temporary, path)
+        temporary = None
     except OSError as exc:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise io_error(exc) from exc
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def markdown_files(root: Path) -> list[str]:

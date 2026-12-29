@@ -283,6 +283,23 @@ class GeminiTest(Tmp):
             with self.assertRaises(JobError):
                 sw.start_gemini_managed_harness(hub, "relative", "go", failing)
 
+    def test_start_refuses_a_missing_pid_and_does_not_store_the_control_pid(self) -> None:
+        with open_hub() as hub:
+            with self.assertRaises(JobError) as caught:
+                sw.start_gemini_managed_harness(hub, self.ws, "go", lambda *_a: (None, done("conv-1")))
+            self.assertIn("reported no pid", str(caught.exception))
+            self.assertIsNone(hs.get_harness_session(hub, "gemini", self.ws))
+
+    def test_start_does_not_kill_a_stored_control_pid(self) -> None:
+        killed: list[int] = []
+        with open_hub() as hub, mock.patch.object(sw, "kill_managed_agy_process",
+                                                  lambda pid: killed.append(pid) or True):
+            hs.register_managed_harness_session(hub, "gemini", self.ws, "conv-old", os.getpid())
+            started, registration = sw.start_gemini_managed_harness(
+                hub, self.ws, "go", lambda *_a: (777, done("conv-1")))
+        self.assertEqual(killed, [])
+        self.assertEqual((started["pid"], registration["managed_pid"]), (777, 777))
+
     def test_the_real_worker_reads_a_fake_agy(self) -> None:
         self.fake("agy", ['{"conversationId":"conv-7"}', '{"source":"MODEL","content":"done"}'])
         with open_hub() as hub:
@@ -335,6 +352,25 @@ class GeminiTest(Tmp):
             self.assertEqual(hs.get_harness_session(hub, "gemini", self.ws)["state"], "queued")
             hs.acquire_harness_writer(hub, "gemini", self.ws, "other")
             self.assertEqual(sw.deliver_gemini_task(hub, self.request("gemini"), failing)["status"], "queued")
+
+    def test_relaunch_refuses_a_missing_pid_and_does_not_store_the_control_pid(self) -> None:
+        with open_hub() as hub:
+            hs.register_managed_harness_session(hub, "gemini", self.ws, "conv-old", 4242)
+            result = sw.deliver_gemini_task(hub, self.request("gemini"), lambda *_a: (None, done("conv-new")))
+            row = hs.get_harness_session(hub, "gemini", self.ws)
+        self.assertEqual((result["status"], result["pid"]), ("errored", None))
+        self.assertIn("reported no pid", result["detail"])
+        self.assertEqual((row["disk_session_id"], row["managed_pid"], row["state"]), ("conv-old", 4242, "queued"))
+        self.assertNotEqual(row["managed_pid"], os.getpid())
+
+    def test_relaunch_does_not_kill_a_stored_control_pid(self) -> None:
+        killed: list[int] = []
+        with open_hub() as hub, mock.patch.object(sw, "kill_managed_agy_process",
+                                                  lambda pid: killed.append(pid) or True):
+            hs.register_managed_harness_session(hub, "gemini", self.ws, "conv-old", os.getpid())
+            result = sw.deliver_gemini_task(hub, self.request("gemini"), lambda *_a: (4242, done("conv-new")))
+        self.assertEqual(killed, [])
+        self.assertEqual((result["status"], result["pid"]), ("ok", 4242))
 
     def test_a_worker_reply_lands_in_the_session_of_the_task_sender(self) -> None:
         # worker_reply_lands_in_the_session_addressed_to_the_task_sender and ..._is_a_noop_without_a_session_subject

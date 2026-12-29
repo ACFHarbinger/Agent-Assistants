@@ -77,8 +77,8 @@ def _flag(data: dict, key: str) -> bool:
     return value
 
 
-def _pid(data: dict, key: str, optional: bool) -> int | None:
-    return b.int_arg(data, key, 0, U32_MAX, optional=optional)
+def _pid(data: dict, key: str, optional: bool, low: int = 0) -> int | None:
+    return b.int_arg(data, key, low, U32_MAX, optional=optional)
 
 
 def sandbox_strictness_blocks(harness: str, workspace: str) -> bool:
@@ -150,7 +150,8 @@ def hub_list_harness_sessions(_request: Request) -> list[dict]:
 def hub_register_managed_harness_session(request: Request) -> dict:
     data = b.body(request)
     harness, workspace = b.text(data, "harness"), b.text(data, "workspace")
-    session_id, managed_pid = b.text(data, "disk_session_id"), _pid(data, "managed_pid", False)
+    session_id = b.text(data, "disk_session_id")
+    managed_pid = _pid(data, "managed_pid", False, low=1)
     if harness in ("gemini", "agy") and (not trim(session_id) or session_id == "general"):
         inferred = bridges.latest_gemini_session_id(workspace)
         if inferred is not None:

@@ -135,6 +135,19 @@ class StoreTest(TempHome):
             self.assertEqual({s["harness"]: s["pid_alive"] for s in hs.list_harness_sessions(hub)},
                              {"chat": True, "grok": False})
 
+    def test_register_managed_refuses_pid_zero(self) -> None:
+        with open_hub() as hub:
+            with self.assertRaises(StoreError) as caught:
+                hs.register_managed_harness_session(hub, "chat", "/abs/repo", "t", 0)
+            self.assertEqual(str(caught.exception),
+                             "invalid argument: managed_pid must be an integer from 1 to 4294967295")
+            with self.assertRaises(StoreError) as caught:
+                hs.register_managed_harness_session_with_state(hub, "gemini", "/abs/repo", "c", 0, "ready")
+            self.assertEqual(str(caught.exception),
+                             "invalid argument: managed_pid must be an integer from 1 to 4294967295")
+            kept = hs.register_managed_harness_session_with_state(hub, "claude", "/abs/repo", "channel:1", None, "queued")
+            self.assertIsNone(kept["managed_pid"])
+
 
 if __name__ == "__main__":
     unittest.main()
