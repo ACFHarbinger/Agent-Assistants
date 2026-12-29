@@ -101,6 +101,12 @@ class ResolveTest(HarnessHome):
             self.assertEqual(sleeper.wait(5), -signal.SIGTERM)
             self.assertIsNone(relaunch.resolve_interactive_relaunch("muse", str(self.ws), sleeper.pid)["killed_pid"])
 
+    def test_relaunch_does_not_kill_the_current_process(self) -> None:
+        with mock.patch.object(bridges, "latest_muse_session_id", lambda ws: None):
+            resolved = relaunch.resolve_interactive_relaunch("muse", str(self.ws), os.getpid())
+        self.assertIsNone(resolved["killed_pid"])
+        self.assertTrue(processes.is_pid_running(os.getpid()))
+
     def test_the_terminal_runs_the_cli_behind_the_hold_open_script(self) -> None:
         self.fake("konsole")
         with mock.patch.object(bridges, "latest_codex_thread_id", lambda ws: "th-1"):

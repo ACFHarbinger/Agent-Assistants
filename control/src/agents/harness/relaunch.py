@@ -9,6 +9,7 @@ to start it (program, args, cwd, rows, cols).
 
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 import time
@@ -121,7 +122,11 @@ def resolve_interactive_relaunch(harness_id: str, workspace: str, existing_pid: 
         raise JobError("workspace must be an absolute path")
     if (name := discovery_bridge(harness)) is not None:
         bridges.require(name)  # an unported discovery refuses before the kill
-    killed_pid = existing_pid if existing_pid is not None and processes.kill_pid(existing_pid) else None
+    killed_pid = (
+        existing_pid
+        if existing_pid is not None and existing_pid != os.getpid() and processes.kill_pid(existing_pid)
+        else None
+    )
     if killed_pid is not None:
         time.sleep(KILL_FLUSH)
     resumed, timed_out = discover_session_id_bounded(harness, workspace)
