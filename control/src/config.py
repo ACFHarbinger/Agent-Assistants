@@ -6,7 +6,7 @@ from pathlib import Path
 
 _DEFAULTS = {
     "host": "127.0.0.1",
-    "port": "8877",
+    "port": "8878",
     "comfy_url": "http://127.0.0.1:8188",
     "llama_port": "9933",
     # Comma-separated. Empty means only the server's own loopback origin and loopback Host names.

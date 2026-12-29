@@ -47,6 +47,7 @@ _KINDS = {
     ".glb": ("model", "model/gltf-binary"),
 }
 _MAX = 500
+_MARK_DIR_CAP = 20000
 _VERDICTS = {"keep", "maybe", "reject"}
 _RELATIVE = {
     "clips": ("temp", "renders", "clips"),
@@ -234,8 +235,11 @@ def list_dir(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
     for ident, _path in trees:
         try:
             one = _list_one(root_name, rel, ident)
-        except JobError:
-            # A tree missing this folder is skipped when merging.
+        except JobError as exc:
+            # Skip only a missing folder or an unknown worktree. An invalid path stays an error.
+            missing = str(exc) == "unknown folder" or (exc.status == 404 and str(exc) == "unknown worktree")
+            if not missing:
+                raise
             if rel:
                 continue
             one = {"root": root_name, "path": "", "dirs": [], "files": [], "truncated": False,
@@ -404,12 +408,13 @@ def mark_seen(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
     return seen.mark(root_name, rel, tree)
 
 
-def _mark_dir_seen_one(root_name: str, base: str, tree: str | None, recursive: bool) -> tuple[int, int, int]:
+def _mark_dir_seen_one(root_name: str, base: str, tree: str | None, recursive: bool) -> tuple[int, int, int, bool]:
     _resolve(root_name, base, tree)  # a bad path is an error; a folder one worktree lacks is just skipped
     entries: list[tuple[str, str, str]] = []
     folders = 0
+    truncated = False
     queue = [base]
-    while queue and len(entries) < 20000:
+    while queue and len(entries) < _MARK_DIR_CAP:
         rel = queue.pop()
         try:
             listing = list_dir(root_name, rel, tree)
@@ -418,12 +423,19 @@ def _mark_dir_seen_one(root_name: str, base: str, tree: str | None, recursive: b
                 raise
             continue  # a worktree that lacks this folder is skipped
         folders += 1
+        if listing.get("truncated"):
+            truncated = True
         for entry in listing["files"]:
+            if len(entries) >= _MARK_DIR_CAP:
+                truncated = True
+                break
             name = f"{rel}/{entry['name']}" if rel else entry["name"]
             entries.append((root_name, name, str(entry.get("worktree") or tree or "")))
         if recursive:
             queue.extend(f"{rel}/{d}" if rel else d for d in listing["dirs"])
-    return seen.mark_many(entries), len(entries), folders
+    if queue:
+        truncated = True
+    return seen.mark_many(entries), len(entries), folders, truncated
 
 
 def mark_dir_seen(root_name: str, rel_dir: str, worktree_id: str | None = None, recursive: bool = True) -> dict:
@@ -442,10 +454,13 @@ def mark_dir_seen(root_name: str, rel_dir: str, worktree_id: str | None = None, 
         ids = [ident for ident, _path in worktrees.read_paths()]
         trees = list(ids) if ids else [None]
     marked = files = folders = 0
+    truncated = False
     for tree in trees:
-        m, f, d = _mark_dir_seen_one(root_name, base, tree, recursive)
+        m, f, d, cut = _mark_dir_seen_one(root_name, base, tree, recursive)
         marked, files, folders = marked + m, files + f, folders + d
-    return {"root": root_name, "dir": base, "folders": folders, "files": files, "marked": marked}
+        truncated = truncated or cut
+    return {"root": root_name, "dir": base, "folders": folders, "files": files, "marked": marked,
+            "truncated": truncated}
 
 
 _UNREVIEWED_CAP = 8000

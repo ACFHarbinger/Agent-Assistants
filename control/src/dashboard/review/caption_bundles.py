@@ -139,6 +139,15 @@ def plan(folder: Path) -> dict:
     return {}
 
 
+def _inside_bundle(folder: Path, directory: Path) -> Path:
+    """Resolve ``directory`` and refuse it when it leaves the caption bundle folder."""
+    root = folder.resolve()
+    resolved = directory.expanduser().resolve()
+    if resolved != root and root not in resolved.parents:
+        raise JobError("Caption images must stay inside the review bundle.")
+    return resolved
+
+
 def images(folder: Path, review: dict, settings: dict, name: str) -> Path | None:
     configured = os.environ.get("ROGUE_PLAY_CAPTION_IMAGES", "").strip()
     if configured:
@@ -149,7 +158,7 @@ def images(folder: Path, review: dict, settings: dict, name: str) -> Path | None
     for config in (review, settings):
         source = config.get("images") or config.get("images_dir")
         if isinstance(source, str) and source:
-            return folder / Path(source).expanduser()
+            return _inside_bundle(folder, folder / Path(source).expanduser())
     for directory in (folder / "images", folder.parent / "images"):
         if directory.is_dir():
             return directory
