@@ -434,6 +434,42 @@ class SupervisorTests(unittest.TestCase):
             body = json.load(response)
         self.assertEqual([row["id"] for row in body["jobs"]], [newer["id"], older["id"]])
 
+    def test_summary_limit_is_honored_and_bad_limits_are_rejected(self):
+        self.supervisor.enqueue("frames")
+        self.supervisor.enqueue("crawl")
+        self.supervisor.enqueue("stitch")
+        overseer = bootstrap_overseer("overseer")
+        server = serve(port=0, supervisor=self.supervisor)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+
+        def get(path):
+            request = urllib.request.Request(base + path,
+                                             headers={"Authorization": "Bearer " + overseer})
+            try:
+                with urllib.request.urlopen(request) as response:
+                    return response.status, json.load(response)
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    return exc.code, json.load(exc)
+
+        status, body = get("/jobs/pipeline?limit=50&summary=1")
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(body["jobs"]), 50)
+        status, body = get("/jobs/pipeline?limit=1&summary=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["jobs"]), 1)
+        status, body = get("/jobs/pipeline?summary=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["jobs"]), 3)
+        status, err = get("/jobs/pipeline?limit=abc&summary=1")
+        self.assertEqual(status, 400)
+        self.assertIn("limit must be an integer from 1 to 200", err["error"])
+        status, err = get("/jobs/pipeline?limit=0&summary=1")
+        self.assertEqual(status, 400)
+        self.assertIn("limit must be an integer from 1 to 200", err["error"])
+
     def test_stale_lease_marks_suspect_and_blocks_placement(self):
         gpu = self.supervisor.enqueue("enrich", gpu_request={"count": 1, "vram_gb": 8})
         self.supervisor.tick()

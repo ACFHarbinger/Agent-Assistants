@@ -87,6 +87,22 @@ def test_server_gate_matches_the_golden_record() -> None:
     assert _differences(2) == []
 
 
+def test_research_journal_gets_are_overseer_read() -> None:
+    from src.server import routes
+
+    figure = "/research/journals/j/figures/" + ("a" * 12)
+    for path in ("/research/journals", "/research/journals/j-1", figure):
+        assert routes.overseer_read("GET", path), path
+        assert not routes.overseer_route("GET", path), path
+        row, _args = routes.find("GET", path)
+        assert row.role == routes.OVERSEER_READ, path
+    golden = _golden()
+    assert golden["/research/journals"][2].split()[0] == "r"
+    assert golden["/research/journals/j-1"][2].split()[0] == "r"
+    assert golden[figure][2].split()[0] == "r"
+    assert "POST" in golden["/research/journals/j-1/rows"][1].split()
+
+
 def test_review_and_workbench_writes_are_overseer() -> None:
     golden = _golden()
     for path in ("/media/verdict", "/media/seen", "/media/seen/dir",

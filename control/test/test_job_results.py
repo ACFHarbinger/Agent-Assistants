@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 from unittest.mock import patch
@@ -142,6 +143,30 @@ class ListSummaryTests(unittest.TestCase):
         self.assertEqual(result_of("/jobs/pipeline/" + self.done), self.result)
         self.assertNotIn("frames", result_of("/jobs/pipeline?summary=1"))
         self.assertNotIn("catalog_rows", result_of("/jobs/pipeline?limit=50&summary=1"))
+
+        def jobs_of(path):
+            request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}",
+                                             headers={"Authorization": "Bearer " + token})
+            try:
+                with urllib.request.urlopen(request) as response:
+                    return response.status, json.load(response)
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    return exc.code, json.load(exc)
+
+        for _ in range(3):
+            self.store.create("stitch", {}, 0, None)
+        status, body = jobs_of("/jobs/pipeline?summary=1&limit=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["jobs"]), 1)
+        status, body = jobs_of("/jobs/pipeline?summary=1")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(body["jobs"]), 2)
+        self.assertLessEqual(len(body["jobs"]), 200)
+        for bad in ("nope", "0", "-1", "201", "1.5"):
+            status, err = jobs_of("/jobs/pipeline?summary=1&limit=" + bad)
+            self.assertEqual(status, 400, bad)
+            self.assertIn("limit must be an integer from 1 to 200", err["error"])
 
 
 class SupervisorCaptureTests(unittest.TestCase):

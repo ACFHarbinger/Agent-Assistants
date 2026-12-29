@@ -407,9 +407,9 @@ _RESEARCH = (
     ("GET", "/research/viz/{viz}", OVERSEER, research.viz),
     ("GET", "/research/gpu-usage", ANY, lambda r: gpu_usage.report()),  # Lane 27 telemetry
     ("GET", "/research/datasets", ANY, lambda r: dataset_stats.report()),
-    ("GET", "/research/journals", ANY, lambda r: research_journals.list_journals()),
-    ("GET", _RJ, ANY, research.journal),
-    ("GET", _RJ + "/figures/{sha}", ANY, research.figure, 200, FROM_CALL),
+    ("GET", "/research/journals", OVERSEER_READ, lambda r: research_journals.list_journals()),
+    ("GET", _RJ, OVERSEER_READ, research.journal),
+    ("GET", _RJ + "/figures/{sha}", OVERSEER_READ, research.figure, 200, FROM_CALL),
     ("POST", _RJ + "/sessions", OVERSEER, research.append_session, 201),
     ("POST", _RJ + "/rows", OVERSEER, research.append_row, 201),
     ("GET", _RR, ANY, research.runs),
