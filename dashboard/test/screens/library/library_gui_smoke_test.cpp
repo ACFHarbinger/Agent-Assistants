@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QListWidget>
 #include <QTimer>
@@ -7,6 +8,7 @@
 #include <iostream>
 #include "support/isolated_settings.hpp"
 
+#include "screens/ca_tasks/fake_control.hpp"
 #include "screens/library/library_screen.hpp"
 #include "screens/library/register.hpp"
 
@@ -65,6 +67,35 @@ int main(int argc, char** argv) {
     widget->reload();
     loop.exec();
     expect(cat_ok && led_ok, "LibraryWidget::reload() loaded live /catalog & /ledger");
+  }
+
+  // A late vault-notes reply must not replace a newer reload.
+  {
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("GET /catalog", 200,
+               R"({"workflows":[],"prompts":[],"style":{},"nodes":[]})");
+    fake.reply("GET /ledger", 200, R"({"models_root":"/m","rows":[]})");
+    fake.reply("GET /ca/vault/notes", 200,
+               R"({"notes":[{"id":"old","title":"Old note","path":"old.md"}]})");
+    fake.delay("GET /ca/vault/notes", 250);
+    LibraryWidget late;
+    late.set_api_client(fake.make_client(&late));
+    late.reload();
+    QElapsedTimer clock;
+    clock.start();
+    while (fake.count("GET", "/ca/vault/notes") < 1 && clock.elapsed() < 2000)
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    fake.reply("GET /ca/vault/notes", 200,
+               R"({"notes":[{"id":"new","title":"New note","path":"new.md"}]})");
+    fake.delay("GET /ca/vault/notes", 0);
+    late.reload();
+    clock.restart();
+    while (fake.count("GET", "/ca/vault/notes") < 2 && clock.elapsed() < 2000)
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    clock.restart();
+    while (clock.elapsed() < 400) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    expect(late.vault_notes().size() == 1 && late.vault_notes().front().id == "new",
+           "late vault-notes reply must not replace the newer reload");
   }
 
   std::cout << "library_gui_smoke_test: ALL PASS\n";

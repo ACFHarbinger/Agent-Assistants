@@ -69,6 +69,7 @@ class LibraryWidget : public QWidget {
   CatalogData catalog_;
   LedgerData ledger_;
   std::vector<VaultNoteSummary> vault_notes_;
+  int vault_notes_generation_ = 0;
   std::string hashing_key_;
 
   QLabel* error_label_ = nullptr;

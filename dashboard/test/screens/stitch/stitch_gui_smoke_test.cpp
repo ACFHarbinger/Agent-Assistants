@@ -2,8 +2,10 @@
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/stitch/repair_compare.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QTabWidget>
 #include <QCryptographicHash>
@@ -247,6 +249,37 @@ int main(int argc, char** argv) {
     assert(pack["case_id"] == "cut_0001" && pack["revision"] == "rev1");
     assert(pack["method"] == "scans" && pack["side"] == "baseline");
     assert(pack["output_sha256"].toString() == digest(pa));
+
+    // A late /stitch/workspace reply must not replace a newer load.
+    {
+        rp::dashboard::test::FakeControl fake;
+        fake.reply("GET /stitch/workspace?path=ws-old", 200,
+                   R"({"output_path":"ws-old","adjustments":{"frames":[
+                     {"index":0,"path":"/tmp/old.png","enabled":true,"base_tx":0,"base_ty":0,
+                      "base_scale":1,"dtx":0,"dty":0,"dscale":0}]}})");
+        fake.delay("GET /stitch/workspace?path=ws-old", 250);
+        StitchWorkspaceWidget late;
+        late.set_api_client(fake.make_client(&late));
+        late.load_workspace("ws-old");
+        QElapsedTimer clock;
+        clock.start();
+        while (fake.count("GET", "/stitch/workspace?path=ws-old") < 1 && clock.elapsed() < 2000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        fake.reply("GET /stitch/workspace?path=ws-new", 200,
+                   R"({"output_path":"ws-new","adjustments":{"frames":[
+                     {"index":0,"path":"/tmp/new.png","enabled":true,"base_tx":0,"base_ty":0,
+                      "base_scale":1,"dtx":0,"dty":0,"dscale":0},
+                     {"index":1,"path":"/tmp/new2.png","enabled":true,"base_tx":10,"base_ty":0,
+                      "base_scale":1,"dtx":0,"dty":0,"dscale":0}]}})");
+        late.load_workspace("ws-new");
+        clock.restart();
+        while (fake.count("GET", "/stitch/workspace?path=ws-new") < 1 && clock.elapsed() < 2000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        clock.restart();
+        while (clock.elapsed() < 400) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        assert(late.data().output_path == "ws-new");
+        assert(late.data().frames.size() == 2);
+    }
 
     return 0;
 }

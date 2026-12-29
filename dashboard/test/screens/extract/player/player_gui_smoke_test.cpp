@@ -2,6 +2,8 @@
 // Run with QT_QPA_PLATFORM=offscreen once qt6-base-dev is installed.
 
 #include <QApplication>
+#include <QImage>
+#include <QMouseEvent>
 #include <QOpenGLWidget>
 
 #include <cassert>
@@ -10,6 +12,7 @@
 #include "support/isolated_settings.hpp"
 
 #include "screens/extract/player/extract_player_widget.hpp"
+#include "screens/extract/player/scrub_bar_widget.hpp"
 
 using namespace rp::dashboard::extract;
 
@@ -75,6 +78,62 @@ int main(int argc, char** argv) {
   player2.show();
   app.processEvents();
   expect(player2.video_tabs()->count() == 2, "restored 2 tabs");
+
+  // A nearby late hover still must not paint once the hover time has moved.
+  {
+    ScrubBarWidget bar;
+    bar.resize(480, 34);
+    bar.set_duration_ms(10000);
+    bar.show();
+    app.processEvents();
+
+    auto hover_at = [&](int x) {
+      const QPointF pos(x, 16);
+      QMouseEvent move(QEvent::MouseMove, pos, bar.mapToGlobal(pos.toPoint()), Qt::NoButton,
+                       Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(&bar, &move);
+      app.processEvents();
+    };
+    hover_at(102);  // ~2000 ms on a 480 px bar
+    const int64_t first_hover = bar.hover_ms();
+    expect(first_hover >= 0, "scrub hover records a time");
+
+    QImage first(32, 18, QImage::Format_RGB32);
+    first.fill(qRgb(220, 20, 20));
+    bar.set_hover_thumbnail(first_hover, first);
+    expect(bar.hover_thumbnail_shown(), "matching hover still paints");
+    const QImage painted_first = bar.hover_thumbnail_image();
+    const QRgb first_px = painted_first.isNull()
+                              ? 0
+                              : painted_first.pixel(painted_first.width() / 2, painted_first.height() / 2);
+    expect(!painted_first.isNull() && qRed(first_px) > 180 && qBlue(first_px) < 80,
+           "matching hover still keeps the requested frame");
+
+    hover_at(111);  // ~2200 ms, within the old 1500 ms window
+    const int64_t second_hover = bar.hover_ms();
+    expect(second_hover != first_hover, "hover time moved");
+
+    QImage late(32, 18, QImage::Format_RGB32);
+    late.fill(qRgb(20, 20, 220));
+    bar.set_hover_thumbnail(first_hover, late);
+    const QImage after_late = bar.hover_thumbnail_image();
+    const QRgb late_px = after_late.isNull()
+                             ? 0
+                             : after_late.pixel(after_late.width() / 2, after_late.height() / 2);
+    expect(!after_late.isNull() && qRed(late_px) > 180 && qBlue(late_px) < 80,
+           "nearby late hover still must not replace the current hover frame");
+
+    QImage current(32, 18, QImage::Format_RGB32);
+    current.fill(qRgb(20, 180, 20));
+    bar.set_hover_thumbnail(second_hover, current);
+    const QImage painted_current = bar.hover_thumbnail_image();
+    const QRgb current_px =
+        painted_current.isNull()
+            ? 0
+            : painted_current.pixel(painted_current.width() / 2, painted_current.height() / 2);
+    expect(!painted_current.isNull() && qGreen(current_px) > 140 && qRed(current_px) < 80,
+           "still for the current hover time paints");
+  }
 
   std::cout << "extract_player_gui_smoke: ALL PASS\n";
   return 0;

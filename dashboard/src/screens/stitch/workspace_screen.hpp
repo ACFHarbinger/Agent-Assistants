@@ -404,6 +404,7 @@ class StitchWorkspaceWidget : public QWidget {
     FrameEditsMap edits_;
     std::set<std::string> disabled_edges_;
     quint64 edit_generation_{0};
+    quint64 workspace_load_generation_{0};
     std::optional<SavedAdjustmentsResult> saved_;
     std::optional<RerunResult> rerun_;
     std::vector<FramePairMotionSummary> motion_summaries_;

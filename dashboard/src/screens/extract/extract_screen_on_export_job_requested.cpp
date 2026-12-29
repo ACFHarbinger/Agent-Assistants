@@ -201,6 +201,8 @@ void ExtractScreenWidget::on_hover_thumbnail_requested(qint64 ts_ms, int width) 
   QPointer<ExtractScreenWidget> self(this);
   api_->post_json("/extract/still", payload, [self, ts_ms](const ApiResponse& resp) {
     if (!self || !resp.ok) return;
+    if (!self->player_ || !self->player_->scrub_bar()) return;
+    if (static_cast<qint64>(self->player_->scrub_bar()->hover_ms()) != ts_ms) return;
     const QString img_path = resp.json.object().value("path").toString();
     if (!img_path.isEmpty()) {
       QImage img(img_path);

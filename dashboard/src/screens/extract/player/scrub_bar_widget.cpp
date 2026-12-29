@@ -100,11 +100,20 @@ void ScrubBarWidget::set_time_format(TimeDisplayFormat fmt) {
   update();
 }
 
+bool ScrubBarWidget::hover_thumbnail_shown() const {
+  return popup_image_ && !popup_image_->isHidden() && !popup_image_->pixmap().isNull();
+}
+
+QImage ScrubBarWidget::hover_thumbnail_image() const {
+  if (!hover_thumbnail_shown()) return {};
+  return popup_image_->pixmap().toImage();
+}
+
 void ScrubBarWidget::set_hover_thumbnail(int64_t ts_ms, const QImage& image) {
   if (!popup_ || !popup_->isVisible() || image.isNull()) {
     return;
   }
-  if (last_hover_ms_ >= 0 && std::abs(ts_ms - last_hover_ms_) > 1500) {
+  if (last_hover_ms_ < 0 || ts_ms != last_hover_ms_) {
     return;
   }
   QPixmap pm = QPixmap::fromImage(image).scaled(
