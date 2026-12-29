@@ -22,12 +22,11 @@ function showWarnings(items) {
 }
 
 async function config() {
-  const stored = await chrome.storage.local.get({ port: 8878, token: "", path: DEFAULT_PATH });
-  const path = String(stored.path || DEFAULT_PATH);
+  const stored = await chrome.storage.local.get({ port: 8878, token: "" });
   return {
     port: Number(stored.port) || 8878,
     token: String(stored.token || ""),
-    path: path.startsWith("/") ? path : `/${path}`,
+    path: DEFAULT_PATH,
   };
 }
 
@@ -56,11 +55,11 @@ async function page() {
 }
 
 async function postClip(body) {
-  const { port, token, path } = await config();
+  const { port, token } = await config();
   if (!token) {
     throw new Error("Set the clipper token in the extension options.");
   }
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+  const response = await fetch(`http://127.0.0.1:${port}${DEFAULT_PATH}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
