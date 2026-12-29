@@ -28,14 +28,15 @@ did not are verbatim at the new pin.
 | `UPSTREAM.md` | ca-only | This list. |
 | `cmake/DashboardIcons.cmake` | ca-only | Generates the icon qrc from the host repository's `game/art/ui` and leaves out what is not there. |
 | `cmake/DashboardScreen.cmake` | verbatim | |
+| `demo/atlas/buildings/demo_main.cpp` | adapted | Opens staged GLBs through the native viewer without loading fixtures or installed models. Waits for import before capturing a screenshot and reports save failures. |
 | `src/app/account_badge.cpp` | ca-only | Header badge: who is signed in, switch account, log out. |
 | `src/app/account_badge.hpp` | ca-only | |
 | `src/app/account_session.cpp` | ca-only | Sign-in gate, switch, log out, rejected token, and what is cleared between accounts. |
 | `src/app/account_session.hpp` | ca-only | |
 | `src/app/command_palette_dialog.cpp` | adapted | Takes every colour and size from the theme of its window (the global stylesheet, `ui::theme_color`, `ui::theme_px`) in place of its own table for the old Velvet; the row delegate reads them when it paints, and the style draws the row. No theme name in the constructor. Opens larger at a larger text scale. |
 | `src/app/command_palette_dialog.hpp` | adapted | The constructor takes no theme name. |
-| `src/app/launcher_server_control.cpp` | verbatim | |
-| `src/app/launcher_server_control.hpp` | verbatim | |
+| `src/app/launcher_server_control.cpp` | adapted | Validates and applies the supplied launch options on restart and reports errors so edited settings take effect. |
+| `src/app/launcher_server_control.hpp` | adapted | Passes the current ServerLaunchOptions through the restart override. |
 | `src/app/login_dialog.cpp` | ca-only | The account chooser. |
 | `src/app/login_dialog.hpp` | ca-only | |
 | `src/app/local_login_window.cpp` | ca-only | Machine account chooser: create, sign in, optional password. |
@@ -164,10 +165,10 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/buildings/atlas_building_model.hpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_building_viewer.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/buildings/atlas_building_viewer_detail.hpp` | ca-only | Helpers and private types split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer_panels.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer_ui.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer_window.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer.hpp` | verbatim | |
+| `src/screens/atlas/buildings/atlas_building_viewer_panels.cpp` | ca-only | Split from the viewer. Shows draft source names and accessible card text. Uses the full triangle count and lets the runtime frame large scenes when the CPU preview covers only part of the mesh. |
+| `src/screens/atlas/buildings/atlas_building_viewer_ui.cpp` | ca-only | Split from the viewer. Lists manifest folders under RP_ATLAS_MODELS_DIR so unplaced collections can be opened on demand. |
+| `src/screens/atlas/buildings/atlas_building_viewer_window.cpp` | ca-only | Split from the viewer. Keeps the collection selector in sync with the override root and active catalog. |
+| `src/screens/atlas/buildings/atlas_building_viewer.hpp` | adapted | Declares the staged collection selector and refresh helper for browsing models without a world-map entry. |
 | `src/screens/atlas/buildings/atlas_buildings.qrc` | verbatim | |
 | `src/screens/atlas/buildings/qml/AtlasBuildingViewer3D.qml` | verbatim | |
 | `src/screens/atlas/common/atlas_data_colors.hpp` | ca-only | The colours that carry the Atlas's data, in one Qt-free table. First in it: the three sets of confidence colours (chips, avatar rims, map pins), as they were. |
@@ -185,7 +186,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph3d/atlas_graph_3d.qrc` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.cpp` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split the camera into a sibling file. Space the relationship nodes for larger rosters. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model_camera.cpp` | ca-only | Definitions split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model.hpp` | verbatim | |
@@ -355,8 +356,8 @@ did not are verbatim at the new pin.
 | `src/screens/blind/best_of_four_widget.hpp` | adapted | Members for the compare view, pick keys and win-reason chips. |
 | `src/screens/blind/blind_model.cpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
 | `src/screens/blind/blind_model.hpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
-| `src/screens/blind/blind_screen.cpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
-| `src/screens/blind/blind_screen.hpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
+| `src/screens/blind/blind_screen.cpp` | adapted | Binds choices to the displayed digest and tracks character fit. Adds native-size inspection, cursor zoom and panning. Confluence pairs offer optional identity, wardrobe, cel edge and pose or placement comparisons after the overall choice. |
+| `src/screens/blind/blind_screen.hpp` | adapted | Separates session and image request state so navigating pairs preserves saves. Holds draft recovery, the inspection canvas, target hint and optional comparison controls. |
 | `src/screens/blind/register.cpp` | verbatim | |
 | `src/screens/blind/register.hpp` | verbatim | |
 | `src/screens/bus/bus_model.cpp` | adapted | Resolve question recipients, count unanswered requests for Cross and pick the newest. |
@@ -715,7 +716,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/player_session_detail.hpp` | ca-only | Helpers and private types split out of `player_session.cpp`. |
 | `src/screens/extract/player/player_session.hpp` | adapted | Extract tab fixes (2026-12-17): playback resolution preference. |
 | `src/screens/extract/player/scrub_bar_widget.cpp` | adapted | Its gaps follow the density. |
-| `src/screens/extract/player/scrub_bar_widget.hpp` | verbatim | |
+| `src/screens/extract/player/scrub_bar_widget.hpp` | adapted | Exposes hover time, thumbnail visibility and image so tests can detect a delayed preview replacing the current frame. |
 | `src/screens/extract/player/shortcuts.cpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `src/screens/extract/player/shortcuts.hpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `src/screens/extract/player/time_format.cpp` | verbatim | |
@@ -877,7 +878,7 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
-| `src/screens/provenance/provenance_screen.cpp` | verbatim | |
+| `src/screens/provenance/provenance_screen.cpp` | adapted | Ignores replies from earlier reloads while settling outstanding requests so the latest row limit wins. |
 | `src/screens/private_catalog/library_associations.hpp` | ca-only | Resolve direct and character-derived references for listing views. |
 | `src/screens/private_catalog/library_editor.cpp` | ca-only | Source and character details, relationships and images. |
 | `src/screens/private_catalog/library_editor.hpp` | ca-only | Session-bound listing editor. |
@@ -1021,11 +1022,11 @@ did not are verbatim at the new pin.
 | `src/screens/review/review_thumb_provider.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/review/review_thumb_provider.hpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
-| `src/screens/search/search_model.cpp` | verbatim | |
-| `src/screens/search/search_model.hpp` | verbatim | |
+| `src/screens/search/search_model.cpp` | adapted | Sends pagination cursors and reads top-level or nested health roles. Falls back to partner unless overseer is explicit. |
+| `src/screens/search/search_model.hpp` | adapted | Adds the optional search cursor and documents the role fallback when the health lookup fails. |
 | `src/screens/search/search_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/search/search_screen_query.cpp` | ca-only | Definitions split out of `search_screen.cpp`. |
-| `src/screens/search/search_screen.hpp` | verbatim | |
+| `src/screens/search/search_screen.hpp` | adapted | Tracks paginated hits by request epoch and starts with partner controls until the role is known. |
 | `src/screens/server/register.cpp` | verbatim | |
 | `src/screens/server/register.hpp` | verbatim | |
 | `src/screens/server/server_core.cpp` | merged | The pinned-URL warning names both variables. |
@@ -1123,7 +1124,7 @@ did not are verbatim at the new pin.
 | `src/screens/telemetry/telemetry_widgets.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/telemetry/telemetry_widgets_charts.cpp` | ca-only | Definitions split out of `telemetry_widgets.cpp`. |
 | `src/screens/telemetry/telemetry_widgets_detail.hpp` | ca-only | Helpers and private types split out of `telemetry_widgets.cpp`. |
-| `src/screens/telemetry/telemetry_widgets.hpp` | verbatim | |
+| `src/screens/telemetry/telemetry_widgets.hpp` | adapted | Uses a palette token per plotted line so charts follow the current theme. |
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | verbatim | |
 | `src/screens/training/training_model.hpp` | verbatim | |
@@ -1243,7 +1244,7 @@ did not are verbatim at the new pin.
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
-| `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
+| `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). Selects the overall vote by name so optional criteria cannot receive it. |
 | `test/app/screen_token_test.cpp` | adapted | The client takes the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts, and the token from `CA_DASHBOARD_TOKEN`. |
 | `test/app/server_launcher_test.cpp` | adapted | Fake `src.main` is a `ca-control` server with free ports; checks the argv (`--cpu-job-cap`, `--session-kind` included), cwd, `PYTHONPATH=.`, `CA_HOME`; skips (77) without python3; a foreign `/health` service is port busy; a control server asking for sign-in is running, owned or attached. |
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
@@ -1257,13 +1258,13 @@ did not are verbatim at the new pin.
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. Checks `lod_start_distances`. |
-| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
+| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Isolates fixtures from shipped models and preserves optional real-model capture. Checks staged collection visibility, filter reset, active GLB and provenance when switching folders. |
 | `test/screens/atlas/common/atlas_confidence_look_gui_test.cpp` | ca-only | The confidence helpers of the shell, the map and the building viewer give the text and colours they gave before they read the table. |
 | `test/screens/atlas/common/atlas_data_colors_core_test.cpp` | ca-only | Which word is which confidence level, and every value of the three sets. |
-| `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 21-node, 38-edge graph. |
+| `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 25-node, 48-edge graph. |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | adapted | Verify the generated relationship counts with mechanics shown and hidden. |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | adapted | Resolve the contract relationship by its endpoints and label because the generated map sorts its edges. |
-| `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | verbatim | |
+| `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | adapted | Exercise minimum spacing on a dense squad as the graph expands. |
 | `test/screens/atlas/graph3d/atlas_graph_3d_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/map/atlas_change_highlight_core_test.cpp` | verbatim | |
 | `test/screens/atlas/map/atlas_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Asserts the repo icon paths. |
@@ -1280,7 +1281,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_char_sheet_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_char_sheet_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_commit_diff_core_test.cpp` | verbatim | |
-| `test/screens/atlas/shell/atlas_completeness_core_test.cpp` | verbatim | |
+| `test/screens/atlas/shell/atlas_completeness_core_test.cpp` | adapted | Check the linked squad 2 lore section and retain coverage for a missing section in the shared fixture. |
 | `test/screens/atlas/shell/atlas_concordance_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_decisions_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_docs_health_core_test.cpp` | verbatim | |
@@ -1302,7 +1303,7 @@ did not are verbatim at the new pin.
 | `test/screens/bench_review/bench_review_core_test.cpp` | verbatim | |
 | `test/screens/bench_review/bench_review_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/blind/blind_core_test.cpp` | adapted | Also tests the win-reason reply and request body. |
-| `test/screens/blind/blind_gui_smoke_test.cpp` | adapted | Also tests the compare modes, loupe, pick keys and win-reason chips. |
+| `test/screens/blind/blind_gui_smoke_test.cpp` | adapted | Covers compare modes, loupe, pick keys and win reasons. Checks native zoom, pan and fit reset between pairs, pack-specific hints, skipped criteria, restored edits and draft-to-submit consistency. |
 | `test/screens/bus/agent_colors_test.cpp` | verbatim | |
 | `test/screens/bus/bus_core_test.cpp` | adapted | Cover peer, overseer and legacy question recipients and newest unanswered selection. |
 | `test/screens/bus/bus_gui_smoke_test.cpp` | adapted | Exercise waiting indicators, focus and inline answers in the Questions tab. |
@@ -1366,7 +1367,7 @@ did not are verbatim at the new pin.
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
 | `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Checks Studio character and lineup navigation. |
-| `test/screens/cast/cast_gui_states_test.cpp` | verbatim | |
+| `test/screens/cast/cast_gui_states_test.cpp` | adapted | Checks that health errors preserve existing issues, locks and summary and that a later reload recovers. |
 | `test/screens/cast/cast_gui_wheel_test.cpp` | verbatim | |
 | `test/screens/cast/fixtures/composition.json` | verbatim | |
 | `test/screens/cast/fixtures/error_invalid_cards.json` | verbatim | |
@@ -1424,8 +1425,8 @@ did not are verbatim at the new pin.
 | `test/screens/figure_lab/view3d/figure_view3d_real_glb_test.cpp` | ca-only | Reads the host checkout's character GLBs in place; skips without them. |
 | `test/screens/figure_lab/view3d/figure_view3d_real_render_test.cpp` | ca-only | Renders one host character GLB in place; skips without it. |
 | `test/screens/figure_lab/view3d/synthetic_figure.hpp` | ca-only | Synthetic mannequin for the 3D tests. |
-| `test/screens/gallery/gallery_core_test.cpp` | verbatim | |
-| `test/screens/gallery/gallery_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/gallery/gallery_core_test.cpp` | adapted | Checks the listing truncation flag and its default when absent. |
+| `test/screens/gallery/gallery_gui_smoke_test.cpp` | adapted | Checks the truncation notice and prevents a slow listing from replacing the newer folder. |
 | `test/screens/gallery/gallery_live_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_core_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_gui_smoke_test.cpp` | verbatim | |
@@ -1439,10 +1440,10 @@ did not are verbatim at the new pin.
 | `test/screens/library/library_gui_smoke_test.cpp` | adapted | Verify the vault list reflects the notes supplied to the widget. |
 | `test/screens/library/library_live_test.cpp` | verbatim | |
 | `test/screens/media/media_core_test.cpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
-| `test/screens/media/media_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/media/media_gui_smoke_test.cpp` | adapted | Checks by_root badges, truncated listings, recovery after a rejected path and delayed replies from a previous folder. |
 | `test/screens/media/media_live_test.cpp` | verbatim | |
 | `test/screens/overview/overview_core_test.cpp` | verbatim | |
-| `test/screens/overview/overview_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/overview/overview_gui_smoke_test.cpp` | adapted | Checks server error text, recovery across overlapping reloads and decoded Review folder links. |
 | `test/screens/overview/overview_live_test.cpp` | verbatim | |
 | `test/screens/playtests/playtests_core_test.cpp` | verbatim | |
 | `test/screens/playtests/playtests_gui_smoke_test.cpp` | verbatim | |
@@ -1452,7 +1453,7 @@ did not are verbatim at the new pin.
 | `test/screens/presets/presets_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/presets/presets_live_test.cpp` | verbatim | |
 | `test/screens/provenance/provenance_core_test.cpp` | verbatim | |
-| `test/screens/provenance/provenance_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/provenance/provenance_gui_smoke_test.cpp` | adapted | Delays a previous row limit to check that the latest reload stays visible. |
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |
 | `test/screens/report/report_core_test.cpp` | verbatim | |
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
@@ -1517,8 +1518,8 @@ did not are verbatim at the new pin.
 | `test/screens/review/review_gui_smoke_test.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `test/screens/review/spaced_review_test.cpp` | ca-only | |
 | `test/screens/review/review_live_test.cpp` | verbatim | |
-| `test/screens/search/search_core_test.cpp` | verbatim | |
-| `test/screens/search/search_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/search/search_core_test.cpp` | adapted | Checks cursor payloads, nested health roles and the partner default for absent or invalid accounts. |
+| `test/screens/search/search_gui_smoke_test.cpp` | adapted | Exercises partner startup and explicit overseer selection. Checks that late replies cannot replace the newer preview count. |
 | `test/screens/search/search_live_test.cpp` | verbatim | |
 | `test/screens/server/server_core_test.cpp` | merged | RP's tests with default port 8878; a saved port 8877 is kept (it is a setting). |
 | `test/screens/server/server_gui_smoke_test.cpp` | merged | RP's tests with default port 8878. |
@@ -1532,7 +1533,7 @@ did not are verbatim at the new pin.
 | `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Bridge marks a registration-only input (#612). Expects the pan labeler tab. |
 | `test/screens/stitch/stitch_live_test.cpp` | adapted | Initialize both optional input identifiers for warning-clean builds. |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
-| `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/studio/studio_gui_smoke_test.cpp` | adapted | Checks that workflow errors stay visible whether the boards request succeeds first or last. |
 | `test/screens/studio/studio_workspace_gui_smoke.cpp` | ca-only | Exercise the Studio workspace with synthetic locks and an in-memory mesh. |
 | `test/screens/studio/studio_models_gui_smoke.cpp` | ca-only | Interactive lineup, masking, station and variant checks. |
 | `test/screens/studio/studio_edit_gui_smoke.cpp` | ca-only | Synthetic edit and handoff smoke test plus a separate Blender integration test, skipped without STUDIO_TEST_BLENDER. |
@@ -1543,17 +1544,17 @@ did not are verbatim at the new pin.
 | `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |
 | `test/screens/tasks/tasks_scroll_gui_test.cpp` | ca-only | Scroll position after task actions, filtering and attachment expansion. |
 | `test/screens/tasks/tasks_core_test.cpp` | verbatim | |
-| `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/tasks/tasks_gui_smoke_test.cpp` | adapted | Checks that Go decodes the Review folder in a task link before navigation. |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |
 | `test/screens/telemetry/agent_traces_core_test.cpp` | ca-only | Qt-free Agent Traces parser tests. |
 | `test/screens/telemetry/agent_traces_gui_smoke_test.cpp` | ca-only | Offscreen Agent Traces tab smoke test. |
-| `test/screens/telemetry/telemetry_core_test.cpp` | verbatim | |
+| `test/screens/telemetry/telemetry_core_test.cpp` | adapted | Checks replacement of job, study and benchmark rows on refresh, current study metrics and nested or legacy playtest build fields. |
 | `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | adapted | Also closes the screen with every request pending: a reply must not reach it. Checks that the Agent Traces tab is wired. |
 | `test/screens/training/training_core_test.cpp` | verbatim | |
 | `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |
 | `test/screens/workbench/workbench_core_test.cpp` | verbatim | |
-| `test/screens/workbench/workbench_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/workbench/workbench_gui_smoke_test.cpp` | adapted | Tests live log lines and delayed launches so a queued Stop reaches the new run ID and spares the previous run. |
 | `test/screens/whiteboard/whiteboard_core_test.cpp` | ca-only |  |
 | `test/screens/whiteboard/whiteboard_gui_smoke_test.cpp` | ca-only | |
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
