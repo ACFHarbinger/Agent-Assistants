@@ -2,8 +2,7 @@
 
 Thin wrappers over CA control's ``claude_channel.workspaces`` (lane P8 part 2), with the Rust
 binary's output and error lines. ``--setup`` registers a managed Claude session through
-control's seams; until lane P8 part 1 ports ``register_managed_harness_session`` it fails with
-``not ported yet: register_managed_harness_session``.
+control's ``register_managed_harness_session`` seam, then writes the workspace MCP config.
 """
 
 from __future__ import annotations

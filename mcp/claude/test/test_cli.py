@@ -1,7 +1,7 @@
 """``crates/claude/src/main/cli.rs``: ``--setup`` / ``--list`` / ``--rename`` / ``--delete``.
 
-``--setup`` runs in-process with a fake ``register_managed_harness_session`` (lane P8 part 1
-has not ported it); the others run the launcher as a subprocess on a temp hub.
+``--setup`` runs in-process with a fake ``register_managed_harness_session``; the others run
+the launcher as a subprocess on a temp hub.
 """
 
 from __future__ import annotations
