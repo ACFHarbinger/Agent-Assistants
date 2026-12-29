@@ -437,6 +437,16 @@ class MainTests(CliSandbox):
         self.assertEqual(code, 2)
         self.assertIn("a value is required for '--home <HOME>' but none was supplied", err)
 
+    def test_home_help_names_the_live_default(self) -> None:
+        """``--home`` help follows ``paths.data_root()``, not Rust's ``~/.coding-assistants``."""
+        code, out, err = self.ca("--help")
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "Defaults to $CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca",
+            out,
+        )
+        self.assertNotIn("~/.coding-assistants", out)
+
     def test_store_errors_print_like_anyhow(self) -> None:
         code, out, err = self.ca("memory", "delete", "00000000-0000-4000-8000-000000000000")
         self.assertEqual((code, out), (1, ""))

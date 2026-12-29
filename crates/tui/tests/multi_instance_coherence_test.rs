@@ -10,7 +10,8 @@ use support::FakeControl;
 use tempfile::tempdir;
 use tui::app::conflict_ops::{ConflictState, StaleWriteError};
 use tui::app::keymap::handle_key;
-use tui::app::state::AppState;
+use tui::app::settings_ops::SettingsSection;
+use tui::app::state::{AppState, TabIndex};
 
 fn setup_coherence_app() -> (tempfile::TempDir, FakeControl, AppState) {
     let dir = tempdir().unwrap();
@@ -150,4 +151,43 @@ fn test_app_dismiss_conflict_banner_with_escape() {
     assert!(!app.conflict.is_conflict_active);
     // Note: still stale because refresh was not called
     assert!(app.conflict.is_stale(&app.home_dir));
+}
+
+#[test]
+fn test_settings_write_rechecks_after_escape_dismiss() {
+    let (_dir, fake, mut app) = setup_coherence_app();
+    fake.on(
+        "PATCH",
+        "/ca/settings/tui",
+        serde_json::json!({"tui": {"bell_notification": false}}),
+    );
+    let settings_file = app.home_dir.join("settings.toml");
+
+    thread::sleep(Duration::from_millis(50));
+    fs::write(&settings_file, "active_profile = \"modified\"\n").unwrap();
+
+    app.active_tab = TabIndex::Settings;
+    app.settings.active_section = SettingsSection::TuiPreferences;
+    fake.clear_log();
+
+    let key_b = KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE);
+    handle_key(&mut app, key_b);
+    assert!(app.conflict.is_conflict_active);
+    assert!(
+        fake.last("PATCH", "/ca/settings/tui").is_none(),
+        "a stale settings write must not reach control"
+    );
+
+    let key_esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    handle_key(&mut app, key_esc);
+    assert!(!app.conflict.is_conflict_active);
+    assert!(app.conflict.is_stale(&app.home_dir));
+
+    fake.clear_log();
+    handle_key(&mut app, key_b);
+    assert!(
+        app.conflict.is_conflict_active,
+        "the next write must re-check after Esc dismisses the banner"
+    );
+    assert!(fake.last("PATCH", "/ca/settings/tui").is_none());
 }

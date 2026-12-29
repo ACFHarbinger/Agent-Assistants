@@ -57,6 +57,23 @@ fn test_owned_pane_lifecycle_and_input_output() {
 }
 
 #[test]
+fn test_missing_harness_executable_fails_the_launch() {
+    let dir = tempdir().unwrap();
+    let mut ws = HarnessWorkspaceState::new();
+    let empty = tempdir().unwrap();
+    ws.exe_search_path = Some(empty.path().as_os_str().to_os_string());
+
+    let err = ws
+        .launch_owned(HarnessId::Gemini, dir.path().to_path_buf(), 24, 80)
+        .expect_err("a missing harness binary must not spawn a shell");
+    assert!(
+        err.contains("executable not found") && err.contains("agy"),
+        "{err}"
+    );
+    assert!(ws.panes.is_empty());
+}
+
+#[test]
 fn test_deepseek_owned_pane_is_refused() {
     let dir = tempdir().unwrap();
     let mut ws = HarnessWorkspaceState::new();

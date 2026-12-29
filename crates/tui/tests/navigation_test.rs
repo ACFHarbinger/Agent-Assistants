@@ -16,7 +16,7 @@ fn test_tui_app_state_navigation_and_command_palette() {
     let effective = control.effective_settings(None).unwrap();
 
     let opts = TuiOptions::default();
-    let read_model = HubReadModel::empty(effective.clone());
+    let read_model = HubReadModel::load(control.as_ref(), None, None).unwrap();
 
     let mut app = AppState::new(&opts, control, home_path, &effective, read_model);
 
@@ -65,18 +65,19 @@ fn test_tui_app_state_navigation_and_command_palette() {
 fn test_refresh_hides_internal_hub_errors() {
     let dir = tempdir().unwrap();
     let fake = FakeControl::with_empty_hub();
+    let control = fake.control();
+    let effective = control.effective_settings(None).unwrap();
+    let read_model = HubReadModel::load(control.as_ref(), None, None).unwrap();
     fake.on_status(
         "GET",
         "/ca/sessions",
         500,
         json!({"error": "io: Not a directory (os error 20)"}),
     );
-    let effective = EffectiveSettings::default();
-    let read_model = HubReadModel::empty(effective.clone());
 
     let mut app = AppState::new(
         &TuiOptions::default(),
-        fake.control(),
+        control,
         dir.path().to_path_buf(),
         &effective,
         read_model,
@@ -103,7 +104,7 @@ fn test_tui_preferences_and_prefix_mode() {
     assert!(effective.tui.high_contrast);
 
     let opts = TuiOptions::default();
-    let read_model = HubReadModel::empty(effective.clone());
+    let read_model = HubReadModel::load(control.as_ref(), None, None).unwrap();
 
     let mut app = AppState::new(&opts, control.clone(), home_path, &effective, read_model);
     assert!(!app.is_prefix_mode_active);

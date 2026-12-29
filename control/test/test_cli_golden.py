@@ -35,6 +35,42 @@ Known = tuple[tuple[str, ...], str, dict]
 _PY_EMBED = ("local MiniLM embedding unavailable: model files not found, need model.onnx, tokenizer.json, "
              "tokenizer_config.json (set CA_MEMORY_MODEL_DIR)")
 _SEARCH_WARNING = f"Semantic search embedding unavailable, returning no vector matches: {_PY_EMBED}\n"
+_HOME_HELP = ("the Rust recording still names ~/.coding-assistants; Python --home help follows "
+              "paths.data_root(): $CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca")
+_HOME_HELP_STDOUT = """Agent-Assistants shared hub CLI
+
+Usage: ca [OPTIONS] <COMMAND>
+
+Commands:
+  init             Create the hub data directory and database if they don't exist yet
+  memory           Shared memory operations
+  msg              Durable inbox/outbox messages between agents
+  wake             Ephemeral wake requests (separate from durable memory/messages)
+  journal          Append to a private, per-agent journal (never shared)
+  agent            Manage known agent identities and A2A Agent Cards
+  agents           Backward-compatible alias for `agent list`
+  export-markdown  Export episodic/semantic memory as git-friendly Markdown
+  task             Sequential multi-agent workflow tasks (C5)
+  budget           Per-agent spend budgets and exhaustion handoffs (C6)
+  audit            Observe filesystem changes and retain them for owner review
+  review           Classified review findings and owner corrections (Team Scorecard T7)
+  inbox            Run a long-lived adapter-facing inbox consumer
+  harness          Poll a harness's on-disk session transcript into the shared hub (C12)
+  shutdown         Persist a cancellation/shutdown handoff so interrupted work is not lost (C6)
+  tui              Launch the keyboard-driven Ratatui terminal client (U7)
+  telegram         Telegram remote-control bot (U25). Opt-in; outbound long-poll only
+  discord          Discord remote-control bot (U25). Opt-in; outbound channel poll only
+  sync             Cloud Drive sync (S4). Owner-started only; preview never transfers
+  tool             OS-level tool execution with sandbox and audit (P5)
+  schedule         Scheduled Goals: list/create/get/cancel plus the headless tick OS triggers invoke (S4 / #354). Thin wrapper over the shared Hub API — dispatch, gates, budget, and wake policy all live in `hub`
+  guardrail        Guardrails (P16 / #360): content tripwires screened before a task step or scheduled prompt is dispatched, and before a reply is accepted. Not an approval gate — sits before P5 and Schedule gates
+  preflight        Read-only C13 owner-run inspector. Never writes Hub, settings, or `.agent/**`
+  help             Print this message or the help of the given subcommand(s)
+
+Options:
+      --home <HOME>  Hub data directory (contains hub.db, journals/, markdown/, wake/). Defaults to $CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca [env: CA_HOME=<ca_home>]
+  -h, --help         Print help
+"""
 
 
 @functools.cache
@@ -65,6 +101,9 @@ def _cases(indices, produced: dict, reason) -> dict[int, Known]:
 # memory worker's error. Each pins the Python output, so any other change fails. Every other
 # recorded case must match byte for byte.
 KNOWN: dict[str, dict[int, Known]] = {
+    "ca": {
+        **_cases([0, 1, 2], {"stdout": _HOME_HELP_STDOUT}, _HOME_HELP),
+    },
     "memory": {
         **_cases([102, 103, 104, 105, 106, 107, 108], {"stderr": _SEARCH_WARNING}, _EMBED),
         **_cases([110], {"stderr": f"Error: {_PY_EMBED}\n"}, _EMBED),

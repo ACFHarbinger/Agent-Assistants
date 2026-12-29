@@ -55,7 +55,12 @@ impl HubReadModel {
             agent_budgets: vec![],
             agent_metrics: vec![],
             settings_load: SettingsLoad {
-                status: LoadStatus::Loaded,
+                // A failed read must not look like live policy. Unreadable
+                // opens the recovery modal instead of presenting defaults as
+                // Loaded.
+                status: LoadStatus::Unreadable {
+                    reason: "hub data could not be read".to_string(),
+                },
             },
             profiles: vec![],
             backups: vec![],

@@ -85,12 +85,74 @@ pub fn prepare_app(options: &TuiOptions, control: Arc<dyn Control>) -> (AppState
     (app, initial_read_failed)
 }
 
-fn default_home_dir() -> PathBuf {
-    if let Ok(ca_home) = std::env::var("CA_HOME") {
-        PathBuf::from(ca_home)
+/// Same rule as control's `data_root()`: `CA_HOME` when set and not blank,
+/// else `$ROGUE_PLAY_DATA/ca`, else `~/RoguePlay-Data/ca`. `--home` and
+/// `control.data_dir()` still win in `prepare_app`.
+pub fn default_home_dir() -> PathBuf {
+    resolve_home_dir(
+        std::env::var("CA_HOME").ok().as_deref(),
+        std::env::var("ROGUE_PLAY_DATA").ok().as_deref(),
+        std::env::var("HOME").ok().as_deref(),
+    )
+}
+
+fn resolve_home_dir(
+    ca_home: Option<&str>,
+    rogue_play_data: Option<&str>,
+    home: Option<&str>,
+) -> PathBuf {
+    if let Some(ca_home) = ca_home.map(str::trim).filter(|value| !value.is_empty()) {
+        return PathBuf::from(ca_home);
+    }
+    let rp_root = match rogue_play_data
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => expand_user(raw, home),
+        None => PathBuf::from(home.filter(|value| !value.is_empty()).unwrap_or("."))
+            .join("RoguePlay-Data"),
+    };
+    rp_root.join("ca")
+}
+
+fn expand_user(raw: &str, home: Option<&str>) -> PathBuf {
+    let home = home.filter(|value| !value.is_empty()).unwrap_or(".");
+    if raw == "~" {
+        PathBuf::from(home)
+    } else if let Some(rest) = raw.strip_prefix("~/") {
+        PathBuf::from(home).join(rest)
     } else {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        PathBuf::from(home).join(".coding-assistants")
+        PathBuf::from(raw)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_home_dir;
+    use std::path::PathBuf;
+
+    #[test]
+    fn default_home_matches_control_data_root() {
+        assert_eq!(
+            resolve_home_dir(Some("/explicit/ca"), Some("/rp"), Some("/home/me")),
+            PathBuf::from("/explicit/ca")
+        );
+        assert_eq!(
+            resolve_home_dir(Some("  "), Some("/custom-data"), Some("/home/me")),
+            PathBuf::from("/custom-data/ca")
+        );
+        assert_eq!(
+            resolve_home_dir(None, Some("~/alt-data"), Some("/home/me")),
+            PathBuf::from("/home/me/alt-data/ca")
+        );
+        assert_eq!(
+            resolve_home_dir(None, None, Some("/home/me")),
+            PathBuf::from("/home/me/RoguePlay-Data/ca")
+        );
+        assert_eq!(
+            resolve_home_dir(Some(""), Some("  "), Some("/home/me")),
+            PathBuf::from("/home/me/RoguePlay-Data/ca")
+        );
     }
 }
 
