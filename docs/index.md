@@ -8,7 +8,7 @@ archive (Second-Mind native port) lands on the same dashboard.
 
 ## Where to Start
 
-- [Architecture](ARCHITECTURE.md) — System design and module boundaries (frontend, backend, Android companion)
+- [Architecture](ARCHITECTURE.md) — Qt 6 dashboard over Python control: layers, clients and module boundaries
 - [Development](DEVELOPMENT.md) — Local setup, build prerequisites, and workflow
 - [Testing](TESTING.md) — How to run unit, integration, and benchmark tests
 - [Dependencies](DEPENDENCIES.md) — Third-party library policies and dependency management
