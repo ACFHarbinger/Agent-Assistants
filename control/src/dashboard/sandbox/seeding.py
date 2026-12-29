@@ -22,10 +22,13 @@ from .fixtures import _SPARE_PORT_END, _SPARE_PORT_START
 # ---------------------------------------------------------------------------
 
 
+_LIVE_CONTROL_PORTS = frozenset({8877, 8878})
+
+
 def find_spare_port(start: int = _SPARE_PORT_START, end: int = _SPARE_PORT_END) -> int:
-    """Return the first unused loopback TCP port in [start, end] (never 8877)."""
+    """Return the first unused loopback TCP port in [start, end] (never 8877 or 8878)."""
     for port in range(start, end + 1):
-        if port == 8877:
+        if port in _LIVE_CONTROL_PORTS:
             continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

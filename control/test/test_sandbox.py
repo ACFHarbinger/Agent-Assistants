@@ -44,7 +44,30 @@ class SandboxTests(unittest.TestCase):
     def test_find_spare_port_never_returns_live_port(self) -> None:
         port = sandbox.find_spare_port()
         self.assertNotEqual(port, 8877)
+        self.assertNotEqual(port, 8878)
         self.assertGreaterEqual(port, 18877)
+
+    def test_find_spare_port_skips_live_ports_when_in_range(self) -> None:
+        bound: list[int] = []
+
+        class FakeSock:
+            def __enter__(self) -> FakeSock:
+                return self
+
+            def __exit__(self, *args: object) -> bool:
+                return False
+
+            def setsockopt(self, *args: object) -> None:
+                return None
+
+            def bind(self, addr: tuple[str, int]) -> None:
+                bound.append(addr[1])
+                raise OSError("occupied")
+
+        with patch("src.dashboard.sandbox.seeding.socket.socket", return_value=FakeSock()):
+            with self.assertRaises(RuntimeError):
+                sandbox.find_spare_port(start=8877, end=8878)
+        self.assertEqual(bound, [])
 
     def test_rejects_reserved_or_invalid_port_before_reseed(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -52,7 +75,13 @@ class SandboxTests(unittest.TestCase):
             root.mkdir()
             existing = root / "existing"
             existing.write_text("keep")
-            for port in (8877, 0, -1, 65536):
+            for port in (8877, 8878):
+                with self.subTest(port=port), self.assertRaisesRegex(
+                    ValueError, rf"{port}.*spare port"
+                ):
+                    sandbox.run_sandbox(sandbox_root=root, port=port, reseed=True)
+                self.assertEqual(existing.read_text(), "keep")
+            for port in (0, -1, 65536):
                 with self.subTest(port=port), self.assertRaisesRegex(ValueError, "port"):
                     sandbox.run_sandbox(sandbox_root=root, port=port, reseed=True)
                 self.assertEqual(existing.read_text(), "keep")
