@@ -171,20 +171,51 @@ class KimiStoredToken:
 
 
 def save_refreshed_token(path: Path, token: KimiStoredToken) -> None:
-    """Best effort, as Rust: a temp file (0600) renamed over the credential file."""
+    """Best effort, as Rust: a 0600 temp, fsynced, renamed over the credential file.
+
+    The temp is created already 0600 so the secret is never written into a
+    world-readable file. A failed write or replace leaves the previous file.
+    """
     tmp = path.with_name(f"{v.file_stem(path)}.json.tmp.{os.getpid()}")  # with_extension
-    text = json.dumps(token.to_json(), indent=2, ensure_ascii=False) + "\n"
+    data = (json.dumps(token.to_json(), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    fd = -1
     try:
-        tmp.write_text(text, encoding="utf-8")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+        os.fchmod(fd, 0o600)
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("short write of refreshed token")
+            view = view[written:]
+        os.fsync(fd)
     except OSError:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            fd = -1
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
         return
     try:
-        os.chmod(tmp, 0o600)
+        os.close(fd)
     except OSError:
-        pass  # Rust ignores a failed set_permissions and still renames
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return
     try:
         os.replace(tmp, path)
     except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
         return
 
 

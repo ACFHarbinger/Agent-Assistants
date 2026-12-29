@@ -129,8 +129,9 @@ class FileBackend:
                 seed = self.seed_path.read_bytes()
             except OSError as err:
                 raise SecretError("backend", f"failed to read vault seed: {io_text(err)}") from None
-            if len(seed) >= MIN_SEED_LEN:
-                return seed
+            if len(seed) < MIN_SEED_LEN:
+                raise SecretError("backend", "vault seed is too short")
+            return seed
         try:
             self.seed_path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as err:

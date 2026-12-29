@@ -441,6 +441,7 @@ def complete_parallel_member(hub: Hub, task_id: str, agent: str, note: str | Non
 
 def retry_task(hub: Hub, task_id: str, from_agent: str | None, note: str | None) -> dict:
     """Dispatch queued members, or re-dispatch the current stage within ``max_retries``."""
+    sync_lock.ensure_mutable(hub.data_dir)
     with _immediate(hub):
         snapshot = _runtime_snapshot(hub, task_id)
         task = must_get_task(hub, task_id)

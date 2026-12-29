@@ -411,6 +411,29 @@ class WorkflowTaskRaceTest(unittest.TestCase):
             after = tasks.get_task(hub, task_id)
         self.assertEqual(after["attempts"].get("0"), 3)
 
+    def test_retry_refuses_when_the_sync_lock_is_held(self) -> None:
+        from src.agents.store import open_hub, sync_lock, tasks
+        from src.agents.store.clock import now_rfc3339
+        from src.agents.store.errors import StoreError
+        from src.agents.store.tasks_steps import parse_step
+        from src.agents.store.wakes import set_wake_policy
+
+        with open_hub() as hub:
+            set_wake_policy(hub, {"default_requires_human_gate": False, "allow_auto_wake": True})
+            task = tasks.create_task(
+                hub, "retry", None, [parse_step({"agent": "claude", "instruction": "do it", "max_retries": 2})], 4, False
+            )
+            running = tasks.advance_task(hub, task["id"], None, None)
+            self.assertEqual(running["attempts"].get("0"), 1)
+            lock = hub.data_dir / "sync" / "lock"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text(json.dumps({"pid": os.getpid(), "started_at": now_rfc3339(), "action": "push"}))
+            with self.assertRaises(StoreError) as caught:
+                tasks.retry_task(hub, task["id"], None, None)
+            self.assertEqual(caught.exception.message, sync_lock.LOCKED_MESSAGE)
+            after = tasks.get_task(hub, task["id"])
+            self.assertEqual(after["attempts"].get("0"), 1)
+
     def test_concurrent_parallel_complete_keeps_both_removals(self) -> None:
         from src.agents.store import open_hub, tasks
         from src.agents.store.errors import StoreError
