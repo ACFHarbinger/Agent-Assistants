@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from src.dashboard.overseer.economy import add_entry
 from src.metrics.report import weekly_report
@@ -40,6 +41,48 @@ class MetricsTests(unittest.TestCase):
         report = weekly_report()
         self.assertEqual(report["ledger"]["cost_cents"], 10000)
         self.assertEqual(report["ledger"]["net_cents"], -10000)
+
+    def test_non_numeric_telemetry_and_ledger_fields_stay_zero(self) -> None:
+        telemetry = {
+            "runs": "nope",
+            "wins": ["x"],
+            "losses": {"n": 1},
+            "events": object(),
+            "win_rate": None,
+            "source": "fixture",
+        }
+        ledger = {
+            "gross_cents": "bad",
+            "cost_cents": None,
+            "net_cents": "also-bad",
+            "entries": [],
+        }
+        with patch("src.metrics.report.current_report", return_value=telemetry), patch(
+            "src.metrics.report.summary", return_value=ledger
+        ):
+            report = weekly_report()
+        self.assertEqual(report["telemetry"]["runs"], 0)
+        self.assertEqual(report["telemetry"]["wins"], 0)
+        self.assertEqual(report["telemetry"]["losses"], 0)
+        self.assertEqual(report["telemetry"]["events"], 0)
+        self.assertEqual(report["ledger"]["gross_cents"], 0)
+        self.assertEqual(report["ledger"]["cost_cents"], 0)
+        self.assertEqual(report["ledger"]["net_cents"], 0)
+        self.assertIn("runs: 0", report["markdown"])
+
+    def test_numeric_strings_and_empty_fields_still_count(self) -> None:
+        telemetry = {"runs": "3", "wins": "1", "losses": "", "events": None, "source": "fixture"}
+        ledger = {"gross_cents": "250", "cost_cents": 50, "net_cents": 200, "entries": [{}]}
+        with patch("src.metrics.report.current_report", return_value=telemetry), patch(
+            "src.metrics.report.summary", return_value=ledger
+        ):
+            report = weekly_report()
+        self.assertEqual(report["telemetry"]["runs"], 3)
+        self.assertEqual(report["telemetry"]["wins"], 1)
+        self.assertEqual(report["telemetry"]["losses"], 0)
+        self.assertEqual(report["telemetry"]["events"], 0)
+        self.assertEqual(report["ledger"]["gross_cents"], 250)
+        self.assertEqual(report["ledger"]["entries"], 1)
 
 
 if __name__ == "__main__":

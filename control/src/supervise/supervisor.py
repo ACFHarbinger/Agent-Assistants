@@ -300,6 +300,15 @@ class Supervisor:
             except Exception:  # noqa: BLE001 — fail closed; refuse new jobs after a scheduler fault
                 self._stop.set()
                 _LOG.exception("Pipeline scheduler stopped; restart after checking its workers")
+                try:
+                    self.close()
+                except Exception:  # noqa: BLE001 — still drop the lock if close itself fails
+                    _LOG.exception("Pipeline scheduler failed to close after a fault")
+                    try:
+                        self._file_lock.close()
+                    except OSError:
+                        pass
+                    self._closed = True
                 return
 
     def _held_back(self, request, cpu_running: int) -> str | None:
@@ -509,8 +518,9 @@ class Supervisor:
         with self._lock:
             self._closing = True
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join()
         with self._lock:
             if self._closed:
                 return

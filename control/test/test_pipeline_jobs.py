@@ -373,6 +373,36 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(self.store.get(b["id"])["state"], "queued")
         self.assertEqual(len(self.launched), 1)
 
+    def test_scheduler_fault_stops_workers_and_releases_the_lock(self):
+        row = self.supervisor.enqueue("frames")
+        self.supervisor.start()
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline and self.store.get(row["id"])["state"] != "running":
+            time.sleep(0.01)
+        self.assertEqual(self.store.get(row["id"])["state"], "running")
+        running = self.supervisor._running[row["id"]]
+        pid = running.process.pid
+        real_tick = self.supervisor.tick
+        armed = {"fault": True}
+
+        def flaky():
+            if armed["fault"]:
+                armed["fault"] = False
+                raise RuntimeError("scheduler fault")
+            return real_tick()
+
+        self.supervisor.tick = flaky
+        thread = self.supervisor._thread
+        self.assertIsNotNone(thread)
+        thread.join(timeout=4)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(self.supervisor._closed)
+        self.assertFalse(_group_alive(pid))
+        self.assertEqual(self.store.get(row["id"])["state"], "cancelled")
+        restarted = Supervisor(JobStore(self.store.path), broker=FakeBroker())
+        self.addCleanup(restarted.close)
+        self.assertFalse(restarted._closed)
+
     @needs_host()
     def test_http_permissions_dry_run_and_art_routes(self):
         overseer = bootstrap_overseer("overseer")
