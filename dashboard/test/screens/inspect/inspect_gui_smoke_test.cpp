@@ -35,6 +35,7 @@
 #include <vector>
 #include <QElapsedTimer>
 #include "support/isolated_settings.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 using namespace rp::dashboard::inspect;
 using rp::dashboard::common::ScreenStatusStrip;
@@ -685,6 +686,47 @@ void test_every_mode_by_keyboard() {
     assert(canvas->mode() == Mode::BOnly);
 }
 
+// Canvas background follows theme_colors (velvet dark / parchment light) and updates dynamically on switch.
+void test_canvas_follows_theme_polarity() {
+    InspectWidget w;
+    w.resize(800, 500);
+    w.show();
+
+    auto apply_theme = [&](const std::string& theme_id) {
+        rp::dashboard::ThemeOptions opts;
+        opts.theme_id = theme_id;
+        w.setProperty("theme_id", QString::fromStdString(theme_id));
+        w.setProperty(rp::dashboard::ui::kThemeColorsProperty, rp::dashboard::ui::theme_colors_map(opts));
+        QEvent style_evt(QEvent::StyleChange);
+        QApplication::sendEvent(w.canvas(), &style_evt);
+        QApplication::processEvents();
+    };
+
+    auto sample_bg = [&]() {
+        const QImage snap = grab_canvas(w.canvas());
+        // Sample inside the left panel away from the top-left badge and center notice pill.
+        return snap.pixelColor(snap.width() / 4, snap.height() - 24);
+    };
+
+    // 1. Velvet (dark): canvas uses dark surface_alt, not hardcoded white.
+    apply_theme("velvet");
+    const QColor velvet_expected = rp::dashboard::ui::theme_color(w.canvas(), QStringLiteral("surface_alt"));
+    const QColor velvet_seen = sample_bg();
+    assert(looks_like(velvet_seen, velvet_expected, 4));
+    assert(qGray(velvet_seen.rgb()) < 64);
+
+    // 2. Dynamic switch to Parchment (light): canvas updates immediately to light surface_alt.
+    apply_theme("parchment");
+    const QColor parchment_expected = rp::dashboard::ui::theme_color(w.canvas(), QStringLiteral("surface_alt"));
+    const QColor parchment_seen = sample_bg();
+    assert(looks_like(parchment_seen, parchment_expected, 4));
+    assert(qGray(parchment_seen.rgb()) > 220);
+
+    // 3. Dynamic switch back to Velvet (dark): returns to dark surface_alt.
+    apply_theme("velvet");
+    assert(looks_like(sample_bg(), velvet_expected, 4));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -702,6 +744,7 @@ int main(int argc, char** argv) {
         {"one-side", test_one_side_late_or_missing},
         {"leaving", test_leaving_during_a_decode},
         {"keyboard", test_every_mode_by_keyboard},
+        {"theme", test_canvas_follows_theme_polarity},
     };
     // An argument picks one of these; ctest gives none and runs everything.
     for (const auto& [name, test] : loading_tests)

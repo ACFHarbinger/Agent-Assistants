@@ -24,16 +24,18 @@
 #include <QWheelEvent>
 
 #include <algorithm>
-#include <cmath>
 #include <array>
-#include <QApplication>
+#include <cmath>
 #include <cstring>
+
+#include "ui/theme/theme_colors.hpp"
 
 namespace rp::dashboard::inspect {
 
 namespace {
 
-void draw_pill_badge(QPainter& p, const QString& text, const QPoint& anchor, bool align_right = false) {
+void draw_pill_badge(QPainter& p, const QWidget* widget, const QString& text, const QPoint& anchor,
+                     bool align_right = false) {
     if (text.isEmpty()) return;
     p.save();
     QFont font = p.font();
@@ -49,15 +51,15 @@ void draw_pill_badge(QPainter& p, const QString& text, const QPoint& anchor, boo
     const int x = align_right ? (anchor.x() - w) : anchor.x();
     const QRect box(x, anchor.y(), w, h);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.setBrush(QApplication::palette().color(QPalette::Window));
-    p.setPen(QPen(QApplication::palette().color(QPalette::Mid), 1));
+    p.setBrush(ui::theme_color(widget, QStringLiteral("surface")));
+    p.setPen(QPen(ui::theme_color(widget, QStringLiteral("border_strong")), 1));
     p.drawRoundedRect(box, 5, 5);
-    p.setPen(QApplication::palette().color(QPalette::WindowText));
+    p.setPen(ui::theme_color(widget, QStringLiteral("text")));
     p.drawText(box, Qt::AlignCenter, text);
     p.restore();
 }
 
-void draw_centered_notice(QPainter& p, const QRect& box, const QString& text) {
+void draw_centered_notice(QPainter& p, const QWidget* widget, const QRect& box, const QString& text) {
     if (text.isEmpty()) return;
     p.save();
     QFont font = p.font();
@@ -69,10 +71,10 @@ void draw_centered_notice(QPainter& p, const QRect& box, const QString& text) {
     const int h = text_sz.height() + 14;
     const QRect pill(box.center().x() - w / 2, box.center().y() - h / 2, w, h);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.setBrush(QApplication::palette().color(QPalette::Window));
-    p.setPen(QPen(QApplication::palette().color(QPalette::Highlight), 1));
+    p.setBrush(ui::theme_color(widget, QStringLiteral("surface")));
+    p.setPen(QPen(ui::theme_color(widget, QStringLiteral("accent")), 1));
     p.drawRoundedRect(pill, 6, 6);
-    p.setPen(QApplication::palette().color(QPalette::WindowText));
+    p.setPen(ui::theme_color(widget, QStringLiteral("text")));
     p.drawText(pill, Qt::AlignCenter, text);
     p.restore();
 }
@@ -85,6 +87,7 @@ InspectCanvasWidget::InspectCanvasWidget(QWidget* parent) : QWidget(parent) {
     setAccessibleName(tr("Image comparison"));
     setMouseTracking(true);
     setMinimumSize(320, 240);
+    ui::follow_theme(this, QStringLiteral("inspectCanvasTheme"), [this] { update(); });
 }
 
 Img InspectCanvasWidget::to_core_img(const QImage& qimg) {
@@ -267,7 +270,13 @@ void InspectCanvasWidget::recompute_derived() {
 
 void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
-    p.fillRect(rect(), QApplication::palette().color(QPalette::Base));
+    const QColor canvas_bg = ui::theme_color(this, QStringLiteral("surface_alt"));
+    const QColor surface = ui::theme_color(this, QStringLiteral("surface"));
+    const QColor border = ui::theme_color(this, QStringLiteral("border"));
+    const QColor border_strong = ui::theme_color(this, QStringLiteral("border_strong"));
+    const QColor accent = ui::theme_color(this, QStringLiteral("accent"));
+    const QColor text_color = ui::theme_color(this, QStringLiteral("text"));
+    p.fillRect(rect(), canvas_bg);
 
     auto draw_in_rect = [&](const QImage& img, const QRect& box, const QRect& clip_box, double opacity = 1.0) {
         if (clip_box.isEmpty()) return;
@@ -287,13 +296,13 @@ void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
         const QRect left_box(0, 0, half, height());
         const QRect right_box(half, 0, width() - half, height());
         draw_in_rect(img_a_, left_box, left_box);
-        if (img_a_.isNull()) draw_centered_notice(p, left_box, "No image (A)");
+        if (img_a_.isNull()) draw_centered_notice(p, this, left_box, "No image (A)");
         draw_in_rect(img_b_aligned_, right_box, right_box);
-        if (img_b_aligned_.isNull()) draw_centered_notice(p, right_box, "No image (B)");
-        p.setPen(QPen(QApplication::palette().color(QPalette::Mid), 1));
+        if (img_b_aligned_.isNull()) draw_centered_notice(p, this, right_box, "No image (B)");
+        p.setPen(QPen(border_strong, 1));
         p.drawLine(half, 0, half, height());
-        draw_pill_badge(p, "A", QPoint(10, 10));
-        draw_pill_badge(p, "B", QPoint(half + 10, 10));
+        draw_pill_badge(p, this, "A", QPoint(10, 10));
+        draw_pill_badge(p, this, "B", QPoint(half + 10, 10));
     } else if (mode_ == Mode::Swipe) {
         const int split_x = swipe_split_x();
         const QRect left_clip(0, 0, split_x, height());
@@ -301,84 +310,88 @@ void InspectCanvasWidget::paintEvent(QPaintEvent* /*event*/) {
         draw_in_rect(img_b_aligned_, rect(), right_clip);
         draw_in_rect(img_a_, rect(), left_clip);
         if (img_a_.isNull() && img_b_aligned_.isNull()) {
-            draw_centered_notice(p, rect(), "Load Image A and Image B for Swipe");
+            draw_centered_notice(p, this, rect(), "Load Image A and Image B for Swipe");
         }
         // Crisp divider line and draggable circular grab handle at vertical midpoint.
         p.save();
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(QApplication::palette().color(QPalette::Highlight), 2));
+        p.setPen(QPen(accent, 2));
         p.drawLine(split_x, 0, split_x, height());
         const int hy = height() / 2;
         constexpr int kHandleRadius = 14;
-        p.setBrush(QApplication::palette().color(QPalette::Window));
-        p.setPen(QPen(QApplication::palette().color(QPalette::Highlight), 2));
+        p.setBrush(surface);
+        p.setPen(QPen(accent, 2));
         p.drawEllipse(QPoint(split_x, hy), kHandleRadius, kHandleRadius);
         QFont hf = p.font();
         hf.setBold(true);
         hf.setPointSize(9);
         p.setFont(hf);
-        p.setPen(QApplication::palette().color(QPalette::WindowText));
+        p.setPen(text_color);
         p.drawText(QRect(split_x - kHandleRadius, hy - kHandleRadius, kHandleRadius * 2, kHandleRadius * 2),
                    Qt::AlignCenter, "<>");
         p.restore();
-        if (split_x > 44) draw_pill_badge(p, "A", QPoint(10, 10));
-        if (width() - split_x > 44) draw_pill_badge(p, "B", QPoint(width() - 10, 10), true);
+        if (split_x > 44) draw_pill_badge(p, this, "A", QPoint(10, 10));
+        if (width() - split_x > 44) draw_pill_badge(p, this, "B", QPoint(width() - 10, 10), true);
     } else if (mode_ == Mode::Blink) {
         const bool showing_b = blink_show_b_ && !img_b_aligned_.isNull();
         const QImage& active = showing_b ? img_b_aligned_ : (!img_a_.isNull() ? img_a_ : img_b_aligned_);
         const bool actual_b = showing_b || (img_a_.isNull() && !img_b_aligned_.isNull());
         draw_in_rect(active, rect(), rect());
         if (active.isNull()) {
-            draw_centered_notice(p, rect(), "Load Image A and Image B for Blink");
+            draw_centered_notice(p, this, rect(), "Load Image A and Image B for Blink");
         }
         QString badge = actual_b ? "Blink: B" : "Blink: A";
         if (blink_paused_) badge += " (paused)";
-        draw_pill_badge(p, badge, QPoint(10, 10));
+        draw_pill_badge(p, this, badge, QPoint(10, 10));
     } else if (mode_ == Mode::Diff) {
         if (!diff_img_.isNull()) {
             draw_in_rect(diff_img_, rect(), rect());
             const QString badge = (diff_style_ == DiffStyle::AbsDiff)
                                       ? QString("Abs diff (%1x)").arg(diff_gain_, 0, 'f', 0)
                                       : QString("Diff heatmap (%1x)").arg(diff_gain_, 0, 'f', 0);
-            draw_pill_badge(p, badge, QPoint(10, 10));
+            draw_pill_badge(p, this, badge, QPoint(10, 10));
             if (metrics_.has_value() && metrics_->mae == 0.0) {
-                draw_centered_notice(p, rect(), "Identical pair (0 diff)");
+                draw_centered_notice(p, this, rect(), "Identical pair (0 diff)");
             }
         } else if (!img_a_.isNull()) {
             draw_in_rect(img_a_, rect(), rect(), 0.35);
-            draw_centered_notice(p, rect(), "Load Image B to compute Difference");
+            draw_centered_notice(p, this, rect(), "Load Image B to compute Difference");
         } else {
-            draw_centered_notice(p, rect(), "Load Image A and Image B for Difference");
+            draw_centered_notice(p, this, rect(), "Load Image A and Image B for Difference");
         }
     } else if (mode_ == Mode::Edges) {
         draw_in_rect(edges_img_, rect(), rect());
         if (edges_img_.isNull()) {
-            draw_centered_notice(p, rect(), "Load Image A or Image B for Edges");
+            draw_centered_notice(p, this, rect(), "Load Image A or Image B for Edges");
         } else {
             QString badge = "Edges: A cyan / B coral";
             if (edge_style_ == EdgeStyle::Diff) badge = "Edges: |A - B| diff";
             else if (edge_style_ == EdgeStyle::A) badge = "Edges: A";
             else if (edge_style_ == EdgeStyle::B) badge = "Edges: B";
-            draw_pill_badge(p, badge, QPoint(10, 10));
+            draw_pill_badge(p, this, badge, QPoint(10, 10));
         }
     } else if (mode_ == Mode::Blend) {
         // Source-over an opaque base once. Fading both layers would lose alpha.
         draw_in_rect(img_a_, rect(), rect());
         draw_in_rect(img_b_aligned_, rect(), rect(), swipe_ratio_);
-        draw_pill_badge(p, tr("Blend · B %1%").arg(qRound(100 * swipe_ratio_)), QPoint(10, 10));
+        draw_pill_badge(p, this, tr("Blend · B %1%").arg(qRound(100 * swipe_ratio_)), QPoint(10, 10));
     } else if (mode_ == Mode::AOnly) {
         draw_in_rect(img_a_, rect(), rect());
-        if (img_a_.isNull()) draw_centered_notice(p, rect(), "No image (A)");
-        draw_pill_badge(p, "A", QPoint(10, 10));
+        if (img_a_.isNull()) draw_centered_notice(p, this, rect(), "No image (A)");
+        draw_pill_badge(p, this, "A", QPoint(10, 10));
     } else if (mode_ == Mode::BOnly) {
         draw_in_rect(img_b_aligned_, rect(), rect());
-        if (img_b_aligned_.isNull()) draw_centered_notice(p, rect(), "No image (B)");
-        draw_pill_badge(p, "B", QPoint(10, 10));
+        if (img_b_aligned_.isNull()) draw_centered_notice(p, this, rect(), "No image (B)");
+        draw_pill_badge(p, this, "B", QPoint(10, 10));
     }
     if (hasFocus()) {
-        p.setPen(QPen(palette().highlight(), 2));
+        p.setPen(QPen(ui::theme_color(this, QStringLiteral("focus_ring")), 2));
         p.setBrush(Qt::NoBrush);
         p.drawRect(rect().adjusted(1, 1, -1, -1));
+    } else {
+        p.setPen(QPen(border, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(rect().adjusted(0, 0, -1, -1));
     }
 }
 
