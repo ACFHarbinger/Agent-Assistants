@@ -49,9 +49,14 @@ def clean_sandbox(sandbox_root: Path | None = None) -> Path:
     return target
 
 
+_LIVE_CONTROL_PORTS = frozenset({8877, 8878})
+
+
 def _validate_port(port: int | None) -> None:
-    if port == 8877:
-        raise ValueError("Refusing to run sandbox on the live control port 8877; omit --port or pick a spare port.")
+    if port in _LIVE_CONTROL_PORTS:
+        raise ValueError(
+            f"Refusing to run sandbox on the live control port {port}; pick a spare port."
+        )
     if port is not None and not 1 <= port <= 65535:
         raise ValueError("Sandbox port must be in 1..65535.")
 
@@ -168,7 +173,12 @@ def main(argv: list[str] | None = None) -> int:
 
     run_p = sub.add_parser("run", help="Seed (if needed) and launch the dashboard against the sandbox")
     run_p.add_argument("--root", type=Path, default=None, help="Override sandbox root (must be named sandbox*)")
-    run_p.add_argument("--port", type=int, default=None, help="Explicit spare loopback port (never 8877)")
+    run_p.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Explicit spare loopback port (never 8877 or 8878)",
+    )
     run_p.add_argument("--reseed", action="store_true", help="Wipe and reseed the sandbox before launch")
     run_p.add_argument("--seed-only", action="store_true", help="Seed the sandbox and exit without launching UI")
     run_p.add_argument("dashboard_args", nargs="*", help="Extra arguments forwarded to ca_dashboard")
