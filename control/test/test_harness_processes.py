@@ -145,6 +145,10 @@ class PidTest(HarnessHome):
     def test_kill_pid_is_a_harmless_noop_for_an_already_dead_pid(self) -> None:  # process.rs
         self.assertFalse(processes.kill_pid(2**32 - 1))
 
+    def test_kill_pid_does_not_kill_the_current_process(self) -> None:
+        self.assertFalse(processes.kill_pid(os.getpid()))
+        self.assertTrue(processes.is_pid_running(os.getpid()))
+
     def test_kill_pid_stops_a_live_process(self) -> None:
         proc = self.sleeper()
         self.assertTrue(processes.kill_pid(proc.pid))

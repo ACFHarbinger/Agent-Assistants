@@ -245,9 +245,12 @@ def _signal(pid: int, sig: int) -> None:
 
 
 def kill_pid(pid: int) -> bool:
-    """SIGTERM, then SIGKILL if still alive after ``KILL_GRACE``. False when it was already gone.
+    """SIGTERM, then SIGKILL if still alive after ``KILL_GRACE``. False when it was already gone
+    or ``pid`` is this process.
 
     Rust runs ``kill -15``/``kill -9``; ``os.kill`` sends the same signals without a subprocess."""
+    if pid == os.getpid():
+        return False
     if not is_pid_running(pid):
         return False
     _signal(pid, signal.SIGTERM)
