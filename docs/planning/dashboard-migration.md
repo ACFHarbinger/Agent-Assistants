@@ -1,6 +1,8 @@
 # Dashboard migration: Agent-Assistants onto the Rogue Play architecture
 
-This is a plan only; no code has been written. It moves Agent-Assistants (CA) off Tauri 2, React 19 and Rust, and onto the architecture of Project Rogue Play's (RP) control dashboard: a native C++17 / Qt 6 Widgets shell over a Python loopback service. The goal is that the two apps can later become one, sharing agent memory, the agent bus, settings and the harnesses.
+> **Shipped.** The Qt 6 dashboard and Python control port is live. The rest of this file is the historical plan and the lane record of that work, including lane R2 deleting the Tauri app.
+
+It moves Agent-Assistants (CA) off Tauri 2, React 19 and Rust, and onto the architecture of Project Rogue Play's (RP) control dashboard: a native C++17 / Qt 6 Widgets shell over a Python loopback service. The goal is that the two apps can later become one, sharing agent memory, the agent bus, settings and the harnesses.
 
 Version 3 follows Cross's answers of 2026-12-10 to D1–D8 and Q1–Q6 (§1, §2). The Rust logic is ported to Python and C++, checked against golden fixtures recorded from the Rust code while it still runs, and the Rust is deleted last. The work is split into lanes of one branch each. No questions are open; the first code lanes wait for Cross's go.
 
