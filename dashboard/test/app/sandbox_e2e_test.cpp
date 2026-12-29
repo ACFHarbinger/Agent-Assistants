@@ -103,8 +103,8 @@ int main(int argc, char* argv[]) {
     else if (arg == "--screenshots-dir") shots_dir = next();
   }
 
-  if (port <= 0 || port == 8877) {
-    std::cerr << "SANDBOX E2E REFUSED: --port must be a spare port (never 8877), got " << port << "\n";
+  if (port <= 0 || port == 8877 || port == 8878) {
+    std::cerr << "SANDBOX E2E REFUSED: --port must be a spare port (never 8877 or 8878), got " << port << "\n";
     return 2;
   }
   if (data_root.empty() || repo_root.empty()) {
