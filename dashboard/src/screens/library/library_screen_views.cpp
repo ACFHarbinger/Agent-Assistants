@@ -154,7 +154,10 @@ void LibraryWidget::hash_model_file(const std::string& key) {
 }
 
 void LibraryWidget::load_vault_notes() {
-  api_.get(QString::fromStdString(vault_notes_path()), [this](const rp::dashboard::ApiResponse& rep) {
+  const int generation = ++vault_notes_generation_;
+  api_.get(QString::fromStdString(vault_notes_path()),
+           [this, generation](const rp::dashboard::ApiResponse& rep) {
+    if (generation != vault_notes_generation_) return;
     if (!rep.ok) return;
     std::vector<VaultNoteSummary> parsed;
     std::string err;

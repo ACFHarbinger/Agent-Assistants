@@ -10,6 +10,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -21,6 +22,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
@@ -730,6 +732,84 @@ int main(int argc, char** argv) {
     const auto items = gallery.gallery_panel()->visible_items();
     expect(items.size() == 1 && items.front().name == "new.png",
            "late output-folder reply must not replace the newer folder");
+  }
+
+  // A late /extract/still whose t_ms is not the current hover time must not paint.
+  {
+    const QString still_old = QString::fromStdString((root / "still-old.png").string());
+    const QString still_new = QString::fromStdString((root / "still-new.png").string());
+    QImage old_img(32, 18, QImage::Format_RGB32);
+    old_img.fill(qRgb(220, 20, 20));
+    QImage new_img(32, 18, QImage::Format_RGB32);
+    new_img.fill(qRgb(20, 180, 20));
+    expect(old_img.save(still_old) && new_img.save(still_new), "hover still fixtures written");
+
+    rp::dashboard::test::FakeControl fake;
+    fake.reply("GET /jobs/pipeline?summary=1", 200, R"({"jobs":[]})");
+    fake.reply("POST /extract/still", 200,
+               QByteArray("{\"path\":\"") + still_old.toUtf8() + "\"}");
+    fake.delay("POST /extract/still", 250);
+
+    ExtractScreenWidget hover;
+    hover.set_data_root((root / "data").string());
+    hover.resize(1600, 1000);
+    hover.show();
+    hover.open_video_file(vid_a, true);
+    hover.set_api_client(fake.make_client(&hover));
+    auto* scrub = hover.player()->scrub_bar();
+    expect(scrub != nullptr, "extract player has a scrub bar");
+    app.processEvents();
+    const int scrub_w = std::max(scrub->width(), 120);
+
+    auto hover_at = [&](double frac) {
+      scrub->set_duration_ms(10000);
+      const QPointF pos(10.0 + frac * std::max(1, scrub_w - 20), 16);
+      QMouseEvent move(QEvent::MouseMove, pos, scrub->mapToGlobal(pos.toPoint()), Qt::NoButton,
+                       Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(scrub, &move);
+    };
+    hover_at(0.20);
+    QElapsedTimer clock;
+    clock.start();
+    while (fake.count("POST", "/extract/still") < 1 && clock.elapsed() < 2000) {
+      scrub->set_duration_ms(10000);
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    expect(fake.count("POST", "/extract/still") >= 1, "first hover requests /extract/still");
+    const qint64 first_hover = static_cast<qint64>(scrub->hover_ms());
+
+    hover_at(0.24);
+    fake.reply("POST /extract/still", 200,
+               QByteArray("{\"path\":\"") + still_new.toUtf8() + "\"}");
+    fake.delay("POST /extract/still", 0);
+    clock.restart();
+    while (fake.count("POST", "/extract/still") < 2 && clock.elapsed() < 2000) {
+      scrub->set_duration_ms(10000);
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    expect(fake.count("POST", "/extract/still") >= 2, "moved hover requests a newer still");
+    expect(static_cast<qint64>(scrub->hover_ms()) != first_hover, "hover time moved before the late still");
+
+    clock.restart();
+    while (!scrub->hover_thumbnail_shown() && clock.elapsed() < 2000) {
+      scrub->set_duration_ms(10000);
+      app.processEvents(QEventLoop::AllEvents, 20);
+    }
+    const QImage painted_new = scrub->hover_thumbnail_image();
+    const QRgb new_px = painted_new.isNull()
+                            ? 0
+                            : painted_new.pixel(painted_new.width() / 2, painted_new.height() / 2);
+    expect(!painted_new.isNull() && qGreen(new_px) > 140 && qRed(new_px) < 80,
+           "newer hover still paints");
+
+    clock.restart();
+    while (clock.elapsed() < 400) app.processEvents(QEventLoop::AllEvents, 20);
+    const QImage after_late = scrub->hover_thumbnail_image();
+    const QRgb late_px = after_late.isNull()
+                             ? 0
+                             : after_late.pixel(after_late.width() / 2, after_late.height() / 2);
+    expect(!after_late.isNull() && qGreen(late_px) > 140 && qRed(late_px) < 80,
+           "late hover still whose t_ms is not the current hover time must not paint");
   }
 
   if (failures == 0) std::cout << "extract_screen_gui_test: ALL PASS\n";

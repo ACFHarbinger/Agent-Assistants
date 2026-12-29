@@ -468,9 +468,14 @@ void StitchWorkspaceWidget::load_workspace(const QString& output_path) {
     emit load_workspace_requested(trimmed);
     status_strip_->set_loading(QStringLiteral("Loading the stitch workspace…"));
     ++in_flight_;
+    const quint64 generation = ++workspace_load_generation_;
     const std::string route = "/stitch/workspace?path=" +
                               rp::dashboard::json_util::url_encode(trimmed.toStdString());
-    get_raw(route, [this](bool ok, const QByteArray& bytes, const QString& err) {
+    get_raw(route, [this, generation](bool ok, const QByteArray& bytes, const QString& err) {
+        if (generation != workspace_load_generation_) {
+            if (in_flight_ > 0 && --in_flight_ == 0) status_strip_->settle();
+            return;
+        }
         if (!ok) {
             in_flight_ = 0;
             status_strip_->set_error(QStringLiteral("Workspace load failed: %1").arg(err));

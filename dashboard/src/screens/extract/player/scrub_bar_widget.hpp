@@ -38,6 +38,9 @@ class ScrubBarWidget : public QWidget {
   int64_t duration_ms() const { return duration_ms_; }
   int64_t position_ms() const { return position_ms_; }
   bool is_dragging() const { return dragging_; }
+  int64_t hover_ms() const { return last_hover_ms_; }
+  bool hover_thumbnail_shown() const;
+  QImage hover_thumbnail_image() const;
 
   // Supplies a rendered thumbnail image for the currently hovered timestamp.
   void set_hover_thumbnail(int64_t ts_ms, const QImage& image);
