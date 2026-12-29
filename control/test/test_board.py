@@ -491,6 +491,43 @@ class BoardClientTests(unittest.TestCase):
         self.assertEqual(bad, 1)
         self.assertIn("#9999", err.getvalue())
 
+        self.gh.add_item(77, title="Held CLI", status=STATUS_IN_PROGRESS, agent="Gemini 1")
+        held_err = io.StringIO()
+        with redirect_stderr(held_err):
+            held = main(["beat", "77"], client=self.client)
+        self.assertEqual(held, 1)
+        self.assertIn("requires the acting agent", held_err.getvalue())
+
+        mismatch_err = io.StringIO()
+        with redirect_stderr(mismatch_err):
+            mismatch = main(["beat", "77", "--agent", "kimi"], client=self.client)
+        self.assertEqual(mismatch, 1)
+        self.assertIn("held by Gemini 1", mismatch_err.getvalue())
+
+        beat_out = io.StringIO()
+        with redirect_stdout(beat_out):
+            beat = main(["--json", "beat", "77", "--agent", "gemini-1"], client=self.client)
+        self.assertEqual(beat, 0)
+        self.assertEqual(json.loads(beat_out.getvalue())["issue_number"], 77)
+
+        block_out = io.StringIO()
+        with redirect_stdout(block_out):
+            blocked = main(
+                ["--json", "block", "77", "--on", "ci", "--agent", "Gemini 1"],
+                client=self.client,
+            )
+        self.assertEqual(blocked, 0)
+        self.assertEqual(json.loads(block_out.getvalue())["status"], STATUS_BLOCKED)
+
+        done_out = io.StringIO()
+        with redirect_stdout(done_out):
+            done = main(
+                ["--json", "done", "77", "--note", "Ready", "--agent", "gemini-1"],
+                client=self.client,
+            )
+        self.assertEqual(done, 0)
+        self.assertEqual(json.loads(done_out.getvalue())["status"], STATUS_REVIEW)
+
     def test_mirror_pages_past_the_first_issue_window(self) -> None:
         """A previously mirrored issue beyond the first 200 must not be created again."""
         tasks_path = self.cfg.dashboard_dir / "tasks.json"
