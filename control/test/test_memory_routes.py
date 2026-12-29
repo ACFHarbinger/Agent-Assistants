@@ -67,22 +67,36 @@ class RouteRowsTest(unittest.TestCase):
 
 
 class CountArgumentTest(ServerCase):
-    """``usize`` counts: anything past ``usize::MAX`` or 20 digits is a 400, never a 500."""
+    """Search ``limit`` stops at ``SEARCH_LIMIT``; compact ``keep_newest`` at ``LIST_LIMIT``.
+
+    Link-suggestion counts stay ``usize``: anything past ``usize::MAX`` or 20 digits is a 400,
+    never a 500.
+    """
 
     def test_huge_counts_are_refused(self) -> None:
         self.start()
         nines = "9" * 4400  # int() itself refuses strings this long
         usize_max = 2**64 - 1
-        refused = f"must be a whole number, 0 or more up to {usize_max}"
+        search_refused = f"must be a whole number, 0 or more up to {memories.SEARCH_LIMIT}"
+        compact_refused = f"must be a whole number, 0 or more up to {memories.LIST_LIMIT}"
+        usize_refused = f"must be a whole number, 0 or more up to {usize_max}"
         cases = [
-            ("GET", f"/ca/memory/search/semantic?query=x&limit={nines}", None, f"limit {refused}"),
-            ("GET", f"/ca/memory/search/hybrid?query=x&limit={usize_max + 1}", None, f"limit {refused}"),
+            ("GET", f"/ca/memory/search/semantic?query=x&limit={nines}", None, f"limit {search_refused}"),
+            ("GET", f"/ca/memory/search/hybrid?query=x&limit={usize_max + 1}", None, f"limit {search_refused}"),
+            ("GET", f"/ca/memory/search/semantic?query=x&limit={memories.SEARCH_LIMIT + 1}", None,
+             f"limit {search_refused}"),
+            ("GET", f"/ca/memory/search/hybrid?query=x&limit={memories.SEARCH_LIMIT + 1}", None,
+             f"limit {search_refused}"),
             ("GET", f"/ca/memory/nobody/related?depth={nines}", None,
              "depth must be a whole number, 0 or more up to 255"),
-            ("GET", f"/ca/memory/nobody/link-suggestions?limit={nines}", None, f"limit {refused}"),
-            ("GET", f"/ca/memory/nobody/link-suggestions?limit=0{usize_max}", None, f"limit {refused}"),
-            ("POST", "/ca/memory/compact", {"keep_newest": usize_max + 1}, f"keep_newest {refused}"),
-            ("POST", "/ca/memory/nobody/link-suggestions", {"mode": "suggest", "limit": 10**30}, f"limit {refused}"),
+            ("GET", f"/ca/memory/nobody/link-suggestions?limit={nines}", None, f"limit {usize_refused}"),
+            ("GET", f"/ca/memory/nobody/link-suggestions?limit=0{usize_max}", None, f"limit {usize_refused}"),
+            ("POST", "/ca/memory/compact", {"keep_newest": usize_max + 1}, f"keep_newest {compact_refused}"),
+            ("POST", "/ca/memory/compact", {"keep_newest": memories.LIST_LIMIT + 1},
+             f"keep_newest {compact_refused}"),
+            ("POST", "/ca/memory/compact", {"keep_newest": 2**63}, f"keep_newest {compact_refused}"),
+            ("POST", "/ca/memory/nobody/link-suggestions", {"mode": "suggest", "limit": 10**30},
+             f"limit {usize_refused}"),
             # json.loads refuses this before the route runs: still a 400
             ("POST", "/ca/memory/compact", b'{"keep_newest": ' + nines.encode() + b"}", "request body is not valid JSON: number out of range"),
         ]
@@ -97,8 +111,8 @@ class CountArgumentTest(ServerCase):
             with self.subTest(value=value):
                 got, _, out = self.call("GET", f"/ca/memory/nobody/link-suggestions?limit={value}")
                 self.assertEqual((got, out), (404, {"error": "not found: nobody"}))
-                got, _, out = self.call("POST", "/ca/memory/compact", {"keep_newest": value})
-                self.assertEqual(got, 200, out)
+        got, _, out = self.call("POST", "/ca/memory/compact", {"keep_newest": memories.LIST_LIMIT})
+        self.assertEqual(got, 200, out)
 
 
 @needs_worker
@@ -126,6 +140,9 @@ class MemoryHttpTest(ServerCase):
         status, _, hits = self.call("GET", "/ca/memory/search/semantic?query=checkout%20payment&limit=1")
         self.assertEqual((status, len(hits), hits[0]["id"]), (200, 1, first["id"]))
         self.assertEqual(hits[0]["score"], f32_shortest(hits[0]["score"]))  # an f32, as Tauri sent it
+        status, _, capped = self.call(
+            "GET", f"/ca/memory/search/semantic?query=checkout%20payment&limit={memories.SEARCH_LIMIT}")
+        self.assertEqual(status, 200, capped)
         status, _, fused = self.call("GET", "/ca/memory/search/hybrid?query=checkout")
         self.assertEqual((status, fused[0]["id"], fused[0]["score"]), (200, first["id"], 0.032786883))
         status, _, topic = self.call("GET", "/ca/memory/topic?query=e")
@@ -140,8 +157,8 @@ class MemoryHttpTest(ServerCase):
             ("POST", "/ca/memory", {"tier": "short", "scope": "global", "body": "b", "tags": "x"}, 400,
              "tags must be a list of strings or null"),
             ("GET", "/ca/memory?include_stale=yes", None, 400, "include_stale must be true or false"),
-            ("GET", "/ca/memory/search/semantic?query=x&limit=-1", None, 400, 
-             "limit must be a whole number, 0 or more up to 18446744073709551615"),
+            ("GET", "/ca/memory/search/semantic?query=x&limit=-1", None, 400,
+             f"limit must be a whole number, 0 or more up to {memories.SEARCH_LIMIT}"),
             ("GET", "/ca/memory/nobody/related?depth=256", None, 400,
              "depth must be a whole number, 0 or more up to 255"),
             ("PATCH", "/ca/memory/nobody", {"body": "x"}, 404, "not found: nobody"),

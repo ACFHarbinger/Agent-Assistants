@@ -26,7 +26,8 @@
 Memory and link ids are UUIDs, so they go in the path. Bodies and query parameters use the
 Rust argument names. Results keep the Rust shapes; search hits are the record plus ``score``
 (an f32, written as Tauri wrote it). The defaults are Rust's: ``limit`` 20 for searches and
-10 for suggestions, ``depth`` 1, ``keep_newest`` 50.
+10 for suggestions, ``depth`` 1, ``keep_newest`` 50. Semantic and hybrid ``limit`` is at most
+``SEARCH_LIMIT`` (100); compact ``keep_newest`` is at most ``LIST_LIMIT`` (200).
 
 ``/ca/memory/graph`` has no Tauri command: it replaces the GraphQL idea of plan D3 with one
 JSON reply for the dashboard's graph view. Its nodes are the memory plus what
@@ -174,7 +175,7 @@ def hub_search_memories(request: Request) -> list[dict]:
 
 def _vector_search(request: Request, search) -> list[dict]:
     query = request.q("query") or ""
-    limit = _query_count(request, "limit", 20)
+    limit = _query_count(request, "limit", 20, memories.SEARCH_LIMIT)
 
     def work(hub):
         scope = _scope(request.q("scope", None))
@@ -214,7 +215,7 @@ def hub_promote_memory(request: Request) -> dict:
 
 
 def hub_compact_short_term(request: Request) -> dict:
-    keep = _opt_count(_body(request).get("keep_newest"), "keep_newest", 50)
+    keep = _opt_count(_body(request).get("keep_newest"), "keep_newest", 50, memories.LIST_LIMIT)
     return _store(lambda hub: memories.compact_short_term(hub, keep))
 
 
