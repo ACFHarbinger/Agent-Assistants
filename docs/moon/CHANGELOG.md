@@ -43,7 +43,7 @@ project's GitHub Releases page.
 
 ### Added — 2026-12-05 (verification suite)
 
-- `just verify` checks desktop `invoke` names against the registered Tauri commands, the shape of `tauri.conf.json` and the capability files, and relative links in the docs and contributor guides. The plan and the six known command-name mismatches are in `docs/moon/planning/verification_suite.md`.
+- `just verify` checks relative links in the docs and contributor guides. The desktop `invoke` / Tauri config checks were removed with the Tauri app in lane R2; see `docs/moon/planning/verification_suite.md`.
 
 ### Added — 2026-12-05 (#64 OS tool approval dialog)
 

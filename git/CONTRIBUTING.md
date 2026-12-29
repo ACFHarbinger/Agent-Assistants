@@ -11,7 +11,7 @@ Guidelines for contributing to Agent Assistants.
 1. Fork the repository
 2. Clone your fork:
    ```bash
-   git clone https://github.com/your-username/Agent-Assistants.git
+   git clone https://github.com/ACFHarbinger/Agent-Assistants.git
    cd Agent-Assistants
    ```
 3. Set up the development environment (see [DEVELOPMENT.md](../docs/DEVELOPMENT.md))
