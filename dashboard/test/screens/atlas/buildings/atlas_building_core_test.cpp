@@ -747,6 +747,11 @@ int main(int argc, char** argv) {
     std::cerr << "atlas_building_core_tests FAILED (" << g_failures << " checks)\n";
     return 1;
   }
+  if (!rp::dashboard::test::host_has_world_map(repo)) {
+    std::cout << "atlas_building_core_tests: host world_map checks skipped after " << g_checks
+              << " other checks\n";
+    return 77;
+  }
   std::cout << "atlas_building_core_tests PASSED (" << g_checks << " checks)\n";
   return 0;
 }

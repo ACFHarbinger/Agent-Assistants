@@ -44,7 +44,7 @@ add_screen(atlas_scene DIR scene
   QT_LINK atlas_scene_core atlas_shell_core Qt6::Widgets)
 
 add_screen_test(NAME atlas_scene_core_tests DIR scene SOURCES atlas_scene_core_test.cpp
-  LINK atlas_scene_core DEFINES ${atlas_repo_define})
+  LINK atlas_scene_core DEFINES ${atlas_repo_define} SKIP_RETURN_CODE 77)
 # The world_map sites with the models on disk now (staged override, repo, data dir), through
 # the same resolver the viewport uses. Exits 77 (skipped) when no model folder exists.
 add_screen_test(NAME atlas_scene_live_models_tests DIR scene SOURCES atlas_scene_live_models_test.cpp
@@ -296,7 +296,8 @@ if(UNIX)
 endif()
 
 add_screen_test(NAME atlas_building_core_tests DIR buildings SOURCES atlas_building_core_test.cpp
-  LINK atlas_buildings_core atlas_scene_core DEFINES RP_BUILDING_TEST_HAS_SCENE=1 ${atlas_repo_define})
+  LINK atlas_buildings_core atlas_scene_core DEFINES RP_BUILDING_TEST_HAS_SCENE=1 ${atlas_repo_define}
+  SKIP_RETURN_CODE 77)
 if(RP_DASHBOARD_HAS_QT_QUICK3D)
   add_screen(atlas_buildings DIR buildings
     QT atlas_building_viewer.cpp atlas_building_viewer_panels.cpp atlas_building_viewer_ui.cpp

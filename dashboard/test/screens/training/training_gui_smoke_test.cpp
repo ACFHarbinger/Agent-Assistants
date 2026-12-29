@@ -454,6 +454,8 @@ int main(int argc, char** argv) {
   qputenv("QT_QPA_PLATFORM", "offscreen");
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
+  const bool missing_host_fixtures =
+      rp::dashboard::test::host_file("host/test/fixtures/run_records/expected.json").empty();
 
   {
     using namespace rp::dashboard::records;
@@ -684,6 +686,10 @@ int main(int argc, char** argv) {
   if (runs->count() != 4 || !compute->isEnabled())
     return fail("a later /research/bench/training success did not replace the kept list"), 1;
 
+  if (missing_host_fixtures) {
+    std::cout << "SKIPPED: the host's recorded runs (host/test/fixtures/run_records) are not here\n";
+    return 77;
+  }
   std::cout << "training_gui_smoke_test OK (offscreen)\n";
   return 0;
 }
