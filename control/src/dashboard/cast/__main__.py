@@ -9,17 +9,18 @@ import json
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[4]
+APP_ROOT = Path(__file__).resolve().parents[4]
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="character-stats", description=__doc__.splitlines()[0])
-    ap.add_argument("--cards", default=str(REPO / "docs/design/characters"), help="card folder (scanned recursively)")
+    ap.add_argument("--repo", default=None, help="checkout whose cards are read (default: the host repository)")
+    ap.add_argument("--cards", default=None, help="card folder (scanned recursively; default: <repo>/docs/design/characters)")
     ap.add_argument("--schema", default=None, help="card schema (default: _card.schema.json in the card folder)")
     ap.add_argument("--config", default=None, help="thresholds and weights (default: config.yaml in the package)")
     ap.add_argument("--category", default=None, help="summarise one category only")
     ap.add_argument("--include-forms", action="store_true", help="count personas, states, phases and skins too")
-    ap.add_argument("--out", default=str(REPO / "temp/character_stats"), help="folder for the JSON and HTML")
+    ap.add_argument("--out", default=str(APP_ROOT / "temp/character_stats"), help="folder for the JSON and HTML")
     ap.add_argument("--no-html", action="store_true", help="skip the HTML explorer")
     ap.add_argument("--quiet", action="store_true", help="do not print the Markdown summary")
     args = ap.parse_args(argv)
@@ -28,10 +29,13 @@ def main(argv=None) -> int:
     from . import report, summary
     from .build import build, view_key
     from .parser import InvalidCards
+    from .service import default_repo
 
-    schema = args.schema or str(Path(args.cards) / "_card.schema.json")
+    repo = Path(args.repo) if args.repo else default_repo()
+    cards = args.cards or str(repo / "docs/design/characters")
+    schema = args.schema or str(Path(cards) / "_card.schema.json")
     try:
-        result = build(args.cards, schema, args.config)
+        result = build(cards, schema, args.config)
     except InvalidCards as err:
         print(f"Refusing to compute: {len(err.problems)} problem(s) in the cards.", file=sys.stderr)
         for line in err.problems:

@@ -1,9 +1,12 @@
 """Tests for health, composition, design and the JSON service, over a temporary repo of fixture cards."""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 from rp_host import HOST, needs_host  # noqa: E402  (the card schema is the host's)
 
 SCHEMA = HOST / "docs/design/characters/_card.schema.json"
+APP_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = HERE / "fixtures/cast"
 ART = "game/art/concepts/fixture/alder.png"
 needs_jsonschema = unittest.skipUnless(
@@ -184,6 +188,65 @@ class DesignTests(FixtureRepo):
             target.parent.mkdir(exist_ok=True)
             target.write_text(markdown)
             self.assertEqual(validate(str(schema), [str(target)])[1], [])
+
+
+class DefaultRepoTests(unittest.TestCase):
+    """Default --repo is the host checkout; HTTP already passes --repo, so no server is needed."""
+
+    def test_default_repo_is_the_host_checkout(self):
+        from common.paths import repo_root
+
+        host = service.default_repo()
+        self.assertEqual(host.resolve(), repo_root().resolve())
+        self.assertEqual(service.REPO.resolve(), host.resolve())
+        aa_cards = APP_ROOT / "docs/design/characters"
+        host_schema = host / "docs/design/characters/_card.schema.json"
+        if not aa_cards.is_dir() and host_schema.is_file():
+            self.assertNotEqual(host.resolve(), APP_ROOT.resolve())
+
+    def test_cli_without_repo_reads_the_host(self):
+        seen = {}
+
+        def fake_respond(request, repo=None):
+            seen["repo"] = Path(repo)
+            seen["op"] = request.get("op")
+            return {"ok": True, "contract": 1, "op": request.get("op"), "data": {}}, 0
+
+        with patch.object(service, "respond", fake_respond), \
+                patch.object(sys, "stdin", io.StringIO('{"op": "meta"}')), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = service.main([])
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["op"], "meta")
+        self.assertEqual(seen["repo"].resolve(), service.default_repo().resolve())
+
+    def test_cli_repo_flag_overrides_the_default(self):
+        seen = {}
+
+        def fake_respond(request, repo=None):
+            seen["repo"] = Path(repo)
+            return {"ok": True, "contract": 1, "op": request.get("op"), "data": {}}, 0
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(service, "respond", fake_respond), \
+                patch.object(sys, "stdin", io.StringIO('{"op": "meta"}')), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = service.main(["--repo", tmp])
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["repo"].resolve(), Path(tmp).resolve())
+
+    def test_handle_without_repo_uses_the_host_default(self):
+        seen = {}
+
+        class Capture:
+            def __init__(self, repo):
+                seen["repo"] = Path(repo)
+
+        with patch.object(service, "_Context", Capture), \
+                patch.dict(service.OPS, {"meta": lambda ctx, request: {}}):
+            answer = service.handle({"op": "meta"})
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(seen["repo"].resolve(), service.default_repo().resolve())
 
 
 class ServiceTests(FixtureRepo):
