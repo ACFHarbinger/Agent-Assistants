@@ -43,8 +43,8 @@ The list order is: the editor tools, `run_gdscript` when its flag is given, the 
 | `gimp_convert` | Project tool. Runs headless GIMP to convert or export (`.xcf` to `.png` and back; optional resize and flatten). |
 | `godot_inspect_project` | Project tool. Reads `project.godot`, `.tscn` and `.tres` files in Python and reports broken `res://` references. |
 | `godot_headless_check` | Project tool. Runs `godot --headless --check-only` (never `--import`) and reports changed `.import` files. |
-| `remember` | Save a short-term memory scoped to this tool and workspace. Store not wired in yet (lane M2). |
-| `recall` | Search this tool's memories. Store not wired in yet (lane M2). |
+| `remember` | Save a short-term memory scoped to this tool and workspace. Stored in hub.db (`CA_HOME`). |
+| `recall` | Search this tool's memories. Stored in hub.db (`CA_HOME`). |
 
 Both process-running project tools (`gimp_convert`, `godot_headless_check`) are always on, as in Rogue Play; there is no flag for them. Binaries are found as in Rogue Play: `GODOT_BIN` / `GODOT`, then `~/Downloads/Apps/Godot_v*-stable_linux.x86_64`, then `godot4` / `godot` on `PATH`; `GIMP_BIN` / `GIMP`, then `gimp`. A project tool reports its own failures in the result (`{"ok": false, "error": ...}`); a tool error (`isError`) means bad arguments or an exception, with the message only.
 
@@ -87,8 +87,6 @@ stdio round trip. `test/test_project_tools.py` is Rogue Play's 14 tests (fixture
 
 ## Known differences from Rust
 
-The editor tools have none beyond those in [../README.md](../README.md#known-differences-from-rust):
-`remember` and `recall` check their arguments as Rust does and then answer
-`could not remember: memory store unavailable: …` until lane M2 wires the hub
-store. The tool list, argument line, plugin lines, results and error text match
-the recordings.
+The editor tools have none beyond those in [../README.md](../README.md#known-differences-from-rust).
+`remember` and `recall` use hub.db in-process (`HubMemoryBackend`). The tool
+list, argument line, plugin lines, results and error text match the recordings.

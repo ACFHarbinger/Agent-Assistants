@@ -226,7 +226,8 @@ code, tests) or, for `python3 -m src.main serve`, at start when the host has a `
 
 The native Qt dashboard lives in `dashboard/` and talks to this server (the Tauri/React web
 dashboard was retired in #236).
-`just dashboard` builds and starts the dashboard app. The app's **Server** screen
+`just start` builds and starts the dashboard app. On a Rogue Play host,
+`just dashboard` does the same. The app's **Server** screen
 starts, stops and restarts the API as a child process, attaches to an API already
 running on the configured port instead of launching a second one, and shows
 `/health`, PID, uptime and a live log tail. Launch options (`--host`,
@@ -241,8 +242,9 @@ git-common-dir, plus the current read set and write target. `PUT /worktree` with
 write may be any allowlisted tree; ids or absolute paths; `..` and NUL rejected).
 The selection is overseer-only once accounts exist, is kept in memory and under
 `$ROGUE_PLAY_DATA/dashboard/worktree.json`, and affects only media roots
-(`game/art/concepts`, `temp/renders/clips`, `temp/renders/models`) and
-`packs_root` (`game/build/art_samples`, including blind review writes).
+(`game/art/concepts`, `game/art/ui`, `game/art/models`, `temp/renders/clips`,
+`temp/renders/models`) and `packs_root` (`game/build/art_samples`, including
+blind review writes). The outfits root sits outside the repo (see below).
 `ROGUE_PLAY_MEDIA_*` and `ROGUE_PLAY_PACKS` still override those paths.
 `repo_root()` itself is unchanged.
 
@@ -255,9 +257,11 @@ to file a task. The store is shared across worktrees (`$ROGUE_PLAY_DATA`). If a
 worktree does not yet contain `control/src/dashboard/overseer/tasks.py`, run the CLI with
 `PYTHONPATH` pointed at the main checkout's `control/` directory.
 
+Standalone Agent-Assistants:
+
 ```bash
-# From the repository root (or any worktree). PYTHONPATH=control is required.
-PYTHONPATH=control python3 -m src.main task add \
+cd control
+PYTHONPATH=. python3 -m src.main task add \
   --title "Review combat batch" \
   --description "Five combat stills for identity, hands and props." \
   --where "Review / concepts / mob-1" \
@@ -265,15 +269,20 @@ PYTHONPATH=control python3 -m src.main task add \
   --item art-lab:game/art/concepts/mob-1/a.png \
   --item art-lab:game/art/concepts/mob-1/b.png
 
-PYTHONPATH=control python3 -m src.main task list --status pending
-PYTHONPATH=control python3 -m src.main task update <id> --status in_progress --note "started"
-just task-add title="Review combat batch" --description "..." --where "Review / concepts / mob-1" --by codex --item art-lab:game/art/concepts/mob-1/a.png
-just tasks --status pending
-just task-update id="<id>" --status done --note "kept"
+PYTHONPATH=. python3 -m src.main task list --status pending
+PYTHONPATH=. python3 -m src.main task update <id> --status in_progress --note "started"
 ```
 
-`--item` is `worktree:path` under `game/art/concepts`, `temp/renders/clips`, or
-`temp/renders/models` (short form: `art-lab:concepts:mob-1/a.png`). If `--link`
+From the repository root, `PYTHONPATH=control python3 -m src.main task …` is the
+same CLI. Hosted by Rogue Play, use `host/bin/control task add` or
+`just task-add` (those recipes live in the Rogue Play justfile, not this one).
+Standalone start is `just start` or `just control`.
+
+`--item` is `worktree:path` under `game/art/concepts`, `game/art/ui`,
+`game/art/models`, `temp/renders/clips`, `temp/renders/models`, or `outfits/`
+(short form: `art-lab:concepts:mob-1/a.png`). Library names are `concepts`,
+`ui`, `art_models`, `clips`, `models` and `outfits`
+(`src/dashboard/overseer/tasks.py`, `src/dashboard/review/media.py`). If `--link`
 is omitted, the CLI builds a Review deep link from the items. Links must be
 in-app hash routes (`#/review?...`); external URLs and `javascript:` are
 rejected. Title, description, where, and created_by are length-capped.
@@ -324,9 +333,10 @@ automatic. Automatic values come from the curated index
 CLI (no server needed):
 
 ```bash
-PYTHONPATH=control python3 -m src.main meta show --root outfits --path batches/batch-01/<file>.jpg
-PYTHONPATH=control python3 -m src.main meta sync
-PYTHONPATH=control python3 -m src.main meta batch-task --dir batches/batch-02 --by rogue-play
+cd control
+PYTHONPATH=. python3 -m src.main meta show --root outfits --path batches/batch-01/<file>.jpg
+PYTHONPATH=. python3 -m src.main meta sync
+PYTHONPATH=. python3 -m src.main meta batch-task --dir batches/batch-02 --by rogue-play
 ```
 
 `meta batch-task` files an overseer task whose Go link is
@@ -348,19 +358,30 @@ persisted jobs without starting a scheduler. Larger priority values run first; e
   `ROGUE_PLAY_JOB_TOKEN`, never an account bearer token. Forwards to
   `Supervisor.heartbeat`.
 
-Kinds are `crawl`, `frames`, `enrich`, `train`, `eval`, `sweep`, and `asset`.
-Creation and cancellation of the last four require an overseer; creation also
-requires `confirm: true`. Crawl payloads default to `dry_run: true`.
+Kinds the store accepts (`src/supervise/store.py`) are `crawl`, `frames`,
+`extract`, `stitch`, `enrich`, `embed`, `train`, `eval`, `sweep`, `asset` and
+`retain`. `frames` is a legacy alias for `extract`. Creation of `train`, `eval`,
+`sweep`, `asset` and `retain` requires an overseer and `confirm: true`.
+`extract` and `stitch` (and the `frames` alias) are overseer-only and do not
+need `confirm`. Create and cancel of those overseer kinds require an overseer
+(`control/src/server/rp_handler.py`). Crawl and retain payloads default to
+`dry_run: true`.
 
-Workers run as `python -m pipeline.src <kind> --job <id>` from the repository root, using
+Workers run as `python -m pipeline.src <kind> --job <id>` with cwd
+`repo_root()/pipeline` (`src/supervise/supervisor.py`), using
 `ROGUE_PLAY_PIPELINE_PYTHON`, else the first of `ROGUE_PLAY_STYLE_PYTHON`, `pipeline/.venv/bin/python`,
 the pyiqa venv under the data root, the control interpreter and `python3` that can import Pillow and
 NumPy (the control interpreter if none can; `src/shared/pipeline_python.py`). The supervisor passes
 `ROGUE_PLAY_JOB_DB` with the resolved database path, a per-job
 `ROGUE_PLAY_JOB_TOKEN` (hashed in `worker_processes`), and
-`ROGUE_PLAY_CONTROL_URL` for the loopback dashboard. The stub worker POSTs one
-heartbeat over urllib. **Workers are row-reading stubs:** `succeeded` means the
-row was validated; no crawl, training, generation, or other backend work runs yet.
+`ROGUE_PLAY_CONTROL_URL` for the loopback dashboard.
+
+This Agent-Assistants tree does not contain Rogue Play's `pipeline/`. When that
+host tree is present, `pipeline/src/job_worker.py` runs `crawl`, `extract`
+(`frames`), `stitch`, `train` (dry-run when the payload has a `run_record`) and
+`retain`. `enrich`, `embed`, `eval`, `sweep` and `asset` still print a stub
+line. Without the host `pipeline/`, those routes answer 503 as described under
+"Host repository".
 
 GPU requests use the §3.1 request shape through a persistent `gpu-broker` worker
 and its `LeasePool`; the API never imports the pipeline package. CPU workers
@@ -422,25 +443,31 @@ silently retries a mutation.
 
 ## Local research graph
 
-`just rgraph` manages a SQLite graph under `$ROGUE_PLAY_DATA/research/graph.sqlite`
-(default `~/RoguePlay-Data/research/graph.sqlite`). Set `RGRAPH_DB` or pass
-`--db FILE` before the command to select another database. The CLI uses the
-control package's optional `graph` dependency. The control server can use the
-same `ResearchGraph` API from `control.src.graph`.
+Standalone Agent-Assistants runs the research graph with
+`cd control && PYTHONPATH=. python3 -m controllers graph`. On a Rogue Play
+host, `just rgraph` is the same CLI. It manages a SQLite graph under
+`$ROGUE_PLAY_DATA/research/graph.sqlite` (default
+`~/RoguePlay-Data/research/graph.sqlite`). Set `RGRAPH_DB` or pass `--db FILE`
+before the command to select another database. The CLI uses the control
+package's optional `graph` dependency. The control server can use the same
+`ResearchGraph` API from `control.src.graph`.
 
 ```sh
-just rgraph seed --offline
-just rgraph query --type Paper
-just rgraph evidence idea:plug-and-play-multi-stage-agent-memory-t0-t3
-just rgraph export --format jsonl -o /tmp/research-graph.jsonl
-just rgraph --db /tmp/research-copy.sqlite import /tmp/research-graph.jsonl
+cd control
+PYTHONPATH=. python3 -m controllers graph seed --offline
+PYTHONPATH=. python3 -m controllers graph query --type Paper
+PYTHONPATH=. python3 -m controllers graph evidence idea:plug-and-play-multi-stage-agent-memory-t0-t3
+PYTHONPATH=. python3 -m controllers graph export --format jsonl -o research-graph.jsonl
+PYTHONPATH=. python3 -m controllers graph --db research-copy.sqlite import research-graph.jsonl
 ```
 
 JSONL stores one typed node or edge per line. The original JSON snapshot
 format remains available via `export --format json`. Both import formats
 validate edge types and apply the whole file in one transaction. Use
 `--format mermaid` or `--format dot` for diagrams. Add a paper from arXiv
-with `just rgraph arxiv ARXIV_ID --by NAME`; that command fetches metadata.
+with `python3 -m controllers graph arxiv ARXIV_ID --by NAME` from `control/`
+(`PYTHONPATH=.`); that command fetches metadata. On a Rogue Play host,
+`just rgraph arxiv ARXIV_ID --by NAME` is the same command.
 
 `search` fuses SQLite FTS5 and a local hash embedding with reciprocal rank fusion
 (`--mode keyword` uses token overlap only). Nodes are indexed as they are written;
@@ -450,11 +477,12 @@ follow-ups. Proposed merges and edges wait in a queue until a reviewer approves 
 rejects them.
 
 ```sh
-just rgraph search "lookahead prefetch" --limit 5
-just rgraph gaps --kind claim_no_evidence
-just rgraph reindex
-just rgraph propose-merge CANONICAL_ID DUPLICATE_ID --by NAME
-just rgraph propose-edge TYPE SOURCE_ID TARGET_ID --by NAME --source-link LINK
-just rgraph consolidation list
-just rgraph consolidation approve ITEM_ID --reviewer NAME
+cd control
+PYTHONPATH=. python3 -m controllers graph search "lookahead prefetch" --limit 5
+PYTHONPATH=. python3 -m controllers graph gaps --kind claim_no_evidence
+PYTHONPATH=. python3 -m controllers graph reindex
+PYTHONPATH=. python3 -m controllers graph propose-merge CANONICAL_ID DUPLICATE_ID --by NAME
+PYTHONPATH=. python3 -m controllers graph propose-edge TYPE SOURCE_ID TARGET_ID --by NAME --source-link LINK
+PYTHONPATH=. python3 -m controllers graph consolidation list
+PYTHONPATH=. python3 -m controllers graph consolidation approve ITEM_ID --reviewer NAME
 ```

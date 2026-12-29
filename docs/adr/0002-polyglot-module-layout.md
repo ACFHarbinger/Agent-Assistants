@@ -4,7 +4,13 @@ Date: 2026-08-08
 
 ## Status
 
-Accepted
+Superseded by [ADR 0004](0004-cpp-python-port.md). The Tauri `src/` +
+`src-tauri/` layout this record chose was deleted in lane R2 (last at
+`fd1d01ee`). The live tree is `control/`, `dashboard/`, `mcp/` and
+`crates/tui/`, with `android/` for the companions.
+
+[ADR 0001](0001-record-architecture-decisions.md) keeps an accepted ADR as
+written. The original decision is below as history.
 
 ## Context
 

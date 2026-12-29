@@ -26,7 +26,7 @@ On Ubuntu: `sudo apt install python3 cmake ninja-build qt6-base-dev libvterm-dev
 git clone https://github.com/ACFHarbinger/Agent-Assistants.git
 cd Agent-Assistants
 uv sync                      # or: just setup (also installs pre-commit hooks)
-cp env/vars.env env/.env     # optional: API keys
+cp env/vars.env env/.env     # optional template; control reads Settings → Credentials or the process environment, not this file
 ```
 
 ## Running
@@ -39,7 +39,8 @@ just install-ca              # a `ca` launcher on ~/.local/bin (python3 -m src.a
 ```
 
 Data lives in `CA_HOME`, else `$ROGUE_PLAY_DATA/ca`. Control listens on 8878
-(Rogue Play's control has 8877). See [control/README.md](../control/README.md)
+(`DEFAULT_PORT` in `control/src/server/serving.py`). 8877 is a former Rogue
+Play port, not the current default. See [control/README.md](../control/README.md)
 for hosts, accounts and the request rules, and
 [dashboard/README.md](../dashboard/README.md) for the dashboard's flags.
 
@@ -68,7 +69,7 @@ The copies are on the same machine; pass `--dest` to put them on another disk.
 ## Tests
 
 ```bash
-just test-all                # control, mcp, dashboard, tui
+just test-all                # control, common, mcp, dashboard, tui
 just test::control           # cd control && PYTHONPATH=. python3 -m unittest discover -s test -v
 just test::dashboard         # cmake --preset debug, build, QT_QPA_PLATFORM=offscreen ctest
 just test::tui               # cargo test -p tui

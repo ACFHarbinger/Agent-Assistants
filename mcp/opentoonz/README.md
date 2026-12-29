@@ -33,8 +33,8 @@ uv run --offline --directory mcp/opentoonz python src/server.py [--opentoonz BIN
 | `render_scene` | Project tool. Headless render of a `.tnz` scene with `flatpak run --command=tcomposer io.github.OpenToonz`: `-range` / `-frame`, `-step`, `-shrink`, `-nthreads`, `-TOONZROOT`, `-o`, `dry_run`, structured output and created files. |
 | `create_level_from_frames` | Project tool. Package a PNG frame sequence (explicit list or a naturally sorted directory) into a numbered level (`<name>.0001.png`) and an optional minimal `.tnz` scaffold with PNG dimensions read from the files. |
 | `inspect_palette` | Project tool. Parse a `.tpl` palette: style names, global ids, types, RGBA, hex swatches, pages, shortcuts. |
-| `remember` | Save a short-term memory scoped to this tool and workspace. Store not wired in yet (lane M2). |
-| `recall` | Search this tool's memories. Store not wired in yet (lane M2). |
+| `remember` | Save a short-term memory scoped to this tool and workspace. Stored in hub.db (`CA_HOME`). |
+| `recall` | Search this tool's memories. Stored in hub.db (`CA_HOME`). |
 
 The list order is: `scene_info`, `render`, the project tools in the order above, then `remember` and `recall`. A project tool is never routed to the `render` code path, so it works with no OpenToonz binary. The tool names do not overlap (`render` is the argv passthrough, `render_scene` is the `tcomposer` one; `scene_info` is the text scan, `inspect_tnz` the XML parse).
 
@@ -80,9 +80,8 @@ type, and the `--opentoonz` and `--workspace` command lines are covered by
 
 ## Known differences from Rust
 
-- **Memory.** `remember` and `recall` check their arguments as Rust does, then
-  answer `could not remember: memory store unavailable: …` until lane M2 wires
-  in a store (`memory.MemoryBackend`).
+- **Memory.** `remember` and `recall` use hub.db in-process
+  (`hub_memory.HubMemoryBackend`), as [../README.md](../README.md) describes.
 - **Time limit.** A `render` run is stopped after 600 s with
   `OpenToonz did not finish within 600s: BIN`. Rust waits without limit. Only the
   direct child is killed; a grandchild that kept the output pipes open keeps

@@ -38,8 +38,8 @@ The list order is: the live-link tools, `run_python` when its flag is given, the
 | `render_preview` | Headless tool. Render a single preview or an N-angle turntable of a model to PNG (`PERSP`/`ORTHO`, transparent background, EEVEE/Cycles/Workbench; Cycles defaults to CPU). |
 | `run_blender_script` | Headless tool. Run an inline Python script or `.py` file in background Blender against an optional `.blend`, with timeout, traceback detection and JSON capture. |
 | `create_primitive_scene` | Headless tool. Create a starter `.blend` with camera, optional 3-point lighting, a primitive, optional ground and reference image. |
-| `remember` | Save a short-term memory scoped to this tool and workspace. Store not wired in yet (lane M2). |
-| `recall` | Search this tool's memories. Store not wired in yet (lane M2). |
+| `remember` | Save a short-term memory scoped to this tool and workspace. Stored in hub.db (`CA_HOME`). |
+| `recall` | Search this tool's memories. Stored in hub.db (`CA_HOME`). |
 
 For the live-link tools the bridge checks no argument against its schema (Rust did not either):
 every call is forwarded as received and the add-on answers. Add-on errors
@@ -82,7 +82,6 @@ source test) against a fake link.
 ## Known differences from Rust
 
 - Memory: see [../README.md](../README.md#known-differences-from-rust).
-  `remember` and `recall` check their arguments but then fail until lane M2
-  wires the store.
+  `remember` and `recall` use hub.db in-process (`HubMemoryBackend`).
 - No difference in the six app tools, the gate, `--port`, `--workspace` and
   the unknown-argument warning.
