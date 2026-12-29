@@ -137,7 +137,7 @@ int main() {
     check(a.missing_count >= 3, "Anonymous character has at least 3 missing items");
   }
 
-  // 3. Squad 2 character (aurora): missing bible section while having portrait & brief.
+  // 3. The regenerated fixture now resolves the squad 2 lore section.
   {
     const EntityCompleteness au =
         evaluate_entity_completeness(idx, CompletenessEntityKind::Character, "aurora", {}, feeds);
@@ -146,8 +146,13 @@ int main() {
     const auto* bible = au.find_item(CompletenessItemId::BibleSection);
     check(portrait && portrait->status == CompletenessStatus::Present && brief &&
               brief->status == CompletenessStatus::Present && bible &&
-              bible->status == CompletenessStatus::Missing,
-          "Aurora has portrait & brief but flags missing lore bible section");
+              bible->status == CompletenessStatus::Present && bible->has_open_source(),
+          "Aurora has a portrait, brief and linked lore section");
+    const EntityCompleteness bl =
+        evaluate_entity_completeness(idx, CompletenessEntityKind::Character, "blake", {}, feeds);
+    const auto* gap = bl.find_item(CompletenessItemId::BibleSection);
+    check(gap && gap->status == CompletenessStatus::Missing,
+          "A brief alone does not fill the missing lore section for Blake");
   }
 
   // 4. Regions: sovereign_sanctum (inferred/drafted + §7 edge) vs eastern_empire (decided/reviewed).

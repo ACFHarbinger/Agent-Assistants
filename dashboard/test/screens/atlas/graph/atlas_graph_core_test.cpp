@@ -54,8 +54,8 @@ int main() {
   std::string err;
   check(parse_lore_index_json(json, idx, &err), "parse lore_index_v0.json: " + err);
   check(idx.index_version == 0, "index_version 0");
-  check(idx.graph_nodes.size() == 21, "fixture has 21 §7 nodes (squad 2 included, Annex staff left out)");
-  check(idx.graph_edges.size() == 38, "fixture has 38 §7 edges");
+  check(idx.graph_nodes.size() == 25, "fixture has 25 §7 nodes (including both playable groups)");
+  check(idx.graph_edges.size() == 48, "fixture has 48 §7 edges");
 
   const GraphLayout layout = layout_graph(idx);
   check(layout.nodes.size() == idx.graph_nodes.size(), "layout node count matches fixture");

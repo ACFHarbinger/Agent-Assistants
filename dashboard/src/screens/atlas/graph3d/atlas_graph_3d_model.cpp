@@ -249,46 +249,50 @@ Graph3DLayout layout_graph_3d(const AtlasIndex& idx) {
     out.nodes.push_back(std::move(n));
   }
 
-  // Place nodes along a circular arc (angle_deg = 0 at +Z facing the viewer,
-  // rotating counter-clockwise toward +X, -Z, -X).
-  auto place_arc = [&](const std::vector<std::size_t>& indices, double radius, double start_deg,
-                       double end_deg, double base_y, double wave_y, bool full_circle) {
-    const std::size_t count = indices.size();
-    if (count == 0) return;
-    for (std::size_t k = 0; k < count; ++k) {
-      double angle_deg = start_deg;
-      if (full_circle) {
-        angle_deg = start_deg + (360.0 * static_cast<double>(k)) / static_cast<double>(count);
-      } else if (count > 1) {
-        const double frac = static_cast<double>(k) / static_cast<double>(count - 1);
-        angle_deg = start_deg + (end_deg - start_deg) * frac;
-      } else {
-        angle_deg = 0.5 * (start_deg + end_deg);
-      }
-      const double rad = angle_deg * kDegToRad;
-      const double y_off = (count > 1) ? ((k % 2 == 0 ? 1.0 : -1.0) * wave_y) : 0.0;
-      auto& node = out.nodes[indices[k]];
-      node.position = {
-          radius * std::sin(rad),
-          base_y + y_off,
-          radius * std::cos(rad),
-      };
+  // Keep the familiar sectors. Size each ring by the shortest horizontal chord
+  // so spacing holds even when the alternating heights coincide at the seam.
+  struct Arc {
+    const std::vector<std::size_t>& members;
+    double start, span, height, wave;
+
+    double step() const {
+      if (members.size() < 2) return 0.0;
+      // Closed circles leave one step to the first node. Open arcs use both ends.
+      return span / static_cast<double>(members.size() - (span < 360.0 ? 1 : 0));
+    }
+
+    double required_radius(double spacing) const {
+      if (members.size() < 2) return 0.0;
+      const double gap = span < 360.0 ? std::min(step(), 360.0 - span) : step();
+      return spacing / (2.0 * std::sin(0.5 * gap * kDegToRad));
     }
   };
+  const Arc core{bosses, 25, 360, 0, 4};
+  const Arc roster[] = {{squad1, -112, 84, -10, 9}, {elites, 28, 94, 4, 10},
+                        {squad2, 152, 72, 16, 9}};
+  const Arc rim{outer, -160, 320, out.outer_ring_y, 12};
+  // The smallest gap between roster sectors is 24° across the wrap, already
+  // wider than two medallions at the default radius. Rings only grow outward.
+  constexpr double spacing = 64.0;
+  out.inner_ring_radius = std::max(out.inner_ring_radius, core.required_radius(68.0));
+  out.mid_ring_radius = std::max(out.mid_ring_radius, out.inner_ring_radius + spacing);
+  for (const auto& arc : roster)
+    out.mid_ring_radius = std::max(out.mid_ring_radius, arc.required_radius(spacing));
+  out.outer_ring_radius = std::max({out.outer_ring_radius, out.mid_ring_radius + spacing,
+                                    rim.required_radius(spacing)});
 
-  // Ring 0 (inner gold core): Stage Bosses at Y = 0, hero-forward angle.
-  place_arc(bosses, out.inner_ring_radius, 25.0, 385.0, 0.0, 4.0, true);
-
-  // Ring 1 (mid roster ring):
-  //   Squad 1 playables: front-left arc (-115° .. -25°), slightly lower Y (-10)
-  //   Squad 2 playables: back-left arc (155° .. 225°), slightly higher Y (+16)
-  //   Stage Elites: right arc (30° .. 125°), balanced Y (+4)
-  place_arc(squad1, out.mid_ring_radius, -112.0, -28.0, -10.0, 9.0, false);
-  place_arc(squad2, out.mid_ring_radius, 152.0, 224.0, 16.0, 9.0, false);
-  place_arc(elites, out.mid_ring_radius, 28.0, 122.0, 4.0, 10.0, false);
-
-  // Ring 2 (outer elevated arc): Places, Factions & Mysteries floating above at Y = +74.
-  place_arc(outer, out.outer_ring_radius, -160.0, 160.0, out.outer_ring_y, 12.0, false);
+  auto place = [&](const Arc& arc, double radius) {
+    const auto count = arc.members.size();
+    const double first = arc.start + (count == 1 && arc.span < 360.0 ? arc.span / 2 : 0);
+    for (std::size_t k = 0; k < count; ++k) {
+      const double rad = (first + static_cast<double>(k) * arc.step()) * kDegToRad;
+      const double y = arc.height + (count == 1 ? 0 : (k % 2 == 0 ? arc.wave : -arc.wave));
+      out.nodes[arc.members[k]].position = {radius * std::sin(rad), y, radius * std::cos(rad)};
+    }
+  };
+  place(core, out.inner_ring_radius);
+  for (const auto& arc : roster) place(arc, out.mid_ring_radius);
+  place(rim, out.outer_ring_radius);
 
   // Build 3D curved quadratic Bézier edges with deterministic pair-spread so parallel or
   // anti-parallel edges between the same two characters never overlap or Z-fight.
