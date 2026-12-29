@@ -242,7 +242,8 @@ class CaOrchestrateWidget : public QWidget {
   Prompt::Kind shown_prompt_ = Prompt::Kind::kNone;
   std::map<std::string, std::vector<std::string>> models_;
   bool models_loaded_ = false;
-  std::string synced_roles_;  // roles_to_json of the roles last sent to the hub
+  std::string synced_roles_;  // roles_to_json of the roles last saved to the hub
+  int roles_sync_generation_ = 0;
   std::vector<HarnessSession> sessions_;
   std::vector<LlamaJob> jobs_;
   ListenersView listeners_;

@@ -293,14 +293,14 @@ void CaScheduleWidget::load_trigger() {
              this, [this, gen, mark](const rp::dashboard::ApiResponse& res) {
                if (gen != trigger_gen_) return;  // stale
                if (!res.ok) {
-                 show_trigger_unknown();
+                 if (!trigger_known_) show_trigger_unknown();
                  trigger_banner_.show_reply(res.status, server_error_of(res), res.transport_error);
                  return;
                }
                TriggerStatus status;
                std::string error;
                if (!parse_trigger(res.raw_body.toStdString(), status, &error)) {
-                 show_trigger_unknown();
+                 if (!trigger_known_) show_trigger_unknown();
                  trigger_banner_.show_text(QStringLiteral("Unexpected reply: ") + q(error));
                  return;
                }
@@ -333,6 +333,7 @@ void CaScheduleWidget::update_install() {
 }
 
 void CaScheduleWidget::show_trigger(const TriggerStatus& s) {
+  trigger_known_ = true;
   set_pill(trigger_pill_, q(trigger_headline(s)), q(trigger_tone(s)));
   QString text = s.exec_start.empty() ? QStringLiteral("Runs: (not installed)")
                                       : QStringLiteral("Runs: ") + q(s.exec_start);

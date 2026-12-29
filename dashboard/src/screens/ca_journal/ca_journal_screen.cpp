@@ -157,9 +157,11 @@ bool CaJournalWidget::online() { return api_set_ && link_.has_shared(); }
 
 void CaJournalWidget::refresh() {
   if (!online()) return;
+  const int serial = ++refresh_serial_;
   status_strip_->set_loading(QStringLiteral("Loading audit events..."));
   link_.get(qs(journal::audit_path(!show_all_check_->isChecked())),
-            [this](const rp::dashboard::ApiResponse& res) {
+            [this, serial](const rp::dashboard::ApiResponse& res) {
+              if (serial != refresh_serial_) return;
               if (!res.ok) {
                 return show_error(res.status == 403
                                       ? QStringLiteral("The audit chain is the overseer's record: this "

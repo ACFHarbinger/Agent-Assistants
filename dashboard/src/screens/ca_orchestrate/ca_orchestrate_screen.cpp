@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 #include "screens/ca_orchestrate/ca_orchestrate_dialogs.hpp"
@@ -247,18 +248,36 @@ void CaOrchestrateWidget::save_form() {
 
 void CaOrchestrateWidget::sync_roles(const std::vector<RoleDraft>& roles) {
   // savePersistedRoles: each role is upserted in the hub and its provider made the role's
-  // default. React ignored failures; this sends only what changed since the last sync.
+  // default. React ignored failures; this sends only what changed since the last successful
+  // sync. synced_roles_ is written only after every POST of this batch succeeds.
   const std::string key = roles_to_json(roles);
   if (key == synced_roles_) return;
-  synced_roles_ = key;
+  const int generation = ++roles_sync_generation_;
+  int pending = 0;
+  for (const RoleDraft& role : roles) pending += role.provider.empty() ? 1 : 2;
+  if (pending == 0) {
+    synced_roles_ = key;
+    return;
+  }
+  auto left = std::make_shared<int>(pending);
+  auto failed = std::make_shared<bool>(false);
+  auto done = [this, generation, key, left, failed](bool ok) {
+    if (!ok) *failed = true;
+    if (--*left > 0) return;
+    if (generation != roles_sync_generation_) return;
+    if (!*failed) synced_roles_ = key;
+  };
   for (const RoleDraft& role : roles) {
-    send("POST", kRolesPath, role_upsert_body(role), [this](const CaReply& reply) {
+    send("POST", kRolesPath, role_upsert_body(role), [this, done](const CaReply& reply) {
       if (!reply.ok()) run_note_->setToolTip(qs(failure(reply, "Saving the role")));
+      done(reply.ok());
     });
     if (!role.provider.empty()) {
-      send("POST", kRoleProviderDefaultsPath, role_provider_default_body(role), [this](const CaReply& reply) {
-        if (!reply.ok()) run_note_->setToolTip(qs(failure(reply, "Saving the role's provider")));
-      });
+      send("POST", kRoleProviderDefaultsPath, role_provider_default_body(role),
+           [this, done](const CaReply& reply) {
+             if (!reply.ok()) run_note_->setToolTip(qs(failure(reply, "Saving the role's provider")));
+             done(reply.ok());
+           });
     }
   }
 }

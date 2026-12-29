@@ -94,6 +94,7 @@ class CaMemoryWidget : public QWidget {
   std::vector<memory::Link> links_;
   QString current_id_;
   int search_serial_ = 0;
+  int graph_serial_ = 0;
 
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
   QLineEdit* search_edit_ = nullptr;

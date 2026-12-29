@@ -74,7 +74,16 @@ void CaOrchestrateWidget::run_task() {
   }
   // Learn where "now" is first, so the run's own events are not missed.
   send("GET", events_path(cursor_, 0), "", [this, post](const CaReply& reply) {
-    if (cursor_.next < 0) apply_events_reply(cursor_, reply);
+    if (cursor_.next < 0) {
+      const PollResult result = apply_events_reply(cursor_, reply);
+      if (result.outcome == PollOutcome::kError || cursor_.next < 0) {
+        set_note(run_note_,
+                 result.error.empty() ? "The event stream did not start; the task was not launched."
+                                      : result.error,
+                 failure_tone(reply));
+        return;
+      }
+    }
     post();
   });
 }

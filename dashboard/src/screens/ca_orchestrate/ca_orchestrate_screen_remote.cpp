@@ -305,11 +305,19 @@ void CaOrchestrateWidget::load_remote(const std::string& platform) {
       set_note(box.note, why, tone);
     };
     if (!reply.ok()) {
+      if (remotes_.count(platform)) {
+        set_note(box.note, failure(reply, "The " + name + " remote"), failure_tone(reply));
+        return;
+      }
       unknown(failure(reply, "The " + name + " remote"), failure_tone(reply));
       return;
     }
     RemoteStatus status;
     if (!parse_remote_status(platform, reply.body, status)) {
+      if (remotes_.count(platform)) {
+        set_note(box.note, "The " + name + " remote: the reply is not a JSON object", Tone::kError);
+        return;
+      }
       unknown("The " + name + " remote: the reply is not a JSON object", Tone::kError);
       return;
     }
