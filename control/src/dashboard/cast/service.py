@@ -20,8 +20,26 @@ from pathlib import Path
 
 CONTRACT = 1
 UNKNOWN_CHARACTER_EXIT = 3
-REPO = Path(__file__).resolve().parents[4]
+APP_ROOT = Path(__file__).resolve().parents[4]
 CARDS_REL = "docs/design/characters"
+
+
+def default_repo() -> Path:
+    """Host checkout whose cards are read: ``common.paths.repo_root()``, else this app tree.
+
+    ``repo_root()`` is ``ROGUE_PLAY_HOST_ROOT``, else the superproject when this code is a
+    submodule, else the Agent-Assistants root. The host holds ``docs/design/characters``.
+    """
+    if str(APP_ROOT) not in sys.path:
+        sys.path.append(str(APP_ROOT))
+    try:
+        from common.paths import repo_root
+    except ImportError:
+        return APP_ROOT
+    return repo_root()
+
+
+REPO = default_repo()
 HTML_REL = "temp/character_stats/character_stats.html"
 MAX_NESTING = 16  # a real request is three levels deep
 
@@ -269,10 +287,11 @@ OPS = {"meta": _meta, "view": _view, "profile": _profile, "health": _health, "co
        "whatif": _what_if, "suggest": _suggest, "stub": _stub, "html": _html, "art": _art, **CARD_OPS}
 
 
-def respond(request, repo: Path = REPO) -> tuple[dict, int]:
+def respond(request, repo: Path | None = None) -> tuple[dict, int]:
     """The answer to one request, and the exit code that goes with it."""
     if not isinstance(request, dict) or request.get("op") not in OPS:
         return failure("bad_request", f"op must be one of: {', '.join(OPS)}"), 0
+    root = Path(repo) if repo is not None else default_repo()
     try:
         from .card_editor import CardBadRequest, CardConflict, CardInvalid, CardNotFound
         from .design import BadTraits
@@ -281,9 +300,9 @@ def respond(request, repo: Path = REPO) -> tuple[dict, int]:
         op = request["op"]
         try:
             if op in CARD_OPS:
-                data = CARD_OPS[op](Path(repo), request)
+                data = CARD_OPS[op](root, request)
             else:
-                data = OPS[op](_Context(Path(repo)), request)
+                data = OPS[op](_Context(root), request)
         except CardNotFound as err:
             return failure("not_found", str(err)), 0
         except CardConflict as err:
@@ -306,7 +325,7 @@ def respond(request, repo: Path = REPO) -> tuple[dict, int]:
     return {"ok": True, "contract": CONTRACT, "op": request["op"], "data": data}, 0
 
 
-def handle(request, repo: Path = REPO) -> dict:
+def handle(request, repo: Path | None = None) -> dict:
     return respond(request, repo)[0]
 
 
@@ -328,8 +347,9 @@ def _unusable(request) -> str | None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="character-stats-service", description=__doc__.splitlines()[0])
-    ap.add_argument("--repo", default=str(REPO), help="checkout whose cards are read")
-    repo = Path(ap.parse_args(argv).repo)
+    ap.add_argument("--repo", default=None, help="checkout whose cards are read (default: the host repository)")
+    raw = ap.parse_args(argv).repo
+    repo = Path(raw) if raw else default_repo()
     code = 0
     try:
         request = json.loads(sys.stdin.read() or "{}")

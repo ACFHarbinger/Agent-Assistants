@@ -10,12 +10,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src.dashboard.cast import compute, explore, relations, report, summary
 from src.dashboard.cast.__main__ import main
 from src.dashboard.cast.build import build, load_config
 from src.dashboard.cast.parser import TBD, InvalidCards, Record, load_cast, select
 from src.dashboard.cast.schema import Field, SchemaInfo, load_schema
+from src.dashboard.cast.service import default_repo
 from rp_host import HOST as REPO, needs_host  # the card schema is the host's
 
 HERE = Path(__file__).resolve().parent
@@ -319,6 +321,57 @@ class OutputTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "character_stats.json").exists())
         self.assertEqual(code, 2)
         self.assertIn("Refusing to compute", err.getvalue())
+
+
+class CliDefaultPathTests(unittest.TestCase):
+    """Default card lookup uses the host checkout; no live server is required."""
+
+    def _fake_build(self, captured):
+        def build(cards, schema, config=None):
+            captured["cards"] = Path(cards)
+            captured["schema"] = Path(schema)
+            return {"views": {"all/base": {}}, "meta": {"categories": []}}
+        return build
+
+    def test_help_lists_repo_and_exits_zero(self):
+        with self.assertRaises(SystemExit) as ctx, contextlib.redirect_stdout(io.StringIO()) as out:
+            main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("--repo", out.getvalue())
+        self.assertIn("--cards", out.getvalue())
+
+    def test_default_cards_come_from_the_host_repo(self):
+        captured = {}
+        host = default_repo()
+        with tempfile.TemporaryDirectory() as tmp, patch("src.dashboard.cast.build.build", self._fake_build(captured)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            code = main(["--no-html", "--quiet", "--out", tmp])
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["cards"], host / "docs/design/characters")
+        self.assertEqual(captured["schema"], host / "docs/design/characters/_card.schema.json")
+        app_cards = Path(__file__).resolve().parents[2] / "docs/design/characters"
+        if not app_cards.is_dir() and (host / "docs/design/characters/_card.schema.json").is_file():
+            self.assertNotEqual(captured["cards"].resolve(), app_cards.resolve())
+
+    def test_repo_flag_sets_the_default_cards_folder(self):
+        captured = {}
+        with tempfile.TemporaryDirectory() as tmp, patch("src.dashboard.cast.build.build", self._fake_build(captured)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            fake = Path(tmp) / "host"
+            code = main(["--repo", str(fake), "--no-html", "--quiet", "--out", tmp])
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["cards"], fake / "docs/design/characters")
+        self.assertEqual(captured["schema"], fake / "docs/design/characters/_card.schema.json")
+
+    def test_explicit_cards_override_repo(self):
+        captured = {}
+        with tempfile.TemporaryDirectory() as tmp, patch("src.dashboard.cast.build.build", self._fake_build(captured)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            code = main(["--repo", tmp, "--cards", str(VALID), "--schema", str(SCHEMA),
+                         "--no-html", "--quiet", "--out", tmp])
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["cards"], VALID)
+        self.assertEqual(captured["schema"], SCHEMA)
 
 
 class MetricBugTests(unittest.TestCase):
