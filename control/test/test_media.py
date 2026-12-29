@@ -89,6 +89,66 @@ class MediaTests(unittest.TestCase):
         self.assertTrue(listing["truncated"])
         self.assertIsNone(listing["worktree"])
 
+    def test_mark_dir_seen_walks_past_the_listing_cap(self):
+        many = self.ui / "many"
+        many.mkdir()
+        for i in range(media._MAX + 1):
+            (many / f"f{i:04d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        listing = media.list_dir("ui", "many")
+        self.assertEqual(len(listing["files"]), media._MAX)
+        self.assertTrue(listing["truncated"])
+        marked = media.mark_dir_seen("ui", "many", None, False)
+        self.assertEqual(marked["files"], media._MAX + 1)
+        self.assertEqual(marked["marked"], media._MAX + 1)
+        self.assertFalse(marked["capped"])
+        last = f"f{media._MAX:04d}.png"
+        self.assertTrue(media.file_info("ui", f"many/{last}"))
+        opened = media.seen.index()
+        self.assertIn(("ui", "", f"many/{last}"), opened)
+
+    def test_omitted_worktree_file_lookup_uses_the_read_set(self):
+        trees = {}
+        for ident, payload in (("tree-a", b"READPNG"), ("tree-b", b"WRITEPNG")):
+            root = Path(self._tmp.name) / ident
+            folder = root / "game" / "art" / "concepts"
+            folder.mkdir(parents=True)
+            (folder / "card.png").write_bytes(payload)
+            trees[ident] = root
+        with patch.dict(os.environ, {"ROGUE_PLAY_MEDIA_CONCEPTS": ""}), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("tree-a", trees["tree-a"])]), \
+                patch.object(media.worktrees, "path_for", side_effect=trees.__getitem__), \
+                patch.object(media.worktrees, "write_path", return_value=trees["tree-b"]):
+            listing = media.list_dir("concepts", "")
+            path, _ = media.file_info("concepts", "card.png")
+        self.assertEqual([f["name"] for f in listing["files"]], ["card.png"])
+        self.assertEqual(path.read_bytes(), b"READPNG")
+
+    def test_file_lookup_rejects_unknown_worktree_and_keeps_a_named_tree(self):
+        trees = {}
+        for ident, payload in (("tree-a", b"READPNG"), ("tree-b", b"ASKEDPNG")):
+            root = Path(self._tmp.name) / ident
+            folder = root / "game" / "art" / "concepts"
+            folder.mkdir(parents=True)
+            (folder / "card.png").write_bytes(payload)
+            trees[ident] = root
+
+        def path_for(ident: str):
+            if ident not in trees:
+                raise JobError("unknown worktree", 404)
+            return trees[ident]
+
+        with patch.dict(os.environ, {"ROGUE_PLAY_MEDIA_CONCEPTS": ""}), \
+                patch.object(media.worktrees, "read_paths",
+                             return_value=[("tree-a", trees["tree-a"])]), \
+                patch.object(media.worktrees, "path_for", side_effect=path_for), \
+                patch.object(media.worktrees, "write_path", return_value=trees["tree-b"]):
+            with self.assertRaises(JobError) as missing:
+                media.file_info("concepts", "card.png", "no-such-tree")
+            self.assertEqual(missing.exception.status, 404)
+            path, _ = media.file_info("concepts", "card.png", "tree-b")
+        self.assertEqual(path.read_bytes(), b"ASKEDPNG")
+
     def test_review_writes_are_overseer_only(self):
         for path in ("/media/verdict", "/media/seen", "/media/seen/dir",
                      "/media/meta", "/media/meta/sync"):
@@ -460,9 +520,10 @@ class MediaTests(unittest.TestCase):
         many.mkdir()
         for i in range(media._MAX + 1):
             (many / f"f{i:04d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-        capped = media.mark_dir_seen("ui", "many", None, False)
-        self.assertEqual(capped["files"], media._MAX)
-        self.assertTrue(capped["truncated"])
+        marked = media.mark_dir_seen("ui", "many", None, False)
+        self.assertEqual(marked["files"], media._MAX + 1)
+        self.assertFalse(marked["truncated"])
+        self.assertFalse(marked["capped"])
 
         walk = self.ui / "walk"
         walk.mkdir()

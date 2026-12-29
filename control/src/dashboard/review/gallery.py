@@ -25,6 +25,27 @@ def _packs_override() -> bool:
     return bool(os.environ.get("ROGUE_PLAY_PACKS", "").strip())
 
 
+def _read_ids() -> set[str]:
+    return {ident for ident, _path in worktrees.read_paths()}
+
+
+def _lookup_id(worktree_id: str | None) -> str | None:
+    """Worktree for a gallery file. An omitted id follows the listing read set."""
+    if _packs_override():
+        return worktree_id
+    if worktree_id:
+        if worktree_id not in _read_ids():
+            # A named allowlisted tree is an explicit ask (task links, Review nav).
+            worktrees.path_for(worktree_id)
+        return worktree_id
+    trees = worktrees.read_paths()
+    if len(trees) == 1:
+        return trees[0][0]
+    if len(trees) > 1:
+        raise JobError("worktree is required")
+    return None
+
+
 def _root_for(worktree_id: str | None) -> Path:
     if _packs_override() or not worktree_id:
         return packs_root()
@@ -87,15 +108,14 @@ def list_dir(rel: str, worktree_id: str | None = None) -> dict:
                 dirs.append(name)
         images.extend(one["images"])
         truncated = truncated or bool(one["truncated"])
-    images = images[:_MAX]
     truncated = truncated or len(images) > _MAX
+    images = images[:_MAX]
     base = "/".join(p for p in (rel or "").split("/") if p)
     return {"path": base, "dirs": dirs, "images": images, "truncated": truncated, "worktree": None}
 
 
 def image_file(rel: str, worktree_id: str | None = None) -> tuple[bytes, str]:
-    if not worktree_id and not _packs_override() and len(worktrees.read_paths()) > 1:
-        raise JobError("worktree is required")
+    worktree_id = _lookup_id(worktree_id)
     path = _resolve(rel, worktree_id)
     if path.suffix.lower() not in _EXT or not path.is_file():
         raise JobError("unknown image", 404)

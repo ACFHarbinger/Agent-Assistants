@@ -106,9 +106,33 @@ def roots() -> dict[str, Path]:
     return out
 
 
+def _read_ids() -> set[str]:
+    return {ident for ident, _path in worktrees.read_paths()}
+
+
+def _lookup_id(root_name: str, worktree_id: str | None) -> str | None:
+    """Worktree id for a file lookup. An omitted id follows the listing read set."""
+    if is_external(root_name) or _env_root(root_name) is not None:
+        return None if is_external(root_name) else worktree_id
+    if worktree_id:
+        if worktree_id not in _read_ids():
+            # A named allowlisted tree is an explicit ask (task links, /media/<id>).
+            worktrees.path_for(worktree_id)
+        return worktree_id
+    trees = worktrees.read_paths()
+    if len(trees) == 1:
+        return trees[0][0]
+    if len(trees) > 1:
+        raise JobError("worktree is required")
+    return None
+
+
 def _tree_path(worktree_id: str | None) -> Path:
     if worktree_id:
         return worktrees.path_for(worktree_id)
+    trees = worktrees.read_paths()
+    if len(trees) == 1:
+        return trees[0][1]
     return worktrees.write_path()
 
 
@@ -263,6 +287,7 @@ def list_dir(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
 def file_info(root_name: str, rel: str, worktree_id: str | None = None) -> tuple[Path, str]:
     if root_name not in ROOT_IDS:
         raise JobError("unknown media root", 404)
+    worktree_id = _lookup_id(root_name, worktree_id)
     path = _resolve(root_name, rel, worktree_id)
     kind = _KINDS.get(path.suffix.lower())
     if kind is None or not path.is_file() or path.is_symlink():
@@ -425,34 +450,68 @@ def mark_seen(root_name: str, rel: str, worktree_id: str | None = None) -> dict:
     return seen.mark(root_name, rel, tree)
 
 
+_MARK_SEEN_CAP = _MARK_DIR_CAP
+
+
+def _listing_children(root_name: str, rel: str, tree: str | None) -> tuple[list[str], list[str]] | None:
+    """Folder children using the same name and symlink rules as ``_list_one``, without the listing cap."""
+    path = _resolve(root_name, rel, tree)
+    if not path.is_dir():
+        return None
+    dirs: list[str] = []
+    files: list[str] = []
+    try:
+        items = sorted(path.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return dirs, files
+    for item in items:
+        if item.name.startswith(".") or item.is_symlink() or not _PART.fullmatch(item.name):
+            continue
+        if item.is_dir():
+            if is_external(root_name) and not rel and item.name not in _EXTERNAL[root_name][1]:
+                continue
+            dirs.append(item.name)
+        elif item.is_file() and item.suffix.lower() in _KINDS:
+            if is_external(root_name) and not rel:
+                continue
+            files.append(item.name)
+    return dirs, files
+
+
 def _mark_dir_seen_one(root_name: str, base: str, tree: str | None, recursive: bool) -> tuple[int, int, int, bool]:
     _resolve(root_name, base, tree)  # a bad path is an error; a folder one worktree lacks is just skipped
     entries: list[tuple[str, str, str]] = []
     folders = 0
-    truncated = False
+    capped = False
     queue = [base]
-    while queue and len(entries) < _MARK_DIR_CAP:
+    while queue:
+        if len(entries) >= _MARK_DIR_CAP:
+            capped = True
+            break
         rel = queue.pop()
         try:
-            listing = list_dir(root_name, rel, tree)
+            children = _listing_children(root_name, rel, tree)
         except JobError:
             if rel == base and not base:
                 raise
             continue  # a worktree that lacks this folder is skipped
+        if children is None:
+            continue
+        dirs, names = children
         folders += 1
-        if listing.get("truncated"):
-            truncated = True
-        for entry in listing["files"]:
+        for name in names:
             if len(entries) >= _MARK_DIR_CAP:
-                truncated = True
+                capped = True
                 break
-            name = f"{rel}/{entry['name']}" if rel else entry["name"]
-            entries.append((root_name, name, str(entry.get("worktree") or tree or "")))
+            rel_name = f"{rel}/{name}" if rel else name
+            entries.append((root_name, rel_name, str(tree or "")))
+        if capped:
+            break
         if recursive:
-            queue.extend(f"{rel}/{d}" if rel else d for d in listing["dirs"])
+            queue.extend(f"{rel}/{d}" if rel else d for d in dirs)
     if queue:
-        truncated = True
-    return seen.mark_many(entries), len(entries), folders, truncated
+        capped = True
+    return seen.mark_many(entries), len(entries), folders, capped
 
 
 def mark_dir_seen(root_name: str, rel_dir: str, worktree_id: str | None = None, recursive: bool = True) -> dict:
@@ -471,13 +530,13 @@ def mark_dir_seen(root_name: str, rel_dir: str, worktree_id: str | None = None, 
         ids = [ident for ident, _path in worktrees.read_paths()]
         trees = list(ids) if ids else [None]
     marked = files = folders = 0
-    truncated = False
+    capped = False
     for tree in trees:
-        m, f, d, cut = _mark_dir_seen_one(root_name, base, tree, recursive)
+        m, f, d, hit_cap = _mark_dir_seen_one(root_name, base, tree, recursive)
         marked, files, folders = marked + m, files + f, folders + d
-        truncated = truncated or cut
+        capped = capped or hit_cap
     return {"root": root_name, "dir": base, "folders": folders, "files": files, "marked": marked,
-            "truncated": truncated}
+            "truncated": capped, "capped": capped}
 
 
 _UNREVIEWED_CAP = 8000
