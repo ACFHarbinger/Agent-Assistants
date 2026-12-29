@@ -605,6 +605,78 @@ int main(int argc, char* argv[]) {
   w->set_workspace(kWorkspace);
   app.processEvents();
 
+  // ---- A failed GET or a bad 200 keeps the last good rows ---------------------------------------
+  {
+    const int audit_rows = w->audit_table()->rowCount();
+    check(audit_rows == 2, "audit has two rows before the failed reload");
+    fake.reply("GET", "/ca/settings/audit-events", 500, R"({"error":"audit store locked"})");
+    w->refresh();
+    app.processEvents();
+    check(w->audit_table()->rowCount() == audit_rows && w->audit_toggle()->text().contains("(2)"),
+          "a failed audit GET keeps the last good rows");
+    check(shown_anywhere(w, QStringLiteral("audit store locked")), "a failed audit GET shows the error");
+    fake.reply("GET", "/ca/settings/audit-events", 200, "not-json");
+    w->refresh();
+    app.processEvents();
+    check(w->audit_table()->rowCount() == audit_rows && w->audit_toggle()->text().contains("(2)"),
+          "an unreadable audit body keeps the last good rows");
+    check(shown_anywhere(w, QStringLiteral("cannot read")), "an unreadable audit body shows the error");
+    fake.reply("GET", "/ca/settings/audit-events", 200,
+               R"([{"id":"a1","root_path":"settings","path":"backup_retention","operation":"update",
+                    "observed_at":"2026-12-11T09:00:00Z","process_json":"{\"scope\":\"global\"}"},
+                   {"id":"a2","root_path":"settings","path":"default_session","operation":"update",
+                    "observed_at":"2026-12-11T10:00:00Z","process_json":"{\"scope\":\"/home/me/proj\"}"}])");
+    w->refresh();
+    app.processEvents();
+
+    w->select_tab("credentials");
+    app.processEvents();
+    credentials = static_cast<CredentialsTab*>(w->tab("credentials"));
+    check(credentials->accounts_table()->rowCount() == 1, "credentials accounts before a bad body");
+    check(credentials->value_edit("provider.deepseek.api_key") != nullptr, "credentials fields before a bad body");
+    fake.reply("GET", "/ca/settings/credentials/accounts", 200, "not-json");
+    fake.reply("GET", "/ca/settings/credentials/fields", 200, "{\"nope\":true}");
+    credentials->refresh();
+    app.processEvents();
+    check(credentials->accounts_table()->rowCount() == 1, "an unreadable accounts body keeps the last good rows");
+    check(credentials->value_edit("provider.deepseek.api_key") != nullptr,
+          "an unreadable fields body keeps the last good credential rows");
+    check(credentials->notice_text().find("cannot read") != std::string::npos,
+          "an unreadable credentials body shows the error (" + credentials->notice_text() + ")");
+    fake.reply("GET", "/ca/settings/credentials/accounts", 500, R"({"error":"accounts store locked"})");
+    credentials->refresh();
+    app.processEvents();
+    check(credentials->accounts_table()->rowCount() == 1, "a failed accounts GET keeps the last good rows");
+    fake.reply("GET", "/ca/settings/credentials/accounts", 200,
+               R"([{"provider":"openai","externalLabel":null,"connectionKind":"vendor_cli_login","isLinked":false,
+                    "linkedAt":null,"source":"none"}])");
+    fake.reply("GET", "/ca/settings/credentials/fields", 200,
+               R"([{"id":"provider.deepseek.api_key","displayName":"DeepSeek API key","ownerKind":"provider",
+                    "ownerKey":"deepseek","envVar":"DEEPSEEK_API_KEY","secret":true,"scope":"global","docsUrl":"","notes":""}])");
+    credentials->refresh();
+    app.processEvents();
+
+    w->select_tab("agents");
+    app.processEvents();
+    agents = static_cast<AgentsTab*>(w->tab("agents"));
+    check(agents->agents_table()->rowCount() == 2, "agents table before a bad body");
+    fake.reply("GET", "/ca/agents", 200, "not-json");
+    agents->refresh();
+    app.processEvents();
+    check(agents->agents_table()->rowCount() == 2, "an unreadable agents body keeps the last good rows");
+    check(agents->notice_text().find("cannot read") != std::string::npos,
+          "an unreadable agents body shows the error (" + agents->notice_text() + ")");
+    fake.reply("GET", "/ca/agents", 503, R"({"error":"agents store locked"})");
+    agents->refresh();
+    app.processEvents();
+    check(agents->agents_table()->rowCount() == 2, "a failed agents GET keeps the last good rows");
+    fake.reply("GET", "/ca/agents", 200,
+               R"([{"id":"claude","display_name":"Claude","role":"lead","team_member":true},
+                   {"id":"grok","display_name":"Grok","role":null,"team_member":false}])");
+    agents->refresh();
+    app.processEvents();
+  }
+
   // ---- A partner account: the server's 403 text --------------------------------------------------
   {
     FakeTransport partner;

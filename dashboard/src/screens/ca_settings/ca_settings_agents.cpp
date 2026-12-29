@@ -8,6 +8,7 @@
 #include <QSignalBlocker>
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <tuple>
 
@@ -223,20 +224,40 @@ void AgentsTab::refresh() {
   ++generation_;
   set_notice({});
   load(kAgentsPath, "Team profiles", [this](const std::string& body) {
-    parse_agents(body, agents_);
+    std::vector<AgentRow> parsed;
+    if (!parse_agents(body, parsed)) {
+      set_notice("Team profiles sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    agents_ = std::move(parsed);
     show_agents();
   });
   load(kRolesPath, "Permission roles", [this](const std::string& body) {
-    parse_roles(body, roles_);
+    std::vector<PermissionRole> parsed;
+    if (!parse_roles(body, parsed)) {
+      set_notice("Permission roles sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    roles_ = std::move(parsed);
     show_roles();
   });
   load(kProfilesPath, "Provider profiles", [this](const std::string& body) {
-    parse_profiles(body, profiles_);
+    std::vector<ProfileSnapshot> parsed;
+    if (!parse_profiles(body, parsed)) {
+      set_notice("Provider profiles sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    profiles_ = std::move(parsed);
     show_profiles();
     show_harnesses();
   });
   load(kHarnessCatalogsPath, "Harness model options", [this](const std::string& body) {
-    parse_catalogs(body, catalogs_);
+    std::map<std::string, HarnessCatalog> parsed;
+    if (!parse_catalogs(body, parsed)) {
+      set_notice("Harness model options sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    catalogs_ = std::move(parsed);
     const QString current = new_harness_->currentText();
     new_harness_->clear();
     for (const auto& id : known_harnesses(catalogs_)) new_harness_->addItem(qs(id));
@@ -244,7 +265,12 @@ void AgentsTab::refresh() {
     show_harnesses();
   });
   load(harnesses_path(scope_.target()), "Harness settings", [this](const std::string& body) {
-    parse_harnesses(body, harnesses_);
+    std::vector<HarnessRow> parsed;
+    if (!parse_harnesses(body, parsed)) {
+      set_notice("Harness settings sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
+    harnesses_ = std::move(parsed);
     show_harnesses();
   });
 }
@@ -316,7 +342,10 @@ void AgentsTab::load_agent_roles() {
       return;
     }
     std::vector<PermissionRole> assigned;
-    parse_roles(reply.body, assigned);
+    if (!parse_roles(reply.body, assigned)) {
+      set_notice("The agent's roles sent a reply this screen cannot read.", Tone::kError);
+      return;
+    }
     std::string names;
     for (const auto& r : assigned) names += (names.empty() ? "" : ", ") + r.display_name;
     agent_roles_label_->setText(qs("Roles of " + agent + ": " + (names.empty() ? "none" : names)));

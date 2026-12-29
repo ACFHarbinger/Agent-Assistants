@@ -333,9 +333,6 @@ void CaOverviewWidget::show_timeline(const std::string& task_id) {
   transport_->send("GET", timeline_path(task_id), {}, [this, generation](const CaReply& reply) {
     if (generation != timeline_generation_) return;
     if (!reply.ok()) {
-      timeline_events_.clear();
-      timeline_table_->setRowCount(0);
-      timeline_detail_->clear();
       timeline_header_->setText(qs(describe_failure(reply, "The task timeline")));
       set_label_tone(timeline_header_, Tone::kError);
       return;

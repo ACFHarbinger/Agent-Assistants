@@ -156,8 +156,13 @@ void CastWidget::fetch_health() {
   request("GET", health_path(), nullptr, [this, generation](const Reply& reply) {
     if (generation != load_generation_) return;
     if (!reply.ok()) {
-      health_data_.reset();
-      health_->show_message(one_line(reply));
+      const QString error = one_line(reply);
+      if (health_data_) {
+        health_->set_data(*health_data_, category_);
+        strip_->set_error(error);
+      } else {
+        health_->show_message(error);
+      }
       return;
     }
     health_data_ = parse_health(reply.data);

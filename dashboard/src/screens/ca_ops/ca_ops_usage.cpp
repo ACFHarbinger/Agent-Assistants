@@ -207,11 +207,13 @@ void OpsUsageTab::refresh_budgets() {
     struct Pending {
       size_t remaining = 0;
       std::vector<std::optional<BudgetRow>> rows;
+      std::vector<char> failed;
       std::string error;
     };
     auto pending = std::make_shared<Pending>();
     pending->remaining = agent_ids_.size();
     pending->rows.resize(agent_ids_.size());
+    pending->failed.assign(agent_ids_.size(), 0);
     if (agent_ids_.empty()) {
       budgets_.clear();
       show_budgets();
@@ -225,14 +227,31 @@ void OpsUsageTab::refresh_budgets() {
                          bool has = false;
                          if (!r.ok()) {
                            if (pending->error.empty()) pending->error = describe_failure(r, "Budgets (/ca/budget)");
-                         } else if (parse_budget(r.body, row, has) && has) {
+                           pending->failed[i] = 1;
+                         } else if (!parse_budget(r.body, row, has)) {
+                           if (pending->error.empty()) {
+                             pending->error = "Budgets (/ca/budget) sent a reply this screen cannot read.";
+                           }
+                           pending->failed[i] = 1;
+                         } else if (has) {
                            pending->rows[i] = row;
                          }
                          if (--pending->remaining > 0) return;
-                         budgets_.clear();
-                         for (const auto& b : pending->rows) {
-                           if (b) budgets_.push_back(*b);
+                         std::vector<BudgetRow> next;
+                         for (size_t j = 0; j < pending->rows.size(); ++j) {
+                           if (pending->failed[j]) {
+                             const std::string& id = agent_ids_[j];
+                             for (const auto& prev : budgets_) {
+                               if (prev.agent_id == id) {
+                                 next.push_back(prev);
+                                 break;
+                               }
+                             }
+                           } else if (pending->rows[j]) {
+                             next.push_back(*pending->rows[j]);
+                           }
                          }
+                         budgets_ = std::move(next);
                          if (!pending->error.empty()) set_notice(pending->error, Tone::kError);
                          show_budgets();
                        });

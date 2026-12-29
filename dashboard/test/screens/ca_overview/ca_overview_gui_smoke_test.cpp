@@ -163,11 +163,19 @@ int main(int argc, char* argv[]) {
   check(w->timeline_header()->text().contains("HTTP 404: not found: task not found: t-9") &&
             !w->timeline_header()->text().contains("not available"),
         "timeline missing-task failure shows the server text: " + w->timeline_header()->text().toStdString());
+  check(w->timeline_table()->rowCount() == 2, "a failed timeline GET keeps the last good events");
+  fake.reply("GET", "/ca/activity/timeline", 200, "not-json");
+  w->show_timeline("t-2");
+  app.processEvents();
+  check(w->timeline_header()->text().contains("cannot read"),
+        "an unreadable timeline body shows the error: " + w->timeline_header()->text().toStdString());
+  check(w->timeline_table()->rowCount() == 2, "an unreadable timeline body keeps the last good events");
   fake.reply("GET", "/ca/activity/timeline", 404, R"({"error": "not found"})");
   w->show_timeline("t-9");
   app.processEvents();
   check(w->timeline_header()->text().contains("not available from control yet"),
         "an unknown timeline route says not available yet");
+  check(w->timeline_table()->rowCount() == 2, "an unknown timeline route keeps the last good events");
   fake.unreachable("GET", "/ca/tasks");
   w->refresh_overview();
   app.processEvents();
