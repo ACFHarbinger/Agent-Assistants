@@ -171,10 +171,8 @@ int main(int argc, char* argv[]) {
     }
     // A real vote carries the digest of the displayed image. Wait for each
     // pair to arrive before choosing through the enabled control.
-    QComboBox* choice = nullptr;
-    for (auto* box : blind_w->findChildren<QComboBox*>()) {
-      if (box->findText("Left") >= 0 && box->findText("Right") >= 0) choice = box;
-    }
+    auto* choice = blind_w->findChild<QComboBox*>("blindChoice");
+    check(choice != nullptr, "Blind overall choice found");
     using rp::dashboard::blind::Choice;
     int index = 0;
     for (auto value : {Choice::Left, Choice::Right, Choice::Left, Choice::CannotTell}) {
