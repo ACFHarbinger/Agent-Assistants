@@ -349,7 +349,7 @@ class BoardClientTests(unittest.TestCase):
         # Second client reads from disk cache without calling gh project view / field-list again.
         calls_before = len(self.gh.calls)
         second = BoardClient(self.cfg, runner=self.gh, now_fn=lambda: self.now, sleep_fn=self.sleeps.append)
-        second.heartbeat_issue(139, now_text="Still building")
+        second.heartbeat_issue(139, agent="gemini-1", now_text="Still building")
         new_cmds = [args[:2] for args, _ in self.gh.calls[calls_before:]]
         self.assertNotIn(["project", "view"], new_cmds)
         self.assertNotIn(["project", "field-list"], new_cmds)
@@ -380,15 +380,17 @@ class BoardClientTests(unittest.TestCase):
     def test_block_done_and_transient_retry(self) -> None:
         self.gh.add_item(139, title="Task board CLI", status=STATUS_IN_PROGRESS, agent="Gemini 1")
         self.gh.transient_failures_left = 2
-        blk = self.client.block_issue(139, on="afonso", note="Need live approval")
+        blk = self.client.block_issue(139, on="afonso", note="Need live approval", agent="gemini-1")
         self.assertEqual(blk["status"], STATUS_NEEDS_OWNER)
         self.assertEqual(len(self.sleeps), 2)
 
-        blk_other = self.client.block_issue(139, on="ci", note="Flaky runner")
+        blk_other = self.client.block_issue(139, on="ci", note="Flaky runner", agent="Gemini 1")
         self.assertEqual(blk_other["status"], STATUS_BLOCKED)
 
         # done_issue MUST move to Review, never Done.
-        done = self.client.done_issue(139, note="Commits ready on agent/gemini", comment=True)
+        done = self.client.done_issue(
+            139, note="Commits ready on agent/gemini", comment=True, agent="gemini-1"
+        )
         self.assertEqual(done["status"], STATUS_REVIEW)
         self.assertEqual(self.gh.items[0]["status"], STATUS_REVIEW)
         self.assertTrue(any("Ready for review" in c["body"] for c in self.gh.comments[139]))
@@ -571,6 +573,139 @@ class BoardClientTests(unittest.TestCase):
         self.assertEqual(summary.created, [])
         self.assertEqual(len([num for num in self.gh.issues if num != 77]), 0)
         self.assertFalse(any(call[0][:2] == ["issue", "create"] for call in self.gh.calls))
+
+    def test_lifecycle_refuses_a_different_holder(self) -> None:
+        self.gh.add_item(50, title="Held work", status=STATUS_IN_PROGRESS, agent="Gemini 1")
+        gql_before = len(self.gh.graphql_calls)
+
+        with self.assertRaises(BoardError) as start_ctx:
+            self.client.start_issue(50, now_text="Taking over", agent="kimi")
+        self.assertIn("held by Gemini 1", str(start_ctx.exception))
+
+        with self.assertRaises(BoardError) as beat_ctx:
+            self.client.heartbeat_issue(50, agent="kimi")
+        self.assertIn("held by Gemini 1", str(beat_ctx.exception))
+
+        with self.assertRaises(BoardError) as block_ctx:
+            self.client.block_issue(50, on="ci", agent="kimi")
+        self.assertIn("held by Gemini 1", str(block_ctx.exception))
+
+        with self.assertRaises(BoardError) as done_ctx:
+            self.client.done_issue(50, note="Nope", agent="kimi")
+        self.assertIn("held by Gemini 1", str(done_ctx.exception))
+
+        with self.assertRaises(BoardError) as missing_ctx:
+            self.client.heartbeat_issue(50)
+        self.assertIn("requires the acting agent", str(missing_ctx.exception))
+
+        self.assertEqual(len(self.gh.graphql_calls), gql_before)
+        self.assertEqual(self.gh.items[0]["status"], STATUS_IN_PROGRESS)
+        self.assertEqual(self.gh.items[0]["agent"], "Gemini 1")
+
+        started = self.client.start_issue(50, now_text="Still mine", agent="gemini-1")
+        self.assertEqual(started["status"], STATUS_IN_PROGRESS)
+        beat = self.client.heartbeat_issue(50, agent="Gemini 1", now_text="Still building")
+        self.assertEqual(beat["now"], "Still building")
+
+    def test_run_gh_does_not_retry_non_idempotent_writes(self) -> None:
+        calls: list[list[str]] = []
+
+        def always_503(args: list[str], input_text: str | None = None) -> GhResult:
+            calls.append(list(args))
+            return GhResult(1, "", "HTTP 503 Service Unavailable")
+
+        client = BoardClient(
+            self.cfg,
+            runner=always_503,
+            now_fn=lambda: self.now,
+            sleep_fn=self.sleeps.append,
+        )
+
+        with self.assertRaises(BoardError):
+            client._run_gh(
+                ["issue", "create", "--repo", self.cfg.repo, "--title", "T", "--body", "B"]
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.sleeps, [])
+
+        calls.clear()
+        with self.assertRaises(BoardError):
+            client._run_gh(
+                ["issue", "comment", "12", "--repo", self.cfg.repo, "--body", "hello"]
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.sleeps, [])
+
+        calls.clear()
+        with self.assertRaises(BoardError):
+            client._run_gh(
+                [
+                    "project",
+                    "item-add",
+                    "34",
+                    "--owner",
+                    self.cfg.owner,
+                    "--url",
+                    "https://github.com/ACFHarbinger/Project-Rogue-Play/issues/12",
+                    "--format",
+                    "json",
+                ]
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.sleeps, [])
+
+        # Reads still retry a transient failure.
+        calls.clear()
+        self.sleeps.clear()
+        attempts = {"n": 0}
+
+        def flaky_read(args: list[str], input_text: str | None = None) -> GhResult:
+            calls.append(list(args))
+            attempts["n"] += 1
+            if attempts["n"] < 3:
+                return GhResult(1, "", "HTTP 503 Service Unavailable")
+            return GhResult(0, json.dumps({"items": [], "totalCount": 0}))
+
+        reader = BoardClient(
+            self.cfg,
+            runner=flaky_read,
+            now_fn=lambda: self.now,
+            sleep_fn=self.sleeps.append,
+        )
+        self.assertEqual(reader.list_items(), [])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(self.sleeps), 2)
+
+        # Field updates are idempotent and may still retry.
+        calls.clear()
+        self.sleeps.clear()
+        attempts["n"] = 0
+        mutation = json.dumps(
+            {
+                "query": (
+                    "mutation($projectId: ID!, $itemId: ID!) { "
+                    "u0: updateProjectV2ItemFieldValue(input: {}) { projectV2Item { id } } }"
+                ),
+                "variables": {"projectId": "PVT", "itemId": "PVTI"},
+            }
+        )
+
+        def flaky_mutation(args: list[str], input_text: str | None = None) -> GhResult:
+            calls.append(list(args))
+            attempts["n"] += 1
+            if attempts["n"] < 2:
+                return GhResult(1, "", "HTTP 503 Service Unavailable")
+            return GhResult(0, json.dumps({"data": {"ok": True}}))
+
+        writer = BoardClient(
+            self.cfg,
+            runner=flaky_mutation,
+            now_fn=lambda: self.now,
+            sleep_fn=self.sleeps.append,
+        )
+        writer._run_gh(["api", "graphql", "--input", "-"], input_text=mutation)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(self.sleeps), 1)
 
 
 if __name__ == "__main__":

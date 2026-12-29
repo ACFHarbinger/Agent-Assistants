@@ -60,6 +60,40 @@ class _ClaimsMixin:
             ]
         )
 
+    def _require_acting_agent(
+        self,
+        item: dict[str, Any],
+        agent: str | None,
+        *,
+        action: str,
+    ) -> str | None:
+        """Return the canonical acting agent, refusing a holder mismatch.
+
+        When the item's Agent field is set, ``agent`` is required and must
+        match that holder. These transitions have no ``force`` override;
+        only ``claim_issue`` accepts ``force``, matching the CLI.
+        An empty Agent field means the item is unheld.
+        """
+        holder = str(item.get("agent") or "").strip()
+        acting = (agent or "").strip()
+        issue_number = item.get("issue_number")
+        if not holder:
+            return normalize_agent(acting) if acting else None
+        if not acting:
+            raise BoardError(
+                f"issue #{issue_number} is held by {holder}; {action} requires the acting agent"
+            )
+        canonical = normalize_agent(acting)
+        try:
+            held_by = normalize_agent(holder)
+        except BoardError:
+            held_by = holder
+        if held_by.lower() != canonical.lower():
+            raise BoardError(
+                f"issue #{issue_number} is held by {holder}; {canonical} cannot {action}"
+            )
+        return canonical
+
     def _issue_comments(self, issue_number: int) -> list[dict[str, Any]]:
         data = self._run_gh_json(
             [
@@ -164,16 +198,21 @@ class _ClaimsMixin:
         agent: str | None = None,
         next_action: str | None = None,
     ) -> dict[str, Any]:
+        """Move an issue to In progress.
+
+        When the item is held, ``agent`` is required and must match the
+        current Agent. A different agent is refused. There is no force
+        override on this transition.
+        """
         item = self.find_item_for_issue(issue_number)
+        canonical_agent = self._require_acting_agent(item, agent, action="start")
         stamp = format_utc(utc_now(self._now_fn))
         updates: dict[str, str | float | int] = {
             FIELD_STATUS: STATUS_IN_PROGRESS,
             FIELD_NOW: now_text,
             FIELD_HEARTBEAT: stamp,
         }
-        canonical_agent: str | None = None
-        if agent:
-            canonical_agent = normalize_agent(agent)
+        if canonical_agent:
             updates[FIELD_AGENT] = canonical_agent
         if next_action is not None:
             updates[FIELD_NEXT_ACTION] = next_action
@@ -191,10 +230,13 @@ class _ClaimsMixin:
         self,
         issue_number: int,
         *,
+        agent: str | None = None,
         now_text: str | None = None,
         next_action: str | None = None,
     ) -> dict[str, Any]:
+        """Refresh Heartbeat. When held, ``agent`` must match the current Agent."""
         item = self.find_item_for_issue(issue_number)
+        self._require_acting_agent(item, agent, action="heartbeat")
         stamp = format_utc(utc_now(self._now_fn))
         updates: dict[str, str | float | int] = {FIELD_HEARTBEAT: stamp}
         if now_text is not None:
@@ -216,8 +258,14 @@ class _ClaimsMixin:
         on: str,
         note: str = "",
         comment: bool = False,
+        agent: str | None = None,
     ) -> dict[str, Any]:
+        """Mark an issue Blocked or Needs ACFHarbinger.
+
+        When held, ``agent`` must match the current Agent.
+        """
         item = self.find_item_for_issue(issue_number)
+        self._require_acting_agent(item, agent, action="block")
         stamp = format_utc(utc_now(self._now_fn))
         target_status = (
             STATUS_NEEDS_OWNER
@@ -248,9 +296,14 @@ class _ClaimsMixin:
         note: str = "",
         next_action: str = "Overseer review",
         comment: bool = False,
+        agent: str | None = None,
     ) -> dict[str, Any]:
-        """Move an issue to ``Review`` (never ``Done``; only the overseer closes Done)."""
+        """Move an issue to ``Review`` (never ``Done``; only the overseer closes Done).
+
+        When held, ``agent`` must match the current Agent.
+        """
         item = self.find_item_for_issue(issue_number)
+        self._require_acting_agent(item, agent, action="done")
         stamp = format_utc(utc_now(self._now_fn))
         updates: dict[str, str | float | int] = {
             FIELD_STATUS: STATUS_REVIEW,
