@@ -19,14 +19,16 @@ or a metadata value on its own.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from src.dashboard.review import media
 from src.shared.errors import JobError
@@ -53,19 +55,32 @@ def _log() -> Path:
     return path
 
 
-def _read_log() -> list[dict]:
+@contextmanager
+def _locked_log() -> Iterator[Path]:
+    """Exclusive flock on ``meta.lock``, the same pattern as ``seen.json``."""
     path = _log()
-    if not path.is_file():
-        return []
-    rows: list[dict] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    lock_path = path.with_suffix(".lock")
+    with lock_path.open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and isinstance(row.get("overrides"), dict):
-            rows.append(row)
-    return rows
+            yield path
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def _read_log() -> list[dict]:
+    with _locked_log() as path:
+        if not path.is_file():
+            return []
+        rows: list[dict] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and isinstance(row.get("overrides"), dict):
+                rows.append(row)
+        return rows
 
 
 def _clean_rel(rel: str) -> str:
@@ -350,8 +365,9 @@ def save(root_name: str, rel: str, worktree_id: str | None, overrides: object, *
     row: dict[str, Any] = {"ts": time.time(), "root": root_name, "path": rel, "overrides": clean}
     if tree:
         row["worktree"] = tree
-    with _log().open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    with _locked_log() as path:
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     out = _view(root_name, rel, tree, row)
     out["sync"] = sync_curated() if sync and out["info"].get("curated_id") else {"status": "skipped"}
     return out

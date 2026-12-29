@@ -143,9 +143,11 @@ def test_golden_record_covers_unknown_paths() -> None:
         assert golden[f"{prefix}/unknown"][1] == " ".join(METHODS), prefix
 
 
-# Cut off, an integer past Python's digit limit, and nesting past its recursion limit. The
-# last two ended in 500 until the Cast server was merged.
-_UNREADABLE = (b"{", b'{"n": ' + b"9" * 5000 + b"}", b"[" * 60_000)
+# Cut off, an integer past Python's digit limit, nesting past its recursion limit, and
+# non-finite numbers. The integer and nesting cases ended in 500 until the Cast server
+# was merged. NaN/Infinity used to parse on Rogue Play bodies.
+_UNREADABLE = (b"{", b'{"n": ' + b"9" * 5000 + b"}", b"[" * 60_000,
+               b'{"n": NaN}', b'{"n": Infinity}', b'{"n": -Infinity}')
 # Server-answered routes that read JSON before they look anything up. Two more read it with the
 # same reader but check something first: the job heartbeat (its token) and a telemetry upload
 # (its session).
