@@ -77,17 +77,12 @@ void BallotHubWidget::build_ui() {
   heading->setObjectName("ballotHubTitle");
   ui::set_text_role(heading, "title");
   header->addWidget(heading);
-
-  auto* subtitle = new QLabel(
-      tr("Card Bake-Offs (#468-#470) · Identity Pilot (#477) · Same-Character Trial (#521) · Tag Proposals (#516)"),
-      this);
-  ui::set_caption(subtitle, "muted");
-  header->addWidget(subtitle, 1);
+  header->addStretch(1);
 
   const std::pair<const char*, const char*> sibling_links[] = {
       {"review", "Review"},
-      {"blind", "Blind / Best-of-4"},
-      {"caption_review", "Caption Review"},
+      {"blind", "Blind"},
+      {"caption_review", "Captions"},
       {"stitch", "Stitch"},
   };
   for (const auto& [screen_id, label] : sibling_links) {
@@ -102,23 +97,34 @@ void BallotHubWidget::build_ui() {
   }
   root->addLayout(header);
 
+  auto* subtitle = new QLabel(
+      tr("Card Bake-Offs (#468-#470) · Identity Pilot (#477) · Same-Character Trial (#521) · Tag Proposals (#516)"),
+      this);
+  subtitle->setWordWrap(true);
+  subtitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  ui::set_caption(subtitle, "muted");
+  root->addWidget(subtitle);
+
   // Filter / reviewer / action toolbar
   auto* toolbar = new QHBoxLayout;
   ui::theme_gaps(this, toolbar, "space_sm");
 
   family_filter_ = new QComboBox(this);
   family_filter_->setObjectName("ballotFamilyFilter");
-  family_filter_->addItem(tr("All Ballot Families"), "all");
+  family_filter_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  family_filter_->setMinimumContentsLength(14);
+  family_filter_->addItem(tr("All Families"), "all");
   family_filter_->addItem(tr("Card Bake-Offs (#468-#470)"), "card_bakeoff");
   family_filter_->addItem(tr("Identity Pilot (#477)"), "identity_pilot");
-  family_filter_->addItem(tr("Same-Character Trial (#521)"), "same_char_trial");
+  family_filter_->addItem(tr("Same-Char Trial (#521)"), "same_char_trial");
   family_filter_->addItem(tr("Tag Proposals (#516)"), "tag_proposals");
   connect(family_filter_, &QComboBox::currentIndexChanged, this, [this] { rebuild_ballot_list(); });
   toolbar->addWidget(family_filter_);
 
   search_edit_ = new QLineEdit(this);
   search_edit_->setObjectName("ballotSearch");
-  search_edit_->setPlaceholderText(tr("Filter ballots by title, arm, or issue…"));
+  search_edit_->setPlaceholderText(tr("Filter ballots…"));
+  search_edit_->setMinimumWidth(100);
   connect(search_edit_, &QLineEdit::textChanged, this, [this] { rebuild_ballot_list(); });
   toolbar->addWidget(search_edit_, 1);
 
@@ -126,7 +132,8 @@ void BallotHubWidget::build_ui() {
   reviewer_edit_ = new QLineEdit(this);
   reviewer_edit_->setObjectName("ballotReviewer");
   reviewer_edit_->setPlaceholderText(tr("overseer"));
-  reviewer_edit_->setMaximumWidth(160);
+  reviewer_edit_->setMinimumWidth(80);
+  reviewer_edit_->setMaximumWidth(120);
   toolbar->addWidget(reviewer_edit_);
 
   reload_btn_ = new QPushButton(tr("Refresh"), this);
@@ -134,7 +141,7 @@ void BallotHubWidget::build_ui() {
   connect(reload_btn_, &QPushButton::clicked, this, [this] { reload_ballots(); });
   toolbar->addWidget(reload_btn_);
 
-  export_btn_ = new QPushButton(tr("Export Answers"), this);
+  export_btn_ = new QPushButton(tr("Export"), this);
   export_btn_->setObjectName("ballotExport");
   export_btn_->setToolTip(tr("Write deduplicated replay JSON for pipeline scoring (Ctrl+E)"));
   export_btn_->setEnabled(false);
@@ -148,8 +155,8 @@ void BallotHubWidget::build_ui() {
 
   ballot_list_ = new QListWidget(splitter);
   ballot_list_->setObjectName("ballotList");
-  ballot_list_->setMinimumWidth(240);
-  ballot_list_->setMaximumWidth(360);
+  ballot_list_->setMinimumWidth(200);
+  ballot_list_->setMaximumWidth(280);
   connect(ballot_list_, &QListWidget::currentRowChanged, this, [this](int row) {
     if (row >= 0 && row < static_cast<int>(visible_ballots_.size())) {
       load_ballot(visible_ballots_[static_cast<size_t>(row)].slug);
