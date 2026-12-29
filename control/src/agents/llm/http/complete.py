@@ -6,8 +6,9 @@ Rust used the ``async-openai`` 0.42.3 client over reqwest; this is the same exch
   left out when the key is blank (an attached local endpoint with no credential).
 * **Retries** as ``async-openai``'s retry layer: up to 3 more attempts on a connect failure,
   a 429 (not ``insufficient_quota``) or a 5xx, after ``Retry-After`` seconds when the reply
-  gives a whole number, else 0.1 s doubling up to 8 s. A timeout is never retried, not even
-  one while connecting (reqwest's total timeout is not ``is_connect``).
+  gives a whole number (capped at ``MAX_RETRY_AFTER_SECS``), else 0.1 s doubling up to 8 s.
+  A timeout is never retried, not even one while connecting (reqwest's total timeout is not
+  ``is_connect``).
 * **Errors** as ``async-openai`` reads them: a 5xx body is the message as text, any other
   failure status reads ``{"error": {"message": ...}}`` (a body that does not fit is
   ``invalid_response``), then ``map_openai_error``.
@@ -46,6 +47,7 @@ OPENAI_DEFAULT_MODEL = "gpt-4o"
 OPENAI_REQUEST_TIMEOUT_SECS = 120
 
 MAX_RETRIES = 3
+MAX_RETRY_AFTER_SECS = 8.0
 INSUFFICIENT_QUOTA = "insufficient_quota"
 ROLES = ("system", "user", "assistant", "tool", "function")
 FINISH_REASONS = ("stop", "length", "tool_calls", "content_filter", "function_call")
@@ -138,7 +140,9 @@ def _retry_after(exchange: Exchange) -> float | None:
     if value is None or _U64.fullmatch(value) is None:
         return None
     seconds = int(value)
-    return float(seconds) if seconds < 2**64 else None
+    if seconds >= 2**64:
+        return None
+    return float(min(seconds, MAX_RETRY_AFTER_SECS))
 
 
 def _wrapped_error(raw: bytes) -> dict:

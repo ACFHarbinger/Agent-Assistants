@@ -15,6 +15,7 @@ from src.agents.llm._sse import SseReader
 from src.agents.llm._wire import WireError
 from src.agents.llm.http import complete
 from src.agents.llm.http.complete import (
+    MAX_RETRY_AFTER_SECS,
     OPENAI_DEFAULT_BASE,
     OPENAI_DEFAULT_MODEL,
     OPENAI_FALLBACK_MODELS,
@@ -261,6 +262,25 @@ class RetryTest(LlmEnv):
             chat_stream(server.base, KEY, "gpt-4o", "hi", 5, token, lambda _d: None)
         self.assertEqual(ctx.exception.code(), "cancelled")
         self.assertLess(time.monotonic() - started, 3)
+
+    def test_retry_after_is_capped_to_a_small_maximum(self) -> None:
+        """A huge Retry-After cannot stall the client. The cap is MAX_RETRY_AFTER_SECS (8 s),
+        matching the backoff ceiling. Retry-After: 0 still waits 0 s."""
+
+        class _Header:
+            def __init__(self, value: str | None) -> None:
+                self._value = value
+
+            def header(self, name: str) -> str | None:
+                return self._value if name == "Retry-After" else None
+
+        self.assertEqual(MAX_RETRY_AFTER_SECS, 8.0)
+        self.assertEqual(complete._retry_after(_Header("0")), 0.0)
+        self.assertEqual(complete._retry_after(_Header("8")), 8.0)
+        self.assertEqual(complete._retry_after(_Header("30")), MAX_RETRY_AFTER_SECS)
+        self.assertEqual(complete._retry_after(_Header("999999")), MAX_RETRY_AFTER_SECS)
+        self.assertEqual(complete._retry_after(_Header(str(2**64 - 1))), MAX_RETRY_AFTER_SECS)
+        self.assertIsNone(complete._retry_after(_Header(str(2**64))))
 
     def test_other_error_body_that_does_not_read_is_invalid(self) -> None:
         server = self.serve([json_response("404 Not Found", "<html>nope</html>")])

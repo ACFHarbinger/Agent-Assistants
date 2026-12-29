@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -30,9 +31,19 @@ from src.agents.agent.task_state import (
 from src.agents.agent.types import ConfigError, RoleConfig, parse_agent_config, parse_model_config
 from src.agents.file_tools import FileTools
 from src.agents.memory.text import f32
-from src.agents.store import open_hub
+from src.agents.store import open_hub, sync_lock
 from src.agents.store.audit import verify_audit_chain
-from src.agents.store.budgets import get_budget, record_budget_usage, set_agent_budget, try_consume_budget
+from src.agents.store.budgets import (
+    gate_provider_call,
+    get_budget,
+    pause_for_budget,
+    record_budget_usage,
+    record_shutdown,
+    resume_agent,
+    set_agent_budget,
+    try_consume_budget,
+)
+from src.agents.store.clock import now_rfc3339
 from src.agents.store.errors import StoreError
 from src.agents.store.jsontext import to_compact
 from support import TempHome
@@ -227,6 +238,32 @@ class BudgetRustTest(unittest.TestCase):
         files = list((self.dir / "markdown" / "handoffs").glob("*-shutdown.md"))
         self.assertEqual(len(files), 1)
         self.assertIn("- reason: Task cancelled", files[0].read_text())
+
+    def test_sync_lock_refuses_budget_writes(self) -> None:
+        """``ensure_mutable`` runs before every budget write, as the other store modules do."""
+        with open_hub(self.dir) as hub:
+            set_agent_budget(hub, "dev", 5.0)
+            try_consume_budget(hub, "dev", 5.0)
+            lock = hub.data_dir / "sync" / "lock"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text(json.dumps({"pid": os.getpid(), "started_at": now_rfc3339(), "action": "push"}))
+            writes = (
+                lambda: set_agent_budget(hub, "dev", 9.0),
+                lambda: record_budget_usage(hub, "dev", 1.0),
+                lambda: try_consume_budget(hub, "other", 1.0),
+                lambda: resume_agent(hub, "dev"),
+                lambda: pause_for_budget(hub, "dev", None, "o", "c", "m", None),
+                lambda: record_shutdown(hub, "dev", None, "o", "r", None),
+                lambda: gate_provider_call(hub, "dev", 1.0, {}, "o", "c", "m", None),
+            )
+            for write in writes:
+                with self.subTest(write=write):
+                    with self.assertRaises(StoreError) as caught:
+                        write()
+                    self.assertEqual(caught.exception.message, sync_lock.LOCKED_MESSAGE)
+            status = get_budget(hub, "dev")
+            self.assertEqual((status["limit_units"], status["spent_units"], status["paused"]), (5.0, 5.0, True))
+            self.assertFalse((self.dir / "markdown" / "handoffs").exists())
 
 
 class TaskStateRustTest(unittest.TestCase):

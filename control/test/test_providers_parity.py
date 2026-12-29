@@ -1,8 +1,9 @@
 """Edge cases where the port once differed from Rust (verifier fix round 1): spend recorders drop
 store errors, the JSON loader refuses lone surrogates as serde_json does, DeepSeek keeps a
 negative-zero balance, Claude and Grok follow redirects as reqwest's default policy does, the Kimi
-token write-back survives a failed chmod, and a quota refresh writes its snapshot under
-``deps.data_root()``. Everything runs against temp dirs and a server on 127.0.0.1, port 0."""
+token write-back creates the temp already 0600, fsyncs, then replaces, and a quota refresh
+writes its snapshot under ``deps.data_root()``. Everything runs against temp dirs and a
+server on 127.0.0.1, port 0."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import http.server
 import json
 import math
 import os
+import stat
 import tempfile
 import threading
 import unittest
@@ -238,15 +240,35 @@ class AdapterRedirectFlagTest(LiveCase):
         self.assertEqual([r.follow_redirects for r in transport_d.requests], [False])
 
 
-class KimiChmodTest(unittest.TestCase):
-    def test_a_failed_chmod_still_renames(self) -> None:
+class KimiTokenWriteTest(unittest.TestCase):
+    def test_temp_is_0600_before_the_secret_is_written_then_fsynced(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "kimi-code.json"
             path.write_text('{"access_token":"old"}', encoding="utf-8")
-            token = kimi_auth.KimiStoredToken("new", "r", NOW, "", "Bearer", 600)
-            with mock.patch.object(kimi_auth.os, "chmod", side_effect=PermissionError("no")):
+            token = kimi_auth.KimiStoredToken("new-secret", "r", NOW, "", "Bearer", 600)
+            modes_at_write: list[int] = []
+            fsynced: list[int] = []
+            real_write = os.write
+            real_fsync = os.fsync
+
+            def spy_write(fd: int, data: bytes) -> int:
+                modes_at_write.append(stat.S_IMODE(os.fstat(fd).st_mode))
+                self.assertNotIn(b"new-secret", path.read_bytes())
+                return real_write(fd, data)
+
+            def spy_fsync(fd: int) -> None:
+                fsynced.append(stat.S_IMODE(os.fstat(fd).st_mode))
+                return real_fsync(fd)
+
+            with mock.patch.object(kimi_auth.os, "write", side_effect=spy_write), \
+                    mock.patch.object(kimi_auth.os, "fsync", side_effect=spy_fsync):
                 kimi_auth.save_refreshed_token(path, token)
-            self.assertEqual(json.loads(path.read_text())["access_token"], "new")
+            self.assertTrue(modes_at_write)
+            self.assertTrue(all(mode == 0o600 for mode in modes_at_write))
+            self.assertTrue(fsynced)
+            self.assertTrue(all(mode == 0o600 for mode in fsynced))
+            self.assertEqual(json.loads(path.read_text())["access_token"], "new-secret")
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["kimi-code.json"])
 
 

@@ -119,9 +119,17 @@ class FileVaultTest(SecretEnv):
         self.assertEqual(stat.S_IMODE(os.stat(backend.seed_path).st_mode), 0o600)
         self.assertEqual(len(backend.seed_path.read_bytes()), 32)
 
-    def test_a_short_seed_is_replaced(self) -> None:
+    def test_a_short_seed_is_refused(self) -> None:
         backend = self.backend()
         backend.seed_path.write_bytes(b"short")
+        error = self.assert_backend_error(lambda: backend.set("K", SYNTHETIC))
+        self.assertEqual(str(error), "secret store error: vault seed is too short")
+        self.assertEqual(backend.seed_path.read_bytes(), b"short")
+        self.assertFalse(backend.vault_path.exists())
+
+    def test_a_missing_seed_is_created(self) -> None:
+        backend = self.backend()
+        self.assertFalse(backend.seed_path.exists())
         backend.set("K", SYNTHETIC)
         self.assertEqual(len(backend.seed_path.read_bytes()), 32)
         self.assertEqual(backend.get("K").expose(), SYNTHETIC)

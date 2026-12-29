@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from src.agents.store import slice_stamp
+from src.agents.store import slice_stamp, sync_lock
 from src.agents.store._sql import load_sql
 from src.agents.store.agents import upsert_agent
 from src.agents.store.clock import now_rfc3339
@@ -49,6 +49,7 @@ def _must_get(hub: Hub, agent_id: str) -> dict:
 
 def set_agent_budget(hub: Hub, agent_id: str, limit_units: float) -> dict:
     """Set or reset a budget: spend goes back to 0 and any pause clears."""
+    sync_lock.ensure_mutable(hub.data_dir)
     if limit_units <= 0.0:  # as Rust: NaN is not refused here (JSON cannot carry one)
         raise invalid("limit_units must be > 0")
     upsert_agent(hub, agent_id, agent_id)
@@ -71,6 +72,7 @@ def _rollback(hub: Hub) -> None:
 
 def record_budget_usage(hub: Hub, agent_id: str, amount: float) -> dict:
     """Add spend after the fact; pauses at the limit but writes no handoff."""
+    sync_lock.ensure_mutable(hub.data_dir)
     amount = float(amount)
     _check_amount(amount)
     _begin(hub)
@@ -94,6 +96,7 @@ def _check_amount(amount: float) -> None:
 
 def try_consume_budget(hub: Hub, agent_id: str, amount: float) -> dict:
     """Reserve spend before a call; a reservation past the limit pauses and is refused."""
+    sync_lock.ensure_mutable(hub.data_dir)
     amount = float(amount)
     _check_amount(amount)
     _begin(hub)
@@ -133,6 +136,7 @@ def try_consume_budget(hub: Hub, agent_id: str, amount: float) -> dict:
 
 def resume_agent(hub: Hub, agent_id: str) -> dict:
     """Clear a budget pause (an owner action)."""
+    sync_lock.ensure_mutable(hub.data_dir)
     changed = hub.conn.execute(_SQL["resume_budget"], (now_rfc3339(), agent_id)).rowcount
     if changed == 0:
         raise not_found(agent_id)
@@ -167,6 +171,7 @@ def pause_for_budget(
     delegate_to: str | None,
 ) -> dict:
     """Pause the agent, write the exhaustion summary and hand the work to ``delegate_to``."""
+    sync_lock.ensure_mutable(hub.data_dir)
     if get_budget(hub, agent_id) is None:
         raise not_found(f"no budget set for {agent_id}")
     now = now_rfc3339()
@@ -201,6 +206,7 @@ def record_shutdown(
     delegate_to: str | None,
 ) -> dict:
     """Pause any budget, write a shutdown summary and hand the work on."""
+    sync_lock.ensure_mutable(hub.data_dir)
     hub.conn.execute(_SQL["pause_budget"], (now_rfc3339(), agent_id))
     delegate = delegate_to if delegate_to is not None else "human"
     now = now_rfc3339()
@@ -254,6 +260,7 @@ def gate_provider_call(
     """
     amount = float(amount)
     _check_amount(amount)
+    sync_lock.ensure_mutable(hub.data_dir)
     existing = get_budget(hub, agent_id)
     if existing is None:
         return {"decision": "unmetered"}
