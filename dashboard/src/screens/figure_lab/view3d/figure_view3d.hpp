@@ -101,7 +101,7 @@ class FigureView3D : public QWidget {
   std::optional<double> millimetresPerPixel() const;
 
   QSize sizeHint() const override { return {520, 720}; }
-  QSize minimumSizeHint() const override { return {260, 360}; }
+  QSize minimumSizeHint() const override { return {160, 240}; }
 
  signals:
   void measurementsChanged();

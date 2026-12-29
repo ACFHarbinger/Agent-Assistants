@@ -18,6 +18,7 @@
 #include <cmath>
 
 #include "screens/figure_lab/core/honest.hpp"
+#include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::figure_lab {
 namespace {
@@ -112,7 +113,9 @@ M3Panel::M3Panel(QWidget* parent) : QWidget(parent) {
 QWidget* M3Panel::build_adjust() {
   auto* page = new QWidget(this);
   auto* v = new QVBoxLayout(page);
+  ui::theme_gaps(page, v, "space_xs");
   auto* row = new QHBoxLayout();
+  ui::theme_gaps(page, row, "space_sm");
   auto* snap = new QPushButton(QStringLiteral("Snap to grade"), page);
   snap->setObjectName(QStringLiteral("figureLabSnapGrade"));
   connect(snap, &QPushButton::clicked, this, &M3Panel::snapGrade);
@@ -129,16 +132,21 @@ QWidget* M3Panel::build_adjust() {
   });
   row->addWidget(silhouette_);
   row->addWidget(adjacent_);
+  row->addStretch(1);
+  v->addLayout(row);
+  auto* snaps = new QHBoxLayout();
+  ui::theme_gaps(page, snaps, "space_xs");
   for (int i = 0; i < 4; ++i) {
     auto* b = new QPushButton(QStringLiteral("Snap %1").arg(i + 1), page);
     b->setObjectName(QStringLiteral("figureLabSnapshot%1").arg(i + 1));
     connect(b, &QPushButton::clicked, this, [this, i]() { stash(i); });
-    row->addWidget(b);
+    snaps->addWidget(b);
     auto* r = new QPushButton(QStringLiteral("Flip %1").arg(i + 1), page);
     connect(r, &QPushButton::clicked, this, [this, i]() { recall(i); });
-    row->addWidget(r);
+    snaps->addWidget(r);
   }
-  v->addLayout(row);
+  snaps->addStretch(1);
+  v->addLayout(snaps);
   adjust_ = wrap(QStringLiteral("Adjust: waiting for a figure."), page);
   adjust_->setObjectName(QStringLiteral("figureLabAdjust"));
   v->addWidget(adjust_);
