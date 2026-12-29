@@ -117,6 +117,21 @@ def test_curate_set_and_cast_html_writes_are_overseer() -> None:
     assert golden["/cast/card/save"][1] == "POST"
 
 
+def test_agent_traces_reads_are_recorded_as_overseer_read() -> None:
+    golden = _golden()
+    for path in (
+        "/api/telemetry/agent-traces/sessions",
+        "/api/telemetry/agent-traces/sessions/abc/events",
+        "/api/telemetry/agent-traces/hotspots",
+        "/api/telemetry/agent-traces/compare",
+        "/api/telemetry/agent-traces/artifact",
+    ):
+        assert path in golden, path
+        assert golden[path] == ["GET", "", "r - - - - -"], path
+        assert record(path) == ["GET", "", "r - - - - -"], path
+
+
+
 def test_golden_record_covers_unknown_paths() -> None:
     golden = _golden()
     assert golden["/no/such/route"][:2] == ["", ""]

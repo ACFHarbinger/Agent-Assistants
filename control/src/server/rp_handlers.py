@@ -96,3 +96,5 @@ create_set, diversity, get_set, list_sets, warnings = _from(
 assist_board, list_boards = _from("src.dashboard.review.studio", "assist_board", "list_boards")
 (weekly_report,) = _from("src.metrics.report", "weekly_report")
 (check_workflows,) = _from("src.workflows.check", "check_workflows")
+(agent_traces,) = _from("src.dashboard.telemetry", "agent_traces")
+(agent_traces_artifacts,) = _from("src.dashboard.telemetry", "agent_traces_artifacts")

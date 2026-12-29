@@ -129,6 +129,9 @@ void TelemetryWidget::build_ui() {
   header->addWidget(export_png_btn_);
   layout->addLayout(header);
 
+  pinned_watch_strip_ = new PinnedAgentWatchStrip(this);
+  layout->addWidget(pinned_watch_strip_);
+
   tabs_ = new QTabWidget(this);
   tabs_->addTab(build_overview(), QStringLiteral("Overview"));
   tabs_->addTab(build_hpo(), QStringLiteral("HPO analysis"));
@@ -136,6 +139,34 @@ void TelemetryWidget::build_ui() {
   tabs_->addTab(build_benchmarks(), QStringLiteral("Benchmarks"));
   tabs_->addTab(build_playtests(), QStringLiteral("Playtests"));
   tabs_->addTab(build_datasets(), QStringLiteral("Datasets"));
+  agent_traces_tab_ = new AgentTracesTab(this);
+  tabs_->addTab(agent_traces_tab_, QStringLiteral("Agent Traces"));
+  connect(agent_traces_tab_, &AgentTracesTab::watch_tiles_updated, pinned_watch_strip_,
+          &PinnedAgentWatchStrip::set_tiles);
+  connect(pinned_watch_strip_, &PinnedAgentWatchStrip::jump_requested, this,
+          [this](const QString& agent, const QString& session_id) {
+            tabs_->setCurrentWidget(agent_traces_tab_);
+            agent_traces_tab_->focus_agent_session(agent.toStdString(), session_id.toStdString());
+          });
+  connect(pinned_watch_strip_, &PinnedAgentWatchStrip::unpin_requested, this,
+          [this](const QString& agent) { agent_traces_tab_->toggle_pin_agent(agent.toStdString()); });
+  connect(pinned_watch_strip_, &PinnedAgentWatchStrip::open_output_requested, this,
+          [this](const QString& agent, const QString& output_path, const QString& artifact_path) {
+            PinnedWatchTile tile;
+            tile.agent = agent.toStdString();
+            tile.latest_output = output_path.toStdString();
+            tile.latest_artifact = artifact_path.toStdString();
+            const QuickOpenTarget target = resolve_quick_open_target(tile);
+            if (target.kind == QuickOpenTarget::Kind::ArtifactPreview) {
+              agent_traces_tab_->open_artifact_preview_path(target.artifact_path);
+            } else if (target.kind == QuickOpenTarget::Kind::Navigate && navigate_) {
+              navigate_(target.nav);
+            }
+          });
+  pinned_watch_strip_->set_tiles(agent_traces_tab_->watch_tiles());
+  connect(tabs_, &QTabWidget::currentChanged, this, [this](int) {
+    if (api_ && tabs_->currentWidget() == agent_traces_tab_) agent_traces_tab_->reload();
+  });
   layout->addWidget(tabs_, 1);
 }
 
@@ -330,7 +361,15 @@ QWidget* TelemetryWidget::build_datasets() {
   return page;
 }
 
-void TelemetryWidget::set_api(ApiClient* api) { api_ = api; }
+void TelemetryWidget::set_api(ApiClient* api) {
+  api_ = api;
+  if (agent_traces_tab_) agent_traces_tab_->set_api(api);
+}
+
+void TelemetryWidget::set_navigate(
+    std::function<void(const rp::dashboard::NavigationRequest&)> nav) {
+  navigate_ = std::move(nav);
+}
 
 void TelemetryWidget::set_snapshot(const Snapshot& snapshot) {
   snapshot_ = snapshot;
@@ -369,6 +408,11 @@ void TelemetryWidget::reload() {
   get(QStringLiteral("/workbench/runs"), &parse_workbench_runs);
   get(QStringLiteral("/playtests/sessions"), &parse_playtests);
   get(QStringLiteral("/research/datasets"), &parse_datasets);
+  if (agent_traces_tab_ && tabs_ && tabs_->currentWidget() == agent_traces_tab_) {
+    agent_traces_tab_->reload();
+  } else if (agent_traces_tab_ && !agent_traces_tab_->pinned_agents().empty()) {
+    agent_traces_tab_->reload_watch_sessions();
+  }
   QTimer::singleShot(200, this, [this] {
     status_strip_->settle();
     if (api_) {
@@ -433,47 +477,5 @@ void TelemetryWidget::load_run_metrics() {
   }
 #endif
 }
-
-void TelemetryWidget::select_study(const std::string& name) {
-  for (int i = 0; i < study_combo_->count(); ++i) {
-    if (study_combo_->itemData(i).toString().toStdString() == name) {
-      study_combo_->setCurrentIndex(i);
-      return;
-    }
-  }
-}
-
-void TelemetryWidget::select_run(const std::string& id) {
-  for (int i = 0; i < run_combo_->count(); ++i) {
-    if (run_combo_->itemData(i).toString().toStdString() == id) {
-      run_combo_->setCurrentIndex(i);
-      return;
-    }
-  }
-}
-
-void TelemetryWidget::select_metric(const std::string& key) {
-  for (int i = 0; i < metric_combo_->count(); ++i) {
-    if (metric_combo_->itemText(i).toStdString() == key) {
-      metric_combo_->setCurrentIndex(i);
-      return;
-    }
-  }
-}
-
-TelemetryScreen::TelemetryScreen(QWidget* parent) { widget_ = new TelemetryWidget(parent); }
-
-rp::dashboard::ScreenDescriptor TelemetryScreen::descriptor() const {
-  return {"telemetry", "Command Telemetry", "Command & Telemetry",
-          "Dense live view with analysis: GPU slots/utilisation, HPO studies, training runs, "
-          "benchmarks, playtests, datasets, agent bus (read-only)"};
-}
-
-void TelemetryScreen::attach(const rp::dashboard::ScreenContext& ctx) {
-  ctx_ = ctx;
-  widget_->set_api(ctx.api);
-}
-
-void TelemetryScreen::on_activated(const rp::dashboard::NavigationRequest&) { widget_->reload(); }
 
 }  // namespace rp::dashboard::telemetry

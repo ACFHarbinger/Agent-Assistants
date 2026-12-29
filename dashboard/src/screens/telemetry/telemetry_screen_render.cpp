@@ -358,6 +358,9 @@ std::string TelemetryWidget::csv_for(const std::string& panel) const {
                       std::to_string(study.failed), study.has_best ? std::to_string(study.best) : ""});
     return to_csv({"study", "source", "trials", "failed", "best"}, rows);
   }
+  if (panel == "agent_traces" && agent_traces_tab_) {
+    return agent_traces_tab_->csv_for("sessions");
+  }
   return {};
 }
 
@@ -385,5 +388,48 @@ void TelemetryWidget::export_png_dialog() {
       QStringLiteral("PNG (*.png)"));
   if (!path.isEmpty()) export_png(path);
 }
+
+void TelemetryWidget::select_study(const std::string& name) {
+  for (int i = 0; i < study_combo_->count(); ++i) {
+    if (study_combo_->itemData(i).toString().toStdString() == name) {
+      study_combo_->setCurrentIndex(i);
+      return;
+    }
+  }
+}
+
+void TelemetryWidget::select_run(const std::string& id) {
+  for (int i = 0; i < run_combo_->count(); ++i) {
+    if (run_combo_->itemData(i).toString().toStdString() == id) {
+      run_combo_->setCurrentIndex(i);
+      return;
+    }
+  }
+}
+
+void TelemetryWidget::select_metric(const std::string& key) {
+  for (int i = 0; i < metric_combo_->count(); ++i) {
+    if (metric_combo_->itemText(i).toStdString() == key) {
+      metric_combo_->setCurrentIndex(i);
+      return;
+    }
+  }
+}
+
+TelemetryScreen::TelemetryScreen(QWidget* parent) { widget_ = new TelemetryWidget(parent); }
+
+rp::dashboard::ScreenDescriptor TelemetryScreen::descriptor() const {
+  return {"telemetry", "Command Telemetry", "Command & Telemetry",
+          "Dense live view with analysis: GPU slots/utilisation, HPO studies, training runs, "
+          "benchmarks, playtests, datasets, agent bus (read-only)"};
+}
+
+void TelemetryScreen::attach(const rp::dashboard::ScreenContext& ctx) {
+  ctx_ = ctx;
+  widget_->set_api(ctx.api);
+  widget_->set_navigate(ctx.navigate);
+}
+
+void TelemetryScreen::on_activated(const rp::dashboard::NavigationRequest&) { widget_->reload(); }
 
 }  // namespace rp::dashboard::telemetry

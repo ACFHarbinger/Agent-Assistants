@@ -25,6 +25,8 @@ from src.server.bus_sender import bus_sender_for
 from src.server.rp_handlers import (
     accept_draft,
     agent_bus,
+    agent_traces,
+    agent_traces_artifacts,
     assist_board,
     bench_annotations,
     bench_api,
@@ -121,6 +123,7 @@ _PARAMS = {
     "viz": r"summary|flows|network|machines|activity|scores|diverging|radar|bubbles",
     "set_action": r"image|move|caption|tags|rating|edit|undo|warnings|diversity|promote",
     "video": r"mp4|ogv",
+    "trace_session": r"[^/]+",
     # Under /cast/, whatever has no row of its own for that method.
     "cast_get_other": r"(?!(?:meta|view|profile|health|composition|art|cards|card)\Z).*",
     "cast_post_other": r"(?!(?:whatif|suggest|stub|html|card/diff|card/save)\Z).*",
@@ -249,6 +252,19 @@ _CAPTIONS = (
     ("GET", "/caption-review/load", OVERSEER_READ, caption_review.load),
     ("GET", "/caption-review/image", OVERSEER_READ, caption_review.image, 200, FROM_CALL),
     ("POST", "/caption-review/save", OVERSEER, caption_review.save),
+)
+
+_AGENT_TRACES = (
+    ("GET", "/api/telemetry/agent-traces/sessions", OVERSEER_READ,
+     lambda r: agent_traces.sessions(r.query)),
+    ("GET", "/api/telemetry/agent-traces/sessions/{trace_session}/events", OVERSEER_READ,
+     lambda r: agent_traces.session_events(r.args[0], r.query)),
+    ("GET", "/api/telemetry/agent-traces/hotspots", OVERSEER_READ,
+     lambda r: agent_traces.hotspots(r.query)),
+    ("GET", "/api/telemetry/agent-traces/compare", OVERSEER_READ,
+     lambda r: agent_traces.compare(r.query)),
+    ("GET", "/api/telemetry/agent-traces/artifact", OVERSEER_READ,
+     lambda r: agent_traces_artifacts.artifact_image(r.query), 200, FROM_CALL),
 )
 
 _BLIND = (
@@ -490,7 +506,7 @@ _FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, 
 
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
-    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BLIND, _STUDIO, _SETS, _FILES,
+    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _AGENT_TRACES, _BLIND, _STUDIO, _SETS, _FILES,
                   _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH, _BENCH, _CAST, _FIGURE_LAB)
     for row in group
 )

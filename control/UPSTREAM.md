@@ -92,6 +92,14 @@ the tag checks, caption scan and image decoder through
 on a standalone installation. `test/test_caption_review.py` and
 `test/fixtures/route_golden.json` cover the routes and their access levels.
 
+## Agent Traces
+
+The app adds `src/dashboard/telemetry/agent_traces.py` and
+`src/dashboard/telemetry/agent_traces_artifacts.py` after the pin. The bindings in
+`src/server/rp_handlers.py` and `src/server/rp_table.py` expose five overseer-read
+GET routes under `/api/telemetry/agent-traces/`. `test/test_agent_traces_routes.py`
+and `test/fixtures/route_golden.json` cover the routes and their access levels.
+
 ## Rogue Play harness integration
 
 Rogue Play owns the tests of its `harness/` that drive this app:

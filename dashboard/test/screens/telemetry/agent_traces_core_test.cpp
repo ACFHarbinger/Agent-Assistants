@@ -1,0 +1,231 @@
+// Qt-free core tests for the Agent Traces tab inside Command Telemetry (AGENT-TELEMETRY-V1).
+
+#include <cmath>
+#include <iostream>
+#include <string>
+
+#include "screens/telemetry/agent_traces_model.hpp"
+
+using rp::dashboard::json_lite::Value;
+using namespace rp::dashboard::telemetry;
+
+namespace {
+
+int failures = 0;
+
+void check(bool cond, const std::string& msg) {
+  if (!cond) {
+    std::cerr << "AGENT_TRACES_CORE FAIL: " << msg << "\n";
+    ++failures;
+  }
+}
+
+Value parse(const char* text) {
+  Value v;
+  if (!rp::dashboard::json_lite::parse(text, v)) {
+    std::cerr << "AGENT_TRACES_CORE FAIL: bad JSON: " << text << "\n";
+    ++failures;
+  }
+  return v;
+}
+
+}  // namespace
+
+int main() {
+  // --- missing DB graceful state --------------------------------------------
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": false, "schema_ready": false, "notice": "no db yet",
+                  "sessions": [], "total": 0, "agents": []})"),
+        snap);
+    check(snap.loaded && !snap.db_exists && !snap.schema_ready, "missing DB state parsed");
+    check(snap.notice == "no db yet" && snap.sessions.empty(), "notice and empty sessions");
+  }
+
+  // --- populated sessions, events, hotspots, compare ------------------------
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 2,
+                  "agents": ["claude", "codex"],
+                  "sessions": [
+                    {"session_id": "codex:s2", "agent": "codex", "model": "gpt-5",
+                     "worktree": "~/wt/codex", "branch": "agent/codex-finish",
+                     "started_at": "2026-12-27T04:00:00Z", "status": "failed",
+                     "input_tokens": 2000, "output_tokens": 800, "cache_tokens": 100,
+                     "total_tokens": 2900, "event_count": 3, "error_count": 2,
+                     "max_severity": "HIGH",
+                     "flag_counts": {"HIGH": 1, "MEDIUM": 1, "LOW": 0, "total": 2}},
+                    {"session_id": "claude:s1", "agent": "claude", "model": "opus",
+                     "worktree": "~/wt/claude", "branch": "agent/claude-ui",
+                     "started_at": "2026-12-27T01:00:00Z", "status": "done",
+                     "input_tokens": 1000, "output_tokens": 500, "cache_tokens": 200,
+                     "total_tokens": 1700, "event_count": 2, "error_count": 0,
+                     "max_severity": "CLEAN",
+                     "flag_counts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0}}]})"),
+        snap);
+    check(snap.db_exists && snap.sessions.size() == 2, "two sessions parsed");
+    check(snap.sessions[0].high_flags == 1 && snap.sessions[0].total_flags == 2, "flag counts");
+    check(snap.known_agents.size() == 2, "known agents parsed");
+
+    AgentTracesFilter f;
+    f.severity = "HIGH";
+    check(filter_trace_sessions(snap.sessions, f).size() == 1, "filter by severity");
+    f = {};
+    f.branch = "claude-ui";
+    check(filter_trace_sessions(snap.sessions, f).size() == 1, "filter by branch substring");
+    f = {};
+    f.since = "2026-12-27T03:00:00Z";
+    check(filter_trace_sessions(snap.sessions, f).size() == 1, "filter by since");
+
+    parse_agent_traces_events(
+        parse(R"({"db_exists": true, "session_id": "codex:s2",
+                  "flags": [{"flag_id": "f1", "session_id": "codex:s2", "event_id": "e2",
+                             "rule_id": "RETRY_LOOP", "severity": "MEDIUM", "title": "Loop",
+                             "evidence_json": "{\"repeats\":3}", "resolved": false}],
+                  "events": [
+                    {"event_id": "e1", "session_id": "codex:s2", "seq": 1,
+                     "ts": "2026-12-27T04:01:00Z", "kind": "prompt", "summary": "start",
+                     "is_error": false, "is_loop": false, "max_flag_severity": "CLEAN", "flags": []},
+                    {"event_id": "e2", "session_id": "codex:s2", "seq": 2,
+                     "ts": "2026-12-27T04:02:00Z", "kind": "shell", "tool_name": "bash",
+                     "command": "cmake --build", "exit_code": 1, "lines_added": 4, "lines_deleted": 2,
+                     "summary": "build failed", "is_error": true, "is_loop": true,
+                     "max_flag_severity": "MEDIUM",
+                     "flags": [{"flag_id": "f1", "rule_id": "RETRY_LOOP", "severity": "MEDIUM",
+                                "title": "Loop", "evidence_json": "{\"repeats\":3}"}]}]})"),
+        snap);
+    check(snap.events.size() == 2, "two timeline events");
+    check(std::string(event_highlight_tone(snap.events[0])).empty(), "clean step has no highlight");
+    check(std::string(event_highlight_tone(snap.events[1])) == "error", "error step highlighted red");
+    const std::string detail = format_step_detail(snap.events[1]);
+    check(detail.find("cmake --build") != std::string::npos, "detail includes command");
+    check(detail.find("RETRY_LOOP") != std::string::npos, "detail includes flag");
+
+    parse_agent_traces_hotspots(
+        parse(R"({"db_exists": true, "hotspots": [
+          {"target_path": "src/a.cpp", "touch_count": 5, "session_count": 2,
+           "lines_added": 20, "lines_deleted": 10, "churn": 30,
+           "error_count": 1, "retry_flag_count": 1, "flag_count": 2,
+           "max_severity": "HIGH", "agents": ["claude", "codex"]}]})"),
+        snap);
+    check(snap.hotspots.size() == 1 && snap.hotspots[0].churn == 30, "hotspot parsed");
+    check(snap.hotspots[0].agents.size() == 2, "hotspot agents parsed");
+
+    parse_agent_traces_compare(
+        parse(R"({"db_exists": true, "mode": "before_after", "cutoff": "2026-12-27T03:00:00Z",
+                  "buckets": [
+                    {"key": "before", "label": "Before", "session_count": 1, "total_tokens": 1700,
+                     "avg_tokens_per_session": 1700.0, "failure_rate": 0.0, "loop_rate": 0.0,
+                     "flag_counts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0},
+                     "rule_counts": {"SCOPE_BREACH": 0, "SILENT_DROP": 0, "CLAIM_DIFF_MISMATCH": 0,
+                                     "RETRY_LOOP": 0, "REFUSAL_OR_SKIP": 0}},
+                    {"key": "after", "label": "After", "session_count": 1, "total_tokens": 2900,
+                     "avg_tokens_per_session": 2900.0, "failure_rate": 0.5, "loop_rate": 1.0,
+                     "flag_counts": {"HIGH": 1, "MEDIUM": 1, "LOW": 0, "total": 2},
+                     "rule_counts": {"SCOPE_BREACH": 1, "SILENT_DROP": 0, "CLAIM_DIFF_MISMATCH": 0,
+                                     "RETRY_LOOP": 1, "REFUSAL_OR_SKIP": 0}}],
+                  "delta": {"from": "before", "to": "after", "session_count": 0,
+                            "total_tokens": 1200, "failure_rate": 0.5, "loop_rate": 1.0,
+                            "high_flags": 1, "total_flags": 2}})"),
+        snap);
+    check(snap.compare_buckets.size() == 2 && snap.compare_delta.valid, "compare buckets & delta");
+    check(snap.compare_buckets[1].scope_breach_count == 1, "rule counts parsed");
+    check(snap.compare_delta.total_tokens == 1200, "delta tokens");
+
+    const std::string csv_s = agent_traces_to_csv(snap, "sessions");
+    const std::string csv_h = agent_traces_to_csv(snap, "hotspots");
+    check(csv_s.find("codex:s2") != std::string::npos, "sessions CSV");
+    check(csv_h.find("src/a.cpp") != std::string::npos, "hotspots CSV");
+  }
+
+  // --- URL builders, tones, formatters --------------------------------------
+  {
+    AgentTracesFilter f;
+    f.agent = "codex";
+    f.severity = "high";
+    f.branch = "agent/codex finish";
+    const std::string sp = build_agent_traces_sessions_path(f, 50);
+    check(sp == "/api/telemetry/agent-traces/sessions?agent=codex&severity=HIGH&branch=agent%2Fcodex%20finish&limit=50",
+          "sessions URL query encoding: " + sp);
+    const std::string ep = build_agent_traces_events_path("claude:sess/1", 200);
+    check(ep == "/api/telemetry/agent-traces/sessions/claude%3Asess%2F1/events?limit=200",
+          "events URL encoding: " + ep);
+    const std::string cp = build_agent_traces_compare_path(f, "before_after", "", "", "2026-12-27T03:00:00Z");
+    check(cp.find("cutoff=2026-12-27T03%3A00%3A00Z") != std::string::npos, "compare cutoff encoding");
+
+    check(std::string(severity_tone("HIGH")) == "error", "HIGH -> error");
+    check(std::string(severity_tone("MEDIUM")) == "warn", "MEDIUM -> warn");
+    check(std::string(severity_tone("LOW")) == "info", "LOW -> info");
+    check(std::string(severity_tone("CLEAN")) == "ok", "CLEAN -> ok");
+    check(format_token_count(500) == "500", "small token count");
+    check(format_token_count(2900) == "2.9k", "kilo token count");
+    check(format_token_count(1500000) == "1.50M", "mega token count");
+    check(format_rate_pct(0.125) == "12.5%", "rate pct");
+  }
+
+  // --- v1.1: status pills, visual artifacts, pinned watch tiles & quick-open ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 2,
+                  "agents": ["claude", "codex", "gemini"],
+                  "sessions": [
+                    {"session_id": "gemini:s3", "agent": "gemini", "branch": "agent/gemini-2-telemetry-v11",
+                     "worktree": "~/wt/gemini-2", "started_at": "2026-12-27T07:00:00Z", "status": "done",
+                     "event_count": 4, "error_count": 0, "max_severity": "CLEAN",
+                     "artifact_count": 1, "latest_artifact": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                     "latest_output": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                     "status_pill": {"facet": "Dashboard", "state": "Captured",
+                                     "label": "Dashboard | Captured", "tone": "ok"},
+                     "flag_counts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0}},
+                    {"session_id": "codex:s2", "agent": "codex", "branch": "agent/codex-playtest",
+                     "worktree": "~/wt/codex", "started_at": "2026-12-27T06:00:00Z", "status": "done",
+                     "event_count": 3, "error_count": 0, "max_severity": "CLEAN",
+                     "latest_output": "game/art/concepts/char_a.png",
+                     "flag_counts": {"HIGH": 0, "MEDIUM": 0, "LOW": 0, "total": 0}}]})"),
+        snap);
+    check(snap.sessions[0].status_pill.label == "Dashboard | Captured", "server status pill parsed");
+    check(snap.sessions[0].artifact_count == 1, "artifact count parsed");
+    check(snap.sessions[1].status_pill.label == "Playtest | Verified",
+          "fallback status pill computed: " + snap.sessions[1].status_pill.label);
+    check(build_agent_traces_artifact_path("~/RoguePlay-Data/screenshots/a b.png") ==
+              "/api/telemetry/agent-traces/artifact?path=~%2FRoguePlay-Data%2Fscreenshots%2Fa%20b.png",
+          "artifact URL percent-encoded");
+
+    parse_agent_traces_events(
+        parse(R"({"db_exists": true, "session_id": "gemini:s3",
+                  "artifacts": [{"path": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                                 "display_path": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                                 "name": "preview.png", "exists": true, "tone": "ok",
+                                 "verdict": "PASS · exit 0 · Captured", "event_id": "e1", "seq": 1}],
+                  "events": [{"event_id": "e1", "seq": 1, "ts": "2026-12-27T07:05:00Z",
+                              "kind": "tool_result", "tool_name": "screen_capture",
+                              "target_path": "~/RoguePlay-Data/screenshots/gemini-2/preview.png",
+                              "exit_code": 0, "summary": "Captured", "is_error": false, "is_loop": false,
+                              "max_flag_severity": "CLEAN", "flags": []}]})"),
+        snap);
+    check(snap.session_artifacts.size() == 1, "session artifacts parsed");
+    check(snap.events[0].artifacts.size() == 1, "fallback event artifact extracted");
+    check(snap.events[0].artifacts[0].tone == "ok", "event artifact tone ok");
+
+    // Pinning caps at 2 agents and rotates oldest when a 3rd is pinned.
+    std::vector<std::string> pins;
+    pins = toggle_pinned_agent(pins, "gemini", 2);
+    pins = toggle_pinned_agent(pins, "codex", 2);
+    check(pins.size() == 2 && pins[0] == "gemini" && pins[1] == "codex", "2 agents pinned");
+    pins = toggle_pinned_agent(pins, "claude", 2);
+    check(pins.size() == 2 && pins[0] == "codex" && pins[1] == "claude", "3rd pin caps at 2");
+    pins = toggle_pinned_agent(pins, "codex", 2);
+    check(pins.size() == 1 && pins[0] == "claude", "toggle unpins existing agent");
+
+    const auto tiles = compute_watch_tiles(snap, {"gemini", "codex"});
+    check(tiles.size() == 2 && tiles[0].pill.label == "Dashboard | Captured", "watch tiles built");
+    const auto qopen = resolve_quick_open_target(tiles[0]);
+    check(qopen.kind == QuickOpenTarget::Kind::ArtifactPreview, "image quick-open resolves to preview");
+  }
+
+  if (failures == 0) std::cout << "agent_traces_core_tests: all passed\n";
+  return failures == 0 ? 0 : 1;
+}
