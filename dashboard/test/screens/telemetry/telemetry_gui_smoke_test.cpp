@@ -3,9 +3,16 @@
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QImage>
+#include <QPixmap>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <iostream>
 #include <iterator>
+#include <vector>
+
+#include "core/theme.hpp"
+#include "ui/theme/theme_colors.hpp"
 
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -306,6 +313,45 @@ int main(int argc, char* argv[]) {
       check(widget->export_png(path), "export png per tab");
     }
   }
+
+  // --- theme polarity & runtime theme switch (V-02 regression) --------------
+  check(widget->styleSheet().isEmpty(), "no hardcoded inline stylesheet on TelemetryWidget");
+  auto median_luma = [](QWidget* target) {
+    const QImage img = target->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    std::vector<double> lumas;
+    lumas.reserve(static_cast<std::size_t>((img.width() / 4 + 1) * (img.height() / 4 + 1)));
+    for (int y = 0; y < img.height(); y += 4) {
+      for (int x = 0; x < img.width(); x += 4) {
+        const QRgb px = img.pixel(x, y);
+        const double l = (0.299 * qRed(px) + 0.587 * qGreen(px) + 0.114 * qBlue(px)) / 255.0;
+        lumas.push_back(l);
+      }
+    }
+    if (lumas.empty()) return 0.0;
+    std::nth_element(lumas.begin(), lumas.begin() + lumas.size() / 2, lumas.end());
+    return lumas[lumas.size() / 2];
+  };
+  auto apply_theme = [&](const char* theme_id) {
+    rp::dashboard::ThemeOptions opts;
+    opts.theme_id = theme_id;
+    widget->setProperty("theme_id", QString::fromLatin1(theme_id));
+    widget->setProperty(rp::dashboard::ui::kThemeColorsProperty,
+                        rp::dashboard::ui::theme_colors_map(opts));
+    app.setStyleSheet(QString::fromStdString(rp::dashboard::stylesheet_for_theme(opts)));
+    QApplication::processEvents();
+    widget->repaint();
+  };
+  apply_theme("velvet");
+  const double velvet_luma = median_luma(widget);
+  const double velvet_cards_luma = median_luma(widget->gpu_cards());
+  check(velvet_luma < 0.35, "velvet telemetry surface is dark");
+  check(velvet_cards_luma < 0.35, "velvet gpu cards surface is dark");
+
+  apply_theme("parchment");
+  const double parchment_luma = median_luma(widget);
+  const double parchment_cards_luma = median_luma(widget->gpu_cards());
+  check(parchment_luma > 0.55, "parchment telemetry surface is light");
+  check(parchment_cards_luma > 0.55, "parchment gpu cards surface is light");
 
   if (failures == 0) std::cout << "telemetry_gui_smoke_test: all passed\n";
   return failures == 0 ? 0 : 1;

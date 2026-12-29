@@ -1,8 +1,8 @@
 #pragma once
 
 // Qt 6 painted widgets for the Command Telemetry screen. Each takes plain model
-// data (telemetry_model.hpp) and paints the dark-navy/neon look from
-// telemetry_theme.hpp. Painting only — all logic lives in the Qt-free core.
+// data (telemetry_model.hpp) and paints using the active dashboard theme tokens
+// (ui/theme/theme_colors.hpp). Painting only — all logic lives in the Qt-free core.
 
 #include <QWidget>
 
@@ -10,16 +10,15 @@
 #include <vector>
 
 #include "telemetry_model.hpp"
-#include "telemetry_theme.hpp"
 
 namespace rp::dashboard::telemetry {
 
-// One plotted line: x/y points share an index; ``color`` is a theme RGB triple.
+// One plotted line: x/y points share an index; ``color_token`` is a resolved_palette() token.
 struct PlotSeries {
   std::string label;
   std::vector<double> xs;
   std::vector<double> ys;
-  theme::Rgb color{56, 224, 255};
+  std::string color_token = "info";
 };
 
 class SparklineWidget : public QWidget {

@@ -166,7 +166,7 @@ void TelemetryWidget::render_hpo() {
   const auto& detail = snapshot_.study_detail;
   const auto history = trial_history_series(detail);
   std::vector<PlotSeries> plot;
-  for (const auto& series : history) plot.push_back({"objective", series.xs, series.ys, theme::kCyan});
+  for (const auto& series : history) plot.push_back({"objective", series.xs, series.ys, "info"});
   hpo_history_->set_series(plot, QStringLiteral("trial index").toStdString(),
                            QStringLiteral("objective").toStdString());
   std::vector<BarChartWidget::Bar> bars;
@@ -231,9 +231,9 @@ void TelemetryWidget::render_training() {
   std::vector<PlotSeries> plot;
   if (!key.isEmpty()) {
     auto first = series_for_key(snapshot_.metrics, key.toStdString());
-    if (!first.xs.empty()) plot.push_back({first.key, first.xs, first.ys, theme::kCyan});
+    if (!first.xs.empty()) plot.push_back({first.key, first.xs, first.ys, "info"});
     auto second = series_for_key(snapshot_.compare_metrics, key.toStdString());
-    if (!second.xs.empty()) plot.push_back({"compare", second.xs, second.ys, theme::kMagenta});
+    if (!second.xs.empty()) plot.push_back({"compare", second.xs, second.ys, "est"});
   }
   training_chart_->set_series(plot, QStringLiteral("step").toStdString(), key.toStdString());
   if (plot.size() == 2) {
