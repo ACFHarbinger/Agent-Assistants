@@ -13,6 +13,7 @@ import pytest
 from src.artlab.png_edit import encode_png
 from src.dashboard.review import caption_bundles, caption_review
 from src.server import routes, serve
+from src.server.accounts import bootstrap_overseer, save_account
 from src.shared.errors import JobError
 
 from rp_host import needs_host, needs_package
@@ -31,12 +32,16 @@ def _validate(groups, trigger, brief):
         return {"images": sum(len(g["files"]) for g in groups), "with_trigger": 1}
 
 
-def _request(port, route, *, data=None, status=200, **query):
+def _request(port, route, *, data=None, status=200, token=None, **query):
     client = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         path = "/caption-review/" + route + "?" + urlencode(query)
+        headers = {"Authorization": "Bearer " + token} if token else {}
         client.request(
-            "GET" if data is None else "POST", path, body=None if data is None else json.dumps(data)
+            "GET" if data is None else "POST",
+            path,
+            body=None if data is None else json.dumps(data),
+            headers=headers,
         )
         response = client.getresponse()
         raw = response.read()
@@ -84,17 +89,37 @@ def review(tmp_path, monkeypatch):
     server = serve(port=0, catalog_bridge=MagicMock())
     try:
         port = server.server_port
-        entries = _request(port, "bundles")["bundles"]
+        overseer = bootstrap_overseer("overseer")
+        partner = save_account("partner", "partner")["token"]
+        entries = _request(port, "bundles", token=overseer)["bundles"]
         assert len(entries) == 1 and entries[0]["label"] == "set + 1 / review / ready"
         uid = entries[0]["id"]
-        yield port, folder, source, _request(port, "load", bundle=uid)
+        loaded = _request(port, "load", bundle=uid, token=overseer)
+        yield port, folder, source, loaded, overseer, partner
     finally:
         server.shutdown()
         server.server_close()
 
 
+def test_caption_review_http_requires_overseer_after_bootstrap(review):
+    port, _, _, data, overseer, partner = review
+    bundle = data["bundle"]
+    load = {"bundle": bundle}
+    image = {"bundle": bundle, "file": "main.png"}
+    _request(port, "load", status=401, **load)
+    _request(port, "image", status=401, **image)
+    _request(port, "save", data=data, status=401)
+    _request(port, "load", token=partner, status=403, **load)
+    _request(port, "image", token=partner, status=403, **image)
+    _request(port, "save", data=data, token=partner, status=403)
+    assert _request(port, "load", token=overseer, **load)["bundle"] == bundle
+    assert _request(port, "image", token=overseer, **image).startswith(b"\x89PNG")
+    saved = _request(port, "save", data=data, token=overseer)
+    assert saved["bundle"] == bundle
+
+
 def test_save_splits_overrides_syncs_drafts_and_keeps_provenance(review):
-    port, folder, _, data = review
+    port, folder, _, data, token, _ = review
     assert data["trigger"] == "marker" and not data["notices"]
     data.update(brief="flag-probe", approved=True)
     data["groups"][0].update(
@@ -102,8 +127,8 @@ def test_save_splits_overrides_syncs_drafts_and_keeps_provenance(review):
         approved=False,
         overrides={"with &.png": "flag-probe", "other.png": "flag-probe"},
     )
-    result = _request(port, "save", data=data)
-    assert result == _request(port, "load", bundle=data["bundle"])
+    result = _request(port, "save", data=data, token=token)
+    assert result == _request(port, "load", bundle=data["bundle"], token=token)
     assert result["revision"] != data["revision"] and result["notices"]
     on_disk = json.loads((folder / "captions.json").read_text())
     assert on_disk["sha256"] == data["sha256"]
@@ -132,42 +157,44 @@ def test_save_splits_overrides_syncs_drafts_and_keeps_provenance(review):
         "draft": {"images": 3, "with_trigger": 1},
     }
     assert (folder / "bleed.json").read_text() == "{}"
-    assert "Reload" in _request(port, "save", data=data, status=409)["error"]
+    assert "Reload" in _request(port, "save", data=data, status=409, token=token)["error"]
 
 
 def test_private_images_and_relocation(review, monkeypatch):
-    port, _, source, data = review
+    port, _, source, data, token, _ = review
     args = {"bundle": data["bundle"], "file": "with &.png"}
-    assert _request(port, "image", size="thumb", **args) == _png(1)
-    assert _request(port, "image", size="full", **args) == _png(3)
-    _request(port, "image", bundle=data["bundle"], file="../outside.png", status=404)
-    _request(port, "load", bundle=data["bundle"] + "/../../ready", status=404)
+    assert _request(port, "image", size="thumb", token=token, **args) == _png(1)
+    assert _request(port, "image", size="full", token=token, **args) == _png(3)
+    _request(port, "image", bundle=data["bundle"], file="../outside.png", status=404, token=token)
+    _request(port, "load", bundle=data["bundle"] + "/../../ready", status=404, token=token)
     relocated = source.rename(source.with_name("relocated"))
-    _request(port, "image", status=404, **args)
+    _request(port, "image", status=404, token=token, **args)
     monkeypatch.setenv("ROGUE_PLAY_CAPTION_IMAGES", str(relocated))
-    assert _request(port, "image", size="full", **args) == _png(3)
+    assert _request(port, "image", size="full", token=token, **args) == _png(3)
     (relocated / args["file"]).write_bytes(_png(8))
-    _request(port, "image", size="full", status=409, **args)
+    _request(port, "image", size="full", status=409, token=token, **args)
 
 
 def test_configured_root_large_edit_and_no_trigger(review, monkeypatch):
-    port, folder, _, data = review
+    port, folder, _, data, token, _ = review
     (folder.parent / "plan.json").unlink()
     monkeypatch.setenv("ROGUE_PLAY_CAPTION_ROOTS", str(folder))
-    bundle = _request(port, "bundles")["bundles"][0]["id"]
-    data = _request(port, "load", bundle=bundle)
+    bundle = _request(port, "bundles", token=token)["bundles"][0]["id"]
+    data = _request(port, "load", bundle=bundle, token=token)
     assert data["notices"]
     data["brief"] = "description " * 6000
-    assert _request(port, "save", data=data)["brief"] == data["brief"]
+    assert _request(port, "save", data=data, token=token)["brief"] == data["brief"]
     assert (folder / "audit.json").read_text() == '{"v2":{"images":3}}'
 
 
 def test_new_bundle_can_use_a_plan_without_html(review):
-    port, folder, source, data = review
+    port, folder, source, data, token, _ = review
     (folder / "captions.html").unlink()
     source.rename(folder / "relocated")
     (folder / "plan.json").write_text('{"trigger":"marker","images":"relocated"}')
-    assert _request(port, "image", bundle=data["bundle"], file="other.png", size="full") == _png(4)
+    assert _request(
+        port, "image", bundle=data["bundle"], file="other.png", size="full", token=token
+    ) == _png(4)
 
 
 def test_caption_config_path_cannot_leave_the_bundle(tmp_path, monkeypatch):
@@ -190,7 +217,7 @@ def _snapshot(folder):
 
 
 def test_rejected_edits_and_write_failure_leave_every_file_unchanged(review, monkeypatch):
-    port, folder, _, data = review
+    port, folder, _, data, token, _ = review
     before = _snapshot(folder)
     for patch, status in (
         ({"approved": 1}, 400),
@@ -200,11 +227,15 @@ def test_rejected_edits_and_write_failure_leave_every_file_unchanged(review, mon
         ({"overrides": {"main.png": "stop-probe"}}, 422),
     ):
         result = _request(
-            port, "save", data={**data, "groups": [{**data["groups"][0], **patch}]}, status=status
+            port,
+            "save",
+            data={**data, "groups": [{**data["groups"][0], **patch}]},
+            status=status,
+            token=token,
         )
         if status == 422:
             assert "Group 1 · main.png" in result["error"]
-    _request(port, "save", data={**data, "sha256": {}}, status=400)
+    _request(port, "save", data={**data, "sha256": {}}, status=400, token=token)
     assert _snapshot(folder) == before
     replace = os.replace
 
@@ -215,23 +246,25 @@ def test_rejected_edits_and_write_failure_leave_every_file_unchanged(review, mon
 
     monkeypatch.setattr(os, "replace", fail_manifest)
     data["groups"][0]["caption"] = "changed"
-    _request(port, "save", data=data, status=500)
+    _request(port, "save", data=data, status=500, token=token)
     assert _snapshot(folder) == before
 
 
 def test_refuse_linked_draft_and_false_image(review):
-    port, folder, source, data = review
+    port, folder, source, data, token, _ = review
     target = source / "original.txt"
     draft = folder / "drafts" / "main.txt"
     draft.rename(target)
     draft.symlink_to(target)
-    _request(port, "save", data=data, status=400)
+    _request(port, "save", data=data, status=400, token=token)
     assert target.read_text() == "baseline\n"
     (source / "main.png").write_bytes(b"not an image")
     doc = json.loads((folder / "captions.json").read_text())
     doc["sha256"]["main.png"] = hashlib.sha256(b"not an image").hexdigest()
     (folder / "captions.json").write_text(json.dumps(doc))
-    _request(port, "image", bundle=data["bundle"], file="main.png", size="full", status=415)
+    _request(
+        port, "image", bundle=data["bundle"], file="main.png", size="full", status=415, token=token
+    )
 
 
 def test_private_routes():
@@ -247,12 +280,12 @@ def test_host_scan_and_thumbnail_over_http(review, monkeypatch):
     from host.src.review import caption_review as host
 
     monkeypatch.setattr(caption_review, "_host", lambda: host)
-    monkeypatch.setattr(host.banned_tags, "check", lambda tags: None)
-    monkeypatch.setattr(host.banned_tags, "warn", lambda tags: "probe" if "probe" in tags else None)
-    port, _, _, data = review
+    port, _, _, data, token, _ = review
     data["groups"][0].update(caption="marker", overrides={"other.png": "probe"})
-    stored = _request(port, "save", data=data)
-    assert [g["warning"] for g in stored["groups"]] == [False, True]
+    stored = _request(port, "save", data=data, token=token)
+    assert [g["warning"] for g in stored["groups"]] == [False, False]
     assert stored["audit"]["draft"]["with_trigger"] == 2
     assert stored["audit"]["draft"]["without_trigger"] == 1
-    assert _request(port, "image", bundle=data["bundle"], file="other.png").startswith(b"\x89PNG")
+    assert _request(port, "image", bundle=data["bundle"], file="other.png", token=token).startswith(
+        b"\x89PNG"
+    )

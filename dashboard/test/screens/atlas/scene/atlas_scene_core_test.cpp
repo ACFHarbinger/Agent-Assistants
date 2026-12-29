@@ -1384,6 +1384,11 @@ int main() {
   }
 
   if (g_failures == 0) {
+    if (!rp::dashboard::test::host_has_world_map(RP_ATLAS_REPO_ROOT)) {
+      std::cout << "atlas_scene_core_tests: host world_map checks skipped after " << g_checks
+                << " other checks\n";
+      return 77;
+    }
     std::cout << "atlas_scene_core_tests: " << g_checks << " checks passed\n";
     return 0;
   }

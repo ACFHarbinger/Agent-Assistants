@@ -262,7 +262,7 @@ add_screen_test(NAME training_core_tests DIR training SOURCES training_core_test
 add_screen_test(NAME training_live_test DIR training SOURCES training_live_test.cpp LINK training_core
   LIVE_PORT_ENV RP_TRAINING_LIVE_PORT)
 add_screen_test(NAME training_gui_smoke_test DIR training SOURCES training_gui_smoke_test.cpp
-  LINK training_qt Qt6::Test GUI)
+  LINK training_qt Qt6::Test GUI SKIP_RETURN_CODE 77)
 
 add_screen(drafts
   CORE drafts_model.cpp
