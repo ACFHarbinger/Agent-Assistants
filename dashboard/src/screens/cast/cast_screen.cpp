@@ -85,6 +85,7 @@ void CastWidget::build_ui() {
 
   pages_ = new QStackedWidget(this);
   tabs_ = new QTabWidget(pages_);
+  tabs_->setAccessibleName(QStringLiteral("Cast views"));
   overview_ = new OverviewView(tabs_);
   characters_ = new CharactersView(tabs_);
   lookalikes_ = new LookalikesView(tabs_);
@@ -165,11 +166,13 @@ QWidget* CastWidget::build_filters() {
   category_box_->setAccessibleName(QStringLiteral("Category filter"));
   category_box_->addItem(QStringLiteral("All categories"), QStringLiteral("all"));
   forms_box_ = new QCheckBox(QStringLiteral("Include forms"), bar);
+  forms_box_->setAccessibleName(QStringLiteral("Include forms"));
   forms_box_->setToolTip(QStringLiteral("Count personas, states, phases and skins too"));
   forms_box_->setChecked(forms_);
   counts_label_ = muted_label(QString(), bar);
   counts_label_->setWordWrap(false);
   auto* reload_button = new QPushButton(QStringLiteral("Reload"), bar);
+  reload_button->setAccessibleName(QStringLiteral("Reload cast"));
   row->addWidget(category_box_);
   row->addWidget(forms_box_);
   row->addWidget(counts_label_, 1);
@@ -193,6 +196,7 @@ QWidget* CastWidget::build_notice() {
   notice_problems_->setWordWrap(true);
   auto* retry = new QPushButton(QStringLiteral("Try again"), page);
   retry->setObjectName(QStringLiteral("cast_retry"));
+  retry->setAccessibleName(QStringLiteral("Try again"));
   connect(retry, &QPushButton::clicked, this, [this]() { reload(); });
   layout->addWidget(notice_title_);
   layout->addWidget(notice_message_);
@@ -406,7 +410,20 @@ void CastWidget::apply_navigation(const NavigationRequest& request) {
     const auto it = request.params.find(key);
     return it == request.params.end() ? QString() : QString::fromStdString(it->second);
   };
+  const QString cat = param("category");
+  if (!cat.isEmpty()) set_category(cat);
+  const QString forms = param("forms");
+  if (!forms.isEmpty()) {
+    set_include_forms(forms == QStringLiteral("1") || forms == QStringLiteral("true") ||
+                      forms == QStringLiteral("yes"));
+  }
   if (const auto tab = tab_from_key(param("tab"))) show_tab(*tab);
+  const QString subtab = param("subtab");
+  if (!subtab.isEmpty() && current_tab() == Tab::Lookalikes) {
+    lookalikes_->show_subtab(subtab);
+  }
+  const QString filter = param("find");
+  if (!filter.isEmpty()) characters_->filter()->setText(filter);
   QString who = param("who");
   if (who.isEmpty()) who = param("id");  // Figure Lab deep links use id
   if (!who.isEmpty()) {
@@ -414,6 +431,23 @@ void CastWidget::apply_navigation(const NavigationRequest& request) {
     show_tab(Tab::Characters);
     resolve_pending_character();
   }
+}
+
+NavigationRequest CastWidget::current_navigation() const {
+  NavigationRequest req;
+  req.screen_id = "cast";
+  req.params["tab"] = tab_key(current_tab());
+  if (current_tab() == Tab::Lookalikes) {
+    req.params["subtab"] = lookalikes_->current_subtab_key().toStdString();
+  }
+  if (!category_.isEmpty() && category_ != QStringLiteral("all")) {
+    req.params["category"] = category_.toStdString();
+  }
+  if (forms_) req.params["forms"] = "1";
+  const QString filter = characters_->filter()->text().trimmed();
+  if (!filter.isEmpty()) req.params["find"] = filter.toStdString();
+  if (!selected_.isEmpty()) req.params["who"] = selected_.toStdString();
+  return req;
 }
 
 // Opens the character a link asked for once the cast is known, widening the filter so
@@ -472,6 +506,7 @@ void CastWidget::reset_layout() {
   set_category(QStringLiteral("all"));
   set_include_forms(false);
   show_tab(Tab::Overview);
+  overview_->reset_layout();
   characters_->filter()->clear();
   characters_->reset_layout();
   lookalikes_->reset_layout();

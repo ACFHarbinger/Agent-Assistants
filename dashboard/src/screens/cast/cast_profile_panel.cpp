@@ -67,6 +67,7 @@ ProfilePanel::ProfilePanel(QWidget* parent) : ViewBase(parent) {
   title_row->addWidget(title_, 1);
   auto* figure = new QPushButton(QStringLiteral("Measure in Studio"), page);
   figure->setObjectName(QStringLiteral("cast_figure_lab"));
+  figure->setAccessibleName(QStringLiteral("Measure character in Studio"));
   figure->setToolTip(QStringLiteral("Compare this character's locked concept with the model."));
   connect(figure, &QPushButton::clicked, this,
           [this]() { emit figure_requested(base_id_of(profile_id_)); });
@@ -167,6 +168,7 @@ void ProfilePanel::fill_forms(const Profile& profile) {
   auto add = [this, &profile](const QString& text, const QString& id) {
     auto* button = new QToolButton;
     button->setText(text);
+    button->setAccessibleName(text);
     button->setCheckable(true);
     button->setChecked(id == profile.id);
     connect(button, &QToolButton::clicked, this, [this, id]() { emit character_opened(id); });

@@ -31,6 +31,7 @@ LookalikesView::LookalikesView(QWidget* parent) : ViewBase(parent) {
   splitter_ = new QSplitter(Qt::Horizontal, this);
 
   tabs_ = new QTabWidget(splitter_);
+  tabs_->setAccessibleName(QStringLiteral("Look-alikes views"));
   auto* map_page = new QWidget(tabs_);
   auto* map_layout = new QVBoxLayout(map_page);
   legend_ = new Legend(map_page);
@@ -73,6 +74,11 @@ LookalikesView::LookalikesView(QWidget* parent) : ViewBase(parent) {
   auto* layout = new QVBoxLayout(this);
   layout->addWidget(splitter_);
   common::LayoutStore::bind_splitter("cast", "lookalikes", splitter_, {460, 540});
+  show_subtab(common::LayoutStore::load_filter_string("cast", "lookalikes_tab",
+                                                      QStringLiteral("map")));
+  connect(tabs_, &QTabWidget::currentChanged, this, [this]() {
+    common::LayoutStore::save_filter_string("cast", "lookalikes_tab", current_subtab_key());
+  });
 
   for (Chart* chart : {static_cast<Chart*>(map_), static_cast<Chart*>(matrix_)}) {
     connect(chart, &Chart::character_picked, this, &ViewBase::character_picked);
@@ -97,7 +103,25 @@ void LookalikesView::set_radar(const Radar& radar) {
                radar.note));
 }
 
-void LookalikesView::reset_layout() { splitter_->setSizes({460, 540}); }
+void LookalikesView::show_subtab(const QString& key) {
+  if (key == QStringLiteral("matrix")) tabs_->setCurrentIndex(1);
+  else if (key == QStringLiteral("radar")) tabs_->setCurrentIndex(2);
+  else tabs_->setCurrentIndex(0);
+}
+
+QString LookalikesView::current_subtab_key() const {
+  switch (tabs_->currentIndex()) {
+    case 1: return QStringLiteral("matrix");
+    case 2: return QStringLiteral("radar");
+    default: return QStringLiteral("map");
+  }
+}
+
+void LookalikesView::reset_layout() {
+  tabs_->setCurrentIndex(0);
+  common::LayoutStore::save_filter_string("cast", "lookalikes_tab", QStringLiteral("map"));
+  splitter_->setSizes({460, 540});
+}
 
 void LookalikesView::set_data(const Meta& meta, const View& view) {
   const QStringList order = meta.category_order();
