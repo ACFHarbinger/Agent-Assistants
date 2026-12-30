@@ -55,6 +55,7 @@
 #include "screens/presets/presets_screen.hpp"
 #include "screens/private_catalog/private_catalog_screen.hpp"
 #include "screens/provenance/provenance_screen.hpp"
+#include "screens/provenance_join/register.hpp"
 #include "screens/research/register.hpp"
 #include "screens/workbench/register.hpp"
 #include "screens/telemetry/register.hpp"
@@ -236,6 +237,9 @@ void MainWindow::register_default_screens() {
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });
+  reg(desc_or("provenance_join", "Provenance join", "Creation & Pipeline",
+              "Join provenance by evidence strength and preview a rerun"),
+      [this]() { return provenance_join::create_provenance_join_screen(stack_); });
   reg(desc_or("research", "Research", "Creation & Pipeline",
               "Research journals, experiment runs with side-by-side images, and launching new runs"),
       [this]() { return research::create_research_screen(stack_); });

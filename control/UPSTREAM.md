@@ -80,6 +80,15 @@ the pin, so they cannot be rows of the table above.
   `test/_research_util.py`, `test/test_research_review.py`.
 - RP `0491dfdc8`: `test/test_bus_claims.py` skips the real-bus test when the bus has no posts.
 
+## Provenance evidence join (M-UX-28 / #399 / #405)
+
+The app adds `src/dashboard/provenance_join.py` after the pin. Bindings in
+`src/server/rp_handlers.py` and `src/server/rp_table.py` expose two overseer-read
+GET routes: `/provenance-join` and `/provenance-join/rerun`. The host supplies
+the join through `host.src.provenance.evidence_join`. Preview never queues a
+job. `test/test_provenance_join.py` and `test/fixtures/route_golden.json` cover
+the routes.
+
 ## Native caption review
 
 The app adds `src/dashboard/review/caption_bundles.py` and

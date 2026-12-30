@@ -1349,6 +1349,8 @@
   "/private/provenance/unlock": ["", "POST", "404 404 404 404 404 404"],
   "/private/provenance/watch": ["", "POST", "404 404 404 404 404 404"],
   "/provenance": ["GET", "", "- - - - - -"],
+  "/provenance-join": ["GET", "", "r - - - - -"],
+  "/provenance-join/rerun": ["GET", "", "r - - - - -"],
   "/provenance/": ["", "", "- - - - - -"],
   "/provenance/adult-confirm": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/provenance/promote": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
