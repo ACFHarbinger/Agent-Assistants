@@ -13,7 +13,8 @@ std::string verdict_request_json(Library root, const std::string& rel, const std
                                  const std::string& note, bool watched_all,
                                  const std::optional<std::string>& worktree, const std::optional<int>& score,
                                  std::optional<bool> wrong_for_character, const std::string& sha256,
-                                 const std::string& revision) {
+                                 const std::string& revision, const std::string& op_id, bool cleared,
+                                 const std::string& expect_op_id, const std::string& undo_of) {
   JsonValue body = JsonValue::make_object();
   body.object["root"] = JsonValue::make_string(library_id(root));
   body.object["path"] = JsonValue::make_string(rel);
@@ -26,6 +27,10 @@ std::string verdict_request_json(Library root, const std::string& rel, const std
     body.object["wrong_for_character"] = JsonValue::make_bool(*wrong_for_character);
   if (!sha256.empty()) body.object["sha256"] = JsonValue::make_string(sha256);
   if (!revision.empty()) body.object["revision"] = JsonValue::make_string(revision);
+  if (!op_id.empty()) body.object["op_id"] = JsonValue::make_string(op_id);
+  if (cleared) body.object["cleared"] = JsonValue::make_bool(true);
+  if (!expect_op_id.empty()) body.object["expect_op_id"] = JsonValue::make_string(expect_op_id);
+  if (!undo_of.empty()) body.object["undo_of"] = JsonValue::make_string(undo_of);
   return json_stringify(body);
 }
 

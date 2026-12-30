@@ -107,6 +107,8 @@ struct Verdict {
   std::string sha256{};
   std::string revision{};
   bool wrong_for_character = false;
+  std::string op_id{};
+  bool cleared = false;
 };
 
 // Keyed lookup matching the web screen: "tree::path" when a worktree is set,
@@ -248,7 +250,9 @@ std::string verdict_request_json(Library root, const std::string& rel, const std
                                  bool watched_all, const std::optional<std::string>& worktree,
                                  const std::optional<int>& score,
                                  std::optional<bool> wrong_for_character = std::nullopt,
-                                 const std::string& sha256 = {}, const std::string& revision = {});
+                                 const std::string& sha256 = {}, const std::string& revision = {},
+                                 const std::string& op_id = {}, bool cleared = false,
+                                 const std::string& expect_op_id = {}, const std::string& undo_of = {});
 
 // ---------------------------------------------------------------------------
 // Deep links (#/review?library=...&type=...&dir=...&paths=...&worktrees=...&unreviewed=1)
@@ -281,6 +285,55 @@ std::string format_review_position(int index_1based, int total);
 // One line for the keys review_action_for_key and the widget already handle.
 // F5 reloads; it is not a verdict. No verdict keys beyond K/M/R.
 std::string review_keyboard_hint();
+
+// Bulk review (#541): pinned selection, per-item outcomes, undo planning.
+enum class BulkOutcome { Confirmed, Rejected, Unknown };
+
+struct PinnedMember {
+  GridItem item;
+  std::optional<Verdict> prior;
+};
+
+struct PinnedSelection {
+  std::vector<PinnedMember> members;
+};
+
+struct BulkPreview {
+  int count = 0;
+  std::vector<std::string> hidden_keys;
+  std::vector<std::string> hidden_names;
+};
+
+struct BulkItemResult {
+  std::string key;
+  std::string name;
+  BulkOutcome outcome = BulkOutcome::Unknown;
+  std::string detail;
+};
+
+struct UndoItemResult {
+  std::string key;
+  std::string name;
+  bool restored = false;
+  bool conflict = false;
+  std::string detail;
+};
+
+// Pin `keys` against the full listing. Members missing from `items` are dropped.
+PinnedSelection pin_selection(const std::vector<std::string>& keys, const std::vector<GridItem>& items,
+                              const VerdictIndex& verdicts);
+// Count every pinned member. Hidden members are those absent from `filtered`.
+BulkPreview preview_bulk(const PinnedSelection& pinned, const std::vector<GridItem>& filtered);
+std::string format_bulk_preview(const std::string& verdict, const BulkPreview& preview);
+BulkOutcome classify_write(int status, bool timed_out);
+std::string format_bulk_results(const std::vector<BulkItemResult>& results);
+std::string bulk_item_op_id(const std::string& bulk_id, const std::string& item_key);
+std::string bulk_undo_op_id(const std::string& bulk_id, const std::string& item_key);
+// After a failed write, re-read: matching intended verdict is confirmed; matching
+// the prior verdict stays unknown so a retry can write; anything else is rejected.
+BulkOutcome classify_reread(const std::optional<Verdict>& current, const std::optional<Verdict>& prior,
+                            const std::string& intended_verdict, const std::string& intended_op_id);
+std::string format_undo_results(const std::vector<UndoItemResult>& results);
 
 // ---------------------------------------------------------------------------
 // Thumbnail pipeline (#240): off-UI-thread generation with a disk cache.

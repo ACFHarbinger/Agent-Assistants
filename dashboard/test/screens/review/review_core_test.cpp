@@ -446,6 +446,67 @@ void test_struct_parsers() {
 
 }  // namespace
 
+void test_bulk_review() {
+  GridItem a;
+  a.library = Library::Concepts;
+  a.kind = Kind::Image;
+  a.name = a.rel = "a.png";
+  GridItem b = a;
+  b.name = b.rel = "b.png";
+  GridItem c = a;
+  c.name = c.rel = "c.png";
+  Verdict prior;
+  prior.verdict = "maybe";
+  prior.note = "hold";
+  prior.ts = 3;
+  VerdictIndex verdicts;
+  verdicts["a.png"] = prior;
+  const PinnedSelection pinned =
+      pin_selection({item_key(a), item_key(b), item_key(c)}, {a, b, c}, verdicts);
+  assert(pinned.members.size() == 3);
+  assert(pinned.members[0].prior.has_value() && pinned.members[0].prior->verdict == "maybe");
+  const BulkPreview preview = preview_bulk(pinned, {a, c});
+  assert(preview.count == 3);
+  assert(preview.hidden_names.size() == 1 && preview.hidden_names[0] == "b.png");
+  const std::string text = format_bulk_preview("keep", preview);
+  assert(text.find("3 selected") != std::string::npos);
+  assert(text.find("b.png") != std::string::npos);
+  assert(classify_write(200, false) == BulkOutcome::Confirmed);
+  assert(classify_write(409, false) == BulkOutcome::Rejected);
+  assert(classify_write(0, false) == BulkOutcome::Unknown);
+  assert(classify_write(503, false) == BulkOutcome::Unknown);
+  assert(classify_write(200, true) == BulkOutcome::Unknown);
+  std::vector<BulkItemResult> results = {
+      {"k1", "a.png", BulkOutcome::Confirmed, ""},
+      {"k2", "b.png", BulkOutcome::Rejected, ""},
+      {"k3", "c.png", BulkOutcome::Unknown, ""},
+  };
+  const std::string listed = format_bulk_results(results);
+  assert(listed.find("Confirmed: a.png") != std::string::npos);
+  assert(listed.find("Rejected: b.png") != std::string::npos);
+  assert(listed.find("Unknown: c.png") != std::string::npos);
+  Verdict written;
+  written.verdict = "keep";
+  written.op_id = "bulk-1:concepts::a.png";
+  written.ts = 9;
+  assert(classify_reread(written, prior, "keep", written.op_id) == BulkOutcome::Confirmed);
+  assert(classify_reread(prior, prior, "keep", written.op_id) == BulkOutcome::Unknown);
+  Verdict other;
+  other.verdict = "reject";
+  other.ts = 11;
+  assert(classify_reread(other, prior, "keep", written.op_id) == BulkOutcome::Rejected);
+  assert(bulk_item_op_id("bulk-1", "concepts::a.png") == "bulk-1:concepts::a.png");
+  UndoItemResult restored;
+  restored.name = "a.png";
+  restored.restored = true;
+  UndoItemResult conflict;
+  conflict.name = "b.png";
+  conflict.conflict = true;
+  const std::string undo_text = format_undo_results({restored, conflict});
+  assert(undo_text.find("Undo restored: a.png") != std::string::npos);
+  assert(undo_text.find("Conflict: b.png") != std::string::npos);
+}
+
 void test_verdict_filter() {
   VerdictIndex verdicts;
   std::vector<GridItem> items(4);
@@ -562,6 +623,7 @@ int main() {
   test_position_and_hint();
   test_display_helpers();
   test_struct_parsers();
+  test_bulk_review();
   test_verdict_filter();
   test_tag_filter();
   test_thumb_helpers();

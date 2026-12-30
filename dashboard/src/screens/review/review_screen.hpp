@@ -12,6 +12,7 @@
 #include "net/api_link.hpp"
 #include "ui/frame/background_job.hpp"
 
+#include <functional>
 #include <set>
 
 #include <QHash>
@@ -102,6 +103,14 @@ class ReviewWidget : public QWidget {
   void show_grid_items(std::vector<GridItem> items);
   // Open the 1-based index in the filtered set. No-op when out of range.
   void open_filtered_index(int index_1based);
+  // Bulk review (#541). Tests drive selection, preview, confirm and undo.
+  void select_item(const std::string& key, bool additive, bool range);
+  void request_bulk_verdict(const std::string& verdict);
+  void confirm_bulk_verdict();
+  void undo_last_bulk();
+  QString bulk_preview_text() const;
+  QString bulk_result_text() const;
+  std::vector<std::string> selected_keys() const;
 
   QSize minimumSizeHint() const override;
 
@@ -146,6 +155,14 @@ class ReviewWidget : public QWidget {
   void step_open(int delta);
   void submit_verdict(const std::string& verdict);
   void submit_compare_verdict(const std::string& verdict);
+  void on_grid_clicked(const std::string& key);
+  void refresh_bulk_bar();
+  void post_next_bulk();
+  void finish_bulk();
+  void post_next_undo();
+  void finish_undo();
+  void reread_then(const PinnedMember& member, const std::string& intended_verdict,
+                   const std::string& op_id, std::function<void(BulkOutcome, const std::string&)> done);
   void sync_group_step(int delta_frames);
   void mark_seen_local(const GridItem& item);
   void post_seen(const GridItem& item);
@@ -214,6 +231,24 @@ class ReviewWidget : public QWidget {
   std::set<std::string> seen_local_;    // opened this session (web seenKeys)
   std::set<std::string> marking_seen_;  // in-flight /media/seen posts
   int listing_generation_ = 0;  // stale-response guard for async listings
+  std::set<std::string> selected_keys_;
+  std::string selection_anchor_;
+  PinnedSelection pinned_;
+  std::string pending_bulk_verdict_;
+  std::string last_bulk_id_;
+  std::string last_bulk_verdict_;
+  std::vector<BulkItemResult> bulk_results_;
+  std::vector<UndoItemResult> undo_results_;
+  std::size_t bulk_index_ = 0;
+  std::size_t undo_index_ = 0;
+  bool bulk_preview_ready_ = false;
+  bool bulk_in_flight_ = false;
+  QLabel* bulk_label_ = nullptr;
+  QPushButton* bulk_keep_btn_ = nullptr;
+  QPushButton* bulk_maybe_btn_ = nullptr;
+  QPushButton* bulk_reject_btn_ = nullptr;
+  QPushButton* bulk_confirm_btn_ = nullptr;
+  QPushButton* bulk_undo_btn_ = nullptr;
 
   // Widgets (owned by layouts).
   QLabel* error_label_ = nullptr;

@@ -75,6 +75,11 @@ void ReviewWidget::keyPressEvent(QKeyEvent* event) {
     QWidget::keyPressEvent(event);
     return;
   }
+  if (event->key() == Qt::Key_Z && event->modifiers() == Qt::ControlModifier) {
+    event->accept();
+    undo_last_bulk();
+    return;
+  }
   const auto action = review_action_for_key(stdstr(key_name(event)), !open_key_.empty());
   if (!action.has_value()) {
     QWidget::keyPressEvent(event);
