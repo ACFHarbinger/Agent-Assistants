@@ -352,6 +352,7 @@ class StitchWorkspaceWidget : public QWidget {
     void on_save_and_rerun();
     void on_load_rerun_output();
     void on_open_ab();
+    void on_compare_pixels();
 
     // Hybrid HITL slots
     void on_hitl_selection_changed();

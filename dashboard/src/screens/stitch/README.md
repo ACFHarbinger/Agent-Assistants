@@ -13,10 +13,16 @@ Qt 6 Widgets + Qt-free C++17 core porting both `Stitch` and `StitchWorkspace` na
 
 A save records disabled edges. The rerun reads the cached matches and confirms
 a fresh solve in the local pose sidecar. Disconnected edits need a bridge
-restored. Compare pixels follows one world position across original and repair,
-even when the canvas shifts. Move the horizontal or vertical slider with arrow
-keys for one-pixel steps. Cyan shows new edge strength, magenta shows lost
-strength. Inspect A/B remains available for full-canvas inspection.
+restored. Compare pixels follows one world position across linked native-pixel
+views of original, repair and the signed Sobel residual, even when the canvas
+shifts. The same dialog can warp a source frame onto the output and show the
+signed residual against that warp. Each view has a nearest-neighbour loupe at
+native pixels. Click a view to move the shared centre. Move the horizontal or
+vertical slider with arrow keys for one-pixel steps. Cyan shows new edge
+strength, magenta shows lost strength. Statistics stay at gain 1. Swipe, blink,
+difference and the unsigned edge view stay on Inspect. Inspect A/B remains
+available for full-canvas inspection. The paired human trial on seeded faults
+is still open.
 
 ## Build & Test
 

@@ -48,6 +48,7 @@ add_screen(stitch
   QT stitch_screen.cpp stitch_screen_actions.cpp stitch_screen.hpp
     workspace_screen.cpp workspace_screen_tabs.cpp workspace_screen_apply.cpp
     workspace_screen_hitl.cpp workspace_screen_blind_ab.cpp workspace_screen.hpp
+    repair_compare.cpp repair_compare.hpp repair_pixels.hpp
     pan_labeler_detail.hpp workspace_screen_pan_labeler.cpp
     workspace_screen_pan_labeler_canvas.cpp workspace_screen_pan_labeler_actions.cpp)
 add_screen_test(NAME stitch_core_tests DIR stitch SOURCES stitch_core_test.cpp LINK stitch_core)

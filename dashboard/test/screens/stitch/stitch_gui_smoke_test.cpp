@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <cassert>
@@ -153,6 +154,29 @@ int main(int argc, char** argv) {
     assert(normal.summary() == bright.summary() && low != high);
     diagonal.setPixel(0, 0, 0);
     assert(!qAlpha(repair::edge_change(im, diagonal).pixel(1, 1)));
+    QImage mark(16, 16, QImage::Format_ARGB32);
+    mark.fill(qRgb(10, 20, 30));
+    mark.setPixel(5, 6, qRgb(200, 10, 10));
+    const QImage loupe = repair::native_loupe(mark, QPoint(5, 6));
+    assert(loupe.size() == QSize(repair::kLoupeSpan, repair::kLoupeSpan));
+    assert(loupe.pixel(repair::kLoupeSpan / 2, repair::kLoupeSpan / 2) == qRgb(200, 10, 10));
+    const QImage zoomed = repair::magnify_nearest(loupe);
+    assert(zoomed.size() == QSize(repair::kLoupeSpan * repair::kLoupeScale,
+                                  repair::kLoupeSpan * repair::kLoupeScale));
+    assert(zoomed.pixel(repair::kLoupeScale * (repair::kLoupeSpan / 2),
+                        repair::kLoupeScale * (repair::kLoupeSpan / 2)) == qRgb(200, 10, 10));
+    QImage source(8, 8, QImage::Format_ARGB32);
+    source.fill(qRgb(0, 0, 0));
+    source.setPixel(2, 3, qRgb(255, 0, 0));
+    const QImage warped = repair::warp_source_frame(source, {1, 0, 1}, QPoint(0, 0), QSize(10, 8));
+    assert(warped.pixel(3, 3) == qRgb(255, 0, 0));
+    assert(!qAlpha(warped.pixel(0, 0)));
+    QImage torn = warped;
+    for (int y = 0; y < torn.height(); ++y) torn.setPixel(6, y, qRgb(255, 255, 255));
+    repair::EdgeStats source_stats;
+    const QImage vs_source = repair::edge_change(warped, torn, &source_stats, 1);
+    assert(source_stats.added > 0);
+    assert(vs_source.pixel(6, 4) == qRgb(0, 255, 255) || vs_source.pixel(5, 4) == qRgb(0, 255, 255));
     QFile meta(tmp.filePath("poses.json"));
     assert(meta.open(QIODevice::WriteOnly));
     meta.write(R"({"method":"stitcher_v0_resolved","panorama_origin":[-8,0]})");
@@ -184,6 +208,17 @@ int main(int argc, char** argv) {
     assert(compare && compare->isEnabled());
     compare->click();
     assert(ws.findChildren<QSlider*>().size() >= 2);
+    assert(ws.findChild<QLabel*>("stitchRepairLoupe0"));
+    assert(ws.findChild<QLabel*>("stitchRepairLoupe1"));
+    assert(ws.findChild<QLabel*>("stitchRepairLoupe2"));
+    assert(ws.findChild<QComboBox*>("stitchRepairMode"));
+    auto* repair_x = ws.findChild<QSlider*>("stitchRepairX");
+    auto* loupe0 = ws.findChild<QLabel*>("stitchRepairLoupe0");
+    assert(repair_x && loupe0 && !loupe0->pixmap().isNull());
+    const int before = repair_x->value();
+    repair_x->setValue(before + 1);
+    assert(repair_x->value() == before + 1);
+    assert(!loupe0->pixmap().isNull());
     ws.start_blind_ab(a, b, false);
     assert(ws.blind_ab().active && !ws.blind_ab().revealed);
     ws.record_blind_ab_rating("A", 4, 2, false, false, false, false, "crisp");

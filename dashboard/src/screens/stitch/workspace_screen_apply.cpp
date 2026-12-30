@@ -99,6 +99,9 @@ void StitchWorkspaceWidget::apply_workspace_json(const std::string& json_text) {
     analyze_animation_clusters();
     load_rerun_btn_->setEnabled(false);
     ab_btn_->setEnabled(false);
+    const auto loaded_poses = repair::poses(data_.poses_path);
+    compare_pixels_btn_->setEnabled(repair::has_origin(loaded_poses) && !data_.output_path.empty()
+                                    && !data_.frames.empty());
 }
 
 void StitchWorkspaceWidget::apply_saved_adjustments_json(const std::string& json_text) {
@@ -147,8 +150,10 @@ void StitchWorkspaceWidget::apply_rerun_json(const std::string& json_text) {
     const std::string ab = inspect_local_ab_target(data_.output_path, rerun_->output_path);
     ab_btn_->setEnabled(!ab.empty());
     const auto metadata = repair::poses(rerun_->poses_path);
-    compare_pixels_btn_->setEnabled(!ab.empty() && metadata.contains("panorama_origin")
-                                    && !data_.poses_path.empty());
+    compare_pixels_btn_->setEnabled((!ab.empty() && metadata.contains("panorama_origin")
+                                     && !data_.poses_path.empty())
+                                    || (repair::has_origin(repair::poses(data_.poses_path))
+                                        && !data_.frames.empty()));
     // The rerun writes a NEW adjustments path. Compare the source field in its pose
     // sidecar to the saved version, so an older solve cannot clear a later warning.
     const bool matches_save = !saved_ || saved_->adjustments_path.empty() ||
@@ -463,6 +468,21 @@ void StitchWorkspaceWidget::on_hitl_toggle_enabled() {
         refresh_hitl_canvas();
         return;
     }
+}
+
+void StitchWorkspaceWidget::on_compare_pixels() {
+    std::vector<repair::SourceFrame> sources;
+    for (const auto& f : data_.frames) {
+        const auto it = edits_.find(f.index);
+        const FrameEdit* ed = it == edits_.end() ? nullptr : &it->second;
+        if (!effective_enabled(f, ed) || f.path.empty()) continue;
+        sources.push_back({QString::fromStdString(f.path), QString("#%1").arg(f.index),
+                           {f.base_tx + effective_dtx(f, ed), f.base_ty + effective_dty(f, ed),
+                            f.base_scale + effective_dscale(f, ed)}});
+    }
+    const std::string repair_path = rerun_ ? rerun_->output_path : std::string();
+    const std::string repair_poses = rerun_ ? rerun_->poses_path : std::string();
+    repair::compare(this, data_.output_path, repair_path, data_.poses_path, repair_poses, sources);
 }
 
 }  // namespace rp::dashboard::stitch

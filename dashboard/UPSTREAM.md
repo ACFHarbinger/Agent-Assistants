@@ -1043,6 +1043,8 @@ did not are verbatim at the new pin.
 | `src/screens/stats/stats_screen.hpp` | verbatim | |
 | `src/screens/stitch/README.md` | adapted | Document digest-bound graph edits and repair comparisons. |
 | `src/screens/stitch/repair_compare.hpp` | ca-only | Inspect aligned original, repaired and residual pixels. |
+| `src/screens/stitch/repair_compare.cpp` | ca-only | Linked native-pixel repair views, loupe and source-frame residual (#453). |
+| `src/screens/stitch/repair_pixels.hpp` | ca-only | Native loupe crop and centre-based source-frame warp (#453). |
 | `src/screens/stitch/stitch_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. Explicit `StitchInputItem` initializers; moves `parse_stitch_inputs_param` to `stitch_model_json.cpp` (#597). |
 | `src/screens/stitch/stitch_model_detail.hpp` | ca-only | Helpers and private types split out of `stitch_model.cpp`. Adds image extension filter and `append`/`replace` flag parser (#597). |
 | `src/screens/stitch/stitch_model_json.cpp` | ca-only | Definitions split out of `stitch_model.cpp`. Parses JSON array payloads, `rp.selection_manifest.v1`, sidecar filter, and `append`/`replace` mode (#597). Job payload carries `frame_metadata` roles, including Bridge (#612). |
@@ -1529,7 +1531,7 @@ did not are verbatim at the new pin.
 | `test/screens/stitch/pan_labeler_core_test.cpp` | ca-only | Cut toggle, pan spans, suggestion import, and anonymized JSON round-trip. |
 | `test/screens/stitch/pan_labeler_gui_smoke_test.cpp` | ca-only | Offscreen keyboard labelling and anonymized save on synthetic PNGs. |
 | `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. Updates `StitchInputItem` aggregate initializers for zero `-Wmissing-field-initializers` (#597). |
-| `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Bridge marks a registration-only input (#612). Expects the pan labeler tab. |
+| `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Bridge marks a registration-only input (#612). Expects the pan labeler tab. Covers the repair loupe, linked sliders and source-frame residual (#453). |
 | `test/screens/stitch/stitch_live_test.cpp` | adapted | Initialize both optional input identifiers for warning-clean builds. |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
 | `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
