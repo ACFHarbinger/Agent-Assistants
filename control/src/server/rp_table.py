@@ -77,6 +77,7 @@ from src.server.rp_handlers import (
     research_runs,
     review,
     run_index,
+    stitch_repair,
     stitch_ws,
     t1_batch,
     tasks,
@@ -345,6 +346,9 @@ _FILES = (
     ("GET", "/stitch/workspace", OVERSEER, lambda r: stitch_ws.workspace(r.q("path"))),
     ("POST", "/stitch/adjustments", OVERSEER, lambda r: stitch_ws.write_adjustments(r.body)),
     ("POST", "/stitch/rerun", OVERSEER, lambda r: stitch_ws.rerun(r.body)),
+    ("GET", "/stitch-repair", OVERSEER, lambda r: stitch_repair.session(r.q("name"))),
+    ("POST", "/stitch-repair/save", OVERSEER, lambda r: stitch_repair.save(r.body)),
+    ("POST", "/stitch-repair/measure", OVERSEER, lambda r: stitch_repair.measure(r.body)),
 )
 
 _PT = "/playtests/sessions/{id32}"
@@ -529,6 +533,7 @@ _READ_METHODS = frozenset({"GET", "HEAD"})
 # Overseer-only for every method.
 _ALL_PATHS = frozenset({
     "/stitch/workspace", "/stitch/adjustments", "/stitch/rerun",  # pipeline output sidecars
+    "/stitch-repair", "/stitch-repair/save", "/stitch-repair/measure",
     "/playtests",
     "/bus/claims", "/bus/board", "/bus/questions", "/bus/answer", "/bus/task",  # agent bus claims/board/questions/answers/tasks
     "/board/project", "/board/project/move",  # GitHub Project kanban mirror and card moves

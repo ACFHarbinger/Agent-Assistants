@@ -57,6 +57,17 @@ add_screen_program(stitch_live_test DIR stitch SOURCES stitch_live_test.cpp LINK
 add_screen_test(NAME stitch_gui_smoke_test DIR stitch SOURCES stitch_gui_smoke_test.cpp LINK stitch_qt GUI)
 add_screen_test(NAME pan_labeler_gui_smoke_test DIR stitch SOURCES pan_labeler_gui_smoke_test.cpp LINK stitch_qt GUI)
 
+# ---- stitch repair (HITL-DASH #652) ------------------------------------------
+add_screen(stitch_repair
+  CORE stitch_repair_model.cpp stitch_repair_model.hpp
+  CORE_LINK dashboard_core
+  QT register.cpp register.hpp stitch_repair_canvas.cpp stitch_repair_canvas.hpp
+     stitch_repair_screen.cpp stitch_repair_screen.hpp)
+add_screen_test(NAME stitch_repair_core_tests DIR stitch_repair
+  SOURCES stitch_repair_core_test.cpp LINK stitch_repair_core)
+add_screen_test(NAME stitch_repair_gui_smoke_test DIR stitch_repair
+  SOURCES stitch_repair_gui_smoke_test.cpp LINK stitch_repair_qt screen_common_qt GUI)
+
 # ---- review ------------------------------------------------------------------
 # Embedded clip playback reuses the Extract player when it is built.
 # The icon set is game art kept in the host repository; see cmake/DashboardIcons.cmake.

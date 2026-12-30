@@ -1359,6 +1359,8 @@ did not are verbatim at the new pin.
 | `test/screens/ca_topology/topology_core_test.cpp` | ca-only |  |
 | `test/screens/ballots/ballots_core_test.cpp` | ca-only | Native Ballot & Review Hub core tests. |
 | `test/screens/ballots/ballots_gui_smoke_test.cpp` | ca-only | Native Ballot & Review Hub GUI smoke tests. |
+| `test/screens/stitch_repair/stitch_repair_core_test.cpp` | ca-only | Manual stitch repair core tests (#652). |
+| `test/screens/stitch_repair/stitch_repair_gui_smoke_test.cpp` | ca-only | Manual stitch repair GUI smoke tests (#652). |
 | `test/screens/caption_review/caption_review_core_test.cpp` | ca-only | Native caption review. |
 | `test/screens/caption_review/caption_review_gui_smoke_test.cpp` | ca-only | Native caption review. |
 | `test/screens/cast/cast_card_editor_gui_test.cpp` | ca-only | |
@@ -1597,6 +1599,15 @@ did not are verbatim at the new pin.
 | `src/screens/extract/image_cutter/auto_panels.hpp` | ca-only | Deterministic comic/manga `Auto Panels` detector declarations (#594). |
 | `src/screens/extract/image_cutter/image_cutter_auto.cpp` | ca-only | `SheetOverlayCanvas` polygon/handle rendering and drag isolation (#594). |
 | `src/screens/stitch/stitch_screen_handoff.hpp` | ca-only | Header-only `SelectionManifest` and ordered member preview banner helpers for `StitchWidget` (#597). |
+| `src/screens/stitch_repair/README.md` | ca-only | Manual stitch repair (#652): Cross places seams and masks. |
+| `src/screens/stitch_repair/register.cpp` | ca-only | Manual stitch repair screen factory (#652). |
+| `src/screens/stitch_repair/register.hpp` | ca-only | Manual stitch repair screen factory (#652). |
+| `src/screens/stitch_repair/stitch_repair_canvas.cpp` | ca-only | Hand seam/mask canvas with stitch compare views (#652). |
+| `src/screens/stitch_repair/stitch_repair_canvas.hpp` | ca-only | Hand seam/mask canvas with stitch compare views (#652). |
+| `src/screens/stitch_repair/stitch_repair_model.cpp` | ca-only | Qt-free hand-placed seam/mask document (#652). |
+| `src/screens/stitch_repair/stitch_repair_model.hpp` | ca-only | Qt-free hand-placed seam/mask document (#652). |
+| `src/screens/stitch_repair/stitch_repair_screen.cpp` | ca-only | Manual stitch repair screen (#652). |
+| `src/screens/stitch_repair/stitch_repair_screen.hpp` | ca-only | Manual stitch repair screen (#652). |
 | `test/app/pipeline_strip_test.cpp` | ca-only | Offscreen test for the job strip against a canned control server: its line, when it shows, what its stop button asks (#600, #636). |
 | `test/core/workflow_recipes_test.cpp` | ca-only | Qt-free unit test for `WorkflowRecipeStore` CRUD, sanitization, and persistence (#600). |
 | `test/screens/dataset/dataset_race_test.cpp` | ca-only | Regression test verifying reverse-order stale dataset completion rejection (#599). |

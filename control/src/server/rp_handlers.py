@@ -84,6 +84,7 @@ dataset_stats, gpu_usage = _from("src.dashboard.research", "dataset_stats", "gpu
 (training_plan,) = _from("src.dashboard.research.training_plan", "training_plan")
 ballots, caption_review, extract, stitch_ws = _from(
     "src.dashboard.review", "ballots", "caption_review", "extract", "stitch_ws")
+(stitch_repair,) = _from("src.dashboard", "stitch_repair")
 (media_store,) = _from("src.dashboard.review", "media")
 (media_meta,) = _from("src.dashboard.review", "meta")
 (best_of_four,) = _from("src.dashboard.review.blind", "best_of_four")
