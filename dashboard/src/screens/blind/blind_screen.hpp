@@ -16,6 +16,7 @@
 #include <QWidget>
 
 #include <map>
+#include <optional>
 #include <string>
 
 #include "blind_model.hpp"
@@ -49,6 +50,7 @@ class BlindWidget : public QWidget {
   int current_pair_row() const;
   std::string current_pair_id() const;
   QString progress_text() const;
+  QString pooled_results_text() const;
   // Action triggers for command palette (#250).
   void trigger_save_draft();
   void trigger_submit();
@@ -65,6 +67,7 @@ class BlindWidget : public QWidget {
   void store_edits();
   void load_pair();
   void load_results();
+  void render_pooled_results();
   void update_enabled();
   void load_info(const std::string& pack);
   void save(bool submit);
@@ -113,7 +116,15 @@ class BlindWidget : public QWidget {
   QCheckBox* wrong_ = nullptr;
   QPushButton* retry_pair_ = nullptr;
   QTextEdit* reveal_view_ = nullptr;
+  QTextEdit* pooled_view_ = nullptr;
   BestOfFourWidget* best_of_four_ = nullptr;
+  std::optional<Leaderboard> pooled_board_;
+  std::optional<VerdictSummary> pooled_verdicts_;
+  std::optional<NextPair> pooled_next_;
+  int pooled_pending_ = 0;
+  QString pooled_board_error_;
+  QString pooled_verdicts_error_;
+  QString pooled_next_error_;
 };
 
 class BlindScreen : public rp::dashboard::Screen {

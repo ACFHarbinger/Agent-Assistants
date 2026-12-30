@@ -178,6 +178,15 @@ void BlindWidget::build_ui() {
   reveal_view_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
   reveal_view_->hide();
   layout->addWidget(reveal_view_, 1);
+
+  pooled_view_ = new QTextEdit(this);
+  pooled_view_->setObjectName("blindPooledResults");
+  pooled_view_->setAccessibleName(tr("Pooled blind results"));
+  pooled_view_->setReadOnly(true);
+  pooled_view_->setMaximumHeight(160);
+  pooled_view_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  layout->addWidget(pooled_view_);
+  render_pooled_results();
   connect(reviewer_edit_, &QLineEdit::textChanged, this, [this] { clear_review(); });
   connect(reviewer_edit_, &QLineEdit::editingFinished, this, [this] {
     if (!ready_ && !pack_.empty()) load_info(pack_);
@@ -357,6 +366,10 @@ QString BlindWidget::progress_text() const {
   return progress_label_ ? progress_label_->text() : QString();
 }
 
+QString BlindWidget::pooled_results_text() const {
+  return pooled_view_ ? pooled_view_->toPlainText() : QString();
+}
+
 void BlindWidget::set_api(ApiClient* api) {
   if (api_ == api) return;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
@@ -410,6 +423,14 @@ void BlindWidget::clear_review() {
   retry_pair_->hide();
   reveal_view_->clear();
   reveal_view_->hide();
+  pooled_board_.reset();
+  pooled_verdicts_.reset();
+  pooled_next_.reset();
+  pooled_pending_ = 0;
+  pooled_board_error_.clear();
+  pooled_verdicts_error_.clear();
+  pooled_next_error_.clear();
+  render_pooled_results();
   status_label_->clear();
   set_error_text({});
   update_progress();
@@ -654,6 +675,7 @@ void BlindWidget::set_info(const PackInfo& info) {
       std::to_string(info.pairs.size()) + " pairs · " +
       std::to_string(info.reviewers.size()) + " reviewers · " +
       (info.revealed ? "revealed" : "blind")));
+  render_pooled_results();
 }
 
 void BlindWidget::set_pick(const std::string& pair, const Pick& pick) {
@@ -699,55 +721,90 @@ void BlindWidget::set_reveal(const Reveal& reveal) {
   load_results();
 }
 
+void BlindWidget::render_pooled_results() {
+  if (!pooled_view_) return;
+  if (!info_.revealed) {
+    pooled_view_->setPlainText(QString::fromStdString(format_pooled_results(false, nullptr, nullptr, nullptr)));
+    return;
+  }
+  if (pooled_pending_ > 0 && !pooled_board_ && !pooled_verdicts_ && !pooled_next_ &&
+      pooled_board_error_.isEmpty() && pooled_verdicts_error_.isEmpty() && pooled_next_error_.isEmpty()) {
+    pooled_view_->setPlainText(tr("Loading pooled results…"));
+    return;
+  }
+  QString text = QString::fromStdString(format_pooled_results(
+      true, pooled_board_ ? &*pooled_board_ : nullptr,
+      pooled_verdicts_ ? &*pooled_verdicts_ : nullptr,
+      pooled_next_ ? &*pooled_next_ : nullptr));
+  if (!pooled_board_error_.isEmpty())
+    text += tr("Leaderboard unavailable. %1\n").arg(pooled_board_error_);
+  if (!pooled_next_error_.isEmpty())
+    text += tr("Next pair unavailable. %1\n").arg(pooled_next_error_);
+  if (!pooled_verdicts_error_.isEmpty())
+    text += tr("Verdicts unavailable. %1\n").arg(pooled_verdicts_error_);
+  pooled_view_->setPlainText(text);
+}
+
 void BlindWidget::load_results() {
+  render_pooled_results();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || !info_.revealed) return;
   reveal_view_->show();
-  // These are overseer-only. Pack visibility alone must never trigger this.
+  // These routes name variants. Pack visibility alone must never trigger this.
+  pooled_board_.reset();
+  pooled_verdicts_.reset();
+  pooled_next_.reset();
+  pooled_board_error_.clear();
+  pooled_verdicts_error_.clear();
+  pooled_next_error_.clear();
+  pooled_pending_ = 3;
+  render_pooled_results();
   const QString suffix = "?pack=" + QString::fromStdString(url_encode(pack_));
   const QString base = "/research/bench/blind/";
-  for (const QString& name : {QString("leaderboard"), QString("next-pair"), QString("verdicts")}) {
-    const QString path = base + name + (name == "verdicts" ? QString() : suffix);
-    request(api_, this, path, [this, gen = generation_, name](const ApiResponse& resp) {
-      if (gen != generation_ || !info_.revealed) return;
-      const auto obj = resp.json.object();
-      QStringList lines;
-      if (!resp.ok) {
-        lines << tr("%1 unavailable. %2").arg(name, resp.error);
-      } else if (name == "verdicts") {
-        lines << tr("Library verdicts · %1 files").arg(obj["files"].toInt());
-        const auto counts = obj["verdicts"].toObject();
-        for (auto it = counts.begin(); it != counts.end(); ++it)
-          lines << tr("%1 · %2").arg(it.key()).arg(it.value().toInt());
-      } else if (obj["pack"].toString().toStdString() != pack_) {
-        return;
-      } else if (name == "next-pair") {
-        const auto next = obj["next_pair"].toObject();
-        lines << (next["left"].isString() && next["right"].isString()
-                     ? tr("Suggested comparison · %1 vs %2")
-                           .arg(next["left"].toString(), next["right"].toString())
-                     : tr("No further comparison suggested."));
-      } else if (obj["revealed"].toBool()) {
-        const auto rows = obj["leaderboard"].toArray();
-        lines << tr("Pooled results · %1 comparisons").arg(obj["n_outcomes"].toInt());
-        if (!obj["connected"].toBool()) lines << tr("Separate groups cannot be ranked together.");
-        for (const auto& value : rows) {
-          const auto row = value.toObject();
-          const auto rating = row["estimable"].toBool() && obj["connected"].toBool()
-                                  ? QString::number(row["rating"].toDouble(), 'f', 2)
-                                  : tr("Not enough comparisons");
-          lines << tr("%1 · %2 wins, %3 losses · %4")
-                       .arg(row["item"].toString()).arg(row["wins"].toInt())
-                       .arg(row["losses"].toInt()).arg(rating);
-        }
-      }
-      if (!lines.isEmpty()) {
-        auto cursor = reveal_view_->textCursor();
-        cursor.movePosition(QTextCursor::End);
-        cursor.insertText("\n" + lines.join("\n") + "\n");
-      }
-    });
-  }
+  auto finish = [this, gen = generation_] {
+    if (gen != generation_ || !info_.revealed) return;
+    if (pooled_pending_ > 0) --pooled_pending_;
+    render_pooled_results();
+  };
+  request(api_, this, base + "leaderboard" + suffix, [this, gen = generation_, finish](const ApiResponse& resp) {
+    if (gen != generation_ || !info_.revealed) return;
+    json_lite::Value root;
+    Leaderboard board;
+    if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+        !parse_leaderboard(root, board) || board.pack != pack_ || !board.revealed) {
+      pooled_board_.reset();
+      pooled_board_error_ = resp.ok ? tr("unreadable reply") : resp.error;
+    } else {
+      pooled_board_ = std::move(board);
+    }
+    finish();
+  });
+  request(api_, this, base + "next-pair" + suffix, [this, gen = generation_, finish](const ApiResponse& resp) {
+    if (gen != generation_ || !info_.revealed) return;
+    json_lite::Value root;
+    NextPair next;
+    if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+        !parse_next_pair(root, next) || next.pack != pack_) {
+      pooled_next_.reset();
+      pooled_next_error_ = resp.ok ? tr("unreadable reply") : resp.error;
+    } else {
+      pooled_next_ = std::move(next);
+    }
+    finish();
+  });
+  request(api_, this, base + "verdicts", [this, gen = generation_, finish](const ApiResponse& resp) {
+    if (gen != generation_ || !info_.revealed) return;
+    json_lite::Value root;
+    VerdictSummary verdicts;
+    if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
+        !parse_verdict_summary(root, verdicts)) {
+      pooled_verdicts_.reset();
+      pooled_verdicts_error_ = resp.ok ? tr("unreadable reply") : resp.error;
+    } else {
+      pooled_verdicts_ = std::move(verdicts);
+    }
+    finish();
+  });
 #endif
 }
 
