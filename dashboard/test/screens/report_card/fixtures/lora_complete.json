@@ -1,0 +1,172 @@
+{
+  "name": "lora_complete",
+  "advisory": true,
+  "picks_winner": false,
+  "note": "advisory; the overseer picks the checkpoint",
+  "answers": [
+    {
+      "question": "did it learn",
+      "answer": "partly",
+      "colour": "yellow",
+      "threshold": "smoothed train_loss drop above 50% green, 20% to 50% yellow",
+      "source": "metrics.jsonl train_loss",
+      "evidence": [
+        {
+          "id": "train_loss@0",
+          "label": "first train_loss",
+          "source": "metrics.jsonl train_loss",
+          "step": 0,
+          "value": 0.5
+        },
+        {
+          "id": "train_loss@100",
+          "label": "last train_loss",
+          "source": "metrics.jsonl train_loss",
+          "step": 100,
+          "value": 0.3
+        },
+        {
+          "id": "smooth_first@0",
+          "label": "smoothed first",
+          "source": "metrics.jsonl train_loss",
+          "step": 0,
+          "value": 0.5
+        },
+        {
+          "id": "smooth_last@100",
+          "label": "smoothed last",
+          "source": "metrics.jsonl train_loss",
+          "step": 100,
+          "value": 0.39999999999999997
+        },
+        {
+          "id": "drop",
+          "label": "smoothed drop",
+          "source": "metrics.jsonl train_loss",
+          "value": 0.20000000000000007
+        }
+      ],
+      "detail": "smoothed drop 0.2000",
+      "advisory": true
+    },
+    {
+      "question": "is it overfitting",
+      "answer": "no validation loss logged",
+      "colour": "abstain",
+      "threshold": "train/validation gap above 0.20, or validation rising while train falls",
+      "source": "metrics.jsonl val_loss and train_loss",
+      "evidence": [
+        {
+          "id": "val_loss",
+          "label": "no validation loss logged",
+          "source": "metrics.jsonl val_loss and train_loss"
+        }
+      ],
+      "detail": "no validation loss logged",
+      "advisory": true
+    },
+    {
+      "question": "what to try next",
+      "answer": "log validation loss",
+      "colour": "abstain",
+      "threshold": "dataset first; capture missing curves before any other change",
+      "source": "the other two answers",
+      "evidence": [
+        {
+          "id": "learned",
+          "label": "partly",
+          "source": "metrics.jsonl train_loss"
+        },
+        {
+          "id": "overfit",
+          "label": "no validation loss logged",
+          "source": "metrics.jsonl val_loss and train_loss"
+        }
+      ],
+      "detail": "no validation loss logged",
+      "advisory": true
+    }
+  ],
+  "learned": {
+    "question": "did it learn",
+    "answer": "partly",
+    "colour": "yellow",
+    "threshold": "smoothed train_loss drop above 50% green, 20% to 50% yellow",
+    "source": "metrics.jsonl train_loss",
+    "evidence": [
+      {
+        "id": "train_loss@0",
+        "label": "first train_loss",
+        "source": "metrics.jsonl train_loss",
+        "step": 0,
+        "value": 0.5
+      },
+      {
+        "id": "train_loss@100",
+        "label": "last train_loss",
+        "source": "metrics.jsonl train_loss",
+        "step": 100,
+        "value": 0.3
+      },
+      {
+        "id": "smooth_first@0",
+        "label": "smoothed first",
+        "source": "metrics.jsonl train_loss",
+        "step": 0,
+        "value": 0.5
+      },
+      {
+        "id": "smooth_last@100",
+        "label": "smoothed last",
+        "source": "metrics.jsonl train_loss",
+        "step": 100,
+        "value": 0.39999999999999997
+      },
+      {
+        "id": "drop",
+        "label": "smoothed drop",
+        "source": "metrics.jsonl train_loss",
+        "value": 0.20000000000000007
+      }
+    ],
+    "detail": "smoothed drop 0.2000",
+    "advisory": true
+  },
+  "overfit": {
+    "question": "is it overfitting",
+    "answer": "no validation loss logged",
+    "colour": "abstain",
+    "threshold": "train/validation gap above 0.20, or validation rising while train falls",
+    "source": "metrics.jsonl val_loss and train_loss",
+    "evidence": [
+      {
+        "id": "val_loss",
+        "label": "no validation loss logged",
+        "source": "metrics.jsonl val_loss and train_loss"
+      }
+    ],
+    "detail": "no validation loss logged",
+    "advisory": true
+  },
+  "next": {
+    "question": "what to try next",
+    "answer": "log validation loss",
+    "colour": "abstain",
+    "threshold": "dataset first; capture missing curves before any other change",
+    "source": "the other two answers",
+    "evidence": [
+      {
+        "id": "learned",
+        "label": "partly",
+        "source": "metrics.jsonl train_loss"
+      },
+      {
+        "id": "overfit",
+        "label": "no validation loss logged",
+        "source": "metrics.jsonl val_loss and train_loss"
+      }
+    ],
+    "detail": "no validation loss logged",
+    "advisory": true
+  }
+}

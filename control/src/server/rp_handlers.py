@@ -63,6 +63,7 @@ lore, media, overseer, research, review = _from(
 (run_index,) = _from("src.dashboard.bench", "run_index")
 (bench_runs,) = _from("src.dashboard.bench", "runs")
 (bench_training,) = _from("src.dashboard.bench", "training")
+(training_report,) = _from("src.dashboard.training", "routes")
 (bible,) = _from("src.dashboard.bible", "bible")
 (workbench,) = _from("src.dashboard.bridge", "jobs")
 (cast,) = _from("src.dashboard.cast", "routes")

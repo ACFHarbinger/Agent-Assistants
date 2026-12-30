@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. Adds `workflow_recipes.cpp`, the pipeline status strip and six tests (#594, #597, #599, #600). Adds contact-sheet triage and the ApiClient owner test (#612). Adds the ApiClient timeout test. |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. Adds `workflow_recipes.cpp`, the pipeline status strip and six tests (#594, #597, #599, #600). Adds contact-sheet triage and the ApiClient owner test (#612). Adds the ApiClient timeout test. Links `report_card_qt`. |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -58,7 +58,7 @@ did not are verbatim at the new pin.
 | `src/app/main_window_desks.cpp` | ca-only | The sidebar's desk selector, the list a desk shows, and the walk over the sidebar's screens. |
 | `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
 | `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
-| `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
+| `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. Registers the report card screen (#553). |
 | `src/app/main_window_session.cpp` | ca-only | Shutdown session capture and scoped startup restore (`off` / `current_tab` / `current_category` / `whole_app`). |
 | `src/app/main_window_settings.cpp` | ca-only | Applies the preference rows Application Settings edits (appearance, background, shortcuts, log level) and its preview and batch hooks; clears Review's thumbnail cache for the Reset page. |
 | `src/app/session_state.cpp` | ca-only | Atomic per-account session snapshot file I/O, JSON serialization, and scope helpers. |
@@ -101,7 +101,7 @@ did not are verbatim at the new pin.
 | `src/core/job_list.hpp` | ca-only | The list behind the job strip: what a row says, how it is stopped and which screen it opens. |
 | `src/core/nav_desks.cpp` | ca-only | The six desks, the three screens pinned on top of each, and which desk shows after a screen is opened. |
 | `src/core/nav_desks.hpp` | ca-only | The sidebar's desks: the screens one kind of work needs, in working order. |
-| `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. Adds the `figure_lab` descriptor (Figure Lab). |
+| `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. Adds the `figure_lab` descriptor (Figure Lab). Adds the `report_card` descriptor (#553). |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
 | `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
 | `src/core/preference_catalog.hpp` | ca-only |  |
@@ -143,7 +143,7 @@ did not are verbatim at the new pin.
 | `src/net/api_link.hpp` | adapted | A widget's own client (none shared, as in tests) honours `CA_CONTROL_URL` instead of always dialling the default port. |
 | `src/net/token_store.cpp` | ca-only | System keyring through QtKeychain, else memory; never a file. |
 | `src/net/token_store.hpp` | ca-only | |
-| `src/screens/CMakeLists.txt` | merged | RP's screens, then the Agents screens (`agents`, `ca_*`, `whiteboard`) and their shell links; the icon qrc is generated by `cmake/DashboardIcons.cmake`. Lists the sibling sources of files split to stay at 500 lines or fewer. The Agents screens are in `agents_screens.cmake`. Includes `figure_lab/`. Registers the stitch pan labeler sources and tests. Registers the Agent Traces sources and tests on the telemetry screen. |
+| `src/screens/CMakeLists.txt` | merged | RP's screens, then the Agents screens (`agents`, `ca_*`, `whiteboard`) and their shell links; the icon qrc is generated by `cmake/DashboardIcons.cmake`. Lists the sibling sources of files split to stay at 500 lines or fewer. The Agents screens are in `agents_screens.cmake`. Includes `figure_lab/`. Registers the stitch pan labeler sources and tests. Registers the Agent Traces sources and tests on the telemetry screen. Registers the report card screen (#553). |
 | `src/screens/agents_screens.cmake` | ca-only | Targets of the Agents screens, split out of `CMakeLists.txt`; included in its scope. |
 | `src/screens/agents/ca_home_core.cpp` | ca-only | Planned Agents screens and `/health` description. |
 | `src/screens/agents/ca_home_core.hpp` | ca-only |  |
@@ -926,6 +926,13 @@ did not are verbatim at the new pin.
 | `src/screens/report/report_model.hpp` | verbatim | |
 | `src/screens/report/report_screen.cpp` | verbatim | |
 | `src/screens/report/report_screen.hpp` | verbatim | |
+| `src/screens/report_card/README.md` | ca-only | Advisory training report card and checkpoint tournament (#553). |
+| `src/screens/report_card/register.cpp` | ca-only | |
+| `src/screens/report_card/register.hpp` | ca-only | |
+| `src/screens/report_card/report_card_model.cpp` | ca-only | |
+| `src/screens/report_card/report_card_model.hpp` | ca-only | |
+| `src/screens/report_card/report_card_screen.cpp` | ca-only | |
+| `src/screens/report_card/report_card_screen.hpp` | ca-only | |
 | `src/screens/research/CMakeLists.txt` | adapted | Additive: `research_lab_core` on `research_core`, `research_lab_panel` on `research_qt`, and `research_lab_core_tests`. Lists the sibling sources of files split to stay at 500 lines or fewer. |
 | `src/screens/research/README.md` | adapted | Documents the Lab tab (`/ca/lab`) next to Journals, Runs, Graphs and Bench Lab. |
 | `src/screens/research/benchlab/README.md` | adapted | Describes the run comparison table: matched cells, keyboard, kept place and missing picks. |
@@ -1456,6 +1463,11 @@ did not are verbatim at the new pin.
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |
 | `test/screens/report/report_core_test.cpp` | verbatim | |
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/report_card/fixtures/lora_complete.json` | ca-only | Hand-read recorded LoRA run card (#553). |
+| `test/screens/report_card/fixtures/lora_partial.json` | ca-only | Hand-read partial recorded run card (#553). |
+| `test/screens/report_card/fixtures/toy.json` | ca-only | Hand-read toy run card (#553). |
+| `test/screens/report_card/report_card_core_test.cpp` | ca-only | |
+| `test/screens/report_card/report_card_gui_smoke_test.cpp` | ca-only | |
 | `test/screens/research/benchlab/bench_core_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | adapted | Waits until findChildren reports exactly two OG tiles after rebuild_grid. |
 | `test/screens/research/benchlab/bench_web_smoke_test.cpp` | adapted | Checks the run comparison table on two generated runs: every matched cell, four known answers, keyboard, and the kept place. |

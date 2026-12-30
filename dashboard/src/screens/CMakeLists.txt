@@ -498,6 +498,15 @@ add_screen_test(NAME report_core_tests DIR report SOURCES report_core_test.cpp L
 add_screen_test(NAME report_gui_smoke_test DIR report SOURCES report_gui_smoke_test.cpp
   LINK report_qt GUI ANY_QT)
 
+add_screen(report_card ANY_QT API_CLIENT
+  CORE report_card_model.cpp report_card_model.hpp
+  CORE_LINK dashboard_core
+  QT register.cpp register.hpp report_card_screen.cpp report_card_screen.hpp)
+add_screen_test(NAME report_card_core_tests DIR report_card SOURCES report_card_core_test.cpp
+  LINK report_card_core)
+add_screen_test(NAME report_card_gui_smoke_test DIR report_card SOURCES report_card_gui_smoke_test.cpp
+  LINK report_card_qt GUI ANY_QT)
+
 add_screen(crawl ANY_QT API_CLIENT
   CORE crawl_model.cpp crawl_model.hpp
   CORE_LINK search_core  # the preview reply is parsed there

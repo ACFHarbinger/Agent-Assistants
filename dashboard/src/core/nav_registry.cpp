@@ -83,6 +83,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Local LLM roles and dashboard working rules"},
       {"training", "Training", "Creation & Pipeline",
        "Pinned LoRA network plans and dataset preflight gate"},
+      {"report_card", "Report Card", "Creation & Pipeline",
+       "Advisory training report card and blind checkpoint tournament"},
       {"provenance", "Provenance", "Creation & Pipeline",
        "Immutable asset generation log and model hashes"},
       {"deduplicator", "Deduplicator", "Dataset & Models",
