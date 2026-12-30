@@ -172,7 +172,7 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
   search_edit_ = new QLineEdit(this);
   search_edit_->setObjectName("paletteSearch");
   search_edit_->setPlaceholderText(
-      "Jump to screen or run a command (e.g. Review, Load Folder, Reveal)…");
+      "Jump to a screen, run, set, or command (e.g. Review, a run name)…");
   search_edit_->setClearButtonEnabled(true);
   search_edit_->installEventFilter(this);
   connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString&) { rebuild_results(); });
@@ -216,6 +216,12 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
 
 void CommandPaletteDialog::set_query(const QString& query) {
   if (search_edit_) search_edit_->setText(query);
+}
+
+void CommandPaletteDialog::append_entries(std::vector<PaletteEntry> extra) {
+  if (extra.empty()) return;
+  all_entries_.insert(all_entries_.end(), extra.begin(), extra.end());
+  rebuild_results();
 }
 
 QString CommandPaletteDialog::query() const {

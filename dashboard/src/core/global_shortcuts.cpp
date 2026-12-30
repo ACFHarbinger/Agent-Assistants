@@ -1,5 +1,7 @@
 #include "core/global_shortcuts.hpp"
 
+#include <cctype>
+
 namespace rp::dashboard {
 
 const std::vector<GlobalShortcutAction>& global_shortcut_actions() {
@@ -25,6 +27,22 @@ const std::vector<GlobalShortcutAction>& global_shortcut_actions() {
 
 const GlobalShortcutAction* find_global_shortcut(std::string_view id) {
   for (const auto& action : global_shortcut_actions()) {
+    if (id == action.id) return &action;
+  }
+  return nullptr;
+}
+
+const std::vector<ScreenShortcutAction>& screen_shortcut_actions() {
+  static const std::vector<ScreenShortcutAction> kActions = {
+      {"review.keep", "review", "k", "Review: Keep the open item"},
+      {"review.maybe", "review", "m", "Review: Maybe the open item"},
+      {"review.reject", "review", "r", "Review: Reject the open item"},
+  };
+  return kActions;
+}
+
+const ScreenShortcutAction* find_screen_shortcut(std::string_view id) {
+  for (const auto& action : screen_shortcut_actions()) {
     if (id == action.id) return &action;
   }
   return nullptr;
@@ -68,6 +86,52 @@ bool valid_shortcut_text(std::string_view keys) {
   }
   const auto parts = split_shortcut_keys(keys);
   return !parts.empty() && parts.size() <= 2;
+}
+
+std::string effective_shortcut_keys(std::string_view stored, std::string_view defaults) {
+  if (stored.empty()) return std::string(defaults);
+  if (stored == "none") return {};
+  return std::string(stored);
+}
+
+namespace {
+
+bool same_shortcut_token(std::string_view a, std::string_view b) {
+  if (a.size() == 1 && b.size() == 1) {
+    return std::tolower(static_cast<unsigned char>(a[0])) ==
+           std::tolower(static_cast<unsigned char>(b[0]));
+  }
+  return a == b;
+}
+
+}  // namespace
+
+bool shortcut_keys_match(std::string_view keys, std::string_view pressed) {
+  if (pressed.empty()) return false;
+  for (const auto& part : split_shortcut_keys(keys)) {
+    if (same_shortcut_token(part, pressed)) return true;
+  }
+  return false;
+}
+
+std::string remap_review_key(std::string_view pressed,
+                             std::string_view keep_keys,
+                             std::string_view maybe_keys,
+                             std::string_view reject_keys) {
+  struct Row {
+    std::string_view keys;
+    std::string_view fallback;
+  };
+  const Row rows[] = {{keep_keys, "k"}, {maybe_keys, "m"}, {reject_keys, "r"}};
+  bool stole_default = false;
+  for (const auto& row : rows) {
+    if (shortcut_keys_match(row.keys, pressed)) return std::string(row.fallback);
+    if (shortcut_keys_match(row.fallback, pressed) && !shortcut_keys_match(row.keys, pressed)) {
+      stole_default = true;
+    }
+  }
+  if (stole_default) return {};
+  return std::string(pressed);
 }
 
 }  // namespace rp::dashboard

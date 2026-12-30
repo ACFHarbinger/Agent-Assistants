@@ -30,6 +30,7 @@ class CommandPaletteDialog : public QDialog {
 
   void set_query(const QString& query);
   QString query() const;
+  void append_entries(std::vector<PaletteEntry> extra);
   int result_count() const;
   QStringList result_labels() const;
   std::string selected_entry_id() const;

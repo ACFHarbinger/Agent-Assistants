@@ -278,6 +278,11 @@ const std::vector<PreferenceDefinition>& application_preferences() {
                      [](const std::string& text) { return valid_shortcut_text(text); },
                      std::string("Shortcut: ") + action.description});
     }
+    for (const auto& action : screen_shortcut_actions()) {
+      out.push_back({shortcut_preference_key(action.id), S::kAccount, T::kString, "",
+                     [](const std::string& text) { return valid_shortcut_text(text); },
+                     std::string("Shortcut: ") + action.description});
+    }
 
     // ---- DEVICE: this machine's dashboard log, read before anyone signs in. ----------------
     out.push_back({"logging.level", S::kDevice, T::kString, "default",

@@ -40,6 +40,7 @@ struct ShortcutHint {
   std::string keys;         // Key chord label, e.g. "Ctrl+K", "k", "Shift+←"
   std::string description;  // Short human description of what the key does
   std::string category;     // Optional sub-group within the screen, e.g. "Player"
+  std::string id{};         // Optional rebind id, e.g. "review.keep"
 };
 
 struct NavigationRequest {

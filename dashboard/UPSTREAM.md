@@ -83,8 +83,8 @@ did not are verbatim at the new pin.
 | `src/core/auth.hpp` | adapted | Comment names the CA store path and `CA_DASHBOARD_TOKEN`. Adds `role`, filled from the server's answer after sign-in. |
 | `src/core/ca_control.cpp` | ca-only | CA data root, the `/health` recogniser, HTTP reply framing for the port probe, and the control-URL choice that refuses port 8877. |
 | `src/core/ca_control.hpp` | ca-only | CA port, service name, app/QSettings names, `CA_CONTROL_URL`, accounts store and token env var, home screen id. |
-| `src/core/command_palette.cpp` | adapted | Adds Ctrl+, for Application Settings to the global shortcuts. |
-| `src/core/command_palette.hpp` | verbatim | |
+| `src/core/command_palette.cpp` | adapted | Adds Ctrl+, for Application Settings to the global shortcuts. Parses research runs and art sets into palette rows. |
+| `src/core/command_palette.hpp` | adapted | Adds entity palette rows for a named run or set. |
 | `src/core/contact_sheet_triage.cpp` | ca-only | Keyboard-first Keep/Hide/Uncertain/Bridge triage with a 20-step undo (#612). |
 | `src/core/contact_sheet_triage.hpp` | ca-only | |
 | `src/core/json/json.hpp` | verbatim | |
@@ -109,7 +109,7 @@ did not are verbatim at the new pin.
 | `src/core/global_shortcuts.hpp` | ca-only | |
 | `src/core/settings_transfer.cpp` | ca-only | Settings export/import file: allowlist, all-or-none validation. |
 | `src/core/settings_transfer.hpp` | ca-only | |
-| `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. |
+| `src/core/screen.h` | adapted | `ca_data_root` identifies the dashboard's own files, `data_root` identifies the art data, and `repo_root` identifies the host project for artwork, workflows and workspace defaults. `Screen::can_leave()` lets a screen with unsaved edits veto navigation. `ShortcutHint` may carry a rebind id. |
 | `src/core/server_config.cpp` | merged | Keeps RP's R1 launch options and host rules. Finds the app via `CA_REPO` or the CA routes marker. Project files come from `ROGUE_PLAY_HOST_ROOT`, then an enclosing checkout with `game/project.godot` and `pipeline/`, then the standalone app checkout. The probe checks for `ca-control`, or control's 401 that asks for sign-in, and reads the framed HTTP body. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/core/selection_manifest.hpp` | ca-only | Canonical `rp.selection_manifest.v1` reader/writer mirrored from RP `pipeline/src/core/contracts/selection.hpp` (#589). Replaces C++20 defaulted `operator==` with explicit C++17 `operator==` so dashboard builds cleanly in C++17. |
 | `src/core/server_config_hosts.cpp` | ca-only | Definitions split out of `server_config.cpp`. |

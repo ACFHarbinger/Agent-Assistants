@@ -2,6 +2,8 @@
 #include "core/global_shortcuts.hpp"
 #include "core/nav_desks.hpp"
 
+#include <QPointer>
+
 #include <memory>
 #include <string>
 #include <utility>
@@ -220,18 +222,28 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
   auto* dlg = new CommandPaletteDialog(
       std::move(entries),
       [this, callbacks](const PaletteEntry& chosen) {
-        if (chosen.kind == PaletteKind::ScreenJump) {
+        if (chosen.kind == PaletteKind::ScreenJump || chosen.kind == PaletteKind::Entity) {
           if (!chosen.screen_id.empty()) {
             const std::string desk_before = nav_desk_;
-            if (navigate_to(NavigationRequest{chosen.screen_id, {}}) && footer_status_) {
-              // The entry reads "Go to Blind"; the line names the screen it went to.
-              const std::string screen = descriptor_for_id(active_screen_id_).label;
-              const std::string& name = screen.empty() ? chosen.label : screen;
-              QString said = QString("Jumped to %1").arg(QString::fromStdString(name));
-              if (nav_desk_ != desk_before) {
-                said += QStringLiteral(" · sidebar: %1").arg(QString::fromStdString(desk_label(nav_desk_)));
+            NavigationRequest req{chosen.screen_id, {}};
+            if (chosen.kind == PaletteKind::Entity && !chosen.target.empty()) {
+              if (chosen.screen_id == "research") req.params["run"] = chosen.target;
+              else if (chosen.screen_id == "curate") req.params["set"] = chosen.target;
+            }
+            if (navigate_to(req) && footer_status_) {
+              if (chosen.kind == PaletteKind::Entity) {
+                footer_status_->setText(
+                    QString("Opened %1").arg(QString::fromStdString(chosen.label)));
+              } else {
+                // The entry reads "Go to Blind"; the line names the screen it went to.
+                const std::string screen = descriptor_for_id(active_screen_id_).label;
+                const std::string& name = screen.empty() ? chosen.label : screen;
+                QString said = QString("Jumped to %1").arg(QString::fromStdString(name));
+                if (nav_desk_ != desk_before) {
+                  said += QStringLiteral(" · sidebar: %1").arg(QString::fromStdString(desk_label(nav_desk_)));
+                }
+                footer_status_->setText(said);
               }
-              footer_status_->setText(said);
             }
           }
           return;
@@ -247,6 +259,17 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
   dlg->show();
   dlg->raise();
   dlg->activateWindow();
+  if (api_) {
+    QPointer<CommandPaletteDialog> live = dlg;
+    api_->get_json(QStringLiteral("/research/runs"), dlg, [live](const ApiResponse& resp) {
+      if (!live || !resp.ok) return;
+      live->append_entries(palette_run_entries(resp.raw_body.toStdString()));
+    });
+    api_->get_json(QStringLiteral("/sets"), dlg, [live](const ApiResponse& resp) {
+      if (!live || !resp.ok) return;
+      live->append_entries(palette_set_entries(resp.raw_body.toStdString()));
+    });
+  }
   return dlg;
 }
 

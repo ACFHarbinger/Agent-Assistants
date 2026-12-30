@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <map>
 
 #include "app/main_window.hpp"
 #include "core/global_shortcuts.hpp"
@@ -466,9 +467,39 @@ bool ApplicationSettingsDialog::shortcut_conflicts(QStringList* out) const {
       if (key == QLatin1String("Esc")) users[key].push_back(tr("Escape handling"));
     }
   }
+  std::map<QString, std::map<std::string, std::vector<QString>>> screen_users;
+  for (const auto& action : screen_shortcut_actions()) {
+    std::string text = draft(shortcut_preference_key(action.id));
+    if (text.empty()) text = action.default_keys;
+    if (text == "none") continue;
+    for (const auto& part : split_shortcut_keys(text)) {
+      const QString key = QKeySequence::fromString(QString::fromStdString(part), QKeySequence::PortableText)
+                              .toString(QKeySequence::PortableText);
+      users[key].push_back(QString::fromLatin1(action.description));
+      screen_users[key][action.screen_id].push_back(QString::fromLatin1(action.description));
+    }
+  }
   bool any = false;
   for (const auto& [key, names] : users) {
     if (names.size() < 2) continue;
+    // Two screens may share a letter; a clash is two actions on one screen, or a screen
+    // key that also belongs to a global action.
+    bool clash = false;
+    int global_hits = 0;
+    for (const auto& name : names) {
+      bool from_screen = false;
+      for (const auto& action : screen_shortcut_actions()) {
+        if (name == QString::fromLatin1(action.description)) from_screen = true;
+      }
+      if (!from_screen) ++global_hits;
+    }
+    if (global_hits >= 2) clash = true;
+    if (global_hits >= 1 && names.size() > static_cast<size_t>(global_hits)) clash = true;
+    for (const auto& [screen, screen_names] : screen_users[key]) {
+      (void)screen;
+      if (screen_names.size() >= 2) clash = true;
+    }
+    if (!clash) continue;
     any = true;
     if (out) *out << tr("%1 (%2)").arg(key, QStringList(names.begin(), names.end()).join(", "));
   }
