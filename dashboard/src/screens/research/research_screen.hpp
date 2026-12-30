@@ -9,6 +9,8 @@
 #include <functional>
 #include <string>
 
+class QLabel;
+
 #include "core/screen.h"
 
 class QTabWidget;
@@ -36,6 +38,7 @@ class ResearchWidget : public QWidget {
   explicit ResearchWidget(QWidget* parent = nullptr);
 
   void set_api_client(rp::dashboard::ApiClient* api);
+  void set_data_root(const std::string& data_root);
   void set_status_callback(std::function<void(const std::string&)> cb);
 
   void reload();
@@ -67,6 +70,7 @@ class ResearchWidget : public QWidget {
   QWidget* make_graphs_placeholder();
 
   ResearchClient* client_ = nullptr;
+  QLabel* synthetic_mark_ = nullptr;
   QTabWidget* tabs_ = nullptr;
   JournalsPanel* journals_ = nullptr;
   RunsPanel* runs_ = nullptr;

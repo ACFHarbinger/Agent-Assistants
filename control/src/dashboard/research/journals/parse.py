@@ -5,6 +5,7 @@ Part of :mod:`src.dashboard.research.journals` (split from one module; the packa
 from __future__ import annotations
 
 import datetime as _dt
+import os
 import re
 import threading
 import unicodedata
@@ -35,6 +36,9 @@ _WRITE_LOCK = threading.Lock()
 # --------------------------------------------------------------------- helpers
 
 def journals_dir(repo: Path | None = None) -> Path:
+    raw = os.environ.get("ROGUE_PLAY_RESEARCH_JOURNALS", "").strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
     return (repo or repo_root()) / JOURNALS_REL
 
 

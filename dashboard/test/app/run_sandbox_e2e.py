@@ -142,6 +142,22 @@ def _assert_server_truth(
     _assert(bool(ws_resp.get("match_graph")), "Stitch Workspace match_graph sidecar present")
     _assert(bool(ws_resp.get("adjustments")), "Stitch Workspace adjustments sidecar present")
 
+    # 7. Research screens seeded with the same synthetic records
+    research = manifest.get("research") or {}
+    _assert(research.get("journal") == "sandbox-research", "Seed manifest records sandbox-research journal")
+    _, journals = sb._http(base_url, "GET", "/research/journals")
+    ids = [j.get("id") for j in (journals.get("journals") or []) if isinstance(j, dict)]
+    _assert(ids == ["sandbox-research"], f"GET /research/journals is only the sandbox journal ({ids})")
+    _, runs = sb._http(base_url, "GET", "/research/runs")
+    names = [r.get("name") for r in (runs.get("runs") or []) if isinstance(r, dict)]
+    _assert("sandbox_base" in names, f"GET /research/runs includes sandbox_base ({names})")
+    _, studies = sb._http(base_url, "GET", "/hpo/studies")
+    study_names = [s.get("name") for s in (studies.get("studies") or []) if isinstance(s, dict)]
+    _assert("sandbox_hpo" in study_names, f"GET /hpo/studies includes sandbox_hpo ({study_names})")
+    _, wb = sb._http(base_url, "GET", "/workbench/runs?kind=train,finetune")
+    wb_ids = [r.get("id") for r in (wb.get("runs") or []) if isinstance(r, dict)]
+    _assert("5640a1b2c3d4" in wb_ids, f"GET /workbench/runs includes sandbox train run ({wb_ids})")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run offscreen E2E test over sandbox flows (#257).")
@@ -208,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
 
     srv_env["ROGUE_PLAY_PIPELINE_PYTHON"] = resolve_pipeline_python()
     srv_env["ROGUE_PLAY_CONTROL_URL"] = base_url
+    sb.apply_sandbox_research_env(srv_env, sandbox_root)
 
     server = subprocess.Popen(
         [sys.executable, "-m", "src.main", "serve", "--host", "127.0.0.1", "--port", str(port)],
@@ -231,6 +248,9 @@ def main(argv: list[str] | None = None) -> int:
         gui_env["ROGUE_PLAY_PACKS"] = str(packs_dir)
         gui_env["ROGUE_PLAY_CONTROL_URL"] = base_url
         gui_env["CA_TEST_CONTROL_URL"] = base_url  # support/no_live_control.hpp
+        gui_env["QT_SCALE_FACTOR"] = "1"
+        gui_env["QT_FONT_DPI"] = "96"
+        sb.apply_sandbox_research_env(gui_env, sandbox_root)
         if not args.real_window:
             gui_env["QT_QPA_PLATFORM"] = "offscreen"
 

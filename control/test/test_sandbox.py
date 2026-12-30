@@ -154,6 +154,18 @@ class SandboxTests(unittest.TestCase):
             self.assertEqual(len(manifest["drafts"]), 2)
             self.assertGreaterEqual(len(manifest["economy_entries"]), 2)
             self.assertEqual(len(manifest["tasks"]), 2)
+            research = manifest["research"]
+            self.assertEqual(research["journal"], "sandbox-research")
+            self.assertEqual(research["runs"], ["sandbox_base", "sandbox_candidate_with_a_very_long_run_name_for_layout"])
+            self.assertEqual(research["training"], "sandbox_train")
+            self.assertEqual(research["hpo"], "sandbox_hpo")
+            self.assertEqual(research["workbench"], "5640a1b2c3d4")
+            self.assertTrue(research["synthetic"])
+            self.assertTrue((sb_root / "research" / "journals" / "sandbox_research.md").is_file())
+            self.assertTrue((sb_root / "research" / "runs" / "sandbox_base" / "score_dev_t1.json").is_file())
+            self.assertTrue((sb_root / "research" / "training" / "sandbox_train" / "meta.json").is_file())
+            self.assertTrue((sb_root / "research" / "hpo" / "sandbox_hpo" / "study.json").is_file())
+            self.assertTrue((sb_root / "workbench" / "runs" / "5640a1b2c3d4" / "run.json").is_file())
 
             stitch_info = manifest["stitch_run"]
             self.assertTrue(Path(stitch_info["output_path"]).is_file())
@@ -165,6 +177,7 @@ class SandboxTests(unittest.TestCase):
             saved = json.loads((sb_root / ".sandbox_seeded.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["curation_set"]["id"], "sandbox-set")
             self.assertTrue((sb_root / "packs" / "sandbox-demo" / "PRIVATE" / "mapping.csv").is_file())
+            self.assertEqual(saved["research"]["journal"], "sandbox-research")
 
             # Clean removes the throwaway sandbox directory cleanly
             sandbox.clean_sandbox(sb_root)

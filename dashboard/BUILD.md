@@ -47,6 +47,7 @@ the native dashboard against it:
 - **Economy ledger entries (2)** (cost + sale placeholders)
 - **Finished ASP stitch run** (`sandbox_pan_stitch1.png` + poses, match graph, and adjustments sidecars)
 - **Tasks (2)** (including an inline ```` ```ask ```` note) and **1 Studio board**
+- **Research seeds** for Journals, Runs, Bench Lab, Training and HPO Studies, each marked Synthetic
 
 Pass `--reseed` to wipe and re-seed before launching, `--seed-only` to populate
 without opening the window, or `-- --screen blind` to open directly on a
