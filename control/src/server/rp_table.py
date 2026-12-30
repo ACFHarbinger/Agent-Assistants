@@ -56,6 +56,7 @@ from src.server.rp_handlers import (
     get_set,
     gpu_usage,
     hash_model,
+    hints,
     ledger_rows,
     list_boards,
     list_drafts,
@@ -246,6 +247,15 @@ _LORE = (
     ("GET", "/lore/decisions", ANY, lore.decisions),
     ("GET", "/lore/open-questions", ANY, lore.open_questions, 200, FROM_CALL),
     ("GET", "/lore/portrait/{portrait}", ANY, lore.portrait, 200, FROM_CALL),
+    ("GET", "/hints", OVERSEER_READ, hints.get_hints),
+    ("POST", "/hints/mark", OVERSEER, hints.post_mark, 201),
+    ("POST", "/hints/attempt", OVERSEER, hints.post_attempt),
+    ("POST", "/hints/reject", OVERSEER, hints.post_reject),
+    ("POST", "/hints/hint", OVERSEER, hints.post_hint),
+    ("POST", "/hints/review", OVERSEER, hints.post_review),
+    ("POST", "/hints/patch", OVERSEER, hints.post_patch),
+    ("POST", "/hints/autofix", OVERSEER, hints.post_autofix),
+    ("POST", "/hints/apply", OVERSEER, hints.post_apply),
 )
 
 _CAPTIONS = (

@@ -49,6 +49,7 @@
 #include "screens/inspect/register.hpp"
 #include "screens/jobs/register.hpp"
 #include "screens/hpo/register.hpp"
+#include "screens/hints/register.hpp"
 #include "screens/library/register.hpp"
 #include "screens/media/register.hpp"
 #include "screens/overview/register.hpp"
@@ -166,6 +167,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("atlas", "Atlas", "Command & Telemetry",
               "Interactive lore world map, §7 relationship graph, and cited canon inspector"),
       [this]() { return atlas_shell::create_atlas_screen(stack_); });
+  reg(desc_or("hints", "Hints", "Command & Telemetry",
+              "Cross writes the fix; agents may hint or review without a patch"),
+      [this]() { return hints::create_hints_screen(stack_); });
   reg(desc_or("cast", "Cast", "Command & Telemetry", "Character statistics"),
       [this]() { return cast::create_cast_screen(stack_); });
   reg(desc_or("figure_lab", "Figure Lab", "Command & Telemetry",

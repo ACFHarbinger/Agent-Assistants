@@ -143,6 +143,15 @@ add_screen_test(NAME hpo_core_tests DIR hpo SOURCES hpo_core_test.cpp LINK hpo_c
 add_screen_test(NAME hpo_gui_smoke_test DIR hpo SOURCES hpo_gui_smoke_test.cpp
   LINK hpo_qt screen_common_qt NO_WARNINGS GUI)
 
+# ---- hints (#657) ------------------------------------------------------------
+add_screen(hints ANY_QT API_CLIENT
+  CORE hints_model.cpp hints_model.hpp
+  QT register.cpp register.hpp hints_screen.cpp hints_screen.hpp)
+add_screen_test(NAME hints_core_tests DIR hints SOURCES hints_core_test.cpp
+  LINK hints_core)
+add_screen_test(NAME hints_gui_smoke_test DIR hints
+  SOURCES hints_gui_smoke_test.cpp LINK hints_qt GUI ANY_QT)
+
 add_subdirectory(research)
 
 # ---- workbench ---------------------------------------------------------------

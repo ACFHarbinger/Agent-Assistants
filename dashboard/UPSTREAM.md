@@ -810,6 +810,12 @@ did not are verbatim at the new pin.
 | `src/screens/hpo/hpo_screen.hpp` | verbatim | |
 | `src/screens/hpo/register.cpp` | verbatim | |
 | `src/screens/hpo/register.hpp` | verbatim | |
+| `src/screens/hints/hints_model.cpp` | ca-only | Hints store parser and typed payloads (#657). |
+| `src/screens/hints/hints_model.hpp` | ca-only | |
+| `src/screens/hints/hints_screen.cpp` | ca-only | Cross marks an item and writes the fix; agents hint or review without a patch (#657). |
+| `src/screens/hints/hints_screen.hpp` | ca-only | |
+| `src/screens/hints/register.cpp` | ca-only | |
+| `src/screens/hints/register.hpp` | ca-only | |
 | `src/screens/inspect/README.md` | adapted | Describes the widgets, where images are decoded and the GUI test. |
 | `src/screens/inspect/inspect_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/inspect/inspect_model_metrics.cpp` | ca-only | Definitions split out of `inspect_model.cpp`. |
@@ -1429,6 +1435,8 @@ did not are verbatim at the new pin.
 | `test/screens/gallery/gallery_live_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_core_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/hints/hints_core_test.cpp` | ca-only | Parses the hints store; hint stays hidden until requested (#657). |
+| `test/screens/hints/hints_gui_smoke_test.cpp` | ca-only | Offscreen smoke: mark, typed diff, hidden hint, review without a patch (#657). |
 | `test/screens/inspect/inspect_core_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
 | `test/screens/inspect/inspect_gui_smoke_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. Loads 4K pairs, late replies, closing mid-decode and all modes by keyboard. |
 | `test/screens/inspect/png_spy.json` | ca-only | Metadata of the image plugin in `inspect_gui_smoke_test.cpp`. |
