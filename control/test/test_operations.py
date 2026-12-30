@@ -84,7 +84,10 @@ class OperationsTests(unittest.TestCase):
             catalog = card_templates()
             self.assertFalse(catalog["rp_sim_available"])
             self.assertIn("analytical fallback", catalog["rp_sim_status"].lower())
-            self.assertTrue(any(t["id"] == "custom_card" for t in catalog["templates"]))
+            blank = next(t for t in catalog["templates"] if t["id"] == "custom_card")
+            self.assertEqual(blank["damage"], 0)
+            self.assertEqual(blank["text"], "")
+            self.assertEqual(blank["source"], "blank")
 
             res = evaluate_card({
                 "id": "overtuned_slash",

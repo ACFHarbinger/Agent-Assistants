@@ -43,7 +43,7 @@ class EconomyWidget : public QWidget {
   const Ledger& ledger() const { return ledger_; }
 
   // Hand-authored Card Designer state & test hooks (zero AI card authoring).
-  void apply_card_catalog(const CardCatalog& catalog);
+  void apply_card_catalog(const CardCatalog& catalog, bool reset_editor = true);
   void apply_card_eval_result(const CardEvalResult& result);
   CardDraft current_card_draft() const;
   const CardEvalResult& current_card_eval() const { return card_eval_; }
@@ -109,6 +109,7 @@ class EconomyWidget : public QWidget {
   QPlainTextEdit* json_preview_ = nullptr;
   QTimer* eval_timer_ = nullptr;
   bool loading_template_ = false;
+  bool preserve_editor_on_catalog_reload_ = false;
 
   // Monetization Ledger widgets.
   QLabel* summary_ = nullptr;

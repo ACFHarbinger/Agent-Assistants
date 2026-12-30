@@ -303,7 +303,7 @@ def card_templates() -> dict:
             "id": "custom_card",
             "name": "Blank Card",
             "cost": 1,
-            "damage": 6,
+            "damage": 0,
             "block": 0,
             "draw": 0,
             "energy_gain": 0,
@@ -313,7 +313,7 @@ def card_templates() -> dict:
             "exhaust": False,
             "target": "single_enemy",
             "tempo_tag": "standard",
-            "text": "Deal 6 damage.",
+            "text": "",
             "source": "blank",
         }
     ]

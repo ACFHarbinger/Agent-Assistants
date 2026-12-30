@@ -43,7 +43,7 @@ struct CardDraft {
   std::string id = "custom_card";
   std::string name = "Blank Card";
   int cost = 1;
-  int damage = 6;
+  int damage = 0;
   int block = 0;
   int draw = 0;
   int energy_gain = 0;
@@ -53,7 +53,7 @@ struct CardDraft {
   bool exhaust = false;
   std::string target = "single_enemy";
   std::string tempo_tag = "standard";
-  std::string text = "Deal 6 damage.";
+  std::string text;
   std::string source = "blank";
 };
 

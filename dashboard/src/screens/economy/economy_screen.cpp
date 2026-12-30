@@ -433,11 +433,15 @@ void EconomyWidget::reload() {
     }
     rp::dashboard::json_lite::Value root;
     if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      in_flight_ = 0;
+      status_strip_->set_error(QStringLiteral("economy: invalid JSON"));
       error_label_->setText("economy: invalid JSON");
       return;
     }
     Ledger ledger;
     if (!parse_ledger(root, ledger)) {
+      in_flight_ = 0;
+      status_strip_->set_error(QStringLiteral("economy: unexpected shape"));
       error_label_->setText("economy: unexpected shape");
       return;
     }
@@ -453,24 +457,31 @@ void EconomyWidget::reload_cards() {
   if (!api_) return;
   api_->get_json("/economy/cards", [this](const ApiResponse& resp) {
     if (!resp.ok) {
+      preserve_editor_on_catalog_reload_ = false;
       draft_status_label_->setText(QStringLiteral("Could not load templates: ") + resp.error);
       return;
     }
     rp::dashboard::json_lite::Value root;
     if (!rp::dashboard::json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      preserve_editor_on_catalog_reload_ = false;
       return;
     }
     CardCatalog catalog;
     if (parse_card_catalog(root, catalog)) {
-      apply_card_catalog(catalog);
+      const bool reset_editor = !preserve_editor_on_catalog_reload_;
+      preserve_editor_on_catalog_reload_ = false;
+      apply_card_catalog(catalog, reset_editor);
       post_card_evaluation();
     }
   });
 #endif
 }
 
-void EconomyWidget::apply_card_catalog(const CardCatalog& catalog) {
+void EconomyWidget::apply_card_catalog(const CardCatalog& catalog, bool reset_editor) {
   card_catalog_ = catalog;
+  const QString keep_id = card_id_edit_ ? card_id_edit_->text().trimmed() : QString();
+  const QString keep_loadout = loadout_box_ ? loadout_box_->currentText() : QString();
+  const QString keep_encounter = encounter_box_ ? encounter_box_->currentText() : QString();
   loading_template_ = true;
   {
     const QSignalBlocker b1(template_box_);
@@ -496,12 +507,21 @@ void EconomyWidget::apply_card_catalog(const CardCatalog& catalog) {
     if (encounter_box_->count() == 0) {
       encounter_box_->addItem(QStringLiteral("stage_3/michiko_izumi_tsuki.json"));
     }
+
+    if (!reset_editor) {
+      const int loadout_idx = loadout_box_->findText(keep_loadout);
+      if (loadout_idx >= 0) loadout_box_->setCurrentIndex(loadout_idx);
+      const int encounter_idx = encounter_box_->findText(keep_encounter);
+      if (encounter_idx >= 0) encounter_box_->setCurrentIndex(encounter_idx);
+      const int template_idx = template_box_->findData(keep_id);
+      if (template_idx >= 0) template_box_->setCurrentIndex(template_idx);
+    }
   }
   loading_template_ = false;
-  if (!card_catalog_.templates.empty()) {
+  if (reset_editor && !card_catalog_.templates.empty()) {
     load_template_at(0);
   }
-  if (!card_catalog_.rp_sim_status.empty()) {
+  if (reset_editor && !card_catalog_.rp_sim_status.empty()) {
     draft_status_label_->setText(QString::fromStdString(card_catalog_.rp_sim_status));
   }
 }
@@ -632,6 +652,7 @@ void EconomyWidget::post_save_card_draft() {
     }
     draft_status_label_->setText(QStringLiteral("Hand-built draft saved locally."));
     ui::set_label_tone(draft_status_label_, "ok");
+    preserve_editor_on_catalog_reload_ = true;
     reload_cards();
   });
 #else
