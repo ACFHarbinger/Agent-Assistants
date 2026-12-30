@@ -874,6 +874,12 @@ did not are verbatim at the new pin.
 | `src/screens/presets/presets_model.hpp` | verbatim | |
 | `src/screens/presets/presets_screen.cpp` | verbatim | |
 | `src/screens/presets/presets_screen.hpp` | verbatim | |
+| `src/screens/practice_drills/practice_drills_model.cpp` | ca-only | HITL practice drills (#650): parse drill lists and check replies. |
+| `src/screens/practice_drills/practice_drills_model.hpp` | ca-only | HITL practice drills (#650). |
+| `src/screens/practice_drills/practice_drills_screen.cpp` | ca-only | HITL practice drills (#650): Cross writes the attempt; the checker never fills it. |
+| `src/screens/practice_drills/practice_drills_screen.hpp` | ca-only | HITL practice drills (#650). |
+| `src/screens/practice_drills/register.cpp` | ca-only | HITL practice drills (#650). |
+| `src/screens/practice_drills/register.hpp` | ca-only | HITL practice drills (#650). |
 | `src/screens/provenance/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
@@ -1451,6 +1457,8 @@ did not are verbatim at the new pin.
 | `test/screens/presets/presets_core_test.cpp` | verbatim | |
 | `test/screens/presets/presets_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/presets/presets_live_test.cpp` | verbatim | |
+| `test/screens/practice_drills/practice_drills_core_test.cpp` | ca-only | HITL practice drills (#650) core parse and submit payload. |
+| `test/screens/practice_drills/practice_drills_gui_smoke_test.cpp` | ca-only | HITL practice drills (#650) offscreen smoke; wrong attempt stays as written. |
 | `test/screens/provenance/provenance_core_test.cpp` | verbatim | |
 | `test/screens/provenance/provenance_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |

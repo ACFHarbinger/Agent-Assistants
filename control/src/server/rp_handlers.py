@@ -71,6 +71,8 @@ credit_balance, credit_critique = _from("src.dashboard.credit_calls", "balance",
 fsbrowse, worktrees = _from("src.dashboard.files", "fsbrowse", "worktrees")
 (tasks,) = _from("src.dashboard.overseer", "tasks")
 (economy_summary,) = _from("src.dashboard.overseer.economy", "summary")
+practice_drills_list, practice_drills_get, practice_drills_submit = _from(
+    "src.dashboard.practice_drills", "list_drills", "get_drill", "submit")
 hash_model, ledger_rows = _from("src.dashboard.overseer.ledger", "hash_model", "ledger_rows")
 (current_report,) = _from("src.dashboard.overseer.stats", "current_report")
 (overview,) = _from("src.dashboard.overview", "overview")
