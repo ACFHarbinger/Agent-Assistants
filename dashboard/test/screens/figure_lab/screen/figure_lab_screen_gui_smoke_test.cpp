@@ -27,6 +27,7 @@
 #include <QSlider>
 #include <QTableWidget>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QUrlQuery>
 
@@ -41,6 +42,7 @@
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
 #include "screens/figure_lab/screen/register.hpp"
+#include "screens/figure_lab/screen/sketch_check_panel.hpp"
 #include "screens/figure_lab/view3d/synthetic_figure.hpp"
 #include "support/isolated_settings.hpp"
 #include "ui/frame/layout_store.hpp"
@@ -758,6 +760,123 @@ int main(int argc, char** argv) {
     const QPoint lock_br = lab.ratio_lock_box()->mapTo(&lab, lab.ratio_lock_box()->rect().bottomRight());
     CHECK(save_br.x() <= lab.width());
     CHECK(lock_br.x() <= lab.width());
+  }
+
+  // ---- HITL-DASH Sketch Proportion Check ----
+  {
+    lab.show_sketch_check();
+    lab.resize(1280, 800);
+    settle(60);
+    SketchCheckPanel* sk = lab.sketch_check_panel();
+    CHECK(sk != nullptr);
+    if (sk) {
+      CHECK(sk->selected_card_id() == "testa");
+
+      // Draw a local pencil-style figure sketch on paper (360x680) and save to a temp PNG.
+      QImage sketch(360, 680, QImage::Format_ARGB32);
+      sketch.fill(QColor(0xf4, 0xf1, 0xe8));
+      {
+        QPainter sp(&sketch);
+        sp.setRenderHint(QPainter::Antialiasing, true);
+        sp.setPen(QPen(QColor(0x3a, 0x38, 0x34), 2.5));
+        sp.drawEllipse(QPointF(180, 76), 24, 34);                  // head (top=42, chin=110)
+        sp.drawLine(QPointF(170, 110), QPointF(170, 134));          // neck
+        sp.drawLine(QPointF(190, 110), QPointF(190, 134));
+        sp.drawLine(QPointF(112, 138), QPointF(248, 138));          // shoulders
+        sp.drawPolygon(QPolygonF({QPointF(112, 138), QPointF(248, 138),
+                                  QPointF(236, 206), QPointF(216, 260),
+                                  QPointF(244, 322), QPointF(116, 322),
+                                  QPointF(144, 260), QPointF(124, 206)}));
+        sp.drawLine(QPointF(124, 322), QPointF(146, 488));          // left leg
+        sp.drawLine(QPointF(146, 488), QPointF(152, 636));
+        sp.drawLine(QPointF(236, 322), QPointF(214, 488));          // right leg
+        sp.drawLine(QPointF(214, 488), QPointF(208, 636));
+        sp.drawLine(QPointF(140, 636), QPointF(165, 636));          // feet
+        sp.drawLine(QPointF(195, 636), QPointF(220, 636));
+      }
+      QTemporaryDir tmp_dir;
+      CHECK(tmp_dir.isValid());
+      const QString sketch_path = tmp_dir.filePath(QStringLiteral("manual_sketch.png"));
+      CHECK(sketch.save(sketch_path, "PNG"));
+      CHECK(sk->load_sketch_file(sketch_path));
+      settle(40);
+
+      // Verify the loaded sketch image is preserved untouched (zero auto-warp/auto-draw).
+      const QImage loaded_before = sk->canvas()->image();
+      CHECK(!loaded_before.isNull());
+      CHECK(loaded_before.size() == sketch.size());
+
+      auto click_img = [&](double ix, double iy) {
+        const QPointF wp = sk->canvas()->image_to_widget(QPointF(ix, iy));
+        const QPointF gp = sk->canvas()->mapToGlobal(wp);
+        QMouseEvent press(QEvent::MouseButtonPress, wp, gp, Qt::LeftButton, Qt::LeftButton,
+                          Qt::NoModifier);
+        QMouseEvent rel(QEvent::MouseButtonRelease, wp, gp, Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
+        QApplication::sendEvent(sk->canvas(), &press);
+        QApplication::sendEvent(sk->canvas(), &rel);
+      };
+      auto drag_span_img = [&](double lx, double rx, double iy) {
+        const QPointF w0 = sk->canvas()->image_to_widget(QPointF(lx, iy));
+        const QPointF w1 = sk->canvas()->image_to_widget(QPointF(rx, iy));
+        QMouseEvent press(QEvent::MouseButtonPress, w0, sk->canvas()->mapToGlobal(w0),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent move(QEvent::MouseMove, w1, sk->canvas()->mapToGlobal(w1), Qt::LeftButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent rel(QEvent::MouseButtonRelease, w1, sk->canvas()->mapToGlobal(w1),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(sk->canvas(), &press);
+        QApplication::sendEvent(sk->canvas(), &move);
+        QApplication::sendEvent(sk->canvas(), &rel);
+      };
+
+      // Place all 10 landmarks interactively on the canvas (auto-advance picks each in order).
+      click_img(180, 42);               // Crown
+      click_img(180, 118);              // Chin (slightly longer head -> measurable positive delta)
+      click_img(112, 138);              // L Shoulder
+      click_img(248, 138);              // R Shoulder
+      drag_span_img(124, 236, 206);     // Bust (with L-R span)
+      drag_span_img(144, 216, 260);     // Waist (with L-R span)
+      drag_span_img(116, 244, 322);     // Hip (with L-R span)
+      click_img(180, 346);              // Crotch
+      click_img(146, 488);              // Knee
+      click_img(180, 636);              // Heel
+      settle(40);
+
+      CHECK(sk->model().placed_count() == 10);
+      CHECK(sk->canvas()->image() == loaded_before);  // zero auto-modification of sketch pixels
+      CHECK(near(sk->model().mark(SketchLandmark::Crown).y, 42.0, 2.0));
+      CHECK(near(sk->model().mark(SketchLandmark::Heel).y, 636.0, 2.0));
+
+      const SketchProportionReport rep = sk->report();
+      CHECK(rep.has_stature && rep.measured_head_units.has_value());
+      CHECK(sk->delta_table()->rowCount() >= 10);
+      CHECK(sk->delta_table()->item(0, 3)->text().contains(QStringLiteral("%H")));
+      CHECK(sk->ruler_checkbox()->isChecked() && sk->ruler_guide());
+
+      // Check 1280x800 layout unclipped, then save the 1280x800 verification screenshot.
+      const QPoint tbl_br =
+          sk->delta_table()->mapTo(&lab, sk->delta_table()->rect().bottomRight());
+      CHECK(tbl_br.x() <= lab.width());
+      settle(60);
+      CHECK(save_shot(lab, shots, "sketch-check-1280x800.png"));
+
+      // Undo and clear controls work cleanly.
+      CHECK(sk->undo_button()->isEnabled());
+      sk->undo_button()->click();
+      CHECK(sk->model().placed_count() == 9);
+      sk->clear_button()->click();
+      CHECK(sk->model().placed_count() == 0);
+      sk->undo_button()->click();
+      CHECK(sk->model().placed_count() == 9);
+
+      // Also confirm zero horizontal clipping at 1010x720 content width.
+      lab.resize(1010, 720);
+      settle(40);
+      const QPoint tbl_br_narrow =
+          sk->delta_table()->mapTo(&lab, sk->delta_table()->rect().bottomRight());
+      CHECK(tbl_br_narrow.x() <= lab.width());
+    }
   }
 
   if (g_failures) {

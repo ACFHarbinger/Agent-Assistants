@@ -19,6 +19,7 @@
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
+#include "screens/figure_lab/screen/sketch_check_panel.hpp"
 #include "ui/frame/layout_store.hpp"
 
 namespace rp::dashboard::figure_lab {
@@ -133,6 +134,7 @@ void FigureLabWidget::apply_subjects(const QVector<Subject>& subjects) {
   }
   update_empty_states();
   push_profile();
+  if (sketch_check_) sketch_check_->set_subjects(subjects_);
   emit subjectsChanged();
 }
 
@@ -176,6 +178,7 @@ void FigureLabWidget::load_subject(int index) {
   pane2d_->setTargets(s.targets);
   pane3d_->setTargets(s.targets);
   applying_ = false;
+  if (sketch_check_) sketch_check_->select_card(s.id);
   {
     const QSignalBlocker b1(concept_box_);
     const QSignalBlocker b2(model_box_);

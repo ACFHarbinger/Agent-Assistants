@@ -78,6 +78,7 @@ struct Subject {
   QString name;
   QString category;
   CardTargets targets;  // grades are the card's words; empty / nullopt for null or TBD
+  std::optional<double> head_heights;
   QVector<ConceptRef> concepts;
   QVector<ModelRef> models;
   QVector<FormRef> forms;

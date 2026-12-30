@@ -68,6 +68,13 @@ def concepts(record) -> list[dict]:
     return rows
 
 
+def _head_heights(record) -> float | None:
+    value = _decided(record.value("stats.head_heights"))
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+        return float(value)
+    return None
+
+
 def subjects(records) -> dict:
     """One subject per base card, in id order, with each form's own targets."""
     forms: dict[str, list] = {}
@@ -75,9 +82,17 @@ def subjects(records) -> dict:
         if r.is_form:
             forms.setdefault(r.base_id, []).append(
                 {"id": r.form_id, "kind": r.form_kind, "label": r.label, "targets": targets(r)})
-    return {"subjects": [{"id": r.id, "name": r.name, "category": r.category, "targets": targets(r),
-                          "concepts": concepts(r), "forms": forms.get(r.id, [])}
-                         for r in records if not r.is_form]}
+    rows = []
+    for r in records:
+        if r.is_form:
+            continue
+        row = {"id": r.id, "name": r.name, "category": r.category, "targets": targets(r),
+               "concepts": concepts(r), "forms": forms.get(r.id, [])}
+        hh = _head_heights(r)
+        if hh is not None:
+            row["head_heights"] = hh
+        rows.append(row)
+    return {"subjects": rows}
 
 
 def axis(schema, name) -> tuple[str, tuple]:

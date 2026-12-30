@@ -114,7 +114,12 @@ QVector<Subject> parse_subjects(const QJsonObject& reply) {
     s.name = o.value(QStringLiteral("name")).toString();
     if (s.name.isEmpty()) s.name = s.id;
     s.category = o.value(QStringLiteral("category")).toString();
-    s.targets = parse_targets(o.value(QStringLiteral("targets")).toObject(), s.id);
+    const QJsonObject t = o.value(QStringLiteral("targets")).toObject();
+    s.targets = parse_targets(t, s.id);
+    const QJsonValue hh = o.contains(QStringLiteral("head_heights"))
+                              ? o.value(QStringLiteral("head_heights"))
+                              : t.value(QStringLiteral("head_heights"));
+    if (hh.isDouble() && hh.toDouble() > 0) s.head_heights = hh.toDouble();
     for (const QJsonValue& c : o.value(QStringLiteral("concepts")).toArray()) {
       const QJsonObject co = c.toObject();
       ConceptRef ref;
