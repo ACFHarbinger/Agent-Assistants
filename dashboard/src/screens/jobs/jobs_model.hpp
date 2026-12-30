@@ -1,7 +1,8 @@
 #pragma once
 
-// Qt-free C++17 model for the native Dashboard Job Queue screen (#222).
-// Ports dashboard/src/screens/JobQueue.tsx against control/src/artlab/jobs.py.
+// Qt-free C++17 model for the native Dashboard Job Queue screen (#222) and
+// M-UX-27 (#557) unified read-only 4-source job list, waiting_for_history
+// reconciliation, and 2x-validated advisory pre-GPU resource estimate.
 
 #include <cstdint>
 #include <optional>
@@ -23,6 +24,16 @@ enum class StatusTone {
   Warn,
   Error
 };
+
+enum class JobProvider {
+  ArtLab,
+  Pipeline,
+  Workbench,
+  Research
+};
+
+std::string provider_key(JobProvider provider);
+std::optional<JobProvider> parse_provider_key(std::string_view key);
 
 struct ComfyProbeInfo {
   bool reachable = false;
@@ -87,6 +98,75 @@ struct WorkbenchJobStream {
   int next_checkpoint_seq = 0;
 };
 
+// Logged peak run sample used to calibrate pre-GPU resource estimates.
+struct PeakRunSample {
+  std::string kind;
+  double peak_vram_mib = 0.0;
+  double estimated_vram_mib = 0.0;  // Optional prior estimate; <= 0 compares against calibrated median.
+  double duration_s = 0.0;
+};
+
+// Advisory pre-GPU resource estimate. Hidden/removed automatically when <5 logged
+// peak runs exist or when outside a 2x factor over 5 runs.
+struct ResourceEstimate {
+  bool visible = false;
+  bool advisory = true;
+  bool calibrated = false;
+  bool within_2x = false;
+  int sample_count = 0;
+  double estimated_vram_mib = 0.0;
+  double estimated_duration_s = 0.0;
+  double max_ratio = 0.0;
+  std::string removed_reason;
+
+  std::string summary_text() const;
+};
+
+struct UnifiedJobRecord {
+  std::string provider;       // "artlab", "pipeline", "workbench", "research"
+  std::string native_id;      // Provider-native identifier
+  std::string kind;
+  std::string title;
+  std::string native_status;
+  std::string normalized_state;  // queued, waiting_gpu, running, waiting_for_history, done, failed, cancelled, lost
+  bool can_cancel = false;
+  bool can_retry = false;
+  std::string cancel_endpoint;
+  std::string retry_endpoint;
+  std::string retry_payload_json;
+  bool gpu = false;
+  int gpu_slot = -1;
+  double progress = -1.0;
+  std::string created_at;
+  std::string updated_at;
+  std::string detail;
+  std::string error;
+  bool suspect = false;
+  int history_polls_waited = 0;
+  bool reconciled_from_history = false;
+  std::optional<ResourceEstimate> resource_estimate;
+
+  std::string composite_key() const { return provider + ":" + native_id; }
+  std::string short_native_id() const {
+    return native_id.size() > 8 ? native_id.substr(0, 8) : native_id;
+  }
+  bool is_pre_gpu() const {
+    return normalized_state == "queued" || normalized_state == "waiting_gpu";
+  }
+  bool is_waiting_for_history() const { return normalized_state == "waiting_for_history"; }
+  bool is_terminal() const {
+    return normalized_state == "done" || normalized_state == "failed" ||
+           normalized_state == "cancelled" || normalized_state == "lost";
+  }
+};
+
+struct HistoryEntry {
+  std::string provider;
+  std::string native_id;
+  std::string status;  // "done", "succeeded", "kept", "failed", etc.
+  std::string error;
+};
+
 bool parse_workflows_json(std::string_view json,
                           std::vector<std::string>& out,
                           std::string* error_out = nullptr);
@@ -101,6 +181,42 @@ bool parse_workbench_job_detail_json(std::string_view json,
                                      WorkbenchJobRecord& out,
                                      WorkbenchJobStream& stream_out,
                                      std::string* error_out = nullptr);
+
+// M-UX-27 unified 4-source parsers, join/reconciliation, and 2x estimate validation.
+bool parse_artlab_unified_json(std::string_view json,
+                               std::vector<UnifiedJobRecord>& out,
+                               std::string* error_out = nullptr);
+bool parse_pipeline_unified_json(std::string_view json,
+                                 std::vector<UnifiedJobRecord>& out,
+                                 std::string* error_out = nullptr);
+bool parse_workbench_unified_json(std::string_view json,
+                                  std::vector<UnifiedJobRecord>& out,
+                                  std::string* error_out = nullptr);
+bool parse_research_unified_json(std::string_view json,
+                                 std::vector<UnifiedJobRecord>& out,
+                                 std::string* error_out = nullptr);
+bool parse_unified_jobs_json(std::string_view json,
+                             std::vector<UnifiedJobRecord>& out,
+                             std::string* error_out = nullptr);
+
+std::vector<UnifiedJobRecord> unified_from_artlab(const std::vector<JobRecord>& jobs);
+std::vector<UnifiedJobRecord> unified_from_workbench(const std::vector<WorkbenchJobRecord>& runs);
+
+ResourceEstimate calibrate_resource_estimate(std::string_view kind,
+                                             const std::vector<PeakRunSample>& samples);
+
+std::vector<UnifiedJobRecord> join_and_reconcile_jobs(
+    const std::vector<UnifiedJobRecord>& prior,
+    const std::vector<UnifiedJobRecord>& incoming,
+    const std::vector<HistoryEntry>& history_entries = {},
+    const std::vector<PeakRunSample>& peak_samples = {},
+    const std::vector<std::string>& offline_providers = {},
+    int max_wait_polls = 5);
+
+std::vector<UnifiedJobRecord> filter_unified_jobs(const std::vector<UnifiedJobRecord>& jobs,
+                                                  std::string_view provider_filter,
+                                                  std::string_view state_filter,
+                                                  std::string_view query);
 
 StatusTone classify_job_status(std::string_view status);
 std::vector<JobRecord> filter_jobs(const std::vector<JobRecord>& jobs,

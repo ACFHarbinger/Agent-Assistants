@@ -1,7 +1,8 @@
 #pragma once
 
-// Qt 6 Widgets Job Queue screen (#222): queue art jobs, filter/search jobs,
-// inspect/attach PNG, crop/rotate/undo, rate 1-5, Keep/Reject, and probe ComfyUI.
+// Qt 6 Widgets Job Queue screen (#222) and M-UX-27 (#557) unified 4-source
+// read-only job list, capability-gated Cancel/Retry, waiting_for_history,
+// and 2x-validated advisory pre-GPU resource estimate.
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,10 +15,12 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTimer>
 #include <QWidget>
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -45,8 +48,22 @@ class JobQueueWidget : public QWidget {
   void set_jobs(const std::vector<JobRecord>& jobs);
   void select_job(const std::string& job_id);
 
+  // M-UX-27 unified 4-source API for live polls & deterministic tests.
+  void set_unified_sources(const std::vector<UnifiedJobRecord>& artlab,
+                           const std::vector<UnifiedJobRecord>& pipeline,
+                           const std::vector<UnifiedJobRecord>& workbench,
+                           const std::vector<UnifiedJobRecord>& research,
+                           const std::vector<HistoryEntry>& history = {},
+                           const std::vector<PeakRunSample>& peak_samples = {},
+                           const std::vector<std::string>& offline_providers = {});
+  void set_peak_samples(const std::vector<PeakRunSample>& samples);
+  void reconcile_late_history(const std::vector<HistoryEntry>& history);
+
   const std::vector<JobRecord>& jobs() const { return jobs_; }
   const std::vector<WorkbenchJobRecord>& workbench_jobs() const { return wb_jobs_; }
+  const std::vector<UnifiedJobRecord>& unified_jobs() const { return unified_jobs_; }
+  QTableWidget* unified_table() const { return unified_table_; }
+  QString unified_estimate_summary() const;
   const std::string& selected_job_id() const { return selected_id_; }
   void reset_layout_state();
   QSplitter* splitter() const { return splitter_; }
@@ -59,6 +76,7 @@ class JobQueueWidget : public QWidget {
  signals:
   void jobs_loaded(int count);
   void workflows_loaded(int count);
+  void unified_jobs_updated(int count);
   void error_occurred(const QString& message);
 
  private:
@@ -77,6 +95,12 @@ class JobQueueWidget : public QWidget {
   void probe_comfy();
   void queue_job();
   void load_workbench_jobs();
+  void load_pipeline_jobs();
+  void load_research_jobs();
+  void rebuild_unified_jobs(const std::vector<HistoryEntry>& history = {});
+  void refresh_unified_table();
+  void cancel_unified_job(const std::string& composite_key);
+  void retry_unified_job(const std::string& composite_key);
   void refresh_workbench_list();
   void poll_selected_workbench_job(bool reset_cursors);
   void launch_workbench_job();
@@ -94,6 +118,15 @@ class JobQueueWidget : public QWidget {
   std::vector<std::string> workflows_;
   std::vector<JobRecord> jobs_;
   std::vector<WorkbenchJobRecord> wb_jobs_;
+  std::vector<UnifiedJobRecord> src_artlab_;
+  std::vector<UnifiedJobRecord> src_pipeline_;
+  std::vector<UnifiedJobRecord> src_workbench_;
+  std::vector<UnifiedJobRecord> src_research_;
+  std::vector<UnifiedJobRecord> unified_jobs_;
+  std::vector<PeakRunSample> peak_samples_;
+  std::set<std::string> offline_providers_;
+  std::set<std::string> pending_actions_;
+
   std::string selected_id_;
   std::string selected_wb_id_;
   int wb_log_seq_ = 0;
@@ -108,8 +141,8 @@ class JobQueueWidget : public QWidget {
   QPlainTextEdit* prompt_edit_ = nullptr;
   QPushButton* queue_btn_ = nullptr;
   QLabel* feedback_label_ = nullptr;
-    rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
-    int in_flight_ = 0;
+  rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
+  int in_flight_ = 0;
 
   // Middle: Jobs list.
   // Form, list and selected job, before a person moves them.
@@ -141,7 +174,14 @@ class JobQueueWidget : public QWidget {
   QPushButton* probe_btn_ = nullptr;
   QLabel* comfy_output_ = nullptr;
 
-  // Bottom: Workbench L2 Runs (solver / comfyui / train / finetune).
+  // Bottom: Tabbed Unified 4-Source Queue + Workbench L2 Runs.
+  QTabWidget* bottom_tabs_ = nullptr;
+  QComboBox* unified_provider_combo_ = nullptr;
+  QComboBox* unified_state_combo_ = nullptr;
+  QLabel* unified_status_label_ = nullptr;
+  QLabel* unified_estimate_label_ = nullptr;
+  QTableWidget* unified_table_ = nullptr;
+
   QComboBox* wb_kind_combo_ = nullptr;
   QLineEdit* wb_name_edit_ = nullptr;
   QCheckBox* wb_gpu_check_ = nullptr;
