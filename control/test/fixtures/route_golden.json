@@ -301,6 +301,8 @@
   "/blind4/unknown/deeper": ["", "GET HEAD POST PUT PATCH DELETE OPTIONS TRACE", "ra ra ra ra ra ra"],
   "/blind4x": ["", "", "- - - - - -"],
   "/blindx": ["", "", "- - - - - -"],
+  "/bot-arena": ["GET", "", "- - - - - -"],
+  "/bot-arena/match": ["POST", "", "- - - - - -"],
   "/browse": ["GET", "", "- - - - - -"],
   "/browse/": ["", "", "- - - - - -"],
   "/browse/adult-confirm": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
