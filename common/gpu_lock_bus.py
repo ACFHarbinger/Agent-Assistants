@@ -9,15 +9,38 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from . import paths
+from . import gpu_lock_os, paths
 
 BUS_LOG_ENV = "ROGUE_PLAY_BUS_LOG"
 BUS_CLAIMS_ENV = "ROGUE_PLAY_BUS_GPU_CLAIMS"
+SLOT_COUNT_ENV = "ROGUE_PLAY_GPU_SLOT_COUNT"
+DEFAULT_SLOT_COUNT = 7
+DEFAULT_LOCAL_SLOTS: tuple[int, ...] = tuple(range(DEFAULT_SLOT_COUNT))
 _ALIAS_PATH = Path(__file__).resolve().parents[1] / "control" / "src" / "board" / "client" / "agent_aliases.json"
 _ALIASES: dict[str, str] | None = None
+
+
+def configured_slots(count: int | None = None) -> tuple[int, ...]:
+    """Return local slot indices (default ``0..6``), configurable via ``ROGUE_PLAY_GPU_SLOT_COUNT``."""
+    raw: int | str | None = count
+    if raw is None:
+        text = os.environ.get(SLOT_COUNT_ENV, "").strip()
+        if not text:
+            return DEFAULT_LOCAL_SLOTS
+        if not text.isdigit():
+            raise ValueError(f"{SLOT_COUNT_ENV} must be a positive integer, got {text!r}")
+        n = int(text)
+    else:
+        if isinstance(raw, bool) or not isinstance(raw, int):
+            raise ValueError(f"slot count must be a positive integer, got {raw!r}")
+        n = raw
+    if n < 1:
+        raise ValueError(f"slot count must be >= 1, got {n}")
+    return tuple(range(n))
 
 
 def default_bus_log() -> Path | None:
@@ -129,13 +152,16 @@ def claim_gpu(key: str, record: dict[str, Any], *, conflict_cls: type[Exception]
                 f"GPU {key} is claimed on the agent bus by {other} ({claim.get('id', '?')})"
             )
     purpose = str(record.get("purpose") or "").strip()
+    kind = str(record.get("kind") or "").strip()
+    default_title = f"GPU {key} lock [{kind}]" if kind else f"GPU {key} lock"
+    kind_note = f", kind {kind}" if kind else ""
     try:
         ev = bus_log.make_event(
             sender=_bus_sender(holder),
             ev_type="claim",
-            title=purpose or f"GPU {key} lock",
+            title=purpose or default_title,
             refs={"gpu_slot": [slot]},
-            body=f"Acquired GPU {key} lock (pid {record.get('pid')}, cmd {record.get('command')}).",
+            body=f"Acquired GPU {key} lock (pid {record.get('pid')}, cmd {record.get('command')}{kind_note}).",
         )
         saved = bus_log.append_event(log_path, ev)
     except bus_log.RealBusWriteRefusedError:
@@ -169,3 +195,108 @@ def release_gpu(key: str, record: dict[str, Any], claim_id: str | None) -> None:
             body=f"Released GPU {key} lock (pid {record.get('pid')}).",
         )
         bus_log.append_event(log_path, ev)
+
+
+def _normalize_slot_list(slots: Sequence[int] | None) -> tuple[int, ...]:
+    if slots is None:
+        return configured_slots()
+    out: list[int] = []
+    for item in slots:
+        if isinstance(item, bool) or not isinstance(item, int) or item < 0:
+            raise ValueError(f"slot index must be a non-negative integer, got {item!r}")
+        if item not in out:
+            out.append(item)
+    return tuple(sorted(out))
+
+
+def _bus_claims_by_slot(log_path: Path | None) -> dict[int, dict[str, Any]]:
+    resolved = Path(log_path) if log_path is not None else active_bus_log_path()
+    if resolved is None or not resolved.is_file():
+        return {}
+    bus_log = _load_bus_log()
+    if bus_log is None:
+        return {}
+    state = bus_log.analyze_log_file(resolved)
+    by_slot: dict[int, dict[str, Any]] = {}
+    for claim in state.get("open_claims", []):
+        for slot in claim.get("gpu_slot_ids") or []:
+            by_slot[int(slot)] = claim
+    return by_slot
+
+
+def _local_slot_record(slot: int) -> tuple[bool, dict[str, Any] | None]:
+    gpu_dir = paths.hot_root() / "gpu"
+    lock_file = gpu_dir / f"gpu-{slot}.lock"
+    if not gpu_lock_os.probe_held(lock_file):
+        return False, None
+    rec = gpu_lock_os.read_record(Path(f"{lock_file}.holder.json"))
+    if rec is not None and gpu_lock_os.alive(rec.get("pid")):
+        return True, rec
+    return True, None
+
+
+def bus_slot_states(
+    log_path: Path | None = None,
+    *,
+    slots: Sequence[int] | None = None,
+    include_local_locks: bool = True,
+) -> list[dict[str, Any]]:
+    """Inspect bus claims and local lock holders across all configured slots (default ``0..6``)."""
+    base_slots = _normalize_slot_list(slots)
+    bus_by_slot = _bus_claims_by_slot(log_path)
+    all_slots = base_slots if slots is not None else tuple(sorted(set(base_slots) | set(bus_by_slot)))
+    rows: list[dict[str, Any]] = []
+    for slot in all_slots:
+        bus_claim = bus_by_slot.get(slot)
+        local_held, local_rec = _local_slot_record(slot) if include_local_locks else (False, None)
+        bus_state = "held" if bus_claim is not None else "free"
+        local_state = "held" if local_held else "free"
+        state = "held" if (bus_claim is not None or local_held) else "free"
+        holder_label = (
+            bus_claim.get("agent_label")
+            if bus_claim is not None
+            else (local_rec.get("holder") if local_rec is not None else None)
+        )
+        holder = (
+            bus_claim.get("agent")
+            if bus_claim is not None
+            else (str(local_rec["holder"]) if local_rec and local_rec.get("holder") else None)
+        )
+        rows.append(
+            {
+                "slot": slot,
+                "device": str(slot),
+                "state": state,
+                "bus_state": bus_state,
+                "local_state": local_state,
+                "holder": holder,
+                "holder_label": holder_label,
+                "kind": local_rec.get("kind") if local_rec else None,
+                "purpose": local_rec.get("purpose") if local_rec else None,
+                "pid": local_rec.get("pid") if local_rec else None,
+                "since": (
+                    bus_claim.get("ts")
+                    if bus_claim is not None
+                    else (local_rec.get("started") if local_rec else None)
+                ),
+                "title": bus_claim.get("title") if bus_claim is not None else None,
+                "claim_id": bus_claim.get("id") if bus_claim is not None else None,
+            }
+        )
+    return rows
+
+
+def bus_report(
+    log_path: Path | None = None,
+    *,
+    slots: Sequence[int] | None = None,
+    include_local_locks: bool = True,
+) -> dict[str, Any]:
+    """Return a structured 7-slot bus and lock report across all configured slots."""
+    rows = bus_slot_states(log_path, slots=slots, include_local_locks=include_local_locks)
+    return {
+        "slot_count": len(rows),
+        "slots": rows,
+        "held_slots": [row["slot"] for row in rows if row["state"] == "held"],
+        "free_slots": [row["slot"] for row in rows if row["state"] == "free"],
+    }
