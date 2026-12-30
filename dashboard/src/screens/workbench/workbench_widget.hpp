@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "screens/workbench/workbench_graph.hpp"
+#include "screens/workbench/workbench_prompt_compare.hpp"
 #include "screens/workbench/workbench_spec.hpp"
 
 #include "core/screen.h"
@@ -29,6 +30,7 @@ class QPushButton;
 class QScrollArea;
 class QSplitter;
 class QTabWidget;
+class QTextEdit;
 class QTimer;
 
 namespace rp::dashboard {
@@ -47,6 +49,25 @@ class WorkbenchWidget : public QWidget {
 
   void set_status_callback(std::function<void(const std::string&)> cb);
   void set_api_client(rp::dashboard::ApiClient* api);
+  void set_workspace_roots(const std::string& repo_root, const std::string& data_root);
+
+  // Workspace tabs: Graph Builder (L0/L2) and Prompt Workbench (hand-written manual prompts).
+  void show_graph_builder();
+  void show_prompt_workbench();
+  bool is_prompt_workbench_active() const;
+
+  // Prompt Workbench (HITL-DASH: autocomplete OFF, live counts, past-run comparison & token diff).
+  bool load_prompt_history_file(const QString& path, QString* error = nullptr);
+  bool reload_repo_prompt_history(QString* error = nullptr);
+  void set_manual_prompts(const QString& positive, const QString& negative);
+  QString manual_positive_prompt() const;
+  QString manual_negative_prompt() const;
+  QString positive_stats_text() const;
+  QString negative_stats_text() const;
+  QString prompt_diff_summary_text() const;
+  int past_run_count() const;
+  bool select_past_run(int index);
+  const ManualPromptCompareModel& prompt_compare_model() const { return prompt_model_; }
 
   WorkbenchMode mode() const { return graph_.mode; }
   void set_mode(WorkbenchMode mode, bool load_starter = true);
@@ -100,10 +121,17 @@ class WorkbenchWidget : public QWidget {
 
  private:
   void build_ui();
+  QWidget* build_prompt_workbench_tab(QWidget* parent);
   void rebuild_palette();
   void rebuild_inspector();
   void refresh_validation_and_preview();
   void refresh_history_buttons();
+  void refresh_prompt_stats();
+  void rebuild_past_run_combo();
+  void refresh_past_run_comparison();
+  void refresh_prompt_diff();
+  void on_load_prompt_history_clicked();
+  void on_copy_past_prompts_clicked();
   void push_undo_snapshot(const std::string& label);
   void set_status(const QString& msg, bool is_error = false);
   void poll_active_run();
@@ -150,6 +178,30 @@ class WorkbenchWidget : public QWidget {
   QPlainTextEdit* export_preview_ = nullptr;
   QPlainTextEdit* run_log_view_ = nullptr;
   QLabel* status_label_ = nullptr;
+
+  QTabWidget* workspace_tabs_ = nullptr;
+  QWidget* graph_builder_page_ = nullptr;
+  QWidget* prompt_workbench_page_ = nullptr;
+
+  ManualPromptCompareModel prompt_model_;
+  std::string repo_root_;
+  std::string data_root_;
+  QSplitter* prompt_splitter_ = nullptr;
+  QLineEdit* draft_note_edit_ = nullptr;
+  QPlainTextEdit* pos_prompt_edit_ = nullptr;
+  QPlainTextEdit* neg_prompt_edit_ = nullptr;
+  QLabel* pos_stats_label_ = nullptr;
+  QLabel* neg_stats_label_ = nullptr;
+  QLineEdit* history_filter_edit_ = nullptr;
+  QComboBox* history_combo_ = nullptr;
+  QPushButton* prev_run_btn_ = nullptr;
+  QPushButton* next_run_btn_ = nullptr;
+  QLabel* past_thumb_label_ = nullptr;
+  QLabel* past_meta_label_ = nullptr;
+  QPlainTextEdit* past_pos_view_ = nullptr;
+  QPlainTextEdit* past_neg_view_ = nullptr;
+  QLabel* diff_summary_label_ = nullptr;
+  QTextEdit* diff_view_ = nullptr;
 };
 
 class WorkbenchScreen : public rp::dashboard::Screen {
@@ -159,6 +211,7 @@ class WorkbenchScreen : public rp::dashboard::Screen {
   rp::dashboard::ScreenDescriptor descriptor() const override;
   QWidget* widget() override;
   void attach(const rp::dashboard::ScreenContext& ctx) override;
+  void on_activated(const rp::dashboard::NavigationRequest& request) override;
   std::vector<rp::dashboard::ScreenCommand> commands() override;
   std::vector<rp::dashboard::ShortcutHint> shortcuts() const override;
   void on_layout_reset() override;

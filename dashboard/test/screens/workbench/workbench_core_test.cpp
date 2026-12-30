@@ -1,10 +1,13 @@
 #include <cassert>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
 
 #include "screens/workbench/workbench_graph.hpp"
 #include "screens/workbench/workbench_json.hpp"
+#include "screens/workbench/workbench_prompt_compare.hpp"
 #include "screens/workbench/workbench_spec.hpp"
 
 using namespace rp::dashboard::workbench;
@@ -402,6 +405,112 @@ void test_lane22_launch_payload_and_node_statuses() {
         "succeeded run marks all nodes Done");
 }
 
+void test_hitl_manual_prompt_compare_model() {
+  ManualPromptCompareModel model;
+  check(!ManualPromptCompareModel::kAutocompleteSupported,
+        "ManualPromptCompareModel explicitly disables autocomplete");
+  check(!model.autocomplete_enabled(), "autocomplete_enabled() is always false");
+
+  // Live token & comma counts.
+  const std::string pos_sample = "masterpiece, best quality, 1girl, solo, dark skin";
+  model.set_positive_draft(pos_sample);
+  model.set_negative_draft("3d, blurry, bad hands");
+  const PromptStats pos_stats = model.positive_stats();
+  check(pos_stats.comma_count == 4, "positive prompt comma_count == 4");
+  check(pos_stats.clause_count == 5, "positive prompt clause_count == 5");
+  check(pos_stats.token_count == 7, "positive prompt token_count == 7");
+  check(pos_stats.char_count == pos_sample.size(), "positive prompt char_count matches length");
+
+  const PromptStats neg_stats = model.negative_stats();
+  check(neg_stats.comma_count == 2, "negative prompt comma_count == 2");
+  check(neg_stats.clause_count == 3, "negative prompt clause_count == 3");
+
+  // Token-level added/removed diff (comma-clause mode & whitespace fallback).
+  {
+    const PromptTokenDiff d = diff_prompt_tokens(
+        "masterpiece, best quality, 1girl, pale skin, red eyes",
+        "masterpiece, best quality, 1girl, dark skin, green eyes, crisp lineart");
+    check(d.unchanged.size() == 3, "3 unchanged clauses");
+    check(d.removed.size() == 2 && d.removed[0] == "pale skin" && d.removed[1] == "red eyes",
+          "2 removed clauses captured");
+    check(d.added.size() == 3 && d.added[0] == "dark skin" && d.added[1] == "green eyes" &&
+              d.added[2] == "crisp lineart",
+          "3 added clauses captured");
+  }
+  {
+    const PromptTokenDiff ws = diff_prompt_tokens("1girl holding red sword", "1girl holding green pistol");
+    check(ws.unchanged.size() == 2, "whitespace fallback preserves 2 unchanged words");
+    check(ws.removed.size() == 2 && ws.added.size() == 2, "whitespace fallback detects word diff");
+  }
+
+  // Load synthetic experiments/log.jsonl + ComfyUI workflow JSON + thumbnail from temp directory.
+  namespace fs = std::filesystem;
+  const fs::path tmp_root = fs::temp_directory_path() / "rp_workbench_prompt_core_test";
+  std::error_code ec;
+  fs::remove_all(tmp_root, ec);
+  fs::create_directories(tmp_root / "exp" / "wai16", ec);
+  fs::create_directories(tmp_root / "scratch", ec);
+
+  {
+    std::ofstream wf(tmp_root / "exp" / "wai16" / "run_v1.api.json");
+    wf << R"({
+      "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "masterpiece, best quality, 1girl, pale skin, red eyes"}},
+      "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "3d, blurry, extra fingers"}},
+      "11": {"class_type": "AnimaRefPPM", "inputs": {"positive": ["4", 0], "negative": ["5", 0]}},
+      "12": {"class_type": "KSampler", "inputs": {
+        "positive": ["11", 1],
+        "negative": ["11", 2],
+        "sampler_name": "er_sde",
+        "steps": 30,
+        "cfg": 3.5,
+        "scheduler": "simple",
+        "seed": 101
+      }}
+    })";
+  }
+  {
+    std::ofstream thumb(tmp_root / "scratch" / "run_v1_s101.png");
+    thumb << "fake-png";
+  }
+  {
+    std::ofstream log(tmp_root / "exp" / "log.jsonl");
+    log << R"({"timestamp":"2026-12-28T10:00:00Z","workflow_path":"wai16/run_v1.api.json","backbone":"Anima-Gem-2.9B-v2","changes":"Baseline pass","seeds":[101,303],"outputs":["run_v1_s101.png"],"verdict":"baseline","runtime_s_warm":27.4,"peak_vram_mib":11200})"
+        << "\n";
+    log << R"({"ts":"2026-12-29T12:00:00Z","workflow":"wai16/run_v2.api.json","positive_prompt":"masterpiece, 1girl, tanned skin","negative_prompt":"3d, blurry","sampler":"euler_ancestral","steps":28,"cfg":6.5,"seed":"202","verdict":"accepted"})"
+        << "\n";
+  }
+
+  std::string err;
+  check(model.load_history_file((tmp_root / "exp" / "log.jsonl").string(),
+                                {(tmp_root / "scratch").string()}, &err),
+        "load_history_file loads log.jsonl");
+  check(model.past_runs().size() == 2, "loaded 2 past runs");
+  // Ordered newest-first.
+  check(model.past_runs()[0].workflow_path == "wai16/run_v2.api.json",
+        "newest run is selected first");
+  check(model.past_runs()[1].workflow_path == "wai16/run_v1.api.json",
+        "older run is second");
+  check(model.past_runs()[1].sampler == "er_sde" && model.past_runs()[1].steps == 30 &&
+            model.past_runs()[1].seed == "101, 303",
+        "workflow JSON sampler/steps and log seeds extracted");
+  check(model.past_runs()[1].positive_prompt.find("pale skin") != std::string::npos &&
+            model.past_runs()[1].negative_prompt.find("extra fingers") != std::string::npos,
+        "traced ComfyUI positive and negative prompts from workflow JSON");
+  check(model.past_runs()[1].thumbnail_path.find("run_v1_s101.png") != std::string::npos,
+        "resolved thumbnail path in search root");
+
+  check(model.filter_run_indices("baseline").size() == 1, "filter_run_indices matches verdict");
+  check(model.select_run(1), "select_run(1) succeeds");
+  const PromptTokenDiff pos_diff = model.diff_positive_against_selected();
+  check(!pos_diff.added.empty() && !pos_diff.removed.empty(),
+        "diff_positive_against_selected computes added/removed vs manual draft");
+  check(model.copy_selected_to_draft(true, true), "explicit copy_selected_to_draft succeeds");
+  check(model.positive_draft().find("pale skin") != std::string::npos,
+        "manual draft updated only on explicit copy");
+
+  fs::remove_all(tmp_root, ec);
+}
+
 }  // namespace
 
 int main() {
@@ -414,6 +523,7 @@ int main() {
   test_lane22_copy_paste_and_groups();
   test_lane22_l0_actionable_hints();
   test_lane22_launch_payload_and_node_statuses();
+  test_hitl_manual_prompt_compare_model();
   std::cout << "workbench_core_tests: " << g_checks << " checks passed\n";
   return 0;
 }

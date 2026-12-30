@@ -57,22 +57,27 @@ void WorkbenchWidget::set_api_client(rp::dashboard::ApiClient* api) { api_ = api
 
 void WorkbenchWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
-  ui::theme_gaps(this, root, "space_sm", {"space_md"});
+  ui::theme_gaps(this, root, "space_xs", {"space_sm"});
+
+  workspace_tabs_ = new QTabWidget(this);
+  graph_builder_page_ = new QWidget(workspace_tabs_);
+  auto* graph_root = new QVBoxLayout(graph_builder_page_);
+  ui::theme_gaps(graph_builder_page_, graph_root, "space_sm", {"space_sm"});
 
   // Top toolbar row 1: Mode, Run name, File I/O, Run/Stop.
   auto* bar = new QHBoxLayout();
-  ui::theme_gaps(this, bar, "space_sm");
+  ui::theme_gaps(graph_builder_page_, bar, "space_sm");
 
-  auto* mode_lbl = new QLabel(QStringLiteral("Mode:"), this);
-  mode_combo_ = new QComboBox(this);
+  auto* mode_lbl = new QLabel(QStringLiteral("Mode:"), graph_builder_page_);
+  mode_combo_ = new QComboBox(graph_builder_page_);
   mode_combo_->addItem(QStringLiteral("ML Model (DAG)"), static_cast<int>(WorkbenchMode::MlModel));
   mode_combo_->addItem(QStringLiteral("Solver (Composition)"),
                        static_cast<int>(WorkbenchMode::Solver));
   connect(mode_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
           &WorkbenchWidget::on_mode_combo_changed);
 
-  auto* run_lbl = new QLabel(QStringLiteral("Run name:"), this);
-  run_name_edit_ = new QLineEdit(this);
+  auto* run_lbl = new QLabel(QStringLiteral("Run name:"), graph_builder_page_);
+  run_name_edit_ = new QLineEdit(graph_builder_page_);
   run_name_edit_->setMaximumWidth(180);
   run_name_edit_->setPlaceholderText(QStringLiteral("workbench_run"));
   connect(run_name_edit_, &QLineEdit::textChanged, this, [this](const QString& txt) {
@@ -80,39 +85,39 @@ void WorkbenchWidget::build_ui() {
     refresh_validation_and_preview();
   });
 
-  auto* catalog_btn = new QPushButton(QStringLiteral("Catalog…"), this);
+  auto* catalog_btn = new QPushButton(QStringLiteral("Catalog…"), graph_builder_page_);
   catalog_btn->setToolTip(QStringLiteral("Load L0 rp-component-catalog@1 JSON"));
   connect(catalog_btn, &QPushButton::clicked, this, &WorkbenchWidget::on_load_catalog_clicked);
 
-  auto* open_btn = new QPushButton(QStringLiteral("Open…"), this);
+  auto* open_btn = new QPushButton(QStringLiteral("Open…"), graph_builder_page_);
   connect(open_btn, &QPushButton::clicked, this, &WorkbenchWidget::on_open_graph_clicked);
 
-  auto* save_btn = new QPushButton(QStringLiteral("Save…"), this);
+  auto* save_btn = new QPushButton(QStringLiteral("Save…"), graph_builder_page_);
   connect(save_btn, &QPushButton::clicked, this, &WorkbenchWidget::on_save_graph_clicked);
 
-  auto* starter_btn = new QPushButton(QStringLiteral("Starter"), this);
+  auto* starter_btn = new QPushButton(QStringLiteral("Starter"), graph_builder_page_);
   starter_btn->setToolTip(QStringLiteral("Load starter example graph for the active mode"));
   connect(starter_btn, &QPushButton::clicked, this, [this]() { load_starter_graph(graph_.mode); });
 
-  dry_run_cb_ = new QCheckBox(QStringLiteral("Dry-Run"), this);
+  dry_run_cb_ = new QCheckBox(QStringLiteral("Dry-Run"), graph_builder_page_);
   dry_run_cb_->setChecked(true);
   dry_run_cb_->setToolTip(QStringLiteral("Run dry-run by default (no GPU, no side effects)"));
 
-  run_btn_ = new QPushButton(QStringLiteral("Run Graph"), this);
+  run_btn_ = new QPushButton(QStringLiteral("Run Graph"), graph_builder_page_);
   connect(run_btn_, &QPushButton::clicked, this, [this]() { run_graph(); });
 
-  stop_btn_ = new QPushButton(QStringLiteral("Stop"), this);
+  stop_btn_ = new QPushButton(QStringLiteral("Stop"), graph_builder_page_);
   stop_btn_->setEnabled(false);
   connect(stop_btn_, &QPushButton::clicked, this, &WorkbenchWidget::stop_run);
 
-  export_btn_ = new QPushButton(QStringLiteral("Export L2…"), this);
+  export_btn_ = new QPushButton(QStringLiteral("Export L2…"), graph_builder_page_);
   connect(export_btn_, &QPushButton::clicked, this, &WorkbenchWidget::on_export_l2_clicked);
 
   bar->addWidget(mode_lbl);
   bar->addWidget(mode_combo_);
   bar->addWidget(run_lbl);
   bar->addWidget(run_name_edit_);
-  ui::theme_add_space(this, bar, "space_xs");
+  ui::theme_add_space(graph_builder_page_, bar, "space_xs");
   bar->addWidget(catalog_btn);
   bar->addWidget(open_btn);
   bar->addWidget(save_btn);
@@ -122,65 +127,65 @@ void WorkbenchWidget::build_ui() {
   bar->addWidget(run_btn_);
   bar->addWidget(stop_btn_);
   bar->addWidget(export_btn_);
-  root->addLayout(bar);
+  graph_root->addLayout(bar);
 
   // Toolbar row 2: Edit, History, Grouping, Layout.
   auto* edit_bar = new QHBoxLayout();
-  ui::theme_gaps(this, edit_bar, "space_sm");
+  ui::theme_gaps(graph_builder_page_, edit_bar, "space_sm");
 
-  undo_btn_ = new QPushButton(QStringLiteral("Undo"), this);
+  undo_btn_ = new QPushButton(QStringLiteral("Undo"), graph_builder_page_);
   undo_btn_->setToolTip(QStringLiteral("Undo (Ctrl+Z)"));
   connect(undo_btn_, &QPushButton::clicked, this, [this]() { undo(); });
 
-  redo_btn_ = new QPushButton(QStringLiteral("Redo"), this);
+  redo_btn_ = new QPushButton(QStringLiteral("Redo"), graph_builder_page_);
   redo_btn_->setToolTip(QStringLiteral("Redo (Ctrl+Shift+Z)"));
   connect(redo_btn_, &QPushButton::clicked, this, [this]() { redo(); });
 
-  auto* copy_btn = new QPushButton(QStringLiteral("Copy"), this);
+  auto* copy_btn = new QPushButton(QStringLiteral("Copy"), graph_builder_page_);
   copy_btn->setToolTip(QStringLiteral("Copy selected nodes & internal edges (Ctrl+C)"));
   connect(copy_btn, &QPushButton::clicked, this, [this]() { copy_selected(); });
 
-  auto* paste_btn = new QPushButton(QStringLiteral("Paste"), this);
+  auto* paste_btn = new QPushButton(QStringLiteral("Paste"), graph_builder_page_);
   paste_btn->setToolTip(QStringLiteral("Paste clipboard (Ctrl+V)"));
   connect(paste_btn, &QPushButton::clicked, this, [this]() { paste_from_clipboard(); });
 
-  auto* grp_btn = new QPushButton(QStringLiteral("Group"), this);
+  auto* grp_btn = new QPushButton(QStringLiteral("Group"), graph_builder_page_);
   grp_btn->setToolTip(QStringLiteral("Group selected nodes into a sub-graph (Ctrl+G)"));
   connect(grp_btn, &QPushButton::clicked, this, [this]() { group_selected(); });
 
-  auto* ungrp_btn = new QPushButton(QStringLiteral("Ungroup"), this);
+  auto* ungrp_btn = new QPushButton(QStringLiteral("Ungroup"), graph_builder_page_);
   ungrp_btn->setToolTip(QStringLiteral("Ungroup selected sub-graph (Ctrl+Shift+G)"));
   connect(ungrp_btn, &QPushButton::clicked, this, [this]() { ungroup_selected(); });
 
-  auto* del_btn = new QPushButton(QStringLiteral("Delete"), this);
+  auto* del_btn = new QPushButton(QStringLiteral("Delete"), graph_builder_page_);
   connect(del_btn, &QPushButton::clicked, this, &WorkbenchWidget::delete_selected);
 
-  auto* layout_btn = new QPushButton(QStringLiteral("Auto-Layout"), this);
+  auto* layout_btn = new QPushButton(QStringLiteral("Auto-Layout"), graph_builder_page_);
   connect(layout_btn, &QPushButton::clicked, this, &WorkbenchWidget::auto_layout_graph);
 
-  auto* fit_btn = new QPushButton(QStringLiteral("Fit"), this);
+  auto* fit_btn = new QPushButton(QStringLiteral("Fit"), graph_builder_page_);
   connect(fit_btn, &QPushButton::clicked, this, &WorkbenchWidget::fit_canvas);
 
-  auto* validate_btn = new QPushButton(QStringLiteral("Validate L0"), this);
+  auto* validate_btn = new QPushButton(QStringLiteral("Validate L0"), graph_builder_page_);
   connect(validate_btn, &QPushButton::clicked, this, [this]() { validate_now(); });
 
   edit_bar->addWidget(undo_btn_);
   edit_bar->addWidget(redo_btn_);
-  ui::theme_add_space(this, edit_bar, "space_sm");
+  ui::theme_add_space(graph_builder_page_, edit_bar, "space_sm");
   edit_bar->addWidget(copy_btn);
   edit_bar->addWidget(paste_btn);
   edit_bar->addWidget(grp_btn);
   edit_bar->addWidget(ungrp_btn);
   edit_bar->addWidget(del_btn);
-  ui::theme_add_space(this, edit_bar, "space_sm");
+  ui::theme_add_space(graph_builder_page_, edit_bar, "space_sm");
   edit_bar->addWidget(layout_btn);
   edit_bar->addWidget(fit_btn);
   edit_bar->addStretch(1);
   edit_bar->addWidget(validate_btn);
-  root->addLayout(edit_bar);
+  graph_root->addLayout(edit_bar);
 
   // Main 3-pane splitter: Component Palette | Node Canvas | Inspector / Issues / Export / Run Log.
-  main_splitter_ = new QSplitter(Qt::Horizontal, this);
+  main_splitter_ = new QSplitter(Qt::Horizontal, graph_builder_page_);
 
   // Left: L0 Component Palette.
   auto* left_pane = new QWidget(main_splitter_);
@@ -284,7 +289,12 @@ void WorkbenchWidget::build_ui() {
   main_splitter_->addWidget(canvas_);
   main_splitter_->addWidget(right_tabs_);
   main_splitter_->setSizes({210, 620, 340});
-  root->addWidget(main_splitter_, 1);
+  graph_root->addWidget(main_splitter_, 1);
+
+  prompt_workbench_page_ = build_prompt_workbench_tab(workspace_tabs_);
+  workspace_tabs_->addTab(graph_builder_page_, QStringLiteral("Graph Builder"));
+  workspace_tabs_->addTab(prompt_workbench_page_, QStringLiteral("Prompt Workbench"));
+  root->addWidget(workspace_tabs_, 1);
 
   status_label_ = new QLabel(QStringLiteral("Ready"), this);
   root->addWidget(status_label_);
