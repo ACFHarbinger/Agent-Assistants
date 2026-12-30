@@ -38,7 +38,7 @@ void test_table() {
       {"create", {"studio", "figure_lab", "cast", "curate", "drafts", "presets", "library", "provenance", "jobs"}},
       {"collect", {"crawl", "search", "private_catalog", "extract", "stitch", "stitch-workspace", "deduplicator"}},
       {"train", {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},
-      {"game", {"atlas", "cast", "stats", "economy", "playtests", "report"}},
+      {"game", {"atlas", "cast", "stats", "economy", "time-log", "playtests", "report"}},
       {"crew",
        {"ca-home", "ca-chat", "ca-board", "ca-tasks", "ca-schedule", "ca-channels", "ca-terminals", "ca-orchestrate",
         "whiteboard", "ca-memory", "ca-graph", "ca-journal", "ca-topology", "ca-overview", "ca-ops", "telemetry",
@@ -72,7 +72,7 @@ void test_table() {
     check(count == (twice ? 2 : 1), id + " is on " + (twice ? "two desks" : "one desk"));
   }
   for (const auto& id : pinned_screens()) check(seen.count(id) == 0, id + " is pinned, so on no desk's own list");
-  check(seen.size() == 53, "53 screens beside the three pinned ones (" + std::to_string(seen.size()) + ")");
+  check(seen.size() == 54, "54 screens beside the three pinned ones (" + std::to_string(seen.size()) + ")");
 
   check(is_desk_id("review") && is_desk_id("crew") && is_desk_id("all"), "the six ids and \"all\" are desks");
   check(!is_desk_id("") && !is_desk_id("Review") && !is_desk_id("review ") && !is_desk_id("jobs"),

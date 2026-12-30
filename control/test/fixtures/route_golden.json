@@ -2327,6 +2327,7 @@
   "/tasks/unknown/deeper": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/tasks/x": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/tasksx": ["", "", "- - - - - -"],
+  "/time-log": ["GET PUT DELETE", "PUT DELETE", "- - - ra - ra"],
   "/training": ["GET POST", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/training-x": ["", "", "- - - - - -"],
   "/training/": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],

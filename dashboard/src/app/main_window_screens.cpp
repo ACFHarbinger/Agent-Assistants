@@ -64,6 +64,7 @@
 #include "screens/review/review_screen.hpp"
 #include "screens/search/search_screen.hpp"
 #include "screens/stats/stats_screen.hpp"
+#include "screens/time_log/register.hpp"
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/studio/register.hpp"
@@ -175,6 +176,9 @@ void MainWindow::register_default_screens() {
       []() { return std::make_unique<stats::StatsScreen>(); });
   reg(desc_or("economy", "Economy", "Command & Telemetry", "Cost ledger and spend breakdown"),
       []() { return std::make_unique<economy::EconomyScreen>(); });
+  reg(desc_or("time-log", "Time Log", "Command & Telemetry",
+              "Daily minutes worked by hand versus delegated; Cross enters the numbers"),
+      [this]() { return time_log::create_time_log_screen(stack_); });
   reg(desc_or("playtests", "Playtests", "Command & Telemetry",
               "Playtest sessions: notes, scores, media, telemetry, and build comparison"),
       []() { return std::make_unique<playtests::PlaytestsScreen>(); });

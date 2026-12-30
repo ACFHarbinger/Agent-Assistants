@@ -39,6 +39,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Local telemetry report: runs, win rate, cards, bands, encounters, ingest"},
       {"economy", "Economy", "Command & Telemetry",
        "Monetization ledger: gross/cost/net, SKU bars, manual entries"},
+      {"time-log", "Time Log", "Command & Telemetry",
+       "Daily minutes worked by hand versus delegated; Cross enters the numbers"},
       {"report", "Report", "Command & Telemetry",
        "Weekly report: telemetry + ledger markdown and pinned-workflow check"},
       {"ballots", "Ballot Hub", "Art Review",

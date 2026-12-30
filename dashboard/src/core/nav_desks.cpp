@@ -31,7 +31,7 @@ const std::vector<NavDesk>& nav_desks() {
       {"train",
        "Training Desk",
        {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},
-      {"game", "Game Desk", {"atlas", "cast", "stats", "economy", "playtests", "report"}},
+      {"game", "Game Desk", {"atlas", "cast", "stats", "economy", "time-log", "playtests", "report"}},
       {"crew",
        "Agent Desk",
        {"ca-home", "ca-chat", "ca-board", "ca-tasks", "ca-schedule", "ca-channels", "ca-terminals",
