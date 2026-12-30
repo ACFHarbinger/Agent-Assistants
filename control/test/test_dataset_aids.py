@@ -13,7 +13,6 @@ from src.dashboard import dataset_aids
 from src.dashboard.research.journals import append_row, parse_file
 from src.dashboard.review.sets import warnings as set_warnings
 
-
 _JOURNAL = """---
 journal: mux30-dataset
 title: Dataset verdict journal
