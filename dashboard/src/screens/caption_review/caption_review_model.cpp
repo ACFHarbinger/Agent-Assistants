@@ -3,6 +3,8 @@
 #include "core/json/json.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <string>
 #include <set>
 #include <tuple>
 
@@ -37,6 +39,101 @@ bool operator==(const Review& a, const Review& b) {
          std::tie(b.bundle, b.revision, b.brief, b.approved, b.groups);
 }
 
+namespace {
+bool contraction_at(const std::string& text, std::size_t i, std::size_t& n) {
+  static constexpr const char* kForms[] = {"'s", "'t", "'re", "'ve", "'m", "'ll", "'d"};
+  for (const char* form : kForms) {
+    const std::size_t len = std::char_traits<char>::length(form);
+    if (i + len <= text.size() && text.compare(i, len, form) == 0) {
+      n = len;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool letter(unsigned char c) { return std::isalpha(c) != 0; }
+bool digit(unsigned char c) { return std::isdigit(c) != 0; }
+bool space(unsigned char c) { return std::isspace(c) != 0; }
+}  // namespace
+
+int clip_token_count(const std::string& text) {
+  // Documented offline fallback: CLIP pre-tokens, matching caption_tokens.py
+  // when a local BPE vocab is not loaded in this process.
+  std::string clean;
+  clean.reserve(text.size());
+  bool pending_space = false;
+  for (unsigned char c : text) {
+    if (space(c)) {
+      pending_space = !clean.empty();
+      continue;
+    }
+    if (pending_space) {
+      clean.push_back(' ');
+      pending_space = false;
+    }
+    clean.push_back(static_cast<char>(std::tolower(c)));
+  }
+  int tokens = 0;
+  for (std::size_t i = 0; i < clean.size();) {
+    std::size_t n = 0;
+    if (contraction_at(clean, i, n)) {
+      ++tokens;
+      i += n;
+      continue;
+    }
+    const unsigned char c = static_cast<unsigned char>(clean[i]);
+    if (letter(c)) {
+      while (i < clean.size() && letter(static_cast<unsigned char>(clean[i]))) ++i;
+      ++tokens;
+      continue;
+    }
+    if (digit(c)) {
+      ++tokens;
+      ++i;
+      continue;
+    }
+    if (c == '_') {
+      while (i < clean.size() && clean[i] == '_') ++i;
+      ++tokens;
+      continue;
+    }
+    if (!space(c)) {
+      while (i < clean.size()) {
+        const unsigned char next = static_cast<unsigned char>(clean[i]);
+        if (space(next) || letter(next) || digit(next) || next == '_') break;
+        std::size_t skip = 0;
+        if (contraction_at(clean, i, skip)) break;
+        ++i;
+      }
+      ++tokens;
+      continue;
+    }
+    ++i;
+  }
+  return tokens;
+}
+
+bool over_clip_limit(int tokens, int limit) { return tokens > limit; }
+
+int caption_tokens(const Review& review, const Group& group, const std::string& caption) {
+  for (const auto& row : review.tokens.rows) {
+    if (row.caption == caption) return row.tokens;
+  }
+  (void)group;
+  return clip_token_count(caption);
+}
+
+bool group_over_limit(const Review& review, const Group& group) {
+  const int limit = review.tokens.limit > 0 ? review.tokens.limit : 75;
+  if (over_clip_limit(caption_tokens(review, group, group.caption), limit)) return true;
+  for (const auto& [file, text] : group.overrides) {
+    (void)file;
+    if (over_clip_limit(caption_tokens(review, group, text), limit)) return true;
+  }
+  return false;
+}
+
 bool matches(const Group& group, Filter filter) {
   switch (filter) {
     case Filter::All: return true;
@@ -48,12 +145,16 @@ bool matches(const Group& group, Filter filter) {
   return false;
 }
 
+bool flagged(const Review& review, const Group& group) {
+  return group.warning || group_over_limit(review, group);
+}
+
 Progress progress(const Review& review) {
   Progress result;
   for (const auto& group : review.groups) {
     ++result.total;
     if (matches(group, Filter::Approved)) ++result.approved;
-    if (group.warning) ++result.flagged;
+    if (flagged(review, group)) ++result.flagged;
   }
   return result;
 }
@@ -89,6 +190,28 @@ bool parse_review(const std::string& body, Review& out) {
     next.groups.push_back(std::move(group));
   }
   if (next.groups.empty()) return false;
+  const auto& audit = root.at("token_audit");
+  if (root.has("token_audit")) {
+    if (!audit.is_object()) return false;
+    if (audit.has("limit") && audit.at("limit").is_number())
+      next.tokens.limit = static_cast<int>(audit.at("limit").number);
+    if (audit.has("method") && audit.at("method").is_string())
+      next.tokens.method = audit.at("method").str;
+    if (audit.has("rows")) {
+      if (!audit.at("rows").is_array()) return false;
+      for (const auto& row : audit.at("rows").array) {
+        TokenRow item;
+        if (!row.at("caption").is_string() || !row.at("tokens").is_number()) return false;
+        item.caption = row.at("caption").str;
+        item.tokens = static_cast<int>(row.at("tokens").number);
+        if (row.has("label") && row.at("label").is_string()) item.label = row.at("label").str;
+        item.over_75 = row.has("over_75") && row.at("over_75").is_bool()
+                           ? row.at("over_75").boolean
+                           : over_clip_limit(item.tokens, next.tokens.limit);
+        next.tokens.rows.push_back(std::move(item));
+      }
+    }
+  }
   out = std::move(next);
   return true;
 }

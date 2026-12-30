@@ -82,8 +82,12 @@ void CaptionReviewWidget::bind_actions() {
             [this](QListWidgetItem*, QListWidgetItem* previous) {
         if (!previous) return;
         const int row = groups_->row(previous);
-        if (row >= 0 && !matches(review_.groups.at(row), static_cast<Filter>(filter_->currentIndex())))
-            previous->setHidden(true);
+        if (row >= 0) {
+            const auto filter = static_cast<Filter>(filter_->currentIndex());
+            const auto& entry = review_.groups.at(row);
+            const bool show = filter == Filter::Flagged ? flagged(review_, entry) : matches(entry, filter);
+            if (!show) previous->setHidden(true);
+        }
     });
     connect(groups_, &QListWidget::currentRowChanged, this, &CaptionReviewWidget::select_group);
     connect(filter_, &QComboBox::currentIndexChanged, this, [this] {
@@ -180,7 +184,8 @@ void CaptionReviewWidget::apply_filter(int preferred) {
     int first = -1;
     int next = -1;
     for (int i = 0; i < groups_->count(); ++i) {
-        const bool show = matches(review_.groups.at(i), filter);
+        const auto& entry = review_.groups.at(i);
+        const bool show = filter == Filter::Flagged ? flagged(review_, entry) : matches(entry, filter);
         groups_->item(i)->setHidden(!show);
         if (show && first < 0) first = i;
         if (show && next < 0 && i >= preferred) next = i;
@@ -197,7 +202,9 @@ void CaptionReviewWidget::apply_filter(int preferred) {
 void CaptionReviewWidget::navigate(int direction) {
     const auto filter = static_cast<Filter>(filter_->currentIndex());
     for (int i = groups_->currentRow() + direction; i >= 0 && i < groups_->count(); i += direction) {
-        if (matches(review_.groups.at(i), filter)) {
+        const auto& entry = review_.groups.at(i);
+        const bool show = filter == Filter::Flagged ? flagged(review_, entry) : matches(entry, filter);
+        if (show) {
             groups_->setCurrentRow(i);
             return;
         }
@@ -261,7 +268,9 @@ void CaptionReviewWidget::update_row(int row) {
         .arg(count == 1 ? tr("1 image") : tr("%1 images").arg(count));
     if (changed) title += "  *";
     QString state = state_name(entry.approved);
-    if (entry.warning) state += tr("  ·  ⚑ Flagged");
+    if (flagged(review_, entry)) state += tr("  ·  ⚑ Flagged");
+    const int tokens = caption_tokens(review_, entry, entry.caption);
+    state += tr("  ·  %1 / %2 tokens").arg(tokens).arg(review_.tokens.limit > 0 ? review_.tokens.limit : 75);
     item->setText(title + "\n" + state);
 }
 
@@ -280,8 +289,23 @@ void CaptionReviewWidget::update_summary() {
     if (auto* current = group()) {
         const int row = groups_->currentRow();
         update_row(row);
-        heading_->setText(tr("Group %1").arg(row + 1) + (current->warning ? tr("  ·  ⚑ Flagged") : ""));
-        restyle(heading_, "tone", current->warning ? "warn" : "secondary");
+        heading_->setText(tr("Group %1").arg(row + 1) + (flagged(review_, *current) ? tr("  ·  ⚑ Flagged") : ""));
+        restyle(heading_, "tone", flagged(review_, *current) ? "warn" : "secondary");
+        const int limit = review_.tokens.limit > 0 ? review_.tokens.limit : 75;
+        const int shared_tokens = caption_tokens(review_, *current, current->caption);
+        const bool shared_over = over_clip_limit(shared_tokens, limit);
+        tokens_->setText(shared_over
+                             ? tr("%1 / %2 CLIP tokens  ·  over the trainer limit").arg(shared_tokens).arg(limit)
+                             : tr("%1 / %2 CLIP tokens").arg(shared_tokens).arg(limit));
+        restyle(tokens_, "tone", shared_over ? "warn" : "secondary");
+        const auto file = member_->currentData().toString().toStdString();
+        const auto effective = current->effective(file);
+        const int override_count = caption_tokens(review_, *current, effective);
+        const bool override_over = over_clip_limit(override_count, limit);
+        override_tokens_->setText(
+            override_over ? tr("%1 / %2 CLIP tokens  ·  over the trainer limit").arg(override_count).arg(limit)
+                          : tr("%1 / %2 CLIP tokens").arg(override_count).arg(limit));
+        restyle(override_tokens_, "tone", override_over ? "warn" : "secondary");
         decision(state_, approve_, revise_, current->approved);
         reset_->setEnabled(!(*current == original_.groups.at(row)));
         clear_->setEnabled(!override_->toPlainText().isEmpty());

@@ -172,6 +172,9 @@ void CaptionReviewWidget::build_workspace(QVBoxLayout* layout) {
     shared_ = editor("captionShared", tr("Shared caption"), 3);
     shared_->setPlaceholderText(tr("Caption shared by the group"));
     detail->addWidget(shared_, 1);
+    tokens_ = label({}, "captionTokens");
+    tokens_->setWordWrap(true);
+    detail->addWidget(tokens_);
     gallery_ = new MemberGallery;
     detail->addWidget(gallery_, 3);
 
@@ -185,6 +188,9 @@ void CaptionReviewWidget::build_workspace(QVBoxLayout* layout) {
     override_ = editor("captionOverride", tr("Caption for the selected image"), 2);
     override_->setToolTip(tr("An individual caption becomes a separate group on save."));
     detail->addWidget(override_);
+    override_tokens_ = label({}, "captionOverrideTokens");
+    override_tokens_->setWordWrap(true);
+    detail->addWidget(override_tokens_);
     body->addWidget(detail_);
     scroll->setWidget(right);
     split->addWidget(scroll);

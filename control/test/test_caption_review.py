@@ -273,6 +273,28 @@ def test_private_routes():
     assert routes.overseer_route("POST", "/caption-review/save")
 
 
+def test_load_and_save_count_clip_tokens_before_write(review):
+    port, folder, _, data, token, _ = review
+    audit = data["token_audit"]
+    assert audit["limit"] == 75
+    assert audit["rows"]
+    assert audit["rows"][0]["caption"] == "baseline"
+    assert audit["rows"][0]["tokens"] >= 1
+    assert audit["rows"][0]["over_75"] is False
+    before = (folder / "captions.json").read_text()
+    long_caption = " ".join(["tag"] * 80)
+    data["groups"][0]["caption"] = long_caption
+    saved = _request(port, "save", data=data, token=token)
+    flagged = saved["token_audit"]["over_75"]
+    assert flagged and flagged[0]["tokens"] > 75
+    assert any("75 CLIP tokens" in notice for notice in saved["notices"])
+    assert (folder / "drafts" / "main.txt").read_text() == long_caption + "\n"
+    assert (folder / "captions.json").read_text() != before
+    on_disk = json.loads((folder / "captions.json").read_text())
+    assert "token_audit" not in on_disk
+    assert on_disk["groups"][0]["caption"] == long_caption
+
+
 @needs_host("host/src/review/caption_review.py")
 @needs_package("PIL")
 @needs_package("numpy")

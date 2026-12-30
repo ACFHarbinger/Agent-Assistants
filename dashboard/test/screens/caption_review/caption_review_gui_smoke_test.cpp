@@ -99,6 +99,9 @@ int main(int argc, char** argv) {
   check(grid->visualItemRect(grid->item(0)).height() >= grid->iconSize().height(),
         "thumbnail retains its height after asynchronous load");
   check(!widget.dirty() && !save->isEnabled(), "loaded a clean review");
+  auto* tokens = find<QLabel>(widget, "captionTokens");
+  check(tokens->text().contains("CLIP tokens"), "token count is visible before save");
+  check(!tokens->text().contains("over the trainer limit"), "short caption stays under 75");
   if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--capture")
     check(widget.grab().save(QString::fromLocal8Bit(argv[2])), "capture the isolated widget");
 
@@ -110,6 +113,15 @@ int main(int argc, char** argv) {
   filter->setCurrentIndex(3);
   check(rows->currentRow() == 0, "return to revision");
   filter->setCurrentIndex(0);
+  shared->setPlainText("changed");
+  check(widget.dirty() && save->isEnabled(), "enable saving after editing");
+  check(tokens->text().contains("CLIP tokens"), "token count updates as the caption grows");
+  QString grown;
+  for (int i = 0; i < 80; ++i) grown += "tag ";
+  shared->setPlainText(grown);
+  check(tokens->text().contains("over the trainer limit"), "grown caption over 75 tokens is flagged");
+  button("captionReset")->click();
+  check(!widget.dirty() && shared->toPlainText() == "study, round shape", "reset draft after token check");
   shared->setPlainText("changed");
   check(widget.dirty() && save->isEnabled(), "enable saving after editing");
   button("captionReset")->click();
