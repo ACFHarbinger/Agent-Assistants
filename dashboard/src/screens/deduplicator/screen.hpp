@@ -73,6 +73,8 @@ class DeduplicatorWidget final : public QWidget {
   QPushButton* send_dataset_ = nullptr;
   QComboBox* groups_;
   QListWidget* pairs_;
+  QListWidget* hints_;
+  QLabel* hints_note_;
   Comparison* comparison_;
   Review review_;
   rp::dashboard::ContactSheetTriage triage_;

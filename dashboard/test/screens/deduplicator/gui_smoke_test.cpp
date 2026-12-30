@@ -143,6 +143,9 @@ class DeduplicatorTest final : public QObject {
     QVERIFY(image.save(archive + "/ridge.png"));
     QVERIFY(image.scaled(240, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation)
                 .save(folder + "/ridge-small.png"));
+    image = sample(QColor("#1d4d3a"), QColor("#16382b"));
+    QVERIFY(image.save(archive + "/moon.png"));
+    QVERIFY(QFile::copy(archive + "/moon.png", folder + "/moon-copy.png"));
 
     QProcess cli;
     cli.setWorkingDirectory(QString::fromStdString(host.string()));
@@ -183,10 +186,13 @@ class DeduplicatorTest final : public QObject {
     auto* all = view->findChild<QPushButton*>("dedupSelectAll");
     auto* clear = view->findChild<QPushButton*>("dedupClear");
     auto* pairs = view->findChild<QListWidget*>("dedupPairs");
+    auto* hint_list = view->findChild<QListWidget*>("dedupHints");
+    auto* hints_note = view->findChild<QLabel*>("dedupHintsNote");
     auto* status = view->findChild<QLabel*>("dedupStatus");
     auto* groups = view->findChild<QComboBox*>("dedupGroups");
     auto* mode = view->findChild<QComboBox*>("dedupMode");
-    QVERIFY(source && library && scan && move && all && clear && pairs && status && mode);
+    QVERIFY(source && library && scan && move && all && clear && pairs && hint_list && hints_note &&
+            status && mode);
     source->setText(folder);
     library->setText(archive);
     scan->click();
@@ -197,32 +203,39 @@ class DeduplicatorTest final : public QObject {
     QCOMPARE(pairs->count(), 0);
     scan->click();
     QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
-    QVERIFY2(pairs->count() == 4, qPrintable(status->text()));
+    QVERIFY2(pairs->count() == 3, qPrintable(status->text()));
     QCOMPARE(status->text(), report.value("summary").toString());
-    int index = 0;
-    for (const auto& group : report.value("groups").toArray()) {
-      for (const auto& item : group.toObject().value("duplicates").toArray()) {
-        auto* entry = pairs->item(index++);
-        QVERIFY(entry);
-        QVERIFY(entry->toolTip().contains(item.toObject().value("path").toString().toHtmlEscaped()));
-      }
+    QVERIFY(pairs->findItems("sunset-locked.png", Qt::MatchContains).isEmpty());
+    QVERIFY(pairs->findItems("ridge-small.png", Qt::MatchContains).isEmpty());
+    QVERIFY(pairs->findItems("01 sunset.png", Qt::MatchContains).size() == 1);
+    QVERIFY(pairs->findItems("02 sunset.png", Qt::MatchContains).size() == 1);
+    QVERIFY(pairs->findItems("moon-copy.png", Qt::MatchContains).size() == 1);
+    QVERIFY2(hint_list->count() >= 1, qPrintable(status->text()));
+    QVERIFY(hint_list->findItems("ridge-small.png", Qt::MatchContains).size() == 1);
+    QVERIFY(!(hint_list->item(0)->flags() & Qt::ItemIsUserCheckable));
+    QVERIFY(hints_note->text().contains("never merged"));
+    if (report.contains("hints")) {
+      QVERIFY(hint_list->item(0)->text().contains("dHash") ||
+              hint_list->item(0)->text().contains("pHash"));
+    } else {
+      QVERIFY(hint_list->item(0)->text().contains("distances not in this report") ||
+              hints_note->text().contains("did not send distances"));
     }
-    QCOMPARE(index, pairs->count());
     QVERIFY(!move->isEnabled());
     QVERIFY(groups && groups->count() == 3 && groups->currentIndex() == 0);
     groups->setCurrentIndex(1);
-    QVERIFY(pairs->item(1)->isHidden());
+    QVERIFY(pairs->item(2)->isHidden());
     groups->setCurrentIndex(0);
-    QVERIFY(!pairs->item(1)->isHidden());
+    QVERIFY(!pairs->item(2)->isHidden());
     QVERIFY(!QDir(folder + "/_dupes").exists());
     pairs->setFocus();
     pairs->setCurrentRow(0);
     QTest::keyClick(view, Qt::Key_K);
     QVERIFY(pairs->item(0)->text().contains("Keep"));
     QTest::keyClick(view, Qt::Key_H);
-    QVERIFY(pairs->count() == 3);
+    QVERIFY(pairs->count() == 2);
     QTest::keyClick(view, Qt::Key_Z);
-    QCOMPARE(pairs->count(), 4);
+    QCOMPARE(pairs->count(), 3);
     QVERIFY(pairs->currentItem());
     QTest::keyClick(view, Qt::Key_U);
     QVERIFY(pairs->currentItem()->text().contains("Uncertain"));
@@ -240,6 +253,9 @@ class DeduplicatorTest final : public QObject {
     pairs->setCurrentItem(selected.front());
     all->click();
     QVERIFY(move->text().contains("(3)"));
+    hint_list->setCurrentRow(0);
+    QVERIFY(!move->text().contains("(4)"));
+    QVERIFY(QFile::exists(folder + "/ridge-small.png"));
     clear->click();
     QVERIFY(!move->isEnabled());
     selected.front()->setCheckState(Qt::Checked);
@@ -286,6 +302,8 @@ class DeduplicatorTest final : public QObject {
     QTRY_VERIFY_WITH_TIMEOUT(source->isEnabled(), 15000);
     QVERIFY2(QFile::exists(moved) && !QFile::exists(copy), qPrintable(status->text()));
     QVERIFY(QFile::exists(keep) && QFile::exists(untouched) && QFile::exists(locked));
+    QVERIFY(QFile::exists(folder + "/ridge-small.png"));
+    QVERIFY(QFile::exists(folder + "/moon-copy.png"));
     QCOMPARE(QDir(folder + "/_dupes").entryList(QDir::Files), QStringList{"01 sunset.png"});
     QCOMPARE(pairs->count(), 0);
     QVERIFY(!move->isEnabled() && screen.can_close());
