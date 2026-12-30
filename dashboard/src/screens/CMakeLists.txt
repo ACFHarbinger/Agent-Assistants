@@ -179,6 +179,15 @@ add_screen_test(NAME library_live_test DIR library SOURCES library_live_test.cpp
 add_screen_test(NAME library_gui_smoke_test DIR library SOURCES library_gui_smoke_test.cpp
   LINK library_qt GUI)
 
+# ---- lore editor (#649) ------------------------------------------------------
+add_screen(lore_editor ANY_QT API_CLIENT
+  CORE lore_editor_model.cpp lore_editor_model.hpp
+  QT register.cpp register.hpp lore_editor_screen.cpp lore_editor_screen.hpp)
+add_screen_test(NAME lore_editor_core_tests DIR lore_editor SOURCES lore_editor_core_test.cpp
+  LINK lore_editor_core)
+add_screen_test(NAME lore_editor_gui_smoke_test DIR lore_editor
+  SOURCES lore_editor_gui_smoke_test.cpp LINK lore_editor_qt GUI ANY_QT)
+
 # ---- curate ------------------------------------------------------------------
 add_screen(curate
   CORE curate_model.cpp

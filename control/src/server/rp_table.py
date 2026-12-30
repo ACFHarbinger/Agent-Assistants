@@ -62,6 +62,7 @@ from src.server.rp_handlers import (
     list_packs,
     list_sets,
     lore,
+    lore_editor,
     media,
     media_meta,
     media_store,
@@ -246,6 +247,10 @@ _LORE = (
     ("GET", "/lore/decisions", ANY, lore.decisions),
     ("GET", "/lore/open-questions", ANY, lore.open_questions, 200, FROM_CALL),
     ("GET", "/lore/portrait/{portrait}", ANY, lore.portrait, 200, FROM_CALL),
+    ("GET", "/lore-editor", OVERSEER_READ, lore_editor.get_editor),
+    ("POST", "/lore-editor/entries", OVERSEER, lore_editor.post_entry, 201),
+    ("POST", "/lore-editor/links", OVERSEER, lore_editor.post_link, 201),
+    ("POST", "/lore-editor/check", OVERSEER, lore_editor.post_check),
 )
 
 _CAPTIONS = (

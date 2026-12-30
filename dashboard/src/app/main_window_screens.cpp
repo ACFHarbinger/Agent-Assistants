@@ -50,6 +50,7 @@
 #include "screens/jobs/register.hpp"
 #include "screens/hpo/register.hpp"
 #include "screens/library/register.hpp"
+#include "screens/lore_editor/register.hpp"
 #include "screens/media/register.hpp"
 #include "screens/overview/register.hpp"
 #include "screens/presets/presets_screen.hpp"
@@ -166,6 +167,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("atlas", "Atlas", "Command & Telemetry",
               "Interactive lore world map, §7 relationship graph, and cited canon inspector"),
       [this]() { return atlas_shell::create_atlas_screen(stack_); });
+  reg(desc_or("lore_editor", "Lore Editor", "Command & Telemetry",
+              "Hand-written atlas entries and manual links; agents only flag contradictions"),
+      [this]() { return lore_editor::create_lore_editor_screen(stack_); });
   reg(desc_or("cast", "Cast", "Command & Telemetry", "Character statistics"),
       [this]() { return cast::create_cast_screen(stack_); });
   reg(desc_or("figure_lab", "Figure Lab", "Command & Telemetry",
