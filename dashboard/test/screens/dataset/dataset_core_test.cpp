@@ -1,7 +1,9 @@
 // Unit tests for the Dataset core (dataset_model.cpp). Uses a fixture payload
 // shaped like catalog.db.Catalog.stats output (see dashboard/src/catalogTypes.ts).
+#include "screens/dataset/dataset_aids.hpp"
 #include "screens/dataset/dataset_model.hpp"
 
+#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -98,6 +100,83 @@ int main() {
   expect(catalog_stats_url(std::nullopt) == "/catalog/stats", "stats url");
   expect(catalog_stats_url("") == "/catalog/stats", "stats url empty dataset");
   expect(catalog_stats_url("a b") == "/catalog/stats?dataset=a%20b", "stats url encodes");
+
+  // M-UX-30: cards match server warnings exactly.
+  {
+    const char* body =
+        "{\"warnings\":["
+        "{\"image\":\"a.png\",\"bucket\":\"inbox\",\"code\":\"missing_caption\",\"message\":\"caption is empty\"},"
+        "{\"image\":\"b.png\",\"bucket\":\"kept\",\"code\":\"duplicate\",\"message\":\"same pixels as a.png\"},"
+        "{\"image\":\"\",\"bucket\":\"inbox\",\"code\":\"soft\",\"message\":\"no image named\"}"
+        "]}";
+    const auto warnings = warnings_from_json(body);
+    const auto cards = finding_cards(warnings);
+    expect(warnings.size() == 3 && cards.size() == 3, "one card per warning");
+    expect(cards[0].warning.image == "a.png" && cards[0].warning.code == "missing_caption" &&
+               cards[0].warning.message == "caption is empty" && cards[0].warning.bucket == "inbox",
+           "card 0 matches warning 0");
+    expect(cards[1].warning.image == "b.png" && cards[1].warning.code == "duplicate",
+           "card 1 matches warning 1");
+    expect(cards[0].action == "select" && cards[0].select_images.size() == 1 &&
+               cards[0].select_images[0] == "a.png",
+           "named image gets select");
+    expect(cards[2].action.empty() && cards[2].select_images.empty(),
+           "no button when no image to select");
+    expect(set_warnings_url("demo") == "/sets/demo/warnings", "warnings url");
+  }
+
+  // Verdict loop, citation, structural hint, weekly review-time sum.
+  {
+    const auto tmp = std::filesystem::temp_directory_path() / "rp-dataset-aids-core";
+    std::filesystem::remove_all(tmp);
+    std::filesystem::create_directories(tmp);
+    const std::string root = tmp.string();
+
+    VerdictRecord first;
+    first.id = "v1";
+    first.change = {"demo", "caption", "old", "new", "clearer"};
+    first.verdict = EditVerdict::Same;
+    first.recorded_at = "2026-12-30T10:00:00Z";
+    expect(append_verdict(root, first), "append first verdict");
+
+    VerdictRecord second = first;
+    second.id = "v2";
+    second.recorded_at = "2026-12-30T10:05:00Z";
+    expect(append_verdict(root, second), "append second same");
+
+    const auto history = load_verdicts(root);
+    expect(history.size() == 2, "two verdicts stored");
+    expect(history[0].verdict == EditVerdict::Same && history[1].change.field == "caption",
+           "verdict history readable");
+    const auto hint = structural_suggestion(history, "caption");
+    expect(hint.has_value() && hint->find("structural change") != std::string::npos,
+           "repeated Same suggests structural change");
+    const std::string citation = verdict_history_citation(history);
+    expect(citation.find("caption=Same") != std::string::npos, "citation names verdicts");
+    const std::string row = journal_row_citing_history("mux30-1", history);
+    expect(row.find(citation) != std::string::npos, "journal row cites history");
+
+    ReviewSpan span_a{"a.png", "2026-12-28T10:00:00Z", "2026-12-28T10:00:05Z", 5000};
+    ReviewSpan span_b{"a.png", "2026-12-30T11:00:00Z", "2026-12-30T11:00:02Z", 2000};
+    ReviewSpan span_old{"a.png", "2026-12-01T11:00:00Z", "2026-12-01T11:00:09Z", 9000};
+    ReviewSpan span_c{"b.png", "2026-12-29T09:00:00Z", "2026-12-29T09:00:01Z", 1000};
+    expect(append_review_span(root, span_a) && append_review_span(root, span_b) &&
+               append_review_span(root, span_old) && append_review_span(root, span_c),
+           "append review spans");
+    const auto sums = sum_review_ms_for_week(load_review_spans(root), "2026-12-30");
+    expect(sums.at("a.png") == 7000, "week sum for a.png");
+    expect(sums.at("b.png") == 1000, "week sum for b.png");
+    expect(sums.find("missing") == sums.end(), "unknown asset absent");
+
+    PassiveReviewTimer timer;
+    timer.start("demo", "2026-12-30T12:00:00Z");
+    const auto stopped = timer.stop("2026-12-30T12:00:03Z", 3000);
+    expect(stopped.has_value() && stopped->duration_ms == 3000 && stopped->asset == "demo",
+           "passive timer records span");
+    expect(!timer.running(), "timer stops");
+
+    std::filesystem::remove_all(tmp);
+  }
 
   if (failures > 0) {
     std::cerr << failures << " dataset core test(s) failed\n";

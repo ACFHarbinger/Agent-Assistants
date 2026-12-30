@@ -1,8 +1,10 @@
 #include "dataset_screen.hpp"
 
+#include "core/json/json.hpp"
 #include "core/selection_manifest.hpp"
 #include "ui/theme/theme_metrics.hpp"
 
+#include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -11,6 +13,8 @@
 #include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QStringList>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -19,6 +23,8 @@ namespace rp::dashboard::dataset {
 DatasetWidget::DatasetWidget(QWidget* parent) : QWidget(parent) {
     build_ui();
 }
+
+void DatasetWidget::set_data_root(const std::string& data_root) { data_root_ = data_root; }
 
 void DatasetWidget::build_ui() {
     auto* root = new QVBoxLayout(this);
@@ -33,6 +39,17 @@ void DatasetWidget::build_ui() {
     top_row->addWidget(refresh_btn);
     root->addLayout(top_row);
 
+    auto* set_row = new QHBoxLayout();
+    set_edit_ = new QLineEdit(this);
+    set_edit_->setObjectName("datasetSetId");
+    set_edit_->setPlaceholderText("Set slug for findings cards");
+    auto* findings_btn = new QPushButton("Load Findings", this);
+    findings_btn->setObjectName("datasetLoadFindings");
+    set_row->addWidget(new QLabel("Set:", this));
+    set_row->addWidget(set_edit_, 1);
+    set_row->addWidget(findings_btn);
+    root->addLayout(set_row);
+
     scope_label_ = new QLabel("Catalog stats not loaded yet.", this);
     root->addWidget(scope_label_);
 
@@ -43,7 +60,7 @@ void DatasetWidget::build_ui() {
 
     allowlist_banner_ = new QLabel(this);
     allowlist_banner_->setWordWrap(true);
-    allowlist_banner_->setStyleSheet("color: #d9534f; font-weight: bold;");
+    allowlist_banner_->setObjectName("datasetAllowlistBanner");
     allowlist_banner_->hide();
     root->addWidget(allowlist_banner_);
 
@@ -84,6 +101,65 @@ void DatasetWidget::build_ui() {
     grid->addWidget(wrap_box("Skip Log", skip_table_), 1, 2);
     root->addLayout(grid, 1);
 
+    auto* findings_box = new QGroupBox("Set findings", this);
+    auto* findings_outer = new QVBoxLayout(findings_box);
+    auto* scroll = new QScrollArea(findings_box);
+    scroll->setWidgetResizable(true);
+    findings_host_ = new QWidget(scroll);
+    findings_layout_ = new QVBoxLayout(findings_host_);
+    findings_layout_->addStretch(1);
+    scroll->setWidget(findings_host_);
+    findings_outer->addWidget(scroll);
+    selection_label_ = new QLabel("No images selected.", findings_box);
+    selection_label_->setObjectName("datasetSelection");
+    selection_label_->setWordWrap(true);
+    findings_outer->addWidget(selection_label_);
+    root->addWidget(findings_box);
+
+    auto* verdict_box = new QGroupBox("Edit verdict", this);
+    auto* verdict_lay = new QVBoxLayout(verdict_box);
+    auto* form = new QFormLayout();
+    field_edit_ = new QLineEdit(verdict_box);
+    field_edit_->setObjectName("datasetChangeField");
+    old_edit_ = new QLineEdit(verdict_box);
+    new_edit_ = new QLineEdit(verdict_box);
+    effect_edit_ = new QLineEdit(verdict_box);
+    form->addRow("Field", field_edit_);
+    form->addRow("Old value", old_edit_);
+    form->addRow("New value", new_edit_);
+    form->addRow("Expected effect", effect_edit_);
+    verdict_lay->addLayout(form);
+    auto* note_btn = new QPushButton("Note single-field change", verdict_box);
+    note_btn->setObjectName("datasetNoteChange");
+    verdict_lay->addWidget(note_btn);
+    change_label_ = new QLabel("No single-field change noted.", verdict_box);
+    change_label_->setWordWrap(true);
+    verdict_lay->addWidget(change_label_);
+    auto* verdict_row = new QHBoxLayout();
+    better_btn_ = new QPushButton("Better", verdict_box);
+    same_btn_ = new QPushButton("Same", verdict_box);
+    worse_btn_ = new QPushButton("Worse", verdict_box);
+    unsure_btn_ = new QPushButton("Unsure", verdict_box);
+    better_btn_->setObjectName("datasetVerdictBetter");
+    same_btn_->setObjectName("datasetVerdictSame");
+    worse_btn_->setObjectName("datasetVerdictWorse");
+    unsure_btn_->setObjectName("datasetVerdictUnsure");
+    verdict_row->addWidget(better_btn_);
+    verdict_row->addWidget(same_btn_);
+    verdict_row->addWidget(worse_btn_);
+    verdict_row->addWidget(unsure_btn_);
+    verdict_lay->addLayout(verdict_row);
+    hint_label_ = new QLabel(verdict_box);
+    hint_label_->setObjectName("datasetStructuralHint");
+    hint_label_->setWordWrap(true);
+    hint_label_->hide();
+    verdict_lay->addWidget(hint_label_);
+    citation_label_ = new QLabel("verdict history: none", verdict_box);
+    citation_label_->setObjectName("datasetVerdictCitation");
+    citation_label_->setWordWrap(true);
+    verdict_lay->addWidget(citation_label_);
+    root->addWidget(verdict_box);
+
     status_label_ = new QLabel(this);
     status_label_->setWordWrap(true);
     root->addWidget(status_label_);
@@ -94,10 +170,29 @@ void DatasetWidget::build_ui() {
 
     connect(refresh_btn, &QPushButton::clicked, this, &DatasetWidget::on_refresh_clicked);
     connect(dataset_edit_, &QLineEdit::returnPressed, this, &DatasetWidget::on_refresh_clicked);
+    connect(findings_btn, &QPushButton::clicked, this, &DatasetWidget::on_load_findings_clicked);
+    connect(note_btn, &QPushButton::clicked, this, &DatasetWidget::on_note_change_clicked);
+    connect(better_btn_, &QPushButton::clicked, this, [this] { record_edit_verdict(EditVerdict::Better); });
+    connect(same_btn_, &QPushButton::clicked, this, [this] { record_edit_verdict(EditVerdict::Same); });
+    connect(worse_btn_, &QPushButton::clicked, this, [this] { record_edit_verdict(EditVerdict::Worse); });
+    connect(unsure_btn_, &QPushButton::clicked, this, [this] { record_edit_verdict(EditVerdict::Unsure); });
+    render_verdict_state();
 }
 
 void DatasetWidget::on_refresh_clicked() {
     refresh();
+}
+
+void DatasetWidget::on_load_findings_clicked() { load_findings(); }
+
+void DatasetWidget::on_note_change_clicked() {
+    FieldChange change;
+    change.asset = set_id().empty() ? dataset_id() : set_id();
+    change.field = field_edit_->text().trimmed().toStdString();
+    change.old_value = old_edit_->text().toStdString();
+    change.new_value = new_edit_->text().toStdString();
+    change.expected_effect = effect_edit_->text().toStdString();
+    note_field_change(change);
 }
 
 void DatasetWidget::set_dataset_id(const std::string& dataset_id) {
@@ -106,6 +201,14 @@ void DatasetWidget::set_dataset_id(const std::string& dataset_id) {
 
 std::string DatasetWidget::dataset_id() const {
     return dataset_edit_ ? dataset_edit_->text().trimmed().toStdString() : std::string{};
+}
+
+void DatasetWidget::set_set_id(const std::string& set_id) {
+    if (set_edit_) set_edit_->setText(QString::fromStdString(set_id));
+}
+
+std::string DatasetWidget::set_id() const {
+    return set_edit_ ? set_edit_->text().trimmed().toStdString() : std::string{};
 }
 
 void DatasetWidget::show_import_notice(const QString& text) {
@@ -148,6 +251,29 @@ void DatasetWidget::refresh() {
         guard->status_label_->setText("Loaded catalog stats.");
         emit guard->status_message("Loaded catalog stats.");
     });
+    if (!set_id().empty()) load_findings();
+}
+
+void DatasetWidget::load_findings() {
+    const std::string slug = set_id();
+    if (slug.empty()) {
+        status_label_->setText("Enter a set slug to load findings.");
+        return;
+    }
+    flush_review_timer();
+    begin_review_timing(slug);
+    QPointer<DatasetWidget> guard(this);
+    api_.get_bytes(QString::fromStdString(set_warnings_url(slug)),
+                   [guard](const rp::dashboard::ApiResponse& r) {
+                       if (!guard) return;
+                       if (!r.ok) {
+                           guard->status_label_->setText("Set warnings unavailable: " + r.error);
+                           return;
+                       }
+                       if (!guard->apply_warnings_json(r.raw_body.toStdString())) {
+                           guard->status_label_->setText("Ignored invalid /sets warnings response.");
+                       }
+                   });
 }
 
 bool DatasetWidget::apply_stats_json_for_request(uint64_t req_seq,
@@ -172,6 +298,18 @@ bool DatasetWidget::apply_stats_json(const std::string& body) {
     stats_ = std::move(parsed);
     has_stats_ = true;
     render_stats();
+    return true;
+}
+
+bool DatasetWidget::apply_warnings_json(const std::string& body) {
+    rp::dashboard::json::JsonValue root;
+    if (!rp::dashboard::json::json_parse(body, root) || !root.is_object() ||
+        !root.at("warnings").is_array()) {
+        return false;
+    }
+    cards_ = rp::dashboard::dataset::finding_cards(warnings_from_json(body));
+    selected_images_.clear();
+    render_findings();
     return true;
 }
 
@@ -264,6 +402,7 @@ void DatasetScreen::attach(const rp::dashboard::ScreenContext& ctx) {
     ctx_ = ctx;
     if (!widget_) widget_ = new DatasetWidget(parent_);
     widget_->set_api_client(ctx_.api);
+    widget_->set_data_root(ctx_.data_root);
     QObject::connect(widget_, &DatasetWidget::status_message, widget_, [this](const QString& msg) {
         if (ctx_.set_status) ctx_.set_status(msg.toStdString());
     });
@@ -275,6 +414,10 @@ void DatasetScreen::on_activated(const rp::dashboard::NavigationRequest& request
     if (it == request.params.end() || it->second.empty()) it = request.params.find("id");
     if (it != request.params.end() && !it->second.empty()) {
         widget_->set_dataset_id(it->second);
+    }
+    auto sit = request.params.find("set");
+    if (sit != request.params.end() && !sit->second.empty()) {
+        widget_->set_set_id(sit->second);
     }
     auto mit = request.params.find("manifest_json");
     if (mit != request.params.end() && !mit->second.empty()) {
@@ -292,6 +435,8 @@ void DatasetScreen::on_activated(const rp::dashboard::NavigationRequest& request
     widget_->refresh();
 }
 
-void DatasetScreen::on_deactivated() {}
+void DatasetScreen::on_deactivated() {
+    if (widget_) widget_->end_review_timing();
+}
 
 }  // namespace rp::dashboard::dataset

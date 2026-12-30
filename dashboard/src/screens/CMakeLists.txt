@@ -192,9 +192,9 @@ add_screen_test(NAME curate_gui_smoke_test DIR curate SOURCES curate_gui_smoke_t
 
 # ---- dataset -----------------------------------------------------------------
 add_screen(dataset
-  CORE dataset_model.cpp
+  CORE dataset_model.cpp dataset_aids.cpp dataset_aids.hpp
   CORE_LINK dashboard_core
-  QT dataset_screen.cpp dataset_screen.hpp register.cpp register.hpp)
+  QT dataset_screen.cpp dataset_screen.hpp dataset_screen_aids.cpp register.cpp register.hpp)
 add_screen_test(NAME dataset_core_tests DIR dataset SOURCES dataset_core_test.cpp LINK dataset_core)
 add_screen_test(NAME dataset_gui_smoke_test DIR dataset SOURCES dataset_gui_smoke_test.cpp
   LINK dataset_qt GUI)
