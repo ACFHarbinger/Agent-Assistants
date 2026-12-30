@@ -179,6 +179,16 @@ add_screen_test(NAME library_live_test DIR library SOURCES library_live_test.cpp
 add_screen_test(NAME library_gui_smoke_test DIR library SOURCES library_gui_smoke_test.cpp
   LINK library_qt GUI)
 
+# ---- paintover (#656) --------------------------------------------------------
+add_screen(paintover ANY_QT API_CLIENT
+  CORE paintover_model.cpp paintover_model.hpp
+  QT register.cpp register.hpp paintover_canvas.cpp paintover_canvas.hpp
+     paintover_screen.cpp paintover_screen.hpp)
+add_screen_test(NAME paintover_core_tests DIR paintover SOURCES paintover_core_test.cpp
+  LINK paintover_core)
+add_screen_test(NAME paintover_gui_smoke_test DIR paintover
+  SOURCES paintover_gui_smoke_test.cpp LINK paintover_qt screen_common_qt GUI ANY_QT)
+
 # ---- curate ------------------------------------------------------------------
 add_screen(curate
   CORE curate_model.cpp
