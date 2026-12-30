@@ -62,6 +62,7 @@ from src.server.rp_handlers import (
     list_packs,
     list_sets,
     lore,
+    daily_sketch,
     media,
     media_meta,
     media_store,
@@ -246,6 +247,10 @@ _LORE = (
     ("GET", "/lore/decisions", ANY, lore.decisions),
     ("GET", "/lore/open-questions", ANY, lore.open_questions, 200, FROM_CALL),
     ("GET", "/lore/portrait/{portrait}", ANY, lore.portrait, 200, FROM_CALL),
+    ("GET", "/daily-sketch", OVERSEER_READ, daily_sketch.get_today),
+    ("GET", "/daily-sketch/image", OVERSEER_READ, daily_sketch.get_image, 200, FROM_CALL),
+    ("POST", "/daily-sketch/image", OVERSEER, daily_sketch.post_image, 201),
+    ("POST", "/daily-sketch/generate", OVERSEER, daily_sketch.post_generate),
 )
 
 _CAPTIONS = (

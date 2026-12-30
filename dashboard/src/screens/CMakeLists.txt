@@ -179,6 +179,15 @@ add_screen_test(NAME library_live_test DIR library SOURCES library_live_test.cpp
 add_screen_test(NAME library_gui_smoke_test DIR library SOURCES library_gui_smoke_test.cpp
   LINK library_qt GUI)
 
+# ---- daily sketch (#655) -----------------------------------------------------
+add_screen(daily_sketch ANY_QT API_CLIENT
+  CORE daily_sketch_model.cpp daily_sketch_model.hpp
+  QT register.cpp register.hpp daily_sketch_screen.cpp daily_sketch_screen.hpp)
+add_screen_test(NAME daily_sketch_core_tests DIR daily_sketch SOURCES daily_sketch_core_test.cpp
+  LINK daily_sketch_core)
+add_screen_test(NAME daily_sketch_gui_smoke_test DIR daily_sketch
+  SOURCES daily_sketch_gui_smoke_test.cpp LINK daily_sketch_qt GUI ANY_QT)
+
 # ---- curate ------------------------------------------------------------------
 add_screen(curate
   CORE curate_model.cpp

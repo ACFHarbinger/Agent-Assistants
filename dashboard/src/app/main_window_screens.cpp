@@ -50,6 +50,7 @@
 #include "screens/jobs/register.hpp"
 #include "screens/hpo/register.hpp"
 #include "screens/library/register.hpp"
+#include "screens/daily_sketch/register.hpp"
 #include "screens/media/register.hpp"
 #include "screens/overview/register.hpp"
 #include "screens/presets/presets_screen.hpp"
@@ -166,6 +167,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("atlas", "Atlas", "Command & Telemetry",
               "Interactive lore world map, §7 relationship graph, and cited canon inspector"),
       [this]() { return atlas_shell::create_atlas_screen(stack_); });
+  reg(desc_or("daily_sketch", "Daily Sketch", "Command & Telemetry",
+              "Timed daily prompt; Cross saves his own drawing; gallery shows only saved sketches"),
+      [this]() { return daily_sketch::create_daily_sketch_screen(stack_); });
   reg(desc_or("cast", "Cast", "Command & Telemetry", "Character statistics"),
       [this]() { return cast::create_cast_screen(stack_); });
   reg(desc_or("figure_lab", "Figure Lab", "Command & Telemetry",
