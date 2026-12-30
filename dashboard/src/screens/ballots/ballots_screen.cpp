@@ -10,12 +10,15 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSplitter>
+#include <QTextEdit>
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
@@ -36,7 +39,19 @@ namespace {
 
 bool text_input_focused() {
   QWidget* focus = QApplication::focusWidget();
-  return qobject_cast<QLineEdit*>(focus) != nullptr;
+  return qobject_cast<QLineEdit*>(focus) != nullptr ||
+         qobject_cast<QPlainTextEdit*>(focus) != nullptr ||
+         qobject_cast<QTextEdit*>(focus) != nullptr;
+}
+
+QString format_category_label(const std::string& raw) {
+  if (raw == "design_question") return QStringLiteral("Design Question");
+  if (raw == "review") return QStringLiteral("Review");
+  if (raw == "plan") return QStringLiteral("Plan");
+  if (raw.empty()) return QStringLiteral("Design Prompt");
+  QString out = QString::fromStdString(raw);
+  out.replace('_', ' ');
+  return out;
 }
 
 QLabel* make_key_hint(const QString& key, const QString& desc, QWidget* parent) {
@@ -98,7 +113,7 @@ void BallotHubWidget::build_ui() {
   root->addLayout(header);
 
   auto* subtitle = new QLabel(
-      tr("Card Bake-Offs (#468-#470) · Identity Pilot (#477) · Same-Character Trial (#521) · Tag Proposals (#516)"),
+      tr("Card Bake-Offs (#468-#470) · Identity Pilot (#477) · Same-Character Trial (#521) · Tag Proposals (#516) · Answer-First Gate (#642)"),
       this);
   subtitle->setWordWrap(true);
   subtitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -118,6 +133,7 @@ void BallotHubWidget::build_ui() {
   family_filter_->addItem(tr("Identity Pilot (#477)"), "identity_pilot");
   family_filter_->addItem(tr("Same-Char Trial (#521)"), "same_char_trial");
   family_filter_->addItem(tr("Tag Proposals (#516)"), "tag_proposals");
+  family_filter_->addItem(tr("Answer-First Gate (#642)"), "answer_first");
   connect(family_filter_, &QComboBox::currentIndexChanged, this, [this] { rebuild_ballot_list(); });
   toolbar->addWidget(family_filter_);
 
@@ -170,7 +186,7 @@ void BallotHubWidget::build_ui() {
 
   empty_label_ = new QLabel(
       tr("No local ballots found under $ROGUE_PLAY_DATA/ballots/sources/ or agent-scratch/.\n"
-         "Place card *.key.json, identity_pilot.json, same_char_trial.json, or ca-tags.json manifests there and click Refresh."),
+         "Place card *.key.json, identity_pilot.json, same_char_trial.json, ca-tags.json, or answer_first.json manifests there and click Refresh."),
       right);
   empty_label_->setObjectName("ballotEmptyState");
   empty_label_->setWordWrap(true);
@@ -213,10 +229,12 @@ void BallotHubWidget::build_ui() {
   ws->addWidget(item_meta_label_);
 
   // Side-by-side image canvas
-  auto* images_row = new QHBoxLayout;
-  ui::theme_gaps(this, images_row, "space_md");
+  image_compare_box_ = new QWidget(workspace_);
+  image_compare_box_->setObjectName("ballotImageCompareBox");
+  auto* images_row = new QHBoxLayout(image_compare_box_);
+  ui::theme_gaps(this, images_row, "space_md", {"0"});
 
-  auto* box_a = new QFrame(workspace_);
+  auto* box_a = new QFrame(image_compare_box_);
   box_a->setFrameShape(QFrame::StyledPanel);
   auto* col_a = new QVBoxLayout(box_a);
   auto* cap_a = new QLabel(tr("Side A / Reference"), box_a);
@@ -230,7 +248,7 @@ void BallotHubWidget::build_ui() {
   col_a->addWidget(image_a_label_, 1);
   images_row->addWidget(box_a, 1);
 
-  image_b_box_ = new QFrame(workspace_);
+  image_b_box_ = new QFrame(image_compare_box_);
   qobject_cast<QFrame*>(image_b_box_)->setFrameShape(QFrame::StyledPanel);
   auto* col_b = new QVBoxLayout(image_b_box_);
   auto* cap_b = new QLabel(tr("Side B / Candidate"), image_b_box_);
@@ -243,7 +261,140 @@ void BallotHubWidget::build_ui() {
   col_b->addWidget(cap_b);
   col_b->addWidget(image_b_label_, 1);
   images_row->addWidget(image_b_box_, 1);
-  ws->addLayout(images_row, 1);
+  ws->addWidget(image_compare_box_, 1);
+
+  // Answer-first prompt gate & side-by-side comparison (#642 / HITL-DASH)
+  answer_first_box_ = new QWidget(workspace_);
+  answer_first_box_->setObjectName("ballotAnswerFirstBox");
+  auto* af_layout = new QVBoxLayout(answer_first_box_);
+  ui::theme_gaps(this, af_layout, "space_md", {"0"});
+
+  prompt_card_ = new QFrame(answer_first_box_);
+  prompt_card_->setObjectName("ballotPromptCard");
+  prompt_card_->setProperty("card", true);
+  auto* prompt_col = new QVBoxLayout(prompt_card_);
+  ui::theme_gaps(this, prompt_col, "space_sm");
+
+  auto* prompt_hdr = new QHBoxLayout;
+  ui::theme_gaps(this, prompt_hdr, "space_sm");
+  prompt_kind_chip_ = new QLabel(tr("Design Prompt"), prompt_card_);
+  prompt_kind_chip_->setObjectName("ballotPromptCategory");
+  ui::set_chip_tone(prompt_kind_chip_, "info");
+  prompt_hdr->addWidget(prompt_kind_chip_);
+
+  gate_status_chip_ = new QLabel(tr("Sealed — Answer First"), prompt_card_);
+  gate_status_chip_->setObjectName("ballotGateStatus");
+  ui::set_chip_tone(gate_status_chip_, "warn");
+  prompt_hdr->addWidget(gate_status_chip_);
+  prompt_hdr->addStretch(1);
+  prompt_col->addLayout(prompt_hdr);
+
+  prompt_label_ = new QLabel(prompt_card_);
+  prompt_label_->setObjectName("ballotPromptText");
+  prompt_label_->setWordWrap(true);
+  prompt_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  ui::set_on_surface(prompt_label_);
+  ui::set_text_role(prompt_label_, "section");
+  prompt_col->addWidget(prompt_label_);
+
+  context_label_ = new QLabel(prompt_card_);
+  context_label_->setObjectName("ballotPromptContext");
+  context_label_->setWordWrap(true);
+  context_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  ui::set_on_surface(context_label_);
+  ui::set_caption(context_label_, "secondary");
+  prompt_col->addWidget(context_label_);
+  af_layout->addWidget(prompt_card_);
+
+  auto* compare_row = new QHBoxLayout;
+  ui::theme_gaps(this, compare_row, "space_md");
+
+  // Left pane: Cross's own answer (never auto-filled)
+  human_pane_ = new QFrame(answer_first_box_);
+  human_pane_->setObjectName("ballotHumanPane");
+  human_pane_->setProperty("card", true);
+  auto* human_col = new QVBoxLayout(human_pane_);
+  ui::theme_gaps(this, human_col, "space_sm");
+
+  auto* human_hdr = new QHBoxLayout;
+  ui::theme_gaps(this, human_hdr, "space_sm");
+  auto* human_title = new QLabel(tr("Your Answer (Cross)"), human_pane_);
+  ui::set_on_surface(human_title);
+  ui::set_text_role(human_title, "section");
+  human_hdr->addWidget(human_title);
+  human_hdr->addStretch(1);
+  human_state_chip_ = new QLabel(tr("Required First"), human_pane_);
+  human_state_chip_->setObjectName("ballotHumanStateChip");
+  ui::set_chip_tone(human_state_chip_, "warn");
+  human_hdr->addWidget(human_state_chip_);
+  human_col->addLayout(human_hdr);
+
+  answer_edit_ = new QPlainTextEdit(human_pane_);
+  answer_edit_->setObjectName("ballotHumanAnswerEdit");
+  answer_edit_->setPlaceholderText(
+      tr("Write your own answer, review notes, or plan reasoning here before revealing agent proposals…"));
+  answer_edit_->setMinimumHeight(140);
+  connect(answer_edit_, &QPlainTextEdit::textChanged, this, [this] {
+    submit_answer_btn_->setEnabled(has_non_empty_answer(answer_edit_->toPlainText().toStdString()));
+  });
+  human_col->addWidget(answer_edit_, 1);
+
+  auto* human_btn_row = new QHBoxLayout;
+  human_btn_row->addStretch(1);
+  submit_answer_btn_ = new QPushButton(tr("Submit && Reveal"), human_pane_);
+  submit_answer_btn_->setObjectName("ballotSubmitAnswer");
+  submit_answer_btn_->setProperty("role", "primary");
+  submit_answer_btn_->setEnabled(false);
+  connect(submit_answer_btn_, &QPushButton::clicked, this, [this] { submit_own_answer(); });
+  human_btn_row->addWidget(submit_answer_btn_);
+  human_col->addLayout(human_btn_row);
+  compare_row->addWidget(human_pane_, 1);
+
+  // Right pane: Agent proposals (concealed until Cross submits)
+  agent_pane_ = new QFrame(answer_first_box_);
+  agent_pane_->setObjectName("ballotAgentPane");
+  agent_pane_->setProperty("card", true);
+  auto* agent_col = new QVBoxLayout(agent_pane_);
+  ui::theme_gaps(this, agent_col, "space_sm");
+
+  auto* agent_hdr = new QHBoxLayout;
+  ui::theme_gaps(this, agent_hdr, "space_sm");
+  auto* agent_title = new QLabel(tr("Agent Proposals"), agent_pane_);
+  ui::set_on_surface(agent_title);
+  ui::set_text_role(agent_title, "section");
+  agent_hdr->addWidget(agent_title);
+  agent_hdr->addStretch(1);
+  agent_state_chip_ = new QLabel(tr("Sealed"), agent_pane_);
+  agent_state_chip_->setObjectName("ballotAgentStateChip");
+  ui::set_chip_tone(agent_state_chip_, "warn");
+  agent_hdr->addWidget(agent_state_chip_);
+  agent_col->addLayout(agent_hdr);
+
+  agent_sealed_label_ = new QLabel(agent_pane_);
+  agent_sealed_label_->setObjectName("ballotAgentSealedNotice");
+  agent_sealed_label_->setWordWrap(true);
+  agent_sealed_label_->setAlignment(Qt::AlignCenter);
+  agent_sealed_label_->setMinimumHeight(140);
+  ui::set_boxed_tone(agent_sealed_label_, "warn");
+  agent_col->addWidget(agent_sealed_label_, 1);
+
+  agent_scroll_ = new QScrollArea(agent_pane_);
+  agent_scroll_->setObjectName("ballotAgentScroll");
+  agent_scroll_->setWidgetResizable(true);
+  agent_scroll_->setFrameShape(QFrame::NoFrame);
+  agent_cards_host_ = new QWidget(agent_scroll_);
+  agent_cards_layout_ = new QVBoxLayout(agent_cards_host_);
+  ui::theme_gaps(this, agent_cards_layout_, "space_sm", {"0"});
+  agent_cards_layout_->addStretch(1);
+  agent_scroll_->setWidget(agent_cards_host_);
+  agent_scroll_->hide();
+  agent_col->addWidget(agent_scroll_, 1);
+
+  compare_row->addWidget(agent_pane_, 1);
+  af_layout->addLayout(compare_row, 1);
+
+  answer_first_box_->hide();
+  ws->addWidget(answer_first_box_, 1);
 
   // Tags recall row (shown only for card_bakeoff arm == "tags")
   tags_recall_box_ = new QWidget(workspace_);
@@ -514,11 +665,17 @@ void BallotHubWidget::update_item_view() {
   }
   item_meta_label_->setText(meta.join(QStringLiteral("   ·   ")));
 
-  // Single-image vs side-by-side mode
+  // Single-image vs side-by-side mode, plus answer-first gate (#642)
+  const bool is_af = detail_.answer_first || item.answer_first || detail_.kind == "answer_first";
+  const bool show_images = !is_af || item.has_image_a || item.has_image_b;
+  image_compare_box_->setVisible(show_images);
   const bool two_sides = detail_.kind != "tag_proposals";
-  image_b_box_->setVisible(two_sides);
+  image_b_box_->setVisible(two_sides && (!is_af || item.has_image_b));
   if (!item.has_image_a) image_a_label_->setText(tr("Image A unavailable"));
   if (two_sides && !item.has_image_b) image_b_label_->setText(tr("Image B unavailable"));
+
+  answer_first_box_->setVisible(is_af);
+  if (is_af) update_answer_first_view(item);
 
   // Family-specific controls
   const bool show_recall = (detail_.kind == "card_bakeoff" && detail_.arm == "tags");
@@ -546,6 +703,7 @@ void BallotHubWidget::update_item_view() {
 
   note_edit_->setText(item.vote ? QString::fromStdString(item.vote->note) : QString());
 
+  const bool locked = is_answer_gate_locked(detail_, item);
   const auto opts = choice_options_for_kind(detail_.kind);
   for (size_t i = 0; i < choice_buttons_.size(); ++i) {
     auto* btn = choice_buttons_[i];
@@ -554,7 +712,8 @@ void BallotHubWidget::update_item_view() {
                        .arg(QString::fromStdString(opts[i].label),
                             QString::fromStdString(opts[i].key_hint)));
       btn->setChecked(item.vote && item.vote->choice == opts[i].value);
-      btn->setEnabled(true);
+      btn->setEnabled(!locked);
+      btn->setToolTip(locked ? tr("Submit your own answer first to unlock voting") : QString());
       btn->show();
     } else {
       btn->hide();
@@ -564,6 +723,103 @@ void BallotHubWidget::update_item_view() {
   prev_btn_->setEnabled(current_index_ > 0);
   next_btn_->setEnabled(current_index_ + 1 < n);
   next_unvoted_btn_->setEnabled(next_unvoted_index(detail_, current_index_ + 1) >= 0);
+}
+
+void BallotHubWidget::update_answer_first_view(const BallotItem& item) {
+  prompt_kind_chip_->setText(format_category_label(item.category));
+  prompt_label_->setText(item.prompt.empty() ? QString::fromStdString(item.label)
+                                             : QString::fromStdString(item.prompt));
+  context_label_->setText(QString::fromStdString(item.context));
+  context_label_->setVisible(!item.context.empty());
+
+  const bool locked = is_answer_gate_locked(detail_, item);
+  {
+    const QSignalBlocker quiet(answer_edit_);
+    answer_edit_->setPlainText(QString::fromStdString(item.human_answer));
+  }
+  submit_answer_btn_->setText(locked ? tr("Submit && Reveal") : tr("Update Answer"));
+  submit_answer_btn_->setEnabled(has_non_empty_answer(answer_edit_->toPlainText().toStdString()));
+
+  if (locked) {
+    gate_status_chip_->setText(tr("Sealed — Answer First"));
+    ui::set_chip_tone(gate_status_chip_, "warn");
+    human_state_chip_->setText(tr("Required First"));
+    ui::set_chip_tone(human_state_chip_, "warn");
+    agent_state_chip_->setText(tr("Sealed"));
+    ui::set_chip_tone(agent_state_chip_, "warn");
+
+    const int count = item.sealed_proposal_count > 0
+                          ? item.sealed_proposal_count
+                          : static_cast<int>(item.agent_proposals.size());
+    agent_sealed_label_->setText(
+        count > 0
+            ? tr("Agent answers & rationales are concealed (%1 sealed).\n\n"
+                 "Write and submit your own answer on the left to reveal agent proposals side-by-side.")
+                  .arg(count)
+            : tr("Agent answers & rationales are concealed.\n\n"
+                 "Write and submit your own answer on the left to reveal side-by-side."));
+    agent_sealed_label_->show();
+    agent_scroll_->hide();
+    return;
+  }
+
+  gate_status_chip_->setText(tr("Revealed — Side-by-Side"));
+  ui::set_chip_tone(gate_status_chip_, "ok");
+  human_state_chip_->setText(tr("Submitted"));
+  ui::set_chip_tone(human_state_chip_, "ok");
+  agent_state_chip_->setText(
+      tr("%1 Revealed").arg(static_cast<int>(item.agent_proposals.size())));
+  ui::set_chip_tone(agent_state_chip_, "ok");
+  agent_sealed_label_->hide();
+  agent_scroll_->show();
+
+  while (agent_cards_layout_->count() > 0) {
+    QLayoutItem* child = agent_cards_layout_->takeAt(0);
+    if (QWidget* w = child->widget()) w->deleteLater();
+    delete child;
+  }
+
+  if (item.agent_proposals.empty()) {
+    auto* none_lbl = new QLabel(tr("No agent proposals attached to this prompt."), agent_cards_host_);
+    ui::set_boxed_tone(none_lbl, "muted");
+    agent_cards_layout_->addWidget(none_lbl);
+  } else {
+    for (const auto& prop : item.agent_proposals) {
+      auto* card = new QFrame(agent_cards_host_);
+      card->setObjectName("ballotAgentProposalCard");
+      card->setFrameShape(QFrame::StyledPanel);
+      auto* col = new QVBoxLayout(card);
+      ui::theme_gaps(this, col, "space_xs");
+
+      auto* hdr = new QHBoxLayout;
+      auto* agent_chip = new QLabel(
+          QString::fromStdString(prop.agent.empty() ? "Agent" : prop.agent), card);
+      ui::set_chip_tone(agent_chip, "info");
+      hdr->addWidget(agent_chip);
+      hdr->addStretch(1);
+      col->addLayout(hdr);
+
+      if (!prop.answer.empty()) {
+        auto* ans = new QLabel(QString::fromStdString(prop.answer), card);
+        ans->setWordWrap(true);
+        ans->setTextFormat(Qt::PlainText);
+        ans->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        ui::set_on_surface(ans);
+        col->addWidget(ans);
+      }
+      if (!prop.rationale.empty()) {
+        auto* rat = new QLabel(QString::fromStdString(prop.rationale), card);
+        rat->setWordWrap(true);
+        rat->setTextFormat(Qt::PlainText);
+        rat->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        ui::set_on_surface(rat);
+        ui::set_caption(rat, "secondary");
+        col->addWidget(rat);
+      }
+      agent_cards_layout_->addWidget(card);
+    }
+  }
+  agent_cards_layout_->addStretch(1);
 }
 
 void BallotHubWidget::load_item_images() {
@@ -606,8 +862,70 @@ void BallotHubWidget::load_item_images() {
 #endif
 }
 
+bool BallotHubWidget::is_current_item_locked() const {
+  if (current_index_ < 0 || current_index_ >= static_cast<int>(detail_.items.size())) return false;
+  return is_answer_gate_locked(detail_, detail_.items[static_cast<size_t>(current_index_)]);
+}
+
+void BallotHubWidget::submit_own_answer() {
+  if (current_index_ < 0 || current_index_ >= static_cast<int>(detail_.items.size())) return;
+  const std::string own = answer_edit_->toPlainText().trimmed().toStdString();
+  if (!has_non_empty_answer(own)) {
+    show_status(tr("Enter a non-empty answer before revealing agent proposals."), "warn");
+    return;
+  }
+  auto& item = detail_.items[static_cast<size_t>(current_index_)];
+  const std::string item_id = item.item_id;
+  const std::string reviewer = reviewer_edit_->text().trimmed().toStdString();
+
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (api_ && !detail_.slug.empty()) {
+    submit_answer_btn_->setEnabled(false);
+    ApiRequest req;
+    req.verb = "POST";
+    req.path = QStringLiteral("/ballots/%1/vote").arg(QString::fromStdString(detail_.slug));
+    req.content_type = "application/json";
+    req.body = QByteArray::fromStdString(build_answer_payload(item, own, reviewer));
+    api_->send(req, this, [this, item_id, own](const ApiResponse& resp) {
+      if (!resp.ok) {
+        submit_answer_btn_->setEnabled(
+            has_non_empty_answer(answer_edit_->toPlainText().toStdString()));
+        show_status(tr("Answer submit failed: %1").arg(resp.error), "error");
+        return;
+      }
+      if (current_index_ >= 0 &&
+          current_index_ < static_cast<int>(detail_.items.size()) &&
+          detail_.items[static_cast<size_t>(current_index_)].item_id == item_id) {
+        auto& target = detail_.items[static_cast<size_t>(current_index_)];
+        if (auto updated = parse_answer_reply_item(resp.raw_body.toStdString(), true);
+            updated.has_value()) {
+          target = std::move(*updated);
+        } else {
+          target.human_answer = own;
+          target.revealed = true;
+        }
+        update_item_view();
+      }
+      show_status(tr("Answer submitted — agent proposals revealed side-by-side."), "ok");
+    });
+    return;
+  }
+#endif
+
+  // Offline state transition (drives unit/GUI smoke tests)
+  item.human_answer = own;
+  item.revealed = true;
+  update_item_view();
+  show_status(tr("Answer submitted — agent proposals revealed side-by-side."), "ok");
+}
+
 void BallotHubWidget::trigger_choice(int option_index) {
   if (current_index_ < 0 || current_index_ >= static_cast<int>(detail_.items.size())) return;
+  if (is_current_item_locked()) {
+    show_status(tr("Submit a non-empty answer first to reveal proposals and unlock voting."),
+                "warn");
+    return;
+  }
   const auto opts = choice_options_for_kind(detail_.kind);
   if (option_index < 0 || option_index >= static_cast<int>(opts.size())) return;
   submit_vote(opts[static_cast<size_t>(option_index)].value);

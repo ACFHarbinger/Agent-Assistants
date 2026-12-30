@@ -5,6 +5,7 @@ Discovers and serves local review ballots across four families without standalon
 - ``identity_pilot`` (#477: rebuilt identity pilot)
 - ``same_char_trial`` (#521: same-character 30-question trial)
 - ``tag_proposals`` (#516: WD tag-proposal labeling)
+- ``answer_first`` (#642 / HITL-DASH: answer-before-reveal design questions, reviews, and plans)
 
 Source manifests are read-only. Human votes append to local JSONL logs under
 ``$ROGUE_PLAY_DATA/ballots/votes/<slug>.jsonl`` and can be exported to replay JSON under
@@ -55,6 +56,7 @@ _KIND_META: dict[str, dict[str, str]] = {
     "identity_pilot": {"label": "Identity Pilot", "issue": "#477"},
     "same_char_trial": {"label": "Same-Character Trial", "issue": "#521"},
     "tag_proposals": {"label": "Tag-Proposal Labeling", "issue": "#516"},
+    "answer_first": {"label": "Answer-First Design Gate", "issue": "#642"},
 }
 
 _VALID_CHOICES: dict[str, frozenset[str]] = {
@@ -62,6 +64,7 @@ _VALID_CHOICES: dict[str, frozenset[str]] = {
     "identity_pilot": frozenset({"same", "different", "uncertain"}),
     "same_char_trial": frozenset({"same", "different", "uncertain"}),
     "tag_proposals": frozenset({"accurate", "inaccurate", "uncertain"}),
+    "answer_first": frozenset({"mine", "adopt", "synthesize"}),
 }
 
 
@@ -160,6 +163,26 @@ def _parse_card_key(path: Path, data: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _normalize_proposals(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, str]] = []
+    for idx, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            continue
+        answer = str(entry.get("answer") or entry.get("summary") or entry.get("proposal") or "").strip()
+        rationale = str(entry.get("rationale") or entry.get("reasoning") or "").strip()
+        if not answer and not rationale:
+            continue
+        out.append({
+            "option_id": str(entry.get("option_id") or entry.get("id") or f"opt-{idx + 1}"),
+            "agent": str(entry.get("agent") or entry.get("author") or entry.get("model") or f"Agent {idx + 1}"),
+            "answer": answer,
+            "rationale": rationale,
+        })
+    return out
+
+
 def _parse_explicit_ballot(path: Path, data: dict[str, Any]) -> dict[str, Any] | None:
     kind = data.get("kind")
     if kind not in _KIND_META:
@@ -168,6 +191,11 @@ def _parse_explicit_ballot(path: Path, data: dict[str, Any]) -> dict[str, Any] |
     if not isinstance(raw_items, list):
         return None
     base = path.parent
+    ballot_af = (
+        kind == "answer_first"
+        or bool(data.get("answer_first"))
+        or str(data.get("mode") or "").strip() == "answer_first"
+    )
     items: list[dict[str, Any]] = []
     for idx, row in enumerate(raw_items):
         if not isinstance(row, dict):
@@ -177,11 +205,25 @@ def _parse_explicit_ballot(path: Path, data: dict[str, Any]) -> dict[str, Any] |
             continue
         img_a = _resolve_image(base, row.get("image_a") or row.get("left") or row.get("lock"))
         img_b = _resolve_image(base, row.get("image_b") or row.get("right") or row.get("view_path"))
+        item_af = (
+            ballot_af
+            or bool(row.get("answer_first"))
+            or str(row.get("mode") or "").strip() == "answer_first"
+        )
+        proposals = _normalize_proposals(
+            row.get("agent_proposals") or row.get("agent_answers") or row.get("proposals")
+        )
+        # Never pre-fill human_answer from a source manifest; Cross must write his own.
         item: dict[str, Any] = {
             "item_id": item_id,
             "label": str(row.get("label") or f"Item {idx + 1}"),
             "image_a_path": img_a,
             "image_b_path": img_b,
+            "answer_first": item_af,
+            "category": str(row.get("category") or ""),
+            "prompt": str(row.get("prompt") or row.get("question") or ""),
+            "context": str(row.get("context") or row.get("background") or ""),
+            "_agent_proposals": proposals,
         }
         for key in ("targets", "stratum", "split", "sheet", "view", "lock_sha256",
                     "view_sha256", "tag", "field", "slot", "score", "checked"):
@@ -194,6 +236,7 @@ def _parse_explicit_ballot(path: Path, data: dict[str, Any]) -> dict[str, Any] |
         "sheet_id": str(data.get("id") or path.stem),
         "title": str(data.get("title") or _KIND_META[kind]["label"]),
         "issue": str(data.get("issue") or _KIND_META[kind]["issue"]),
+        "answer_first": ballot_af,
         "source_path": str(path),
         "items": items,
     }
@@ -335,6 +378,8 @@ def _candidate_files(root: Path) -> list[Path]:
                 name = entry.name
                 if name.endswith((".key.json", ".ballot.json")) or name in {
                     "ballot.json",
+                    "answer_first.json",
+                    "design_ballot.json",
                     "identity.json",
                     "identity_pilot.json",
                     "same_char_trial.json",
@@ -388,11 +433,12 @@ def _discover_all() -> dict[str, dict[str, Any]]:
     return ballots
 
 
-def _load_votes(slug: str) -> dict[str, dict[str, Any]]:
+def _load_records(slug: str) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     path = _votes_dir() / f"{slug}.jsonl"
-    latest: dict[str, dict[str, Any]] = {}
+    answers: dict[str, dict[str, Any]] = {}
+    votes: dict[str, dict[str, Any]] = {}
     if not path.is_file():
-        return latest
+        return answers, votes
     try:
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -402,17 +448,49 @@ def _load_votes(slug: str) -> dict[str, dict[str, Any]]:
                 rec = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(rec, dict) and isinstance(rec.get("item_id"), str):
-                latest[rec["item_id"]] = rec
+            if not isinstance(rec, dict) or not isinstance(rec.get("item_id"), str):
+                continue
+            item_id = rec["item_id"]
+            human_answer = str(rec.get("human_answer") or "").strip()
+            if human_answer:
+                answers[item_id] = rec
+            if str(rec.get("choice") or "").strip():
+                votes[item_id] = rec
     except OSError:
-        return latest
-    return latest
+        return answers, votes
+    return answers, votes
 
 
-def _public_item(item: dict[str, Any], vote: dict[str, Any] | None) -> dict[str, Any]:
-    out = {k: v for k, v in item.items() if k not in {"image_a_path", "image_b_path"}}
+def _load_votes(slug: str) -> dict[str, dict[str, Any]]:
+    return _load_records(slug)[1]
+
+
+def _public_item(
+    item: dict[str, Any],
+    vote: dict[str, Any] | None,
+    answer_rec: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    out = {
+        k: v
+        for k, v in item.items()
+        if k not in {"image_a_path", "image_b_path", "_agent_proposals"}
+    }
     out["has_image_a"] = item.get("image_a_path") is not None
     out["has_image_b"] = item.get("image_b_path") is not None
+    is_af = bool(item.get("answer_first"))
+    proposals = list(item.get("_agent_proposals") or [])
+    saved_answer = str(
+        (answer_rec or {}).get("human_answer") or (vote or {}).get("human_answer") or ""
+    ).strip()
+    revealed = (not is_af) or bool(saved_answer)
+    out["answer_first"] = is_af
+    out["revealed"] = revealed
+    out["sealed_proposal_count"] = len(proposals)
+    if is_af:
+        out["human_answer"] = saved_answer
+        out["agent_proposals"] = proposals if revealed else []
+    elif proposals:
+        out["agent_proposals"] = proposals
     out["vote"] = vote
     return out
 
@@ -479,8 +557,11 @@ def get_ballot(slug: str) -> dict[str, Any]:
     pack = discovered.get(slug)
     if pack is None:
         raise JobError(f"Ballot not found: {slug}", 404)
-    votes = _load_votes(slug)
-    items = [_public_item(item, votes.get(item["item_id"])) for item in pack["items"]]
+    answers, votes = _load_records(slug)
+    items = [
+        _public_item(item, votes.get(item["item_id"]), answers.get(item["item_id"]))
+        for item in pack["items"]
+    ]
     voted = sum(1 for item in items if item["vote"] is not None)
     total = len(items)
     return {
@@ -491,6 +572,7 @@ def get_ballot(slug: str) -> dict[str, Any]:
         "sheet_id": pack["sheet_id"],
         "title": pack["title"],
         "issue": pack["issue"],
+        "answer_first": bool(pack.get("answer_first")),
         "total": total,
         "voted": voted,
         "remaining": max(0, total - voted),
@@ -531,7 +613,7 @@ def get_image(slug: str, query: dict[str, list[str]]) -> tuple[bytes, str]:
 
 
 def record_vote(slug: str, body: dict[str, Any]) -> dict[str, Any]:
-    """POST /ballots/{slug}/vote — append a validated vote to local JSONL."""
+    """POST /ballots/{slug}/vote — persist answer-first submission or validated vote."""
     if not _SLUG_RE.fullmatch(slug):
         raise JobError("Invalid ballot slug.", 400)
     if not isinstance(body, dict):
@@ -541,14 +623,71 @@ def record_vote(slug: str, body: dict[str, Any]) -> dict[str, Any]:
     if pack is None:
         raise JobError(f"Ballot not found: {slug}", 404)
     item_id = str(body.get("item_id") or "").strip()
-    if not any(it["item_id"] == item_id for it in pack["items"]):
+    target = next((it for it in pack["items"] if it["item_id"] == item_id), None)
+    if target is None:
         raise JobError(f"Unknown ballot item: {item_id}", 400)
     kind = pack["kind"]
+    reviewer = str(body.get("reviewer") or "").strip()[:80]
+    action = str(body.get("action") or "").strip().lower()
+    human_answer = str(body.get("human_answer") or "").strip()[:4000]
     choice = str(body.get("choice") or body.get("pick") or "").strip()
+    is_af = bool(target.get("answer_first"))
+
+    if action == "answer" or (not choice and "human_answer" in body):
+        if not human_answer:
+            raise JobError("Answer must not be empty.", 400)
+        answer_record: dict[str, Any] = {
+            "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+            "slug": slug,
+            "kind": kind,
+            "item_id": item_id,
+            "event": "answer",
+            "human_answer": human_answer,
+            "reviewer": reviewer,
+        }
+        with _LOCK:
+            vdir = _votes_dir()
+            vdir.mkdir(parents=True, exist_ok=True)
+            vfile = vdir / f"{slug}.jsonl"
+            with vfile.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(answer_record, sort_keys=True) + "\n")
+            answers, votes = _load_records(slug)
+
+        valid_ids = {it["item_id"] for it in pack["items"]}
+        voted = sum(1 for k in votes if k in valid_ids)
+        total = len(pack["items"])
+        public_item = _public_item(target, votes.get(item_id), answers.get(item_id))
+        return {
+            "ok": True,
+            "slug": slug,
+            "revealed": public_item["revealed"],
+            "item": public_item,
+            "voted": voted,
+            "total": total,
+            "remaining": max(0, total - voted),
+            "status": _status_for(voted, total),
+        }
+
     if choice not in _VALID_CHOICES[kind]:
         allowed = ", ".join(sorted(_VALID_CHOICES[kind]))
         raise JobError(f"Invalid choice '{choice}' for {kind}; expected one of: {allowed}.", 400)
-    reviewer = str(body.get("reviewer") or "").strip()[:80]
+
+    if is_af:
+        with _LOCK:
+            existing_answers, existing_votes = _load_records(slug)
+        prior_answer = str(
+            (existing_answers.get(item_id) or {}).get("human_answer")
+            or (existing_votes.get(item_id) or {}).get("human_answer")
+            or ""
+        ).strip()
+        effective_answer = human_answer or prior_answer
+        if not effective_answer:
+            raise JobError(
+                "Submit a non-empty answer first before recording a vote.", 400
+            )
+    else:
+        effective_answer = ""
+
     note = str(body.get("note") or "").strip()[:500]
     record: dict[str, Any] = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -559,6 +698,8 @@ def record_vote(slug: str, body: dict[str, Any]) -> dict[str, Any]:
         "reviewer": reviewer,
         "note": note,
     }
+    if effective_answer:
+        record["human_answer"] = effective_answer
     if kind == "card_bakeoff" and pack["arm"] == "tags":
         recall: dict[str, str] = {}
         for key in ("Aprop", "Acolour", "Bprop", "Bcolour"):
@@ -576,14 +717,17 @@ def record_vote(slug: str, body: dict[str, Any]) -> dict[str, Any]:
         vfile = vdir / f"{slug}.jsonl"
         with vfile.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, sort_keys=True) + "\n")
-        votes = _load_votes(slug)
+        answers, votes = _load_records(slug)
 
     valid_ids = {it["item_id"] for it in pack["items"]}
     voted = sum(1 for k in votes if k in valid_ids)
     total = len(pack["items"])
+    public_item = _public_item(target, votes.get(item_id), answers.get(item_id))
     return {
         "ok": True,
         "slug": slug,
+        "revealed": public_item["revealed"],
+        "item": public_item,
         "vote": record,
         "voted": voted,
         "total": total,
@@ -636,6 +780,25 @@ def export_ballot(slug: str) -> dict[str, Any]:
                 "same": same,
             })
         payload = {"id": pack["sheet_id"], "pairs": rows}
+    elif kind == "answer_first":
+        answers_rec, _ = _load_records(slug)
+        exported_answers: dict[str, dict[str, Any]] = {}
+        for item in pack["items"]:
+            rec = votes.get(item["item_id"])
+            ans = answers_rec.get(item["item_id"])
+            human_ans = str(
+                (ans or {}).get("human_answer") or (rec or {}).get("human_answer") or ""
+            ).strip()
+            if not human_ans and rec is None:
+                continue
+            exported_answers[item["item_id"]] = {
+                "prompt": item.get("prompt", ""),
+                "human_answer": human_ans,
+                "choice": rec["choice"] if rec else "",
+                "note": rec.get("note", "") if rec else "",
+                "reviewer": (rec or ans or {}).get("reviewer", ""),
+            }
+        payload = {"id": pack["sheet_id"], "answers": exported_answers}
     else:  # tag_proposals
         labels = {}
         draft_choices = {}
