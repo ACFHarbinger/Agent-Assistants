@@ -11,8 +11,10 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QWidget>
@@ -43,6 +45,15 @@ class TrainingWidget : public QWidget {
   const std::vector<WorkbenchRunSummary>& workbench_runs() const { return wb_runs_; }
   QString dataset_dir() const;
 
+  bool load_compare_json(const std::string& body);
+  const SampleGrid& compare_grid() const { return compare_grid_; }
+  const SweepGrid& sweep_grid() const { return sweep_grid_; }
+  const std::vector<int>& compare_steps() const { return compare_steps_; }
+  int compare_step() const;
+  QString compare_slider_status() const;
+  void set_compare_step_index(int index);
+  void set_compare_base_run(const std::string& id);
+
  signals:
   void plan_loaded();
   void networks_loaded(int count);
@@ -64,6 +75,10 @@ class TrainingWidget : public QWidget {
   void poll_selected_workbench_run(bool reset_cursors);
   void launch_workbench_run();
   void stop_selected_workbench_run();
+  void rebuild_compare_views();
+  void rebuild_sample_grid();
+  void rebuild_slider_view();
+  void rebuild_sweep_grid();
   void get_json(const QString& path, std::function<void(const QByteArray&)> on_ok,
                 bool optional = false);
   void post_json(const QString& path, const std::string& json_body,
@@ -107,6 +122,22 @@ class TrainingWidget : public QWidget {
   QTreeWidget* norm_tree_ = nullptr;
   int norm_generation_ = 0;
   QTimer* wb_poll_timer_ = nullptr;
+
+  CompareFixture compare_;
+  SampleGrid compare_grid_;
+  SweepGrid sweep_grid_;
+  std::vector<int> compare_steps_;
+  std::string compare_base_id_;
+  QTabWidget* compare_tabs_ = nullptr;
+  QTableWidget* sample_grid_table_ = nullptr;
+  QLabel* sample_grid_status_ = nullptr;
+  QComboBox* compare_base_combo_ = nullptr;
+  QSlider* step_slider_ = nullptr;
+  QLabel* slider_status_ = nullptr;
+  QLabel* slider_diff_ = nullptr;
+  QTableWidget* slider_table_ = nullptr;
+  QTableWidget* sweep_table_ = nullptr;
+  QLabel* sweep_status_ = nullptr;
 };
 
 class TrainingScreen : public rp::dashboard::Screen {

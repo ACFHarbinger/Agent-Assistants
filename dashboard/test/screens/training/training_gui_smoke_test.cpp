@@ -2,6 +2,10 @@
 #include "screens/training/training_screen.hpp"
 
 #include <QApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QSlider>
+#include <QTableWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
@@ -685,6 +689,54 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 80 && !compute->isEnabled(); ++i) QTest::qWait(20);
   if (runs->count() != 4 || !compute->isEnabled())
     return fail("a later /research/bench/training success did not replace the kept list"), 1;
+
+  const QString fixture_path =
+      QFileInfo(QString::fromUtf8(__FILE__)).dir().filePath("checkpoint_compare_fixture.json");
+  QFile fixture_file(fixture_path);
+  if (!fixture_file.open(QIODevice::ReadOnly)) return fail("cannot read compare fixture"), 1;
+  TrainingWidget compare;
+  compare.set_api_client(&api);
+  compare.resize(1200, 800);
+  compare.show();
+  if (!compare.load_compare_json(fixture_file.readAll().toStdString()))
+    return fail("compare fixture did not load"), 1;
+  auto* grid = compare.findChild<QTableWidget*>("sampleGrid");
+  auto* slider = compare.findChild<QSlider*>("stepSlider");
+  auto* sweep = compare.findChild<QTableWidget*>("sweepGrid");
+  if (!grid || !slider || !sweep) return fail("compare widgets missing"), 1;
+  if (compare.compare_grid().matched != 17 || compare.compare_grid().unmatched != 1)
+    return fail("fixture pairs did not line up"), 1;
+  int empty_cells = 0;
+  int filled_gaps = 0;
+  for (int row = 0; row < grid->rowCount(); ++row) {
+    const QString left = grid->item(row, 3) ? grid->item(row, 3)->text() : QString();
+    const QString right = grid->item(row, 4) ? grid->item(row, 4)->text() : QString();
+    if (right == QLatin1String("empty")) {
+      ++empty_cells;
+      if (!left.isEmpty() && right == left) ++filled_gaps;
+    }
+  }
+  if (empty_cells != 1 || filled_gaps != 0)
+    return fail("unmatched cell was not shown empty"), 1;
+  const auto steps = compare.compare_steps();
+  int shared_index = -1;
+  int missing_index = -1;
+  for (int i = 0; i < static_cast<int>(steps.size()); ++i) {
+    if (steps[static_cast<size_t>(i)] == 300) shared_index = i;
+    if (steps[static_cast<size_t>(i)] == 700) missing_index = i;
+  }
+  if (shared_index < 0 || missing_index < 0) return fail("fixture slider steps missing"), 1;
+  compare.set_compare_step_index(shared_index);
+  if (compare.compare_step() != 300) return fail("slider did not move to step 300"), 1;
+  if (!compare.compare_slider_status().contains("step 300") ||
+      compare.compare_slider_status().contains("has no sample"))
+    return fail(compare.compare_slider_status()), 1;
+  compare.set_compare_step_index(missing_index);
+  if (compare.compare_step() != 700) return fail("slider did not move to step 700"), 1;
+  if (!compare.compare_slider_status().contains("has no sample at step 700"))
+    return fail(compare.compare_slider_status()), 1;
+  if (sweep->rowCount() == 0 || sweep->columnCount() != 4)
+    return fail("sweep grid was not shown side by side"), 1;
 
   if (missing_host_fixtures) {
     std::cout << "SKIPPED: the host's recorded runs (host/test/fixtures/run_records) are not here\n";

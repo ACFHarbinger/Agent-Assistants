@@ -1,7 +1,11 @@
 // Qt-free core for the native dashboard Training screen (#229).
 #include "training_model.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <map>
 #include <sstream>
+#include <utility>
 
 #include "core/json/json_util.hpp"
 
@@ -219,6 +223,339 @@ std::string build_workbench_launch_payload(const std::string& kind,
 
 bool is_terminal_run_status(const std::string& status) {
   return status == "done" || status == "failed" || status == "cancelled";
+}
+
+namespace {
+
+std::string json_text(const JsonValue* value) {
+  if (value == nullptr) return "";
+  if (value->is_string()) return value->as_string();
+  if (value->is_int()) return std::to_string(value->as_int());
+  if (value->is_number()) {
+    std::ostringstream oss;
+    oss << value->as_double();
+    return oss.str();
+  }
+  return "";
+}
+
+SavedSample parse_saved_sample(const JsonValue& entry) {
+  SavedSample sample;
+  if (const JsonValue* epoch = entry.find("epoch"); epoch != nullptr && epoch->is_number()) {
+    sample.epoch = static_cast<int>(epoch->as_int(-1));
+  }
+  if (const JsonValue* step = entry.find("step"); step != nullptr && step->is_number()) {
+    sample.step = static_cast<int>(step->as_int(-1));
+  }
+  if (const JsonValue* wall = entry.find("wall_time"); wall != nullptr && wall->is_number()) {
+    sample.wall_time = wall->as_double(-1);
+  }
+  sample.prompt = entry.find("prompt") ? entry.find("prompt")->as_string() : "";
+  sample.prompt_revision =
+      entry.find("prompt_revision") ? entry.find("prompt_revision")->as_string() : "";
+  sample.seed = json_text(entry.find("seed"));
+  sample.strength = json_text(entry.find("strength"));
+  sample.model_context = entry.find("model_context") ? entry.find("model_context")->as_string() : "";
+  sample.path = entry.find("path") ? entry.find("path")->as_string() : "";
+  return sample;
+}
+
+bool parse_sample_run_object(const JsonValue& entry, SampleRun& out) {
+  if (!entry.is_object()) return false;
+  SampleRun run;
+  run.id = entry.find("id") ? entry.find("id")->as_string() : "";
+  run.name = entry.find("name") ? entry.find("name")->as_string() : run.id;
+  const JsonValue* samples = entry.find("samples");
+  if (samples == nullptr || !samples->is_array()) return false;
+  for (const JsonValue& row : *samples->as_array()) {
+    if (!row.is_object()) continue;
+    run.samples.push_back(parse_saved_sample(row));
+  }
+  out = std::move(run);
+  return true;
+}
+
+std::string key_token(const SampleKey& key) {
+  return std::to_string(key.epoch) + "\n" + key.prompt + "\n" + key.prompt_revision + "\n" +
+         key.seed + "\n" + key.strength + "\n" + key.model_context;
+}
+
+const SavedSample* find_sample(const SampleRun& run, const SampleKey& key) {
+  for (const SavedSample& sample : run.samples) {
+    if (same_sample_key(sample_key(sample), key)) return &sample;
+  }
+  return nullptr;
+}
+
+std::vector<int> unique_sorted(std::vector<int> values) {
+  std::sort(values.begin(), values.end());
+  values.erase(std::unique(values.begin(), values.end()), values.end());
+  return values;
+}
+
+std::vector<SavedSample> samples_at_step(const SampleRun& run, int step) {
+  std::vector<SavedSample> out;
+  for (const SavedSample& sample : run.samples) {
+    if (sample.step == step) out.push_back(sample);
+  }
+  return out;
+}
+
+std::string run_label(const SampleRun& run) {
+  if (!run.name.empty()) return run.name;
+  if (!run.id.empty()) return run.id;
+  return "run";
+}
+
+}  // namespace
+
+std::vector<int> landmark_epochs(std::vector<int> saved) {
+  saved = unique_sorted(std::move(saved));
+  saved.erase(std::remove_if(saved.begin(), saved.end(), [](int epoch) { return epoch < 0; }),
+              saved.end());
+  if (saved.size() <= 2) return saved;
+  const int first = saved.front();
+  const int last = saved.back();
+  const std::size_t n = saved.size();
+  const double median =
+      (n % 2 == 1) ? static_cast<double>(saved[n / 2])
+                   : (static_cast<double>(saved[n / 2 - 1]) + static_cast<double>(saved[n / 2])) / 2.0;
+  int best = saved.front();
+  double best_dist = std::fabs(static_cast<double>(saved.front()) - median);
+  for (int epoch : saved) {
+    const double dist = std::fabs(static_cast<double>(epoch) - median);
+    if (dist < best_dist - 1e-12 || (std::fabs(dist - best_dist) < 1e-12 && epoch < best)) {
+      best = epoch;
+      best_dist = dist;
+    }
+  }
+  std::vector<int> out{first};
+  if (best != first && best != last) out.push_back(best);
+  if (last != first) out.push_back(last);
+  return out;
+}
+
+SampleKey sample_key(const SavedSample& sample) {
+  SampleKey key;
+  key.epoch = sample.epoch;
+  key.prompt = sample.prompt;
+  key.prompt_revision = sample.prompt_revision;
+  key.seed = sample.seed;
+  key.strength = sample.strength;
+  key.model_context = sample.model_context;
+  return key;
+}
+
+bool same_sample_key(const SampleKey& a, const SampleKey& b) {
+  return a.epoch == b.epoch && a.prompt == b.prompt && a.prompt_revision == b.prompt_revision &&
+         a.seed == b.seed && a.strength == b.strength && a.model_context == b.model_context;
+}
+
+std::string sample_key_label(const SampleKey& key) {
+  std::ostringstream oss;
+  oss << "epoch " << key.epoch << " · " << key.prompt;
+  if (!key.prompt_revision.empty()) oss << " @" << key.prompt_revision;
+  oss << " · seed " << key.seed << " · strength " << key.strength;
+  if (!key.model_context.empty()) oss << " · " << key.model_context;
+  return oss.str();
+}
+
+bool parse_sample_run_json(const std::string& body, SampleRun& out) {
+  JsonValue root;
+  if (!json_parse(body, root) || !root.is_object()) return false;
+  return parse_sample_run_object(root, out);
+}
+
+bool parse_compare_fixture_json(const std::string& body, CompareFixture& out) {
+  JsonValue root;
+  if (!json_parse(body, root) || !root.is_object()) return false;
+  const JsonValue* runs = root.find("runs");
+  if (runs == nullptr || !runs->is_array()) return false;
+  CompareFixture fixture;
+  for (const JsonValue& entry : *runs->as_array()) {
+    SampleRun run;
+    if (!parse_sample_run_object(entry, run)) return false;
+    fixture.runs.push_back(std::move(run));
+  }
+  if (const JsonValue* sweep = root.find("sweep"); sweep != nullptr && sweep->is_object()) {
+    const std::string changed = sweep->find("changed") ? sweep->find("changed")->as_string() : "";
+    const JsonValue* children = sweep->find("children");
+    if (children == nullptr || !children->is_array()) return false;
+    std::vector<SampleRun> child_runs;
+    std::vector<std::string> values;
+    for (const JsonValue& child : *children->as_array()) {
+      SampleRun run;
+      if (!parse_sample_run_object(child, run)) return false;
+      child_runs.push_back(std::move(run));
+      values.push_back(json_text(child.find("value")));
+    }
+    fixture.sweep = build_sweep_grid(changed, child_runs, values);
+    fixture.has_sweep = true;
+  }
+  out = std::move(fixture);
+  return true;
+}
+
+SampleGrid build_sample_grid(const SampleRun& left, const SampleRun& right) {
+  std::vector<int> saved;
+  for (const SavedSample& sample : left.samples) saved.push_back(sample.epoch);
+  for (const SavedSample& sample : right.samples) saved.push_back(sample.epoch);
+  SampleGrid grid;
+  grid.epochs = landmark_epochs(std::move(saved));
+
+  std::map<std::string, SampleKey> keys;
+  auto consider = [&](const SampleRun& run) {
+    for (const SavedSample& sample : run.samples) {
+      if (std::find(grid.epochs.begin(), grid.epochs.end(), sample.epoch) == grid.epochs.end()) {
+        continue;
+      }
+      const SampleKey key = sample_key(sample);
+      keys.emplace(key_token(key), key);
+    }
+  };
+  consider(left);
+  consider(right);
+
+  for (const auto& [token, key] : keys) {
+    (void)token;
+    SamplePair pair;
+    pair.key = key;
+    if (const SavedSample* found = find_sample(left, key)) {
+      pair.left.present = true;
+      pair.left.sample = *found;
+    }
+    if (const SavedSample* found = find_sample(right, key)) {
+      pair.right.present = true;
+      pair.right.sample = *found;
+    }
+    if (pair.left.present && pair.right.present) {
+      ++grid.matched;
+    } else {
+      ++grid.unmatched;
+    }
+    grid.pairs.push_back(std::move(pair));
+  }
+  return grid;
+}
+
+std::vector<int> union_sample_steps(const SampleRun& left, const SampleRun& right) {
+  std::vector<int> steps;
+  for (const SavedSample& sample : left.samples) {
+    if (sample.step >= 0) steps.push_back(sample.step);
+  }
+  for (const SavedSample& sample : right.samples) {
+    if (sample.step >= 0) steps.push_back(sample.step);
+  }
+  return unique_sorted(std::move(steps));
+}
+
+SliderView slider_at_step(const SampleRun& left, const SampleRun& right, int step,
+                          const std::string& base_id) {
+  SliderView view;
+  view.step = step;
+  const auto left_samples = samples_at_step(left, step);
+  const auto right_samples = samples_at_step(right, step);
+  view.left.has_sample = !left_samples.empty();
+  view.right.has_sample = !right_samples.empty();
+  view.left.sample_count = static_cast<int>(left_samples.size());
+  view.right.sample_count = static_cast<int>(right_samples.size());
+  view.left.status = view.left.has_sample
+                         ? (run_label(left) + " at step " + std::to_string(step))
+                         : (run_label(left) + " has no sample at step " + std::to_string(step));
+  view.right.status = view.right.has_sample
+                          ? (run_label(right) + " at step " + std::to_string(step))
+                          : (run_label(right) + " has no sample at step " + std::to_string(step));
+
+  const SampleRun& base = (base_id == right.id || base_id == right.name) ? right : left;
+  const SampleRun& other = (&base == &left) ? right : left;
+  const auto base_samples = samples_at_step(base, step);
+  const auto other_samples = samples_at_step(other, step);
+  if (base_samples.empty() && other_samples.empty()) {
+    view.diff_from_base = "Neither run has a sample at step " + std::to_string(step) + ".";
+    return view;
+  }
+  if (other_samples.empty()) {
+    view.diff_from_base = run_label(other) + " has no sample at step " + std::to_string(step) +
+                          " to compare with base " + run_label(base) + ".";
+    return view;
+  }
+  if (base_samples.empty()) {
+    view.diff_from_base = "Base " + run_label(base) + " has no sample at step " +
+                          std::to_string(step) + ".";
+    return view;
+  }
+
+  int missing = 0;
+  int extra = 0;
+  int changed = 0;
+  std::map<std::string, const SavedSample*> base_keys;
+  std::map<std::string, const SavedSample*> other_keys;
+  for (const SavedSample& sample : base_samples) base_keys[key_token(sample_key(sample))] = &sample;
+  for (const SavedSample& sample : other_samples) other_keys[key_token(sample_key(sample))] = &sample;
+  for (const auto& [token, sample] : base_keys) {
+    auto found = other_keys.find(token);
+    if (found == other_keys.end()) {
+      ++missing;
+    } else if (found->second->path != sample->path) {
+      ++changed;
+    }
+  }
+  for (const auto& [token, sample] : other_keys) {
+    (void)sample;
+    if (base_keys.find(token) == base_keys.end()) ++extra;
+  }
+  if (missing == 0 && extra == 0 && changed == 0) {
+    view.diff_from_base = run_label(other) + " matches base " + run_label(base) + " at step " +
+                          std::to_string(step) + ".";
+  } else {
+    std::ostringstream oss;
+    oss << run_label(other) << " vs base " << run_label(base) << " at step " << step << ": ";
+    oss << missing << " missing, " << extra << " extra, " << changed << " different path";
+    if (changed != 1) oss << "s";
+    oss << ".";
+    view.diff_from_base = oss.str();
+  }
+  return view;
+}
+
+SweepGrid build_sweep_grid(const std::string& changed, const std::vector<SampleRun>& children,
+                           const std::vector<std::string>& values) {
+  SweepGrid grid;
+  grid.changed = changed;
+  std::vector<int> saved;
+  std::map<std::string, SampleKey> keys;
+  for (std::size_t i = 0; i < children.size(); ++i) {
+    SweepColumn column;
+    column.id = children[i].id;
+    column.value = i < values.size() ? values[i] : children[i].name;
+    grid.columns.push_back(std::move(column));
+    for (const SavedSample& sample : children[i].samples) {
+      saved.push_back(sample.epoch);
+    }
+  }
+  const std::vector<int> epochs = landmark_epochs(std::move(saved));
+  for (const SampleRun& child : children) {
+    for (const SavedSample& sample : child.samples) {
+      if (std::find(epochs.begin(), epochs.end(), sample.epoch) == epochs.end()) continue;
+      const SampleKey key = sample_key(sample);
+      keys.emplace(key_token(key), key);
+    }
+  }
+  for (const auto& [token, key] : keys) {
+    (void)token;
+    grid.rows.push_back(key);
+    std::vector<SampleCell> row;
+    for (const SampleRun& child : children) {
+      SampleCell cell;
+      if (const SavedSample* found = find_sample(child, key)) {
+        cell.present = true;
+        cell.sample = *found;
+      }
+      row.push_back(std::move(cell));
+    }
+    grid.cells.push_back(std::move(row));
+  }
+  return grid;
 }
 
 }  // namespace rp::dashboard::training
