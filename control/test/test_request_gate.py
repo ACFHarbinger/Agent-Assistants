@@ -71,6 +71,8 @@ WRITES = [
     ("POST", "/training", {}),
     ("POST", "/stats/ingest", {}),
     ("POST", "/economy/entries", {}),
+    ("POST", "/economy/cards/evaluate", {}),
+    ("POST", "/economy/cards/drafts", {}),
     ("POST", "/studio/boards", {}),
     ("POST", f"/studio/boards/{ID}/accept", {}),
     ("POST", "/drafts", {}),

@@ -8,7 +8,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.dashboard.overseer.economy import add_entry, summary
+from src.dashboard.overseer.economy import (
+    _find_rp_sim,
+    _host_root,
+    add_entry,
+    card_templates,
+    evaluate_card,
+    save_card_draft,
+    summary,
+)
 from src.dashboard.overseer.stats import analyze, ingest_text, recorded_benchmarks
 from src.dashboard.research.networks import network_plans
 from src.dashboard.review.studio import accept_variant, create_board
@@ -68,6 +76,119 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(report["entries"][0]["sku"], "steam_direct")
         with self.assertRaises(JobError):
             add_entry(sku="base", kind="sale", date="2026-11-06", units=1, price_cents=-1, note="")
+
+    def test_card_designer_templates_fallback_and_draft_persistence(self) -> None:
+        old_sim = os.environ.get("RP_SIM")
+        os.environ["RP_SIM"] = "/nonexistent/rp_sim"
+        try:
+            catalog = card_templates()
+            self.assertFalse(catalog["rp_sim_available"])
+            self.assertIn("analytical fallback", catalog["rp_sim_status"].lower())
+            self.assertTrue(any(t["id"] == "custom_card" for t in catalog["templates"]))
+
+            res = evaluate_card({
+                "id": "overtuned_slash",
+                "name": "Overtuned Slash",
+                "cost": 0,
+                "damage": 12,
+                "block": 0,
+                "draw": 1,
+                "energy_gain": 1,
+                "target": "single_enemy",
+                "tempo_tag": "burst",
+                "text": "Deal 12. Draw 1. Gain 1 energy.",
+            })
+            self.assertEqual(res["evaluator_mode"], "analytical_fallback")
+            self.assertFalse(res["rp_sim_available"])
+            self.assertIn("analytical fallback", res["evaluator_label"].lower())
+            self.assertEqual(res["metrics"]["damage_per_energy"], 24.0)
+            self.assertTrue(any("0-cost" in w for w in res["outlier_warnings"]))
+            self.assertTrue(any("Free-cycle" in w for w in res["outlier_warnings"]))
+
+            saved = save_card_draft({
+                "id": "hand_guard",
+                "name": "Hand Guard",
+                "cost": 1,
+                "damage": 0,
+                "block": 6,
+                "tempo_tag": "defense",
+                "text": "Gain 6 block.",
+            })
+            self.assertEqual(saved["author"], "human")
+            reloaded = card_templates()
+            self.assertTrue(any(t["id"] == "hand_guard" and t["source"] == "draft" for t in reloaded["templates"]))
+        finally:
+            if old_sim is None:
+                os.environ.pop("RP_SIM", None)
+            else:
+                os.environ["RP_SIM"] = old_sim
+
+    @needs_host("game/data/cards")
+    def test_card_designer_live_rp_sim_when_binary_present(self) -> None:
+        if _find_rp_sim(_host_root()) is None:
+            self.skipTest("rp_sim binary not built")
+        res = evaluate_card({
+            "id": "heavy_strike",
+            "name": "Heavy Strike",
+            "cost": 1,
+            "damage": 14,
+            "block": 4,
+            "draw": 1,
+            "target": "single_enemy",
+            "tempo_tag": "burst",
+            "loadout": "p_a_start",
+            "encounter": "stage_3/michiko_izumi_tsuki.json",
+            "games": 8,
+            "seed": 7,
+        })
+        self.assertEqual(res["evaluator_mode"], "rp_sim")
+        self.assertTrue(res["rp_sim_available"])
+        self.assertIn("rp_sim", res["evaluator_label"])
+        self.assertEqual(res["metrics"]["damage_per_energy"], 14.0)
+        self.assertEqual(res["metrics"]["block_per_energy"], 4.0)
+
+    def test_card_designer_http_routes(self) -> None:
+        import http.client
+        from src.server import serve
+
+        server = serve(port=0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_port
+
+        def req(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+            self.addCleanup(conn.close)
+            headers = {"Content-Type": "application/json"} if body is not None else {}
+            conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+        status, catalog = req("GET", "/economy/cards")
+        self.assertEqual(status, 200)
+        self.assertIn("templates", catalog)
+
+        status, ev = req("POST", "/economy/cards/evaluate", {
+            "id": "http_slash",
+            "name": "HTTP Slash",
+            "cost": 1,
+            "damage": 8,
+            "block": 0,
+            "draw": 0,
+            "text": "Deal 8 damage.",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(ev["metrics"]["damage_per_energy"], 8.0)
+
+        status, saved = req("POST", "/economy/cards/drafts", {
+            "id": "http_slash",
+            "name": "HTTP Slash",
+            "cost": 1,
+            "damage": 8,
+            "text": "Deal 8 damage.",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(saved["id"], "http_slash")
 
     def test_dora_is_planned_and_not_runnable(self) -> None:
         # A fake trainer tree mirrors the pinned sd-scripts: lora/loha/lokr, no dora.
