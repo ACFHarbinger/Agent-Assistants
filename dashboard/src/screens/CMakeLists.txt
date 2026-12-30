@@ -57,6 +57,15 @@ add_screen_program(stitch_live_test DIR stitch SOURCES stitch_live_test.cpp LINK
 add_screen_test(NAME stitch_gui_smoke_test DIR stitch SOURCES stitch_gui_smoke_test.cpp LINK stitch_qt GUI)
 add_screen_test(NAME pan_labeler_gui_smoke_test DIR stitch SOURCES pan_labeler_gui_smoke_test.cpp LINK stitch_qt GUI)
 
+# ---- stitch lineage (#454) ---------------------------------------------------
+add_screen(stitch_lineage ANY_QT API_CLIENT
+  CORE stitch_lineage_model.cpp stitch_lineage_model.hpp
+  QT register.cpp register.hpp stitch_lineage_screen.cpp stitch_lineage_screen.hpp)
+add_screen_test(NAME stitch_lineage_core_tests DIR stitch_lineage SOURCES stitch_lineage_core_test.cpp
+  LINK stitch_lineage_core)
+add_screen_test(NAME stitch_lineage_gui_smoke_test DIR stitch_lineage
+  SOURCES stitch_lineage_gui_smoke_test.cpp LINK stitch_lineage_qt GUI ANY_QT)
+
 # ---- review ------------------------------------------------------------------
 # Embedded clip playback reuses the Extract player when it is built.
 # The icon set is game art kept in the host repository; see cmake/DashboardIcons.cmake.

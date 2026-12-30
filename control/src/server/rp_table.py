@@ -77,6 +77,7 @@ from src.server.rp_handlers import (
     research_runs,
     review,
     run_index,
+    stitch_lineage,
     stitch_ws,
     t1_batch,
     tasks,
@@ -345,6 +346,8 @@ _FILES = (
     ("GET", "/stitch/workspace", OVERSEER, lambda r: stitch_ws.workspace(r.q("path"))),
     ("POST", "/stitch/adjustments", OVERSEER, lambda r: stitch_ws.write_adjustments(r.body)),
     ("POST", "/stitch/rerun", OVERSEER, lambda r: stitch_ws.rerun(r.body)),
+    ("GET", "/stitch-lineage", OVERSEER_READ, stitch_lineage.get_lineage),
+    ("GET", "/stitch-lineage/outputs", OVERSEER_READ, stitch_lineage.get_outputs),
 )
 
 _PT = "/playtests/sessions/{id32}"
