@@ -112,6 +112,7 @@ const std::vector<Entry> kSidebar = {
     {"Agents", "ca-settings", "Settings"},
     {"Agents", "ca-orchestrate", "Orchestrate"},
     {"Agents", "whiteboard", "Whiteboard"},
+    {"Today", "today", "Today"},
 };
 
 std::vector<Entry> sidebar_of(const MainWindow& window) {
@@ -290,6 +291,7 @@ void test_refresh_keeps_route_params(MainWindow& window, ApiClient& api) {
 
 // Every screen the window has is on a desk or pinned on top of them, and a desk names only
 // screens the window has. A new screen fails here until it is given a desk.
+// Today is the SM-INTEGRATE exception: All Screens only, not a desk.
 void test_desks(const std::vector<Entry>& now) {
   std::map<std::string, int> places;
   for (const Entry& e : now) places[e.id] = 0;
@@ -301,7 +303,13 @@ void test_desks(const std::vector<Entry>& now) {
   for (const NavDesk& desk : nav_desks()) {
     for (const std::string& id : desk.screens) place(id, desk.label);
   }
-  for (const auto& [id, count] : places) check(count >= 1, id + " is pinned or on a desk");
+  for (const auto& [id, count] : places) {
+    if (id == "today") {
+      check(count == 0, "today stays off every desk");
+      continue;
+    }
+    check(count >= 1, id + " is pinned or on a desk");
+  }
 }
 
 }  // namespace

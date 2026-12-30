@@ -320,6 +320,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     dataset_qt
     caption_review_qt
     ballots_qt
+    today_qt
     inspect_qt
     gallery_qt
     media_qt

@@ -80,6 +80,7 @@ from src.server.rp_handlers import (
     stitch_ws,
     t1_batch,
     tasks,
+    today,
     training_plan,
     warnings,
     weekly_report,
@@ -262,6 +263,14 @@ _BALLOTS = (
      lambda r: ballots.get_image(r.args[0], r.query), 200, FROM_CALL),
     ("POST", "/ballots/{slug}/vote", OVERSEER, lambda r: ballots.record_vote(r.args[0], r.body)),
     ("POST", "/ballots/{slug}/export", OVERSEER, lambda r: ballots.export_ballot(r.args[0])),
+)
+
+_TODAY = (
+    ("GET", "/today", OVERSEER_READ, today.get_today),
+    ("POST", "/today/habits/{slug}/checkin", OVERSEER, today.checkin_habit),
+    ("POST", "/today/inbox", OVERSEER, today.capture_inbox),
+    ("POST", "/today/tasks/{slug}/status", OVERSEER, today.set_task_status),
+    ("POST", "/today/cards/{slug}/grade", OVERSEER, today.grade_card),
 )
 
 _AGENT_TRACES = (
@@ -516,7 +525,7 @@ _FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, 
 
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
-    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BALLOTS, _AGENT_TRACES,
+    for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BALLOTS, _TODAY, _AGENT_TRACES,
                   _BLIND, _STUDIO, _SETS, _FILES, _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH,
                   _BENCH, _CAST, _FIGURE_LAB)
     for row in group
