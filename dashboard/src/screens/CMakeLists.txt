@@ -231,6 +231,16 @@ add_screen_test(NAME ballots_core_tests DIR ballots
 add_screen_test(NAME ballots_gui_smoke_test DIR ballots
   SOURCES ballots_gui_smoke_test.cpp LINK ballots_qt screen_common_qt Qt6::Test GUI)
 
+# ---- today (SM-INTEGRATE) ----------------------------------------------------
+add_screen(today API_CLIENT
+  CORE today_core.cpp today_core.hpp
+  CORE_LINK dashboard_core
+  QT today_screen.cpp today_screen.hpp register.cpp register.hpp)
+add_screen_test(NAME today_core_tests DIR today
+  SOURCES today_core_test.cpp LINK today_core)
+add_screen_test(NAME today_gui_smoke_test DIR today
+  SOURCES today_gui_smoke_test.cpp LINK today_qt screen_common_qt Qt6::Test GUI)
+
 # ---- inspect -----------------------------------------------------------------
 add_screen(inspect
   CORE inspect_model.cpp inspect_model_metrics.cpp

@@ -101,3 +101,4 @@ assist_board, list_boards = _from("src.dashboard.review.studio", "assist_board",
 (check_workflows,) = _from("src.workflows.check", "check_workflows")
 (agent_traces,) = _from("src.dashboard.telemetry", "agent_traces")
 (agent_traces_artifacts,) = _from("src.dashboard.telemetry", "agent_traces_artifacts")
+(today,) = _from("src.dashboard.today", "routes")
