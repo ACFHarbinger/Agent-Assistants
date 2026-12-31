@@ -4,6 +4,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QTableWidget>
 #include <QTest>
 
 #include <iostream>
@@ -35,16 +36,28 @@ int main(int argc, char* argv[]) {
   check(widget.day_label() != nullptr, "day label exists");
   check(widget.inbox_edit() != nullptr, "inbox edit exists");
   check(widget.habit_box("sleep") == nullptr, "habits empty before load");
+  check(widget.week_table() != nullptr, "week table exists");
 
   TodayState state;
   state.day = "2026-12-30";
   state.timezone = "Europe/Lisbon";
   state.day_start = "04:00";
   state.habits = {
-      {"sleep", "Sleep", false, "2026-12-30"},
-      {"walk", "Walk", false, "2026-12-30"},
-      {"outside", "Time outside", false, "2026-12-30"},
-      {"exercise", "Exercise", false, "2026-12-30"},
+      {"sleep", "Sleep", false, "2026-12-30", ""},
+      {"walk", "Walk", true, "2026-12-30", "done"},
+      {"outside", "Time outside", false, "2026-12-30", ""},
+      {"exercise", "Exercise", false, "2026-12-30", ""},
+  };
+  state.week.start = "2026-12-28";
+  state.week.end = "2027-01-03";
+  state.week.days = {
+      {"2026-12-28", {}},
+      {"2026-12-29", {}},
+      {"2026-12-30", {{"walk", "Walk", true, "2026-12-30", "done"}}},
+      {"2026-12-31", {}},
+      {"2027-01-01", {}},
+      {"2027-01-02", {}},
+      {"2027-01-03", {}},
   };
   state.inbox = {{"t1", "Buy milk", "todo", "task"}};
   state.tasks = {{"t2", "Ship notes", "todo", "task"}};
@@ -70,6 +83,13 @@ int main(int argc, char* argv[]) {
   check(widget.habit_box("walk") != nullptr, "walk habit checkbox");
   check(widget.habit_box("outside") != nullptr, "outside habit checkbox");
   check(widget.habit_box("exercise") != nullptr, "exercise habit checkbox");
+  check(widget.week_label()->text().contains("2026-12-28"), "week start shown");
+  check(widget.week_table()->columnCount() == 7, "week has seven days");
+  check(widget.week_table()->rowCount() == 4, "week has four habits");
+  check(widget.week_table()->item(1, 0) != nullptr && widget.week_table()->item(1, 0)->text().isEmpty(),
+        "empty Monday walk cell stays empty");
+  check(widget.week_table()->item(1, 2) != nullptr && widget.week_table()->item(1, 2)->text() == QString("done"),
+        "Wednesday walk is done");
   check(widget.inbox_list()->count() == 1, "inbox lists captured task");
   check(widget.task_list()->count() == 1, "work tasks listed");
   check(widget.card_list()->count() == 2, "due cards listed");

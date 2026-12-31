@@ -33,3 +33,14 @@ def habit_day_bounds(day: date) -> tuple[float, float]:
 
 def habit_day_bounds_at(now: float) -> tuple[float, float]:
     return habit_day_bounds(habit_day(now))
+
+
+def habit_week_start(now: float) -> date:
+    """Monday of the habit week that contains ``now``."""
+    day = habit_day(now)
+    return day - timedelta(days=day.weekday())
+
+
+def habit_week_days(now: float) -> list[date]:
+    start = habit_week_start(now)
+    return [start + timedelta(days=offset) for offset in range(7)]

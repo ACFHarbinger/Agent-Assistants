@@ -16,6 +16,18 @@ struct HabitRow {
   std::string title;
   bool done = false;
   std::string day;
+  std::string outcome;
+};
+
+struct WeekDayRow {
+  std::string day;
+  std::vector<HabitRow> habits;
+};
+
+struct WeekState {
+  std::string start;
+  std::string end;
+  std::vector<WeekDayRow> days;
 };
 
 struct TaskRow {
@@ -40,6 +52,7 @@ struct TodayState {
   std::string timezone;
   std::string day_start;
   std::vector<HabitRow> habits;
+  WeekState week;
   std::vector<TaskRow> inbox;
   std::vector<TaskRow> tasks;
   std::vector<CardRow> cards;

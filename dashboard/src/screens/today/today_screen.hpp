@@ -13,6 +13,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QTableWidget;
 class QWidget;
 
 namespace rp::dashboard {
@@ -42,6 +43,8 @@ class TodayWidget final : public QWidget {
   QCheckBox* habit_box(const std::string& id) const;
   QLabel* card_front() const { return card_front_; }
   QPushButton* show_front_btn() const { return show_front_btn_; }
+  QLabel* week_label() const { return week_label_; }
+  QTableWidget* week_table() const { return week_table_; }
 
   void capture_inbox_local(const std::string& title);
   void set_habit_local(const std::string& id, bool done);
@@ -50,6 +53,7 @@ class TodayWidget final : public QWidget {
  private:
   void build_ui();
   void rebuild_habits();
+  void rebuild_week();
   void rebuild_lists();
   void show_selected_card();
   void post(const std::string& path, const std::string& body);
@@ -64,6 +68,8 @@ class TodayWidget final : public QWidget {
   QLabel* day_label_ = nullptr;
   QLabel* status_label_ = nullptr;
   QWidget* habits_box_ = nullptr;
+  QLabel* week_label_ = nullptr;
+  QTableWidget* week_table_ = nullptr;
   QLineEdit* inbox_edit_ = nullptr;
   QPushButton* inbox_btn_ = nullptr;
   QListWidget* inbox_list_ = nullptr;

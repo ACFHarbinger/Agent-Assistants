@@ -11,12 +11,12 @@ from src.agents.planner.errors import KnowledgeError
 from src.agents.planner.store import open_store
 from src.agents.review import cards, queue
 from src.agents.review.fsrs import Rating
+from src.dashboard.today import habits
 from src.dashboard.today.day import (
     TIMEZONE,
     habit_day_bounds_at,
     habit_day_iso,
 )
-from src.dashboard.today import habits
 from src.shared.errors import JobError
 
 PASS_RATINGS = frozenset({Rating.HARD.value, Rating.GOOD.value, Rating.EASY.value})
@@ -98,6 +98,7 @@ def snapshot(now: float) -> dict[str, Any]:
             "timezone": TIMEZONE,
             "day_start": "04:00",
             "habits": habits.list_today(now),
+            "week": habits.list_week(now),
             "inbox": inbox,
             "tasks": tasks,
             "cards": cards_due,

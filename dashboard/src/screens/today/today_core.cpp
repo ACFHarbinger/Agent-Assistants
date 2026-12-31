@@ -57,6 +57,16 @@ TaskRow parse_task(const Value& v) {
   return row;
 }
 
+HabitRow parse_habit(const Value& v) {
+  HabitRow row;
+  row.id = get_str(v, "id");
+  row.title = get_str(v, "title");
+  row.done = get_bool(v, "done");
+  row.day = get_str(v, "day");
+  row.outcome = get_str(v, "outcome");
+  return row;
+}
+
 }  // namespace
 
 TodayState parse_today(const std::string& json_text, std::string* error) {
@@ -72,12 +82,25 @@ TodayState parse_today(const std::string& json_text, std::string* error) {
   if (const Value* habits = root.find("habits"); habits && habits->is_array()) {
     for (const Value& v : habits->arr_val) {
       if (!v.is_object()) continue;
-      HabitRow row;
-      row.id = get_str(v, "id");
-      row.title = get_str(v, "title");
-      row.done = get_bool(v, "done");
-      row.day = get_str(v, "day");
-      state.habits.push_back(std::move(row));
+      state.habits.push_back(parse_habit(v));
+    }
+  }
+  if (const Value* week = root.find("week"); week && week->is_object()) {
+    state.week.start = get_str(*week, "start");
+    state.week.end = get_str(*week, "end");
+    if (const Value* days = week->find("days"); days && days->is_array()) {
+      for (const Value& day_val : days->arr_val) {
+        if (!day_val.is_object()) continue;
+        WeekDayRow day;
+        day.day = get_str(day_val, "day");
+        if (const Value* logged = day_val.find("habits"); logged && logged->is_array()) {
+          for (const Value& habit_val : logged->arr_val) {
+            if (!habit_val.is_object()) continue;
+            day.habits.push_back(parse_habit(habit_val));
+          }
+        }
+        state.week.days.push_back(std::move(day));
+      }
     }
   }
   auto read_tasks = [](const Value& root, const char* key, std::vector<TaskRow>& out) {

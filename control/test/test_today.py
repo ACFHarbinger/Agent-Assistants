@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 from src.agents.planner.store import open_store, reset_stores
 from src.agents.review import cards
 from src.dashboard.today.day import habit_day_iso
-from src.dashboard.today.habits import reset_habits
+from src.dashboard.today.habits import drop_habit_cache, reset_habits, store_path
+
 from support import ServerCase
 
 LISBON = ZoneInfo("Europe/Lisbon")
@@ -98,8 +99,8 @@ class TodayRoutesTest(ServerCase):
         )
         from uuid import UUID
 
-        from src.agents.planner.calendar import Schedule
         from src.agents.planner import items as planner_items
+        from src.agents.planner.calendar import Schedule
 
         planner_items.set_schedule(
             store,
@@ -170,6 +171,63 @@ class TodayRoutesTest(ServerCase):
             "POST", "/today/habits/coffee/checkin", {"done": True, "now": NOON}
         )
         self.assertEqual(status, 404, body)
+
+    def test_checkin_survives_simulated_restart(self) -> None:
+        status, _, checked = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": True, "now": NOON}
+        )
+        self.assertEqual(status, 200, checked)
+        self.assertTrue(store_path().is_file())
+        drop_habit_cache()
+        status, _, body = self.call("GET", f"/today?now={NOON}")
+        self.assertEqual(status, 200, body)
+        walk = next(row for row in body["habits"] if row["id"] == "walk")
+        self.assertTrue(walk["done"])
+        self.assertEqual(walk["outcome"], "done")
+
+    def test_week_shows_current_habit_week_without_inventing_empty_days(self) -> None:
+        status, _, checked = self.call(
+            "POST", "/today/habits/sleep/checkin", {"done": True, "now": NOON}
+        )
+        self.assertEqual(status, 200, checked)
+        status, _, body = self.call("GET", f"/today?now={NOON}")
+        self.assertEqual(status, 200, body)
+        week = body["week"]
+        # 2026-12-30 is a Wednesday; the Lisbon habit week starts Monday 2026-12-28.
+        self.assertEqual(week["start"], "2026-12-28")
+        self.assertEqual(week["end"], "2027-01-03")
+        self.assertEqual(len(week["days"]), 7)
+        self.assertEqual(
+            [row["day"] for row in week["days"]],
+            [
+                "2026-12-28",
+                "2026-12-29",
+                "2026-12-30",
+                "2026-12-31",
+                "2027-01-01",
+                "2027-01-02",
+                "2027-01-03",
+            ],
+        )
+        by_day = {row["day"]: row["habits"] for row in week["days"]}
+        self.assertEqual(by_day["2026-12-28"], [])
+        self.assertEqual(by_day["2026-12-29"], [])
+        self.assertEqual(
+            by_day["2026-12-30"],
+            [
+                {
+                    "id": "sleep",
+                    "title": "Sleep",
+                    "day": "2026-12-30",
+                    "done": True,
+                    "outcome": "done",
+                }
+            ],
+        )
+        self.assertEqual(by_day["2026-12-31"], [])
+        self.assertEqual(by_day["2027-01-01"], [])
+        self.assertEqual(by_day["2027-01-02"], [])
+        self.assertEqual(by_day["2027-01-03"], [])
 
     def test_ca_planner_and_review_still_serve(self) -> None:
         status, _, item = self.call(

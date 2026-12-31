@@ -27,10 +27,25 @@ int main() {
     "day_start": "04:00",
     "habits": [
       {"id": "sleep", "title": "Sleep", "done": false, "day": "2026-12-30"},
-      {"id": "walk", "title": "Walk", "done": true, "day": "2026-12-30"},
+      {"id": "walk", "title": "Walk", "done": true, "day": "2026-12-30", "outcome": "done"},
       {"id": "outside", "title": "Time outside", "done": false, "day": "2026-12-30"},
       {"id": "exercise", "title": "Exercise", "done": false, "day": "2026-12-30"}
     ],
+    "week": {
+      "start": "2026-12-28",
+      "end": "2027-01-03",
+      "days": [
+        {"day": "2026-12-28", "habits": []},
+        {"day": "2026-12-29", "habits": []},
+        {"day": "2026-12-30", "habits": [
+          {"id": "walk", "title": "Walk", "done": true, "day": "2026-12-30", "outcome": "done"}
+        ]},
+        {"day": "2026-12-31", "habits": []},
+        {"day": "2027-01-01", "habits": []},
+        {"day": "2027-01-02", "habits": []},
+        {"day": "2027-01-03", "habits": []}
+      ]
+    },
     "inbox": [{"id": "t1", "title": "Buy milk", "status": "todo", "kind": "task"}],
     "tasks": [{"id": "t2", "title": "Ship notes", "status": "in_progress", "kind": "task"}],
     "cards": [
@@ -47,6 +62,11 @@ int main() {
   check(state.day_start == "04:00", "day start 04:00");
   check(state.habits.size() == 4, "four habits");
   check(state.habits[1].id == "walk" && state.habits[1].done, "walk checked in");
+  check(state.week.start == "2026-12-28" && state.week.end == "2027-01-03", "habit week bounds");
+  check(state.week.days.size() == 7, "seven habit days");
+  check(state.week.days[0].habits.empty(), "empty Monday stays empty");
+  check(state.week.days[2].habits.size() == 1 && state.week.days[2].habits[0].id == "walk",
+        "Wednesday lists only the logged walk");
   check(state.inbox.size() == 1 && state.inbox[0].title == "Buy milk", "inbox row");
   check(state.tasks.size() == 1 && state.tasks[0].status == "in_progress", "task row");
   check(state.cards.size() == 2, "two cards");

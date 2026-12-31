@@ -1,11 +1,16 @@
 #include "today_screen.hpp"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QStringList>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QVBoxLayout>
 
 #include "ui/frame/screen_status_strip.hpp"
@@ -57,6 +62,21 @@ void TodayWidget::build_ui() {
   auto* habits_layout = new QHBoxLayout(habits_box_);
   habits_layout->setContentsMargins(0, 0, 0, 0);
   root->addWidget(habits_box_);
+
+  auto* week_title = new QLabel(tr("This week"), this);
+  ui::set_text_role(week_title, "subtitle");
+  root->addWidget(week_title);
+  week_label_ = new QLabel(this);
+  week_label_->setObjectName("todayWeekLabel");
+  root->addWidget(week_label_);
+  week_table_ = new QTableWidget(this);
+  week_table_->setObjectName("todayWeekTable");
+  week_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  week_table_->setSelectionMode(QAbstractItemView::NoSelection);
+  week_table_->verticalHeader()->setVisible(true);
+  week_table_->horizontalHeader()->setStretchLastSection(true);
+  week_table_->setMaximumHeight(180);
+  root->addWidget(week_table_);
 
   auto* inbox_title = new QLabel(tr("Inbox"), this);
   ui::set_text_role(inbox_title, "subtitle");
@@ -198,6 +218,7 @@ void TodayWidget::apply_today(const TodayState& state) {
                                                     QString::fromStdString(state_.day_start));
   day_label_->setText(day);
   rebuild_habits();
+  rebuild_week();
   rebuild_lists();
   selected_card_ = state_.cards.empty() ? -1 : 0;
   front_revealed_ = false;
@@ -226,6 +247,46 @@ void TodayWidget::rebuild_habits() {
     layout->addWidget(box);
   }
   layout->addStretch(1);
+}
+
+void TodayWidget::rebuild_week() {
+  if (state_.week.start.empty() || state_.week.days.empty()) {
+    week_label_->setText(tr("No week loaded"));
+    week_table_->clear();
+    week_table_->setRowCount(0);
+    week_table_->setColumnCount(0);
+    return;
+  }
+  week_label_->setText(QString("%1 – %2")
+                           .arg(QString::fromStdString(state_.week.start),
+                                QString::fromStdString(state_.week.end)));
+  const int cols = static_cast<int>(state_.week.days.size());
+  week_table_->setColumnCount(cols);
+  week_table_->setRowCount(static_cast<int>(state_.habits.size()));
+  QStringList headers;
+  for (const WeekDayRow& day : state_.week.days) {
+    headers << QString::fromStdString(day.day);
+  }
+  week_table_->setHorizontalHeaderLabels(headers);
+  QStringList row_labels;
+  for (int r = 0; r < static_cast<int>(state_.habits.size()); ++r) {
+    const HabitRow& habit = state_.habits[static_cast<size_t>(r)];
+    row_labels << QString::fromStdString(habit.title);
+    for (int c = 0; c < cols; ++c) {
+      const WeekDayRow& day = state_.week.days[static_cast<size_t>(c)];
+      QString cell;
+      for (const HabitRow& logged : day.habits) {
+        if (logged.id == habit.id) {
+          cell = logged.done ? tr("done") : QString::fromStdString(logged.outcome);
+          break;
+        }
+      }
+      auto* item = new QTableWidgetItem(cell);
+      item->setTextAlignment(Qt::AlignCenter);
+      week_table_->setItem(r, c, item);
+    }
+  }
+  week_table_->setVerticalHeaderLabels(row_labels);
 }
 
 void TodayWidget::rebuild_lists() {
