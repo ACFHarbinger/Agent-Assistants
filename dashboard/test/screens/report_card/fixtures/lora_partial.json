@@ -1,0 +1,114 @@
+{
+  "name": "lora_partial",
+  "advisory": true,
+  "picks_winner": false,
+  "note": "advisory; the overseer picks the checkpoint",
+  "answers": [
+    {
+      "question": "did it learn",
+      "answer": "insufficient evidence; capture these",
+      "colour": "abstain",
+      "threshold": "smoothed train_loss drop above 50% green, 20% to 50% yellow",
+      "source": "metrics.jsonl train_loss",
+      "evidence": [
+        {
+          "id": "train_loss",
+          "label": "train_loss missing or too short",
+          "source": "metrics.jsonl train_loss"
+        }
+      ],
+      "detail": "need at least two train_loss points",
+      "advisory": true
+    },
+    {
+      "question": "is it overfitting",
+      "answer": "no validation loss logged",
+      "colour": "abstain",
+      "threshold": "train/validation gap above 0.20, or validation rising while train falls",
+      "source": "metrics.jsonl val_loss and train_loss",
+      "evidence": [
+        {
+          "id": "val_loss",
+          "label": "no validation loss logged",
+          "source": "metrics.jsonl val_loss and train_loss"
+        }
+      ],
+      "detail": "no validation loss logged",
+      "advisory": true
+    },
+    {
+      "question": "what to try next",
+      "answer": "insufficient evidence; capture these",
+      "colour": "abstain",
+      "threshold": "dataset first; capture missing curves before any other change",
+      "source": "the other two answers",
+      "evidence": [
+        {
+          "id": "learned",
+          "label": "insufficient evidence; capture these",
+          "source": "metrics.jsonl train_loss"
+        },
+        {
+          "id": "overfit",
+          "label": "no validation loss logged",
+          "source": "metrics.jsonl val_loss and train_loss"
+        }
+      ],
+      "detail": "log train_loss for more than one step",
+      "advisory": true
+    }
+  ],
+  "learned": {
+    "question": "did it learn",
+    "answer": "insufficient evidence; capture these",
+    "colour": "abstain",
+    "threshold": "smoothed train_loss drop above 50% green, 20% to 50% yellow",
+    "source": "metrics.jsonl train_loss",
+    "evidence": [
+      {
+        "id": "train_loss",
+        "label": "train_loss missing or too short",
+        "source": "metrics.jsonl train_loss"
+      }
+    ],
+    "detail": "need at least two train_loss points",
+    "advisory": true
+  },
+  "overfit": {
+    "question": "is it overfitting",
+    "answer": "no validation loss logged",
+    "colour": "abstain",
+    "threshold": "train/validation gap above 0.20, or validation rising while train falls",
+    "source": "metrics.jsonl val_loss and train_loss",
+    "evidence": [
+      {
+        "id": "val_loss",
+        "label": "no validation loss logged",
+        "source": "metrics.jsonl val_loss and train_loss"
+      }
+    ],
+    "detail": "no validation loss logged",
+    "advisory": true
+  },
+  "next": {
+    "question": "what to try next",
+    "answer": "insufficient evidence; capture these",
+    "colour": "abstain",
+    "threshold": "dataset first; capture missing curves before any other change",
+    "source": "the other two answers",
+    "evidence": [
+      {
+        "id": "learned",
+        "label": "insufficient evidence; capture these",
+        "source": "metrics.jsonl train_loss"
+      },
+      {
+        "id": "overfit",
+        "label": "no validation loss logged",
+        "source": "metrics.jsonl val_loss and train_loss"
+      }
+    ],
+    "detail": "log train_loss for more than one step",
+    "advisory": true
+  }
+}

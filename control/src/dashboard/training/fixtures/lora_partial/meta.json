@@ -1,0 +1,23 @@
+{
+  "schema": "rp-train-run@1",
+  "kind": "lora",
+  "base_model": "demo_sdxl",
+  "backend": "toy",
+  "run_name": "demo_adapter",
+  "synthetic": true,
+  "status": "running",
+  "created_at": "2026-12-01T00:00:00Z",
+  "params": {
+    "rank": 16,
+    "alpha": 16,
+    "lr": 0.0001,
+    "seed": 3,
+    "max_steps": 100,
+    "config": {
+      "model.base_model": "demo_sdxl",
+      "lora.rank": 16,
+      "trainer.max_steps": 100,
+      "seed": 3
+    }
+  }
+}

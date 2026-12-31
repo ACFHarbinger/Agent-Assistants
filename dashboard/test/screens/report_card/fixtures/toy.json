@@ -1,0 +1,218 @@
+{
+  "name": "toy",
+  "advisory": true,
+  "picks_winner": false,
+  "note": "advisory; the overseer picks the checkpoint",
+  "answers": [
+    {
+      "question": "did it learn",
+      "answer": "yes",
+      "colour": "green",
+      "threshold": "smoothed train_loss drop above 50% green, 20% to 50% yellow",
+      "source": "metrics.jsonl train_loss",
+      "evidence": [
+        {
+          "id": "train_loss@1",
+          "label": "first train_loss",
+          "source": "metrics.jsonl train_loss",
+          "step": 1,
+          "value": 0.30539393585934604
+        },
+        {
+          "id": "train_loss@60",
+          "label": "last train_loss",
+          "source": "metrics.jsonl train_loss",
+          "step": 60,
+          "value": 0.14683216326743165
+        },
+        {
+          "id": "smooth_first@1",
+          "label": "smoothed first",
+          "source": "metrics.jsonl train_loss",
+          "step": 1,
+          "value": 0.30539393585934604
+        },
+        {
+          "id": "smooth_last@60",
+          "label": "smoothed last",
+          "source": "metrics.jsonl train_loss",
+          "step": 60,
+          "value": 0.13453187819885687
+        },
+        {
+          "id": "drop",
+          "label": "smoothed drop",
+          "source": "metrics.jsonl train_loss",
+          "value": 0.5594808462050876
+        }
+      ],
+      "detail": "smoothed drop 0.5595",
+      "advisory": true
+    },
+    {
+      "question": "is it overfitting",
+      "answer": "no",
+      "colour": "green",
+      "threshold": "train/validation gap above 0.20, or validation rising while train falls",
+      "source": "metrics.jsonl val_loss and train_loss",
+      "evidence": [
+        {
+          "id": "val_loss@60",
+          "label": "last val_loss",
+          "source": "metrics.jsonl val_loss and train_loss",
+          "step": 60,
+          "value": 0.14308017992672545
+        },
+        {
+          "id": "train_loss@60",
+          "label": "last train_loss",
+          "source": "metrics.jsonl val_loss and train_loss",
+          "step": 60,
+          "value": 0.14683216326743165
+        },
+        {
+          "id": "gap@60",
+          "label": "val minus train",
+          "source": "metrics.jsonl val_loss and train_loss",
+          "step": 60,
+          "value": -0.0037519833407061998
+        },
+        {
+          "id": "val_slope@60",
+          "label": "late val slope",
+          "source": "metrics.jsonl val_loss and train_loss",
+          "step": 60,
+          "value": -0.0026156272706038086
+        }
+      ],
+      "detail": "gap -0.0038 at or below 0.20",
+      "advisory": true
+    },
+    {
+      "question": "what to try next",
+      "answer": "inspect checkpoint samples",
+      "colour": "green",
+      "threshold": "dataset first; capture missing curves before any other change",
+      "source": "the other two answers",
+      "evidence": [
+        {
+          "id": "learned",
+          "label": "yes",
+          "source": "metrics.jsonl train_loss"
+        },
+        {
+          "id": "overfit",
+          "label": "no",
+          "source": "metrics.jsonl val_loss and train_loss"
+        }
+      ],
+      "detail": "curves look usable; the overseer still picks",
+      "advisory": true
+    }
+  ],
+  "learned": {
+    "question": "did it learn",
+    "answer": "yes",
+    "colour": "green",
+    "threshold": "smoothed train_loss drop above 50% green, 20% to 50% yellow",
+    "source": "metrics.jsonl train_loss",
+    "evidence": [
+      {
+        "id": "train_loss@1",
+        "label": "first train_loss",
+        "source": "metrics.jsonl train_loss",
+        "step": 1,
+        "value": 0.30539393585934604
+      },
+      {
+        "id": "train_loss@60",
+        "label": "last train_loss",
+        "source": "metrics.jsonl train_loss",
+        "step": 60,
+        "value": 0.14683216326743165
+      },
+      {
+        "id": "smooth_first@1",
+        "label": "smoothed first",
+        "source": "metrics.jsonl train_loss",
+        "step": 1,
+        "value": 0.30539393585934604
+      },
+      {
+        "id": "smooth_last@60",
+        "label": "smoothed last",
+        "source": "metrics.jsonl train_loss",
+        "step": 60,
+        "value": 0.13453187819885687
+      },
+      {
+        "id": "drop",
+        "label": "smoothed drop",
+        "source": "metrics.jsonl train_loss",
+        "value": 0.5594808462050876
+      }
+    ],
+    "detail": "smoothed drop 0.5595",
+    "advisory": true
+  },
+  "overfit": {
+    "question": "is it overfitting",
+    "answer": "no",
+    "colour": "green",
+    "threshold": "train/validation gap above 0.20, or validation rising while train falls",
+    "source": "metrics.jsonl val_loss and train_loss",
+    "evidence": [
+      {
+        "id": "val_loss@60",
+        "label": "last val_loss",
+        "source": "metrics.jsonl val_loss and train_loss",
+        "step": 60,
+        "value": 0.14308017992672545
+      },
+      {
+        "id": "train_loss@60",
+        "label": "last train_loss",
+        "source": "metrics.jsonl val_loss and train_loss",
+        "step": 60,
+        "value": 0.14683216326743165
+      },
+      {
+        "id": "gap@60",
+        "label": "val minus train",
+        "source": "metrics.jsonl val_loss and train_loss",
+        "step": 60,
+        "value": -0.0037519833407061998
+      },
+      {
+        "id": "val_slope@60",
+        "label": "late val slope",
+        "source": "metrics.jsonl val_loss and train_loss",
+        "step": 60,
+        "value": -0.0026156272706038086
+      }
+    ],
+    "detail": "gap -0.0038 at or below 0.20",
+    "advisory": true
+  },
+  "next": {
+    "question": "what to try next",
+    "answer": "inspect checkpoint samples",
+    "colour": "green",
+    "threshold": "dataset first; capture missing curves before any other change",
+    "source": "the other two answers",
+    "evidence": [
+      {
+        "id": "learned",
+        "label": "yes",
+        "source": "metrics.jsonl train_loss"
+      },
+      {
+        "id": "overfit",
+        "label": "no",
+        "source": "metrics.jsonl val_loss and train_loss"
+      }
+    ],
+    "detail": "curves look usable; the overseer still picks",
+    "advisory": true
+  }
+}

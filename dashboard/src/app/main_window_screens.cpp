@@ -62,6 +62,7 @@
 #include "screens/server/register.hpp"
 #include "screens/bench_review/register.hpp"
 #include "screens/report/report_screen.hpp"
+#include "screens/report_card/register.hpp"
 #include "screens/review/review_screen.hpp"
 #include "screens/search/search_screen.hpp"
 #include "screens/stats/stats_screen.hpp"
@@ -237,6 +238,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("training", "Training", "Creation & Pipeline",
               "Training plan, network variants, and dataset browser"),
       [this]() { return std::make_unique<training::TrainingScreen>(stack_); });
+  reg(desc_or("report_card", "Report Card", "Creation & Pipeline",
+              "Advisory training report card and blind checkpoint tournament"),
+      []() { return report_card::create_report_card_screen(); });
   reg(desc_or("provenance", "Provenance", "Creation & Pipeline", "Provenance log table"),
       [this]() { return std::make_unique<provenance::ProvenanceScreen>(stack_); });
   reg(desc_or("provenance_join", "Provenance join", "Creation & Pipeline",

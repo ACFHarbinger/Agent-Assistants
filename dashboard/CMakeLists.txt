@@ -340,6 +340,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     bus_qt
     report_qt
     stage_cursor_qt
+    report_card_qt
     crawl_qt
     deduplicator_qt
     blind_qt
