@@ -1,5 +1,6 @@
 // Qt 6 Widgets Training screen (#229).
 #include "training_screen.hpp"
+#include "training_sample_rows.hpp"
 #include "ui/charts/run_curves.hpp"
 
 #include <QApplication>
@@ -819,8 +820,8 @@ void TrainingWidget::rebuild_slider_view() {
     return;
   }
   const int step = compare_step();
-  const SliderView view =
-      slider_at_step(compare_.runs[0], compare_.runs[1], step, compare_base_id_);
+  const auto [view, pairs] =
+      detail::slider_rows(compare_.runs[0], compare_.runs[1], step, compare_base_id_);
   slider_status_->setText(QStringLiteral("Step %1 · %2 · %3")
                               .arg(QString::number(step), QString::fromStdString(view.left.status),
                                    QString::fromStdString(view.right.status)));
@@ -831,37 +832,15 @@ void TrainingWidget::rebuild_slider_view() {
       {QStringLiteral("Cell"),
        QString::fromStdString(compare_.runs[0].name.empty() ? compare_.runs[0].id : compare_.runs[0].name),
        QString::fromStdString(compare_.runs[1].name.empty() ? compare_.runs[1].id : compare_.runs[1].name)});
-  std::vector<SampleKey> keys;
-  auto collect = [&](const SampleRun& run) {
-    for (const SavedSample& sample : run.samples) {
-      if (sample.step != step) continue;
-      const SampleKey key = sample_key(sample);
-      bool seen = false;
-      for (const SampleKey& existing : keys) {
-        if (same_sample_key(existing, key)) {
-          seen = true;
-          break;
-        }
-      }
-      if (!seen) keys.push_back(key);
-    }
+  slider_table_->setRowCount(static_cast<int>(pairs.size()));
+  const auto path_text = [](const SampleCell& cell) {
+    return cell.present ? QString::fromStdString(cell.sample.path) : QStringLiteral("empty");
   };
-  collect(compare_.runs[0]);
-  collect(compare_.runs[1]);
-  slider_table_->setRowCount(static_cast<int>(keys.size()));
-  auto path_at = [&](const SampleRun& run, const SampleKey& key) {
-    for (const SavedSample& sample : run.samples) {
-      if (sample.step == step && same_sample_key(sample_key(sample), key)) {
-        return QString::fromStdString(sample.path);
-      }
-    }
-    return QStringLiteral("empty");
-  };
-  for (int row = 0; row < static_cast<int>(keys.size()); ++row) {
-    const SampleKey& key = keys[static_cast<size_t>(row)];
-    slider_table_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(sample_key_label(key))));
-    slider_table_->setItem(row, 1, new QTableWidgetItem(path_at(compare_.runs[0], key)));
-    slider_table_->setItem(row, 2, new QTableWidgetItem(path_at(compare_.runs[1], key)));
+  for (int row = 0; row < static_cast<int>(pairs.size()); ++row) {
+    const SamplePair& pair = pairs[static_cast<size_t>(row)];
+    slider_table_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(sample_key_label(pair.key))));
+    slider_table_->setItem(row, 1, new QTableWidgetItem(path_text(pair.left)));
+    slider_table_->setItem(row, 2, new QTableWidgetItem(path_text(pair.right)));
   }
 }
 

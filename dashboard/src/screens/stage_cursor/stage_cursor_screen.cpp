@@ -285,7 +285,8 @@ StageCursorWidget::~StageCursorWidget() {
 
 void StageCursorWidget::set_api(rp::dashboard::ApiClient* api) {
   if (api_ != api) {
-    ++generation_;
+    ++manifest_request_;
+    ++preview_generation_;
     live_ = false;
   }
   api_ = api;
@@ -319,7 +320,8 @@ bool StageCursorWidget::load_manifest_json(const std::string& body) {
 
 void StageCursorWidget::apply_manifest(const StageManifest& manifest,
                                        const std::vector<double>& samples) {
-  ++generation_;
+  ++manifest_request_;
+  ++preview_generation_;
   live_ = false;
   manifest_ = manifest;
   samples_ = samples.empty() ? manifest.samples : samples;
@@ -398,13 +400,13 @@ void StageCursorWidget::load_live_run(const std::string& run_id) {
     load_label_->setText(QStringLiteral("no control API; demo fixture stays"));
     return;
   }
-  const auto generation = ++generation_;
-  live_ = false;
+  // Keep the displayed run usable until a replacement manifest actually loads.
+  const auto request = ++manifest_request_;
   load_label_->setText(QStringLiteral("loading %1").arg(QString::fromStdString(run_id)));
   const QString path =
       QStringLiteral("/research/runs/%1/stage-manifest").arg(QString::fromStdString(run_id));
-  api_->get_json(path, this, [this, run_id, generation](const ApiResponse& resp) {
-    if (generation != generation_) return;
+  api_->get_json(path, this, [this, run_id, request](const ApiResponse& resp) {
+    if (request != manifest_request_) return;
     if (!resp.ok) {
       load_label_->setText(QStringLiteral("manifest failed: %1").arg(resp.error));
       return;
@@ -431,9 +433,9 @@ void StageCursorWidget::fetch_previews() {
             .arg(QString::fromStdString(manifest_.run_id),
                  QString::fromUtf8(QUrl::toPercentEncoding(QString::fromStdString(preview))));
     auto view = QPointer<StageCursorWidget>(this);
-    api_->get_bytes(path, [view, i, generation = generation_](const ApiResponse& resp) {
-      if (!view || !resp.ok || generation != view->generation_) return;
-      view->set_stage_image_bytes(i, resp.raw_body);
+    api_->get_bytes(path, [view, i, generation = preview_generation_](const ApiResponse& resp) {
+      if (!view || generation != view->preview_generation_) return;
+      view->set_stage_image_bytes(i, resp.ok ? resp.raw_body : QByteArray());
     });
   }
 }

@@ -91,7 +91,8 @@ class StageCursorWidget : public QWidget {
   void paint_demo_images();
 
   QPointer<rp::dashboard::ApiClient> api_;
-  std::uint64_t generation_ = 0;
+  std::uint64_t manifest_request_ = 0;
+  std::uint64_t preview_generation_ = 0;
   bool live_ = false;
   int first_stage_ = 0;
   double slider_unit_ms_ = 1.0;

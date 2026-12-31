@@ -226,6 +226,22 @@ int main() {
   std::swap(reordered.samples.front(), reordered.samples.back());
   check(slider_at_step(reordered, alternate, 5, "").diff_from_base.find("matches base") != std::string::npos,
         "duplicate path order does not change the comparison");
+  const auto duplicate_grid = build_sample_grid(reordered, subset);
+  check(duplicate_grid.matched == 1 && duplicate_grid.unmatched == 1 &&
+            duplicate_grid.pairs.size() == 2 && !duplicate_grid.pairs[0].right.present &&
+            duplicate_grid.pairs[0].left.sample.path == "other.png" &&
+            duplicate_grid.pairs[1].right.sample.path == "1.png",
+        "pair the common path and expose the extra saved path even if it came first");
+  const auto repeated_grid = build_sample_grid(subset, repeated);
+  check(repeated_grid.matched == 1 && repeated_grid.unmatched == 1 &&
+            repeated_grid.pairs.back().right.sample.path == "1.png",
+        "an identical duplicate in the right run remains visible");
+  const auto duplicate_sweep = build_sweep_grid("rank", {subset, reordered, repeated}, {"8", "16", "32"});
+  check(duplicate_sweep.rows.size() == 2 && !duplicate_sweep.cells[0][0].present &&
+            duplicate_sweep.cells[1][0].sample.path == "1.png" &&
+            duplicate_sweep.cells[0][1].sample.path == "other.png" &&
+            duplicate_sweep.cells[0][2].present && duplicate_sweep.cells[1][2].present,
+        "sweep keeps duplicate occurrences and leaves genuine gaps empty");
 
   if (failures == 0) std::cout << "training_core_tests OK\n";
   return failures == 0 ? 0 : 1;

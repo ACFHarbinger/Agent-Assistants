@@ -738,6 +738,33 @@ int main(int argc, char** argv) {
   if (sweep->rowCount() == 0 || sweep->columnCount() != 4)
     return fail("sweep grid was not shown side by side"), 1;
 
+  auto* samples = compare.findChild<QTableWidget*>("sliderSamples");
+  auto* diff = compare.findChild<QLabel*>("sliderDiff");
+  if (!samples || !diff || !compare.load_compare_json(R"({"runs":[
+      {"id":"left","samples":[
+        {"epoch":2,"step":20,"prompt":"a","seed":1,"path":"extra.png"},
+        {"epoch":2,"step":20,"prompt":"a","seed":1,"path":"same.png"},
+        {"epoch":2,"step":30,"prompt":"a","seed":1,"path":"later.png"}]},
+      {"id":"right","samples":[
+        {"epoch":2,"step":20,"prompt":"a","seed":1,"path":"same.png"},
+        {"epoch":2,"step":30,"prompt":"a","seed":1,"path":"later.png"},
+        {"epoch":2,"step":30,"prompt":"a","seed":1,"path":"later.png"}]}
+    ]})")) return fail("duplicate slider fixture did not load"), 1;
+  compare.set_compare_step_index(0);
+  if (samples->rowCount() != 2 || samples->item(0, 1)->text() != "extra.png" ||
+      samples->item(0, 2)->text() != "empty" || samples->item(1, 1)->text() != "same.png" ||
+      samples->item(1, 2)->text() != "same.png" || !diff->text().contains("1 missing"))
+    return fail("slider lost the extra path or paired it with the wrong cell"), 1;
+  compare.set_compare_step_index(1);
+  if (samples->rowCount() != 2 || samples->item(0, 1)->text() != "later.png" ||
+      samples->item(0, 2)->text() != "later.png" || samples->item(1, 1)->text() != "empty" ||
+      samples->item(1, 2)->text() != "later.png" || !diff->text().contains("1 extra"))
+    return fail("slider hid a repeated path or borrowed another step"), 1;
+  compare.set_compare_base_run("right");
+  if (samples->rowCount() != 2 || samples->item(1, 1)->text() != "empty" ||
+      !diff->text().contains("1 missing"))
+    return fail("changing the base should reverse the difference and preserve the gap"), 1;
+
   if (missing_host_fixtures) {
     std::cout << "SKIPPED: the host's recorded runs (host/test/fixtures/run_records) are not here\n";
     return 77;

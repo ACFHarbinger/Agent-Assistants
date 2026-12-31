@@ -53,13 +53,14 @@ bool delayed_responses() {
     while (!ready() && timer.elapsed() < 2000) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     return ready();
   };
-  auto send = [&](const QByteArray& path, const QByteArray& body) {
+  auto send = [&](const QByteArray& path, const QByteArray& body, bool ok = true) {
     if (!until([&] { return pending.count(path) > 0; })) return false;
     const auto request = pending.find(path);
     auto* socket = request->second;
     pending.erase(request);
     const int before = replies;
-    socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+    const QByteArray status = ok ? "200 OK" : "503 Service Unavailable";
+    socket->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: " +
                   QByteArray::number(body.size()) + "\r\n\r\n" + body);
     socket->disconnectFromHost();
     return until([&] { return replies > before; });
@@ -89,6 +90,12 @@ bool delayed_responses() {
       !widget.left_view()->overlay_drawn()) return false;
   auto* slider = widget.findChild<QSlider*>("stageCursorSlider");
   if (!slider || slider->maximum() != 976) return false;
+  slider->setValue(900);
+  if (!send(preview + "c.png", "failed", false) || widget.left_view()->overlay_drawn()) return false;
+  slider->setValue(0);
+  widget.load_live_run("failed");
+  if (!send("/research/runs/failed/stage-manifest", "{}", false) || widget.run_id() != "new" ||
+      !widget.left_view()->overlay_drawn()) return false;
   slider->setValue(900);
   if (widget.left_view()->overlay_drawn() || !send(preview + "c.png", image) ||
       !widget.left_view()->overlay_drawn() || !widget.right_view()->status_text().contains("b / c")) return false;
