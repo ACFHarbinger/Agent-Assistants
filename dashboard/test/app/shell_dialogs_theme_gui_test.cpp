@@ -15,15 +15,25 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <unistd.h>
+
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
 
 #include "app/command_palette_dialog.hpp"
+#include "app/main_window.hpp"
+#include "app/server_launcher.hpp"
 #include "app/shortcut_help_dialog.hpp"
+#include "core/settings_store.hpp"
 #include "core/theme.hpp"
 #include "core/theme_metrics.hpp"
+#include "net/api_client.hpp"
+#include "screens/curate/curate_screen.hpp"
+#include "screens/research/research_runs_panel.hpp"
+#include "screens/research/research_screen.hpp"
 #include "support/isolated_settings.hpp"
 #include "ui/theme/theme_colors.hpp"
 #include "ui/theme/theme_metrics.hpp"
@@ -256,6 +266,104 @@ void test_palette_search_and_ranking(QWidget* window) {
   check(dialog.selected_entry_id() == "three", "a recently chosen row is first on an empty query");
 }
 
+const PaletteEntry* palette_entry_by_id(const std::vector<PaletteEntry>& entries, const std::string& id) {
+  for (const auto& entry : entries) {
+    if (entry.id == id) return &entry;
+  }
+  return nullptr;
+}
+
+void test_palette_route_params() {
+  const auto root =
+      std::filesystem::temp_directory_path() / ("ca-palette-route-" + std::to_string(::getpid()));
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  std::filesystem::create_directories(root, ec);
+  SettingsStore settings(SettingsStore::default_path(root));
+  ApiClient api(root);
+  ServerLauncher launcher(root, "127.0.0.1", 18891);
+  MainWindow window(&api, &settings, &launcher, root.string(), root.string());
+  QApplication::processEvents();
+
+  check(window.navigate_to(NavigationRequest{"research", {{"run", "velvet-sweep"}}}),
+        "open Research on a named run");
+  QApplication::processEvents();
+  const auto from_run = window.collect_palette_entries();
+  const PaletteEntry* report = palette_entry_by_id(from_run, "screen.report_card");
+  const PaletteEntry* review = palette_entry_by_id(from_run, "screen.review");
+  check(report && report->params.count("run") && report->params.at("run") == "velvet-sweep",
+        "plain Go to Report Card carries the current run");
+  check(review && review->params.count("run") == 0, "plain Go to Review does not carry a run");
+
+  check(window.navigate_to(NavigationRequest{"curate", {{"set", "set-9"}}}), "open Curate on a named set");
+  QApplication::processEvents();
+  const auto from_set = window.collect_palette_entries();
+  const PaletteEntry* dataset = palette_entry_by_id(from_set, "screen.dataset");
+  check(dataset && dataset->params.count("set") && dataset->params.at("set") == "set-9",
+        "plain Go to Dataset carries the current set");
+
+  check(window.navigate_to(NavigationRequest{"tasks", {{"open", "t-9"}}}), "open Tasks on a named card");
+  QApplication::processEvents();
+  const auto from_task = window.collect_palette_entries();
+  const PaletteEntry* tasks = palette_entry_by_id(from_task, "screen.tasks");
+  check(tasks && tasks->params.count("open") && tasks->params.at("open") == "t-9",
+        "plain Go to Tasks carries the open task");
+
+  check(window.navigate_to("research"), "open Research with an empty route");
+  QApplication::processEvents();
+  check(window.active_route().params.count("run") == 0 || window.active_route().params.at("run").empty(),
+        "Research route starts without a run");
+  Screen* research_screen = window.screen_by_id("research");
+  auto* research =
+      research_screen ? qobject_cast<research::ResearchWidget*>(research_screen->widget()) : nullptr;
+  check(research && research->runs(), "Research exposes the runs panel");
+  if (research && research->runs()) research->runs()->select_run(QStringLiteral("live-run"));
+  const auto from_live_run = window.collect_palette_entries();
+  const PaletteEntry* live_report = palette_entry_by_id(from_live_run, "screen.report_card");
+  check(live_report && live_report->params.count("run") && live_report->params.at("run") == "live-run",
+        "a selected Research run fills jump params when the route is empty");
+  bool live_context_run = false;
+  bool live_research_label = false;
+  bool raw_research_label = false;
+  for (const auto& entry : from_live_run) {
+    if (entry.id.rfind("context.research.", 0) != 0) continue;
+    if (entry.label.find("From research") != std::string::npos ||
+        entry.label.find("report_card") != std::string::npos) {
+      raw_research_label = true;
+    }
+    if (entry.screen_id == "report_card" && entry.params.count("run") &&
+        entry.params.at("run") == "live-run") {
+      live_context_run = true;
+    }
+    if (entry.screen_id == "report_card" && entry.label.find("Report Card") != std::string::npos &&
+        entry.label.find("From Research") != std::string::npos) {
+      live_research_label = true;
+    }
+  }
+  check(live_context_run, "context destinations carry a Research run that is not yet on the route");
+  check(live_research_label && !raw_research_label,
+        "context destinations use the live Research label");
+
+  check(window.navigate_to("curate"), "open Curate with an empty route");
+  QApplication::processEvents();
+  check(window.active_route().params.count("set") == 0 || window.active_route().params.at("set").empty(),
+        "Curate route starts without a set");
+  Screen* curate_screen = window.screen_by_id("curate");
+  auto* curate = curate_screen ? qobject_cast<curate::CurateWidget*>(curate_screen->widget()) : nullptr;
+  check(curate != nullptr, "Curate exposes its widget");
+  if (curate) {
+    curate->apply_art_set_json(
+        R"({"id":"live-set","name":"Live Set","created":"t","counts":{},"images":[]})");
+  }
+  const auto from_live_set = window.collect_palette_entries();
+  const PaletteEntry* live_dataset = palette_entry_by_id(from_live_set, "screen.dataset");
+  check(live_dataset && live_dataset->params.count("set") && live_dataset->params.at("set") == "live-set",
+        "a selected Curate set fills jump params when the route is empty");
+
+  window.hide();
+  std::filesystem::remove_all(root, ec);
+}
+
 void test_shortcut_help(QWidget* window) {
   const ThemeOptions first = own_colours("obsidian", "#ff8800", "#0b0f14", "#141b24", "#1d2733");
   apply(window, first);
@@ -384,6 +492,7 @@ int main(int argc, char* argv[]) {
   window.show();
   test_command_palette(&window);
   test_palette_search_and_ranking(&window);
+  test_palette_route_params();
   test_shortcut_help(&window);
   check(g_size_warnings == 0, "neither dialog asked for a size that does not exist");
   std::cout << "shell_dialogs_theme_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";

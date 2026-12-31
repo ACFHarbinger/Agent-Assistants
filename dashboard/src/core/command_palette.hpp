@@ -110,11 +110,17 @@ std::vector<PaletteEntry> palette_set_entries(const std::string& sets_json);
 // Palette rows for GET /tasks (`{"tasks":[{"id":...,"title":...}]}`).
 std::vector<PaletteEntry> palette_task_entries(const std::string& tasks_json);
 
+// Copies run/set/open onto `entry` when the destination screen can take them.
+void palette_carry_route_params(PaletteEntry& entry,
+                                const std::map<std::string, std::string>& current_params);
+
 // Jump rows that depend on the open screen and its route params: sibling
 // screens on the same desk, plus destinations that can take the current run,
-// set, or open task.
+// set, or open task. `screen_labels` supplies live display names; missing ids
+// fall back to default_screen_descriptors(), then to the raw id.
 std::vector<PaletteEntry> palette_context_destinations(
     const std::string& current_screen_id,
-    const std::map<std::string, std::string>& current_params);
+    const std::map<std::string, std::string>& current_params,
+    const std::map<std::string, std::string>& screen_labels = {});
 
 }  // namespace rp::dashboard

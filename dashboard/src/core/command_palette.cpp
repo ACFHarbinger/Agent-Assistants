@@ -547,7 +547,11 @@ std::vector<PaletteEntry> palette_task_entries(const std::string& tasks_json) {
 
 namespace {
 
-std::string screen_label_for(const std::string& screen_id) {
+std::string screen_label_for(const std::string& screen_id,
+                             const std::map<std::string, std::string>& screen_labels) {
+  if (auto it = screen_labels.find(screen_id); it != screen_labels.end() && !it->second.empty()) {
+    return it->second;
+  }
   for (const auto& d : default_screen_descriptors()) {
     if (d.id == screen_id) return d.label.empty() ? screen_id : d.label;
   }
@@ -562,7 +566,10 @@ bool screen_takes_set(const std::string& screen_id) {
   return screen_id == "curate" || screen_id == "dataset";
 }
 
-void carry_route_params(PaletteEntry& entry, const std::map<std::string, std::string>& current_params) {
+}  // namespace
+
+void palette_carry_route_params(PaletteEntry& entry,
+                                const std::map<std::string, std::string>& current_params) {
   if (auto it = current_params.find("run");
       it != current_params.end() && !it->second.empty() && screen_takes_run(entry.screen_id)) {
     entry.params["run"] = it->second;
@@ -577,17 +584,24 @@ void carry_route_params(PaletteEntry& entry, const std::map<std::string, std::st
   }
 }
 
+namespace {
+
+void carry_route_params(PaletteEntry& entry, const std::map<std::string, std::string>& current_params) {
+  palette_carry_route_params(entry, current_params);
+}
+
 void push_context_jump(std::vector<PaletteEntry>& out,
                        std::set<std::string>& seen,
                        const std::string& current_screen_id,
                        const std::string& dest_id,
                        const std::string& current_label,
                        const std::map<std::string, std::string>& current_params,
+                       const std::map<std::string, std::string>& screen_labels,
                        const std::string& label_prefix) {
   if (dest_id.empty() || dest_id == current_screen_id || !seen.insert(dest_id).second) return;
   PaletteEntry e;
   e.id = "context." + current_screen_id + "." + dest_id;
-  e.label = label_prefix + screen_label_for(dest_id);
+  e.label = label_prefix + screen_label_for(dest_id, screen_labels);
   e.category = "This screen";
   e.keywords = current_screen_id + " " + dest_id + " " + current_label + " context destination";
   e.kind = PaletteKind::ScreenJump;
@@ -600,10 +614,11 @@ void push_context_jump(std::vector<PaletteEntry>& out,
 
 std::vector<PaletteEntry> palette_context_destinations(
     const std::string& current_screen_id,
-    const std::map<std::string, std::string>& current_params) {
+    const std::map<std::string, std::string>& current_params,
+    const std::map<std::string, std::string>& screen_labels) {
   std::vector<PaletteEntry> out;
   if (current_screen_id.empty()) return out;
-  const std::string current_label = screen_label_for(current_screen_id);
+  const std::string current_label = screen_label_for(current_screen_id, screen_labels);
   std::set<std::string> seen;
   seen.insert(current_screen_id);
 
@@ -617,7 +632,7 @@ std::vector<PaletteEntry> palette_context_destinations(
     on_desk = true;
     for (const auto& dest : desk.screens) {
       push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
-                        "From " + current_label + ": Go to ");
+                        screen_labels, "From " + current_label + ": Go to ");
     }
   }
 
@@ -628,26 +643,26 @@ std::vector<PaletteEntry> palette_context_destinations(
   if (pinned_current || !on_desk) {
     for (const auto& dest : pinned_screens()) {
       push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
-                        "From " + current_label + ": Go to ");
+                        screen_labels, "From " + current_label + ": Go to ");
     }
   }
 
   if (auto it = current_params.find("run"); it != current_params.end() && !it->second.empty()) {
     for (const char* dest : {"research", "report_card", "stage-cursor"}) {
       push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
-                        "Open this run in ");
+                        screen_labels, "Open this run in ");
     }
   }
   if (auto it = current_params.find("set"); it != current_params.end() && !it->second.empty()) {
     for (const char* dest : {"curate", "dataset"}) {
       push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
-                        "Open this set in ");
+                        screen_labels, "Open this set in ");
     }
   }
   if (auto it = current_params.find("open");
       it != current_params.end() && !it->second.empty() && current_screen_id != "tasks") {
     push_context_jump(out, seen, current_screen_id, "tasks", current_label, current_params,
-                      "Open this task in ");
+                      screen_labels, "Open this task in ");
   }
   return out;
 }

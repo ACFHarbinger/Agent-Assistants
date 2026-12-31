@@ -872,6 +872,51 @@ void test_command_palette_and_shortcuts() {
   check(dataset_carries_set, "a set on Curate is carried to Dataset");
   check(palette_context_destinations("", {}).empty(), "no current screen means no context destinations");
 
+  PaletteEntry report_jump;
+  report_jump.screen_id = "report_card";
+  palette_carry_route_params(report_jump, {{"run", "velvet-sweep"}, {"set", "set-9"}, {"open", "t-1"}});
+  check(report_jump.params.size() == 1 && report_jump.params["run"] == "velvet-sweep",
+        "plain jumps carry a run only onto screens that take a run");
+  PaletteEntry dataset_jump;
+  dataset_jump.screen_id = "dataset";
+  palette_carry_route_params(dataset_jump, {{"run", "velvet-sweep"}, {"set", "set-9"}});
+  check(dataset_jump.params.size() == 1 && dataset_jump.params["set"] == "set-9",
+        "plain jumps carry a set only onto screens that take a set");
+  PaletteEntry tasks_jump;
+  tasks_jump.screen_id = "tasks";
+  palette_carry_route_params(tasks_jump, {{"open", "t-1"}, {"run", "velvet-sweep"}});
+  check(tasks_jump.params.size() == 1 && tasks_jump.params["open"] == "t-1",
+        "plain jumps carry an open task only onto Tasks");
+  PaletteEntry review_jump;
+  review_jump.screen_id = "review";
+  palette_carry_route_params(review_jump, {{"run", "velvet-sweep"}, {"set", "set-9"}, {"open", "t-1"}});
+  check(review_jump.params.empty(), "plain jumps leave params empty when the destination cannot take them");
+
+  bool research_in_defaults = false;
+  for (const auto& d : default_screen_descriptors()) {
+    if (d.id == "research") research_in_defaults = true;
+  }
+  check(!research_in_defaults, "Research is missing from default_screen_descriptors");
+  const auto from_research_live = palette_context_destinations(
+      "research", {{"run", "velvet-sweep"}},
+      {{"research", "Research"}, {"report_card", "Report Card"}, {"stage-cursor", "Stage Cursor"},
+       {"hpo", "HPO Studies"}, {"bench-review", "Bench Review"}, {"workbench", "Graph Builder"},
+       {"dataset", "Dataset"}, {"training", "Training"}});
+  bool live_report_label = false;
+  bool raw_research_id = false;
+  for (const auto& row : from_research_live) {
+    if (row.label.find("From research") != std::string::npos ||
+        row.label.find("report_card") != std::string::npos) {
+      raw_research_id = true;
+    }
+    if (row.screen_id == "report_card" && row.label.find("Report Card") != std::string::npos &&
+        row.label.find("From Research") != std::string::npos) {
+      live_report_label = true;
+    }
+  }
+  check(live_report_label && !raw_research_id,
+        "context destinations use live labels for a screen missing from default_screen_descriptors");
+
   PaletteUsage usage;
   note_palette_use(usage, "screen.blind");
   note_palette_use(usage, "global.theme.obsidian");
