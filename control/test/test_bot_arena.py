@@ -75,3 +75,70 @@ def test_catalog_has_no_generated_player_source(arena_env):
     assert "def choose" not in blob
     source = Path(bot_arena.__file__).read_text(encoding="utf-8")
     assert "def choose" not in source
+
+
+def test_wilson_interval_bounds():
+    empty = bot_arena.wilson_interval(0, 0)
+    assert empty["total"] == 0 and empty["low"] == 0.0 and empty["high"] == 0.0
+    zero = bot_arena.wilson_interval(0, 10)
+    assert zero["rate"] == 0.0 and 0.0 <= zero["low"] <= zero["high"] < 0.35
+    full = bot_arena.wilson_interval(10, 10)
+    assert full["rate"] == 1.0 and 0.65 < full["low"] <= full["high"] <= 1.0
+    half = bot_arena.wilson_interval(5, 10)
+    assert half["rate"] == 0.5 and 0.2 < half["low"] < 0.5 < half["high"] < 0.8
+
+
+def test_multi_seed_series_and_replay_determinism(arena_env, monkeypatch):
+    monkeypatch.setenv("BOT_ARENA_MOCK", "1")
+    first = bot_arena.run_match({
+        "player": str(arena_env),
+        "bot": "greedy",
+        "encounter": "sample_encounter.json",
+        "seed": 10,
+        "games": 4,
+    })
+    assert first["games"] == 4
+    assert first["seeds"] == [10, 11, 12, 13]
+    assert len(first["matches"]) == 4
+    assert first["player_summary"]["total"] == 4
+    assert first["player_summary"]["wins"] == 4
+    assert first["player_summary"]["confidence"] == 0.95
+    assert first["player_summary"]["low"] < first["player_summary"]["high"]
+
+    replay = bot_arena.run_match({
+        "player": str(arena_env),
+        "bot": "greedy",
+        "encounter": "sample_encounter.json",
+        "seeds": first["seeds"],
+    })
+    assert replay["seeds"] == first["seeds"]
+    assert replay["player_summary"] == first["player_summary"]
+    assert [m["player"]["outcome"] for m in replay["matches"]] == [
+        m["player"]["outcome"] for m in first["matches"]
+    ]
+
+
+def test_invalid_seeds_and_games_rejected(arena_env):
+    for bad in ({"games": 0}, {"games": 201}, {"seeds": []}, {"seeds": [-1]}, {"seeds": ["a"]}):
+        with pytest.raises(JobError):
+            bot_arena.run_match({"player": str(arena_env), "bot": "greedy", **bad})
+
+
+def test_example_stub_is_trivial_and_runnable(arena_env, tmp_path, monkeypatch):
+    monkeypatch.setenv("BOT_ARENA_MOCK", "1")
+    stub = Path(bot_arena.__file__).with_name("bot_arena_stub.py.example")
+    assert stub.is_file()
+    text = stub.read_text(encoding="utf-8")
+    assert "play_card" in text and "end_turn" in text
+    assert "def choose" in text
+    # Copy to a .py player file and confirm it runs cleanly through the harness.
+    copied = tmp_path / "copied_stub.py"
+    copied.write_text(text, encoding="utf-8")
+    result = bot_arena.run_match({
+        "player": str(copied),
+        "bot": "greedy",
+        "encounter": "sample_encounter.json",
+        "seed": 1,
+    })
+    assert result["player"]["outcome"] in {"win", "loss", "timeout"}
+    assert bot_arena.catalog()["stub_path"].endswith("bot_arena_stub.py.example")

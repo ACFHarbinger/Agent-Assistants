@@ -1,0 +1,28 @@
+"""Trivial example Bot Arena player stub (#654).
+
+Copy this file to your players folder (for example ``players/my_player.py``)
+and replace the body of ``choose`` with your own logic.
+
+This stub has no strategy or heuristics: it returns the first legal
+``play_card`` action if one exists, otherwise ``end_turn``.
+
+Observation fields sent on stdin (JSON per turn):
+- ``type``: ``"decide"`` or ``"end"``
+- ``turn``: 1-based turn counter
+- ``energy``: current energy
+- ``player_hp``, ``player_hp_max``, ``block``, ``allure``
+- ``hand``: list of card dicts (``hand_index``, ``id``, ``cost``)
+- ``enemies``: list of enemy dicts (``index``, ``hp``, ``hp_max``, ``block``, ``intent_amount``)
+- ``legal_actions``: list of legal action dicts (``kind``, ``hand_index``, ``target_index``)
+- ``seed``: match seed
+"""
+
+from __future__ import annotations
+
+
+def choose(observation: dict) -> dict:
+    """Return the first legal play_card action, or end_turn."""
+    for action in observation.get("legal_actions") or []:
+        if isinstance(action, dict) and action.get("kind") == "play_card":
+            return action
+    return {"kind": "end_turn", "hand_index": 0, "target_index": 0}
