@@ -1195,6 +1195,7 @@ did not are verbatim at the new pin.
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | adapted | Matches saved checkpoint samples across runs for side-by-side comparison. |
 | `src/screens/training/training_model.hpp` | adapted | Defines run keys, saved samples and the comparison layout. |
+| `src/screens/training/training_sample_rows.hpp` | ca-only | Pair saved samples consistently in the comparison grid and slider. |
 | `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). Main buttons have object names. |
 | `src/screens/training/training_screen.hpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `src/screens/workbench/register.cpp` | verbatim | |
