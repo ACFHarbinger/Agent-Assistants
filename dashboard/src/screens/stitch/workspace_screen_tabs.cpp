@@ -76,10 +76,7 @@ void StitchWorkspaceWidget::build_adjustments_tab() {
     compare_pixels_btn_->setObjectName("stitchComparePixels");
     compare_pixels_btn_->setEnabled(false);
     act_row->addWidget(compare_pixels_btn_);
-    connect(compare_pixels_btn_, &QPushButton::clicked, this, [this] {
-        if (rerun_) repair::compare(this, data_.output_path, rerun_->output_path,
-                                    data_.poses_path, rerun_->poses_path);
-    });
+    connect(compare_pixels_btn_, &QPushButton::clicked, this, &StitchWorkspaceWidget::on_compare_pixels);
     top_layout->addLayout(act_row);
 
     result_label_ = new QLabel(top_box);
