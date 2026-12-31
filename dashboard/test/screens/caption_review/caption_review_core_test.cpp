@@ -44,6 +44,24 @@ int main() {
   check(parse_review(request, saved) && saved == review, "save round trip");
   group.overrides.clear();
   check(review == original, "removing an override restores inheritance");
+  check(clip_token_count("study, round shape") == 4, "CLIP pre-token fallback counts caption pieces");
+  check(clip_token_count("charlotte_rp, 1girl, solo") == 8, "underscores split as CLIP pre-tokens");
+  std::string long_caption;
+  for (int i = 0; i < 80; ++i) long_caption += "tag ";
+  check(over_clip_limit(clip_token_count(long_caption)), "captions over 75 tokens are flagged");
+  Review counted;
+  const std::string audited = R"({
+    "bundle":"test","revision":"r1","brief":"ink","approved":null,
+    "groups":[{"files":["a.png"],"caption":"paper","warning":false,"approved":null}],
+    "token_audit":{"limit":75,"method":"clip-bpe","rows":[
+      {"label":"Group 1","caption":"paper","tokens":1,"over_75":false}
+    ],"over_75":[]}})";
+  check(parse_review(audited, counted) && counted.tokens.rows.size() == 1 &&
+            counted.tokens.rows.front().tokens == 1,
+        "server token audit is kept for the loaded caption");
+  counted.groups.front().caption = long_caption;
+  check(group_over_limit(counted, counted.groups.front()) && flagged(counted, counted.groups.front()),
+        "a grown caption is counted and flagged before save");
   auto reject = [&](std::string invalid) {
     check(!parse_review(invalid, review) && review == original, "invalid loads preserve the editor");
   };

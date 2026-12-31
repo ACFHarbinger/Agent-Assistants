@@ -76,10 +76,12 @@ class CaptionReviewWidget : public QWidget {
     QPushButton* revise_ = nullptr;
     QPushButton* reset_ = nullptr;
     QPlainTextEdit* shared_ = nullptr;
+    QLabel* tokens_ = nullptr;
     MemberGallery* gallery_ = nullptr;
     QComboBox* member_ = nullptr;
     QPushButton* clear_ = nullptr;
     QPlainTextEdit* override_ = nullptr;
+    QLabel* override_tokens_ = nullptr;
     QLabel* status_ = nullptr;
 };
 

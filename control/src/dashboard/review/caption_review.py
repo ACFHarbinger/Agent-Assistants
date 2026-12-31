@@ -11,14 +11,18 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import tempfile
 import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from common.paths import repo_root
+
 from src.agents import events
 from src.dashboard.review import caption_bundles as bundles
 from src.shared.errors import JobError
+from src.shared.pipeline_python import resolve_pipeline_python
 from src.shared.request import Request
 
 _LOCK = threading.Lock()
@@ -150,6 +154,86 @@ def _json(data: dict) -> bytes:
     return json.dumps(data, indent=2, allow_nan=False).encode("utf-8")
 
 
+_CLIP_LIMIT = 75
+_CLIP_FALLBACK = re.compile(
+    r"'s|'t|'re|'ve|'m|'ll|'d|[^\W\d_]+|\d|[^\s\w]+|_+",
+    re.IGNORECASE,
+)
+
+
+def _fallback_tokens(text: str) -> int:
+    """CLIP pre-token count used only when the pipeline counter cannot run."""
+    return len(_CLIP_FALLBACK.findall(" ".join(text.strip().split()).lower()))
+
+
+def _token_audit(groups: list[dict]) -> dict:
+    """Count CLIP tokens before a caption is saved or lengthened.
+
+    Control never imports the pipeline package. The host checkout's
+    ``pipeline.src.train.lora.caption_tokens`` is the counter; a documented
+    regex fallback keeps standalone review counting when that module is absent.
+    """
+    try:
+        env = os.environ.copy()
+        root = repo_root()
+        env["PYTHONPATH"] = str(root) + os.pathsep + env.get("PYTHONPATH", "")
+        env["HF_HUB_OFFLINE"] = "1"
+        env["TRANSFORMERS_OFFLINE"] = "1"
+        proc = subprocess.run(
+            [resolve_pipeline_python(), "-m", "pipeline.src.train.lora.caption_tokens"],
+            cwd=root,
+            input=json.dumps({"groups": groups}).encode(),
+            capture_output=True,
+            check=True,
+            timeout=30,
+            env=env,
+        )
+        report = json.loads(proc.stdout)
+        if (
+            isinstance(report, dict)
+            and report.get("limit") == _CLIP_LIMIT
+            and isinstance(report.get("rows"), list)
+            and isinstance(report.get("over_75"), list)
+        ):
+            return report
+    except (OSError, ValueError, subprocess.SubprocessError, json.JSONDecodeError):
+        pass
+    rows = []
+    for index, group in enumerate(groups, 1):
+        caption = str(group.get("caption", ""))
+        tokens = _fallback_tokens(caption)
+        rows.append(
+            {
+                "label": f"Group {index}",
+                "caption": caption,
+                "tokens": tokens,
+                "limit": _CLIP_LIMIT,
+                "over_75": tokens > _CLIP_LIMIT,
+                "method": "clip-regex",
+            }
+        )
+        overrides = group.get("overrides") or {}
+        if isinstance(overrides, dict):
+            for name, text in overrides.items():
+                count = _fallback_tokens(str(text))
+                rows.append(
+                    {
+                        "label": f"Group {index} · {name}",
+                        "caption": str(text),
+                        "tokens": count,
+                        "limit": _CLIP_LIMIT,
+                        "over_75": count > _CLIP_LIMIT,
+                        "method": "clip-regex",
+                    }
+                )
+    return {
+        "limit": _CLIP_LIMIT,
+        "method": "clip-regex",
+        "rows": rows,
+        "over_75": [row for row in rows if row["over_75"]],
+    }
+
+
 def _commit(folder: Path, changes: dict[Path, bytes], revision: str) -> None:
     """Stage private files on the same filesystem. Publish the manifest last.
 
@@ -238,6 +322,14 @@ def _bundle(bundle: str, body: dict | None = None) -> dict:
             scan = tools.validate(data["groups"], trigger, data["brief"])
     except ValueError as exc:
         raise JobError(str(exc), 422) from exc
+    tokens = _token_audit(data["groups"])
+    over = tokens.get("over_75") or []
+    if over:
+        notices.append(
+            f"{len(over)} caption{'s' if len(over) != 1 else ''} exceed 75 CLIP tokens."
+        )
+    if tokens.get("method") == "clip-regex":
+        notices.append("CLIP token counts use the offline regex fallback.")
     if body is not None:
         revision = _save(folder, data, revision, audit, scan)
         events.publish("caption-review", {"bundle": bundle, "revision": revision})
@@ -249,6 +341,7 @@ def _bundle(bundle: str, body: dict | None = None) -> dict:
         "images": str(images or ""),
         "audit": audit,
         "notices": notices,
+        "token_audit": tokens,
     }
 
 
