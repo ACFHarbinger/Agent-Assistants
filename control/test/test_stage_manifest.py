@@ -66,6 +66,41 @@ class StageManifestControlTests(unittest.TestCase):
         self.assertEqual(overlay_mode(good, good), "overlay")
         self.assertEqual(overlay_mode(good, missing), "separate")
 
+    def test_grids_and_parents_must_match_even_if_both_individually_align(self):
+        for mismatch in (
+            {"parent_hash": "different"}, {"parent_hash": ""}, {"width": 128},
+            {"crop_x": 101}, {"crop_h": 81}, {"convention": "pixel_center"},
+            {"scale": 1.0}, {"pad_bottom": 0},
+        ):
+            with self.subTest(mismatch=mismatch):
+                other = _aligned(**mismatch)
+                self.assertTrue(alignment_test(other)["ok"])
+                self.assertEqual(overlay_mode(_aligned(), other), "separate")
+        full = {"width": 32, "height": 32, "scale": 1}
+        self.assertEqual(overlay_mode(full, {**full, "crop": [0, 0, 32, 32]}), "overlay")
+
+    def test_invalid_transforms_fail_after_normalization(self):
+        for invalid in (
+            {"scale": -1}, {"scale": True}, {"scale": float("inf")}, {"scale": 1e308},
+            {"crop_x": float("nan")}, {"crop_w": 0}, {"crop_h": -1}, {"width": False},
+            {"pad_left": -1}, {"pad_top": 2.5}, {"pad_right": 2**32},
+            {"convention": "unknown"}, {"padding": [1, 0]}, {"crop": [0, 0, "x", 10]},
+            {"has_transform": "false"},
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(alignment_test(_aligned(**invalid))["ok"])
+        with self.assertRaises(ValueError):
+            map_source_to_dest(1, 1, _aligned(scale=-1))
+
+    def test_invalid_or_reversed_intervals_have_no_samples(self):
+        for start in (-1, 12, float("nan"), float("inf"), True, "2", 10**400):
+            with self.subTest(start=start):
+                marked = mark_interval({"start_ms": start, "end_ms": 10}, [{"t_ms": 3}])
+                self.assertEqual(marked["mark"], "incomplete")
+                self.assertIsNone(marked["duration_ms"])
+                self.assertIsNone(marked["sample_mark"])
+                self.assertEqual(marked["sample_count"], 0)
+
     def test_cached_and_unsampled(self):
         cached = mark_node({"stage_id": "c", "cached": True, "start_ms": 0, "end_ms": 0})
         self.assertEqual(cached["mark"], "cached")
@@ -87,6 +122,8 @@ class StageManifestControlTests(unittest.TestCase):
         store.open_view("run-a", "right")
         store.open_view("run-b", "left")
         store.move("run-a", 155.0)
+        store.move("run-a", float("nan"))
+        store.move("run-a", -1)
         self.assertEqual(store.view_times("run-a"), {"left": 155.0, "right": 155.0})
         self.assertEqual(store.cursor("run-b"), 0.0)
 
@@ -242,6 +279,39 @@ class StageManifestRouteTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["overlay_mode"], "separate")
         self.assertFalse(body["stages"][1]["alignment"]["ok"])
+
+    def test_requested_run_owns_the_manifest_and_preview(self):
+        self._write_run(
+            "copy",
+            {"run_id": "original", "pipeline": "generation", "stages": [_aligned_stage("a", "images/a.png")]},
+        )
+        body = get_manifest("copy")
+        self.assertEqual(body["run_id"], "copy")
+        self.assertEqual(get_preview(body["run_id"], body["stages"][0]["preview"])[0], _PNG)
+
+    def test_route_keeps_invalid_evidence_out_of_preview_and_timing(self):
+        self._write_run(
+            "mixed",
+            {
+                "pipeline": "stitch",
+                "stages": [
+                    _aligned_stage("a", "a.png", parent_id="first", start_ms=0, end_ms=10),
+                    _aligned_stage("b", "b.png", parent_id="second", start_ms=8, end_ms=2),
+                    {"coords": {"scale": float("nan")}, "start_ms": True, "end_ms": float("inf")},
+                ],
+            },
+            samples=[{"t_ms": False}, {"t_ms": float("nan")}, "3", -1, 0, {"t_ms": 10}],
+        )
+        body = get_manifest("mixed")
+        self.assertEqual(body["overlay_mode"], "separate")
+        self.assertEqual(body["samples"], [{"t_ms": 0}, {"t_ms": 10}])
+        first, second, third = body["stages"]
+        self.assertEqual(first["timing"]["sample_count"], 2)
+        self.assertEqual(second["timing"]["mark"], "incomplete")
+        self.assertEqual(third["timing"]["mark"], "incomplete")
+        self.assertIsNone(third["start_ms"])
+        self.assertIsNone(third["end_ms"])
+        json.dumps(body, allow_nan=False)
 
     def test_preview_route_returns_png_bytes(self):
         self._write_run(

@@ -5,10 +5,12 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSlider>
 #include <QWidget>
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -39,8 +41,11 @@ class StageCursorView : public QWidget {
   QString status_text() const;
 
  private:
+  friend class StageCursorWidget;
+  void show_pair(int first, const QImage& left, const QImage& right);
   void rebuild();
 
+  int first_stage_ = 0;
   std::string run_id_;
   std::string view_id_;
   StageManifest manifest_{};
@@ -85,7 +90,11 @@ class StageCursorWidget : public QWidget {
   void fetch_previews();
   void paint_demo_images();
 
-  rp::dashboard::ApiClient* api_ = nullptr;
+  QPointer<rp::dashboard::ApiClient> api_;
+  std::uint64_t generation_ = 0;
+  bool live_ = false;
+  int first_stage_ = 0;
+  double slider_unit_ms_ = 1.0;
   StageManifest manifest_{};
   std::vector<double> samples_;
   std::map<int, QImage> images_;

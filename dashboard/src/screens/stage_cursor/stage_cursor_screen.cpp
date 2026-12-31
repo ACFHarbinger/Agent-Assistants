@@ -7,12 +7,15 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QPixmap>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include "core/json/json_lite.hpp"
 #include "net/api_client.hpp"
@@ -83,17 +86,30 @@ QImage solid_image(int w, int h, QColor color) {
   return image;
 }
 
-QImage compose_overlay(const QImage& left, const QImage& right) {
-  if (left.isNull()) return right;
-  if (right.isNull()) return left;
-  QImage out = left.convertToFormat(QImage::Format_ARGB32);
-  QImage top = right.convertToFormat(QImage::Format_ARGB32);
-  if (top.size() != out.size()) {
-    top = top.scaled(out.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+// Show the current stage with its predecessor. In a gap keep the last completed stage.
+int first_stage_at(const StageManifest& manifest, double t_ms) {
+  int selected = 0;
+  double latest_start = -1;
+  double latest_end = -1;
+  for (int i = 0; i < static_cast<int>(manifest.stages.size()); ++i) {
+    const auto& stage = manifest.stages[i];
+    if (mark_timing(stage, {}).mark != "timed" || *stage.start_ms > t_ms) continue;
+    if (*stage.end_ms >= t_ms && *stage.start_ms >= latest_start) {
+      latest_start = *stage.start_ms;
+      selected = i;
+    } else if (latest_start < 0 && *stage.end_ms >= latest_end) {
+      latest_end = *stage.end_ms;
+      selected = i;
+    }
   }
+  return std::max(0, selected - 1);
+}
+
+QImage compose_overlay(const QImage& left, const QImage& right) {
+  QImage out = left.convertToFormat(QImage::Format_ARGB32);
   QPainter painter(&out);
   painter.setOpacity(0.5);
-  painter.drawImage(0, 0, top);
+  painter.drawImage(0, 0, right);
   return out;
 }
 
@@ -150,10 +166,16 @@ void StageCursorView::set_manifest(const StageManifest& manifest,
                                    const std::vector<double>& samples) {
   manifest_ = manifest;
   samples_ = samples;
+  first_stage_ = 0;
   rebuild();
 }
 
 void StageCursorView::set_stage_images(const QImage& left, const QImage& right) {
+  show_pair(first_stage_, left, right);
+}
+
+void StageCursorView::show_pair(int first, const QImage& left, const QImage& right) {
+  first_stage_ = first;
   left_image_ = left;
   right_image_ = right;
   rebuild();
@@ -171,31 +193,35 @@ QString StageCursorView::status_text() const {
 void StageCursorView::rebuild() {
   overlay_mode_ = "separate";
   overlay_drawn_ = false;
-  if (manifest_.stages.size() >= 2) {
-    overlay_mode_ = rp::dashboard::stage_cursor::overlay_mode(manifest_.stages[0].coords,
-                                                             manifest_.stages[1].coords);
-  } else if (manifest_.stages.size() == 1) {
-    overlay_mode_ = alignment_test(manifest_.stages[0].coords).ok ? "overlay" : "separate";
-  }
-  const bool overlay = overlay_mode_ == "overlay";
-  mode_label_->setText(overlay ? QStringLiteral("overlay") : QStringLiteral("two separate views"));
-  overlay_pane_->setVisible(overlay);
-  left_pane_->setVisible(!overlay);
-  right_pane_->setVisible(!overlay);
-  if (overlay) {
-    if (!left_image_.isNull() && (manifest_.stages.size() < 2 || !right_image_.isNull())) {
-      const QImage composed =
-          manifest_.stages.size() < 2 ? left_image_ : compose_overlay(left_image_, right_image_);
-      show_image(overlay_pane_, composed, QStringLiteral("overlay drawn: alignment test passed"));
-      overlay_drawn_ = !composed.isNull();
-    } else {
-      overlay_pane_->setPixmap(QPixmap());
-      overlay_pane_->setText(QStringLiteral("overlay drawn: alignment test passed"));
+  const bool has_pair = first_stage_ + 1 < static_cast<int>(manifest_.stages.size());
+  if (has_pair && !left_image_.isNull() && !right_image_.isNull() &&
+      left_image_.size() == right_image_.size()) {
+    const auto& left = manifest_.stages[first_stage_];
+    const auto& right = manifest_.stages[first_stage_ + 1];
+    if (left.parent_id == right.parent_id && left.pipeline == right.pipeline) {
+      overlay_mode_ = rp::dashboard::stage_cursor::overlay_mode(left.coords, right.coords);
     }
-  } else {
+  }
+  if (overlay_mode_ == "overlay") {
+    const QImage composed = compose_overlay(left_image_, right_image_);
+    overlay_drawn_ = !composed.isNull();
+    if (overlay_drawn_) show_image(overlay_pane_, composed, QString());
+  }
+  if (!overlay_drawn_) {
+    overlay_mode_ = "separate";
     show_image(left_pane_, left_image_, QStringLiteral("view A"));
     show_image(right_pane_, right_image_, QStringLiteral("view B"));
   }
+  QString mode = overlay_drawn_ ? QStringLiteral("overlay") : QStringLiteral("two separate views");
+  if (has_pair) {
+    mode += QStringLiteral(" · %1 / %2").arg(
+        QString::fromStdString(manifest_.stages[first_stage_].stage_id),
+        QString::fromStdString(manifest_.stages[first_stage_ + 1].stage_id));
+  }
+  mode_label_->setText(mode);
+  overlay_pane_->setVisible(overlay_drawn_);
+  left_pane_->setVisible(!overlay_drawn_);
+  right_pane_->setVisible(!overlay_drawn_);
   QStringList marks;
   for (const auto& stage : manifest_.stages) {
     const TimingMark timing = mark_timing(stage, samples_);
@@ -230,7 +256,6 @@ StageCursorWidget::StageCursorWidget(QWidget* parent) : QWidget(parent) {
   layout->addLayout(picker);
   layout->addWidget(load_label_);
   slider_ = new QSlider(Qt::Horizontal, this);
-  slider_->setRange(0, 400);
   slider_->setObjectName(QStringLiteral("stageCursorSlider"));
   left_ = new StageCursorView("demo-run", "left", this);
   right_ = new StageCursorView("demo-run", "right", this);
@@ -239,7 +264,8 @@ StageCursorWidget::StageCursorWidget(QWidget* parent) : QWidget(parent) {
   views->addWidget(left_);
   views->addWidget(right_);
   layout->addLayout(views);
-  connect(slider_, &QSlider::valueChanged, this, [this](int value) { move_cursor(value); });
+  connect(slider_, &QSlider::valueChanged, this,
+          [this](int value) { move_cursor(value * slider_unit_ms_); });
   connect(load_button_, &QPushButton::clicked, this, [this]() {
     const QString typed = run_edit_->text().trimmed();
     const QString chosen = typed.isEmpty() ? run_combo_->currentText() : typed;
@@ -258,6 +284,10 @@ StageCursorWidget::~StageCursorWidget() {
 }
 
 void StageCursorWidget::set_api(rp::dashboard::ApiClient* api) {
+  if (api_ != api) {
+    ++generation_;
+    live_ = false;
+  }
   api_ = api;
   refresh_run_list();
 }
@@ -289,9 +319,25 @@ bool StageCursorWidget::load_manifest_json(const std::string& body) {
 
 void StageCursorWidget::apply_manifest(const StageManifest& manifest,
                                        const std::vector<double>& samples) {
+  ++generation_;
+  live_ = false;
   manifest_ = manifest;
   samples_ = samples.empty() ? manifest.samples : samples;
   images_.clear();
+  first_stage_ = 0;
+  double end_ms = 0;
+  for (double t : samples_) {
+    if (std::isfinite(t)) end_ms = std::max(end_ms, t);
+  }
+  for (const auto& stage : manifest_.stages) {
+    if (mark_timing(stage, {}).mark == "timed") end_ms = std::max(end_ms, *stage.end_ms);
+  }
+  const double limit = std::numeric_limits<int>::max();
+  slider_unit_ms_ = std::max(1.0, end_ms / limit);
+  {
+    const QSignalBlocker block(slider_);
+    slider_->setRange(0, static_cast<int>(std::min(limit, std::ceil(end_ms))));
+  }
   left_->set_run_id(manifest_.run_id);
   right_->set_run_id(manifest_.run_id);
   left_->set_stage_images(QImage(), QImage());
@@ -304,6 +350,7 @@ void StageCursorWidget::apply_manifest(const StageManifest& manifest,
 void StageCursorWidget::paint_demo_images() {
   images_[0] = solid_image(64, 64, QColor(40, 90, 180));
   images_[1] = solid_image(64, 64, QColor(180, 90, 40));
+  images_[2] = solid_image(64, 64, QColor(40, 180, 90));
   apply_decoded_images();
 }
 
@@ -322,10 +369,10 @@ void StageCursorWidget::set_stage_image_bytes(int index, const QByteArray& bytes
 }
 
 void StageCursorWidget::apply_decoded_images() {
-  const QImage left = images_.count(0) ? images_.at(0) : QImage();
-  const QImage right = images_.count(1) ? images_.at(1) : left;
-  left_->set_stage_images(left, right);
-  right_->set_stage_images(left, right);
+  const QImage left = images_.count(first_stage_) ? images_.at(first_stage_) : QImage();
+  const QImage right = images_.count(first_stage_ + 1) ? images_.at(first_stage_ + 1) : QImage();
+  left_->show_pair(first_stage_, left, right);
+  right_->show_pair(first_stage_, left, right);
 }
 
 void StageCursorWidget::refresh_run_list() {
@@ -351,39 +398,48 @@ void StageCursorWidget::load_live_run(const std::string& run_id) {
     load_label_->setText(QStringLiteral("no control API; demo fixture stays"));
     return;
   }
+  const auto generation = ++generation_;
+  live_ = false;
   load_label_->setText(QStringLiteral("loading %1").arg(QString::fromStdString(run_id)));
   const QString path =
       QStringLiteral("/research/runs/%1/stage-manifest").arg(QString::fromStdString(run_id));
-  api_->get_json(path, this, [this, run_id](const ApiResponse& resp) {
+  api_->get_json(path, this, [this, run_id, generation](const ApiResponse& resp) {
+    if (generation != generation_) return;
     if (!resp.ok) {
       load_label_->setText(QStringLiteral("manifest failed: %1").arg(resp.error));
       return;
     }
+    if (resp.json.object().value(QStringLiteral("run_id")).toString().toStdString() != run_id) {
+      load_label_->setText(QStringLiteral("manifest belongs to another run"));
+      return;
+    }
     if (!load_manifest_json(resp.raw_body.toStdString())) return;
+    live_ = true;
     load_label_->setText(QStringLiteral("live run %1").arg(QString::fromStdString(run_id)));
     fetch_previews();
   });
 }
 
 void StageCursorWidget::fetch_previews() {
-  if (!api_ || manifest_.run_id.empty()) return;
-  const int count = std::min(2, static_cast<int>(manifest_.stages.size()));
-  for (int i = 0; i < count; ++i) {
+  if (!live_ || !api_ || manifest_.run_id.empty()) return;
+  const int stop = std::min(first_stage_ + 2, static_cast<int>(manifest_.stages.size()));
+  for (int i = first_stage_; i < stop; ++i) {
     const std::string preview = manifest_.stages[static_cast<size_t>(i)].preview;
-    if (preview.empty()) continue;
+    if (preview.empty() || !images_.emplace(i, QImage()).second) continue;
     const QString path =
         QStringLiteral("/research/runs/%1/stage-preview?file=%2")
             .arg(QString::fromStdString(manifest_.run_id),
                  QString::fromUtf8(QUrl::toPercentEncoding(QString::fromStdString(preview))));
-    api_->get_bytes(path, [this, i](const ApiResponse& resp) {
-      if (!resp.ok) return;
-      set_stage_image_bytes(i, resp.raw_body);
+    auto view = QPointer<StageCursorWidget>(this);
+    api_->get_bytes(path, [view, i, generation = generation_](const ApiResponse& resp) {
+      if (!view || !resp.ok || generation != view->generation_) return;
+      view->set_stage_image_bytes(i, resp.raw_body);
     });
   }
 }
 
 void StageCursorWidget::move_cursor(double t_ms) {
-  cursor_ms_ = t_ms;
+  if (!std::isfinite(t_ms) || t_ms < 0.0) return;
   shared_cursors().move(manifest_.run_id, t_ms);
   for (StageCursorWidget* widget : open_widgets()) {
     if (widget->manifest_.run_id == manifest_.run_id) widget->sync_from_store();
@@ -396,8 +452,14 @@ void StageCursorWidget::sync_from_store() {
   const auto times = shared_cursors().view_times(manifest_.run_id);
   left_->apply_cursor(times.count("left") ? times.at("left") : t_ms);
   right_->apply_cursor(times.count("right") ? times.at("right") : t_ms);
+  const int first = first_stage_at(manifest_, t_ms);
+  if (first != first_stage_) {
+    first_stage_ = first;
+    apply_decoded_images();
+    fetch_previews();
+  }
   const QSignalBlocker block(slider_);
-  slider_->setValue(static_cast<int>(t_ms));
+  slider_->setValue(static_cast<int>(std::min(t_ms / slider_unit_ms_, static_cast<double>(slider_->maximum()))));
 }
 
 StageCursorScreen::StageCursorScreen(QWidget* parent) {

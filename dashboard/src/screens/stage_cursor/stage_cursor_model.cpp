@@ -2,20 +2,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace rp::dashboard::stage_cursor {
 namespace {
 
-double number_or(const json_lite::Value& raw, const char* key, double fallback) {
-  const auto* v = raw.find(key);
-  if (!v || !v->is_number()) return fallback;
-  return v->type == json_lite::Value::Type::Int ? static_cast<double>(v->int_val) : v->double_val;
+std::optional<double> number(const json_lite::Value* v) {
+  if (!v || !v->is_number()) return std::nullopt;
+  const double n = v->is_int() ? static_cast<double>(v->int_val) : v->double_val;
+  if (!std::isfinite(n)) return std::nullopt;
+  return n;
 }
 
-std::optional<double> opt_number(const json_lite::Value& raw, const char* key) {
-  const auto* v = raw.find(key);
-  if (!v || !v->is_number()) return std::nullopt;
-  return v->type == json_lite::Value::Type::Int ? static_cast<double>(v->int_val) : v->double_val;
+std::optional<double> time_ms(const json_lite::Value* v) {
+  const auto t = number(v);
+  return t && *t >= 0.0 ? t : std::nullopt;
 }
 
 void crop_box(const CoordinateRecord& c, double& x, double& y, double& w, double& h) {
@@ -35,7 +36,7 @@ bool map_source_to_dest(double sx, double sy, const CoordinateRecord& c, double&
     dx = (sx - c.crop_x) * scale + c.pad_left;
     dy = (sy - c.crop_y) * scale + c.pad_top;
   }
-  return true;
+  return std::isfinite(dx) && std::isfinite(dy);
 }
 
 bool map_dest_to_source(double dx, double dy, const CoordinateRecord& c, double& sx, double& sy) {
@@ -49,7 +50,7 @@ bool map_dest_to_source(double dx, double dy, const CoordinateRecord& c, double&
     sx = (dx - c.pad_left) / scale + c.crop_x;
     sy = (dy - c.pad_top) / scale + c.crop_y;
   }
-  return true;
+  return std::isfinite(sx) && std::isfinite(sy);
 }
 
 }  // namespace
@@ -57,44 +58,58 @@ bool map_dest_to_source(double dx, double dy, const CoordinateRecord& c, double&
 CoordinateRecord parse_coords(const json_lite::Value& raw) {
   CoordinateRecord c;
   if (!raw.is_object()) return c;
-  c.width = static_cast<int>(raw.int_or("width"));
-  c.height = static_cast<int>(raw.int_or("height"));
-  c.convention = raw.string_or("convention", "edge");
-  c.crop_x = number_or(raw, "crop_x", 0.0);
-  c.crop_y = number_or(raw, "crop_y", 0.0);
-  c.crop_w = opt_number(raw, "crop_w");
-  c.crop_h = opt_number(raw, "crop_h");
-  c.scale = opt_number(raw, "scale");
-  c.pad_left = static_cast<int>(raw.int_or("pad_left"));
-  c.pad_top = static_cast<int>(raw.int_or("pad_top"));
-  c.pad_right = static_cast<int>(raw.int_or("pad_right"));
-  c.pad_bottom = static_cast<int>(raw.int_or("pad_bottom"));
-  if (const auto* pad = raw.find("padding"); pad && pad->is_array() && pad->arr_val.size() == 4) {
-    auto as_int = [](const json_lite::Value& v) {
-      return v.type == json_lite::Value::Type::Int ? static_cast<int>(v.int_val)
-                                                   : static_cast<int>(std::llround(v.double_val));
-    };
-    c.pad_left = as_int(pad->arr_val[0]);
-    c.pad_top = as_int(pad->arr_val[1]);
-    c.pad_right = as_int(pad->arr_val[2]);
-    c.pad_bottom = as_int(pad->arr_val[3]);
+  c.scale = number(raw.find("scale"));
+  c.has_transform = raw.find("has_transform") ? raw.bool_or("has_transform") : c.scale.has_value();
+  c.nonlinear = raw.find("nonlinear") && raw.bool_or("nonlinear", true);
+  c.convention = raw.find("convention") ? raw.string_or("convention") : "edge";
+  c.parent_hash = raw.string_or("parent_hash");
+  if (const auto* parent = raw.find("parent_hash"); parent && !parent->is_string()) {
+    c.has_transform = false;
   }
-  if (const auto* crop = raw.find("crop"); crop && crop->is_array() && crop->arr_val.size() == 4) {
-    auto as_num = [](const json_lite::Value& v) {
-      return v.type == json_lite::Value::Type::Int ? static_cast<double>(v.int_val) : v.double_val;
-    };
-    c.crop_x = as_num(crop->arr_val[0]);
-    c.crop_y = as_num(crop->arr_val[1]);
-    c.crop_w = as_num(crop->arr_val[2]);
-    c.crop_h = as_num(crop->arr_val[3]);
-  }
+
+  // Never round invalid fields or let malformed arrays become default transforms.
+  auto pixel = [&](const json_lite::Value* v) {
+    if (!v) return 0;
+    const auto n = number(v);
+    if (!n || *n < 0 || *n > std::numeric_limits<int>::max() || std::trunc(*n) != *n) {
+      c.has_transform = false;
+      return 0;
+    }
+    return static_cast<int>(*n);
+  };
+  c.width = pixel(raw.find("width"));
+  c.height = pixel(raw.find("height"));
+  const auto* pad = raw.find("padding");
+  auto padding = [&](const char* key, size_t i) {
+    if (!pad) return pixel(raw.find(key));
+    if (pad->is_array() && pad->arr_val.size() == 4) return pixel(&pad->arr_val[i]);
+    c.has_transform = false;
+    return 0;
+  };
+  c.pad_left = padding("pad_left", 0);
+  c.pad_top = padding("pad_top", 1);
+  c.pad_right = padding("pad_right", 2);
+  c.pad_bottom = padding("pad_bottom", 3);
+  const auto* crop = raw.find("crop");
+  auto component = [&](const char* key, size_t i) -> std::optional<double> {
+    const auto* v = raw.find(key);
+    if (crop) {
+      v = crop->is_array() && crop->arr_val.size() == 4 ? &crop->arr_val[i] : nullptr;
+    } else if (!v || v->is_null()) {
+      return std::nullopt;
+    }
+    const auto n = number(v);
+    if (!n) c.has_transform = false;
+    return n;
+  };
+  c.crop_x = component("crop_x", 0).value_or(0.0);
+  c.crop_y = component("crop_y", 1).value_or(0.0);
+  c.crop_w = component("crop_w", 2);
+  c.crop_h = component("crop_h", 3);
   c.colour_space = raw.string_or("colour_space", "srgb");
   c.dtype = raw.string_or("dtype", "uint8");
-  c.value_min = number_or(raw, "value_min", 0.0);
-  c.value_max = number_or(raw, "value_max", 255.0);
-  c.parent_hash = raw.string_or("parent_hash");
-  c.nonlinear = raw.bool_or("nonlinear");
-  c.has_transform = raw.bool_or("has_transform", c.scale.has_value());
+  c.value_min = number(raw.find("value_min")).value_or(0.0);
+  c.value_max = number(raw.find("value_max")).value_or(255.0);
   return c;
 }
 
@@ -115,14 +130,8 @@ bool parse_manifest(const json_lite::Value& root, StageManifest& out) {
     row.preview = item.string_or("preview");
     row.parent_id = item.string_or("parent_id");
     row.cached = item.bool_or("cached");
-    if (const auto* s = item.find("start_ms"); s && s->is_number()) {
-      row.start_ms = s->type == json_lite::Value::Type::Int ? static_cast<double>(s->int_val)
-                                                           : s->double_val;
-    }
-    if (const auto* e = item.find("end_ms"); e && e->is_number()) {
-      row.end_ms = e->type == json_lite::Value::Type::Int ? static_cast<double>(e->int_val)
-                                                         : e->double_val;
-    }
+    row.start_ms = time_ms(item.find("start_ms"));
+    row.end_ms = time_ms(item.find("end_ms"));
     if (const auto* coords = item.find("coords")) {
       row.coords = parse_coords(*coords);
     } else {
@@ -148,14 +157,8 @@ std::vector<double> parse_samples(const json_lite::Value& root) {
   }
   if (!rows) return samples;
   for (const auto& item : rows->arr_val) {
-    if (item.is_number()) {
-      samples.push_back(item.type == json_lite::Value::Type::Int ? static_cast<double>(item.int_val)
-                                                                : item.double_val);
-    } else if (item.is_object()) {
-      if (const auto* t = item.find("t_ms"); t && t->is_number()) {
-        samples.push_back(t->type == json_lite::Value::Type::Int ? static_cast<double>(t->int_val)
-                                                                : t->double_val);
-      }
+    if (const auto t = time_ms(item.is_object() ? item.find("t_ms") : &item)) {
+      samples.push_back(*t);
     }
   }
   return samples;
@@ -171,8 +174,12 @@ AlignmentResult alignment_test(const CoordinateRecord& coords) {
     result.reason = "nonlinear warp needs its own mapping";
     return result;
   }
-  if (*coords.scale == 0.0) {
-    result.reason = "scale is zero";
+  if (coords.convention != "edge" && coords.convention != "pixel_center") {
+    result.reason = "unknown convention";
+    return result;
+  }
+  if (!std::isfinite(*coords.scale) || *coords.scale <= 0.0) {
+    result.reason = "scale must be finite and positive";
     return result;
   }
   if (coords.width <= 0 || coords.height <= 0) {
@@ -181,6 +188,13 @@ AlignmentResult alignment_test(const CoordinateRecord& coords) {
   }
   double crop_x = 0, crop_y = 0, crop_w = 0, crop_h = 0;
   crop_box(coords, crop_x, crop_y, crop_w, crop_h);
+  if (!std::isfinite(crop_x) || !std::isfinite(crop_y) || !std::isfinite(crop_w) ||
+      !std::isfinite(crop_h) || crop_w <= 0 || crop_h <= 0 || crop_x + crop_w <= crop_x ||
+      crop_y + crop_h <= crop_y || coords.pad_left < 0 || coords.pad_top < 0 ||
+      coords.pad_right < 0 || coords.pad_bottom < 0) {
+    result.reason = "invalid crop or padding";
+    return result;
+  }
   const double probes[5][2] = {
       {crop_x, crop_y},
       {crop_x + crop_w, crop_y},
@@ -247,8 +261,18 @@ AlignmentResult check_codex_fixture() {
 }
 
 std::string overlay_mode(const CoordinateRecord& left, const CoordinateRecord& right) {
-  if (alignment_test(left).ok && alignment_test(right).ok) return "overlay";
-  return "separate";
+  // The viewer blends pixels directly, so the two destination grids must agree.
+  if (!alignment_test(left).ok || !alignment_test(right).ok ||
+      left.parent_hash != right.parent_hash || left.convention != right.convention ||
+      left.width != right.width || left.height != right.height || left.scale != right.scale ||
+      left.crop_x != right.crop_x || left.crop_y != right.crop_y ||
+      left.crop_w.value_or(left.width) != right.crop_w.value_or(right.width) ||
+      left.crop_h.value_or(left.height) != right.crop_h.value_or(right.height) ||
+      left.pad_left != right.pad_left || left.pad_top != right.pad_top ||
+      left.pad_right != right.pad_right || left.pad_bottom != right.pad_bottom) {
+    return "separate";
+  }
+  return "overlay";
 }
 
 TimingMark mark_timing(const StageRow& stage, const std::vector<double>& sample_times_ms) {
@@ -257,7 +281,8 @@ TimingMark mark_timing(const StageRow& stage, const std::vector<double>& sample_
     mark.mark = "cached";
     return mark;
   }
-  if (!stage.start_ms.has_value() || !stage.end_ms.has_value()) {
+  if (!stage.start_ms || !stage.end_ms || !std::isfinite(*stage.start_ms) ||
+      !std::isfinite(*stage.end_ms) || *stage.start_ms < 0 || *stage.end_ms < *stage.start_ms) {
     mark.mark = "incomplete";
     return mark;
   }
@@ -287,6 +312,7 @@ void RunCursorStore::close_view(const std::string& run_id, const std::string& vi
 }
 
 void RunCursorStore::move(const std::string& run_id, double t_ms) {
+  if (!std::isfinite(t_ms) || t_ms < 0.0) return;
   cursors_[run_id] = t_ms;
   auto& views = views_[run_id];
   for (auto& kv : views) kv.second = t_ms;

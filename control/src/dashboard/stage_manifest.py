@@ -13,6 +13,7 @@ loads: each PNG becomes a stage with no transform, so the overlay stays off.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -27,44 +28,64 @@ CODEX_SCALE = 0.5
 CODEX_MAPPED = (10.0, 20.0)
 
 
-def _num(value: Any, default: float | None = None) -> float | None:
-    if isinstance(value, bool) or value is None:
-        return default
-    if isinstance(value, int | float):
-        return float(value)
-    return default
+def _num(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _time_ms(value: Any) -> float | None:
+    number = _num(value)
+    return number if number is not None and number >= 0 else None
+
+
+def _pixel(value: Any) -> int | None:
+    number = _num(value)
+    if number is None or not number.is_integer() or not 0 <= number <= 2**31 - 1:
+        return None
+    return int(number)
 
 
 def parse_coords(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    # Invalid supplied values must not silently become identity transforms.
     data = dict(raw or {})
-    pad = data.get("padding")
-    if isinstance(pad, Sequence) and not isinstance(pad, (str, bytes)) and len(pad) == 4:
-        data["pad_left"], data["pad_top"], data["pad_right"], data["pad_bottom"] = pad
-    crop = data.get("crop")
-    if isinstance(crop, Sequence) and not isinstance(crop, (str, bytes)) and len(crop) == 4:
-        data["crop_x"], data["crop_y"], data["crop_w"], data["crop_h"] = crop
+    valid = True
+    crop_keys = ("crop_x", "crop_y", "crop_w", "crop_h")
+    pad_keys = ("pad_left", "pad_top", "pad_right", "pad_bottom")
+    for field_name, keys in (("crop", crop_keys), ("padding", pad_keys)):
+        if field_name not in data:
+            continue
+        values = data[field_name]
+        if not isinstance(values, (list, tuple)) or len(values) != 4 or any(v is None for v in values):
+            valid = False
+        else:
+            data.update(zip(keys, values, strict=True))
+    pixels = {key: _pixel(data.get(key, 0)) for key in ("width", "height", *pad_keys)}
+    crop = {key: _num(data.get(key)) for key in crop_keys}
+    if None in pixels.values() or any(data.get(k) is not None and v is None for k, v in crop.items()):
+        valid = False
+    crop["crop_x"] = crop["crop_x"] or 0.0
+    crop["crop_y"] = crop["crop_y"] or 0.0
     scale = _num(data.get("scale"))
-    has_transform = bool(data.get("has_transform", scale is not None))
+    parent = data.get("parent_hash", "")
+    value_max = _num(data.get("value_max"))
+    has_transform = data.get("has_transform", scale is not None) is True
     return {
-        "width": int(data.get("width") or 0),
-        "height": int(data.get("height") or 0),
-        "convention": str(data.get("convention") or "edge"),
-        "crop_x": _num(data.get("crop_x"), 0.0),
-        "crop_y": _num(data.get("crop_y"), 0.0),
-        "crop_w": _num(data.get("crop_w")),
-        "crop_h": _num(data.get("crop_h")),
+        **{key: value or 0 for key, value in pixels.items()},
+        **crop,
+        "convention": str(data.get("convention", "edge")),
         "scale": scale,
-        "pad_left": int(data.get("pad_left") or 0),
-        "pad_top": int(data.get("pad_top") or 0),
-        "pad_right": int(data.get("pad_right") or 0),
-        "pad_bottom": int(data.get("pad_bottom") or 0),
         "colour_space": str(data.get("colour_space") or "srgb"),
         "dtype": str(data.get("dtype") or "uint8"),
-        "value_min": float(data.get("value_min") or 0.0),
-        "value_max": float(data.get("value_max") or 255.0),
-        "parent_hash": str(data.get("parent_hash") or ""),
-        "nonlinear": bool(data.get("nonlinear", False)),
-        "has_transform": has_transform,
+        "value_min": _num(data.get("value_min")) or 0.0,
+        "value_max": 255.0 if value_max is None else value_max,
+        "parent_hash": parent if isinstance(parent, str) else "",
+        "nonlinear": data.get("nonlinear", False) is not False,
+        "has_transform": valid and isinstance(parent, str) and has_transform,
     }
 
 
@@ -76,12 +97,21 @@ def _crop_box(coords: Mapping[str, Any]) -> tuple[float, float, float, float]:
     return float(coords.get("crop_x") or 0.0), float(coords.get("crop_y") or 0.0), crop_w, crop_h
 
 
-def map_source_to_dest(sx: float, sy: float, coords: Mapping[str, Any]) -> tuple[float, float]:
-    if not coords.get("has_transform") or coords.get("scale") is None:
+def _checked_scale(coords: Mapping[str, Any]) -> float:
+    if coords.get("has_transform") is not True or coords.get("scale") is None:
         raise ValueError("missing transform")
     if coords.get("nonlinear"):
         raise ValueError("nonlinear warp needs its own mapping")
-    scale = float(coords["scale"])
+    if coords.get("convention", "edge") not in ("edge", "pixel_center"):
+        raise ValueError("unknown convention")
+    scale = _num(coords.get("scale"))
+    if scale is None or scale <= 0:
+        raise ValueError("scale must be finite and positive")
+    return scale
+
+
+def map_source_to_dest(sx: float, sy: float, coords: Mapping[str, Any]) -> tuple[float, float]:
+    scale = _checked_scale(coords)
     crop_x, crop_y, _, _ = _crop_box(coords)
     if coords.get("convention") == "pixel_center":
         dx = (sx + 0.5 - crop_x) * scale - 0.5 + int(coords.get("pad_left") or 0)
@@ -89,17 +119,13 @@ def map_source_to_dest(sx: float, sy: float, coords: Mapping[str, Any]) -> tuple
     else:
         dx = (sx - crop_x) * scale + int(coords.get("pad_left") or 0)
         dy = (sy - crop_y) * scale + int(coords.get("pad_top") or 0)
+    if not math.isfinite(dx) or not math.isfinite(dy):
+        raise ValueError("non-finite mapping")
     return dx, dy
 
 
 def map_dest_to_source(dx: float, dy: float, coords: Mapping[str, Any]) -> tuple[float, float]:
-    if not coords.get("has_transform") or coords.get("scale") is None:
-        raise ValueError("missing transform")
-    if coords.get("nonlinear"):
-        raise ValueError("nonlinear warp needs its own mapping")
-    scale = float(coords["scale"])
-    if scale == 0.0:
-        raise ValueError("scale is zero")
+    scale = _checked_scale(coords)
     crop_x, crop_y, _, _ = _crop_box(coords)
     if coords.get("convention") == "pixel_center":
         sx = (dx - int(coords.get("pad_left") or 0) + 0.5) / scale - 0.5 + crop_x
@@ -107,20 +133,25 @@ def map_dest_to_source(dx: float, dy: float, coords: Mapping[str, Any]) -> tuple
     else:
         sx = (dx - int(coords.get("pad_left") or 0)) / scale + crop_x
         sy = (dy - int(coords.get("pad_top") or 0)) / scale + crop_y
+    if not math.isfinite(sx) or not math.isfinite(sy):
+        raise ValueError("non-finite mapping")
     return sx, sy
 
 
 def alignment_test(coords: Mapping[str, Any], *, tolerance_px: float = ALIGN_TOLERANCE_PX) -> dict[str, Any]:
+    """Forward-and-invert centre and corners, failing closed on invalid transforms."""
     parsed = parse_coords(coords)
-    if not parsed["has_transform"] or parsed["scale"] is None:
-        return {"ok": False, "reason": "missing transform", "max_error_px": None}
-    if parsed["nonlinear"]:
-        return {"ok": False, "reason": "nonlinear warp needs its own mapping", "max_error_px": None}
-    if parsed["scale"] == 0.0:
-        return {"ok": False, "reason": "scale is zero", "max_error_px": None}
-    if parsed["width"] <= 0 or parsed["height"] <= 0:
-        return {"ok": False, "reason": "empty coordinate space", "max_error_px": None}
-    crop_x, crop_y, crop_w, crop_h = _crop_box(parsed)
+    try:
+        _checked_scale(parsed)
+        if parsed["width"] <= 0 or parsed["height"] <= 0:
+            raise ValueError("empty coordinate space")
+        if _num(tolerance_px) is None or tolerance_px < 0:
+            raise ValueError("invalid alignment tolerance")
+        crop_x, crop_y, crop_w, crop_h = _crop_box(parsed)
+        if crop_w <= 0 or crop_h <= 0 or crop_x + crop_w <= crop_x or crop_y + crop_h <= crop_y:
+            raise ValueError("empty crop")
+    except ValueError as exc:
+        return {"ok": False, "reason": str(exc), "max_error_px": None}
     probes = (
         (crop_x, crop_y),
         (crop_x + crop_w, crop_y),
@@ -134,6 +165,8 @@ def alignment_test(coords: Mapping[str, Any], *, tolerance_px: float = ALIGN_TOL
             dx, dy = map_source_to_dest(sx, sy, parsed)
             ix, iy = map_dest_to_source(dx, dy, parsed)
             max_error = max(max_error, abs(ix - sx), abs(iy - sy))
+            if not math.isfinite(max_error):
+                raise ValueError("non-finite alignment error")
     except ValueError as exc:
         return {"ok": False, "reason": str(exc), "max_error_px": None}
     if max_error > tolerance_px:
@@ -168,38 +201,31 @@ def check_codex_fixture() -> dict[str, Any]:
 
 
 def overlay_mode(left: Mapping[str, Any], right: Mapping[str, Any]) -> str:
-    if alignment_test(left)["ok"] and alignment_test(right)["ok"]:
-        return "overlay"
-    return "separate"
+    """The viewer blends pixels directly, so the two destination grids must agree."""
+    left, right = parse_coords(left), parse_coords(right)
+    if not alignment_test(left)["ok"] or not alignment_test(right)["ok"]:
+        return "separate"
+    fields = (
+        "width", "height", "convention", "scale", "pad_left", "pad_top", "pad_right", "pad_bottom", "parent_hash"
+    )
+    if _crop_box(left) != _crop_box(right) or any(left[key] != right[key] for key in fields):
+        return "separate"
+    return "overlay"
 
 
 def mark_node(stage: Mapping[str, Any]) -> dict[str, Any]:
-    if stage.get("cached"):
-        return {
-            "stage_id": stage.get("stage_id"),
-            "node_id": stage.get("node_id"),
-            "mark": "cached",
-            "start_ms": None,
-            "end_ms": None,
-            "duration_ms": None,
-        }
-    start, end = stage.get("start_ms"), stage.get("end_ms")
-    if not isinstance(start, int | float) or not isinstance(end, int | float):
-        return {
-            "stage_id": stage.get("stage_id"),
-            "node_id": stage.get("node_id"),
-            "mark": "incomplete",
-            "start_ms": start,
-            "end_ms": end,
-            "duration_ms": None,
-        }
+    """Only measured, ordered timestamps describe a timed interval."""
+    cached = stage.get("cached") is True
+    start = None if cached else _time_ms(stage.get("start_ms"))
+    end = None if cached else _time_ms(stage.get("end_ms"))
+    duration = end - start if start is not None and end is not None and start <= end else None
     return {
         "stage_id": stage.get("stage_id"),
         "node_id": stage.get("node_id"),
-        "mark": "timed",
-        "start_ms": float(start),
-        "end_ms": float(end),
-        "duration_ms": float(end) - float(start),
+        "mark": "cached" if cached else "timed" if duration is not None else "incomplete",
+        "start_ms": start,
+        "end_ms": end,
+        "duration_ms": duration,
     }
 
 
@@ -213,7 +239,7 @@ def mark_interval(stage: Mapping[str, Any], samples: Sequence[Mapping[str, Any]]
     inside = [
         sample
         for sample in samples
-        if isinstance(sample.get("t_ms"), int | float) and start <= float(sample["t_ms"]) <= end
+        if isinstance(sample, Mapping) and (t := _time_ms(sample.get("t_ms"))) is not None and start <= t <= end
     ]
     node["sample_count"] = len(inside)
     node["sample_mark"] = "sampled" if inside else "unsampled"
@@ -239,6 +265,8 @@ class RunCursorStore:
             views.pop(view_id, None)
 
     def move(self, run_id: str, t_ms: float) -> dict[str, Any]:
+        if _time_ms(t_ms) is None:
+            return {"run_id": run_id, "t_ms": self.cursor(run_id), "views": self.view_times(run_id)}
         self._cursors[run_id] = float(t_ms)
         views = self._views.setdefault(run_id, {})
         for view_id in list(views):
@@ -255,20 +283,22 @@ def project_manifest(
     pipeline = str(raw.get("pipeline") or "")
     if pipeline not in PIPELINES:
         raise ValueError(f"unknown pipeline {pipeline!r}")
-    sample_rows = list(samples or [])
+    sample_rows = [
+        row for row in samples or []
+        if isinstance(row, Mapping) and _time_ms(row.get("t_ms")) is not None
+    ]
     stages_out: list[dict[str, Any]] = []
-    parsed_coords: list[dict[str, Any]] = []
     for item in raw.get("stages") or []:
         if not isinstance(item, Mapping):
             continue
-        coords = parse_coords(item.get("coords") if isinstance(item.get("coords"), Mapping) else item)
-        parsed_coords.append(coords)
+        coords_raw = item.get("coords", item)
+        coords = parse_coords(coords_raw if isinstance(coords_raw, Mapping) else None)
         stages_out.append(
             {
                 "stage_id": item.get("stage_id"),
                 "pipeline": item.get("pipeline") or pipeline,
                 "node_id": item.get("node_id"),
-                "cached": bool(item.get("cached", False)),
+                "cached": item.get("cached") is True,
                 "preview": str(item.get("preview") or ""),
                 "parent_id": str(item.get("parent_id") or ""),
                 "coords": coords,
@@ -277,8 +307,10 @@ def project_manifest(
             }
         )
     mode = "separate"
-    if len(parsed_coords) >= 2:
-        mode = overlay_mode(parsed_coords[0], parsed_coords[1])
+    if len(stages_out) >= 2:
+        left, right = stages_out[:2]
+        if left["parent_id"] == right["parent_id"] and left["pipeline"] == right["pipeline"]:
+            mode = overlay_mode(left["coords"], right["coords"])
     return {
         "schema": str(raw.get("schema") or SCHEMA),
         "run_id": str(raw.get("run_id") or ""),
@@ -324,10 +356,9 @@ def load_samples(run: Path) -> list[dict[str, Any]]:
             continue
         out: list[dict[str, Any]] = []
         for item in rows:
-            if isinstance(item, Mapping) and isinstance(item.get("t_ms"), int | float):
-                out.append({"t_ms": float(item["t_ms"])})
-            elif isinstance(item, int | float) and not isinstance(item, bool):
-                out.append({"t_ms": float(item)})
+            t = _time_ms(item.get("t_ms") if isinstance(item, Mapping) else item)
+            if t is not None:
+                out.append({"t_ms": t})
         return out
     return []
 
@@ -370,9 +401,8 @@ def load_run_manifest(run_id: str) -> dict[str, Any]:
         raw = _load_json(path)
         if not isinstance(raw, dict):
             raise JobError("stage manifest is not an object", 400)
-        if not raw.get("run_id"):
-            raw = dict(raw)
-            raw["run_id"] = run_id
+        # A copied manifest must not redirect preview requests to its original run.
+        raw["run_id"] = run_id
     else:
         raw = synthesize_manifest(run_id, run)
         if not raw["stages"]:
@@ -386,8 +416,8 @@ def load_run_manifest(run_id: str) -> dict[str, Any]:
         source = stages_in[index] if index < len(stages_in) else {}
         stage["preview"] = _stage_preview(source)
         stage["parent_id"] = str(source.get("parent_id") or "")
-        stage["start_ms"] = source.get("start_ms")
-        stage["end_ms"] = source.get("end_ms")
+        stage["start_ms"] = _time_ms(source.get("start_ms"))
+        stage["end_ms"] = _time_ms(source.get("end_ms"))
     projected["source"] = MANIFEST_NAME if path.is_file() else "synthesized"
     return projected
 
