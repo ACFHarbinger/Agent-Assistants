@@ -119,6 +119,20 @@ overseer-read routes (`GET /practice-drills`, `GET /practice-drills/{slug}`)
 and one audited overseer write (`POST /practice-drills/{slug}/submit`).
 Cross writes the attempt; Lean, HiGHS and a shortest-path check score it.
 A wrong answer is stored unchanged. `test/test_practice_drills.py` and
+`test/fixtures/route_golden.json` cover scoring and route access.
+
+## Today
+
+`src/server/rp_table.py` binds the daily summary and four audited writes
+for habit check-ins, inbox capture, task status and card grading.
+`test/test_today.py` and `test/fixtures/route_golden.json` cover the routes.
+
+## Card designer (#643)
+
+`src/dashboard/overseer/economy.py` adds card templates, evaluation and draft
+storage. The routes under `/economy/cards` restrict draft saves to the overseer.
+`test/test_operations.py` checks the card operations.
+
 ## Hands-on time log (#653)
 The app adds `src/dashboard/time_log.py` after the pin. The bindings in
 `src/server/rp_handlers.py` and `src/server/rp_table.py` expose `GET /time-log`

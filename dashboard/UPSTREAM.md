@@ -341,10 +341,10 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/tiles/atlas_tiles_widget.cpp` | adapted | Invalidating the plate also invalidates pending tile builds so an older image cannot repopulate the overlay. Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/tiles/atlas_tiles_widget_pyramid.cpp` | ca-only | Definitions split out of `atlas_tiles_widget.cpp`. |
 | `src/screens/atlas/tiles/atlas_tiles_widget.hpp` | verbatim | |
-| `src/screens/bench_review/bench_review_model.cpp` | verbatim | |
-| `src/screens/bench_review/bench_review_model.hpp` | verbatim | |
-| `src/screens/bench_review/bench_review_screen.cpp` | verbatim | |
-| `src/screens/bench_review/bench_review_screen.hpp` | verbatim | |
+| `src/screens/bench_review/bench_review_model.cpp` | adapted | Parses unified diffs and locks the selected line before revealing a drill answer (#646). |
+| `src/screens/bench_review/bench_review_model.hpp` | adapted | Defines drill lines, attempts and scores. |
+| `src/screens/bench_review/bench_review_screen.cpp` | adapted | Displays the diff, accepts a guess and reveals the planted issue. |
+| `src/screens/bench_review/bench_review_screen.hpp` | adapted | Declares drill controls and state. |
 | `src/screens/bench_review/register.cpp` | verbatim | |
 | `src/screens/bench_review/register.hpp` | verbatim | |
 | `src/screens/bot_arena/bot_arena_model.cpp` | ca-only | HITL bot arena (#651): catalog and match parsing. |
@@ -553,7 +553,7 @@ did not are verbatim at the new pin.
 | `src/screens/ca_topology/topology_core.hpp` | ca-only |  |
 | `src/screens/ballots/ballots_model.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
 | `src/screens/ballots/ballots_model.hpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
-| `src/screens/ballots/ballots_screen.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
+| `src/screens/ballots/ballots_screen.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). Adds answer-first ballots and side-by-side comparison (#642). |
 | `src/screens/ballots/ballots_screen.hpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
 | `src/screens/ballots/register.cpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
 | `src/screens/ballots/register.hpp` | ca-only | Native Ballot & Review Hub (UI-OVERHAUL-02 / #637). |
@@ -597,7 +597,7 @@ did not are verbatim at the new pin.
 | `src/screens/cast/cast_reply.cpp` | verbatim | |
 | `src/screens/cast/cast_reply.hpp` | verbatim | |
 | `src/screens/cast/cast_scatter_chart.cpp` | verbatim | |
-| `src/screens/cast/cast_screen.cpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
+| `src/screens/cast/cast_screen.cpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. Restores the selected Cast view. |
 | `src/screens/cast/cast_screen.hpp` | adapted | Card Editor tab. Opens the profile's character in Figure Lab. |
 | `src/screens/cast/cast_squads_view.cpp` | verbatim | |
 | `src/screens/cast/cast_squads_view.hpp` | verbatim | |
@@ -652,10 +652,10 @@ did not are verbatim at the new pin.
 | `src/screens/drafts/drafts_screen.cpp` | verbatim | |
 | `src/screens/drafts/drafts_screen.hpp` | verbatim | |
 | `src/screens/economy/README.md` | verbatim | |
-| `src/screens/economy/economy_model.cpp` | verbatim | |
-| `src/screens/economy/economy_model.hpp` | verbatim | |
-| `src/screens/economy/economy_screen.cpp` | verbatim | |
-| `src/screens/economy/economy_screen.hpp` | verbatim | |
+| `src/screens/economy/economy_model.cpp` | adapted | Builds draft and evaluation requests and computes a local card balance preview (#643). |
+| `src/screens/economy/economy_model.hpp` | adapted | Defines draft, catalogue and balance result types. |
+| `src/screens/economy/economy_screen.cpp` | adapted | Adds the card designer with balance feedback and draft saving. |
+| `src/screens/economy/economy_screen.hpp` | adapted | Declares designer controls and draft state. |
 | `src/screens/economy/register.cpp` | verbatim | |
 | `src/screens/economy/register.hpp` | verbatim | |
 | `src/screens/editor/README.md` | adapted | Document the Notes tab and the vault routes used by the shared editor. |
@@ -843,12 +843,12 @@ did not are verbatim at the new pin.
 | `src/screens/inspect/register.cpp` | verbatim | |
 | `src/screens/inspect/register.hpp` | verbatim | |
 | `src/screens/jobs/README.md` | verbatim | |
-| `src/screens/jobs/jobs_model.cpp` | verbatim | |
-| `src/screens/jobs/jobs_model.hpp` | verbatim | |
+| `src/screens/jobs/jobs_model.cpp` | adapted | Combines four job sources, reconciles delayed history and estimates resources (#557). |
+| `src/screens/jobs/jobs_model.hpp` | adapted | Defines providers, peak samples and resource estimates. |
 | `src/screens/jobs/jobs_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer. The filter row wraps, and the columns start wide enough for their controls. |
 | `src/screens/jobs/jobs_screen_queue.cpp` | ca-only | Definitions split out of `jobs_screen.cpp`. |
 | `src/screens/jobs/jobs_screen_workbench.cpp` | ca-only | Definitions split out of `jobs_screen.cpp`. |
-| `src/screens/jobs/jobs_screen.hpp` | adapted | Names the widths its columns start with. |
+| `src/screens/jobs/jobs_screen.hpp` | adapted | Names the widths its columns start with. Tracks unified listings and resource estimates. |
 | `src/screens/jobs/register.cpp` | verbatim | |
 | `src/screens/jobs/register.hpp` | verbatim | |
 | `src/screens/library/README.md` | adapted | Document vault browsing and opening notes in Editor. |
@@ -962,10 +962,10 @@ did not are verbatim at the new pin.
 | `src/screens/report/README.md` | verbatim | |
 | `src/screens/report/register.cpp` | verbatim | |
 | `src/screens/report/register.hpp` | verbatim | |
-| `src/screens/report/report_model.cpp` | verbatim | |
-| `src/screens/report/report_model.hpp` | verbatim | |
-| `src/screens/report/report_screen.cpp` | verbatim | |
-| `src/screens/report/report_screen.hpp` | verbatim | |
+| `src/screens/report/report_model.cpp` | adapted | Parses surviving mutants, compares sources and tracks verdicts (#647). |
+| `src/screens/report/report_model.hpp` | adapted | Defines challenges, test outcomes and hunt progress. |
+| `src/screens/report/report_screen.cpp` | adapted | Adds Mutant Hunt for writing and running a test against both versions. |
+| `src/screens/report/report_screen.hpp` | adapted | Declares hunt controls and run state. |
 | `src/screens/report_card/README.md` | ca-only | Advisory training report card and checkpoint tournament (#553). |
 | `src/screens/report_card/register.cpp` | ca-only | |
 | `src/screens/report_card/register.hpp` | ca-only | |
@@ -1086,10 +1086,10 @@ did not are verbatim at the new pin.
 | `src/screens/stats/README.md` | verbatim | |
 | `src/screens/stats/register.cpp` | verbatim | |
 | `src/screens/stats/register.hpp` | verbatim | |
-| `src/screens/stats/stats_model.cpp` | verbatim | |
-| `src/screens/stats/stats_model.hpp` | verbatim | |
-| `src/screens/stats/stats_screen.cpp` | verbatim | |
-| `src/screens/stats/stats_screen.hpp` | verbatim | |
+| `src/screens/stats/stats_model.cpp` | adapted | Extracts a palette, scores blind colour mixes and tracks directional error (#648). |
+| `src/screens/stats/stats_model.hpp` | adapted | Defines colour conversions, study trials and bias metrics. |
+| `src/screens/stats/stats_screen.cpp` | adapted | Adds the blind mixing exercise and colour difference reveal. |
+| `src/screens/stats/stats_screen.hpp` | adapted | Declares Colour Study controls and session state. |
 | `src/screens/stage_cursor/register.cpp` | ca-only | #556 first slice: Stage Cursor screen factory. |
 | `src/screens/stage_cursor/register.hpp` | ca-only | |
 | `src/screens/stage_cursor/stage_cursor_model.cpp` | ca-only | Alignment gate, cached/unsampled marks, one cursor per run. |
@@ -1215,7 +1215,7 @@ did not are verbatim at the new pin.
 | `src/screens/workbench/workbench_widget_detail.hpp` | ca-only | Helpers and private types split out of `workbench_widget.cpp`. |
 | `src/screens/workbench/workbench_widget_inspector.cpp` | ca-only | Definitions split out of `workbench_widget.cpp`. |
 | `src/screens/workbench/workbench_widget_run.cpp` | ca-only | Definitions split out of `workbench_widget.cpp`. |
-| `src/screens/workbench/workbench_widget.hpp` | verbatim | |
+| `src/screens/workbench/workbench_widget.hpp` | adapted | Declares prompt editing and comparison controls for past runs (#645). |
 | `src/screens/whiteboard/register.cpp` | ca-only |  |
 | `src/screens/whiteboard/register.hpp` | ca-only |  |
 | `src/screens/whiteboard/whiteboard_canvas.cpp` | ca-only | QGraphicsView canvas: note cards and typed relation arrows. |
@@ -1363,8 +1363,8 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/tiles/atlas_poster_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Waits for the off-thread landmark icons before exporting. Reads the lore index fixture from this repository's `control/`, not the host's. |
 | `test/screens/atlas/tiles/atlas_tiles_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Takes RP's later comment, which no longer counts the buildings. |
 | `test/screens/atlas/tiles/atlas_tiles_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |
-| `test/screens/bench_review/bench_review_core_test.cpp` | verbatim | |
-| `test/screens/bench_review/bench_review_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/bench_review/bench_review_core_test.cpp` | adapted | Checks diff parsing and attempt scoring. |
+| `test/screens/bench_review/bench_review_gui_smoke_test.cpp` | adapted | Exercises the attempt and reveal controls. |
 | `test/screens/bot_arena/bot_arena_core_test.cpp` | ca-only | HITL bot arena core tests (#651). |
 | `test/screens/bot_arena/bot_arena_gui_smoke_test.cpp` | ca-only | HITL bot arena GUI smoke (#651). |
 | `test/screens/blind/blind_core_test.cpp` | adapted | Also tests the win-reason reply and request body. |
@@ -1433,7 +1433,7 @@ did not are verbatim at the new pin.
 | `test/screens/cast/cast_core_test.cpp` | adapted | Parses the M2 trait map, representation, radar and drift payloads, M3 library counts, and M4 notes. |
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
-| `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Checks Studio character and lineup navigation. |
+| `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Checks Studio character and lineup navigation. Checks view persistence and accessibility. |
 | `test/screens/cast/cast_gui_states_test.cpp` | adapted | Checks that a failed health refresh preserves the last good data. |
 | `test/screens/cast/cast_gui_wheel_test.cpp` | verbatim | |
 | `test/screens/cast/fixtures/composition.json` | verbatim | |
@@ -1464,8 +1464,8 @@ did not are verbatim at the new pin.
 | `test/screens/drafts/drafts_core_test.cpp` | verbatim | |
 | `test/screens/drafts/drafts_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/drafts/drafts_live_test.cpp` | verbatim | |
-| `test/screens/economy/economy_core_test.cpp` | verbatim | |
-| `test/screens/economy/economy_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/economy/economy_core_test.cpp` | adapted | Checks card data, request payloads and local evaluation. |
+| `test/screens/economy/economy_gui_smoke_test.cpp` | adapted | Checks the blank designer and draft preservation. |
 | `test/screens/editor/editor_core_test.cpp` | adapted | Check note payloads, wiki links, math spans and vault paths. |
 | `test/screens/editor/editor_gui_smoke_test.cpp` | adapted | Test both editor tabs and note navigation by title or identifier. |
 | `test/screens/extract/extract_side_core_test.cpp` | adapted | Cases for allowed dataset folders and the protected Outfits and Provenance. |
@@ -1504,8 +1504,8 @@ did not are verbatim at the new pin.
 | `test/screens/inspect/inspect_core_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. |
 | `test/screens/inspect/inspect_gui_smoke_test.cpp` | adapted | Support aligned overlays and asynchronous comparison jobs. Loads 4K pairs, late replies, closing mid-decode and all modes by keyboard. |
 | `test/screens/inspect/png_spy.json` | ca-only | Metadata of the image plugin in `inspect_gui_smoke_test.cpp`. |
-| `test/screens/jobs/jobs_core_test.cpp` | verbatim | |
-| `test/screens/jobs/jobs_gui_smoke_test.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. |
+| `test/screens/jobs/jobs_core_test.cpp` | adapted | Checks provider parsing, delayed history and resource estimates. |
+| `test/screens/jobs/jobs_gui_smoke_test.cpp` | adapted | The server-down hint names this app's `just app control`; Rogue Play's server and its recipe are gone. Includes the unified job list. |
 | `test/screens/jobs/jobs_live_test.cpp` | verbatim | |
 | `test/screens/library/library_core_test.cpp` | adapted | Cover parsing and filtering notes, folder names and the vault endpoint. |
 | `test/screens/library/library_gui_smoke_test.cpp` | adapted | Verify the vault list reflects the notes supplied to the widget. |
@@ -1532,8 +1532,8 @@ did not are verbatim at the new pin.
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |
 | `test/screens/provenance_join/provenance_join_core_test.cpp` | ca-only | Provenance join core tests. |
 | `test/screens/provenance_join/provenance_join_gui_smoke_test.cpp` | ca-only | Provenance join GUI smoke; IsolatedSettings. |
-| `test/screens/report/report_core_test.cpp` | verbatim | |
-| `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/report/report_core_test.cpp` | adapted | Checks diffs, challenges and verdicts. |
+| `test/screens/report/report_gui_smoke_test.cpp` | adapted | Exercises the Mutant Hunt workspace. |
 | `test/screens/report_card/fixtures/lora_complete.json` | ca-only | Hand-read recorded LoRA run card (#553). |
 | `test/screens/report_card/fixtures/lora_partial.json` | ca-only | Hand-read partial recorded run card (#553). |
 | `test/screens/report_card/fixtures/toy.json` | ca-only | Hand-read toy run card (#553). |
@@ -1610,8 +1610,8 @@ did not are verbatim at the new pin.
 | `test/screens/server/server_gui_smoke_test.cpp` | merged | RP's tests with default port 8878. |
 | `test/screens/server_path/server_path_dialog_test.cpp` | ca-only | Fake transport. |
 | `test/screens/server_path/server_path_fields_test.cpp` | ca-only | Each Agents path field opens the picker. |
-| `test/screens/stats/stats_core_test.cpp` | verbatim | |
-| `test/screens/stats/stats_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/stats/stats_core_test.cpp` | adapted | Checks conversions, palette extraction and trial metrics. |
+| `test/screens/stats/stats_gui_smoke_test.cpp` | adapted | Exercises blind mixing and the reveal step. |
 | `test/screens/stitch/pan_labeler_core_test.cpp` | ca-only | Cut toggle, pan spans, suggestion import, and anonymized JSON round-trip. |
 | `test/screens/stitch/pan_labeler_gui_smoke_test.cpp` | ca-only | Offscreen keyboard labelling and anonymized save on synthetic PNGs. |
 | `test/screens/stitch/stitch_core_test.cpp` | adapted | Cases for an allowed dataset folder and the protected Provenance. Updates `StitchInputItem` aggregate initializers for zero `-Wmissing-field-initializers` (#597). |
@@ -1640,8 +1640,8 @@ did not are verbatim at the new pin.
 | `test/screens/training/training_core_test.cpp` | adapted | Checks epoch selection and saved sample alignment against a comparison fixture. |
 | `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |
-| `test/screens/workbench/workbench_core_test.cpp` | verbatim | |
-| `test/screens/workbench/workbench_gui_smoke_test.cpp` | adapted | Checks that Stop reaches the run even when requested before launch completes. |
+| `test/screens/workbench/workbench_core_test.cpp` | adapted | Checks manual prompt metrics and comparison with past runs. |
+| `test/screens/workbench/workbench_gui_smoke_test.cpp` | adapted | Checks that Stop reaches the run even when requested before launch completes. Also exercises the manual prompt editor. |
 | `test/screens/whiteboard/whiteboard_core_test.cpp` | ca-only |  |
 | `test/screens/whiteboard/whiteboard_gui_smoke_test.cpp` | ca-only | |
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
@@ -1733,3 +1733,9 @@ did not are verbatim at the new pin.
 | `test/screens/today/today_core_test.cpp` | ca-only | Tests daily summary parsing and action payloads. |
 | `test/screens/today/today_gui_smoke_test.cpp` | ca-only | Exercises Today controls offscreen. |
 | `test/screens/training/checkpoint_compare_fixture.json` | ca-only | Saved run samples for checkpoint comparison tests. |
+| `src/screens/figure_lab/core/sketch_proportion.cpp` | ca-only | Calculates proportion errors from marked points (#644). |
+| `src/screens/figure_lab/core/sketch_proportion.hpp` | ca-only | Sketch measurements and comparison types. |
+| `src/screens/figure_lab/screen/sketch_check_panel.cpp` | ca-only | Sketch input and proportion feedback panel. |
+| `src/screens/figure_lab/screen/sketch_check_panel.hpp` | ca-only | Sketch check panel interface. |
+| `src/screens/workbench/workbench_prompt_compare.hpp` | ca-only | Manual prompt statistics and diff types (#645). |
+| `test/screens/figure_lab/core/sketch_proportion_test.cpp` | ca-only | Tests the sketch proportion calculations. |
