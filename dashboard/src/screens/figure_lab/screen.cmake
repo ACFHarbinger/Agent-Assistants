@@ -10,7 +10,7 @@ if(TARGET dashboard_api AND TARGET figure_lab_canvas2d_qt AND TARGET figure_lab_
     QT art_inspector.cpp art_inspector.hpp figure_lab_api.cpp figure_lab_api.hpp figure_lab_fetch.cpp figure_lab_m3.cpp
       figure_lab_m3.hpp figure_lab_m4.cpp figure_lab_m4.hpp figure_lab_pane2d.cpp figure_lab_pane3d.cpp figure_lab_panes.hpp
       figure_lab_screen.hpp figure_lab_traitmap.cpp figure_lab_traitmap.hpp figure_lab_widget.cpp
-      register.cpp register.hpp
+      sketch_check_panel.cpp sketch_check_panel.hpp register.cpp register.hpp
     QT_LINK figure_lab_canvas2d_qt figure_lab_view3d_qt screen_common_qt Qt6::Widgets Qt6::Network Qt6::Concurrent
     API)
 

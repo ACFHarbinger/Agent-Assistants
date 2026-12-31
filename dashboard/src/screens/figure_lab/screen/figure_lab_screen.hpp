@@ -59,6 +59,7 @@ namespace rp::dashboard::figure_lab {
 class Pane2D;
 class Pane3D;
 class ArtInspector;
+class SketchCheckPanel;
 class TraitMapGrid;
 
 // Slider ranges, in tenths of a percent (1000 = unchanged).
@@ -85,6 +86,8 @@ class FigureLabWidget : public QWidget {
   bool subjects_loaded() const { return !subjects_.isEmpty(); }
   void show_studio();
   void show_traitmap();
+  void show_sketch_check();
+  SketchCheckPanel* sketch_check_panel() const { return sketch_check_; }
 
   // Selection. select_subject loads that subject; select_subjects selects several in the list
   // and loads the first (a trait-map cell click).
@@ -302,6 +305,7 @@ class FigureLabWidget : public QWidget {
   QLabel* traitmap_status_ = nullptr;
   M3Panel* m3_ = nullptr;
   M4Panel* m4_ = nullptr;
+  SketchCheckPanel* sketch_check_ = nullptr;
   double lineup_station_ = 0.62;
 };
 

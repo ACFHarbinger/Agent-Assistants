@@ -72,6 +72,7 @@ void test_paths() {
 void test_subjects() {
   const QByteArray body = R"({"subjects": [
     {"id": "testa", "name": "Test A", "category": "staff",
+     "head_heights": 7.5,
      "targets": {"height_cm": 170, "height_class": "average", "build": "athletic", "bust": "medium"},
      "concepts": [{"form": "base", "lock": 0, "art_url": "/cast/art?id=testa&index=0",
                    "sha256": "ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
@@ -87,6 +88,7 @@ void test_subjects() {
   if (subjects.size() != 2) return;
   const Subject& a = subjects[0];
   CHECK(a.id == "testa" && a.targets.height_cm && near(*a.targets.height_cm, 170));
+  CHECK(a.head_heights && near(*a.head_heights, 7.5));
   CHECK(a.targets.bust_grade == "medium" && a.targets.build == "athletic");
   CHECK(a.concepts.size() == 3 && a.models.size() == 1 && a.models[0].bytes == 2048);
   // The lock's sha256 is kept (lower-cased) only when it is a sha256.

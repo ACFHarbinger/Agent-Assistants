@@ -37,6 +37,7 @@
 #include "screens/figure_lab/screen/figure_lab_panes.hpp"
 #include "screens/figure_lab/screen/figure_lab_screen.hpp"
 #include "screens/figure_lab/screen/figure_lab_traitmap.hpp"
+#include "screens/figure_lab/screen/sketch_check_panel.hpp"
 #include "ui/theme/theme_metrics.hpp"
 
 #include <QKeyEvent>
@@ -78,6 +79,12 @@ FigureLabWidget::FigureLabWidget(QWidget* parent) : QWidget(parent) {
   tabs_->addTab(m3_, QStringLiteral("M3"));
   m4_ = new M4Panel(this);
   tabs_->addTab(m4_, QStringLiteral("M4"));
+  sketch_check_ = new SketchCheckPanel(this);
+  tabs_->addTab(sketch_check_, QStringLiteral("Sketch check"));
+  connect(sketch_check_, &SketchCheckPanel::cardSelected, this, [this](const QString& id) {
+    if (!id.isEmpty() && id != current_id()) select_subject(id);
+  });
+  connect(sketch_check_, &SketchCheckPanel::statusMessage, this, &FigureLabWidget::set_status);
   connect(m3_, &M3Panel::profileEdited, this, &FigureLabWidget::apply_m3_profile);
   connect(m3_, &M3Panel::stationCopied, this, [this](double station) {
     lineup_station_ = station;
@@ -599,6 +606,7 @@ void FigureLabWidget::set_art_reference(double height_cm, double tolerance) {
   if (art_inspector_) art_inspector_->setTolerance(tolerance);
 }
 void FigureLabWidget::show_traitmap() { tabs_->setCurrentIndex(1); }
+void FigureLabWidget::show_sketch_check() { tabs_->setCurrentWidget(sketch_check_); }
 
 const Subject* FigureLabWidget::current_subject() const {
   return current_ >= 0 && current_ < subjects_.size() ? &subjects_[current_] : nullptr;
@@ -1142,6 +1150,9 @@ std::vector<rp::dashboard::ScreenCommand> FigureLabScreen::commands() {
        "figure lab studio sliders measure", [this]() { widget_->show_studio(); }},
       {"figure_lab.traitmap", "Figure Lab: show the trait map", "Figure Lab", "Ctrl+2",
        "figure lab trait map grid gaps", [this]() { widget_->show_traitmap(); }},
+      {"figure_lab.sketch_check", "Figure Lab: show sketch proportion check", "Figure Lab", "Ctrl+3",
+       "figure lab sketch proportion check landmarks manual",
+       [this]() { widget_->show_sketch_check(); }},
       {"figure_lab.reset", "Figure Lab: reset proportions", "Figure Lab", "",
        "figure lab reset sliders profile", [this]() { widget_->reset_profile(); }},
       {"figure_lab.save", "Figure Lab: save as proposal", "Figure Lab", "",
