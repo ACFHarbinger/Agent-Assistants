@@ -466,6 +466,13 @@ add_screen_test(NAME practice_drills_core_tests DIR practice_drills
   SOURCES practice_drills_core_test.cpp LINK practice_drills_core)
 add_screen_test(NAME practice_drills_gui_smoke_test DIR practice_drills
   SOURCES practice_drills_gui_smoke_test.cpp LINK practice_drills_qt GUI ANY_QT)
+# ---- time log (#653) ---------------------------------------------------------
+add_screen(time_log ANY_QT API_CLIENT
+  CORE time_log_model.cpp time_log_model.hpp
+  QT register.cpp register.hpp time_log_screen.cpp time_log_screen.hpp)
+add_screen_test(NAME time_log_core_tests DIR time_log SOURCES time_log_core_test.cpp LINK time_log_core)
+add_screen_test(NAME time_log_gui_smoke_test DIR time_log SOURCES time_log_gui_smoke_test.cpp
+  LINK time_log_qt GUI ANY_QT)
 
 # ---- cast --------------------------------------------------------------------
 # Character statistics over the control server's /cast routes. cast_core parses the

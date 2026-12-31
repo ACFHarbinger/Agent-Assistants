@@ -22,7 +22,7 @@ did not are verbatim at the new pin.
 | `.clang-tidy` | verbatim | |
 | `.gitignore` | verbatim | |
 | `BUILD.md` | adapted | Executable is `ca_dashboard`; the just recipes belong to the host repository. |
-| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. Adds `workflow_recipes.cpp`, the pipeline status strip and six tests (#594, #597, #599, #600). Adds contact-sheet triage and the ApiClient owner test (#612). Adds the ApiClient timeout test. Links `report_card_qt`. Links `bot_arena_qt` (#651). |
+| `CMakeLists.txt` | merged | Project `ca_dashboard` and executable `ca_dashboard` (RP: `rogue_play_dashboard`); RP's targets and tests, plus `ca_control.cpp`, `ca_control_tests`, `agents_qt`, `dashboard_ca_gui_smoke`, the `upstream_drift` tests, `cmake/DashboardIcons.cmake`; reminder status and taskbar overflow in `dashboard_core`; the launcher test skips with code 77. Qt Test drives the Extract sidebar navigation test. Also `preference_catalog.cpp` and `settings_store_tests`. Account sign-in sources and tests; optional Qt6Keychain. Lists the sibling sources of files split to stay at 500 lines or fewer. Every program built from `test/` also gets `test/support/no_live_control.cpp`, and its tests. Links `figure_lab_qt`. Tells `theme_tests` where the screen sources are. Adds `workflow_recipes.cpp`, the pipeline status strip and six tests (#594, #597, #599, #600). Adds contact-sheet triage and the ApiClient owner test (#612). Adds the ApiClient timeout test. Links `report_card_qt`. Links `bot_arena_qt` (#651). Links `time_log_qt` (#653). |
 | `CMakePresets.json` | verbatim | |
 | `README.md` | merged | Rewritten for the union: two screen groups, one control server and port, data roots, build and re-pin notes. Documents sign-in and the keyring. |
 | `UPSTREAM.md` | ca-only | This list. |
@@ -58,7 +58,7 @@ did not are verbatim at the new pin.
 | `src/app/main_window_desks.cpp` | ca-only | The sidebar's desk selector, the list a desk shows, and the walk over the sidebar's screens. |
 | `src/app/main_window_detail.hpp` | ca-only | Helpers and private types split out of `main_window.cpp`. |
 | `src/app/main_window_navigation.cpp` | ca-only | Definitions split out of `main_window.cpp`. |
-| `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. Registers the report card screen (#553). |
+| `src/app/main_window_screens.cpp` | ca-only | Definitions split out of `main_window.cpp`. Registers the report card screen (#553). Registers the Time Log screen (#653). |
 | `src/app/main_window_session.cpp` | ca-only | Shutdown session capture and scoped startup restore (`off` / `current_tab` / `current_category` / `whole_app`). |
 | `src/app/main_window_settings.cpp` | ca-only | Applies the preference rows Application Settings edits (appearance, background, shortcuts, log level) and its preview and batch hooks; clears Review's thumbnail cache for the Reset page. |
 | `src/app/session_state.cpp` | ca-only | Atomic per-account session snapshot file I/O, JSON serialization, and scope helpers. |
@@ -99,9 +99,9 @@ did not are verbatim at the new pin.
 | `src/core/local_account.hpp` | ca-only | |
 | `src/core/job_list.cpp` | ca-only | Rows for pipeline jobs, workbench runs and the generation queue, their order and the strip's one line. |
 | `src/core/job_list.hpp` | ca-only | The list behind the job strip: what a row says, how it is stopped and which screen it opens. |
-| `src/core/nav_desks.cpp` | ca-only | The six desks, the three screens pinned on top of each, and which desk shows after a screen is opened. |
+| `src/core/nav_desks.cpp` | ca-only | The six desks, the three screens pinned on top of each, and which desk shows after a screen is opened. Game Desk includes Time Log (#653). |
 | `src/core/nav_desks.hpp` | ca-only | The sidebar's desks: the screens one kind of work needs, in working order. |
-| `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. Adds the `figure_lab` descriptor (Figure Lab). Adds the `report_card` descriptor (#553). |
+| `src/core/nav_registry.cpp` | merged | RP's four groups and descriptors plus the `Agents` group (`ca-home`) and the Server descriptor; `agents` alias opens `ca-home`; `home` stays `overview`. Adds the `figure_lab` descriptor (Figure Lab). Adds the `report_card` descriptor (#553). Adds the `time-log` descriptor (#653). |
 | `src/core/nav_registry.hpp` | adapted | Alias comment. |
 | `src/core/preference_catalog.cpp` | ca-only | The typed catalog of the dashboard's preferences: keys, scopes, types, defaults, validators. |
 | `src/core/preference_catalog.hpp` | ca-only |  |
@@ -143,7 +143,7 @@ did not are verbatim at the new pin.
 | `src/net/api_link.hpp` | adapted | A widget's own client (none shared, as in tests) honours `CA_CONTROL_URL` instead of always dialling the default port. |
 | `src/net/token_store.cpp` | ca-only | System keyring through QtKeychain, else memory; never a file. |
 | `src/net/token_store.hpp` | ca-only | |
-| `src/screens/CMakeLists.txt` | merged | RP's screens, then the Agents screens (`agents`, `ca_*`, `whiteboard`) and their shell links; the icon qrc is generated by `cmake/DashboardIcons.cmake`. Lists the sibling sources of files split to stay at 500 lines or fewer. The Agents screens are in `agents_screens.cmake`. Includes `figure_lab/`. Registers the stitch pan labeler sources and tests. Registers the Agent Traces sources and tests on the telemetry screen. Registers Dataset findings, verdict and review-timer sources (#60). Registers Review bulk sources (#541). Registers the report card screen (#553). Registers the bot arena screen and tests (#651). Registers the hand-written lore editor screen and tests (#649). Registers the daily sketch screen and tests (#655). |
+| `src/screens/CMakeLists.txt` | merged | RP's screens, then the Agents screens (`agents`, `ca_*`, `whiteboard`) and their shell links; the icon qrc is generated by `cmake/DashboardIcons.cmake`. Lists the sibling sources of files split to stay at 500 lines or fewer. The Agents screens are in `agents_screens.cmake`. Includes `figure_lab/`. Registers the stitch pan labeler sources and tests. Registers the Agent Traces sources and tests on the telemetry screen. Registers Dataset findings, verdict and review-timer sources (#60). Registers Review bulk sources (#541). Registers the report card screen (#553). Registers the bot arena screen and tests (#651). Registers the hand-written lore editor screen and tests (#649). Registers the daily sketch screen and tests (#655). Registers the Time Log screen and tests (#653). |
 | `src/screens/agents_screens.cmake` | ca-only | Targets of the Agents screens, split out of `CMakeLists.txt`; included in its scope. |
 | `src/screens/agents/ca_home_core.cpp` | ca-only | Planned Agents screens and `/health` description. |
 | `src/screens/agents/ca_home_core.hpp` | ca-only |  |
@@ -1180,6 +1180,13 @@ did not are verbatim at the new pin.
 | `src/screens/telemetry/telemetry_widgets_charts.cpp` | ca-only | Definitions split out of `telemetry_widgets.cpp`. |
 | `src/screens/telemetry/telemetry_widgets_detail.hpp` | ca-only | Helpers and private types split out of `telemetry_widgets.cpp`. |
 | `src/screens/telemetry/telemetry_widgets.hpp` | verbatim | |
+| `src/screens/time_log/README.md` | ca-only | Hands-on time log: Cross enters daily hand versus delegated minutes (#653). |
+| `src/screens/time_log/register.cpp` | ca-only | |
+| `src/screens/time_log/register.hpp` | ca-only | |
+| `src/screens/time_log/time_log_model.cpp` | ca-only | Qt-free parse of `/time-log`; empty days stay empty. |
+| `src/screens/time_log/time_log_model.hpp` | ca-only | |
+| `src/screens/time_log/time_log_screen.cpp` | ca-only | Time Log widgets: blank fields until Cross records a day. |
+| `src/screens/time_log/time_log_screen.hpp` | ca-only | |
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/training/training_model.cpp` | verbatim | |
 | `src/screens/training/training_model.hpp` | verbatim | |
@@ -1255,7 +1262,7 @@ did not are verbatim at the new pin.
 | `test/core/account_test.cpp` | ca-only | `core/account` checks. |
 | `test/core/local_account_test.cpp` | ca-only | Account file, key check and layout migration. |
 | `test/core/job_list_test.cpp` | ca-only | Which jobs and runs get a row, what it says, its stop path and screen, the order of the list and the strip's line. |
-| `test/core/nav_desks_test.cpp` | ca-only | Each desk's screens in order, the pinned three, the two screens on two desks, and which desk shows after a screen is opened. |
+| `test/core/nav_desks_test.cpp` | ca-only | Each desk's screens in order, the pinned three, the two screens on two desks, and which desk shows after a screen is opened. Game Desk includes Time Log (#653). |
 | `test/core/theme_test.cpp` | ca-only | Palette, density and contrast regression checks. Finds literal colours in the screen sources; the allowed ones are listed there with reasons. |
 | `test/core/theme_metrics_test.cpp` | ca-only | The size table at each text scale, density and corner choice, and that the stylesheet draws the same sizes. |
 | `test/core/theme_stylesheet_pin_test.cpp` | ca-only | Fingerprints of the application stylesheet: the stock themes at every density and accent, and a chosen corner radius, the ends of the text scale, a background image and a colour set of one's own. `THEME_PIN_DUMP=1` prints both tables. |
@@ -1286,7 +1293,7 @@ did not are verbatim at the new pin.
 | `test/app/main_window_closed_reply_gui_test.cpp` | ca-only | The window is destroyed with each of its own requests still out (health, the status pills, unread tasks, the reminders switch); the late replies must find nobody to call. |
 | `test/app/nav_desks_gui_test.cpp` | ca-only | The sidebar's desks in the window: selector, each desk's list and line, badges, jumps, filter, keys, next screen, the saved choice and the settings row. |
 | `test/app/nav_desks_restart_gui_test.cpp` | ca-only | The desk across a restart: the saved desk outlives the reopened screen, a launch request is a jump, folded groups survive a desk, a search and a close. |
-| `test/app/navigation_contract_gui_test.cpp` | ca-only | Pins the sidebar (id, label, group, order, no shared label) and where each alias and link form lands, ahead of the workspace change. `NAV_CONTRACT_DUMP=1` prints the table. |
+| `test/app/navigation_contract_gui_test.cpp` | ca-only | Pins the sidebar (id, label, group, order, no shared label) and where each alias and link form lands, ahead of the workspace change. `NAV_CONTRACT_DUMP=1` prints the table. Includes Time Log (#653). |
 | `test/app/screen_capture.cpp` | ca-only | Hand-run: saves a picture of every screen and of the two shell dialogs, offscreen, with no server and an empty data folder, for a before-and-after comparison. Refuses an output folder inside a git checkout. |
 | `test/app/screen_capture_atlas.cpp` | ca-only | The Atlas pictures of `screen_capture --atlas`: fills the Atlas from the tests' fixtures and takes its views, tabs, toggles, selections, dialogs and pop-out windows. |
 | `test/app/screen_capture_atlas.hpp` | ca-only | Interface of the above. |
@@ -1629,6 +1636,8 @@ did not are verbatim at the new pin.
 | `test/screens/telemetry/agent_traces_gui_smoke_test.cpp` | ca-only | Offscreen Agent Traces tab smoke test. |
 | `test/screens/telemetry/telemetry_core_test.cpp` | verbatim | |
 | `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | adapted | Also closes the screen with every request pending: a reply must not reach it. Checks that the Agent Traces tab is wired. |
+| `test/screens/time_log/time_log_core_test.cpp` | ca-only | Empty day stays empty; recorded minutes parse. |
+| `test/screens/time_log/time_log_gui_smoke_test.cpp` | ca-only | Offscreen Time Log smoke: blank fields on an empty day. |
 | `test/screens/training/training_core_test.cpp` | verbatim | |
 | `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |

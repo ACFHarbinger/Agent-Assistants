@@ -62,6 +62,7 @@ const std::vector<Entry> kSidebar = {
     {"Command & Telemetry", "figure_lab", "Figure Lab"},
     {"Command & Telemetry", "stats", "Stats"},
     {"Command & Telemetry", "economy", "Economy"},
+    {"Command & Telemetry", "time-log", "Time Log"},
     {"Command & Telemetry", "playtests", "Playtests"},
     {"Command & Telemetry", "bus", "Agent Bus & Questions"},
     {"Command & Telemetry", "telemetry", "Command Telemetry"},

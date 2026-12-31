@@ -40,7 +40,7 @@ void test_table() {
                    "stitch_lineage", "deduplicator"}},
                    "stitch-repair", "deduplicator"}},
       {"train", {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},
-      {"game", {"atlas", "cast", "stats", "economy", "playtests", "report"}},
+      {"game", {"atlas", "cast", "stats", "economy", "time-log", "playtests", "report"}},
       {"crew",
        {"ca-home", "ca-chat", "ca-board", "ca-tasks", "ca-schedule", "ca-channels", "ca-terminals", "ca-orchestrate",
         "whiteboard", "ca-memory", "ca-graph", "ca-journal", "ca-topology", "ca-overview", "ca-ops", "telemetry",

@@ -344,6 +344,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     economy_qt
     bot_arena_qt
     practice_drills_qt
+    time_log_qt
     playtests_qt
     bus_qt
     report_qt

@@ -113,13 +113,18 @@ are read-only and votes append to local JSONL under
 `test/fixtures/route_golden.json` cover the routes and access levels.
 
 ## Practice drills (HITL-DASH / #650)
-
 The app adds `src/dashboard/practice_drills.py` with bindings in
 `src/server/rp_handlers.py` and `src/server/rp_table.py` exposing two
 overseer-read routes (`GET /practice-drills`, `GET /practice-drills/{slug}`)
 and one audited overseer write (`POST /practice-drills/{slug}/submit`).
 Cross writes the attempt; Lean, HiGHS and a shortest-path check score it.
 A wrong answer is stored unchanged. `test/test_practice_drills.py` and
+## Hands-on time log (#653)
+The app adds `src/dashboard/time_log.py` after the pin. The bindings in
+`src/server/rp_handlers.py` and `src/server/rp_table.py` expose `GET /time-log`
+and the overseer writes `PUT /time-log` and `DELETE /time-log`. Cross enters
+each day's hand and delegated minutes; an unrecorded day stays empty. The store
+is `$ROGUE_PLAY_DATA/dashboard/time_log.json`. `test/test_time_log.py` and
 `test/fixtures/route_golden.json` cover the routes and access levels.
 
 ## Agent Traces

@@ -41,6 +41,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Monetization ledger: gross/cost/net, SKU bars, manual entries"},
       {"bot_arena", "Bot Arena", "Command & Telemetry",
        "Load Cross's player file, run a match against rp_sim bots, show the result"},
+      {"time-log", "Time Log", "Command & Telemetry",
+       "Daily minutes worked by hand versus delegated; Cross enters the numbers"},
       {"report", "Report", "Command & Telemetry",
        "Weekly report: telemetry + ledger markdown and pinned-workflow check"},
       {"ballots", "Ballot Hub", "Art Review",

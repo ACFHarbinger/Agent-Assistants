@@ -74,6 +74,7 @@
 #include "screens/search/search_screen.hpp"
 #include "screens/stats/stats_screen.hpp"
 #include "screens/stage_cursor/register.hpp"
+#include "screens/time_log/register.hpp"
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/stitch_lineage/register.hpp"
@@ -202,6 +203,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("practice-drills", "Practice Drills", "Command & Telemetry",
               "Lean proofs, optimization models and routing checked against solvers"),
       []() { return practice_drills::create_practice_drills_screen(); });
+  reg(desc_or("time-log", "Time Log", "Command & Telemetry",
+              "Daily minutes worked by hand versus delegated; Cross enters the numbers"),
+      [this]() { return time_log::create_time_log_screen(stack_); });
   reg(desc_or("playtests", "Playtests", "Command & Telemetry",
               "Playtest sessions: notes, scores, media, telemetry, and build comparison"),
       []() { return std::make_unique<playtests::PlaytestsScreen>(); });
