@@ -6,7 +6,7 @@ from src.artlab.jobs import rate_job
 from src.dashboard.files import fsbrowse, worktrees
 from src.dashboard.files.browse import browse
 from src.dashboard.overseer import tasks
-from src.dashboard.overseer.economy import add_entry
+from src.dashboard.overseer.economy import add_entry, evaluate_card, save_card_draft
 from src.dashboard.overseer.stats import ingest_path, ingest_text
 from src.dashboard.review.provenance_view import provenance
 from src.shared.errors import JobError
@@ -86,6 +86,14 @@ def add_economy_entry(r: Request):
         price_cents=payload.get("price_cents"),
         note=str(payload.get("note") or ""),
     )
+
+
+def evaluate_economy_card(r: Request):
+    return evaluate_card(r.body)
+
+
+def save_economy_card_draft(r: Request):
+    return save_card_draft(r.body)
 
 
 def browse_path(r: Request):
