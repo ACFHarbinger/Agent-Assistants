@@ -4,7 +4,7 @@
 
 Builds tools/unicode/probe.rs with rustc, reads what core::char reports (is_alphanumeric,
 to_lowercase, and the cased / case-ignorable sets behind str::to_lowercase's final-sigma rule),
-and rewrites src/agents/memory/alphanumeric.py and src/agents/memory/lowercase.py. Run it when
+and rewrites alphanumeric.py, lowercase.py and lowercase_tables.py. Run it when
 the Rust toolchain moves to a new Unicode version, then rerun the control tests.
 """
 
@@ -76,7 +76,24 @@ def is_alphanumeric(c: str) -> bool:
         if line.startswith("L "):
             _, cp, out = line.split()
             lower.append((int(cp, 16), "".join(chr(int(x, 16)) for x in out.split(","))))
-    entries = "".join(f"    0x{cp:X}: {text!r},\n" for cp, text in lower)
+    entries = [f"0x{cp:X}: {text!r}" for cp, text in lower]
+    rows = "".join("    " + ", ".join(entries[i:i + 8]) + ",\n" for i in range(0, len(entries), 8))
+    (MEMORY / "lowercase_tables.py").write_text(f'''"""Static Unicode lowercase, case-ignorable, and cased tables for Rust parity.
+
+Generated from {source}.
+"""
+
+from __future__ import annotations
+
+_LOWER: dict[int, str] = {{
+{rows}}}
+
+# Case_Ignorable, and Cased-but-not-Case_Ignorable: inclusive (first, last) pairs.
+_IGNORABLE = (
+{_flat(_ranges(lines, "C"))})
+_CASED = (
+{_flat(_ranges(lines, "K"))})
+''', encoding="utf-8")
     (MEMORY / "lowercase.py").write_text(f'''"""``str::to_lowercase`` with static tables, so every interpreter lowercases as Rust does.
 
 Generated from {source}; do not edit by hand. ``str.lower()`` follows the interpreter's Unicode
@@ -89,16 +106,9 @@ from __future__ import annotations
 
 from bisect import bisect_right
 
+from src.agents.memory.lowercase_tables import _CASED, _IGNORABLE, _LOWER
+
 UNICODE_VERSION = "{version}"
-
-_LOWER = {{
-{entries}}}
-
-# Case_Ignorable, and Cased-but-not-Case_Ignorable: inclusive (first, last) pairs.
-_IGNORABLE = (
-{_flat(_ranges(lines, "C"))})
-_CASED = (
-{_flat(_ranges(lines, "K"))})
 
 
 def _in(table: tuple[int, ...], c: str) -> bool:

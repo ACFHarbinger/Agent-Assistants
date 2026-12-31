@@ -1,10 +1,9 @@
 """``str::to_lowercase`` with static tables, so every interpreter lowercases as Rust does.
 
-Generated from rustc's core::char (``rustc 1.100.1 (20ddd0171 2026-11-25)``, Unicode 18.0.0) via
-tools/unicode/generate.py; tables live in ``lowercase_tables.py``. ``str.lower()`` follows the
-interpreter's Unicode version (15.0 on 3.12, 16.0 on 3.14), so it disagrees with Rust and between
-interpreters. Capital sigma becomes final ``ς`` when, as in Rust's ``map_uppercase_sigma``, it
-follows a cased letter (skipping case-ignorable characters) and no cased letter follows it.
+Generated from rustc's core::char (``rustc 1.99.1 (58cf8f9c3 2026-10-13)``, Unicode 17.0.0) via tools/unicode/generate.py; do not edit by hand. ``str.lower()`` follows the interpreter's Unicode
+version (15.0 on 3.12, 16.0 on 3.14), so it disagrees with Rust and between interpreters.
+Capital sigma becomes final ``ς`` when, as in Rust's ``map_uppercase_sigma``, it follows a cased
+letter (skipping case-ignorable characters) and no cased letter follows it.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from bisect import bisect_right
 
 from src.agents.memory.lowercase_tables import _CASED, _IGNORABLE, _LOWER
 
-UNICODE_VERSION = "18.0.0"
+UNICODE_VERSION = "17.0.0"
 
 
 def _in(table: tuple[int, ...], c: str) -> bool:
