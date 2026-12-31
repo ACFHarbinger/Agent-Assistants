@@ -301,6 +301,79 @@ int main() {
     check(kimi && kimi->activity == ClassroomActivity::Quiet, "kimi quiet after 2 hours");
     check(kimi && !kimi->has_context_fill, "kimi fill bar hidden when context_fill is null");
     check(codex && codex->sprite_key == "codex_working", "sprite key keyed by agent and state");
+    check(classroom_room_title("/repos/Project-Rogue-Play") == "Project-Rogue-Play",
+          "main checkout room title is the repo name");
+    check(classroom_room_title("/repos/Project-Rogue-Play.worktrees/kimi") == "Project-Rogue-Play",
+          "worktree sibling room title is the repo name");
+    check(classroom_room_title("") == "(no worktree)", "empty worktree keeps (no worktree)");
+  }
+
+  // --- Classroom: worktree siblings share a repo room; age uses ended_at ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 3,
+                  "sessions": [
+                    {"session_id": "codex:main", "agent": "codex",
+                     "worktree": "/repos/Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:00:00Z", "last_event_at": "2026-12-31T14:57:00Z",
+                     "max_severity": "CLEAN", "latest_output": "main checkout"},
+                    {"session_id": "kimi:wt", "agent": "kimi",
+                     "worktree": "/repos/Project-Rogue-Play.worktrees/kimi",
+                     "started_at": "2026-12-31T14:10:00Z", "last_event_at": "2026-12-31T14:50:00Z",
+                     "max_severity": "CLEAN", "latest_output": "sibling worktree"},
+                    {"session_id": "gemini:ended", "agent": "gemini",
+                     "worktree": "/repos/Project-Rogue-Play",
+                     "started_at": "2026-12-31T10:00:00Z", "ended_at": "2026-12-31T14:50:00Z",
+                     "max_severity": "CLEAN", "latest_output": "ended without last event"}]})"),
+        snap);
+    const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
+    check(now.has_value(), "sibling fixture now parsed");
+    const auto rooms = compute_classroom_rooms(snap, *now);
+    check(rooms.size() == 1, "main checkout and .worktrees sibling share one repo room");
+    check(!rooms.empty() && rooms[0].title == "Project-Rogue-Play",
+          "shared room titled Project-Rogue-Play");
+    check(classroom_desk_count(rooms) == 3, "sibling fixture keeps one desk per agent");
+    const ClassroomDesk* gemini = nullptr;
+    for (const auto& room : rooms) {
+      for (const auto& desk : room.desks) {
+        if (desk.tile.agent == "gemini") gemini = &desk;
+      }
+    }
+    check(gemini && gemini->age_seconds == 10 * 60, "age falls back to ended_at when last_event_at missing");
+    check(gemini && gemini->activity == ClassroomActivity::Free, "ended_at age of 10 min is free");
+  }
+
+  // --- Classroom: fill last_event_at from events when the session omitted it ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 1,
+                  "sessions": [
+                    {"session_id": "codex:s2", "agent": "codex",
+                     "worktree": "/repos/Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:00:00Z", "ended_at": "2026-12-31T14:05:00Z",
+                     "max_severity": "CLEAN", "latest_output": "live pin"}]})"),
+        snap);
+    check(snap.sessions.size() == 1 && snap.sessions[0].last_event_at.empty(),
+          "live pin session starts without last_event_at");
+    const auto events = parse(R"({"session_id": "codex:s2",
+                  "events": [
+                    {"event_id": "e1", "ts": "2026-12-31T14:10:00Z"},
+                    {"event_id": "e2", "ts": "2026-12-31T14:57:00Z"},
+                    {"event_id": "e3", "ts": "2026-12-31T14:40:00Z"}]})");
+    check(newest_trace_event_ts(events) == "2026-12-31T14:57:00Z", "newest event ts selected");
+    check(apply_events_last_event_at(snap, events), "missing last_event_at filled from events");
+    check(snap.sessions[0].last_event_at == "2026-12-31T14:57:00Z",
+          "session received last_event_at from newest event");
+    check(!apply_events_last_event_at(snap, events), "present last_event_at is not overwritten");
+    check(snap.sessions[0].last_event_at == "2026-12-31T14:57:00Z",
+          "existing last_event_at stays");
+    const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
+    const auto rooms = compute_classroom_rooms(snap, *now);
+    check(!rooms.empty() && !rooms[0].desks.empty() &&
+              rooms[0].desks[0].activity == ClassroomActivity::Working,
+          "desk age uses last_event_at filled from events");
   }
 
   if (failures == 0) std::cout << "agent_traces_core_tests: all passed\n";

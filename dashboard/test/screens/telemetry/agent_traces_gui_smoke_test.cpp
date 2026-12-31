@@ -99,6 +99,13 @@ void test_live_roundtrip_and_close_while_pending() {
                            "name":"fail.png","exists":true,"tone":"error",
                            "verdict":"FLAGGED [HIGH] SCOPE_BREACH · Protected path",
                            "event_id":"e2","seq":2}]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/claude%3As1/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"claude:s1",
+          "flags":[],"artifacts":[],
+          "events":[
+            {"event_id":"c1","seq":1,"ts":"2026-12-27T01:05:00Z","kind":"prompt","summary":"ui",
+             "is_error":false,"is_loop":false,"max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
   // Minimal valid 1x1 PNG served by FakeControl for inline visual artifact preview.
   static const unsigned char kPng1x1[] = {
       0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,

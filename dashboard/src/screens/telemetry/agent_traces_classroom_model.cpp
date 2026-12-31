@@ -243,11 +243,126 @@ std::string format_classroom_age(int64_t age_seconds) {
   return std::to_string(age_seconds / 86400) + "d ago";
 }
 
+std::string classroom_session_stamp(const TraceSessionRow& row) {
+  return recency_key(row);
+}
+
+namespace {
+
+bool is_path_sep(char c) { return c == '/' || c == '\\'; }
+
+std::string strip_trailing_seps(std::string path) {
+  while (path.size() > 1 && is_path_sep(path.back())) path.pop_back();
+  return path;
+}
+
+// Drop a trailing sibling worktree folder so the main checkout and its
+// `.worktrees/<agent>` (and similar) checkouts share one repo path.
+std::string strip_worktree_sibling(std::string path) {
+  path = strip_trailing_seps(std::move(path));
+  const auto slash = path.find_last_of("/\\");
+  if (slash == std::string::npos || slash == 0) return path;
+  const std::string parent = path.substr(0, slash);
+  const auto parent_slash = parent.find_last_of("/\\");
+  const std::string parent_name =
+      parent_slash == std::string::npos ? parent : parent.substr(parent_slash + 1);
+
+  auto strip_suffix = [](const std::string& name, const char* suffix) -> std::string {
+    const std::size_t n = std::char_traits<char>::length(suffix);
+    if (name.size() > n && name.compare(name.size() - n, n, suffix) == 0) {
+      return name.substr(0, name.size() - n);
+    }
+    return {};
+  };
+
+  // `<repo>.worktrees/<agent>`
+  if (const std::string repo = strip_suffix(parent_name, ".worktrees"); !repo.empty()) {
+    if (parent_slash == std::string::npos) return repo;
+    return parent.substr(0, parent_slash + 1) + repo;
+  }
+  // `<repo>-worktrees/<agent>` and `<repo>.wt/<agent>`
+  if (const std::string repo = strip_suffix(parent_name, "-worktrees"); !repo.empty()) {
+    if (parent_slash == std::string::npos) return repo;
+    return parent.substr(0, parent_slash + 1) + repo;
+  }
+  if (const std::string repo = strip_suffix(parent_name, ".wt"); !repo.empty()) {
+    if (parent_slash == std::string::npos) return repo;
+    return parent.substr(0, parent_slash + 1) + repo;
+  }
+  // `<repo>/.worktrees/<agent>`
+  if (parent_name == ".worktrees" || parent_name == "worktrees") {
+    if (parent_slash == std::string::npos) return parent;
+    return parent.substr(0, parent_slash);
+  }
+  return path;
+}
+
+}  // namespace
+
+std::string classroom_repo_path(const std::string& worktree) {
+  if (worktree.empty()) return {};
+  return strip_worktree_sibling(worktree);
+}
+
 std::string classroom_room_title(const std::string& worktree) {
-  if (worktree.empty()) return "(no worktree)";
-  const auto slash = worktree.find_last_of("/\\");
-  if (slash == std::string::npos || slash + 1 >= worktree.size()) return worktree;
-  return worktree.substr(slash + 1);
+  const std::string repo = classroom_repo_path(worktree);
+  if (repo.empty()) return "(no worktree)";
+  const auto slash = repo.find_last_of("/\\");
+  if (slash == std::string::npos || slash + 1 >= repo.size()) return repo;
+  return repo.substr(slash + 1);
+}
+
+std::vector<std::string> classroom_latest_session_ids(const AgentTracesSnapshot& snap) {
+  std::map<std::string, TraceSessionRow> latest;
+  for (const auto& session : snap.sessions) {
+    const std::string key = lower_copy(session.agent);
+    if (key.empty() || session.session_id.empty()) continue;
+    const auto it = latest.find(key);
+    if (it == latest.end() || session_newer(session, it->second)) latest[key] = session;
+  }
+  std::vector<std::string> ids;
+  ids.reserve(latest.size());
+  for (const auto& [_, session] : latest) ids.push_back(session.session_id);
+  return ids;
+}
+
+std::string newest_trace_event_ts(const json_lite::Value& events_root) {
+  const auto* evs = events_root.find("events");
+  if (!evs || !evs->is_array()) return {};
+  std::string best;
+  std::optional<int64_t> best_unix;
+  for (const auto& ev : evs->arr_val) {
+    if (!ev.is_object()) continue;
+    const std::string ts = ev.string_or("ts");
+    if (ts.empty()) continue;
+    if (const auto unix = parse_iso8601_utc(ts)) {
+      if (!best_unix || *unix > *best_unix || (*unix == *best_unix && ts > best)) {
+        best_unix = *unix;
+        best = ts;
+      }
+    } else if (!best_unix && ts > best) {
+      best = ts;
+    }
+  }
+  return best;
+}
+
+bool fill_missing_last_event_at(TraceSessionRow& row, const std::string& ts) {
+  if (!row.last_event_at.empty() || ts.empty()) return false;
+  row.last_event_at = ts;
+  return true;
+}
+
+bool apply_events_last_event_at(AgentTracesSnapshot& snap, const json_lite::Value& events_root,
+                                const std::string& session_id) {
+  std::string sid = events_root.string_or("session_id");
+  if (sid.empty()) sid = session_id;
+  const std::string ts = newest_trace_event_ts(events_root);
+  if (sid.empty() || ts.empty()) return false;
+  for (auto& row : snap.sessions) {
+    if (row.session_id == sid) return fill_missing_last_event_at(row, ts);
+  }
+  return false;
 }
 
 std::vector<ClassroomRoom> compute_classroom_rooms(const AgentTracesSnapshot& snap, int64_t now_unix) {
@@ -271,8 +386,7 @@ std::vector<ClassroomRoom> compute_classroom_rooms(const AgentTracesSnapshot& sn
     desk.context_fill = session.context_fill;
     desk.flagged = upper_copy(desk.max_severity) != "CLEAN";
 
-    const std::string stamp =
-        !session.last_event_at.empty() ? session.last_event_at : session.started_at;
+    const std::string stamp = classroom_session_stamp(session);
     if (const auto ts = parse_iso8601_utc(stamp)) {
       desk.age_seconds = now_unix - *ts;
       if (desk.age_seconds < 0) desk.age_seconds = 0;
@@ -282,10 +396,11 @@ std::vector<ClassroomRoom> compute_classroom_rooms(const AgentTracesSnapshot& sn
     desk.sprite_key = classroom_sprite_key(agent, desk.sprite_state);
     desk.age_label = format_classroom_age(desk.age_seconds);
 
-    const std::string room_key = session.worktree.empty() ? std::string() : session.worktree;
+    const std::string repo = classroom_repo_path(session.worktree);
+    const std::string room_key = repo;
     auto& room = rooms[room_key];
     if (room.desks.empty()) {
-      room.worktree = session.worktree;
+      room.worktree = repo;
       room.title = classroom_room_title(session.worktree);
     }
     room.desks.push_back(std::move(desk));

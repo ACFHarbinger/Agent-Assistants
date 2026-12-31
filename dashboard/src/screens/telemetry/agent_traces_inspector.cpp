@@ -134,6 +134,7 @@ void AgentTracesTab::reload_watch_sessions() {
     render_agent_tiles();
     render_classroom();
     emit watch_tiles_updated(watch_tiles());
+    load_classroom_last_events();
   });
 #endif
 }

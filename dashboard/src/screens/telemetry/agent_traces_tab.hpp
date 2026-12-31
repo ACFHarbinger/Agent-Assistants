@@ -43,6 +43,7 @@ class AgentTracesTab : public QWidget {
   void reload();
   void reload_watch_sessions();
   void load_session_events(const std::string& session_id);
+  void load_classroom_last_events();
   void load_compare();
   void set_snapshot(const AgentTracesSnapshot& snapshot);
   const AgentTracesSnapshot& snapshot() const { return snapshot_; }

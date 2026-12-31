@@ -276,6 +276,7 @@ void AgentTracesTab::reload() {
     render_classroom();
     render_sessions();
     emit watch_tiles_updated(watch_tiles());
+    load_classroom_last_events();
     if (!snapshot_.sessions.empty() && snapshot_.selected_session_id.empty()) {
       load_session_events(snapshot_.sessions.front().session_id);
     }
@@ -299,7 +300,7 @@ void AgentTracesTab::load_session_events(const std::string& session_id) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || session_id.empty()) return;
   const QString path = QString::fromStdString(build_agent_traces_events_path(session_id));
-  api_->get_json(path, this, [this](const ApiResponse& resp) {
+  api_->get_json(path, this, [this, session_id](const ApiResponse& resp) {
     if (!resp.ok) {
       snapshot_.events.clear();
       snapshot_.session_flags.clear();
@@ -309,10 +310,35 @@ void AgentTracesTab::load_session_events(const std::string& session_id) {
     json_lite::Value root;
     if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
     parse_agent_traces_events(root, snapshot_);
+    apply_events_last_event_at(snapshot_, root, session_id);
     render_timeline();
+    render_classroom();
   });
 #else
   render_timeline();
+#endif
+}
+
+void AgentTracesTab::load_classroom_last_events() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_) return;
+  for (const std::string& session_id : classroom_latest_session_ids(snapshot_)) {
+    const TraceSessionRow* row = nullptr;
+    for (const auto& session : snapshot_.sessions) {
+      if (session.session_id == session_id) {
+        row = &session;
+        break;
+      }
+    }
+    if (!row || !row->last_event_at.empty()) continue;
+    const QString path = QString::fromStdString(build_agent_traces_events_path(session_id));
+    api_->get_json(path, this, [this, session_id](const ApiResponse& resp) {
+      if (!resp.ok) return;
+      json_lite::Value root;
+      if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
+      if (apply_events_last_event_at(snapshot_, root, session_id)) render_classroom();
+    });
+  }
 #endif
 }
 

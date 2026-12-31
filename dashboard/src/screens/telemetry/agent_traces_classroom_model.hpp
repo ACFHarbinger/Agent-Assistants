@@ -1,8 +1,9 @@
 #pragma once
 
-// Qt-free Classroom view model for Agent Traces: rooms by worktree, one desk per
-// agent's latest session, working/free/quiet from last-event age, speech trim,
-// and sprite keys. Reuses AgentTracesSnapshot and PinnedWatchTile.
+// Qt-free Classroom view model for Agent Traces: rooms by repo derived from the
+// session worktree, one desk per agent's latest session, working/free/quiet from
+// last-event age, speech trim, and sprite keys. Reuses AgentTracesSnapshot and
+// PinnedWatchTile.
 
 #include <cstdint>
 #include <optional>
@@ -54,7 +55,14 @@ std::string classroom_sprite_filename(const std::string& agent, ClassroomSpriteS
 std::string trim_classroom_speech(const std::string& text,
                                   std::size_t max_lines = kClassroomSpeechMaxLines);
 std::string format_classroom_age(int64_t age_seconds);
+std::string classroom_repo_path(const std::string& worktree);
 std::string classroom_room_title(const std::string& worktree);
+std::string classroom_session_stamp(const TraceSessionRow& row);
+std::vector<std::string> classroom_latest_session_ids(const AgentTracesSnapshot& snap);
+std::string newest_trace_event_ts(const json_lite::Value& events_root);
+bool fill_missing_last_event_at(TraceSessionRow& row, const std::string& ts);
+bool apply_events_last_event_at(AgentTracesSnapshot& snap, const json_lite::Value& events_root,
+                                const std::string& session_id = {});
 
 std::vector<ClassroomRoom> compute_classroom_rooms(const AgentTracesSnapshot& snap, int64_t now_unix);
 std::size_t classroom_desk_count(const std::vector<ClassroomRoom>& rooms);
