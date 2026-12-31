@@ -75,6 +75,7 @@ from src.server.rp_handlers import (
     overview,
     provenance_join,
     pack_info,
+    paintover,
     playtest_store,
     playtests,
     practice_drills_get,
@@ -567,11 +568,22 @@ _FIGURE_LAB = tuple((method, path, ANY, call, FROM_CALL, FROM_CALL) for method, 
     ("GET", _FL + "/traitmap", lambda r: figure_lab.traitmap(r.query)),
 ))
 
+_PAINTOVER = (
+    ("GET", "/paintover", OVERSEER_READ, paintover.get_session),
+    ("POST", "/paintover/open", OVERSEER, paintover.post_open),
+    ("POST", "/paintover/save", OVERSEER, paintover.post_save),
+    ("POST", "/paintover/measure", OVERSEER, paintover.post_measure),
+    ("POST", "/paintover/inpaint", OVERSEER, paintover.post_inpaint),
+    ("POST", "/paintover/heal", OVERSEER, paintover.post_heal),
+    ("POST", "/paintover/auto-fix", OVERSEER, paintover.post_auto_fix),
+    ("POST", "/paintover/rewrite", OVERSEER, paintover.post_rewrite),
+)
+
 ROUTES: tuple[Route, ...] = tuple(
     Route(*row)
     for group in (_BY_SERVER, _OVERVIEW, _TASKS, _MEDIA, _LORE, _CAPTIONS, _BALLOTS, _TODAY, _AGENT_TRACES,
                   _BLIND, _STUDIO, _SETS, _FILES, _PLAYTESTS, _WORKBENCH, _STUDIES, _RESEARCH,
-                  _BENCH, _CAST, _FIGURE_LAB)
+                  _BENCH, _CAST, _FIGURE_LAB, _PAINTOVER)
     for row in group
 )
 

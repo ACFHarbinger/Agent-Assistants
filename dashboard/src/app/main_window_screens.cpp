@@ -55,6 +55,7 @@
 #include "screens/hints/register.hpp"
 #include "screens/library/register.hpp"
 #include "screens/lore_editor/register.hpp"
+#include "screens/paintover/register.hpp"
 #include "screens/media/register.hpp"
 #include "screens/overview/register.hpp"
 #include "screens/presets/presets_screen.hpp"
@@ -240,6 +241,9 @@ void MainWindow::register_default_screens() {
       [this]() { return media::create_media_screen(stack_); });
   reg(desc_or("inspect", "Inspect", "Art Review", "Side-by-side image diff and metrics"),
       [this]() { return inspect::create_inspect_screen(stack_); });
+  reg(desc_or("paintover", "Paintover", "Art Review",
+              "Layered canvas over a still; Cross paints, agents only measure"),
+      [this]() { return paintover::create_paintover_screen(stack_); });
   reg(desc_or("tasks", "Tasks", "Art Review",
               "Overseer task queue: pending, in progress, done, rejected, and ask-block answers"),
       [this]() { return tasks::create_tasks_screen(stack_); });
