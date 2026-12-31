@@ -30,8 +30,8 @@ from src.shared.errors import JobError
 from src.shared.request import Request
 
 from .requests import (
-    LOG_LIMIT_DEFAULT,
     _RUN_ID_RE,
+    LOG_LIMIT_DEFAULT,
     RUN_KINDS,
     _atomic_write_json,
     _read_jsonl,
@@ -42,6 +42,7 @@ from .requests import (
     default_workbench_root,
     normalize_run_request,
 )
+from .unified import aggregate_jobs
 from .worker import _RunWorkerMixin
 
 
@@ -332,7 +333,53 @@ def _qint(query: dict[str, list[str]], key: str, default: int = 0) -> int:
         raise JobError(f"{key} must be a non-negative integer", 400) from exc
 
 
+def _collect_unified_sources(mgr: WorkbenchRunManager) -> dict[str, Any]:
+    """Read-only snapshot of all four job sources without mutating missing stores."""
+    offline: list[str] = []
+
+    artlab_jobs: list[dict[str, Any]] = []
+    try:
+        from src.artlab.jobs import list_jobs as list_artlab_jobs
+        artlab_jobs = list_artlab_jobs()
+    except Exception:  # noqa: BLE001
+        offline.append("artlab")
+
+    pipeline_jobs: list[dict[str, Any]] = []
+    try:
+        from src.supervise.store import JobStore, database_path
+        db_path = database_path()
+        if db_path.is_file():
+            pipeline_jobs = JobStore(db_path).list(newest_first=True)
+    except Exception:  # noqa: BLE001
+        offline.append("pipeline")
+
+    workbench_jobs: list[dict[str, Any]] = []
+    try:
+        workbench_jobs = mgr.list_runs()["runs"]
+    except Exception:  # noqa: BLE001
+        offline.append("workbench")
+
+    research_jobs: list[dict[str, Any]] = []
+    try:
+        from src.dashboard.research.runs import launcher as research_launcher
+        research_jobs = list(research_launcher().list().get("jobs") or [])
+    except Exception:  # noqa: BLE001
+        offline.append("research")
+
+    return aggregate_jobs(
+        artlab_jobs=artlab_jobs,
+        pipeline_jobs=pipeline_jobs,
+        workbench_jobs=workbench_jobs,
+        research_jobs=research_jobs,
+        offline_providers=offline,
+        workbench_root=mgr.root,
+    )
+
+
 def list_request(r: Request):
+    unified = r.q("unified").strip().lower() in ("1", "true", "yes")
+    if unified:
+        return _collect_unified_sources(default_manager())
     raw_kind = r.q("kind").strip()
     kinds = {k.strip() for k in raw_kind.split(",") if k.strip()} if raw_kind else None
     return default_manager().list_runs(kinds=kinds, status=r.q("status").strip())

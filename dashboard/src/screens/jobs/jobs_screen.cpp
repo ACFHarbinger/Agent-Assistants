@@ -1,5 +1,6 @@
 #include "jobs_screen.hpp"
 
+#include <QAbstractItemView>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -7,6 +8,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QKeyEvent>
 #include <QPixmap>
 #include <QRandomGenerator>
@@ -238,8 +240,60 @@ void JobQueueWidget::build_ui() {
   rp::dashboard::common::LayoutStore::bind_splitter("jobs", "main", split, kColumnWidths);
   outer->addWidget(split, 1);
 
-  // Workbench L2 Runs monitor (solver, comfyui, train, finetune).
-  auto* wb_box = new QGroupBox("Workbench L2 Runs (Solver / ComfyUI / Train)", this);
+  // Bottom: Tabbed Unified 4-Source Queue + Workbench L2 Runs.
+  bottom_tabs_ = new QTabWidget(this);
+
+  // Tab 0: Unified Read-Only Job List across all 4 sources.
+  auto* unified_tab = new QWidget(bottom_tabs_);
+  auto* unified_l = new QVBoxLayout(unified_tab);
+  ui::theme_gaps(unified_tab, unified_l, "space_sm");
+
+  auto* unified_bar = new QHBoxLayout();
+  unified_provider_combo_ = new QComboBox(unified_tab);
+  unified_provider_combo_->addItem("All providers", "all");
+  unified_provider_combo_->addItem("artlab", "artlab");
+  unified_provider_combo_->addItem("pipeline", "pipeline");
+  unified_provider_combo_->addItem("workbench", "workbench");
+  unified_provider_combo_->addItem("research", "research");
+
+  unified_state_combo_ = new QComboBox(unified_tab);
+  unified_state_combo_->addItem("All states", "all");
+  unified_state_combo_->addItem("Active", "active");
+  unified_state_combo_->addItem("waiting_for_history", "waiting_for_history");
+  unified_state_combo_->addItem("done", "done");
+  unified_state_combo_->addItem("failed / lost", "failed_lost");
+
+  unified_status_label_ = new QLabel(
+      QStringLiteral("Sources: artlab 0 · pipeline 0 · workbench 0 · research 0"), unified_tab);
+  unified_status_label_->setObjectName(QStringLiteral("mutedLabel"));
+  unified_status_label_->setWordWrap(true);
+
+  unified_estimate_label_ = new QLabel(
+      QStringLiteral("Pre-GPU estimate: hidden (<5 peak runs)"), unified_tab);
+  unified_estimate_label_->setObjectName(QStringLiteral("mutedLabel"));
+  unified_estimate_label_->setWordWrap(true);
+
+  unified_bar->addWidget(unified_provider_combo_);
+  unified_bar->addWidget(unified_state_combo_);
+  unified_bar->addWidget(unified_status_label_, 1);
+  unified_bar->addWidget(unified_estimate_label_);
+  unified_l->addLayout(unified_bar);
+
+  unified_table_ = new QTableWidget(0, 6, unified_tab);
+  unified_table_->setHorizontalHeaderLabels(
+      {"Provider", "Native ID", "Title / Kind", "State (Native)", "GPU / Estimate", "Actions"});
+  unified_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  unified_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  unified_table_->setSelectionMode(QAbstractItemView::SingleSelection);
+  unified_table_->verticalHeader()->setVisible(false);
+  unified_table_->horizontalHeader()->setStretchLastSection(true);
+  unified_table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+  unified_table_->setMaximumHeight(165);
+  unified_l->addWidget(unified_table_);
+  bottom_tabs_->addTab(unified_tab, QStringLiteral("Unified Queue (4 Sources)"));
+
+  // Tab 1: Workbench L2 Runs monitor (solver, comfyui, train, finetune).
+  auto* wb_box = new QWidget(bottom_tabs_);
   auto* wb_l = new QVBoxLayout(wb_box);
   ui::theme_gaps(wb_box, wb_l, "space_sm");
   auto* wb_bar = new QHBoxLayout();
@@ -286,7 +340,13 @@ void JobQueueWidget::build_ui() {
   wb_tabs->addTab(wb_ckpts_list_, "Checkpoints");
   wb_body->addWidget(wb_tabs, 2);
   wb_l->addLayout(wb_body);
-  outer->addWidget(wb_box);
+  bottom_tabs_->addTab(wb_box, QStringLiteral("Workbench L2 Runs"));
+  outer->addWidget(bottom_tabs_);
+
+  connect(unified_provider_combo_, &QComboBox::currentIndexChanged, this,
+          [this](int) { refresh_unified_table(); });
+  connect(unified_state_combo_, &QComboBox::currentIndexChanged, this,
+          [this](int) { refresh_unified_table(); });
 
   wb_poll_timer_ = new QTimer(this);
   wb_poll_timer_->setInterval(1500);
@@ -342,6 +402,7 @@ void JobQueueWidget::build_ui() {
       rp::dashboard::common::LayoutStore::save_filter_string("jobs", "search", text);
     }
     refresh_list();
+    refresh_unified_table();
   });
   connect(jobs_list_, &QListWidget::currentRowChanged, this, [this](int row) {
     if (row < 0) return;
@@ -390,8 +451,10 @@ void JobQueueWidget::set_workflows(const std::vector<std::string>& workflows) {
 
 void JobQueueWidget::set_jobs(const std::vector<JobRecord>& jobs) {
   jobs_ = jobs;
+  src_artlab_ = unified_from_artlab(jobs_);
   refresh_list();
   refresh_selected_panel();
+  rebuild_unified_jobs();
   emit jobs_loaded(static_cast<int>(jobs_.size()));
 }
 

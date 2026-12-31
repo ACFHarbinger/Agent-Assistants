@@ -104,6 +104,8 @@ void JobQueueWidget::reload() {
   });
 
   load_workbench_jobs();
+  load_pipeline_jobs();
+  load_research_jobs();
   api_.get("/jobs", [this](const rp::dashboard::ApiResponse& jobs_rep) {
     const QByteArray& body = jobs_rep.raw_body;
     if (jobs_rep.ok) {
@@ -378,14 +380,19 @@ void JobQueueWidget::reset_layout_state() {
     const QSignalBlocker b1(filter_combo_);
     const QSignalBlocker b2(sort_combo_);
     const QSignalBlocker b3(search_edit_);
+    const QSignalBlocker b4(unified_provider_combo_);
+    const QSignalBlocker b5(unified_state_combo_);
     filter_ = JobFilter::All;
     filter_combo_->setCurrentIndex(0);
     sort_combo_->setCurrentIndex(0);
     search_edit_->clear();
+    if (unified_provider_combo_) unified_provider_combo_->setCurrentIndex(0);
+    if (unified_state_combo_) unified_state_combo_->setCurrentIndex(0);
   }
   if (splitter_) splitter_->setSizes(kColumnWidths);
   restoring_layout_ = false;
   refresh_list();
+  refresh_unified_table();
 }
 
 QString JobQueueWidget::current_search_filter() const {
