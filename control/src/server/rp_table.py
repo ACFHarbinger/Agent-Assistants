@@ -66,6 +66,7 @@ from src.server.rp_handlers import (
     list_packs,
     list_sets,
     lore,
+    lore_editor,
     media,
     media_meta,
     media_store,
@@ -275,6 +276,10 @@ _LORE = (
     ("POST", "/hints/patch", OVERSEER, hints.post_patch),
     ("POST", "/hints/autofix", OVERSEER, hints.post_autofix),
     ("POST", "/hints/apply", OVERSEER, hints.post_apply),
+    ("GET", "/lore-editor", OVERSEER_READ, lore_editor.get_editor),
+    ("POST", "/lore-editor/entries", OVERSEER, lore_editor.post_entry, 201),
+    ("POST", "/lore-editor/links", OVERSEER, lore_editor.post_link, 201),
+    ("POST", "/lore-editor/check", OVERSEER, lore_editor.post_check),
 )
 
 _CAPTIONS = (

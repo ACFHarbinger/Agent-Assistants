@@ -318,6 +318,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     bench_review_qt
     library_qt
     hints_qt
+    lore_editor_qt
     curate_qt
     dataset_qt
     caption_review_qt
