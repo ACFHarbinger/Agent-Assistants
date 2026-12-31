@@ -1,14 +1,21 @@
-"""Read-only stage-manifest projector for issue #556 (M-UX-26) first slice.
+"""Read-only stage-manifest projector and run loader for issue #556 (M-UX-26).
 
 Stdlib only. Does not import the pipeline package. An overlay is allowed only
 when the alignment test passes on both sides; otherwise the projection asks
 for two separate views. Cached nodes stay cached. Intervals with no device
 sample are marked unsampled. One time cursor belongs to each run.
+
+The HTTP helpers read ``stage_manifest.json`` from a research run folder and
+serve preview bytes confined to that folder. A run with no manifest still
+loads: each PNG becomes a stage with no transform, so the overlay stays off.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 SCHEMA = "rp-stage-manifest@1"
@@ -262,6 +269,8 @@ def project_manifest(
                 "pipeline": item.get("pipeline") or pipeline,
                 "node_id": item.get("node_id"),
                 "cached": bool(item.get("cached", False)),
+                "preview": str(item.get("preview") or ""),
+                "parent_id": str(item.get("parent_id") or ""),
                 "coords": coords,
                 "alignment": alignment_test(coords),
                 "timing": mark_interval(item, sample_rows),
@@ -276,5 +285,135 @@ def project_manifest(
         "pipeline": pipeline,
         "overlay_mode": mode,
         "stages": stages_out,
+        "samples": sample_rows,
         "codex_alignment": check_codex_fixture(),
     }
+
+
+MANIFEST_NAME = "stage_manifest.json"
+_SAMPLE_FILES = ("device_samples.json", "samples.json")
+_PREVIEW_FILE = re.compile(r"^[A-Za-z0-9_./-]+\.(?:png|jpg|jpeg)$")
+_IMAGE_NAME = re.compile(r"^[A-Za-z0-9_.-]+\.png$")
+_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def _load_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def load_samples(run: Path) -> list[dict[str, Any]]:
+    for name in _SAMPLE_FILES:
+        raw = _load_json(run / name)
+        rows: list[Any]
+        if isinstance(raw, list):
+            rows = raw
+        elif isinstance(raw, dict) and isinstance(raw.get("samples"), list):
+            rows = raw["samples"]
+        else:
+            continue
+        out: list[dict[str, Any]] = []
+        for item in rows:
+            if isinstance(item, Mapping) and isinstance(item.get("t_ms"), int | float):
+                out.append({"t_ms": float(item["t_ms"])})
+            elif isinstance(item, int | float) and not isinstance(item, bool):
+                out.append({"t_ms": float(item)})
+        return out
+    return []
+
+
+def _run_pngs(run: Path) -> list[str]:
+    folder = run / "images" if (run / "images").is_dir() else run
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and _IMAGE_NAME.fullmatch(p.name))
+
+
+def synthesize_manifest(run_id: str, run: Path) -> dict[str, Any]:
+    """A generation manifest from run PNGs. Missing transforms keep the overlay off."""
+    prefix = "images/" if (run / "images").is_dir() else ""
+    stages = []
+    for name in _run_pngs(run):
+        stages.append(
+            {
+                "stage_id": name,
+                "pipeline": "generation",
+                "preview": f"{prefix}{name}",
+                "coords": {"width": 0, "height": 0, "has_transform": False},
+            }
+        )
+    return {"schema": SCHEMA, "run_id": run_id, "pipeline": "generation", "stages": stages}
+
+
+def _stage_preview(item: Mapping[str, Any]) -> str:
+    preview = item.get("preview")
+    return str(preview) if isinstance(preview, str) else ""
+
+
+def load_run_manifest(run_id: str) -> dict[str, Any]:
+    from src.dashboard.research.runs import run_dir
+    from src.shared.errors import JobError
+
+    run = run_dir(run_id)
+    path = run / MANIFEST_NAME
+    if path.is_file():
+        raw = _load_json(path)
+        if not isinstance(raw, dict):
+            raise JobError("stage manifest is not an object", 400)
+        if not raw.get("run_id"):
+            raw = dict(raw)
+            raw["run_id"] = run_id
+    else:
+        raw = synthesize_manifest(run_id, run)
+        if not raw["stages"]:
+            raise JobError(f"no stage manifest for run {run_id!r}", 404)
+    try:
+        projected = project_manifest(raw, load_samples(run))
+    except ValueError as exc:
+        raise JobError(str(exc), 400) from exc
+    stages_in = [item for item in (raw.get("stages") or []) if isinstance(item, Mapping)]
+    for index, stage in enumerate(projected["stages"]):
+        source = stages_in[index] if index < len(stages_in) else {}
+        stage["preview"] = _stage_preview(source)
+        stage["parent_id"] = str(source.get("parent_id") or "")
+        stage["start_ms"] = source.get("start_ms")
+        stage["end_ms"] = source.get("end_ms")
+    projected["source"] = MANIFEST_NAME if path.is_file() else "synthesized"
+    return projected
+
+
+def preview_file(run_id: str, file: str | None) -> tuple[Path, str]:
+    from src.dashboard.research.runs import run_dir
+    from src.shared.errors import JobError
+
+    if not isinstance(file, str) or not file or ".." in file or file.startswith("/"):
+        raise JobError("bad preview file name", 400)
+    if not _PREVIEW_FILE.fullmatch(file):
+        raise JobError("bad preview file name", 400)
+    run = run_dir(run_id)
+    path = (run / file).resolve()
+    if not _inside(path, run):
+        raise JobError("path escapes its root", 400)
+    if not path.is_file():
+        raise JobError("preview not found", 404)
+    mime = _MIME.get(path.suffix.lower(), "application/octet-stream")
+    return path, mime
+
+
+def get_manifest(run_id: str) -> dict[str, Any]:
+    return load_run_manifest(run_id)
+
+
+def get_preview(run_id: str, file: str | None) -> tuple[bytes, str]:
+    path, mime = preview_file(run_id, file)
+    return path.read_bytes(), mime

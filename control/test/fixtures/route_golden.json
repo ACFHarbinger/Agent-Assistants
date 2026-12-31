@@ -1686,6 +1686,8 @@
   "/research/runs/.a": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/research/runs/.a/t1": ["", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/research/runs/0": ["GET", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
+  "/research/runs/0/stage-manifest": ["GET", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
+  "/research/runs/0/stage-preview": ["GET", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/research/runs/0/t1": ["PUT", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/research/runs/Ab": ["GET", "POST PUT PATCH DELETE", "- - ra ra ra ra"],
   "/research/runs/Ab/t1": ["PUT", "POST PUT PATCH DELETE", "- - ra ra ra ra"],

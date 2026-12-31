@@ -112,6 +112,8 @@ bool parse_manifest(const json_lite::Value& root, StageManifest& out) {
     row.stage_id = item.string_or("stage_id");
     row.pipeline = item.string_or("pipeline", out.pipeline);
     row.node_id = item.string_or("node_id");
+    row.preview = item.string_or("preview");
+    row.parent_id = item.string_or("parent_id");
     row.cached = item.bool_or("cached");
     if (const auto* s = item.find("start_ms"); s && s->is_number()) {
       row.start_ms = s->type == json_lite::Value::Type::Int ? static_cast<double>(s->int_val)
@@ -128,7 +130,35 @@ bool parse_manifest(const json_lite::Value& root, StageManifest& out) {
     }
     out.stages.push_back(std::move(row));
   }
+  out.samples = parse_samples(root);
   return true;
+}
+
+std::vector<double> parse_samples(const json_lite::Value& root) {
+  std::vector<double> samples;
+  const json_lite::Value* rows = nullptr;
+  if (root.is_object()) {
+    if (const auto* samples_v = root.find("samples"); samples_v && samples_v->is_array()) {
+      rows = samples_v;
+    } else if (const auto* times = root.find("sample_times_ms"); times && times->is_array()) {
+      rows = times;
+    }
+  } else if (root.is_array()) {
+    rows = &root;
+  }
+  if (!rows) return samples;
+  for (const auto& item : rows->arr_val) {
+    if (item.is_number()) {
+      samples.push_back(item.type == json_lite::Value::Type::Int ? static_cast<double>(item.int_val)
+                                                                : item.double_val);
+    } else if (item.is_object()) {
+      if (const auto* t = item.find("t_ms"); t && t->is_number()) {
+        samples.push_back(t->type == json_lite::Value::Type::Int ? static_cast<double>(t->int_val)
+                                                                : t->double_val);
+      }
+    }
+  }
+  return samples;
 }
 
 AlignmentResult alignment_test(const CoordinateRecord& coords) {

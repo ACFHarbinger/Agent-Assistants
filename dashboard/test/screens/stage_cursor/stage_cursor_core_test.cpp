@@ -103,6 +103,32 @@ int main() {
   expect(overlay_mode(manifest.stages[0].coords, manifest.stages[1].coords) == "overlay",
          "parsed stages overlay");
 
+  const std::string live = R"({
+    "schema": "rp-stage-manifest@1",
+    "run_id": "live_run",
+    "pipeline": "generation",
+    "samples": [{"t_ms": 0}, {"t_ms": 100}, {"t_ms": 200}],
+    "stages": [
+      {"stage_id": "cached-node", "cached": true, "preview": "stages/a.png",
+       "coords": {"width": 256, "height": 256, "scale": 1.0}},
+      {"stage_id": "short-node", "preview": "stages/b.png", "start_ms": 120, "end_ms": 160,
+       "coords": {"width": 256, "height": 256, "has_transform": false}}
+    ]
+  })";
+  Value live_root;
+  expect(rp::dashboard::json_lite::parse(live, live_root), "parse live manifest json");
+  StageManifest live_manifest;
+  expect(parse_manifest(live_root, live_manifest), "parse live manifest");
+  expect(live_manifest.run_id == "live_run", "live run id");
+  expect(live_manifest.stages[0].preview == "stages/a.png", "preview path kept");
+  expect(live_manifest.samples.size() == 3, "samples parsed");
+  expect(overlay_mode(live_manifest.stages[0].coords, live_manifest.stages[1].coords) == "separate",
+         "live overlay refused when alignment fails");
+  const TimingMark live_cached = mark_timing(live_manifest.stages[0], live_manifest.samples);
+  expect(live_cached.mark == "cached", "live cached node stays cached");
+  const TimingMark live_short = mark_timing(live_manifest.stages[1], live_manifest.samples);
+  expect(live_short.sample_mark == "unsampled", "live unsampled interval stays unsampled");
+
   std::cout << "stage_cursor_core_test OK\n";
   return 0;
 }

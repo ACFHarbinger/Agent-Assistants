@@ -48,6 +48,8 @@ struct StageRow {
   std::string stage_id;
   std::string pipeline;
   std::string node_id;
+  std::string preview;
+  std::string parent_id;
   bool cached = false;
   std::optional<double> start_ms;
   std::optional<double> end_ms;
@@ -66,10 +68,12 @@ struct StageManifest {
   std::string run_id;
   std::string pipeline;
   std::vector<StageRow> stages;
+  std::vector<double> samples;
 };
 
 CoordinateRecord parse_coords(const json_lite::Value& raw);
 bool parse_manifest(const json_lite::Value& root, StageManifest& out);
+std::vector<double> parse_samples(const json_lite::Value& root);
 
 AlignmentResult alignment_test(const CoordinateRecord& coords);
 AlignmentResult check_codex_fixture();
