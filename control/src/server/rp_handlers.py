@@ -59,6 +59,7 @@ def _from(module: str, *names: str):
 lore, media, overseer, research, review = _from(
     "src.dashboard.api", "lore", "media", "overseer", "research", "review")
 (lore_editor,) = _from("src.dashboard", "lore_editor")
+(daily_sketch,) = _from("src.dashboard", "daily_sketch")
 (bench_annotations,) = _from("src.dashboard.bench", "annotations")
 (bench_api,) = _from("src.dashboard.bench", "api")
 (bench_launch,) = _from("src.dashboard.bench", "launch")

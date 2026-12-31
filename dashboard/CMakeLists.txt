@@ -320,6 +320,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     hints_qt
     lore_editor_qt
     paintover_qt
+    daily_sketch_qt
     curate_qt
     dataset_qt
     caption_review_qt
