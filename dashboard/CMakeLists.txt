@@ -337,6 +337,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     cast_qt
     figure_lab_qt
     economy_qt
+    bot_arena_qt
     playtests_qt
     bus_qt
     report_qt

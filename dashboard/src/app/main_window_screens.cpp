@@ -44,6 +44,7 @@
 #include "screens/caption_review/register.hpp"
 #include "screens/drafts/drafts_screen.hpp"
 #include "screens/economy/economy_screen.hpp"
+#include "screens/bot_arena/register.hpp"
 #include "screens/playtests/playtests_screen.hpp"
 #include "screens/editor/editor_screen.hpp"
 #include "screens/gallery/register.hpp"
@@ -180,6 +181,9 @@ void MainWindow::register_default_screens() {
       []() { return std::make_unique<stats::StatsScreen>(); });
   reg(desc_or("economy", "Economy", "Command & Telemetry", "Cost ledger and spend breakdown"),
       []() { return std::make_unique<economy::EconomyScreen>(); });
+  reg(desc_or("bot_arena", "Bot Arena", "Command & Telemetry",
+              "Load Cross's player file, run a match against rp_sim bots, show the result"),
+      []() { return bot_arena::create_bot_arena_screen(); });
   reg(desc_or("playtests", "Playtests", "Command & Telemetry",
               "Playtest sessions: notes, scores, media, telemetry, and build comparison"),
       []() { return std::make_unique<playtests::PlaytestsScreen>(); });

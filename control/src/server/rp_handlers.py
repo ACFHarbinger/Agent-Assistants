@@ -73,6 +73,7 @@ credit_balance, credit_critique = _from("src.dashboard.credit_calls", "balance",
 fsbrowse, worktrees = _from("src.dashboard.files", "fsbrowse", "worktrees")
 (tasks,) = _from("src.dashboard.overseer", "tasks")
 (economy_summary,) = _from("src.dashboard.overseer.economy", "summary")
+bot_arena_catalog, bot_arena_match = _from("src.dashboard.bot_arena", "catalog", "run_match")
 hash_model, ledger_rows = _from("src.dashboard.overseer.ledger", "hash_model", "ledger_rows")
 (current_report,) = _from("src.dashboard.overseer.stats", "current_report")
 (overview,) = _from("src.dashboard.overview", "overview")

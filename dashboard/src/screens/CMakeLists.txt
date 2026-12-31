@@ -406,6 +406,13 @@ add_screen_test(NAME economy_core_tests DIR economy SOURCES economy_core_test.cp
 add_screen_test(NAME economy_gui_smoke_test DIR economy SOURCES economy_gui_smoke_test.cpp
   LINK economy_qt GUI ANY_QT)
 
+add_screen(bot_arena ANY_QT API_CLIENT
+  CORE bot_arena_model.cpp bot_arena_model.hpp
+  QT register.cpp register.hpp bot_arena_screen.cpp bot_arena_screen.hpp)
+add_screen_test(NAME bot_arena_core_tests DIR bot_arena SOURCES bot_arena_core_test.cpp LINK bot_arena_core)
+add_screen_test(NAME bot_arena_gui_smoke_test DIR bot_arena SOURCES bot_arena_gui_smoke_test.cpp
+  LINK bot_arena_qt GUI ANY_QT)
+
 # ---- cast --------------------------------------------------------------------
 # Character statistics over the control server's /cast routes. cast_core parses the
 # replies with Qt's JSON types, so the whole screen needs Qt.
