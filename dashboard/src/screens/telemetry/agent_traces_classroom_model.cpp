@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <sstream>
+#include <vector>
 
 namespace rp::dashboard::telemetry {
 
@@ -87,7 +88,33 @@ std::string newer_stamp(const std::string& a, const std::string& b) {
 }
 
 std::string recency_key(const TraceSessionRow& row) {
-  return newer_stamp(newer_stamp(row.last_event_at, row.ended_at), row.started_at);
+  if (!row.last_event_at.empty()) return row.last_event_at;
+  if (!row.ended_at.empty()) return row.ended_at;
+  return row.started_at;
+}
+
+void append_wrapped_speech_line(std::vector<std::string>& lines, const std::string& line,
+                                std::size_t width) {
+  if (width == 0 || line.size() <= width) {
+    lines.push_back(line);
+    return;
+  }
+  std::size_t start = 0;
+  while (start < line.size()) {
+    if (line.size() - start <= width) {
+      lines.push_back(line.substr(start));
+      return;
+    }
+    const std::size_t end = start + width;
+    const std::size_t break_at = line.rfind(' ', end - 1);
+    if (break_at == std::string::npos || break_at <= start) {
+      lines.push_back(line.substr(start, width));
+      start += width;
+    } else {
+      lines.push_back(line.substr(start, break_at - start));
+      start = break_at + 1;
+    }
+  }
 }
 
 bool session_newer(const TraceSessionRow& a, const TraceSessionRow& b) {
@@ -219,24 +246,38 @@ std::string classroom_sprite_filename(const std::string& agent, ClassroomSpriteS
 
 std::string trim_classroom_speech(const std::string& text, std::size_t max_lines) {
   if (text.empty() || max_lines == 0) return {};
-  std::vector<std::string> lines;
+  std::vector<std::string> logical;
   std::string current;
-  bool truncated = false;
   for (std::size_t i = 0; i < text.size(); ++i) {
     const char c = text[i];
     if (c == '\r') continue;
     if (c == '\n') {
-      lines.push_back(current);
+      logical.push_back(current);
       current.clear();
-      if (lines.size() >= max_lines) {
-        truncated = i + 1 < text.size();
-        break;
-      }
     } else {
       current.push_back(c);
     }
   }
-  if (lines.size() < max_lines) lines.push_back(current);
+  logical.push_back(current);
+  if (!logical.empty() && logical.back().empty() && !text.empty() && text.back() == '\n') {
+    logical.pop_back();
+  }
+
+  std::vector<std::string> lines;
+  bool truncated = false;
+  for (const auto& logical_line : logical) {
+    std::vector<std::string> wrapped;
+    append_wrapped_speech_line(wrapped, logical_line, kClassroomSpeechMaxCharsPerLine);
+    for (const auto& wrapped_line : wrapped) {
+      if (lines.size() >= max_lines) {
+        truncated = true;
+        break;
+      }
+      lines.push_back(wrapped_line);
+    }
+    if (truncated) break;
+  }
+
   std::ostringstream oss;
   for (std::size_t i = 0; i < lines.size(); ++i) {
     if (i > 0) oss << '\n';

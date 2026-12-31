@@ -392,18 +392,13 @@ void AgentTracesTab::fetch_classroom_session_events(const std::string& session_i
 void AgentTracesTab::load_classroom_last_events() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  for (const std::string& session_id : classroom_latest_session_ids(snapshot_)) {
-    const TraceSessionRow* row = nullptr;
-    for (const auto& session : snapshot_.sessions) {
-      if (session.session_id == session_id) {
-        row = &session;
-        break;
-      }
-    }
-    if (!row) continue;
-    const bool truncated = row->event_count > kClassroomEventsPageLimit;
-    if (!row->last_event_at.empty() && !truncated) continue;
-    fetch_classroom_session_events(session_id, row->event_count);
+  // Live pin sessions omit last_event_at, so fetch before ranking latest.
+  // An empty-stamp session with a newer last event would otherwise never load.
+  for (const auto& session : snapshot_.sessions) {
+    if (session.session_id.empty()) continue;
+    const bool truncated = session.event_count > kClassroomEventsPageLimit;
+    if (!session.last_event_at.empty() && !truncated) continue;
+    fetch_classroom_session_events(session.session_id, session.event_count);
   }
 #endif
 }

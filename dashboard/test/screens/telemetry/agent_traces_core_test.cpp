@@ -281,6 +281,19 @@ int main() {
     check(trim_classroom_speech("line one\nline two\nline three") == "line one\nline two…",
           "speech bubble trimmed to two lines");
     check(trim_classroom_speech("only one") == "only one", "single-line speech kept");
+    {
+      const std::string long_line =
+          "This classroom speech is a single long line that must wrap onto a second "
+          "line and then stop before a third visual line appears in the desk bubble.";
+      const std::string wrapped = trim_classroom_speech(long_line);
+      const auto first_nl = wrapped.find('\n');
+      check(first_nl != std::string::npos, "long single-line speech wraps to two lines");
+      check(wrapped.find('\n', first_nl == std::string::npos ? 0 : first_nl + 1) == std::string::npos,
+            "long single-line speech stays at most two lines");
+      check(wrapped != long_line, "long single-line speech is not kept intact");
+      check(wrapped.size() < long_line.size() || wrapped.find("…") != std::string::npos,
+            "overflowing single-line speech is trimmed");
+    }
 
     const auto rooms = compute_classroom_rooms(snap, *now);
     check(rooms.size() == 2, "rooms grouped by latest-session worktree");
@@ -310,6 +323,10 @@ int main() {
           "main checkout room title is the repo name");
     check(classroom_room_title("/repos/Project-Rogue-Play.worktrees/kimi") == "Project-Rogue-Play",
           "worktree sibling room title is the repo name");
+    check(classroom_room_title("~/Repositories/Repo/Project-Rogue-Play") == "Project-Rogue-Play",
+          "redacted home worktree room title is the repo name");
+    check(classroom_room_title("Project-Rogue-Play") == "Project-Rogue-Play",
+          "bare repo worktree room title is the repo name");
     check(classroom_room_title("") == "(no worktree)", "empty worktree keeps (no worktree)");
   }
 
@@ -382,8 +399,8 @@ int main() {
         snap);
     const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
     check(now.has_value(), "pin-shaped fixture now parsed");
-    check(classroom_session_stamp(snap.sessions[1]) == "2026-12-31T14:50:00Z",
-          "stale first-page last_event_at loses to newer ended_at");
+    check(classroom_session_stamp(snap.sessions[1]) == "2026-12-22T00:15:55Z",
+          "last-event age wins over a later ended_at");
     check(classroom_events_fetch_offset(24789) == 19789, "long session last-page offset");
     check(classroom_events_fetch_limit(24789) == 5000, "long session uses max events page");
     check(classroom_events_fetch_offset(12) == 0, "short session keeps first events page");
@@ -404,7 +421,8 @@ int main() {
     }
     check(grok && grok->tile.session_id == "grok:latest", "null started_at latest session still desks");
     check(grok && grok->activity == ClassroomActivity::Working, "grok age uses ended_at");
-    check(codex && codex->activity == ClassroomActivity::Free, "codex age uses newer ended_at");
+    check(codex && codex->activity == ClassroomActivity::Quiet,
+          "codex age uses last_event_at even when ended_at is later");
     check(antigravity && antigravity->tile.session_id == "antigravity:latest",
           "0001 started_at latest session still desks");
     check(antigravity && antigravity->activity == ClassroomActivity::Free,
@@ -446,6 +464,77 @@ int main() {
     check(!rooms.empty() && !rooms[0].desks.empty() &&
               rooms[0].desks[0].activity == ClassroomActivity::Working,
           "desk age uses last_event_at filled from events");
+  }
+
+  // --- Classroom: redacted ~/ worktree, bare repo, and full path share a room ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 3,
+                  "sessions": [
+                    {"session_id": "codex:tilde", "agent": "codex",
+                     "worktree": "~/Repositories/Repo/Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:00:00Z",
+                     "last_event_at": "2026-12-31T14:57:00Z",
+                     "max_severity": "CLEAN", "latest_output": "tilde path"},
+                    {"session_id": "kimi:bare", "agent": "kimi",
+                     "worktree": "Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:10:00Z",
+                     "last_event_at": "2026-12-31T14:50:00Z",
+                     "max_severity": "CLEAN", "latest_output": "bare repo"},
+                    {"session_id": "gemini:full", "agent": "gemini",
+                     "worktree": "/home/user/Repositories/Repo/Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:20:00Z",
+                     "last_event_at": "2026-12-31T14:40:00Z",
+                     "max_severity": "CLEAN", "latest_output": "full path"}]})"),
+        snap);
+    const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
+    check(now.has_value(), "redacted-path fixture now parsed");
+    const auto rooms = compute_classroom_rooms(snap, *now);
+    check(rooms.size() == 1, "~/ bare and full worktree paths share one room");
+    check(!rooms.empty() && rooms[0].title == "Project-Rogue-Play",
+          "redacted home room titled Project-Rogue-Play");
+    check(classroom_desk_count(rooms) == 3, "redacted-path fixture keeps one desk per agent");
+  }
+
+  // --- Classroom: empty-stamp session wins after last-event fill ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 2,
+                  "sessions": [
+                    {"session_id": "grok:dated", "agent": "grok",
+                     "worktree": "Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:00:00Z",
+                     "ended_at": "2026-12-31T14:10:00Z",
+                     "event_count": 4, "max_severity": "CLEAN",
+                     "latest_output": "older dated session"},
+                    {"session_id": "grok:empty", "agent": "grok",
+                     "worktree": "~/Repositories/Repo/Project-Rogue-Play",
+                     "started_at": "", "ended_at": "",
+                     "event_count": 3, "max_severity": "CLEAN",
+                     "latest_output": "empty stamp newer events"}]})"),
+        snap);
+    const auto before = classroom_latest_session_ids(snap);
+    check(before.size() == 1 && before[0] == "grok:dated",
+          "dated session ranks latest while empty stamp has no last event");
+    const auto dated_events = parse(R"({"session_id": "grok:dated",
+                  "events": [{"event_id": "d1", "ts": "2026-12-31T14:10:00Z"}]})");
+    const auto empty_events = parse(R"({"session_id": "grok:empty",
+                  "events": [{"event_id": "e1", "ts": "2026-12-31T14:59:00Z"}]})");
+    check(apply_events_last_event_at(snap, dated_events), "dated session filled from events");
+    check(apply_events_last_event_at(snap, empty_events), "empty-stamp session filled from events");
+    const auto after = classroom_latest_session_ids(snap);
+    check(after.size() == 1 && after[0] == "grok:empty",
+          "empty-stamp session wins after last-event fill");
+    const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
+    const auto rooms = compute_classroom_rooms(snap, *now);
+    check(classroom_desk_count(rooms) == 1, "one grok desk after last-event fill");
+    check(!rooms.empty() && !rooms[0].desks.empty() &&
+              rooms[0].desks[0].tile.session_id == "grok:empty",
+          "empty-stamp latest session desks after last-event fill");
+    check(!rooms.empty() && rooms[0].title == "Project-Rogue-Play",
+          "empty-stamp desk still shares the redacted repo room");
   }
 
   if (failures == 0) std::cout << "agent_traces_core_tests: all passed\n";

@@ -17,6 +17,7 @@ namespace rp::dashboard::telemetry {
 inline constexpr int64_t kClassroomWorkingMaxAgeSec = 5 * 60;
 inline constexpr int64_t kClassroomFreeMaxAgeSec = 60 * 60;
 inline constexpr std::size_t kClassroomSpeechMaxLines = 2;
+inline constexpr std::size_t kClassroomSpeechMaxCharsPerLine = 42;
 inline constexpr int kClassroomSessionsPageLimit = 100;
 inline constexpr int kClassroomEventsPageLimit = 1000;
 inline constexpr int kClassroomEventsMaxLimit = 5000;
