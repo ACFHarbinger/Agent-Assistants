@@ -1,8 +1,13 @@
 #include <QApplication>
+#include <QComboBox>
+#include <QCompleter>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QHostAddress>
+#include <QImage>
+#include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QStringList>
@@ -15,6 +20,7 @@
 #include <iostream>
 #include <string>
 
+#include "core/theme.hpp"
 #include "core/url_policy.hpp"
 #include "net/api_client.hpp"
 #include "screens/workbench/register.hpp"
@@ -358,6 +364,85 @@ int main(int argc, char* argv[]) {
   w->select_nodes({"n1"});
   check(w->ungroup_selected(), "ungroup_selected removes group");
   check(w->graph().groups.empty(), "groups empty after ungroup");
+
+  // 9. HITL-DASH Prompt Workbench: autocomplete explicitly OFF, live counts, past-run comparison.
+  w->show_prompt_workbench();
+  QApplication::processEvents();
+  check(w->is_prompt_workbench_active(), "switched to Prompt Workbench tab");
+  check(!w->prompt_compare_model().autocomplete_enabled(),
+        "Prompt Workbench model keeps autocomplete disabled");
+  check(w->findChildren<QCompleter*>().isEmpty(),
+        "no QCompleter exists anywhere in WorkbenchWidget");
+  for (auto* le : w->findChildren<QLineEdit*>()) {
+    check(le->completer() == nullptr, "every QLineEdit has nullptr completer");
+  }
+  for (auto* cb : w->findChildren<QComboBox*>()) {
+    check(cb->completer() == nullptr, "every QComboBox has nullptr completer");
+  }
+  for (auto* pe : w->findChildren<QPlainTextEdit*>()) {
+    if (!pe->isReadOnly()) {
+      check((pe->inputMethodHints() & Qt::ImhNoPredictiveText) != 0,
+            "editable prompt editors disable predictive text input");
+    }
+  }
+
+  // Write a temp experiments/log.jsonl + workflow + thumbnail PNG and load into Prompt Workbench.
+  QDir tmp_dir(tmp.path());
+  check(tmp_dir.mkpath(QStringLiteral("exp/anima_snapref")), "create temp exp subdir");
+  {
+    QImage thumb_img(160, 224, QImage::Format_RGB32);
+    thumb_img.fill(QColor("#2c253d"));
+    for (int y = 24; y < 200; ++y) {
+      for (int x = 32; x < 128; ++x) {
+        thumb_img.setPixelColor(x, y, (x + y) % 16 < 8 ? QColor("#8f7cf7") : QColor("#e5b4d6"));
+      }
+    }
+    check(thumb_img.save(tmp.filePath(QStringLiteral("exp/anima_snapref/thalassa_v4_s101.png"))),
+          "save synthetic preview PNG");
+
+    QFile wf(tmp.filePath(QStringLiteral("exp/anima_snapref/thalassa_ref.v4.api.json")));
+    check(wf.open(QIODevice::WriteOnly), "write temp workflow JSON");
+    wf.write(R"({
+      "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "masterpiece, best quality, anime coloring, 1girl, solo, pale skin, purple hair, jacket"}},
+      "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "3d, photorealistic, blurry, bad hands, extra fingers"}},
+      "11": {"class_type": "AnimaRefPPM", "inputs": {"positive": ["4", 0], "negative": ["5", 0]}},
+      "12": {"class_type": "KSampler", "inputs": {
+        "positive": ["11", 1], "negative": ["11", 2],
+        "sampler_name": "er_sde", "steps": 30, "cfg": 3.0, "scheduler": "simple", "seed": 101
+      }}
+    })");
+
+    QFile logf(tmp.filePath(QStringLiteral("exp/log.jsonl")));
+    check(logf.open(QIODevice::WriteOnly), "write temp log.jsonl");
+    logf.write(
+        "{\"timestamp\":\"2026-12-26T16:18:00Z\",\"workflow_path\":\"anima_snapref/thalassa_ref.v4.api.json\","
+        "\"backbone\":\"Anima-Gem-2.9B-v2 + snapref\",\"changes\":\"Base cel pass\","
+        "\"seeds\":[101,303],\"outputs\":[\"thalassa_v4_s101.png\"],"
+        "\"verdict\":\"breakthrough_rendering_ceiling_broken\",\"runtime_s_warm\":27.9,\"peak_vram_mib\":11199}\n");
+  }
+
+  check(w->load_prompt_history_file(tmp.filePath(QStringLiteral("exp/log.jsonl")), &err),
+        "Prompt Workbench loads log.jsonl");
+  check(w->past_run_count() == 1, "Prompt Workbench shows 1 past run");
+  w->set_manual_prompts(
+      QStringLiteral("masterpiece, best quality, anime coloring, 1girl, solo, dark skin, emerald eyes, olive jacket"),
+      QStringLiteral("3d, photorealistic, blurry, bad hands, complex background"));
+  QApplication::processEvents();
+  check(w->positive_stats_text().contains(QStringLiteral("Commas: 7")),
+        "live comma count updates for manual positive prompt");
+  check(w->negative_stats_text().contains(QStringLiteral("Commas: 4")),
+        "live comma count updates for manual negative prompt");
+  check(w->prompt_diff_summary_text().contains(QStringLiteral("+3 added / -3 removed")),
+        "live token diff computes +3 added / -3 removed vs past run");
+
+  if (const char* shot_path = std::getenv("RP_WORKBENCH_SCREENSHOT_PATH");
+      shot_path != nullptr && shot_path[0] != '\0') {
+    app.setStyleSheet(QString::fromStdString(rp::dashboard::stylesheet_for_theme("velvet")));
+    w->setProperty("theme_id", QStringLiteral("velvet"));
+    w->resize(1280, 800);
+    QApplication::processEvents();
+    check(w->grab().save(QString::fromUtf8(shot_path)), "save 1280x800 Prompt Workbench screenshot");
+  }
 
   check(g_form_takeat_warnings == 0, "inspector rebuild does not warn QFormLayout::takeAt");
 
