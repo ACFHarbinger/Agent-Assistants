@@ -232,6 +232,30 @@ void test_command_palette(QWidget* window) {
   apply(window, second);
 }
 
+void test_palette_search_and_ranking(QWidget* window) {
+  ThemeOptions theme = own_colours("velvet", "#11aa77", "#101418", "#18202a", "#202c3a");
+  apply(window, theme);
+
+  std::vector<PaletteEntry> rows = entries();
+  const auto tasks = palette_task_entries(R"({"tasks":[{"id":"t-9","title":"Paint the keep"}]})");
+  rows.insert(rows.end(), tasks.begin(), tasks.end());
+  CommandPaletteDialog dialog(rows, [](const PaletteEntry&) {}, window);
+  dialog.show();
+  QApplication::processEvents();
+  check(dialog.result_count() == 3, "empty query still hides the task row");
+  dialog.set_query(QStringLiteral("Paint the keep"));
+  QApplication::processEvents();
+  check(dialog.result_count() >= 1 && dialog.selected_entry_id() == "task.t-9",
+        "typing a task title selects that task");
+
+  PaletteUsage usage;
+  note_palette_use(usage, "three");
+  dialog.set_query(QString());
+  dialog.set_usage(usage);
+  QApplication::processEvents();
+  check(dialog.selected_entry_id() == "three", "a recently chosen row is first on an empty query");
+}
+
 void test_shortcut_help(QWidget* window) {
   const ThemeOptions first = own_colours("obsidian", "#ff8800", "#0b0f14", "#141b24", "#1d2733");
   apply(window, first);
@@ -359,6 +383,7 @@ int main(int argc, char* argv[]) {
   window.resize(1100, 760);
   window.show();
   test_command_palette(&window);
+  test_palette_search_and_ranking(&window);
   test_shortcut_help(&window);
   check(g_size_warnings == 0, "neither dialog asked for a size that does not exist");
   std::cout << "shell_dialogs_theme_gui_test: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";

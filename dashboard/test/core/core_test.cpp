@@ -827,6 +827,75 @@ void test_command_palette_and_shortcuts() {
   check(!set_hits.empty() && set_hits[0].entry.id == "set.set-9",
         "typing a set name ranks that set first");
 
+  const auto tasks = palette_task_entries(
+      R"({"tasks":[{"id":"abc123","title":"Review Night Garden"},{"id":"","title":"skip"}]})");
+  check(tasks.size() == 1 && tasks[0].id == "task.abc123" && tasks[0].label == "Review Night Garden" &&
+            tasks[0].kind == PaletteKind::Entity && tasks[0].screen_id == "tasks" &&
+            tasks[0].target == "abc123",
+        "palette_task_entries reads tasks by title");
+  mixed.insert(mixed.end(), tasks.begin(), tasks.end());
+  const auto empty_with_task = filter_palette_entries(mixed, "");
+  bool hid_task = empty_with_task.size() == entries.size();
+  for (const auto& row : empty_with_task) hid_task &= row.entry.kind != PaletteKind::Entity;
+  check(hid_task, "empty palette query hides task rows");
+  const auto task_hits = filter_palette_entries(mixed, "Review Night Garden");
+  check(!task_hits.empty() && task_hits[0].entry.id == "task.abc123",
+        "typing a task title ranks that task first");
+
+  const auto from_review = palette_context_destinations("review", {});
+  bool has_inspect = false;
+  bool skipped_self = true;
+  for (const auto& row : from_review) {
+    if (row.screen_id == "inspect") has_inspect = true;
+    if (row.screen_id == "review") skipped_self = false;
+    check(row.kind == PaletteKind::ScreenJump && row.category == "This screen",
+          "context destinations are screen jumps in This screen");
+  }
+  check(has_inspect && skipped_self, "Review offers Inspect and does not jump to itself");
+  const auto from_research =
+      palette_context_destinations("research", {{"run", "velvet-sweep"}});
+  bool report_carries_run = false;
+  for (const auto& row : from_research) {
+    if (row.screen_id == "report_card" && row.params.count("run") &&
+        row.params.at("run") == "velvet-sweep") {
+      report_carries_run = true;
+    }
+  }
+  check(report_carries_run, "a run on Research is carried to Report Card");
+  const auto from_curate = palette_context_destinations("curate", {{"set", "set-9"}});
+  bool dataset_carries_set = false;
+  for (const auto& row : from_curate) {
+    if (row.screen_id == "dataset" && row.params.count("set") && row.params.at("set") == "set-9") {
+      dataset_carries_set = true;
+    }
+  }
+  check(dataset_carries_set, "a set on Curate is carried to Dataset");
+  check(palette_context_destinations("", {}).empty(), "no current screen means no context destinations");
+
+  PaletteUsage usage;
+  note_palette_use(usage, "screen.blind");
+  note_palette_use(usage, "global.theme.obsidian");
+  note_palette_use(usage, "screen.blind");
+  const auto empty_used = filter_palette_entries(entries, "", usage);
+  check(!empty_used.empty() && empty_used[0].entry.id == "screen.blind",
+        "empty query with usage ranks the frequent recent screen first");
+  PaletteUsage run_usage;
+  note_palette_use(run_usage, "run.velvet-sweep");
+  const auto empty_recent_run = filter_palette_entries(mixed, "", run_usage);
+  bool showed_recent_run = false;
+  for (const auto& row : empty_recent_run) {
+    if (row.entry.id == "run.velvet-sweep") showed_recent_run = true;
+  }
+  check(showed_recent_run, "empty query shows a recently chosen run");
+  const auto roundtrip = parse_palette_usage(format_palette_usage(usage));
+  check(roundtrip.tick == usage.tick && roundtrip.items.size() == usage.items.size() &&
+            roundtrip.items[0].id == "screen.blind" && roundtrip.items[0].count == 2,
+        "palette usage survives a format/parse round trip");
+  const auto still_plain = filter_palette_entries(entries, "");
+  check(still_plain[0].entry.kind == PaletteKind::ScreenAction &&
+            still_plain[2].entry.kind == PaletteKind::GlobalAction,
+        "empty query without usage keeps ScreenAction -> GlobalAction order");
+
   check(remap_review_key("k", "k", "m", "r") == "k", "default Review keep stays k");
   check(remap_review_key("j", "j", "m", "r") == "k", "a rebound Review keep fires from the new key");
   check(remap_review_key("k", "j", "m", "r").empty(), "the old Review keep key does nothing after a rebind");

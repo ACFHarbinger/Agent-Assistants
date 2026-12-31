@@ -31,6 +31,8 @@ class CommandPaletteDialog : public QDialog {
   void set_query(const QString& query);
   QString query() const;
   void append_entries(std::vector<PaletteEntry> extra);
+  void set_usage(PaletteUsage usage);
+  const PaletteUsage& usage() const { return usage_; }
   int result_count() const;
   QStringList result_labels() const;
   std::string selected_entry_id() const;
@@ -49,6 +51,7 @@ class CommandPaletteDialog : public QDialog {
 
   std::vector<PaletteEntry> all_entries_;
   std::vector<RankedPaletteEntry> filtered_;
+  PaletteUsage usage_;
   ExecuteCallback on_execute_;
 
   QLineEdit* search_edit_ = nullptr;

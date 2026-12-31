@@ -11,6 +11,25 @@
 
 #include "ui/frame/layout_store.hpp"
 
+namespace {
+
+constexpr const char* kPaletteUsageKey = "layout/palette_usage";
+
+rp::dashboard::PaletteUsage load_palette_usage() {
+  auto settings = rp::dashboard::common::LayoutStore::make_settings();
+  return rp::dashboard::parse_palette_usage(
+      settings->value(QString::fromLatin1(kPaletteUsageKey)).toString().toStdString());
+}
+
+void save_palette_usage(const rp::dashboard::PaletteUsage& usage) {
+  auto settings = rp::dashboard::common::LayoutStore::make_settings();
+  settings->setValue(QString::fromLatin1(kPaletteUsageKey),
+                     QString::fromStdString(rp::dashboard::format_palette_usage(usage)));
+  settings->sync();
+}
+
+}  // namespace
+
 namespace rp::dashboard {
 
 void MainWindow::focus_nav_filter() {
@@ -173,6 +192,13 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
     entries.push_back(std::move(e));
   }
 
+  // 4. Destinations that depend on the open screen and its route.
+  const NavigationRequest route = (active_route_.screen_id == active_screen_id_)
+                                      ? active_route_
+                                      : NavigationRequest{active_screen_id_, {}};
+  auto context = palette_context_destinations(active_screen_id_, route.params);
+  entries.insert(entries.end(), context.begin(), context.end());
+
   return entries;
 }
 
@@ -222,13 +248,15 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
   auto* dlg = new CommandPaletteDialog(
       std::move(entries),
       [this, callbacks](const PaletteEntry& chosen) {
+        if (palette_dialog_) save_palette_usage(palette_dialog_->usage());
         if (chosen.kind == PaletteKind::ScreenJump || chosen.kind == PaletteKind::Entity) {
           if (!chosen.screen_id.empty()) {
             const std::string desk_before = nav_desk_;
-            NavigationRequest req{chosen.screen_id, {}};
+            NavigationRequest req{chosen.screen_id, chosen.params};
             if (chosen.kind == PaletteKind::Entity && !chosen.target.empty()) {
               if (chosen.screen_id == "research") req.params["run"] = chosen.target;
               else if (chosen.screen_id == "curate") req.params["set"] = chosen.target;
+              else if (chosen.screen_id == "tasks") req.params["open"] = chosen.target;
             }
             if (navigate_to(req) && footer_status_) {
               if (chosen.kind == PaletteKind::Entity) {
@@ -255,6 +283,7 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
       this);
   dlg->setWindowModality(Qt::WindowModal);
   dlg->setAttribute(Qt::WA_DeleteOnClose);
+  dlg->set_usage(load_palette_usage());
   palette_dialog_ = dlg;
   dlg->show();
   dlg->raise();
@@ -268,6 +297,10 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
     api_->get_json(QStringLiteral("/sets"), dlg, [live](const ApiResponse& resp) {
       if (!live || !resp.ok) return;
       live->append_entries(palette_set_entries(resp.raw_body.toStdString()));
+    });
+    api_->get_json(QStringLiteral("/tasks"), dlg, [live](const ApiResponse& resp) {
+      if (!live || !resp.ok) return;
+      live->append_entries(palette_task_entries(resp.raw_body.toStdString()));
     });
   }
   return dlg;
