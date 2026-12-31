@@ -56,8 +56,10 @@ from .runner import (  # noqa: F401
 )
 from .seeding import (  # noqa: F401
     _http,
+    apply_sandbox_research_env,
     find_spare_port,
     seed_blind_pack,
+    seed_research_files,
     seed_sandbox_via_api,
     wait_for_health,
 )

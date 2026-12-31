@@ -73,6 +73,17 @@ def _http(
         raise RuntimeError(f"{method} {path} failed (HTTP {exc.code}): {body_text}") from exc
 
 
+def apply_sandbox_research_env(env: dict[str, str], sandbox_root: Path) -> dict[str, str]:
+    """Point research screens at deterministic folders under the sandbox root."""
+    research = sandbox_root / "research"
+    env["ROGUE_PLAY_RESEARCH_JOURNALS"] = str(research / "journals")
+    env["ROGUE_PLAY_RESEARCH_RUNS"] = str(research / "runs")
+    env["ROGUE_PLAY_REF_FRAMES"] = str(research / "ref-frames")
+    env["ROGUE_PLAY_TRAINING_RUNS"] = str(research / "training")
+    env["ROGUE_PLAY_HPO_DIR"] = str(research / "hpo")
+    return env
+
+
 def wait_for_health(base_url: str, timeout_s: float = 12.0) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_s
     last_err: Exception | None = None
@@ -315,8 +326,207 @@ def seed_sandbox_via_api(base_url: str, sandbox_root: Path) -> dict[str, Any]:
     )
     manifest["tasks"] = [t1["id"], t2["id"]]
 
+    # 8. Research screens: journals, runs, Bench Lab, Training, HPO.
+    manifest["research"] = seed_research_files(sandbox_root)
+    _, journals = _http(base_url, "GET", "/research/journals")
+    journal_ids = [j.get("id") for j in (journals.get("journals") or []) if isinstance(j, dict)]
+    if "sandbox-research" not in journal_ids:
+        raise RuntimeError(f"sandbox journal not visible via /research/journals: {journals}")
+    _, runs = _http(base_url, "GET", "/research/runs")
+    run_names = [r.get("name") for r in (runs.get("runs") or []) if isinstance(r, dict)]
+    if "sandbox_base" not in run_names:
+        raise RuntimeError(f"sandbox research runs not visible via /research/runs: {runs}")
+    _, studies = _http(base_url, "GET", "/hpo/studies")
+    study_names = [s.get("name") for s in (studies.get("studies") or []) if isinstance(s, dict)]
+    if "sandbox_hpo" not in study_names:
+        raise RuntimeError(f"sandbox HPO study not visible via /hpo/studies: {studies}")
+    _, wb = _http(base_url, "GET", "/workbench/runs?kind=train,finetune")
+    wb_ids = [r.get("id") for r in (wb.get("runs") or []) if isinstance(r, dict)]
+    if "5640a1b2c3d4" not in wb_ids:
+        raise RuntimeError(f"sandbox workbench train run not visible via /workbench/runs: {wb}")
+
     (sandbox_root / _SEED_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
+
+
+_LONG_JOURNAL_TITLE = (
+    "Sandbox synthetic journal with a deliberately long title for layout wrapping checks"
+)
+_LONG_RUN = "sandbox_candidate_with_a_very_long_run_name_for_layout"
+_WB_RUN_ID = "5640a1b2c3d4"
+
+
+def seed_research_files(sandbox_root: Path) -> dict[str, Any]:
+    """Write deterministic synthetic research records under ``<sandbox>/research/``."""
+    research = sandbox_root / "research"
+    journals = research / "journals"
+    runs = research / "runs"
+    training = research / "training"
+    hpo = research / "hpo"
+    journals.mkdir(parents=True, exist_ok=True)
+    runs.mkdir(parents=True, exist_ok=True)
+    training.mkdir(parents=True, exist_ok=True)
+    hpo.mkdir(parents=True, exist_ok=True)
+
+    journal_path = journals / "sandbox_research.md"
+    journal_path.write_text(
+        "\n".join(
+            [
+                "---",
+                "journal: sandbox-research",
+                f"title: {_LONG_JOURNAL_TITLE}",
+                "pipeline: comfyui",
+                "status: active",
+                "baseline: sandbox_base",
+                "updated: 2026-12-01",
+                "synthetic: true",
+                "---",
+                "",
+                "# Sandbox synthetic journal",
+                "",
+                "Deterministic placeholder journal for the dashboard sandbox. Every row is synthetic.",
+                "",
+                "## Goal",
+                "",
+                "Give Journals, Runs and Bench Lab the same seeded rows on every cold start.",
+                "",
+                "## Setup",
+                "",
+                "Placeholder scores only. No live experiment ran.",
+                "",
+                "## Current state",
+                "",
+                "Two synthetic runs: `sandbox_base` and a long-named candidate.",
+                "",
+                "## Log",
+                "",
+                "### 2026-12-01 · Sandbox seed",
+                "",
+                "Seeded two placeholder runs for screenshot checks.",
+                "",
+                "| ID | Base | Shots | Change | DEV | EVAL | Verdict | Run |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                "| s1 | — | all | sandbox baseline | 0.7500 | 0.6600 | keep | `sandbox_base` |",
+                f"| s2 | s1 | all | long candidate name for wrapping | 0.7540 (+0.0040) | 0.6620 (+0.0020) | pending | `{_LONG_RUN}` |",
+                "",
+                "## What worked",
+                "",
+                "The seed is byte-stable across cold starts.",
+                "",
+                "## Dead ends",
+                "",
+                "None.",
+                "",
+                "## Open questions and future work",
+                "",
+                "None.",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    png = make_gradient_png(64, 64, (34, 46, 108), (218, 128, 92), (240, 224, 206))
+    _write_research_run(runs / "sandbox_base", png, composite=0.75, base=None)
+    _write_research_run(runs / _LONG_RUN, png, composite=0.754, base="sandbox_base")
+
+    from src.dashboard.bench.training import write_demo_run
+
+    train_dir = training / "sandbox_train"
+    if not train_dir.exists():
+        write_demo_run(train_dir, steps=40, n=9, seed=7)
+
+    study_dir = hpo / "sandbox_hpo"
+    study_dir.mkdir(parents=True, exist_ok=True)
+    (study_dir / "study.json").write_text(
+        json.dumps(
+            {
+                "schema": "rp-hpo-study@1",
+                "strategy": "random",
+                "evaluator": "synthetic",
+                "n_trials": 4,
+                "n_failed": 0,
+                "seed": 7,
+                "budget": 4,
+                "best": {"index": 1, "objective": 0.81, "params": {"cfg": 5.0}},
+                "pareto": [1, 2],
+                "importance": [
+                    {"name": "cfg", "eta2": 0.42},
+                    {"name": "steps", "eta2": 0.21},
+                ],
+                "trials": [
+                    {"index": 0, "status": "ok", "objective": 0.70, "params": {"cfg": 4.0, "steps": 20}},
+                    {"index": 1, "status": "ok", "objective": 0.81, "params": {"cfg": 5.0, "steps": 28}},
+                    {"index": 2, "status": "ok", "objective": 0.78, "params": {"cfg": 6.0, "steps": 28}},
+                    {"index": 3, "status": "ok", "objective": 0.74, "params": {"cfg": 5.5, "steps": 24}},
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    wb_dir = sandbox_root / "workbench" / "runs" / _WB_RUN_ID
+    wb_dir.mkdir(parents=True, exist_ok=True)
+    (wb_dir / "run.json").write_text(
+        json.dumps(
+            {
+                "id": _WB_RUN_ID,
+                "name": "sandbox synthetic train run with a long title for wrapping",
+                "kind": "train",
+                "agent": "sandbox",
+                "dry_run": False,
+                "status": "done",
+                "created_at": "2026-12-01T00:00:00Z",
+                "synthetic": True,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (wb_dir / "metrics.jsonl").write_text(
+        json.dumps({"seq": 1, "ts": 1.0, "step": 1, "values": {"loss": 0.9}})
+        + "\n"
+        + json.dumps({"seq": 2, "ts": 2.0, "step": 2, "values": {"loss": 0.5, "val_loss": 0.6}})
+        + "\n",
+        encoding="utf-8",
+    )
+
+    return {
+        "journal": "sandbox-research",
+        "runs": ["sandbox_base", _LONG_RUN],
+        "training": "sandbox_train",
+        "hpo": "sandbox_hpo",
+        "workbench": _WB_RUN_ID,
+        "synthetic": True,
+    }
+
+
+def _write_research_run(folder: Path, png: bytes, *, composite: float, base: str | None) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    images = folder / "images"
+    images.mkdir(exist_ok=True)
+    (images / "dev1_cap_s101.png").write_bytes(png)
+    (folder / "config.json").write_text(
+        json.dumps({"workflow_defaults": {"cfg": 5.0, "seeds": [101, 202]}, "synthetic": True}) + "\n",
+        encoding="utf-8",
+    )
+    score = {
+        "composite_score": composite,
+        "dino_style_cos": 0.7,
+        "siglip_cos": 0.7,
+        "dino_cos": 0.7,
+        "cel_low_zdist": 0.7,
+        "per_image": [{"file": "dev1_cap_s101.png", "dino_cos": 0.7}],
+        "synthetic": True,
+    }
+    (folder / "score_dev_t1.json").write_text(json.dumps(score) + "\n", encoding="utf-8")
+    (folder / "score_eval_t1.json").write_text(json.dumps(score) + "\n", encoding="utf-8")
+    summary: dict[str, Any] = {"synthetic": True}
+    if base:
+        summary["base"] = base
+    (folder / "summary.json").write_text(json.dumps(summary) + "\n", encoding="utf-8")
 
 
 # Sibling imports come last so the modules can import each other in any order.

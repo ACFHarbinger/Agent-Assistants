@@ -4,6 +4,8 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include <filesystem>
+
 #include "screens/research/benchlab/bench_widgets.hpp"
 #include "research_insights.hpp"
 #include "research_journals_panel.hpp"
@@ -19,6 +21,10 @@ ResearchWidget::ResearchWidget(QWidget* parent) : QWidget(parent) {
   client_ = new ResearchClient(this);
   auto* root = new QVBoxLayout(this);
   ui::theme_gaps(this, root, nullptr, {"space_md"});
+  synthetic_mark_ = new QLabel(tr("Synthetic"), this);
+  synthetic_mark_->setObjectName("syntheticMark");
+  synthetic_mark_->setVisible(false);
+  root->addWidget(synthetic_mark_);
   tabs_ = new QTabWidget(this);
   tabs_->setObjectName("researchTabs");
   journals_ = new JournalsPanel(client_, tabs_);
@@ -86,6 +92,12 @@ void ResearchWidget::set_api_client(rp::dashboard::ApiClient* api) {
   client_->set_api_client(api);
 }
 
+void ResearchWidget::set_data_root(const std::string& data_root) {
+  const auto name = std::filesystem::path(data_root).filename().string();
+  const bool sandbox = name == "sandbox" || name.rfind("sandbox", 0) == 0;
+  if (synthetic_mark_) synthetic_mark_->setVisible(sandbox);
+}
+
 void ResearchWidget::set_status_callback(std::function<void(const std::string&)> cb) {
   status_cb_ = std::move(cb);
 }
@@ -151,6 +163,7 @@ rp::dashboard::ScreenDescriptor ResearchScreen::descriptor() const {
 
 void ResearchScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api_client(ctx.api);
+  widget_->set_data_root(ctx.data_root);
   if (ctx.set_status) widget_->set_status_callback(ctx.set_status);
 }
 

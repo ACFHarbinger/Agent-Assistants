@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <filesystem>
 
 #include "core/json/json_lite.hpp"
 #include "ui/theme/theme_metrics.hpp"
@@ -180,6 +181,10 @@ HpoWidget::HpoWidget(QWidget* parent) : QWidget(parent) {
   split->setStretchFactor(1, 1);
   auto* root = new QVBoxLayout(this);
   ui::theme_gaps(this, root, nullptr, {"space_md"});
+  synthetic_mark_ = new QLabel(QStringLiteral("Synthetic"), this);
+  synthetic_mark_->setObjectName("syntheticMark");
+  synthetic_mark_->setVisible(false);
+  root->addWidget(synthetic_mark_);
   root->addWidget(split);
 
   connect(refresh_, &QPushButton::clicked, this, [this] { reload(); });
@@ -266,6 +271,12 @@ HpoWidget::HpoWidget(QWidget* parent) : QWidget(parent) {
 void HpoWidget::set_api(ApiClient* api) {
   api_ = api;
   if (api_) reload();
+}
+
+void HpoWidget::set_data_root(const std::string& data_root) {
+  const auto name = std::filesystem::path(data_root).filename().string();
+  const bool sandbox = name == "sandbox" || name.rfind("sandbox", 0) == 0;
+  if (synthetic_mark_) synthetic_mark_->setVisible(sandbox);
 }
 
 void HpoWidget::reload() {
@@ -367,7 +378,10 @@ ScreenDescriptor HpoScreen::descriptor() const {
 
 QWidget* HpoScreen::widget() { return widget_; }
 
-void HpoScreen::attach(const ScreenContext& ctx) { widget_->set_api(ctx.api); }
+void HpoScreen::attach(const ScreenContext& ctx) {
+  widget_->set_api(ctx.api);
+  widget_->set_data_root(ctx.data_root);
+}
 
 void HpoScreen::on_activated(const NavigationRequest&) {
   if (widget_) widget_->reload();

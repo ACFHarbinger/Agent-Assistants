@@ -37,6 +37,7 @@ class TrainingWidget : public QWidget {
   explicit TrainingWidget(QWidget* parent = nullptr);
 
   void set_api_client(rp::dashboard::ApiClient* api) { api_.use(api); }
+  void set_data_root(const std::string& data_root);
   void reload();
 
   const TrainingPlan& plan() const { return plan_; }
@@ -112,6 +113,7 @@ class TrainingWidget : public QWidget {
   QLineEdit* wb_overrides_edit_ = nullptr;
   QPushButton* wb_launch_btn_ = nullptr;
   QPushButton* wb_stop_btn_ = nullptr;
+  QLabel* synthetic_mark_ = nullptr;
   QListWidget* wb_runs_list_ = nullptr;
   QPlainTextEdit* wb_logs_view_ = nullptr;
   QListWidget* wb_metrics_list_ = nullptr;

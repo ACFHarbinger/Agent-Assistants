@@ -48,6 +48,7 @@ class HpoWidget : public QWidget {
   explicit HpoWidget(QWidget* parent = nullptr);
 
   void set_api(ApiClient* api);
+  void set_data_root(const std::string& data_root);
   void reload();
 
  private:
@@ -57,6 +58,7 @@ class HpoWidget : public QWidget {
   void show_image(const QByteArray& bytes);
 
   ApiClient* api_ = nullptr;
+  QLabel* synthetic_mark_ = nullptr;
   StudyDetail study_;
   QListWidget* studies_ = nullptr;
   QLabel* summary_ = nullptr;

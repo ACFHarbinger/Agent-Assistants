@@ -112,6 +112,7 @@ def run_sandbox(
     env["ROGUE_PLAY_PIPELINE_PYTHON"] = resolve_pipeline_python()
     env["ROGUE_PLAY_CONTROL_URL"] = base_url
     env["CA_CONTROL_URL"] = base_url  # the dashboard reads this one first
+    apply_sandbox_research_env(env, root)
 
     with tempfile.TemporaryFile() as log:
         server = subprocess.Popen(
@@ -146,7 +147,8 @@ def run_sandbox(
                 f"{len(manifest['drafts'])} drafts, "
                 f"{len(manifest['economy_entries'])} ledger entries, "
                 f"1 stitch run ({Path(manifest['stitch_run']['output_path']).name}), "
-                f"{len(manifest['tasks'])} tasks"
+                f"{len(manifest['tasks'])} tasks, "
+                f"research journal {((manifest.get('research') or {}).get('journal') or 'none')}"
             )
             if not seed_only:
                 binary = find_dashboard_binary()
@@ -214,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
 # Sibling imports come last so the modules can import each other in any order.
 from .fixtures import _SEED_MANIFEST, default_sandbox_root, repo_root, validate_sandbox_root
 from .seeding import (
+    apply_sandbox_research_env,
     find_spare_port,
     seed_blind_pack,
     seed_sandbox_via_api,

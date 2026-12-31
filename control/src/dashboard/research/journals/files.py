@@ -5,6 +5,7 @@ Part of :mod:`src.dashboard.research.journals` (split from one module; the packa
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from pathlib import Path
 
@@ -20,9 +21,16 @@ def _id_from_path(path: str) -> str:
 # --------------------------------------------------------------------- listing
 
 def _journal_files(repo: Path | None = None) -> list[Path]:
+    journals = journals_dir(repo)
+    files = [p for p in sorted(journals.glob("*.md"))
+             if p.is_file() and p.name.lower() != "readme.md"]
+    # A sandbox journals root is the whole listing: host papers stay out of the seed.
+    if os.environ.get("ROGUE_PLAY_RESEARCH_JOURNALS", "").strip():
+        return files
     papers = (repo or repo_root()) / PAPERS_REL
-    return [p for directory, pattern in ((journals_dir(repo), "*.md"), (papers, "journal-*.md"))
-            for p in sorted(directory.glob(pattern)) if p.is_file() and p.name.lower() != "readme.md"]
+    files.extend(p for p in sorted(papers.glob("journal-*.md"))
+                 if p.is_file() and p.name.lower() != "readme.md")
+    return files
 
 
 

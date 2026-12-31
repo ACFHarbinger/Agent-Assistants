@@ -18,6 +18,7 @@
 #include <QAbstractItemView>
 #include <QVBoxLayout>
 
+#include <filesystem>
 #include <functional>
 #include <utility>
 
@@ -63,8 +64,18 @@ void TrainingWidget::reload() {
   load_workbench_runs();
 }
 
+void TrainingWidget::set_data_root(const std::string& data_root) {
+  const auto name = std::filesystem::path(data_root).filename().string();
+  const bool sandbox = name == "sandbox" || name.rfind("sandbox", 0) == 0;
+  if (synthetic_mark_) synthetic_mark_->setVisible(sandbox);
+}
+
 void TrainingWidget::build_ui() {
   auto* root = new QVBoxLayout(this);
+  synthetic_mark_ = new QLabel(QStringLiteral("Synthetic"), this);
+  synthetic_mark_->setObjectName("syntheticMark");
+  synthetic_mark_->setVisible(false);
+  root->addWidget(synthetic_mark_);
   auto* intro = new QLabel(
       QStringLiteral("Pinned LoRA plans, dataset browser, and Workbench L2 train / fine-tune launch & live monitor."),
       this);
@@ -907,6 +918,7 @@ rp::dashboard::ScreenDescriptor TrainingScreen::descriptor() const {
 
 void TrainingScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_->set_api_client(ctx.api);
+  widget_->set_data_root(ctx.data_root);
 }
 
 void TrainingScreen::on_activated(const rp::dashboard::NavigationRequest& request) {

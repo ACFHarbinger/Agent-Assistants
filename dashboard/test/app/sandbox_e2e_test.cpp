@@ -1,6 +1,10 @@
 #include <QApplication>
 #include <QComboBox>
+#include <QCryptographicHash>
+#include <QFont>
+#include <QImage>
 #include <QLabel>
+#include <QMargins>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -14,6 +18,7 @@
 #include <functional>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "support/isolated_settings.hpp"
 #include "app/main_window.hpp"
@@ -24,9 +29,13 @@
 #include "screens/curate/curate_screen.hpp"
 #include "screens/economy/economy_screen.hpp"
 #include "screens/editor/editor_screen.hpp"
+#include "screens/hpo/hpo_screen.hpp"
 #include "screens/jobs/jobs_screen.hpp"
+#include "screens/research/research_runs_panel.hpp"
+#include "screens/research/research_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/tasks/tasks_screen.hpp"
+#include "screens/training/training_screen.hpp"
 
 namespace {
 
@@ -81,6 +90,57 @@ void maybe_grab(QWidget* win, const std::string& shots_dir, const std::string& f
   win->grab().save(out);
 }
 
+QByteArray grab_digest(QWidget* win) {
+  if (!win) return {};
+  const QImage img = win->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+  return QCryptographicHash::hash(
+      QByteArray(reinterpret_cast<const char*>(img.constBits()), static_cast<int>(img.sizeInBytes())),
+      QCryptographicHash::Sha256);
+}
+
+QByteArray stable_digest(QApplication& app, QWidget* win) {
+  if (auto* focus = QApplication::focusWidget()) focus->clearFocus();
+  QByteArray prev;
+  int same = 0;
+  for (int i = 0; i < 40; ++i) {
+    pump(app, 50);
+    const QByteArray cur = grab_digest(win);
+    if (!prev.isEmpty() && cur == prev) {
+      if (++same >= 3) return cur;
+    } else {
+      same = 0;
+    }
+    prev = cur;
+  }
+  return prev;
+}
+
+bool synthetic_mark_visible(QWidget* root) {
+  if (!root) return false;
+  for (auto* lbl : root->findChildren<QLabel*>()) {
+    if (lbl->objectName() == QLatin1String("syntheticMark") && lbl->isVisible() &&
+        lbl->text().contains(QLatin1String("Synthetic"))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool list_contains(QWidget* root, const QString& needle) {
+  if (!root) return false;
+  for (auto* list : root->findChildren<QListWidget*>()) {
+    for (int i = 0; i < list->count(); ++i) {
+      if (list->item(i) && list->item(i)->text().contains(needle)) return true;
+    }
+  }
+  for (auto* box : root->findChildren<QComboBox*>()) {
+    for (int i = 0; i < box->count(); ++i) {
+      if (box->itemText(i).contains(needle) || box->itemData(i).toString().contains(needle)) return true;
+    }
+  }
+  return any_label_contains(root, needle);
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -124,8 +184,13 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  qputenv("QT_SCALE_FACTOR", "1");
+  qputenv("QT_FONT_DPI", "96");
   QApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
+  QFont fixed(QStringLiteral("DejaVu Sans"));
+  fixed.setPointSize(10);
+  app.setFont(fixed);
   std::cout << "QPA platform: " << app.platformName().toStdString() << "\n";
 
   const std::filesystem::path root_path(data_root);
@@ -143,6 +208,85 @@ int main(int argc, char* argv[]) {
 
   check(wait_until(app, [&]() { return win.is_control_online(); }, 10000),
         "MainWindow connected to isolated sandbox control server");
+
+  // -------------------------------------------------------------------------
+  // 0. Research screens: cold start, seeded synthetic data, screenshot checks
+  // -------------------------------------------------------------------------
+  struct ResearchView {
+    const char* uri;
+    const char* needle;
+    const char* shot;
+  };
+  const ResearchView views[] = {
+      {"#/research?tab=journals", "Sandbox synthetic journal", "564_journals"},
+      {"#/research?tab=runs", "sandbox_base", "564_runs"},
+      {"#/research?tab=bench", "sandbox_base", "564_bench"},
+      {"training", "sandbox synthetic train run", "564_training"},
+      {"hpo", "sandbox_hpo", "564_hpo"},
+  };
+  auto screen_widget = [&]() -> QWidget* {
+    return win.active_screen() ? win.active_screen()->widget() : nullptr;
+  };
+
+  for (const auto& view : views) {
+    check(win.navigate_to(view.uri), std::string("Navigate to ") + view.uri);
+    check(wait_until(app, [&]() { return list_contains(screen_widget(), view.needle); }, 10000),
+          std::string("Seeded data visible on ") + view.uri);
+    check(synthetic_mark_visible(screen_widget()),
+          std::string("Synthetic mark visible on ") + view.uri);
+  }
+
+  const int widths[] = {1280, 1279};
+  for (int width : widths) {
+    win.resize(width, 860);
+    pump(app, 120);
+    for (const auto& view : views) {
+      check(win.navigate_to(view.uri), std::string("Navigate at width ") + std::to_string(width));
+      pump(app, 120);
+      maybe_grab(screen_widget(), shots_dir, std::string(view.shot) + "_" + std::to_string(width) + ".png");
+    }
+  }
+  win.resize(1360, 860);
+  pump(app, 150);
+
+  std::vector<QByteArray> baseline;
+  for (const auto& view : views) {
+    check(win.navigate_to(view.uri), std::string("Baseline navigate ") + view.uri);
+    check(wait_until(app, [&]() { return list_contains(screen_widget(), view.needle); }, 10000),
+          std::string("Baseline data visible on ") + view.uri);
+    if (auto* rw = qobject_cast<rp::dashboard::research::ResearchWidget*>(screen_widget())) {
+      check(wait_until(app, [&]() { return rw->runs() && rw->runs()->runs().size() >= 2; }, 8000),
+            std::string("Baseline research runs loaded on ") + view.uri);
+    }
+    maybe_grab(screen_widget(), shots_dir, std::string(view.shot) + "_1360.png");
+    baseline.push_back(stable_digest(app, screen_widget()));
+  }
+
+  for (int pass = 0; pass < 10; ++pass) {
+    for (size_t i = 0; i < baseline.size(); ++i) {
+      check(win.navigate_to(views[i].uri), std::string("Repeat navigate ") + views[i].uri);
+      check(wait_until(app, [&]() { return list_contains(screen_widget(), views[i].needle); }, 10000),
+            std::string("Repeat data visible on ") + views[i].uri);
+      if (auto* rw = qobject_cast<rp::dashboard::research::ResearchWidget*>(screen_widget())) {
+        check(wait_until(app, [&]() { return rw->runs() && rw->runs()->runs().size() >= 2; }, 8000),
+              std::string("Repeat research runs loaded on ") + views[i].uri);
+      }
+      check(stable_digest(app, screen_widget()) == baseline[i],
+            std::string("Unchanged screenshot pass ") + std::to_string(pass + 1) + " " + views[i].uri);
+    }
+  }
+
+  check(win.navigate_to(views[0].uri), "Navigate to journals for one-pixel break");
+  pump(app, 80);
+  QWidget* journals_w = screen_widget();
+  check(journals_w != nullptr, "Journals widget present for layout break");
+  if (journals_w) {
+    const QMargins before = journals_w->contentsMargins();
+    journals_w->setContentsMargins(before.left() + 1, before.top(), before.right(), before.bottom());
+    pump(app, 80);
+    check(stable_digest(app, journals_w) != baseline[0], "One-pixel layout break fails the screenshot check");
+    journals_w->setContentsMargins(before);
+  }
 
   // -------------------------------------------------------------------------
   // 1. Blind: pick all 4 pairs on sandbox-demo, submit, and reveal
