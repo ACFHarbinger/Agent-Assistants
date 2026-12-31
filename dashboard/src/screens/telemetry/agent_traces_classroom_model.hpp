@@ -17,6 +17,9 @@ namespace rp::dashboard::telemetry {
 inline constexpr int64_t kClassroomWorkingMaxAgeSec = 5 * 60;
 inline constexpr int64_t kClassroomFreeMaxAgeSec = 60 * 60;
 inline constexpr std::size_t kClassroomSpeechMaxLines = 2;
+inline constexpr int kClassroomSessionsPageLimit = 100;
+inline constexpr int kClassroomEventsPageLimit = 1000;
+inline constexpr int kClassroomEventsMaxLimit = 5000;
 
 enum class ClassroomActivity { Working, Free, Quiet };
 enum class ClassroomSpriteState { Working, Free, Quiet, Flagged };
@@ -58,6 +61,8 @@ std::string format_classroom_age(int64_t age_seconds);
 std::string classroom_repo_path(const std::string& worktree);
 std::string classroom_room_title(const std::string& worktree);
 std::string classroom_session_stamp(const TraceSessionRow& row);
+int classroom_events_fetch_limit(int64_t event_count);
+int classroom_events_fetch_offset(int64_t event_count);
 std::vector<std::string> classroom_latest_session_ids(const AgentTracesSnapshot& snap);
 std::string newest_trace_event_ts(const json_lite::Value& events_root);
 bool fill_missing_last_event_at(TraceSessionRow& row, const std::string& ts);

@@ -75,15 +75,27 @@ bool parse_int(const std::string& s, std::size_t pos, std::size_t n, int& out) {
   return true;
 }
 
+std::string newer_stamp(const std::string& a, const std::string& b) {
+  if (a.empty()) return b;
+  if (b.empty()) return a;
+  const auto ua = parse_iso8601_utc(a);
+  const auto ub = parse_iso8601_utc(b);
+  if (ua && ub) return *ua >= *ub ? a : b;
+  if (ua) return a;
+  if (ub) return b;
+  return a >= b ? a : b;
+}
+
 std::string recency_key(const TraceSessionRow& row) {
-  if (!row.last_event_at.empty()) return row.last_event_at;
-  if (!row.ended_at.empty()) return row.ended_at;
-  return row.started_at;
+  return newer_stamp(newer_stamp(row.last_event_at, row.ended_at), row.started_at);
 }
 
 bool session_newer(const TraceSessionRow& a, const TraceSessionRow& b) {
   const std::string ka = recency_key(a);
   const std::string kb = recency_key(b);
+  const auto ua = parse_iso8601_utc(ka);
+  const auto ub = parse_iso8601_utc(kb);
+  if (ua && ub && *ua != *ub) return *ua > *ub;
   if (ka != kb) return ka > kb;
   return a.session_id > b.session_id;
 }
@@ -247,6 +259,18 @@ std::string classroom_session_stamp(const TraceSessionRow& row) {
   return recency_key(row);
 }
 
+int classroom_events_fetch_limit(int64_t event_count) {
+  if (event_count > kClassroomEventsPageLimit) return kClassroomEventsMaxLimit;
+  return kClassroomEventsPageLimit;
+}
+
+int classroom_events_fetch_offset(int64_t event_count) {
+  if (event_count <= kClassroomEventsPageLimit) return 0;
+  const int64_t limit = classroom_events_fetch_limit(event_count);
+  if (event_count <= limit) return 0;
+  return static_cast<int>(event_count - limit);
+}
+
 namespace {
 
 bool is_path_sep(char c) { return c == '/' || c == '\\'; }
@@ -348,8 +372,14 @@ std::string newest_trace_event_ts(const json_lite::Value& events_root) {
 }
 
 bool fill_missing_last_event_at(TraceSessionRow& row, const std::string& ts) {
-  if (!row.last_event_at.empty() || ts.empty()) return false;
-  row.last_event_at = ts;
+  if (ts.empty()) return false;
+  if (row.last_event_at.empty()) {
+    row.last_event_at = ts;
+    return true;
+  }
+  const std::string newer = newer_stamp(row.last_event_at, ts);
+  if (newer == row.last_event_at) return false;
+  row.last_event_at = newer;
   return true;
 }
 
@@ -397,11 +427,12 @@ std::vector<ClassroomRoom> compute_classroom_rooms(const AgentTracesSnapshot& sn
     desk.age_label = format_classroom_age(desk.age_seconds);
 
     const std::string repo = classroom_repo_path(session.worktree);
-    const std::string room_key = repo;
+    const std::string title = classroom_room_title(session.worktree);
+    const std::string room_key = title;
     auto& room = rooms[room_key];
     if (room.desks.empty()) {
-      room.worktree = repo;
-      room.title = classroom_room_title(session.worktree);
+      room.worktree = repo.empty() ? title : repo;
+      room.title = title;
     }
     room.desks.push_back(std::move(desk));
   }

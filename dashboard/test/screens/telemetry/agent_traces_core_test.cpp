@@ -153,6 +153,11 @@ int main() {
     const std::string ep = build_agent_traces_events_path("claude:sess/1", 200);
     check(ep == "/api/telemetry/agent-traces/sessions/claude%3Asess%2F1/events?limit=200",
           "events URL encoding: " + ep);
+    const std::string sp_off = build_agent_traces_sessions_path(f, 50, 100);
+    check(sp_off.find("offset=100") != std::string::npos, "sessions URL includes offset: " + sp_off);
+    const std::string ep_off = build_agent_traces_events_path("claude:sess/1", 5000, 19789);
+    check(ep_off.find("limit=5000") != std::string::npos && ep_off.find("offset=19789") != std::string::npos,
+          "events URL includes last-page offset: " + ep_off);
     const std::string cp = build_agent_traces_compare_path(f, "before_after", "", "", "2026-12-27T03:00:00Z");
     check(cp.find("cutoff=2026-12-27T03%3A00%3A00Z") != std::string::npos, "compare cutoff encoding");
 
@@ -344,6 +349,68 @@ int main() {
     check(gemini && gemini->activity == ClassroomActivity::Free, "ended_at age of 10 min is free");
   }
 
+  // --- Classroom: pin-shaped latest sessions, last-page ages, mixed worktrees ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 4,
+                  "sessions": [
+                    {"session_id": "grok:latest", "agent": "grok",
+                     "worktree": "Project-Rogue-Play",
+                     "started_at": "", "ended_at": "2026-12-31T14:58:00Z",
+                     "event_count": 24789, "max_severity": "CLEAN",
+                     "latest_output": "latest grok"},
+                    {"session_id": "codex:bare", "agent": "codex",
+                     "worktree": "/home/user/Repositories/Repo/Project-Rogue-Play",
+                     "started_at": "2026-12-31T14:00:00Z",
+                     "last_event_at": "2026-12-22T00:15:55Z",
+                     "ended_at": "2026-12-31T14:50:00Z",
+                     "event_count": 24789, "max_severity": "CLEAN",
+                     "latest_output": "codex full path"},
+                    {"session_id": "antigravity:latest", "agent": "antigravity",
+                     "worktree": "Project-Rogue-Play",
+                     "started_at": "0001-01-01 00:00:00+00:00",
+                     "ended_at": "2026-12-31T14:40:00Z",
+                     "event_count": 12, "max_severity": "CLEAN",
+                     "latest_output": "antigravity"},
+                    {"session_id": "kimi:old", "agent": "kimi",
+                     "worktree": "/repos/Project-Rogue-Play.worktrees/kimi",
+                     "started_at": "2026-12-31T10:00:00Z",
+                     "last_event_at": "2026-12-31T10:05:00Z",
+                     "event_count": 2, "max_severity": "CLEAN",
+                     "latest_output": "kimi"}]})"),
+        snap);
+    const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
+    check(now.has_value(), "pin-shaped fixture now parsed");
+    check(classroom_session_stamp(snap.sessions[1]) == "2026-12-31T14:50:00Z",
+          "stale first-page last_event_at loses to newer ended_at");
+    check(classroom_events_fetch_offset(24789) == 19789, "long session last-page offset");
+    check(classroom_events_fetch_limit(24789) == 5000, "long session uses max events page");
+    check(classroom_events_fetch_offset(12) == 0, "short session keeps first events page");
+    const auto rooms = compute_classroom_rooms(snap, *now);
+    check(rooms.size() == 1, "bare and full worktree titles share one room");
+    check(!rooms.empty() && rooms[0].title == "Project-Rogue-Play",
+          "mixed worktree room titled Project-Rogue-Play");
+    check(classroom_desk_count(rooms) == 4, "pin-shaped fixture keeps one desk per agent");
+    const ClassroomDesk* grok = nullptr;
+    const ClassroomDesk* codex = nullptr;
+    const ClassroomDesk* antigravity = nullptr;
+    for (const auto& room : rooms) {
+      for (const auto& desk : room.desks) {
+        if (desk.tile.agent == "grok") grok = &desk;
+        if (desk.tile.agent == "codex") codex = &desk;
+        if (desk.tile.agent == "antigravity") antigravity = &desk;
+      }
+    }
+    check(grok && grok->tile.session_id == "grok:latest", "null started_at latest session still desks");
+    check(grok && grok->activity == ClassroomActivity::Working, "grok age uses ended_at");
+    check(codex && codex->activity == ClassroomActivity::Free, "codex age uses newer ended_at");
+    check(antigravity && antigravity->tile.session_id == "antigravity:latest",
+          "0001 started_at latest session still desks");
+    check(antigravity && antigravity->activity == ClassroomActivity::Free,
+          "antigravity age uses ended_at");
+  }
+
   // --- Classroom: fill last_event_at from events when the session omitted it ---
   {
     AgentTracesSnapshot snap;
@@ -366,9 +433,14 @@ int main() {
     check(apply_events_last_event_at(snap, events), "missing last_event_at filled from events");
     check(snap.sessions[0].last_event_at == "2026-12-31T14:57:00Z",
           "session received last_event_at from newest event");
-    check(!apply_events_last_event_at(snap, events), "present last_event_at is not overwritten");
+    check(!apply_events_last_event_at(snap, events), "equal last_event_at is not rewritten");
     check(snap.sessions[0].last_event_at == "2026-12-31T14:57:00Z",
           "existing last_event_at stays");
+    const auto later = parse(R"({"session_id": "codex:s2",
+                  "events": [{"event_id": "e4", "ts": "2026-12-31T14:59:00Z"}]})");
+    check(apply_events_last_event_at(snap, later), "newer last-page event updates last_event_at");
+    check(snap.sessions[0].last_event_at == "2026-12-31T14:59:00Z",
+          "stale first-page last_event_at is replaced by the newer stamp");
     const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
     const auto rooms = compute_classroom_rooms(snap, *now);
     check(!rooms.empty() && !rooms[0].desks.empty() &&

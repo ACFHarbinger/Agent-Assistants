@@ -131,6 +131,27 @@ void parse_agent_traces_sessions(const json_lite::Value& root, AgentTracesSnapsh
   }
 }
 
+void merge_agent_traces_sessions_page(const json_lite::Value& root, AgentTracesSnapshot& out) {
+  AgentTracesSnapshot page;
+  parse_agent_traces_sessions(root, page);
+  out.loaded = true;
+  out.db_exists = page.db_exists;
+  out.schema_ready = page.schema_ready;
+  if (!page.notice.empty()) out.notice = page.notice;
+  out.total_sessions = page.total_sessions;
+  if (!page.known_agents.empty()) out.known_agents = page.known_agents;
+  for (auto& row : page.sessions) {
+    bool found = false;
+    for (const auto& existing : out.sessions) {
+      if (existing.session_id == row.session_id) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) out.sessions.push_back(std::move(row));
+  }
+}
+
 void parse_agent_traces_events(const json_lite::Value& root, AgentTracesSnapshot& out) {
   if (!root.is_object()) return;
   out.db_exists = root.bool_or("db_exists", out.db_exists);
@@ -320,7 +341,7 @@ std::string percent_encode_component(const std::string& raw) {
   return out;
 }
 
-std::string build_agent_traces_sessions_path(const AgentTracesFilter& filter, int limit) {
+std::string build_agent_traces_sessions_path(const AgentTracesFilter& filter, int limit, int offset) {
   std::string qs;
   append_query_param(qs, "agent", filter.agent);
   if (!filter.severity.empty() && to_upper_copy(filter.severity) != "ALL") {
@@ -330,12 +351,14 @@ std::string build_agent_traces_sessions_path(const AgentTracesFilter& filter, in
   append_query_param(qs, "branch", filter.branch);
   append_query_param(qs, "since", filter.since);
   append_query_param(qs, "limit", std::to_string(std::max(1, limit)));
+  if (offset > 0) append_query_param(qs, "offset", std::to_string(offset));
   return "/api/telemetry/agent-traces/sessions" + qs;
 }
 
-std::string build_agent_traces_events_path(const std::string& session_id, int limit) {
+std::string build_agent_traces_events_path(const std::string& session_id, int limit, int offset) {
   std::string qs;
   append_query_param(qs, "limit", std::to_string(std::max(1, limit)));
+  if (offset > 0) append_query_param(qs, "offset", std::to_string(offset));
   return "/api/telemetry/agent-traces/sessions/" + percent_encode_component(session_id) +
          "/events" + qs;
 }

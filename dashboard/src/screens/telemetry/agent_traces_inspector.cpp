@@ -125,17 +125,8 @@ void AgentTracesTab::focus_agent_session(const std::string& agent, const std::st
 void AgentTracesTab::reload_watch_sessions() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || pinned_agents_.empty()) return;
-  const QString path = QString::fromStdString(build_agent_traces_sessions_path({}, 50));
-  api_->get_json(path, this, [this](const ApiResponse& resp) {
-    if (!resp.ok) return;
-    json_lite::Value root;
-    if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
-    parse_agent_traces_sessions(root, snapshot_);
-    render_agent_tiles();
-    render_classroom();
-    emit watch_tiles_updated(watch_tiles());
-    load_classroom_last_events();
-  });
+  const int gen = ++sessions_load_gen_;
+  load_sessions_page({}, 50, 0, gen, true, false);
 #endif
 }
 

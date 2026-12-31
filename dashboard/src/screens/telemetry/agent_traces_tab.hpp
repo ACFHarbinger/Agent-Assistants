@@ -44,6 +44,8 @@ class AgentTracesTab : public QWidget {
   void reload_watch_sessions();
   void load_session_events(const std::string& session_id);
   void load_classroom_last_events();
+  void load_sessions_page(const AgentTracesFilter& filter, int limit, int offset, int gen,
+                          bool replace, bool load_selected_events);
   void load_compare();
   void set_snapshot(const AgentTracesSnapshot& snapshot);
   const AgentTracesSnapshot& snapshot() const { return snapshot_; }
@@ -110,9 +112,12 @@ class AgentTracesTab : public QWidget {
   void update_step_detail();
   void export_csv_dialog();
   void load_pinned_agents();
+  void finish_sessions_load(bool load_selected_events);
+  void fetch_classroom_session_events(const std::string& session_id, int64_t event_count);
 
   ApiClient* api_ = nullptr;
   AgentTracesSnapshot snapshot_{};
+  int sessions_load_gen_ = 0;
   QString transport_error_;
   std::vector<std::string> pinned_agents_;
   QCache<QString, QImage> image_cache_{32};
