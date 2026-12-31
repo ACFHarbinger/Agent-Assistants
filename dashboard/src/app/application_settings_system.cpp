@@ -166,6 +166,7 @@ void ApplicationSettingsDialog::build_shortcuts_page() {
   grid->addWidget(reset_all, row, 0);
   connect(reset_all, &QPushButton::clicked, this, [this] {
     for (const auto& action : global_shortcut_actions()) draft_[shortcut_preference_key(action.id)] = "";
+    for (const auto& action : screen_shortcut_actions()) draft_[shortcut_preference_key(action.id)] = "";
     after_draft_change("ui.shortcuts");
   });
   auto* conflicts = muted({});
@@ -180,7 +181,56 @@ void ApplicationSettingsDialog::build_shortcuts_page() {
   });
   page->addWidget(editable);
 
-  // Screen shortcuts stay read-only: each screen owns its keys.
+  auto* screen_box = new QGroupBox(tr("Screen shortcuts"));
+  auto* screen_grid = new QGridLayout(screen_box);
+  screen_grid->setColumnStretch(0, 1);
+  int screen_row = 0;
+  for (const auto& action : screen_shortcut_actions()) {
+    const std::string key = shortcut_preference_key(action.id);
+    add_page_key(kShortcutsPage, key);
+    auto* label = new QLabel(tr(action.description));
+    auto* first = new QKeySequenceEdit;
+    first->setObjectName(QStringLiteral("shortcut_%1").arg(action.id));
+    first->setMaximumSequenceLength(1);
+    auto* second = new QKeySequenceEdit;
+    second->setObjectName(QStringLiteral("shortcutAlt_%1").arg(action.id));
+    second->setMaximumSequenceLength(1);
+    auto* reset = new QPushButton(tr("Reset"));
+    reset->setObjectName(QStringLiteral("shortcutReset_%1").arg(action.id));
+    reset->setAutoDefault(false);
+    screen_grid->addWidget(label, screen_row, 0);
+    screen_grid->addWidget(first, screen_row, 1);
+    screen_grid->addWidget(second, screen_row, 2);
+    screen_grid->addWidget(reset, screen_row, 3);
+    ++screen_row;
+    const std::string defaults = action.default_keys;
+    auto stage = [this, key, defaults, first, second] {
+      std::vector<std::string> parts;
+      for (auto* edit : {first, second}) {
+        const QString text = edit->keySequence().toString(QKeySequence::PortableText);
+        if (!text.isEmpty()) parts.push_back(text.toStdString());
+      }
+      std::string joined = join_shortcut_keys(parts);
+      if (joined == defaults) joined.clear();
+      if (joined.empty() && parts.empty()) joined = "none";
+      set_draft(key, joined);
+    };
+    connect(first, &QKeySequenceEdit::editingFinished, this, [this, stage] { if (!refreshing_) stage(); });
+    connect(second, &QKeySequenceEdit::editingFinished, this, [this, stage] { if (!refreshing_) stage(); });
+    connect(reset, &QPushButton::clicked, this, [this, key] { set_draft(key, ""); });
+    bind(key, [this, key, defaults, first, second, reset] {
+      std::string text = draft(key);
+      reset->setEnabled(!text.empty());
+      if (text.empty()) text = defaults;
+      const auto parts = text == "none" ? std::vector<std::string>{} : split_shortcut_keys(text);
+      const QSignalBlocker block_first(first);
+      const QSignalBlocker block_second(second);
+      first->setKeySequence(parts.size() > 0 ? QKeySequence::fromString(QString::fromStdString(parts[0]), QKeySequence::PortableText) : QKeySequence());
+      second->setKeySequence(parts.size() > 1 ? QKeySequence::fromString(QString::fromStdString(parts[1]), QKeySequence::PortableText) : QKeySequence());
+    });
+  }
+  page->addWidget(screen_box);
+
   auto* listed = new QGroupBox(tr("All shortcuts"));
   auto* listed_box = new QVBoxLayout(listed);
   auto* search = new QLineEdit;

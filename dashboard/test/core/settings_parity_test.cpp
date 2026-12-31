@@ -277,6 +277,12 @@ void test_shortcut_text() {
   check(find_global_shortcut("global.settings") &&
             std::string(find_global_shortcut("global.settings")->default_keys) == "Ctrl+,",
         "settings shortcut default");
+  check(screen_shortcut_actions().size() == 3, "3 rebindable Review screen actions");
+  check(find_screen_shortcut("review.keep") &&
+            std::string(find_screen_shortcut("review.keep")->default_keys) == "k",
+        "Review keep default");
+  SettingsStore store("unused/preferences/device.json");
+  check(store.definition("ui.shortcuts.review.keep") != nullptr, "Review keep is a catalog shortcut");
 }
 
 }  // namespace

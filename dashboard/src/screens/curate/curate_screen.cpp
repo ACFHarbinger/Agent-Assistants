@@ -521,6 +521,9 @@ void CurateScreen::on_activated(const rp::dashboard::NavigationRequest& request)
         widget_->expect_new_bytes(back->set, back->image, request.params.at("edited"));
     // The reload keeps the selected image, scroll, filter and unsaved text.
     widget_->refresh_all();
+    if (const auto it = request.params.find("set"); it != request.params.end() && !it->second.empty()) {
+        widget_->load_set_detail(it->second);
+    }
 }
 
 void CurateScreen::on_deactivated() {}

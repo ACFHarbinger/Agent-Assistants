@@ -1,6 +1,8 @@
 // Qt 6 Widgets layer for the native dashboard Review screen (#219). See review_screen.hpp.
 #include "review_screen.hpp"
 
+#include "core/global_shortcuts.hpp"
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QChildEvent>
@@ -18,6 +20,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -80,7 +83,21 @@ void ReviewWidget::keyPressEvent(QKeyEvent* event) {
     undo_last_bulk();
     return;
   }
-  const auto action = review_action_for_key(stdstr(key_name(event)), !open_key_.empty());
+  QString pressed = key_name(event);
+  if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) {
+    pressed = QKeySequence(event->key() | event->modifiers()).toString(QKeySequence::PortableText);
+  }
+  auto bound = [&](const char* id, const char* fallback) {
+    if (!settings_) return std::string(fallback);
+    return effective_shortcut_keys(settings_->value(shortcut_preference_key(id)), fallback);
+  };
+  const std::string mapped = remap_review_key(stdstr(pressed), bound("review.keep", "k"),
+                                              bound("review.maybe", "m"), bound("review.reject", "r"));
+  if (mapped.empty()) {
+    QWidget::keyPressEvent(event);
+    return;
+  }
+  const auto action = review_action_for_key(mapped, !open_key_.empty());
   if (!action.has_value()) {
     QWidget::keyPressEvent(event);
     return;
@@ -134,6 +151,7 @@ rp::dashboard::ScreenDescriptor ReviewScreen::descriptor() const {
 
 void ReviewScreen::attach(const rp::dashboard::ScreenContext& ctx) {
   widget_.set_api_client(ctx.api);
+  widget_.set_settings(ctx.settings);
   QObject::connect(&widget_, &ReviewWidget::figure_requested, &widget_,
                    [navigate = ctx.navigate](const QString& id) {
                      if (navigate) navigate({"figure_lab", {{"id", id.toStdString()}}});
@@ -181,10 +199,23 @@ std::vector<rp::dashboard::ScreenCommand> ReviewScreen::commands() {
 }
 
 std::vector<rp::dashboard::ShortcutHint> ReviewScreen::shortcuts() const {
+  auto keys_of = [this](const char* id, const char* fallback) {
+    if (!widget_.settings()) return std::string(fallback);
+    const std::string keys =
+        effective_shortcut_keys(widget_.settings()->value(shortcut_preference_key(id)), fallback);
+    if (keys.empty()) return std::string("none");
+    const auto parts = split_shortcut_keys(keys);
+    std::string shown;
+    for (const auto& part : parts) {
+      if (!shown.empty()) shown += " / ";
+      shown += part;
+    }
+    return shown;
+  };
   return {
-      {"k", "Mark open item Keep and advance to next", "Triage"},
-      {"m", "Mark open item Maybe and advance to next", "Triage"},
-      {"r", "Mark open item Reject and advance to next", "Triage"},
+      {keys_of("review.keep", "k"), "Mark open item Keep and advance to next", "Triage", "review.keep"},
+      {keys_of("review.maybe", "m"), "Mark open item Maybe and advance to next", "Triage", "review.maybe"},
+      {keys_of("review.reject", "r"), "Mark open item Reject and advance to next", "Triage", "review.reject"},
       {"← / →", "Open previous / next item in grid", "Viewer"},
       {"f", "Toggle 100% / fit zoom", "Viewer"},
       {"+ / -", "Zoom in / zoom out", "Viewer"},

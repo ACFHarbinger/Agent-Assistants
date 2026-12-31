@@ -37,6 +37,7 @@ class QTreeWidgetItem;
 class QVBoxLayout;
 
 #include "core/screen.h"
+#include "core/settings_store.hpp"
 
 namespace rp::dashboard::png_graph {
 struct Summary;
@@ -61,6 +62,8 @@ class ReviewWidget : public QWidget {
 
   // The control server client; the widget loads on reload or navigation.
   void set_api_client(rp::dashboard::ApiClient* api) { api_.use(api); }
+  void set_settings(rp::dashboard::SettingsStore* settings) { settings_ = settings; }
+  rp::dashboard::SettingsStore* settings() const { return settings_; }
   // #240: data dir for the thumbnail disk cache + the meta tag index; repo
   // root for local media root resolution (both empty = HTTP fallback only).
   void set_data_root(const QString& dir);
@@ -180,6 +183,7 @@ class ReviewWidget : public QWidget {
   bool defer_escape(QWidget* target);
 
   rp::dashboard::ApiLink api_{this};
+  rp::dashboard::SettingsStore* settings_ = nullptr;
   // #240 thumbnail pipeline.
   ThumbnailProvider* thumbs_ = nullptr;
   QHash<QString, QList<QPointer<QToolButton>>> thumb_cells_;

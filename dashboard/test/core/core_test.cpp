@@ -18,6 +18,7 @@
 
 #include "core/auth.hpp"
 #include "core/command_palette.hpp"
+#include "core/global_shortcuts.hpp"
 #include "core/layout_keys.hpp"
 #include "core/nav_registry.hpp"
 #include "core/screen.h"
@@ -803,6 +804,33 @@ void test_command_palette_and_shortcuts() {
     if (groups.back().items[i].keys != globals[i].keys) global_group_matches = false;
   }
   check(global_group_matches, "F1 global group comes from default_global_shortcuts");
+
+  const auto runs = palette_run_entries(R"({"runs":[{"name":"velvet-sweep"},{"name":""}]})");
+  check(runs.size() == 1 && runs[0].id == "run.velvet-sweep" && runs[0].kind == PaletteKind::Entity &&
+            runs[0].screen_id == "research" && runs[0].target == "velvet-sweep",
+        "palette_run_entries reads named research runs");
+  const auto sets = palette_set_entries(R"({"sets":[{"id":"set-9","name":"Night Garden"}]})");
+  check(sets.size() == 1 && sets[0].label == "Night Garden" && sets[0].target == "set-9" &&
+            sets[0].screen_id == "curate",
+        "palette_set_entries reads art sets by name");
+  std::vector<PaletteEntry> mixed = entries;
+  mixed.insert(mixed.end(), runs.begin(), runs.end());
+  mixed.insert(mixed.end(), sets.begin(), sets.end());
+  const auto empty_mixed = filter_palette_entries(mixed, "");
+  bool hid_entities = empty_mixed.size() == entries.size();
+  for (const auto& row : empty_mixed) hid_entities &= row.entry.kind != PaletteKind::Entity;
+  check(hid_entities, "empty palette query hides run and set rows");
+  const auto run_hits = filter_palette_entries(mixed, "velvet-sweep");
+  check(!run_hits.empty() && run_hits[0].entry.id == "run.velvet-sweep",
+        "typing a run name ranks that run first");
+  const auto set_hits = filter_palette_entries(mixed, "Night Garden");
+  check(!set_hits.empty() && set_hits[0].entry.id == "set.set-9",
+        "typing a set name ranks that set first");
+
+  check(remap_review_key("k", "k", "m", "r") == "k", "default Review keep stays k");
+  check(remap_review_key("j", "j", "m", "r") == "k", "a rebound Review keep fires from the new key");
+  check(remap_review_key("k", "j", "m", "r").empty(), "the old Review keep key does nothing after a rebind");
+  check(screen_shortcut_actions().size() == 3, "three rebindable Review triage keys");
 }
 
 void test_theme_palettes() {

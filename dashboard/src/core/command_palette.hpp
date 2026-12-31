@@ -15,6 +15,7 @@ enum class PaletteKind {
   ScreenAction,
   GlobalAction,
   ScreenJump,
+  Entity,  // A named run or set; shown once the query is non-empty.
 };
 
 struct PaletteEntry {
@@ -24,8 +25,9 @@ struct PaletteEntry {
   std::string shortcut;
   std::string keywords;
   PaletteKind kind = PaletteKind::GlobalAction;
-  std::string screen_id;   // Target screen id when kind == ScreenJump
+  std::string screen_id;   // Target screen id when kind == ScreenJump or Entity
   size_t action_index = 0; // Index into caller's callback table for actions
+  std::string target{};    // Run name or set id when kind == Entity
 };
 
 struct FuzzyMatchResult {
@@ -71,5 +73,11 @@ std::vector<ShortcutGroup> build_shortcut_groups(
 std::vector<ShortcutGroup> filter_shortcut_groups(
     const std::vector<ShortcutGroup>& groups,
     const std::string& query);
+
+// Palette rows for GET /research/runs (`{"runs":[{"name":...}]}` or a bare array).
+std::vector<PaletteEntry> palette_run_entries(const std::string& runs_json);
+
+// Palette rows for GET /sets (`{"sets":[{"id":...,"name":...}]}`).
+std::vector<PaletteEntry> palette_set_entries(const std::string& sets_json);
 
 }  // namespace rp::dashboard

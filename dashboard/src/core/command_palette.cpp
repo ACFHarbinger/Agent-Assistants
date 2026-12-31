@@ -5,6 +5,8 @@
 #include <map>
 #include <sstream>
 
+#include "core/json/json_util.hpp"
+
 namespace rp::dashboard {
 
 namespace {
@@ -58,8 +60,9 @@ int kind_priority(PaletteKind kind) {
     case PaletteKind::ScreenAction: return 0;
     case PaletteKind::GlobalAction: return 1;
     case PaletteKind::ScreenJump: return 2;
+    case PaletteKind::Entity: return 3;
   }
-  return 3;
+  return 4;
 }
 
 int kind_bonus(PaletteKind kind) {
@@ -67,6 +70,7 @@ int kind_bonus(PaletteKind kind) {
     case PaletteKind::ScreenAction: return 10;
     case PaletteKind::GlobalAction: return 5;
     case PaletteKind::ScreenJump: return 0;
+    case PaletteKind::Entity: return 25;
   }
   return 0;
 }
@@ -221,6 +225,7 @@ std::vector<RankedPaletteEntry> filter_palette_entries(
 
   if (q.empty()) {
     for (size_t i = 0; i < entries.size(); ++i) {
+      if (entries[i].kind == PaletteKind::Entity) continue;
       matches.push_back({RankedPaletteEntry{entries[i], 0}, i});
     }
     std::stable_sort(matches.begin(), matches.end(), [](const Indexed& a, const Indexed& b) {
@@ -247,7 +252,8 @@ std::vector<RankedPaletteEntry> filter_palette_entries(
         }
       }
       const std::string combined =
-          e.label + " " + e.category + " " + e.keywords + " " + e.screen_id + " " + e.shortcut;
+          e.label + " " + e.category + " " + e.keywords + " " + e.screen_id + " " + e.shortcut +
+          " " + e.target;
       if (auto m = fuzzy_match(q, combined); m.matched) {
         matched = true;
         best = std::max(best, m.score);
@@ -349,6 +355,68 @@ std::vector<ShortcutGroup> filter_shortcut_groups(
     if (!kept.items.empty()) {
       out.push_back(std::move(kept));
     }
+  }
+  return out;
+}
+
+namespace {
+
+const json_util::JsonArray* json_named_array(const json_util::JsonValue& root, const char* key) {
+  if (root.is_array()) return root.as_array();
+  if (const auto* value = root.find(key); value && value->is_array()) return value->as_array();
+  return nullptr;
+}
+
+std::string json_field(const json_util::JsonValue& item, const char* key) {
+  if (const auto* value = item.find(key); value && value->is_string()) return value->as_string();
+  return {};
+}
+
+}  // namespace
+
+std::vector<PaletteEntry> palette_run_entries(const std::string& runs_json) {
+  std::vector<PaletteEntry> out;
+  json_util::JsonValue root;
+  if (!json_util::json_parse(runs_json, root)) return out;
+  const auto* runs = json_named_array(root, "runs");
+  if (!runs) return out;
+  for (const auto& item : *runs) {
+    if (!item.is_object()) continue;
+    const std::string name = json_field(item, "name");
+    if (name.empty()) continue;
+    PaletteEntry e;
+    e.id = "run." + name;
+    e.label = name;
+    e.category = "Runs";
+    e.keywords = "run " + name;
+    e.kind = PaletteKind::Entity;
+    e.screen_id = "research";
+    e.target = name;
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+
+std::vector<PaletteEntry> palette_set_entries(const std::string& sets_json) {
+  std::vector<PaletteEntry> out;
+  json_util::JsonValue root;
+  if (!json_util::json_parse(sets_json, root)) return out;
+  const auto* sets = json_named_array(root, "sets");
+  if (!sets) return out;
+  for (const auto& item : *sets) {
+    if (!item.is_object()) continue;
+    const std::string id = json_field(item, "id");
+    if (id.empty()) continue;
+    const std::string name = json_field(item, "name");
+    PaletteEntry e;
+    e.id = "set." + id;
+    e.label = name.empty() ? id : name;
+    e.category = "Sets";
+    e.keywords = "set " + id + " " + name;
+    e.kind = PaletteKind::Entity;
+    e.screen_id = "curate";
+    e.target = id;
+    out.push_back(std::move(e));
   }
   return out;
 }
