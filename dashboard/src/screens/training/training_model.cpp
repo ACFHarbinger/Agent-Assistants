@@ -2,9 +2,12 @@
 #include "training_model.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <sstream>
+#include <tuple>
 #include <utility>
 
 #include "core/json/json_util.hpp"
@@ -232,21 +235,29 @@ std::string json_text(const JsonValue* value) {
   if (value->is_string()) return value->as_string();
   if (value->is_int()) return std::to_string(value->as_int());
   if (value->is_number()) {
-    std::ostringstream oss;
-    oss << value->as_double();
-    return oss.str();
+    char text[64];
+    const auto result = std::to_chars(text, text + sizeof(text), value->as_double());
+    if (result.ec == std::errc{}) return std::string(text, result.ptr);
   }
   return "";
 }
 
+int sample_index(const JsonValue* field) {
+  const double n = field ? field->as_double(-1) : -1;
+  if (!std::isfinite(n) || n < 0 || n > std::numeric_limits<int>::max() || n != std::trunc(n)) {
+    return -1;
+  }
+  return static_cast<int>(n);
+}
+
+bool has_saved_path(const SavedSample& sample) {
+  return sample.path.find_first_not_of(" \t\r\n") != std::string::npos;
+}
+
 SavedSample parse_saved_sample(const JsonValue& entry) {
   SavedSample sample;
-  if (const JsonValue* epoch = entry.find("epoch"); epoch != nullptr && epoch->is_number()) {
-    sample.epoch = static_cast<int>(epoch->as_int(-1));
-  }
-  if (const JsonValue* step = entry.find("step"); step != nullptr && step->is_number()) {
-    sample.step = static_cast<int>(step->as_int(-1));
-  }
+  sample.epoch = sample_index(entry.find("epoch"));
+  sample.step = sample_index(entry.find("step"));
   if (const JsonValue* wall = entry.find("wall_time"); wall != nullptr && wall->is_number()) {
     sample.wall_time = wall->as_double(-1);
   }
@@ -269,20 +280,23 @@ bool parse_sample_run_object(const JsonValue& entry, SampleRun& out) {
   if (samples == nullptr || !samples->is_array()) return false;
   for (const JsonValue& row : *samples->as_array()) {
     if (!row.is_object()) continue;
-    run.samples.push_back(parse_saved_sample(row));
+    auto sample = parse_saved_sample(row);
+    if (has_saved_path(sample)) run.samples.push_back(std::move(sample));
   }
   out = std::move(run);
   return true;
 }
 
-std::string key_token(const SampleKey& key) {
-  return std::to_string(key.epoch) + "\n" + key.prompt + "\n" + key.prompt_revision + "\n" +
-         key.seed + "\n" + key.strength + "\n" + key.model_context;
+// Keep epochs numeric and preserve field boundaries even in multiline prompts.
+using KeyToken = std::tuple<int, std::string, std::string, std::string, std::string, std::string>;
+
+KeyToken key_token(const SampleKey& key) {
+  return {key.epoch, key.prompt, key.prompt_revision, key.seed, key.strength, key.model_context};
 }
 
 const SavedSample* find_sample(const SampleRun& run, const SampleKey& key) {
   for (const SavedSample& sample : run.samples) {
-    if (same_sample_key(sample_key(sample), key)) return &sample;
+    if (has_saved_path(sample) && same_sample_key(sample_key(sample), key)) return &sample;
   }
   return nullptr;
 }
@@ -296,7 +310,7 @@ std::vector<int> unique_sorted(std::vector<int> values) {
 std::vector<SavedSample> samples_at_step(const SampleRun& run, int step) {
   std::vector<SavedSample> out;
   for (const SavedSample& sample : run.samples) {
-    if (sample.step == step) out.push_back(sample);
+    if (step >= 0 && sample.step == step && has_saved_path(sample)) out.push_back(sample);
   }
   return out;
 }
@@ -398,14 +412,19 @@ bool parse_compare_fixture_json(const std::string& body, CompareFixture& out) {
 
 SampleGrid build_sample_grid(const SampleRun& left, const SampleRun& right) {
   std::vector<int> saved;
-  for (const SavedSample& sample : left.samples) saved.push_back(sample.epoch);
-  for (const SavedSample& sample : right.samples) saved.push_back(sample.epoch);
+  for (const SavedSample& sample : left.samples) {
+    if (has_saved_path(sample)) saved.push_back(sample.epoch);
+  }
+  for (const SavedSample& sample : right.samples) {
+    if (has_saved_path(sample)) saved.push_back(sample.epoch);
+  }
   SampleGrid grid;
   grid.epochs = landmark_epochs(std::move(saved));
 
-  std::map<std::string, SampleKey> keys;
+  std::map<KeyToken, SampleKey> keys;
   auto consider = [&](const SampleRun& run) {
     for (const SavedSample& sample : run.samples) {
+      if (!has_saved_path(sample)) continue;
       if (std::find(grid.epochs.begin(), grid.epochs.end(), sample.epoch) == grid.epochs.end()) {
         continue;
       }
@@ -441,10 +460,10 @@ SampleGrid build_sample_grid(const SampleRun& left, const SampleRun& right) {
 std::vector<int> union_sample_steps(const SampleRun& left, const SampleRun& right) {
   std::vector<int> steps;
   for (const SavedSample& sample : left.samples) {
-    if (sample.step >= 0) steps.push_back(sample.step);
+    if (sample.step >= 0 && has_saved_path(sample)) steps.push_back(sample.step);
   }
   for (const SavedSample& sample : right.samples) {
-    if (sample.step >= 0) steps.push_back(sample.step);
+    if (sample.step >= 0 && has_saved_path(sample)) steps.push_back(sample.step);
   }
   return unique_sorted(std::move(steps));
 }
@@ -466,10 +485,12 @@ SliderView slider_at_step(const SampleRun& left, const SampleRun& right, int ste
                           ? (run_label(right) + " at step " + std::to_string(step))
                           : (run_label(right) + " has no sample at step " + std::to_string(step));
 
-  const SampleRun& base = (base_id == right.id || base_id == right.name) ? right : left;
+  const bool right_base = !base_id.empty() && base_id != left.id &&
+                          (base_id == right.id || base_id == right.name);
+  const SampleRun& base = right_base ? right : left;
   const SampleRun& other = (&base == &left) ? right : left;
-  const auto base_samples = samples_at_step(base, step);
-  const auto other_samples = samples_at_step(other, step);
+  const auto& base_samples = right_base ? right_samples : left_samples;
+  const auto& other_samples = right_base ? left_samples : right_samples;
   if (base_samples.empty() && other_samples.empty()) {
     view.diff_from_base = "Neither run has a sample at step " + std::to_string(step) + ".";
     return view;
@@ -488,21 +509,21 @@ SliderView slider_at_step(const SampleRun& left, const SampleRun& right, int ste
   int missing = 0;
   int extra = 0;
   int changed = 0;
-  std::map<std::string, const SavedSample*> base_keys;
-  std::map<std::string, const SavedSample*> other_keys;
-  for (const SavedSample& sample : base_samples) base_keys[key_token(sample_key(sample))] = &sample;
-  for (const SavedSample& sample : other_samples) other_keys[key_token(sample_key(sample))] = &sample;
-  for (const auto& [token, sample] : base_keys) {
-    auto found = other_keys.find(token);
-    if (found == other_keys.end()) {
-      ++missing;
-    } else if (found->second->path != sample->path) {
-      ++changed;
+  // Cancel identical paths once per occurrence, then pair remaining paths within each key.
+  std::map<KeyToken, std::map<std::string, int>> differences;
+  for (const auto& sample : base_samples) ++differences[key_token(sample_key(sample))][sample.path];
+  for (const auto& sample : other_samples) --differences[key_token(sample_key(sample))][sample.path];
+  for (const auto& entry : differences) {
+    int from_base = 0;
+    int from_other = 0;
+    for (const auto& path : entry.second) {
+      from_base += std::max(path.second, 0);
+      from_other += std::max(-path.second, 0);
     }
-  }
-  for (const auto& [token, sample] : other_keys) {
-    (void)sample;
-    if (base_keys.find(token) == base_keys.end()) ++extra;
+    const int substitutions = std::min(from_base, from_other);
+    changed += substitutions;
+    missing += from_base - substitutions;
+    extra += from_other - substitutions;
   }
   if (missing == 0 && extra == 0 && changed == 0) {
     view.diff_from_base = run_label(other) + " matches base " + run_label(base) + " at step " +
@@ -523,19 +544,20 @@ SweepGrid build_sweep_grid(const std::string& changed, const std::vector<SampleR
   SweepGrid grid;
   grid.changed = changed;
   std::vector<int> saved;
-  std::map<std::string, SampleKey> keys;
+  std::map<KeyToken, SampleKey> keys;
   for (std::size_t i = 0; i < children.size(); ++i) {
     SweepColumn column;
     column.id = children[i].id;
     column.value = i < values.size() ? values[i] : children[i].name;
     grid.columns.push_back(std::move(column));
     for (const SavedSample& sample : children[i].samples) {
-      saved.push_back(sample.epoch);
+      if (has_saved_path(sample)) saved.push_back(sample.epoch);
     }
   }
   const std::vector<int> epochs = landmark_epochs(std::move(saved));
   for (const SampleRun& child : children) {
     for (const SavedSample& sample : child.samples) {
+      if (!has_saved_path(sample)) continue;
       if (std::find(epochs.begin(), epochs.end(), sample.epoch) == epochs.end()) continue;
       const SampleKey key = sample_key(sample);
       keys.emplace(key_token(key), key);

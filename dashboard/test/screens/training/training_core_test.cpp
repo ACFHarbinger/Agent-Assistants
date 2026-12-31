@@ -171,6 +171,62 @@ int main() {
   }
   check(sweep_empty == 1, "sweep grid shows the missing cell");
 
+  SampleRun saved, gaps;
+  check(parse_sample_run_json(R"({"id":"a","name":"base","samples":[
+        {"epoch":12,"step":120,"prompt":"a","seed":1,"path":"last.png"},
+        {"epoch":2,"step":20,"prompt":"a","seed":1,"path":"first.png"},
+        {"epoch":4,"step":40,"prompt":"a","seed":1,"path":"middle.png"}
+      ]})", saved), "parse multi-digit epochs");
+  check(parse_sample_run_json(R"({"id":"b","name":"a","samples":[
+        {"epoch":4,"step":40,"prompt":"a","seed":1,"path":""},
+        {"epoch":99,"step":990,"path":"  "},
+        {"epoch":999,"step":999},
+        {"epoch":4.1,"step":40.4,"path":"fraction.png"},
+        {"epoch":4294967300,"step":4294967336,"path":"overflow.png"}
+      ]})", gaps), "parse gaps and invalid indices");
+  const auto sparse = build_sample_grid(saved, gaps);
+  check(sparse.matched == 0 && sparse.unmatched == 3 && sparse.pairs.size() == 3 &&
+            sparse.pairs[0].key.epoch == 2 && sparse.pairs[1].key.epoch == 4 &&
+            sparse.pairs[2].key.epoch == 12 && !sparse.pairs[1].right.present,
+        "only saved paths contribute landmarks, with rows in numeric epoch order");
+  check(union_sample_steps(saved, gaps) == std::vector<int>({20, 40, 120}) &&
+            !slider_at_step(saved, gaps, -1, "a").right.has_sample,
+        "unsaved, fractional and overflowing steps never become slider positions");
+  const auto exact = slider_at_step(saved, gaps, 40, "a");
+  check(exact.left.has_sample && !exact.right.has_sample &&
+            exact.diff_from_base.find("compare with base base") != std::string::npos,
+        "exact base id wins over the second run's name");
+  const auto sweep = build_sweep_grid("rank", {saved, gaps}, {"8", "16"});
+  check(sweep.rows.size() == 3 && sweep.rows.back().epoch == 12 && !sweep.cells[1][1].present,
+        "sweep skips unsaved paths and preserves numeric row order");
+
+  SampleRun multiline;
+  check(parse_sample_run_json(R"({"samples":[
+        {"epoch":1,"step":5,"prompt":"a\nb","prompt_revision":"c","seed":7,"path":"1.png"},
+        {"epoch":1,"step":5,"prompt":"a","prompt_revision":"b\nc","seed":7,"path":"2.png"},
+        {"epoch":1,"step":5,"prompt":"p","seed":7,"strength":0.12345671,"path":"3.png"},
+        {"epoch":1,"step":5,"prompt":"p","seed":7,"strength":0.12345672,"path":"4.png"}
+      ]})", multiline), "parse distinct sample keys");
+  check(build_sample_grid(multiline, multiline).matched == 4,
+        "multiline prompts and similar numeric strengths keep distinct cells");
+  auto subset = multiline;
+  subset.samples.resize(1);
+  check(slider_at_step(multiline, subset, 5, "").diff_from_base.find("3 missing") != std::string::npos,
+        "step comparison uses the same keys as the grid");
+  auto repeated = subset;
+  repeated.samples.push_back(subset.samples.front());
+  check(slider_at_step(repeated, subset, 5, "").diff_from_base.find("1 missing") != std::string::npos &&
+            slider_at_step(subset, repeated, 5, "").diff_from_base.find("1 extra") != std::string::npos,
+        "identical duplicate paths still count");
+  auto alternate = repeated;
+  alternate.samples.back().path = "other.png";
+  check(slider_at_step(repeated, alternate, 5, "").diff_from_base.find("1 different path") != std::string::npos,
+        "a second path on an existing key can differ");
+  auto reordered = alternate;
+  std::swap(reordered.samples.front(), reordered.samples.back());
+  check(slider_at_step(reordered, alternate, 5, "").diff_from_base.find("matches base") != std::string::npos,
+        "duplicate path order does not change the comparison");
+
   if (failures == 0) std::cout << "training_core_tests OK\n";
   return failures == 0 ? 0 : 1;
 }
