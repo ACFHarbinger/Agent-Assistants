@@ -84,6 +84,7 @@ class OutfitMetaTests(unittest.TestCase):
             "ROGUE_PLAY_MEDIA_UI": str(base / "ui"),
             "ROGUE_PLAY_MEDIA_ART_MODELS": str(base / "art_models"),
             "ROGUE_PLAY_MEDIA_OUTFITS": str(self.full),
+            "ROGUE_PLAY_MEDIA_IGP": "/nonexistent/igp",
             "ROGUE_PLAY_OUTFIT_SCRIPTS": str(self.scripts),
         })
         env.start()

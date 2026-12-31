@@ -12,7 +12,7 @@ namespace rp::dashboard::review {
 const std::vector<Library>& all_libraries() {
   static const std::vector<Library> kOrder = {Library::Packs,  Library::Concepts, Library::Ui,
                                               Library::Clips,  Library::Models,   Library::ArtModels,
-                                              Library::Outfits};
+                                              Library::Outfits, Library::Igp};
   return kOrder;
 }
 
@@ -25,6 +25,7 @@ std::string library_id(Library lib) {
     case Library::Models: return "models";
     case Library::ArtModels: return "art_models";
     case Library::Outfits: return "outfits";
+    case Library::Igp: return "igp";
   }
   return "";
 }
@@ -45,6 +46,7 @@ std::string library_label(Library lib) {
     case Library::Models: return "3D models (temp/renders/models)";
     case Library::ArtModels: return "3D art models (game/art/models)";
     case Library::Outfits: return "Outfit batches (outfit-mining, outside the repo)";
+    case Library::Igp: return "IGP benchmark candidates (dataset volume)";
   }
   return "";
 }
@@ -79,7 +81,7 @@ std::string verdict_filter_label(VerdictFilter filter) {
   return "All verdicts";
 }
 
-bool is_shared_root(Library lib) { return lib == Library::Outfits; }
+bool is_shared_root(Library lib) { return lib == Library::Outfits || lib == Library::Igp; }
 bool is_pack_root(Library lib) { return lib == Library::Packs; }
 
 Kind kind_from_name(const std::string& name) {
@@ -257,7 +259,7 @@ LinkedPath parse_linked_path(std::string raw, Library fallback) {
   size_t start = raw.find_first_not_of('/');
   std::string rel = start == std::string::npos ? "" : raw.substr(start);
   for (Library root : {Library::Concepts, Library::Ui, Library::Clips, Library::Models, Library::ArtModels,
-                       Library::Outfits}) {
+                       Library::Outfits, Library::Igp}) {
     const std::string id = library_id(root);
     if (rel == id || rel.rfind(id + "/", 0) == 0) {
       out.library = root;

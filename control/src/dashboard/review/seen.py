@@ -18,7 +18,7 @@ from typing import Iterator
 from src.shared.errors import JobError
 from src.shared.paths import data_root
 
-_ROOTS = {"concepts", "clips", "models", "ui", "art_models", "outfits"}
+_ROOTS = {"concepts", "clips", "models", "ui", "art_models", "outfits", "igp"}
 
 
 def _now() -> str:

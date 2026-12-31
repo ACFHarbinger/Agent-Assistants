@@ -37,6 +37,8 @@
 #include <QTextEdit>
 #include <QToolButton>
 #include <QTreeWidget>
+
+#include <vector>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -125,7 +127,7 @@ void ReviewWidget::restore_session() {
   const QStringList libs = {QStringLiteral("packs"),    QStringLiteral("concepts"),
                             QStringLiteral("ui"),       QStringLiteral("clips"),
                             QStringLiteral("models"),   QStringLiteral("art_models"),
-                            QStringLiteral("outfits")};
+                            QStringLiteral("outfits"),  QStringLiteral("igp")};
   for (const QString& lib : libs) {
     if (!settings.contains(lib + QStringLiteral("/dir"))) continue;
     LibraryState state;
@@ -194,11 +196,41 @@ void ReviewWidget::mark_shown_read() {
 }
 
 void ReviewWidget::rebuild_folder_tree_with(const std::vector<std::string>& dirs) {
-  folder_tree_->clear();
-  auto* root_item = new QTreeWidgetItem(folder_tree_);
   const QString label = library_ == Library::Packs
                             ? QStringLiteral("art_samples/")
                             : qstr(library_label(library_));
+  // Keep the tree when the clicked folder is already in it: refresh only that
+  // node's children so the ancestors between it and the library root stay visible.
+  if (folder_tree_->topLevelItemCount() == 1 && folder_tree_->topLevelItem(0)->text(0) == label) {
+    const QString want = qstr(dir_);
+    QTreeWidgetItem* existing = nullptr;
+    std::vector<QTreeWidgetItem*> stack{folder_tree_->topLevelItem(0)};
+    while (!stack.empty() && !existing) {
+      QTreeWidgetItem* node = stack.back();
+      stack.pop_back();
+      if (node->data(0, Qt::UserRole + 2).toString() != QStringLiteral("__loading__") &&
+          node->data(0, Qt::UserRole).toString() == want) {
+        existing = node;
+        break;
+      }
+      for (int i = 0; i < node->childCount(); ++i) stack.push_back(node->child(i));
+    }
+    if (existing) {
+      qDeleteAll(existing->takeChildren());
+      for (const std::string& name : dirs) {
+        auto* child = new QTreeWidgetItem(existing);
+        child->setText(0, qstr(name) + QStringLiteral("/"));
+        child->setData(0, Qt::UserRole, qstr(dir_.empty() ? name : dir_ + "/" + name));
+        child->addChild(new QTreeWidgetItem());
+        child->child(0)->setData(0, Qt::UserRole + 2, QStringLiteral("__loading__"));
+      }
+      for (QTreeWidgetItem* up = existing; up; up = up->parent()) folder_tree_->expandItem(up);
+      folder_tree_->setCurrentItem(existing);
+      return;
+    }
+  }
+  folder_tree_->clear();
+  auto* root_item = new QTreeWidgetItem(folder_tree_);
   root_item->setText(0, label);
   root_item->setData(0, Qt::UserRole, QString());
   for (const std::string& name : dirs) {
@@ -328,7 +360,7 @@ void ReviewWidget::rebuild_type_tabs() {
     if (filter == TypeFilter::All) {
       count = unreviewed_.total;
     } else if (filter == TypeFilter::Image) {
-      for (const char* root : {"concepts", "ui", "outfits"}) {
+      for (const char* root : {"concepts", "ui", "outfits", "igp"}) {
         const auto it = unreviewed_.by_root.find(root);
         if (it != unreviewed_.by_root.end()) count += it->second;
       }

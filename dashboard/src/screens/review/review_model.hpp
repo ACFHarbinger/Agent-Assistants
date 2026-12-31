@@ -32,6 +32,7 @@ enum class Library {
   Models,     // temp/renders/models
   ArtModels,  // game/art/models
   Outfits,    // external, shared across worktrees
+  Igp,        // external IGP benchmark candidate pools (dataset volume)
 };
 
 // Display order matches the web Review screen's LIBRARIES row.
@@ -39,7 +40,7 @@ const std::vector<Library>& all_libraries();
 std::string library_id(Library lib);            // "concepts", ...
 std::optional<Library> parse_library(const std::string& id);
 std::string library_label(Library lib);         // "Stills (game/art/concepts)", ...
-bool is_shared_root(Library lib);               // true for Outfits
+bool is_shared_root(Library lib);               // true for Outfits and Igp
 bool is_pack_root(Library lib);                 // true for Packs
 
 enum class Kind { Video, Image, Model };

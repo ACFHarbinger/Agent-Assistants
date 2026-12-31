@@ -30,6 +30,7 @@ class ReviewBulkTests(unittest.TestCase):
             "ROGUE_PLAY_MEDIA_CONCEPTS": str(base / "missing-concepts"),
             "ROGUE_PLAY_MEDIA_ART_MODELS": str(base / "missing-art"),
             "ROGUE_PLAY_MEDIA_OUTFITS": str(base / "outfits"),
+            "ROGUE_PLAY_MEDIA_IGP": "/nonexistent/igp",
         })
         env.start()
         self.addCleanup(env.stop)

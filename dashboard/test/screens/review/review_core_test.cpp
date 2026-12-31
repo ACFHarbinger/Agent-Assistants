@@ -12,7 +12,7 @@ using namespace rp::dashboard::review;
 namespace {
 
 void test_libraries() {
-  const std::vector<std::string> expect = {"packs", "concepts", "ui", "clips", "models", "art_models", "outfits"};
+  const std::vector<std::string> expect = {"packs", "concepts", "ui", "clips", "models", "art_models", "outfits", "igp"};
   const auto& order = all_libraries();
   assert(order.size() == expect.size());
   for (size_t i = 0; i < expect.size(); ++i) {

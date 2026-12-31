@@ -255,6 +255,7 @@ class UnreviewedTests(unittest.TestCase):
             "ROGUE_PLAY_MEDIA_UI": str(base / "ui-empty"),
             "ROGUE_PLAY_MEDIA_ART_MODELS": str(base / "art-models-empty"),
             "ROGUE_PLAY_MEDIA_OUTFITS": str(base / "outfits-empty"),
+            "ROGUE_PLAY_MEDIA_IGP": "/nonexistent/igp",
         })
         env.start()
         self.addCleanup(env.stop)
@@ -310,6 +311,7 @@ class SeenTests(unittest.TestCase):
             "ROGUE_PLAY_MEDIA_UI": str(base / "ui-empty"),
             "ROGUE_PLAY_MEDIA_ART_MODELS": str(base / "art-models-empty"),
             "ROGUE_PLAY_MEDIA_OUTFITS": str(base / "outfits-empty"),
+            "ROGUE_PLAY_MEDIA_IGP": "/nonexistent/igp",
         })
         env.start()
         self.addCleanup(env.stop)

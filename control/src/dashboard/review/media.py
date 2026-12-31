@@ -15,7 +15,8 @@ relative path in two trees does not collide.
 One extra root lives outside the repo: ``outfits``, the outfit-mining full pass
 (``~/.rp-staging/outfit-mining/fullpass``, or ``ROGUE_PLAY_MEDIA_OUTFITS``). It is the
 same for every worktree, so its items carry no worktree id, and only its allowlisted
-top-level folders (``curated`` and ``batches``) are reachable.
+top-level folders (``curated`` and ``batches``) are reachable. ``igp`` works the same way
+for the IGP benchmark candidate pools (``IGP/Candidates`` on the dataset volume).
 """
 
 from __future__ import annotations
@@ -62,6 +63,8 @@ _RELATIVE = {
 # Out-of-repo roots: id -> (default path, allowlisted top-level folders).
 _EXTERNAL = {
     "outfits": (("~", ".rp-staging", "outfit-mining", "fullpass"), ("curated", "batches")),
+    # IGP benchmark candidate pools on the dataset volume (or ROGUE_PLAY_MEDIA_IGP).
+    "igp": (("/run/media/pkhunter/3d451180-2fa3-4340-a650-d16d05c4b491", "IGP"), ("Candidates",)),
 }
 ROOT_IDS = (*_RELATIVE, *_EXTERNAL)
 

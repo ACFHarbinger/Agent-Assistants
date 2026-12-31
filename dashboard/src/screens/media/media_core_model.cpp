@@ -29,7 +29,7 @@ std::string join_rel(const std::string& base, const std::string& child) {
 }  // namespace
 
 std::vector<std::string> all_media_root_ids() {
-    return {"clips", "concepts", "ui", "models", "art_models", "outfits"};
+    return {"clips", "concepts", "ui", "models", "art_models", "outfits", "igp"};
 }
 
 bool is_known_media_root(const std::string& root) {
@@ -38,7 +38,7 @@ bool is_known_media_root(const std::string& root) {
 }
 
 bool is_external_media_root(const std::string& root) {
-    return root == "outfits";
+    return root == "outfits" || root == "igp";
 }
 
 bool is_valid_media_segment(const std::string& seg) {
@@ -73,7 +73,11 @@ std::optional<std::string> sanitize_media_path(const std::string& root, const st
         start = slash + 1;
     }
     if (is_external_media_root(root) && !parts.empty()) {
-        if (parts[0] != "curated" && parts[0] != "batches") return std::nullopt;
+        if (root == "igp") {
+            if (parts[0] != "Candidates") return std::nullopt;
+        } else if (parts[0] != "curated" && parts[0] != "batches") {
+            return std::nullopt;
+        }
     }
     std::string out;
     for (size_t i = 0; i < parts.size(); ++i) {

@@ -9,7 +9,7 @@ using rp::dashboard::json_util::json_parse;
 
 int main() {
     // 6 known roots + external outfits allowlist
-    assert(all_media_root_ids().size() == 6);
+    assert(all_media_root_ids().size() == 7);
     assert(is_known_media_root("concepts"));
     assert(is_known_media_root("outfits"));
     assert(!is_known_media_root("unknown"));
@@ -23,6 +23,8 @@ int main() {
     assert(sanitize_media_path("outfits", "curated/set1").has_value());
     assert(sanitize_media_path("outfits", "batches/b1").has_value());
     assert(!sanitize_media_path("outfits", "raw/private").has_value());
+    assert(sanitize_media_path("igp", "Candidates/grp_x/ep01").has_value());
+    assert(!sanitize_media_path("igp", "Dev/t1").has_value());
 
     // Extension classification
     assert(classify_media_extension("idle.mp4") == MediaKind::Video);

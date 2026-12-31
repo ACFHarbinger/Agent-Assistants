@@ -252,6 +252,7 @@ std::map<std::string, std::string> resolve_media_roots(const std::string& repo_r
   std::string outfits;
   if (!home.empty()) outfits = home + "/.rp-staging/outfit-mining/fullpass";
   out["outfits"] = env_or("ROGUE_PLAY_MEDIA_OUTFITS", outfits);
+  out["igp"] = env_or("ROGUE_PLAY_MEDIA_IGP", "/run/media/pkhunter/3d451180-2fa3-4340-a650-d16d05c4b491/IGP");
   return out;
 }
 
