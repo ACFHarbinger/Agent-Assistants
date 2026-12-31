@@ -74,6 +74,7 @@ class BlindWidget : public QWidget {
   std::string pair_id_for_item(const QListWidgetItem* item) const;
   void refresh_pair_item(QListWidgetItem* item);
   void refresh_all_pair_items();
+  void configure_criteria();
   void sync_current_pair_controls();
   void update_progress();
   void update_nav_buttons();
@@ -112,6 +113,10 @@ class BlindWidget : public QWidget {
   bool saving_ = false;
   std::string digest_;
   std::vector<std::string> criteria_;
+  QLabel* target_hint_ = nullptr;
+  QWidget* criteria_row_ = nullptr;
+  QLabel* pose_label_ = nullptr;
+  std::vector<QComboBox*> criterion_boxes_;
   QGraphicsView* canvas_ = nullptr;
   QCheckBox* wrong_ = nullptr;
   QPushButton* retry_pair_ = nullptr;

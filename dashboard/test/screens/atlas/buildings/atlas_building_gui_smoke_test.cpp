@@ -13,6 +13,7 @@
 //      re-scans the region GLBs.
 
 #include <QApplication>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -287,12 +288,32 @@ int main(int argc, char** argv) {
   EXPECT(viewer->info_stats_text().contains(QStringLiteral("No stats.json")));
 
   // Dev override root: the staged velvet_salon wins and is labelled as a staged preview.
+  auto* shelves = viewer->findChild<QComboBox*>(QStringLiteral("AtlasPreviewFolders"));
+  EXPECT(shelves && shelves->isHidden());
+  if (!shelves) return 1;
+  const auto shelf = staged_root / "city_studies";
+  EXPECT(ab::write_architectural_test_glb(shelf / "confluence.glb", 1, &glb_err));
+  {
+    std::ofstream manifest(shelf / "buildings.json");
+    manifest << R"({"buildings":[{"id":"confluence","file":"confluence.glb","title":"Confluence"}]})";
+  }
   viewer->set_models_override_root(staged_root);
+  EXPECT(shelves->isVisible() && shelves->count() == 1);
+  EXPECT(shelves->currentIndex() == -1);
+  viewer->set_building_filter(QStringLiteral("velvet"));
+  shelves->activated(0);
+  EXPECT(viewer->active_region_id() == QStringLiteral("city_studies"));
+  EXPECT(viewer->active_building_id() == QStringLiteral("confluence"));
+  EXPECT(viewer->has_active_model() && viewer->building_filter().isEmpty());
+  EXPECT(shelves->currentIndex() == 0);
+  EXPECT(viewer->provenance_text().contains(QStringLiteral("staged preview")));
   EXPECT(viewer->open_building(QStringLiteral("iron_conservatory"), QStringLiteral("velvet_salon")));
   EXPECT(viewer->provenance_text().contains(QStringLiteral("staged preview")));
   EXPECT(viewer->info_provenance_text().contains(QStringLiteral("RP_ATLAS_MODELS_DIR")));
   EXPECT(viewer->source_path_text().contains(QStringLiteral("$RP_ATLAS_MODELS_DIR/iron_conservatory")));
+  EXPECT(shelves->currentIndex() == -1);
   viewer->set_models_override_root({});
+  EXPECT(shelves->isHidden());
   EXPECT(viewer->open_building(QStringLiteral("iron_conservatory"), QStringLiteral("velvet_salon")));
   EXPECT(viewer->provenance_text().contains(QStringLiteral("nc_internal_only")));
 

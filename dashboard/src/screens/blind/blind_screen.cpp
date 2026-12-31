@@ -8,11 +8,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
+#include <QMouseEvent>
 #include <QShortcut>
 #include <QSizePolicy>
 #include <QTabWidget>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 #include "core/json/json_lite.hpp"
 #include "ui/frame/layout_store.hpp"
@@ -31,16 +34,79 @@ class PairCanvas final : public QGraphicsView {
     setScene(new QGraphicsScene(this));
     setObjectName("blindPair");
     setAccessibleName(tr("Blind comparison, left and right"));
+    setToolTip(tr("Double-click for actual size or fit. Scroll to zoom, drag to pan."));
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setRenderHint(QPainter::SmoothPixmapTransform);
+    setTransformationAnchor(NoAnchor);
     setMinimumHeight(140);
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
   }
+
+  void set_pair(const QPixmap& pix = {}) {
+    scene()->clear();
+    resetTransform();
+    image_ = {};
+    if (!pix.isNull()) {
+      auto* item = scene()->addPixmap(pix);
+      item->setShapeMode(QGraphicsPixmapItem::BoundingRectShape);
+      image_ = item->boundingRect();
+    }
+    scene()->setSceneRect(image_);
+    fit();
+  }
+
+ protected:
   void resizeEvent(QResizeEvent* event) override {
     QGraphicsView::resizeEvent(event);
-    if (!scene()->items().empty()) fitInView(sceneRect(), Qt::KeepAspectRatio);
+    if (fitting_) fit();
   }
+
+  void mouseDoubleClickEvent(QMouseEvent* event) override {
+    if (image_.isEmpty() || event->button() != Qt::LeftButton)
+      return QGraphicsView::mouseDoubleClickEvent(event);
+    if (fitting_) inspect(1.0 / devicePixelRatioF(), event->position().toPoint());
+    else fit();
+    event->accept();
+  }
+
+  void wheelEvent(QWheelEvent* event) override {
+    const auto delta = event->pixelDelta().y() ? event->pixelDelta().y() : event->angleDelta().y();
+    if (!delta || image_.isEmpty()) return event->ignore();
+    const auto native = 1.0 / devicePixelRatioF();
+    const auto scale = transform().m11() * std::pow(1.25, delta / 120.0);
+    if (scale <= fit_scale_ && fit_scale_ <= native) fit();
+    else inspect(std::clamp(scale, std::min(fit_scale_, native / 8), std::max(fit_scale_, native * 16)),
+                 event->position().toPoint());
+    event->accept();
+  }
+
+ private:
+  void fit() {
+    fitting_ = true;
+    setDragMode(NoDrag);
+    setRenderHint(QPainter::SmoothPixmapTransform);
+    setSceneRect(image_);
+    if (!image_.isEmpty()) fitInView(image_, Qt::KeepAspectRatio);
+    fit_scale_ = transform().m11();
+  }
+
+  void inspect(qreal scale, QPoint pointer) {
+    if (!image_.contains(mapToScene(pointer))) pointer = viewport()->rect().center();
+    // Include the visible margins so Qt can keep the target under the cursor
+    // even while the pair is smaller than the viewport in one dimension.
+    const QRectF visible(mapToScene(pointer) - QPointF(pointer) / scale,
+                         QSizeF(viewport()->size()) / scale);
+    fitting_ = false;
+    setDragMode(ScrollHandDrag);
+    setRenderHint(QPainter::SmoothPixmapTransform, scale * devicePixelRatioF() < 1.0);
+    setTransform(QTransform::fromScale(scale, scale));
+    setSceneRect(image_.united(visible));
+    centerOn(visible.center());
+  }
+
+  QRectF image_;
+  bool fitting_ = true;
+  qreal fit_scale_ = 1.0;
 };
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
@@ -124,7 +190,11 @@ void BlindWidget::build_ui() {
   progress_label_->setObjectName("mutedLabel");
   nav_row->addWidget(prev_pair_btn_);
   nav_row->addWidget(next_pair_btn_);
-  nav_row->addStretch(1);
+  auto* inspect_hint = new QLabel(tr("Double-click for 1:1 or fit · Scroll to zoom · Drag to pan"), this);
+  inspect_hint->setObjectName("mutedLabel");
+  inspect_hint->setAlignment(Qt::AlignCenter);
+  inspect_hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  nav_row->addWidget(inspect_hint, 1);
   nav_row->addWidget(progress_label_);
   layout->addLayout(nav_row);
 
@@ -133,6 +203,12 @@ void BlindWidget::build_ui() {
   pairs_list_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   pairs_list_->setMaximumHeight(96);
   layout->addWidget(pairs_list_);
+  target_hint_ = new QLabel(this);
+  target_hint_->setObjectName("blindTarget");
+  target_hint_->setWordWrap(true);
+  target_hint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  target_hint_->hide();
+  layout->addWidget(target_hint_);
   canvas_ = new PairCanvas(this);
   layout->addWidget(canvas_, 3);
   retry_pair_ = new QPushButton(tr("Retry image"), this);
@@ -142,6 +218,7 @@ void BlindWidget::build_ui() {
 
   auto* pick_row = new QHBoxLayout();
   choice_box_ = new QComboBox(this);
+  choice_box_->setObjectName("blindChoice");
   choice_box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   choice_box_->setMinimumContentsLength(18);
   choice_box_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -156,6 +233,32 @@ void BlindWidget::build_ui() {
   wrong_->setToolTip(tr("Record fit separately from the left/right comparison."));
   pick_row->addWidget(wrong_);
   layout->addLayout(pick_row);
+
+  criteria_row_ = new QWidget(pair_page);
+  auto* details = new QHBoxLayout(criteria_row_);
+  details->setContentsMargins(0, 0, 0, 0);
+  details->addWidget(new QLabel(tr("Optional"), criteria_row_));
+  auto add_criterion = [this, details](const char* name, const QString& label) {
+    auto* caption = new QLabel(label, criteria_row_);
+    auto* box = new QComboBox(criteria_row_);
+    box->setObjectName(QString::fromLatin1(name));
+    box->setAccessibleName(label);
+    box->setToolTip(tr("After the overall choice, compare this detail. Skip clears it."));
+    box->addItem(tr("Skip"));
+    for (Choice c : kChoices)
+      box->addItem(QString::fromStdString(choice_label(c)), static_cast<int>(c));
+    caption->setBuddy(box);
+    details->addWidget(caption);
+    details->addWidget(box, 1);
+    criterion_boxes_.push_back(box);
+    return caption;
+  };
+  add_criterion("identity", tr("Identity"));
+  add_criterion("wardrobe", tr("Wardrobe"));
+  add_criterion("cel_edges", tr("Cel edges"));
+  pose_label_ = add_criterion("pose", tr("Pose"));
+  criteria_row_->hide();
+  layout->addWidget(criteria_row_);
 
   auto* btn_row = new QHBoxLayout();
   save_btn_ = new QPushButton("Save draft", this);
@@ -223,6 +326,15 @@ void BlindWidget::build_ui() {
     p.wrong_for_character = wrong_->isChecked();
     p.choice = static_cast<Choice>(choice_box_->currentIndex());
     p.note = note_edit_->text().toStdString();
+    if (!criteria_row_->isHidden()) {
+      for (auto* box : criterion_boxes_) {
+        const auto key = box->objectName().toStdString();
+        if (box->currentIndex() > 0)
+          p.criteria[key] = static_cast<Choice>(box->currentData().toInt());
+        else
+          p.criteria.erase(key);
+      }
+    }
     if (api_) {
       edits_[pair] = p;
       store_edits();
@@ -232,13 +344,16 @@ void BlindWidget::build_ui() {
     update_enabled();
   };
   connect(choice_box_, &QComboBox::currentIndexChanged, this, [store_pick] { store_pick(); });
+  for (auto* box : criterion_boxes_)
+    connect(box, &QComboBox::currentIndexChanged, this, [store_pick] { store_pick(); });
   connect(note_edit_, &QLineEdit::textEdited, this, [store_pick] { store_pick(); });
   connect(wrong_, &QCheckBox::toggled, this, [store_pick] { store_pick(); });
   connect(save_btn_, &QPushButton::clicked, this, [this] { save(false); });
   connect(submit_btn_, &QPushButton::clicked, this, [this] { save(true); });
   connect(reveal_btn_, &QPushButton::clicked, this, [this] {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
-    if (!api_ || pack_.empty()) return;
+    // The server can only check drafts it has received before locking a pack.
+    if (!api_ || pack_.empty() || !ready_ || saving_ || info_.revealed || !edits_.empty()) return;
     saving_ = true;
     update_enabled();
     request(api_, this, QString::fromStdString("/blind/" + pack_ + "/reveal"),
@@ -302,11 +417,42 @@ void BlindWidget::refresh_all_pair_items() {
   }
 }
 
+void BlindWidget::configure_criteria() {
+  const auto& pack = info_.pack;
+  const std::string prefix = "confluence-";
+  const bool confluence = pack.rfind(prefix, 0) == 0;
+  criteria_row_->setVisible(confluence);
+  const auto mode = pack.substr(0, pack.find('-', prefix.size()));
+  const bool placement = mode == "confluence-left" || mode == "confluence-right";
+  pose_label_->setText(placement ? tr("Placement") : tr("Pose"));
+  criterion_boxes_.back()->setObjectName(placement ? "side_placement" : "pose");
+  criterion_boxes_.back()->setAccessibleName(pose_label_->text());
+  QString hint;
+  if (mode == "confluence-watch") {
+    hint = tr("Look for Charlotte in an indigo uniform and cap, with her arms crossed.");
+  } else if (placement) {
+    hint = mode == "confluence-left"
+               ? tr("In each image, Charlotte in indigo should be on your left and Scarlett in crimson on your right.")
+               : tr("In each image, Charlotte in indigo should be on your right and Scarlett in crimson on your left.");
+  }
+  target_hint_->setText(hint);
+  target_hint_->setVisible(!hint.isEmpty());
+}
+
 void BlindWidget::sync_current_pair_controls() {
   const std::string pair = pair_id_for_item(pairs_list_->currentItem());
   if (pair.empty()) return;
   syncing_pair_ui_ = true;
   const auto it = picks_.find(pair);
+  for (auto* box : criterion_boxes_) {
+    int index = 0;
+    if (it != picks_.end()) {
+      const auto& criteria = it->second.criteria;
+      const auto found = criteria.find(box->objectName().toStdString());
+      if (found != criteria.end()) index = box->findData(static_cast<int>(found->second));
+    }
+    box->setCurrentIndex(index);
+  }
   wrong_->setChecked(it != picks_.end() && it->second.wrong_for_character);
   if (it != picks_.end()) {
     choice_box_->setCurrentIndex(static_cast<int>(it->second.choice));
@@ -416,10 +562,11 @@ void BlindWidget::clear_review() {
   recovery_key_.clear();
   criteria_.clear();
   info_ = {};
+  configure_criteria();
   sealed_ = ready_ = saving_ = false;
   digest_.clear();
   pairs_list_->clear();
-  canvas_->scene()->clear();
+  static_cast<PairCanvas*>(canvas_)->set_pair();
   retry_pair_->hide();
   reveal_view_->clear();
   reveal_view_->hide();
@@ -447,12 +594,16 @@ void BlindWidget::update_enabled() {
   const bool active = ready_ && !saving_ && !sealed_ && !info_.revealed &&
                       (!api_ || !reviewer_edit_->text().trimmed().isEmpty());
   const bool visible = active && (!api_ || !digest_.empty());
+  const bool picked = visible && choice_box_->currentIndex() >= 0;
   choice_box_->setEnabled(visible);
-  wrong_->setEnabled(visible);
-  note_edit_->setEnabled(visible);
+  criteria_row_->setEnabled(picked);
+  wrong_->setEnabled(picked);
+  note_edit_->setEnabled(picked);
   save_btn_->setEnabled(active && !picks_.empty());
   submit_btn_->setEnabled(active && !picks_.empty() && picks_.size() == info_.pairs.size());
-  reveal_btn_->setEnabled(ready_ && !saving_ && !info_.revealed);
+  reveal_btn_->setEnabled(ready_ && !saving_ && !info_.revealed && edits_.empty());
+  reveal_btn_->setToolTip(edits_.empty() ? tr("Reveal locks this pack for all reviewers.")
+                                       : tr("Submit your choices before revealing this pack."));
   reviewer_edit_->setEnabled(!saving_);
   packs_box_->setEnabled(!saving_);
 }
@@ -547,13 +698,22 @@ void BlindWidget::load_review() {
   }
   request(api_, this, QString::fromStdString("/blind/" + pack_ + "/review?reviewer=" +
                                             url_encode(reviewer)),
-          [this, gen = generation_](const ApiResponse& resp) {
+          [this, gen = generation_, reviewer](const ApiResponse& resp) {
     if (gen != generation_) return;
     json_lite::Value root;
     ReviewDraft draft;
     if (!resp.ok || !json_lite::parse(resp.json.toJson().toStdString(), root) ||
         !parse_review(root, draft)) {
       status_strip_->set_error(tr("Draft unavailable. ") + resp.error);
+      return;
+    }
+    // Distinct names can resolve to the same review filename on the server.
+    const auto owner = root.string_or("reviewer");
+    if (!owner.empty() && owner != reviewer) {
+      ready_ = false;
+      update_enabled();
+      status_strip_->set_error(tr("This name matches another reviewer. Enter the exact name "
+                                  "used to save your draft or choose a different name."));
       return;
     }
     criteria_ = draft.criteria;
@@ -616,7 +776,7 @@ void BlindWidget::store_edits() {
 void BlindWidget::load_pair() {
   ++image_generation_;
   digest_.clear();
-  canvas_->scene()->clear();
+  static_cast<PairCanvas*>(canvas_)->set_pair();
   retry_pair_->hide();
   update_enabled();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
@@ -627,17 +787,14 @@ void BlindWidget::load_pair() {
           [this, session = generation_, gen = image_generation_, pack = pack_, pair](const ApiResponse& resp) {
     if (session != generation_ || gen != image_generation_ ||
         pack != pack_ || pair != current_pair_id()) return;
-    auto* scene = canvas_->scene();
-    scene->clear();
     QPixmap pix;
     if (!resp.ok || !pix.loadFromData(resp.raw_body, "PNG")) {
+      canvas_->scene()->clear();
       set_error_text(tr("Could not display this pair. ") + resp.error);
       retry_pair_->show();
       return;
     }
-    scene->addPixmap(pix);
-    scene->setSceneRect(scene->itemsBoundingRect());
-    canvas_->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
+    static_cast<PairCanvas*>(canvas_)->set_pair(pix);
     digest_ = QCryptographicHash::hash(resp.raw_body, QCryptographicHash::Sha256).toHex().toStdString();
     const auto it = picks_.find(pair);
     if (it != picks_.end() && it->second.sha256 != digest_) {
@@ -657,6 +814,7 @@ void BlindWidget::load_pair() {
 
 void BlindWidget::set_info(const PackInfo& info) {
   info_ = info;
+  configure_criteria();
   ready_ = !api_ || info.revealed;
   update_enabled();
   pairs_list_->clear();
@@ -817,7 +975,15 @@ void BlindWidget::save(bool submit) {
     set_error_text("reviewer name required");
     return;
   }
-  const auto payload = build_review_payload(reviewer, criteria_, picks_, submit);
+  auto criteria = criteria_;
+  if (!criteria_row_->isHidden()) {
+    for (auto* box : criterion_boxes_) {
+      const auto key = box->objectName().toStdString();
+      if (std::find(criteria.begin(), criteria.end(), key) == criteria.end())
+        criteria.push_back(key);
+    }
+  }
+  const auto payload = build_review_payload(reviewer, criteria, picks_, submit);
   const QJsonObject obj = QJsonDocument::fromJson(
                               QString::fromStdString(json_lite::dump(payload)).toUtf8())
                               .object();

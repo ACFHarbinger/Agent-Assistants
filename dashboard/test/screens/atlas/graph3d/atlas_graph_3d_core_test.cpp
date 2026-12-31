@@ -110,6 +110,37 @@ void test_stratified_radial_layout(const AtlasIndex& idx) {
   }
 }
 
+void test_dense_ring_clearance() {
+  AtlasIndex idx;
+  auto add = [&](const std::string& kind, const std::string& group, int count) {
+    for (int i = 0; i < count; ++i) {
+      const auto id = group + std::to_string(i);
+      idx.graph_nodes.push_back({id, id, id, kind, group, 0});
+    }
+  };
+  // An odd boss count puts both sides of the wrap at the same height.
+  add("boss", "bosses", 15);
+  add("playable", "squad1", 8);
+  add("playable", "squad2", 7);
+  add("elite", "elites", 8);
+  const auto roster = layout_graph_3d(idx);
+  EXPECT(roster.inner_ring_radius > Graph3DLayout{}.inner_ring_radius);
+  EXPECT(roster.mid_ring_radius > Graph3DLayout{}.mid_ring_radius);
+  EXPECT(roster.outer_ring_radius == Graph3DLayout{}.outer_ring_radius);
+
+  add("region", "places", 45);
+  const auto layout = layout_graph_3d(idx);
+  EXPECT(layout.nodes.size() == idx.graph_nodes.size());
+  EXPECT(layout.outer_ring_radius > roster.outer_ring_radius);
+  for (std::size_t i = 0; i < layout.nodes.size(); ++i) {
+    for (std::size_t j = i + 1; j < layout.nodes.size(); ++j) {
+      const auto& a = layout.nodes[i];
+      const auto& b = layout.nodes[j];
+      EXPECT(std::hypot(a.position.x - b.position.x, a.position.z - b.position.z) >= 60.0);
+    }
+  }
+}
+
 void test_bezier_edges_and_rule4_labels(const AtlasIndex& idx) {
   const Graph3DLayout layout = layout_graph_3d(idx);
   bool saw_stripped_mechanics = false;
@@ -336,6 +367,7 @@ int main() {
   EXPECT(parse_lore_index_json(read_file(fixture), idx, &err));
 
   test_stratified_radial_layout(idx);
+  test_dense_ring_clearance();
   test_bezier_edges_and_rule4_labels(idx);
   test_1hop_dimming_and_filters(idx);
   test_orbit_camera_and_motion();

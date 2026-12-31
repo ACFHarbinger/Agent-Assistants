@@ -19,6 +19,7 @@
 #include "screens/atlas/buildings/atlas_building_mesh.hpp"
 #include "screens/atlas/buildings/atlas_building_model.hpp"
 
+class QComboBox;
 class QFrame;
 class QLabel;
 class QLineEdit;
@@ -267,6 +268,7 @@ class AtlasBuildingViewerWindow : public QWidget {
  private:
   void build_ui();
   void setup_shortcuts();
+  void refresh_preview_folders();
   bool select_building_impl(const QString& building_id, bool force_reload);
   void rebuild_building_cards();
   void sync_controls();
@@ -287,6 +289,7 @@ class AtlasBuildingViewerWindow : public QWidget {
   QQuickWidget* quick_widget_ = nullptr;
 
   // Left region buildings sidebar.
+  QComboBox* preview_folders_ = nullptr;
   QLabel* region_title_lbl_ = nullptr;
   QPushButton* prev_building_btn_ = nullptr;
   QPushButton* next_building_btn_ = nullptr;

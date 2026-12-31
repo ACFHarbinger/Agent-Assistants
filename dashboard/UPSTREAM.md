@@ -28,6 +28,7 @@ did not are verbatim at the new pin.
 | `UPSTREAM.md` | ca-only | This list. |
 | `cmake/DashboardIcons.cmake` | ca-only | Generates the icon qrc from the host repository's `game/art/ui` and leaves out what is not there. |
 | `cmake/DashboardScreen.cmake` | verbatim | |
+| `demo/atlas/buildings/demo_main.cpp` | adapted | Opens staged GLBs through the native viewer without loading fixtures or installed models. Waits for import before capturing a screenshot and reports save failures. |
 | `src/app/account_badge.cpp` | ca-only | Header badge: who is signed in, switch account, log out. |
 | `src/app/account_badge.hpp` | ca-only | |
 | `src/app/account_session.cpp` | ca-only | Sign-in gate, switch, log out, rejected token, and what is cleared between accounts. |
@@ -164,10 +165,10 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/buildings/atlas_building_model.hpp` | verbatim | |
 | `src/screens/atlas/buildings/atlas_building_viewer.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/atlas/buildings/atlas_building_viewer_detail.hpp` | ca-only | Helpers and private types split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer_panels.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer_ui.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer_window.cpp` | ca-only | Definitions split out of `atlas_building_viewer.cpp`. |
-| `src/screens/atlas/buildings/atlas_building_viewer.hpp` | verbatim | |
+| `src/screens/atlas/buildings/atlas_building_viewer_panels.cpp` | ca-only | Split from the viewer. Shows draft source names and accessible card text. Uses the full triangle count and lets the runtime frame large scenes when the CPU preview covers only part of the mesh. |
+| `src/screens/atlas/buildings/atlas_building_viewer_ui.cpp` | ca-only | Split from the viewer. Lists manifest folders under RP_ATLAS_MODELS_DIR so unplaced collections can be opened on demand. |
+| `src/screens/atlas/buildings/atlas_building_viewer_window.cpp` | ca-only | Split from the viewer. Keeps the collection selector in sync with the override root and active catalog. |
+| `src/screens/atlas/buildings/atlas_building_viewer.hpp` | adapted | Declares the staged collection selector and refresh helper for browsing models without a world-map entry. |
 | `src/screens/atlas/buildings/atlas_buildings.qrc` | verbatim | |
 | `src/screens/atlas/buildings/qml/AtlasBuildingViewer3D.qml` | verbatim | |
 | `src/screens/atlas/common/atlas_data_colors.hpp` | ca-only | The colours that carry the Atlas's data, in one Qt-free table. First in it: the three sets of confidence colours (chips, avatar rims, map pins), as they were. |
@@ -185,7 +186,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph3d/atlas_graph_3d.qrc` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.cpp` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split the camera into a sibling file. Space the relationship nodes for larger rosters. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model_camera.cpp` | ca-only | Definitions split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model.hpp` | verbatim | |
@@ -361,8 +362,8 @@ did not are verbatim at the new pin.
 | `src/screens/blind/best_of_four_widget.hpp` | adapted | Members for the compare view, pick keys and win-reason chips. |
 | `src/screens/blind/blind_model.cpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
 | `src/screens/blind/blind_model.hpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
-| `src/screens/blind/blind_screen.cpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
-| `src/screens/blind/blind_screen.hpp` | adapted | Bind review choices to the displayed image digest and track character fit separately. |
+| `src/screens/blind/blind_screen.cpp` | adapted | Binds choices to the displayed digest and tracks character fit. Adds native-size inspection, cursor zoom and panning. Confluence pairs offer optional identity, wardrobe, cel edge and pose or placement comparisons after the overall choice. |
+| `src/screens/blind/blind_screen.hpp` | adapted | Separates session and image request state so navigating pairs preserves saves. Holds draft recovery, the inspection canvas, target hint and optional comparison controls. |
 | `src/screens/blind/register.cpp` | verbatim | |
 | `src/screens/blind/register.hpp` | verbatim | |
 | `src/screens/bus/bus_model.cpp` | adapted | Resolve question recipients, count unanswered requests for Cross and pick the newest. |
@@ -1306,7 +1307,7 @@ did not are verbatim at the new pin.
 | `test/app/gui_smoke_test.cpp` | adapted | Also checks the dedicated private catalog screen. Lane 31 compares the restored Extract gallery splitter as a share, since the output gallery pane now takes part of the page. Back, the sidebar and F5 keep the place and draft in Curate. A theme change recolours rows on an open screen. Checks by name that the main buttons of ten screens can be reached with text at 200%, in Review also while two clips are compared. |
 | `test/app/run_sandbox_e2e.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` from the children's environment; imports control through `test/support/control_gate.py` (skips with 77 while control/ does not import); the repo root joins `PYTHONPATH` for `common`. Resolves the pipeline interpreter through `src.shared.pipeline_python`. Names its server to the GUI test in `CA_TEST_CONTROL_URL` as well. |
 | `test/app/run_screen_token_test.py` | adapted | Drops `CA_HOME`, `CA_DASHBOARD_TOKEN` and `CA_CONTROL_URL` so the CA data root is `$ROGUE_PLAY_DATA/ca` on both sides; imports control through `test/support/control_gate.py`; both modes skipped gives 77. Hands the driver its account's token in `CA_DASHBOARD_TOKEN`. |
-| `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). |
+| `test/app/sandbox_e2e_test.cpp` | adapted | The client finds the CA data root as above (no accounts, so no token). Selects the overall vote by name so optional criteria cannot receive it. |
 | `test/app/screen_token_test.cpp` | adapted | The client takes the CA data root (`CA_HOME`, else `$ROGUE_PLAY_DATA/ca`), where the control server keeps its accounts, and the token from `CA_DASHBOARD_TOKEN`. |
 | `test/app/server_launcher_test.cpp` | adapted | Fake `src.main` is a `ca-control` server with free ports; checks the argv (`--cpu-job-cap`, `--session-kind` included), cwd, `PYTHONPATH=.`, `CA_HOME`; skips (77) without python3; a foreign `/health` service is port busy; a control server asking for sign-in is running, owned or attached. |
 | `test/core/ca_control_test.cpp` | ca-only | Data root, `/health` recogniser, names. |
@@ -1320,13 +1321,13 @@ did not are verbatim at the new pin.
 | `test/screens/agents/ca_home_core_test.cpp` | ca-only |  |
 | `test/screens/agents/ca_home_gui_smoke_test.cpp` | ca-only |  |
 | `test/screens/atlas/buildings/atlas_building_core_test.cpp` | adapted | The draft-model and world_map checks use `RP_ATLAS_REPO_ROOT` and are skipped, with a message, when the host data is missing. The draft-model check expects a repo-tracked landmark to win over the data dir. Checks `lod_start_distances`. |
-| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Keep the test models in an isolated temporary tree so shipped and staged models cannot replace fixtures. Preserve optional real-model capture. |
+| `test/screens/atlas/buildings/atlas_building_gui_smoke_test.cpp` | adapted | Isolates fixtures from shipped models and preserves optional real-model capture. Checks staged collection visibility, filter reset, active GLB and provenance when switching folders. |
 | `test/screens/atlas/common/atlas_confidence_look_gui_test.cpp` | ca-only | The confidence helpers of the shell, the map and the building viewer give the text and colours they gave before they read the table. |
 | `test/screens/atlas/common/atlas_data_colors_core_test.cpp` | ca-only | Which word is which confidence level, and every value of the three sets. |
-| `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 21-node, 38-edge graph. |
+| `test/screens/atlas/graph/atlas_graph_core_test.cpp` | adapted | Check generated section 7 node identifiers and the 25-node, 48-edge graph. |
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | adapted | Verify the generated relationship counts with mechanics shown and hidden. |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | adapted | Resolve the contract relationship by its endpoints and label because the generated map sorts its edges. |
-| `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | verbatim | |
+| `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | adapted | Exercise minimum spacing on a dense squad as the graph expands. |
 | `test/screens/atlas/graph3d/atlas_graph_3d_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/map/atlas_change_highlight_core_test.cpp` | verbatim | |
 | `test/screens/atlas/map/atlas_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Asserts the repo icon paths. |
@@ -1343,7 +1344,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/shell/atlas_char_sheet_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_char_sheet_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_commit_diff_core_test.cpp` | verbatim | |
-| `test/screens/atlas/shell/atlas_completeness_core_test.cpp` | verbatim | |
+| `test/screens/atlas/shell/atlas_completeness_core_test.cpp` | adapted | Check the linked squad 2 lore section and retain coverage for a missing section in the shared fixture. |
 | `test/screens/atlas/shell/atlas_concordance_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_decisions_core_test.cpp` | verbatim | |
 | `test/screens/atlas/shell/atlas_docs_health_core_test.cpp` | verbatim | |
@@ -1367,7 +1368,7 @@ did not are verbatim at the new pin.
 | `test/screens/bot_arena/bot_arena_core_test.cpp` | ca-only | HITL bot arena core tests (#651). |
 | `test/screens/bot_arena/bot_arena_gui_smoke_test.cpp` | ca-only | HITL bot arena GUI smoke (#651). |
 | `test/screens/blind/blind_core_test.cpp` | adapted | Also tests the win-reason reply and request body. |
-| `test/screens/blind/blind_gui_smoke_test.cpp` | adapted | Also tests the compare modes, loupe, pick keys and win-reason chips. |
+| `test/screens/blind/blind_gui_smoke_test.cpp` | adapted | Covers compare modes, loupe, pick keys and win reasons. Checks native zoom, pan and fit reset between pairs, pack-specific hints, skipped criteria, restored edits and draft-to-submit consistency. |
 | `test/screens/bus/agent_colors_test.cpp` | verbatim | |
 | `test/screens/bus/bus_core_test.cpp` | adapted | Cover peer, overseer and legacy question recipients and newest unanswered selection. |
 | `test/screens/bus/bus_gui_smoke_test.cpp` | adapted | Exercise waiting indicators, focus and inline answers in the Questions tab. |

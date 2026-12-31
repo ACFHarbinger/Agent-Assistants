@@ -29,7 +29,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineF>
+#include <QMouseEvent>
 #include <QThread>
+#include <QWheelEvent>
 #include <memory>
 
 #include "screens/ca_tasks/fake_control.hpp"
@@ -73,6 +76,146 @@ bool showing(QGraphicsView* view, int id) {
          image.pixelColor(20, 4) == QColor(0, id, 0);
 }
 
+bool inspect_pair_session() {
+  rp::dashboard::test::FakeControl control;
+  if (!control.port()) return false;
+  QImage large(3656, 1600, QImage::Format_RGB32);
+  large.fill(Qt::darkBlue);
+  QByteArray png;
+  QBuffer buffer(&png);
+  if (!buffer.open(QIODevice::WriteOnly) || !large.save(&buffer, "PNG")) return false;
+  control.reply("GET /blind/detail", 200, R"({"pack":"detail","pairs":["01","02"]})");
+  control.reply("GET /blind/detail/review?reviewer=Test", 200, R"({"exists":false,"picks":{}})");
+  control.reply("GET /blind/detail/pair?n=01", 200, png);
+  control.reply("GET /blind/detail/pair?n=02", 200, composite(32));
+  BlindWidget widget;
+  widget.set_api(control.make_client(&control));
+  for (auto* editor : widget.findChildren<QLineEdit*>())
+    if (editor->placeholderText() == "reviewer name") editor->setText("Test");
+  widget.resize(900, 700);
+  widget.show();
+  widget.set_packs({"detail"}, "detail");
+  auto* view = widget.findChild<QGraphicsView*>("blindPair");
+  if (!view || !until([&] { return view->sceneRect().width() == large.width(); })) return false;
+  auto* port = view->viewport();
+  const auto point = port->rect().center() + QPoint(48, 0);
+  auto mouse = [&](QEvent::Type type, QPoint pos) {
+    QMouseEvent event(type, QPointF(pos), QPointF(port->mapToGlobal(pos)),
+                      type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                      Qt::NoModifier);
+    QApplication::sendEvent(port, &event);
+  };
+  auto scroll = [&](int delta) {
+    QWheelEvent event(QPointF(point), QPointF(port->mapToGlobal(point)), {}, QPoint(0, delta),
+                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(port, &event);
+  };
+  const auto fit = view->transform().m11();
+  const auto native = 1.0 / view->devicePixelRatioF();
+  const auto detail = view->mapToScene(point);
+  mouse(QEvent::MouseButtonDblClick, point);
+  if (fit >= native || !qFuzzyCompare(view->transform().m11(), native) ||
+      QLineF(detail, view->mapToScene(point)).length() > 2 / native) return false;
+  scroll(120);
+  if (view->transform().m11() <= native ||
+      QLineF(detail, view->mapToScene(point)).length() > 4 / native) return false;
+  mouse(QEvent::MouseButtonPress, point);
+  mouse(QEvent::MouseMove, point + QPoint(40, 0));
+  mouse(QEvent::MouseButtonRelease, point + QPoint(40, 0));
+  if (view->mapToScene(point).x() >= detail.x() - 10) return false;
+  scroll(12000);
+  if (!qFuzzyCompare(view->transform().m11(), native * 16)) return false;
+  mouse(QEvent::MouseButtonDblClick, point);
+  if (!qFuzzyCompare(view->transform().m11(), fit)) return false;
+  scroll(120);
+  scroll(-12000);
+  if (!qFuzzyCompare(view->transform().m11(), fit)) return false;
+  mouse(QEvent::MouseButtonDblClick, point);
+  widget.select_next_pair();
+  return until([&] { return showing(view, 32); }) && view->dragMode() == QGraphicsView::NoDrag &&
+         view->transform().m11() > native && widget.picks().empty();
+}
+
+bool confluence_session() {
+  rp::dashboard::test::FakeControl control;
+  if (!control.port()) return false;
+  auto* api = control.make_client(&control);
+  const QByteArray base = "/blind/confluence-left-01";
+  const QByteArray draft = "GET " + base + "/review?reviewer=Test";
+  control.reply("GET " + base, 200, R"({"pack":"confluence-left-01","pairs":["01","02"]})");
+  control.reply(draft, 200, R"({"exists":false,"criteria":["legacy"],"picks":{}})");
+  control.reply("GET " + base + "/pair?n=01", 200, composite(31));
+  control.reply("GET " + base + "/pair?n=02", 200, composite(32));
+  control.reply("POST " + base + "/review", 200, R"({"submitted":false})");
+  std::unique_ptr<BlindWidget> widget;
+  QComboBox *overall = nullptr, *identity = nullptr, *wardrobe = nullptr, *placement = nullptr;
+  QGraphicsView* canvas = nullptr;
+  auto start = [&] {
+    widget = std::make_unique<BlindWidget>();
+    widget->set_api(api);
+    for (auto* editor : widget->findChildren<QLineEdit*>())
+      if (editor->placeholderText() == "reviewer name") editor->setText("Test");
+    widget->set_packs({"confluence-left-01"}, "confluence-left-01");
+    widget->resize(900, 700);
+    widget->show();
+    canvas = widget->findChild<QGraphicsView*>("blindPair");
+    if (!canvas || !until([&] { return showing(canvas, 31); })) return false;
+    overall = widget->findChild<QComboBox*>("blindChoice");
+    identity = widget->findChild<QComboBox*>("identity");
+    wardrobe = widget->findChild<QComboBox*>("wardrobe");
+    placement = widget->findChild<QComboBox*>("side_placement");
+    auto* hint = widget->findChild<QLabel*>("blindTarget");
+    return overall && identity && wardrobe && placement && hint && hint->isVisible() &&
+           hint->text().contains("indigo should be on your left") &&
+           widget->minimumSizeHint().width() < 900;
+  };
+  if (!start() || identity->isEnabled() || !widget->picks().empty()) return false;
+  overall->setCurrentIndex(static_cast<int>(Choice::Right));
+  if (!identity->isEnabled() || !widget->picks().at("01").criteria.empty()) return false;
+  identity->setCurrentText("Left");
+  wardrobe->setCurrentText("Neither");
+  wardrobe->setCurrentIndex(0);
+  placement->setCurrentText("Cannot tell");
+  widget->select_next_pair();
+  if (!until([&] { return showing(canvas, 32); }) ||
+      identity->currentIndex() != 0 || placement->isEnabled()) return false;
+  overall->setCurrentIndex(static_cast<int>(Choice::Left));
+  // Recover unsaved edits after a restart, then recover the server draft.
+  auto restored = [&] {
+    return start() && widget->picks().size() == 2 && identity->currentText() == "Left" &&
+           wardrobe->currentIndex() == 0 && placement->currentText() == "Cannot tell" &&
+           overall->currentText() == "Right";
+  };
+  if (!restored()) return false;
+  auto last_post = [&] {
+    QJsonObject data;
+    for (const auto& req : control.seen())
+      if (req.method == "POST" && req.target == base + "/review")
+        data = QJsonDocument::fromJson(req.body).object();
+    return data;
+  };
+  widget->trigger_save_draft();
+  if (!until([&] { return control.count("POST", base + "/review") == 1 &&
+                          identity->isEnabled(); })) return false;
+  auto saved = last_post();
+  const auto picks = saved["picks"].toObject();
+  const QJsonObject expected{{"identity", "left"}, {"side_placement", "cannot_tell"}};
+  if (saved["submit"].toBool() ||
+      saved["criteria"].toArray() != QJsonArray{"legacy", "identity", "wardrobe", "cel_edges", "side_placement"} ||
+      picks["01"].toObject()["criteria"].toObject() != expected ||
+      !picks["02"].toObject()["criteria"].toObject().isEmpty()) return false;
+  saved.insert("exists", true);
+  control.reply(draft, 200, QJsonDocument(saved).toJson());
+  if (!restored()) return false;
+  control.reply("POST " + base + "/review", 200, R"({"submitted":true})");
+  widget->trigger_submit();
+  if (!until([&] { return control.count("POST", base + "/review") == 2 &&
+                          last_post()["submit"].toBool() && !identity->isEnabled(); })) return false;
+  return last_post()["picks"].toObject() == picks &&
+         last_post()["criteria"].toArray() == saved["criteria"].toArray();
+}
+
 bool blind_session() {
   rp::dashboard::test::FakeControl control;
   if (!control.port()) return false;
@@ -95,6 +238,8 @@ bool blind_session() {
 
   std::unique_ptr<BlindWidget> widget;
   QLineEdit* reviewer = nullptr;
+  QLineEdit* note = nullptr;
+  QPushButton* reveal = nullptr;
   QComboBox* choice = nullptr;
   QComboBox* packs = nullptr;
   QCheckBox* wrong = nullptr;
@@ -104,16 +249,22 @@ bool blind_session() {
     widget = std::make_unique<BlindWidget>();
     widget->set_api(api);
     reviewer = nullptr;
+    note = nullptr;
+    reveal = nullptr;
     choice = nullptr;
     wrong = nullptr;
-    for (auto* editor : widget->findChildren<QLineEdit*>())
+    for (auto* editor : widget->findChildren<QLineEdit*>()) {
       if (editor->placeholderText() == "reviewer name") reviewer = editor;
+      if (editor->placeholderText() == "note (optional)") note = editor;
+    }
+    for (auto* button : widget->findChildren<QPushButton*>())
+      if (button->text() == "Reveal") reveal = button;
     for (auto* box : widget->findChildren<QComboBox*>())
       if (box->itemText(0) == "Left") choice = box;
     for (auto* flag : widget->findChildren<QCheckBox*>())
       if (flag->text() == "Wrong for this character") wrong = flag;
     canvas = widget->findChild<QGraphicsView*>("blindPair");
-    if (!reviewer || !choice || !wrong || !canvas) return false;
+    if (!reviewer || !note || !reveal || !choice || !wrong || !canvas) return false;
     reviewer->setText("Test");
     widget->resize(950, 700);
     widget->show();
@@ -127,7 +278,7 @@ bool blind_session() {
       if (rows->count() == 20) list = rows;
     return list && packs;
   };
-  if (!start()) return false;
+  if (!start() || note->isEnabled() || wrong->isEnabled()) return false;
 
   // Make each even reply arrive after the next requested odd one, then revisit it.
   constexpr int hold = 120;
@@ -149,6 +300,7 @@ bool blind_session() {
     if (!until([&] { return showing(canvas, id) && choice->isEnabled(); })) return false;
     if (widget->current_pair_id() != key) return false;
     choice->setCurrentIndex(static_cast<int>(Choice::Right));
+    if (!note->isEnabled() || !wrong->isEnabled()) return false;
     wrong->setChecked(id == 2);
     const auto& picks = widget->picks();
     const auto digest = QCryptographicHash::hash(composite(id), QCryptographicHash::Sha256);
@@ -156,7 +308,8 @@ bool blind_session() {
            picks.at(key).choice == Choice::Right && picks.at(key).wrong_for_character == (id == 2);
   };
   QJsonObject first_ten;
-  if (!pick(1)) return false;
+  if (!pick(1) || reveal->isEnabled()) return false;
+  widget->trigger_reveal();  // A local-only pick cannot be locked out by Reveal.
   for (int i = 2; i <= 20; i += 2) {
     if (i != 10 && i != 20) {
       if (!delay("/blind/day/pair?n=" + number(i).toUtf8(), i - 1)) return false;
@@ -194,7 +347,7 @@ bool blind_session() {
       if (!until([&] { return control.count("POST", "/blind/day/review") == 2 &&
                               choice->isEnabled(); })) return false;
       widget.reset();
-      if (!start() || widget->picks().size() != 11 ||
+      if (!start() || reveal->isEnabled() || widget->picks().size() != 11 ||
           widget->picks().at("11").choice != Choice::Right) return false;
     }
   }
@@ -219,7 +372,8 @@ bool blind_session() {
     if (req.method == "POST" && req.target == "/blind/day/review")
       last = QJsonDocument::fromJson(req.body).object();
   if (!last.value("submit").toBool() || last.value("picks").toObject() != final_picks) return false;
-  if (control.count("POST", "/blind/day/reveal")) return false;
+  if (control.count("POST", "/blind/day/reveal") || !reveal->isEnabled() ||
+      note->isEnabled() || wrong->isEnabled()) return false;
   for (auto* view : widget->findChildren<QTextEdit*>()) {
     if (view->objectName() == "blindPooledResults") {
       if (view->toPlainText() != "Pooled results stay hidden until reveal.") return false;
@@ -359,6 +513,22 @@ bool forwarded_pack() {
   // Same public pair ID with replaced bytes cannot inherit the saved pick.
   control.reply("GET /blind/night/pair?n=01", 200, composite(201));
   if (!restored_count("Test", 201, 0)) return false;
+  // The server maps Test. and Test to the same filename. Never load or overwrite
+  // the other reviewer's draft when the returned name differs.
+  control.reply("GET /blind/night/review?reviewer=Test.", 200,
+                R"({"reviewer":"Test","exists":true,"picks":{"01":{"choice":"left","sha256":"old"}}})");
+  const int images = control.count("GET", "/blind/night/pair?n=01");
+  auto alias = create("Test.");
+  auto* blocked = qobject_cast<BlindWidget*>(alias->widget());
+  const auto* warning = blocked->findChild<rp::dashboard::common::ScreenStatusStrip*>();
+  const auto* overall = blocked->findChild<QComboBox*>("blindChoice");
+  alias->on_activated({"blind", {{"pack", "night"}}});
+  if (!warning || !overall || !until([&] { return warning->text().contains("another reviewer"); }) ||
+      overall->isEnabled() || !blocked->picks().empty()) return false;
+  blocked->trigger_save_draft();
+  blocked->trigger_submit();
+  QApplication::processEvents();
+  if (control.count("GET", "/blind/night/pair?n=01") != images) return false;
   return !control.count("POST", "/blind/night/review") &&
          !control.count("POST", "/blind/night/reveal");
 }
@@ -794,6 +964,25 @@ int main(int argc, char* argv[]) {
       check(widget->progress_text() == "Picked 2 / 3 pairs",
             "progress updates to 2 / 3 after combo pick");
     }
+    auto* target = widget->findChild<QLabel*>("blindTarget");
+    auto* edge = widget->findChild<QComboBox*>("cel_edges");
+    check(target && edge && target->isHidden() && edge->parentWidget()->isHidden(),
+          "normal packs have no character criteria or hint");
+    info.pack = "confluence-watch";
+    widget->set_packs({info.pack}, info.pack);
+    widget->set_info(info);
+    check(target && !target->isHidden() && target->text().contains("arms crossed") &&
+              widget->findChild<QComboBox*>("pose") && edge && !edge->parentWidget()->isHidden(),
+          "watch pack requests crossed arms and pose comparison");
+    info.pack = "confluence-right";
+    widget->set_packs({info.pack}, info.pack);
+    widget->set_info(info);
+    check(target && target->text().contains("indigo should be on your right") &&
+              widget->findChild<QComboBox*>("side_placement") && widget->picks().empty(),
+          "right pack uses viewer-relative placement without leaking picks");
+    widget->set_packs({"short-pack"}, "short-pack");
+    check(target && target->isHidden() && edge && edge->parentWidget()->isHidden(),
+          "leaving a character comparison hides criteria");
     auto* four = widget->best_of_four();
     check(four != nullptr, "best-of-four tab exists");
     if (four) {
@@ -843,6 +1032,8 @@ int main(int argc, char* argv[]) {
   best_of_four_compare_checks(check);
 #if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   check(blind_session(), "20 real composite replies, draft restart and stale pair, pack and session");
+  check(inspect_pair_session(), "native-size inspection, pointer zoom, pan, fit and reset on next pair");
+  check(confluence_session(), "optional relative criteria, local recovery, server draft and submit");
   check(forwarded_pack(), "forwarded pack, missing pack, reviewer isolation and digest change");
   check(pooled_empty_and_hidden(), "revealed empty pooled results match the empty fixture");
   check(win_reasons_session(), "win reasons after a logged pick, none after reject-all, over the fake server");

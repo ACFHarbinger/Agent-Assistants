@@ -78,6 +78,7 @@ void AtlasBuildingViewerWindow::set_repo_root(std::filesystem::path repo_root) {
 
 void AtlasBuildingViewerWindow::set_models_override_root(std::filesystem::path override_root) {
   override_root_ = std::move(override_root);
+  refresh_preview_folders();
 }
 
 void AtlasBuildingViewerWindow::load_region(const QString& region_id, const QString& region_title,
@@ -93,6 +94,7 @@ void AtlasBuildingViewerWindow::load_region(const QString& region_id, const QStr
       coord_confidence.toStdString(), data_root_, repo_root_, override_root_);
   active_building_id_.clear();
 
+  refresh_preview_folders();
   region_title_lbl_->setText(QString::fromStdString(catalog_.region_title));
   if (!catalog_.placement_confidence.empty()) {
     const QString pc = QString::fromStdString(catalog_.placement_confidence);
@@ -160,6 +162,7 @@ bool AtlasBuildingViewerWindow::open_building(
       repo_root_, override_root_);
   active_building_id_.clear();
 
+  refresh_preview_folders();
   region_title_lbl_->setText(QString::fromStdString(catalog_.region_title));
   if (!catalog_.placement_confidence.empty()) {
     const QString pc = QString::fromStdString(catalog_.placement_confidence);
@@ -284,6 +287,7 @@ bool AtlasBuildingViewerWindow::reload_current_region() {
   catalog_ = discover_region_buildings(prev_region_id, prev_region_title, prev_pconf, prev_cconf,
                                        data_root_, repo_root_, override_root_);
 
+  refresh_preview_folders();
   if (!prev_building_id.isEmpty() &&
       find_building_index(catalog_, prev_building_id.toStdString()) >= 0) {
     return select_building_impl(prev_building_id, true);
@@ -379,6 +383,7 @@ bool AtlasBuildingViewerWindow::load_local_file(const std::filesystem::path& fil
 
   catalog_.buildings = {entry};
   if (catalog_.region_title.empty()) catalog_.region_title = "Local Model";
+  refresh_preview_folders();
   region_title_lbl_->setText(QString::fromStdString(catalog_.region_title));
   return select_building(QString::fromStdString(entry.id));
 }
