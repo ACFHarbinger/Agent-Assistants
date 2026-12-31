@@ -257,6 +257,90 @@ void test_classroom_pin_shaped_live_fetch() {
                       "/api/telemetry/agent-traces/sessions/codex%3Afull/events?limit=5000&offset=19789") >= 1,
         "last events page requested for the long session");
 }
+void test_classroom_empty_ts_last_page_walks_back() {
+  using namespace rp::dashboard::telemetry;
+  rp::dashboard::test::FakeControl control;
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions?limit=100", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":1,"agents":["grok"],
+          "sessions":[
+            {"session_id":"grok:c919","agent":"grok","model":"grok",
+             "worktree":"~/.grok/worktrees/repo-project-rogue-play/subagent-01a1b3f6-cd3d-7ea3-8ba7-100c4c6bea9c/",
+             "branch":"agent/grok","started_at":"2026-12-30T00:39:44.631Z",
+             "ended_at":"","event_count":18191,
+             "max_severity":"CLEAN","latest_output":"long grok session"}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e1","seq":1,"ts":"","kind":"prompt",
+                     "summary":"early empty","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=13191", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e9","seq":18191,"ts":"","kind":"prompt",
+                     "summary":"last empty","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=8191", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e8","seq":13190,"ts":"","kind":"prompt",
+                     "summary":"mid empty","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=3191", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e7","seq":8190,"ts":"2026-12-30T01:41:51.554Z","kind":"prompt",
+                     "summary":"last timestamped","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/hotspots?limit=50", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":0,"hotspots":[]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/compare", 200,
+      R"({"db_exists":true,"schema_ready":true,"mode":"agents","buckets":[]})");
+
+  QObject holder;
+  rp::dashboard::ApiClient* api = control.make_client(&holder);
+  AgentTracesTab tab;
+  tab.set_api(api);
+  tab.set_classroom_now_unix(*parse_iso8601_utc("2026-12-30T02:00:00Z"));
+  tab.set_classroom_mode(true);
+  tab.resize(1300, 820);
+  tab.show();
+  tab.reload();
+  pump_until_settled(*api);
+
+  const TraceSessionRow* grok_row = nullptr;
+  for (const auto& session : tab.snapshot().sessions) {
+    if (session.session_id == "grok:c919") grok_row = &session;
+  }
+  check(grok_row && grok_row->last_event_at == "2026-12-30T01:41:51.554Z",
+        "empty-ts last page fills last_event_at from an earlier timestamped page");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=13191") >= 1,
+        "empty-ts last events page requested");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=8191") >= 1,
+        "walk-back requested the previous empty-ts page");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=3191") >= 1,
+        "walk-back requested the earlier timestamped page");
+  const auto rooms = compute_classroom_rooms(tab.snapshot(),
+                                             *parse_iso8601_utc("2026-12-30T02:00:00Z"));
+  check(rooms.size() == 1 && rooms[0].title == "repo-project-rogue-play",
+        "live grok worktree desks share the repo folder room");
+  auto* grok = tab.classroom_view()->desk_for("grok");
+  check(grok != nullptr, "long grok session still desks after walk-back");
+  if (grok) {
+    check(grok->desk().last_event_at == "2026-12-30T01:41:51.554Z",
+          "desk age stamp is the earlier timestamp, not started_at");
+  }
+}
 void test_classroom_empty_stamp_and_redacted_paths() {
   using namespace rp::dashboard::telemetry;
   rp::dashboard::test::FakeControl control;
@@ -345,6 +429,7 @@ void test_classroom_empty_stamp_and_redacted_paths() {
 #else
 void test_live_roundtrip_and_close_while_pending() {}
 void test_classroom_pin_shaped_live_fetch() {}
+void test_classroom_empty_ts_last_page_walks_back() {}
 void test_classroom_empty_stamp_and_redacted_paths() {}
 #endif
 
@@ -410,6 +495,7 @@ int main(int argc, char* argv[]) {
 
   test_live_roundtrip_and_close_while_pending();
   test_classroom_pin_shaped_live_fetch();
+  test_classroom_empty_ts_last_page_walks_back();
   test_classroom_empty_stamp_and_redacted_paths();
 
   // --- v1.1: Pinned live watch strip persists across TelemetryWidget tabs ---

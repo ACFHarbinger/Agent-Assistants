@@ -64,6 +64,7 @@ std::string classroom_room_title(const std::string& worktree);
 std::string classroom_session_stamp(const TraceSessionRow& row);
 int classroom_events_fetch_limit(int64_t event_count);
 int classroom_events_fetch_offset(int64_t event_count);
+int classroom_events_previous_offset(int offset, int limit);
 std::vector<std::string> classroom_latest_session_ids(const AgentTracesSnapshot& snap);
 std::string newest_trace_event_ts(const json_lite::Value& events_root);
 bool fill_missing_last_event_at(TraceSessionRow& row, const std::string& ts);

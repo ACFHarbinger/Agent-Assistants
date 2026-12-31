@@ -370,22 +370,33 @@ void AgentTracesTab::load_session_events(const std::string& session_id) {
 }
 
 void AgentTracesTab::fetch_classroom_session_events(const std::string& session_id,
-                                                   int64_t event_count) {
+                                                   int64_t event_count, int offset) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || session_id.empty()) return;
   const int limit = classroom_events_fetch_limit(event_count);
-  const int offset = classroom_events_fetch_offset(event_count);
+  if (offset < 0) offset = classroom_events_fetch_offset(event_count);
   const QString path =
       QString::fromStdString(build_agent_traces_events_path(session_id, limit, offset));
-  api_->get_json(path, this, [this, session_id](const ApiResponse& resp) {
+  api_->get_json(path, this, [this, session_id, event_count, limit, offset](const ApiResponse& resp) {
     if (!resp.ok) return;
     json_lite::Value root;
     if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
-    if (apply_events_last_event_at(snapshot_, root, session_id)) render_classroom();
+    const std::string ts = newest_trace_event_ts(root);
+    if (!ts.empty()) {
+      if (apply_events_last_event_at(snapshot_, root, session_id)) render_classroom();
+      return;
+    }
+    // Last pages of long live sessions can be all empty ts. Walk backward until
+    // a timestamped event appears or the first page is reached.
+    if (offset > 0) {
+      const int prev = classroom_events_previous_offset(offset, limit);
+      if (prev < offset) fetch_classroom_session_events(session_id, event_count, prev);
+    }
   });
 #else
   (void)session_id;
   (void)event_count;
+  (void)offset;
 #endif
 }
 

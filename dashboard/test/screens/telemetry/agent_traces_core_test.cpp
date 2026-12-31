@@ -328,6 +328,25 @@ int main() {
     check(classroom_room_title("Project-Rogue-Play") == "Project-Rogue-Play",
           "bare repo worktree room title is the repo name");
     check(classroom_room_title("") == "(no worktree)", "empty worktree keeps (no worktree)");
+    check(classroom_room_title(
+              "~/.grok/worktrees/repo-project-rogue-play/subagent-01a1b3f6-cd3d-7ea3-8ba7-100c4c6bea9c") ==
+              "repo-project-rogue-play",
+          "grok worktree room title is the repo folder");
+    check(classroom_room_title(
+              "~/.grok/worktrees/repo-project-rogue-play/subagent-01a1b3f6-cd3d-7ea3-8ba7-100c4c6bea9c/") ==
+              "repo-project-rogue-play",
+          "grok worktree room title ignores a trailing slash");
+    check(classroom_room_title(
+              "~/.grok/worktrees/repo-project-rogue-play/subagent-aaaa") ==
+              classroom_room_title(
+                  "~/.grok/worktrees/repo-project-rogue-play/subagent-bbbb"),
+          "two grok subagents of the same repo share a room title");
+    check(classroom_room_title("~/.grok/worktrees/repo-project-rogue-play/subagent-aaaa") !=
+              classroom_room_title("~/.grok/worktrees/work-project-dark-star/subagent-bbbb"),
+          "different grok repo folders stay distinct rooms");
+    check(classroom_room_title("~/.grok/worktrees/work-project-dark-star/subagent-bbbb") ==
+              "work-project-dark-star",
+          "second grok repo folder titles its own room");
   }
 
   // --- Classroom: worktree siblings share a repo room; age uses ended_at ---
@@ -404,6 +423,10 @@ int main() {
     check(classroom_events_fetch_offset(24789) == 19789, "long session last-page offset");
     check(classroom_events_fetch_limit(24789) == 5000, "long session uses max events page");
     check(classroom_events_fetch_offset(12) == 0, "short session keeps first events page");
+    check(classroom_events_fetch_limit(12) == 1000, "short session keeps first-page limit");
+    check(classroom_events_fetch_offset(18191) == 13191, "18191-event last-page offset");
+    check(classroom_events_previous_offset(13191, 5000) == 8191, "empty last page walks back one window");
+    check(classroom_events_previous_offset(3191, 5000) == 0, "walk-back stops at offset 0");
     const auto rooms = compute_classroom_rooms(snap, *now);
     check(rooms.size() == 1, "bare and full worktree titles share one room");
     check(!rooms.empty() && rooms[0].title == "Project-Rogue-Play",

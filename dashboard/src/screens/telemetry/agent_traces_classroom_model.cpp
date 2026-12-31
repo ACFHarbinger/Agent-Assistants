@@ -312,6 +312,11 @@ int classroom_events_fetch_offset(int64_t event_count) {
   return static_cast<int>(event_count - limit);
 }
 
+int classroom_events_previous_offset(int offset, int limit) {
+  if (offset <= 0 || limit <= 0) return 0;
+  return offset > limit ? offset - limit : 0;
+}
+
 namespace {
 
 bool is_path_sep(char c) { return c == '/' || c == '\\'; }
@@ -353,6 +358,22 @@ std::string strip_worktree_sibling(std::string path) {
   if (const std::string repo = strip_suffix(parent_name, ".wt"); !repo.empty()) {
     if (parent_slash == std::string::npos) return repo;
     return parent.substr(0, parent_slash + 1) + repo;
+  }
+  // `.../.grok/worktrees/<repo>/<subagent>` — live grok sessions sit one
+  // folder below the repo, so the room is the repo folder, not the subagent.
+  if (parent_slash != std::string::npos) {
+    const std::string grandparent = parent.substr(0, parent_slash);
+    const auto gp_slash = grandparent.find_last_of("/\\");
+    const std::string gp_name =
+        gp_slash == std::string::npos ? grandparent : grandparent.substr(gp_slash + 1);
+    if (gp_name == "worktrees") {
+      const std::string grok_parent =
+          gp_slash == std::string::npos ? std::string() : grandparent.substr(0, gp_slash);
+      const auto grok_slash = grok_parent.find_last_of("/\\");
+      const std::string grok_name =
+          grok_slash == std::string::npos ? grok_parent : grok_parent.substr(grok_slash + 1);
+      if (grok_name == ".grok") return parent;
+    }
   }
   // `<repo>/.worktrees/<agent>`
   if (parent_name == ".worktrees" || parent_name == "worktrees") {

@@ -113,7 +113,8 @@ class AgentTracesTab : public QWidget {
   void export_csv_dialog();
   void load_pinned_agents();
   void finish_sessions_load(bool load_selected_events);
-  void fetch_classroom_session_events(const std::string& session_id, int64_t event_count);
+  void fetch_classroom_session_events(const std::string& session_id, int64_t event_count,
+                                      int offset = -1);
 
   ApiClient* api_ = nullptr;
   AgentTracesSnapshot snapshot_{};
