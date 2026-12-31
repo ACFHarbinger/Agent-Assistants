@@ -67,6 +67,7 @@
 #include "screens/stage_cursor/register.hpp"
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
+#include "screens/stitch_lineage/register.hpp"
 #include "screens/studio/register.hpp"
 #include "screens/tasks/register.hpp"
 #include "screens/tasks/tasks_screen.hpp"
@@ -264,6 +265,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("stitch-workspace", "Stitch Workspace", "Dataset & Models",
               "Inspect ASP match graph and adjust panorama frame transforms"),
       []() { return std::make_unique<stitch::StitchWorkspaceScreen>(); });
+  reg(desc_or("stitch_lineage", "Stitch Lineage", "Dataset & Models",
+              "Read-only stitch edit history and output lineage"),
+      [this]() { return stitch_lineage::create_stitch_lineage_screen(stack_); });
   reg(desc_or("library", "Library", "Dataset & Models",
               "Workflows, prompt recipes, style block, pinned custom nodes, and model ledger"),
       [this]() { return library::create_library_screen(stack_); });

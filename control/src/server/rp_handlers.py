@@ -53,6 +53,7 @@ def _from(module: str, *names: str):
 
 (agent_bus,) = _from("src.dashboard", "bus")
 (project_board,) = _from("src.dashboard", "project_board")
+(stitch_lineage,) = _from("src.dashboard", "stitch_lineage")
 lore, media, overseer, research, review = _from(
     "src.dashboard.api", "lore", "media", "overseer", "research", "review")
 (bench_annotations,) = _from("src.dashboard.bench", "annotations")

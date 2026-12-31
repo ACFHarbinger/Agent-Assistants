@@ -2210,6 +2210,8 @@
   "/stats/x": ["", "", "- - - - - -"],
   "/statsx": ["", "", "- - - - - -"],
   "/stitch": ["", "", "- - - - - -"],
+  "/stitch-lineage": ["GET", "", "r - - - - -"],
+  "/stitch-lineage/outputs": ["GET", "", "r - - - - -"],
   "/stitch-x": ["", "", "- - - - - -"],
   "/stitch/": ["", "", "- - - - - -"],
   "/stitch/ADJUSTMENTS": ["", "", "- - - - - -"],
