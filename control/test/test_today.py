@@ -193,23 +193,24 @@ class TodayRoutesTest(ServerCase):
         status, _, body = self.call("GET", f"/today?now={NOON}")
         self.assertEqual(status, 200, body)
         week = body["week"]
-        # 2026-12-30 is a Wednesday; the Lisbon habit week starts Monday 2026-12-28.
-        self.assertEqual(week["start"], "2026-12-28")
-        self.assertEqual(week["end"], "2027-01-03")
+        # 2026-12-30 is a Wednesday; the Lisbon habit week starts Sunday 2026-12-27.
+        self.assertEqual(week["start"], "2026-12-27")
+        self.assertEqual(week["end"], "2027-01-02")
         self.assertEqual(len(week["days"]), 7)
         self.assertEqual(
             [row["day"] for row in week["days"]],
             [
+                "2026-12-27",
                 "2026-12-28",
                 "2026-12-29",
                 "2026-12-30",
                 "2026-12-31",
                 "2027-01-01",
                 "2027-01-02",
-                "2027-01-03",
             ],
         )
         by_day = {row["day"]: row["habits"] for row in week["days"]}
+        self.assertEqual(by_day["2026-12-27"], [])
         self.assertEqual(by_day["2026-12-28"], [])
         self.assertEqual(by_day["2026-12-29"], [])
         self.assertEqual(
@@ -227,7 +228,6 @@ class TodayRoutesTest(ServerCase):
         self.assertEqual(by_day["2026-12-31"], [])
         self.assertEqual(by_day["2027-01-01"], [])
         self.assertEqual(by_day["2027-01-02"], [])
-        self.assertEqual(by_day["2027-01-03"], [])
 
     def test_ca_planner_and_review_still_serve(self) -> None:
         status, _, item = self.call(

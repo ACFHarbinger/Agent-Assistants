@@ -124,7 +124,7 @@ def list_today(now: float) -> list[dict[str, Any]]:
 
 
 def list_week(now: float) -> dict[str, Any]:
-    """Seven habit-days of the current Monday-start week.
+    """Seven habit-days of the current Sunday-start week.
 
     A day lists only habits that have a stored log. Empty days stay empty.
     """
