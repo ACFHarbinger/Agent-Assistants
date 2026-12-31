@@ -32,11 +32,6 @@ void save_palette_usage(const rp::dashboard::PaletteUsage& usage) {
   settings->sync();
 }
 
-bool palette_param_missing(const std::map<std::string, std::string>& params, const char* key) {
-  const auto it = params.find(key);
-  return it == params.end() || it->second.empty();
-}
-
 }  // namespace
 
 namespace rp::dashboard {
@@ -187,13 +182,13 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
               "toast notification dismiss clear hide", PaletteKind::GlobalAction,
               [self]() { self->dismiss_notification(); });
 
-  // 3–4. Route params for jumps: the open route, then a live Research run or
-  // Curate set that is selected on screen but not yet written to the route.
+  // A selection can change after navigation. Keep the route as a fallback
+  // until the active screen has a live selection.
   const NavigationRequest route = (active_route_.screen_id == active_screen_id_)
                                       ? active_route_
                                       : NavigationRequest{active_screen_id_, {}};
   std::map<std::string, std::string> jump_params = route.params;
-  if (active_screen_id_ == "research" && palette_param_missing(jump_params, "run")) {
+  if (active_screen_id_ == "research") {
     if (auto it = screens_.find("research"); it != screens_.end() && it->second) {
       if (auto* widget = qobject_cast<research::ResearchWidget*>(it->second->widget())) {
         if (widget->runs()) {
@@ -203,7 +198,7 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
       }
     }
   }
-  if (active_screen_id_ == "curate" && palette_param_missing(jump_params, "set")) {
+  if (active_screen_id_ == "curate") {
     if (auto it = screens_.find("curate"); it != screens_.end() && it->second) {
       if (auto* widget = qobject_cast<curate::CurateWidget*>(it->second->widget())) {
         if (widget->current_set() && !widget->current_set()->id.empty()) {

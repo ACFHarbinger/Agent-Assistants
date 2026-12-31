@@ -64,7 +64,8 @@ void test_live_roundtrip_and_close_while_pending() {
             {"session_id":"codex:s2","agent":"codex","model":"gpt-5","worktree":"~/wt/codex",
              "branch":"agent/codex-finish","started_at":"2026-12-27T04:00:00Z","status":"failed",
              "input_tokens":2000,"output_tokens":800,"cache_tokens":100,"total_tokens":2900,
-             "event_count":2,"error_count":1,"max_severity":"HIGH",
+             "event_count":6000,"last_event_at":"2026-12-27T04:12:00Z",
+             "error_count":1,"max_severity":"HIGH",
              "artifact_count":1,"latest_artifact":"~/RoguePlay-Data/screenshots/codex/fail.png",
              "latest_output":"~/RoguePlay-Data/screenshots/codex/fail.png",
              "status_pill":{"facet":"Tests","state":"1 HIGH flag","label":"Tests | 1 HIGH flag","tone":"error"},
@@ -72,13 +73,14 @@ void test_live_roundtrip_and_close_while_pending() {
             {"session_id":"claude:s1","agent":"claude","model":"opus","worktree":"~/wt/claude",
              "branch":"agent/claude-ui","started_at":"2026-12-27T01:00:00Z","status":"done",
              "input_tokens":1000,"output_tokens":500,"cache_tokens":200,"total_tokens":1700,
-             "event_count":1,"error_count":0,"max_severity":"CLEAN",
+             "event_count":0,"error_count":0,"max_severity":"CLEAN",
              "artifact_count":0,"latest_output":"dashboard/src/app/main.cpp",
              "status_pill":{"facet":"Dashboard","state":"Verified","label":"Dashboard | Verified","tone":"ok"},
              "flag_counts":{"HIGH":0,"MEDIUM":0,"LOW":0,"total":0}}]})");
   control.reply(
       "GET /api/telemetry/agent-traces/sessions/codex%3As2/events?limit=1000", 200,
       R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"codex:s2",
+          "total_events":6000,
           "flags":[{"flag_id":"f1","rule_id":"SCOPE_BREACH","severity":"HIGH",
                     "title":"Protected path","evidence_json":"{\"path\":\"config/x\"}"}],
           "artifacts":[{"path":"~/RoguePlay-Data/screenshots/codex/fail.png",
@@ -144,6 +146,10 @@ void test_live_roundtrip_and_close_while_pending() {
   check(!tab.status_banner()->isVisible(), "healthy DB hides banner");
   check(tab.sessions_table()->rowCount() == 2, "sessions table populated from HTTP");
   check(tab.timeline_table()->rowCount() == 2, "timeline auto-loaded for first session");
+  check(control.count("GET", "/api/telemetry/agent-traces/sessions/codex%3As2/events?limit=5000&offset=1000") == 0,
+        "server timestamp covers long sessions without a second event request");
+  check(control.count("GET", "/api/telemetry/agent-traces/sessions/claude%3As1/events?limit=1000") == 0,
+        "an empty session needs no event lookup");
   check(tab.hotspots_table()->rowCount() == 1, "hotspots table populated");
   check(tab.compare_table()->rowCount() == 1, "compare table populated");
 

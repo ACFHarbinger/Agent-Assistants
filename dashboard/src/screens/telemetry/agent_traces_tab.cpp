@@ -352,15 +352,17 @@ void AgentTracesTab::load_session_events(const std::string& session_id) {
     apply_events_last_event_at(snapshot_, root, session_id);
     render_timeline();
     render_classroom();
-    int64_t event_count = static_cast<int64_t>(snapshot_.events.size());
+    int64_t listed_count = 0;
     for (const auto& session : snapshot_.sessions) {
       if (session.session_id == session_id) {
-        event_count = std::max(event_count, session.event_count);
+        listed_count = session.event_count;
         break;
       }
     }
-    const int64_t total_events = root.int_or("total_events", event_count);
-    if (total_events > static_cast<int64_t>(snapshot_.events.size())) {
+    // The session list already supplied the timestamp or scheduled its lookup.
+    // Only chase a new tail if the timeline has grown since that listing.
+    const int64_t total_events = root.int_or("total_events", listed_count);
+    if (total_events > listed_count && total_events > static_cast<int64_t>(snapshot_.events.size())) {
       fetch_classroom_session_events(session_id, total_events);
     }
   });
@@ -403,12 +405,11 @@ void AgentTracesTab::fetch_classroom_session_events(const std::string& session_i
 void AgentTracesTab::load_classroom_last_events() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  // Live pin sessions omit last_event_at, so fetch before ranking latest.
-  // An empty-stamp session with a newer last event would otherwise never load.
+  // Older servers omit last_event_at. A supplied timestamp covers the
+  // complete session, including events beyond the first timeline page.
   for (const auto& session : snapshot_.sessions) {
-    if (session.session_id.empty()) continue;
-    const bool truncated = session.event_count > kClassroomEventsPageLimit;
-    if (!session.last_event_at.empty() && !truncated) continue;
+    if (session.session_id.empty() || session.event_count <= 0 || !session.last_event_at.empty())
+      continue;
     fetch_classroom_session_events(session.session_id, session.event_count);
   }
 #endif

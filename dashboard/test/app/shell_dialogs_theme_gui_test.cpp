@@ -294,6 +294,14 @@ void test_palette_route_params() {
   check(report && report->params.count("run") && report->params.at("run") == "velvet-sweep",
         "plain Go to Report Card carries the current run");
   check(review && review->params.count("run") == 0, "plain Go to Review does not carry a run");
+  Screen* research_screen = window.screen_by_id("research");
+  auto* research =
+      research_screen ? qobject_cast<research::ResearchWidget*>(research_screen->widget()) : nullptr;
+  if (research && research->runs()) research->runs()->select_run(QStringLiteral("next-run"));
+  const auto changed_run = window.collect_palette_entries();
+  const auto* next_report = palette_entry_by_id(changed_run, "screen.report_card");
+  check(next_report && next_report->params.count("run") && next_report->params.at("run") == "next-run",
+        "the selected run supersedes the initial Research route");
 
   check(window.navigate_to(NavigationRequest{"curate", {{"set", "set-9"}}}), "open Curate on a named set");
   QApplication::processEvents();
@@ -301,6 +309,15 @@ void test_palette_route_params() {
   const PaletteEntry* dataset = palette_entry_by_id(from_set, "screen.dataset");
   check(dataset && dataset->params.count("set") && dataset->params.at("set") == "set-9",
         "plain Go to Dataset carries the current set");
+  Screen* curate_screen = window.screen_by_id("curate");
+  auto* curate = curate_screen ? qobject_cast<curate::CurateWidget*>(curate_screen->widget()) : nullptr;
+  if (curate) {
+    curate->apply_art_set_json(R"({"id":"next-set","name":"Next","created":"t","counts":{},"images":[]})");
+  }
+  const auto changed_set = window.collect_palette_entries();
+  const auto* next_dataset = palette_entry_by_id(changed_set, "screen.dataset");
+  check(next_dataset && next_dataset->params.count("set") && next_dataset->params.at("set") == "next-set",
+        "the selected set supersedes the initial Curate route");
 
   check(window.navigate_to(NavigationRequest{"tasks", {{"open", "t-9"}}}), "open Tasks on a named card");
   QApplication::processEvents();
@@ -313,9 +330,8 @@ void test_palette_route_params() {
   QApplication::processEvents();
   check(window.active_route().params.count("run") == 0 || window.active_route().params.at("run").empty(),
         "Research route starts without a run");
-  Screen* research_screen = window.screen_by_id("research");
-  auto* research =
-      research_screen ? qobject_cast<research::ResearchWidget*>(research_screen->widget()) : nullptr;
+  research_screen = window.screen_by_id("research");
+  research = research_screen ? qobject_cast<research::ResearchWidget*>(research_screen->widget()) : nullptr;
   check(research && research->runs(), "Research exposes the runs panel");
   if (research && research->runs()) research->runs()->select_run(QStringLiteral("live-run"));
   const auto from_live_run = window.collect_palette_entries();
@@ -348,8 +364,8 @@ void test_palette_route_params() {
   QApplication::processEvents();
   check(window.active_route().params.count("set") == 0 || window.active_route().params.at("set").empty(),
         "Curate route starts without a set");
-  Screen* curate_screen = window.screen_by_id("curate");
-  auto* curate = curate_screen ? qobject_cast<curate::CurateWidget*>(curate_screen->widget()) : nullptr;
+  curate_screen = window.screen_by_id("curate");
+  curate = curate_screen ? qobject_cast<curate::CurateWidget*>(curate_screen->widget()) : nullptr;
   check(curate != nullptr, "Curate exposes its widget");
   if (curate) {
     curate->apply_art_set_json(
