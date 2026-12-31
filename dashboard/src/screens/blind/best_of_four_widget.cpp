@@ -538,6 +538,10 @@ void BestOfFourWidget::load_images() {
 
 bool BestOfFourWidget::can_pick(int selected_slot) {
   if (!active_ || selected_slot < 0 || selected_slot > 4) return false;
+  if (!reasons_sheet_.empty() && !reasons_box_->isEnabled()) {
+    set_error("Waiting for the previous sheet's reasons to save.");
+    return false;
+  }
   if (!(selected_slot > 0 ? pick_buttons_[selected_slot - 1] : reject_button_)->isEnabled()) return false;
   if (loaded_slots_ != 0xFu) {
     set_error("Wait for all four images before choosing.");

@@ -32,7 +32,7 @@ _LINEAGE = "rp-stitch-lineage@1"
 
 def _verify(doc: dict, output: Path) -> None:
     """Keep the one authoritative, stdlib-only verifier in a host child process."""
-    if Path(doc["output_path"]).resolve() != output:
+    if (repo_root() / doc["output_path"]).resolve() != output:
         raise ValueError("lineage describes another output")
     result = subprocess.run(
         [sys.executable, "-c", (

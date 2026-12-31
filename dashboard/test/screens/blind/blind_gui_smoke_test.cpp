@@ -653,6 +653,8 @@ bool win_reasons_session() {
       box->isHidden() || !palette->isChecked() || !save->isEnabled()) return false;
   control.reply("POST /blind4/reasons", 201, R"({"logged":true,"sheet_id":")" + second + R"("})");
   save->click();
+  widget.trigger_pick(4);
+  if (!widget.status_text().contains("Waiting for the previous")) return false;
   if (palette->isEnabled() || !until([&] { return save->isEnabled(); }) ||
       box->isHidden() || !palette->isChecked()) return false;
   control.reply("POST /blind4/reasons", 201, R"({"logged":true,"sheet_id":")" + first + R"("})");
