@@ -318,6 +318,12 @@ void test_palette_route_params() {
   const auto* next_dataset = palette_entry_by_id(changed_set, "screen.dataset");
   check(next_dataset && next_dataset->params.count("set") && next_dataset->params.at("set") == "next-set",
         "the selected set supersedes the initial Curate route");
+  check(window.navigate_to(NavigationRequest{"curate", {{"set", "pending"}}}), "request another set");
+  const auto pending = window.collect_palette_entries();
+  const auto* pending_dataset = palette_entry_by_id(pending, "screen.dataset");
+  check(pending_dataset && pending_dataset->params.count("set") &&
+            pending_dataset->params.at("set") == "pending",
+        "the palette follows the requested set before its details arrive");
 
   check(window.navigate_to(NavigationRequest{"tasks", {{"open", "t-9"}}}), "open Tasks on a named card");
   QApplication::processEvents();

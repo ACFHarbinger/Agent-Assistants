@@ -201,9 +201,8 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
   if (active_screen_id_ == "curate") {
     if (auto it = screens_.find("curate"); it != screens_.end() && it->second) {
       if (auto* widget = qobject_cast<curate::CurateWidget*>(it->second->widget())) {
-        if (widget->current_set() && !widget->current_set()->id.empty()) {
-          jump_params["set"] = widget->current_set()->id;
-        }
+        // The previous set's detail can remain visible during a new request.
+        if (!widget->open_set_id().empty()) jump_params["set"] = widget->open_set_id();
       }
     }
   }

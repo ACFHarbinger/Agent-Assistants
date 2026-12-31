@@ -71,6 +71,7 @@ class CurateWidget : public QWidget {
 
     const std::vector<SetSummary>& sets() const { return sets_; }
     const std::optional<ArtSet>& current_set() const { return current_set_; }
+    const std::string& open_set_id() const { return open_set_; }
     const std::vector<CatalogImage>& catalog_images() const { return catalog_images_; }
     QTabWidget* mode_tabs() { return tabs_; }
 
