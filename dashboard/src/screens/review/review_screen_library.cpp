@@ -19,6 +19,7 @@
 #include <QComboBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -44,6 +45,7 @@
 #include <functional>
 
 #include "meta_panel_widget.hpp"
+#include "model_preview.hpp"
 
 #if defined(RP_REVIEW_WITH_PLAYER) && RP_REVIEW_WITH_PLAYER
 #include "clip_player_widget.hpp"
@@ -460,6 +462,12 @@ void ReviewWidget::render_band() {
     cell->setIconSize(QSize(thumb_px_, thumb_px_));
     if (item.kind == Kind::Video) {
       cell->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
+    } else if (item.kind == Kind::Model) {
+      const QString state = is_supported_model_extension(qstr(item.name))
+                                ? QStringLiteral("Loading model…")
+                                : QStringLiteral("Unsupported model extension");
+      cell->setIcon(QIcon(QPixmap::fromImage(model_state_thumbnail(state, thumb_px_))));
+      cell->setProperty("model_state", state);
     } else {
       cell->setIcon(style()->standardIcon(QStyle::SP_FileDialogContentsView));
     }

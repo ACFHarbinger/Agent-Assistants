@@ -114,7 +114,7 @@ if(DEFINED ENV{RP_REVIEW_LIVE_PORT})
     COMMAND review_live_test --host 127.0.0.1 --port $ENV{RP_REVIEW_LIVE_PORT})
 endif()
 add_screen_test(NAME review_gui_smoke_test DIR review SOURCES review_gui_smoke_test.cpp
-  LINK review_qt DEFINES ${review_player_define} AUTOMOC GUI)
+  LINK review_qt gallery_qt media_qt DEFINES ${review_player_define} AUTOMOC GUI)
 
 # ---- tasks -------------------------------------------------------------------
 add_screen(tasks

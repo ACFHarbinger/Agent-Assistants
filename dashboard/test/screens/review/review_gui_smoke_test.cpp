@@ -5,6 +5,8 @@
 // not a crash). Awaits qt6-base-dev on hosts without Qt 6 Widgets headers.
 #include "screens/review/review_screen.hpp"
 #include "screens/review/model_preview.hpp"
+#include "screens/gallery/gallery_screen.hpp"
+#include "screens/media/media_screen.hpp"
 #include "../figure_lab/view3d/synthetic_figure.hpp"
 #include "screens/ca_tasks/fake_control.hpp"
 #include "screens/review/png_fixture.hpp"
@@ -20,6 +22,7 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSlider>
@@ -201,6 +204,202 @@ void test_model_figure_link() {
   assert(sent.size() == 1);
 }
 
+// M-3D-11 (#494): model extensions, high-contrast named fallback cards,
+// and locked-camera blink vs side-by-side planted-differences evaluation.
+void test_model_states_and_blink_eval() {
+  for (const char* name : {"a.glb", "b.GLTF", "c.obj", "d.fbx", "e.VRM", "f.blend", "g.dae", "h.stl", "i.ply"}) {
+    assert(kind_from_name(name) == Kind::Model);
+  }
+  assert(is_supported_model_extension(QStringLiteral("mesh.glb")));
+  assert(!is_supported_model_extension(QStringLiteral("mesh.fbx")));
+  assert(is_known_model_extension(QStringLiteral("mesh.fbx")));
+  assert(is_known_model_extension(QStringLiteral("mesh.vrm")));
+  assert(!is_known_model_extension(QStringLiteral("still.png")));
+
+  auto count_diff = [](const QImage& a, const QImage& b, int y0 = 0, int y1 = -1) {
+    assert(a.size() == b.size());
+    if (y1 < 0) y1 = a.height();
+    int diff = 0;
+    for (int y = y0; y < y1; ++y)
+      for (int x = 0; x < a.width(); ++x)
+        if (a.pixel(x, y) != b.pixel(x, y)) ++diff;
+    return diff;
+  };
+  auto has_card_and_text_contrast = [](const QImage& img) {
+    assert(!img.isNull());
+    const QRgb bg = img.pixel(img.width() / 2, 4);
+    if (qAlpha(bg) < 200) return false;
+    int text_px = 0;
+    for (int y = 6; y < img.height() - 6; ++y)
+      for (int x = 6; x < img.width() - 6; ++x)
+        if (img.pixel(x, y) != bg) ++text_px;
+    return text_px > 20;
+  };
+
+  for (const QString& state : {
+           QStringLiteral("Missing or unavailable model"),
+           QStringLiteral("Unsupported model extension"),
+           QStringLiteral("Unsupported or damaged GLB"),
+           QStringLiteral("Static fallback · triangle limit reached, partial mesh"),
+       }) {
+    const QImage card = model_state_thumbnail(state, 128);
+    assert(has_card_and_text_contrast(card));
+  }
+
+  // Review grid never shows the generic file glyph state for model extensions.
+  rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
+      rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
+  ReviewWidget widget;
+  widget.set_api_client(&api);
+  widget.resize(1280, 800);
+  widget.show();
+  widget.show_grid_items({
+      grid_item(Library::Models, Kind::Model, "missing.glb"),
+      grid_item(Library::Models, Kind::Model, "hero.fbx"),
+      grid_item(Library::Models, Kind::Model, "avatar.vrm"),
+      grid_item(Library::ArtModels, Kind::Model, "prop.obj"),
+  });
+  QApplication::processEvents();
+  int model_cells = 0;
+  for (auto* cell : widget.findChildren<QToolButton*>()) {
+    if (cell->objectName() != QLatin1String("reviewCell")) continue;
+    const QString state = cell->property("model_state").toString();
+    assert(!state.isEmpty());
+    if (cell->text().endsWith(QStringLiteral(".glb"))) {
+      assert(state == QStringLiteral("Loading model…"));
+    } else {
+      assert(state == QStringLiteral("Unsupported model extension"));
+    }
+    ++model_cells;
+  }
+  assert(model_cells == 4);
+
+  // Three-planted-differences evaluation on a shared-camera GLB pair.
+  auto to_qbytes = [](const std::vector<float>& tris) {
+    const auto glb = figlab_test::make_glb(tris);
+    return QByteArray(reinterpret_cast<const char*>(glb.data()), static_cast<int>(glb.size()));
+  };
+  constexpr double kH = 1.7;
+  auto base_tris = figlab_test::mannequin(kH);
+  auto planted_tris = base_tris;
+  // Difference 1 (hem/skirt band, lower): wider hem flare around legs.
+  figlab_test::cylinder(planted_tris, 0.0, 0.0, 0.19, 0.14, 0.18 * kH, 0.36 * kH);
+  // Difference 2 (shoulder/arm band, middle): shifted right arm/shoulder mass.
+  figlab_test::cylinder(planted_tris, 0.32, 0.0, 0.055, 0.055, 0.48 * kH, 0.80 * kH);
+  // Difference 3 (head/crest band, upper): planted crest fin on top of head.
+  figlab_test::cylinder(planted_tris, 0.0, 0.0, 0.045, 0.045, 0.98 * kH, 1.07 * kH);
+
+  const QByteArray base_glb = to_qbytes(base_tris);
+  const QByteArray planted_glb = to_qbytes(planted_tris);
+
+  // Control pair: identical revisions must yield 0 changed pixels (0 false alarms).
+  const auto control_pair = preview_models(base_glb, base_glb, 320, 0);
+  assert(!control_pair.first.isNull() && !control_pair.second.isNull());
+  const int control_diff = count_diff(control_pair.first, control_pair.second);
+  assert(control_diff == 0);
+
+  // Blink pair: full 1:1 shared-camera frames isolate all 3 disjoint vertical bands.
+  const auto blink_pair = preview_models(base_glb, planted_glb, 320, 0);
+  assert(!blink_pair.first.isNull() && !blink_pair.second.isNull());
+  const int band_crest = count_diff(blink_pair.first, blink_pair.second, 0, 75);
+  const int band_shoulder = count_diff(blink_pair.first, blink_pair.second, 75, 195);
+  const int band_hem = count_diff(blink_pair.first, blink_pair.second, 195, 320);
+  const int blink_total = band_crest + band_shoulder + band_hem;
+  assert(band_crest > 15 && band_shoulder > 50 && band_hem > 50);
+
+  // Side-by-side split-halves: each revision fits half width (160x160).
+  const QImage sbs_a = blink_pair.first.scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  const QImage sbs_b = blink_pair.second.scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  const int sbs_crest = count_diff(sbs_a, sbs_b, 0, 38);
+  const int sbs_shoulder = count_diff(sbs_a, sbs_b, 38, 98);
+  const int sbs_hem = count_diff(sbs_a, sbs_b, 98, 160);
+  const int sbs_total = sbs_crest + sbs_shoulder + sbs_hem;
+  assert(blink_total > sbs_total * 2);
+
+  std::cout << "M3D11_EVAL control_false_alarms=" << control_diff
+            << " blink_px=" << blink_total
+            << " (crest=" << band_crest << ",shoulder=" << band_shoulder << ",hem=" << band_hem << ")"
+            << " sbs_half_px=" << sbs_total
+            << " (crest=" << sbs_crest << ",shoulder=" << sbs_shoulder << ",hem=" << sbs_hem << ")\n";
+}
+
+// M-UX-06 (#540): benchmark virtualized ReviewWidget vs GalleryWidget and MediaWidget
+// on identical fixtures at N = 100, 500, 2000.
+void bench_grid_virtualization() {
+  rp::dashboard::ApiClient api(rp::dashboard::ApiTarget{
+      rp::dashboard::validate_control_url("http://127.0.0.1:1").url, {}});
+  for (int n : {100, 500, 2000}) {
+    std::vector<GridItem> review_items(static_cast<size_t>(n));
+    std::string gallery_json = R"({"path":"","dirs":[],"images":[)";
+    std::string media_json = R"({"root":"concepts","path":"","dirs":[],"files":[)";
+    for (int i = 0; i < n; ++i) {
+      const std::string name = "item_" + std::to_string(i) + ".png";
+      review_items[static_cast<size_t>(i)] = grid_item(Library::Concepts, Kind::Image, name);
+      if (i > 0) {
+        gallery_json += ',';
+        media_json += ',';
+      }
+      gallery_json += R"({"name":")" + name + R"("})";
+      media_json += R"({"name":")" + name + R"(","kind":"image","size":1024,"mtime":1,"seen":true,"reviewed":false})";
+    }
+    gallery_json += R"(],"truncated":false})";
+    media_json += R"(],"truncated":false})";
+
+    ReviewWidget review;
+    review.set_api_client(&api);
+    review.resize(1280, 800);
+    review.show();
+    QApplication::processEvents();
+    QElapsedTimer r_timer;
+    r_timer.start();
+    review.show_grid_items(review_items);
+    QApplication::processEvents();
+    const double review_ms = static_cast<double>(r_timer.nsecsElapsed()) / 1e6;
+    int review_cells = 0;
+    for (auto* cell : review.findChildren<QToolButton*>()) {
+      if (cell->objectName() == QLatin1String("reviewCell")) ++review_cells;
+    }
+
+    rp::dashboard::gallery::GalleryWidget gallery;
+    gallery.set_api_client(&api);
+    gallery.resize(1280, 800);
+    gallery.show();
+    QApplication::processEvents();
+    QElapsedTimer g_timer;
+    g_timer.start();
+    gallery.apply_listing_json(gallery_json);
+    QApplication::processEvents();
+    const double gallery_ms = static_cast<double>(g_timer.nsecsElapsed()) / 1e6;
+    int gallery_items = 0;
+    for (auto* list : gallery.findChildren<QListWidget*>()) {
+      gallery_items = std::max(gallery_items, list->count());
+    }
+
+    rp::dashboard::media::MediaWidget media;
+    media.set_api_client(&api);
+    media.resize(1280, 800);
+    media.show();
+    QApplication::processEvents();
+    QElapsedTimer m_timer;
+    m_timer.start();
+    media.apply_listing_json(media_json);
+    QApplication::processEvents();
+    const double media_ms = static_cast<double>(m_timer.nsecsElapsed()) / 1e6;
+    int media_items = 0;
+    for (auto* list : media.findChildren<QListWidget*>()) {
+      media_items = std::max(media_items, list->count());
+    }
+
+    assert(review_cells > 0 && review_cells < 100);
+    assert(gallery_items == n);
+    assert(media_items == n);
+    std::cout << "MUX06_BENCH N=" << n
+              << " review_ms=" << review_ms << " review_cells=" << review_cells
+              << " gallery_ms=" << gallery_ms << " gallery_items=" << gallery_items
+              << " media_ms=" << media_ms << " media_items=" << media_items << "\n";
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -234,6 +433,8 @@ int main(int argc, char** argv) {
 
   test_image_graph();
   test_model_figure_link();
+  test_model_states_and_blink_eval();
+  bench_grid_virtualization();
 
   // Selected worktree is passed on packs, unreviewed, listing, and expand.
   {
