@@ -34,13 +34,14 @@ std::string joined(const Ids& ids) {
 
 void test_table() {
   const std::vector<std::pair<std::string, Ids>> want = {
-      {"review", {"review", "ballots", "blind", "inspect", "gallery", "media", "editor", "jobs"}},
-      {"create", {"studio", "figure_lab", "cast", "curate", "drafts", "presets", "library", "provenance", "jobs"}},
+      {"review", {"review", "ballots", "blind", "inspect", "paintover", "gallery", "media", "editor", "jobs"}},
+      {"create", {"studio", "figure_lab", "cast", "curate", "drafts", "presets", "library", "provenance",
+                  "provenance_join", "stage-cursor", "jobs"}},
       {"collect", {"crawl", "search", "private_catalog", "extract", "stitch", "stitch-workspace",
-                   "stitch_lineage", "deduplicator"}},
-                   "stitch-repair", "deduplicator"}},
-      {"train", {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},
-      {"game", {"atlas", "cast", "stats", "economy", "time-log", "playtests", "report"}},
+                   "stitch_lineage", "stitch-repair", "deduplicator"}},
+      {"train", {"dataset", "caption_review", "training", "report_card", "hpo", "bench-review", "research", "workbench"}},
+      {"game", {"atlas", "cast", "stats", "economy", "bot_arena", "practice-drills",
+                "time-log", "hints", "lore_editor", "daily_sketch", "playtests", "report"}},
       {"crew",
        {"ca-home", "ca-chat", "ca-board", "ca-tasks", "ca-schedule", "ca-channels", "ca-terminals", "ca-orchestrate",
         "whiteboard", "ca-memory", "ca-graph", "ca-journal", "ca-topology", "ca-overview", "ca-ops", "telemetry",
@@ -74,7 +75,7 @@ void test_table() {
     check(count == (twice ? 2 : 1), id + " is on " + (twice ? "two desks" : "one desk"));
   }
   for (const auto& id : pinned_screens()) check(seen.count(id) == 0, id + " is pinned, so on no desk's own list");
-  check(seen.size() == 54, "54 screens beside the three pinned ones (" + std::to_string(seen.size()) + ")");
+  check(seen.size() == 65, "65 screens beside the three pinned ones (" + std::to_string(seen.size()) + ")");
 
   check(is_desk_id("review") && is_desk_id("crew") && is_desk_id("all"), "the six ids and \"all\" are desks");
   check(!is_desk_id("") && !is_desk_id("Review") && !is_desk_id("review ") && !is_desk_id("jobs"),
