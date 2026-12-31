@@ -172,7 +172,7 @@ CommandPaletteDialog::CommandPaletteDialog(std::vector<PaletteEntry> entries,
   search_edit_ = new QLineEdit(this);
   search_edit_->setObjectName("paletteSearch");
   search_edit_->setPlaceholderText(
-      "Jump to a screen, run, set, or command (e.g. Review, a run name)…");
+      "Jump to a screen, run, set, task, or command (e.g. Review, a run name)…");
   search_edit_->setClearButtonEnabled(true);
   search_edit_->installEventFilter(this);
   connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString&) { rebuild_results(); });
@@ -224,6 +224,11 @@ void CommandPaletteDialog::append_entries(std::vector<PaletteEntry> extra) {
   rebuild_results();
 }
 
+void CommandPaletteDialog::set_usage(PaletteUsage usage) {
+  usage_ = std::move(usage);
+  rebuild_results();
+}
+
 QString CommandPaletteDialog::query() const {
   return search_edit_ ? search_edit_->text() : QString();
 }
@@ -264,6 +269,7 @@ bool CommandPaletteDialog::execute_selected() {
 bool CommandPaletteDialog::execute_row(int row) {
   if (row < 0 || static_cast<size_t>(row) >= filtered_.size()) return false;
   const PaletteEntry chosen = filtered_[static_cast<size_t>(row)].entry;
+  note_palette_use(usage_, chosen.id);
   const auto cb = on_execute_;
   accept();
   if (cb) cb(chosen);
@@ -272,7 +278,7 @@ bool CommandPaletteDialog::execute_row(int row) {
 
 void CommandPaletteDialog::rebuild_results() {
   const std::string q = search_edit_ ? search_edit_->text().toStdString() : "";
-  filtered_ = filter_palette_entries(all_entries_, q);
+  filtered_ = filter_palette_entries(all_entries_, q, usage_);
 
   list_->clear();
   for (const auto& r : filtered_) {

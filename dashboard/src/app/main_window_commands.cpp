@@ -4,12 +4,40 @@
 
 #include <QPointer>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "screens/curate/curate_screen.hpp"
+#include "screens/research/research_runs_panel.hpp"
+#include "screens/research/research_screen.hpp"
 #include "ui/frame/layout_store.hpp"
+
+namespace {
+
+constexpr const char* kPaletteUsageKey = "layout/palette_usage";
+
+rp::dashboard::PaletteUsage load_palette_usage() {
+  auto settings = rp::dashboard::common::LayoutStore::make_settings();
+  return rp::dashboard::parse_palette_usage(
+      settings->value(QString::fromLatin1(kPaletteUsageKey)).toString().toStdString());
+}
+
+void save_palette_usage(const rp::dashboard::PaletteUsage& usage) {
+  auto settings = rp::dashboard::common::LayoutStore::make_settings();
+  settings->setValue(QString::fromLatin1(kPaletteUsageKey),
+                     QString::fromStdString(rp::dashboard::format_palette_usage(usage)));
+  settings->sync();
+}
+
+bool palette_param_missing(const std::map<std::string, std::string>& params, const char* key) {
+  const auto it = params.find(key);
+  return it == params.end() || it->second.empty();
+}
+
+}  // namespace
 
 namespace rp::dashboard {
 
@@ -159,7 +187,39 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
               "toast notification dismiss clear hide", PaletteKind::GlobalAction,
               [self]() { self->dismiss_notification(); });
 
-  // 3. Jump commands for all registered screens without eagerly materializing lazy widgets.
+  // 3–4. Route params for jumps: the open route, then a live Research run or
+  // Curate set that is selected on screen but not yet written to the route.
+  const NavigationRequest route = (active_route_.screen_id == active_screen_id_)
+                                      ? active_route_
+                                      : NavigationRequest{active_screen_id_, {}};
+  std::map<std::string, std::string> jump_params = route.params;
+  if (active_screen_id_ == "research" && palette_param_missing(jump_params, "run")) {
+    if (auto it = screens_.find("research"); it != screens_.end() && it->second) {
+      if (auto* widget = qobject_cast<research::ResearchWidget*>(it->second->widget())) {
+        if (widget->runs()) {
+          const std::string run = widget->runs()->selected_run().toStdString();
+          if (!run.empty()) jump_params["run"] = run;
+        }
+      }
+    }
+  }
+  if (active_screen_id_ == "curate" && palette_param_missing(jump_params, "set")) {
+    if (auto it = screens_.find("curate"); it != screens_.end() && it->second) {
+      if (auto* widget = qobject_cast<curate::CurateWidget*>(it->second->widget())) {
+        if (widget->current_set() && !widget->current_set()->id.empty()) {
+          jump_params["set"] = widget->current_set()->id;
+        }
+      }
+    }
+  }
+
+  std::map<std::string, std::string> screen_labels;
+  for (const auto& id : screen_order_) {
+    const ScreenDescriptor d = descriptor_for_id(id);
+    if (!d.id.empty() && !d.label.empty()) screen_labels[d.id] = d.label;
+  }
+
+  // Jump commands for all registered screens without eagerly materializing lazy widgets.
   for (const auto& id : screen_order_) {
     const ScreenDescriptor d = descriptor_for_id(id);
     if (d.id.empty()) continue;
@@ -170,8 +230,13 @@ std::vector<PaletteEntry> MainWindow::collect_palette_entries(
     e.keywords = d.id + " " + d.label + " " + d.summary;
     e.kind = PaletteKind::ScreenJump;
     e.screen_id = d.id;
+    palette_carry_route_params(e, jump_params);
     entries.push_back(std::move(e));
   }
+
+  // Destinations that depend on the open screen and its route.
+  auto context = palette_context_destinations(active_screen_id_, jump_params, screen_labels);
+  entries.insert(entries.end(), context.begin(), context.end());
 
   return entries;
 }
@@ -222,13 +287,15 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
   auto* dlg = new CommandPaletteDialog(
       std::move(entries),
       [this, callbacks](const PaletteEntry& chosen) {
+        if (palette_dialog_) save_palette_usage(palette_dialog_->usage());
         if (chosen.kind == PaletteKind::ScreenJump || chosen.kind == PaletteKind::Entity) {
           if (!chosen.screen_id.empty()) {
             const std::string desk_before = nav_desk_;
-            NavigationRequest req{chosen.screen_id, {}};
+            NavigationRequest req{chosen.screen_id, chosen.params};
             if (chosen.kind == PaletteKind::Entity && !chosen.target.empty()) {
               if (chosen.screen_id == "research") req.params["run"] = chosen.target;
               else if (chosen.screen_id == "curate") req.params["set"] = chosen.target;
+              else if (chosen.screen_id == "tasks") req.params["open"] = chosen.target;
             }
             if (navigate_to(req) && footer_status_) {
               if (chosen.kind == PaletteKind::Entity) {
@@ -255,6 +322,7 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
       this);
   dlg->setWindowModality(Qt::WindowModal);
   dlg->setAttribute(Qt::WA_DeleteOnClose);
+  dlg->set_usage(load_palette_usage());
   palette_dialog_ = dlg;
   dlg->show();
   dlg->raise();
@@ -268,6 +336,10 @@ CommandPaletteDialog* MainWindow::open_command_palette() {
     api_->get_json(QStringLiteral("/sets"), dlg, [live](const ApiResponse& resp) {
       if (!live || !resp.ok) return;
       live->append_entries(palette_set_entries(resp.raw_body.toStdString()));
+    });
+    api_->get_json(QStringLiteral("/tasks"), dlg, [live](const ApiResponse& resp) {
+      if (!live || !resp.ok) return;
+      live->append_entries(palette_task_entries(resp.raw_body.toStdString()));
     });
   }
   return dlg;

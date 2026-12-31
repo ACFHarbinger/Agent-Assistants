@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <set>
 #include <sstream>
 
 #include "core/json/json_util.hpp"
+#include "core/nav_desks.hpp"
+#include "core/nav_registry.hpp"
 
 namespace rp::dashboard {
 
@@ -212,23 +215,118 @@ FuzzyMatchResult fuzzy_match(const std::string& query, const std::string& text) 
   return FuzzyMatchResult{true, total_score - 10, std::move(all_indices)};
 }
 
+int palette_frecency_score(const PaletteUse& use, int now) {
+  if (use.id.empty() || use.count <= 0) return 0;
+  const int age = std::max(0, now - use.last_used);
+  const int recency = std::max(0, 32 - age);
+  return use.count * 8 + recency * 3;
+}
+
+namespace {
+
+const PaletteUse* find_use(const PaletteUsage& usage, const std::string& id) {
+  for (const auto& item : usage.items) {
+    if (item.id == id) return &item;
+  }
+  return nullptr;
+}
+
+int usage_score_for(const PaletteUsage& usage, const std::string& id) {
+  const PaletteUse* use = find_use(usage, id);
+  return use ? palette_frecency_score(*use, usage.tick) : 0;
+}
+
+}  // namespace
+
+void note_palette_use(PaletteUsage& usage, const std::string& id) {
+  if (id.empty()) return;
+  ++usage.tick;
+  for (auto& item : usage.items) {
+    if (item.id == id) {
+      ++item.count;
+      item.last_used = usage.tick;
+      return;
+    }
+  }
+  usage.items.push_back(PaletteUse{id, 1, usage.tick});
+  constexpr size_t kMaxUses = 80;
+  if (usage.items.size() <= kMaxUses) return;
+  std::stable_sort(usage.items.begin(), usage.items.end(), [&](const PaletteUse& a, const PaletteUse& b) {
+    const int sa = palette_frecency_score(a, usage.tick);
+    const int sb = palette_frecency_score(b, usage.tick);
+    if (sa != sb) return sa > sb;
+    return a.last_used > b.last_used;
+  });
+  usage.items.resize(kMaxUses);
+}
+
+std::string format_palette_usage(const PaletteUsage& usage) {
+  std::ostringstream out;
+  out << "tick " << usage.tick << "\n";
+  for (const auto& item : usage.items) {
+    if (item.id.empty() || item.id.find('\t') != std::string::npos ||
+        item.id.find('\n') != std::string::npos) {
+      continue;
+    }
+    out << item.id << "\t" << item.count << "\t" << item.last_used << "\n";
+  }
+  return out.str();
+}
+
+PaletteUsage parse_palette_usage(const std::string& raw) {
+  PaletteUsage usage;
+  std::istringstream in(raw);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty()) continue;
+    if (line.rfind("tick ", 0) == 0) {
+      try {
+        usage.tick = std::max(0, std::stoi(line.substr(5)));
+      } catch (...) {
+        usage.tick = 0;
+      }
+      continue;
+    }
+    const size_t a = line.find('\t');
+    if (a == std::string::npos) continue;
+    const size_t b = line.find('\t', a + 1);
+    if (b == std::string::npos) continue;
+    PaletteUse item;
+    item.id = line.substr(0, a);
+    if (item.id.empty()) continue;
+    try {
+      item.count = std::max(0, std::stoi(line.substr(a + 1, b - a - 1)));
+      item.last_used = std::max(0, std::stoi(line.substr(b + 1)));
+    } catch (...) {
+      continue;
+    }
+    usage.items.push_back(std::move(item));
+  }
+  return usage;
+}
+
 std::vector<RankedPaletteEntry> filter_palette_entries(
     const std::vector<PaletteEntry>& entries,
-    const std::string& query) {
+    const std::string& query,
+    const PaletteUsage& usage) {
   const std::string q = trim_copy(query);
+  const bool ranked_by_use = !usage.items.empty();
   struct Indexed {
     RankedPaletteEntry ranked;
     size_t original_index = 0;
+    int frecency = 0;
   };
   std::vector<Indexed> matches;
   matches.reserve(entries.size());
 
   if (q.empty()) {
     for (size_t i = 0; i < entries.size(); ++i) {
-      if (entries[i].kind == PaletteKind::Entity) continue;
-      matches.push_back({RankedPaletteEntry{entries[i], 0}, i});
+      const int frecency = usage_score_for(usage, entries[i].id);
+      if (entries[i].kind == PaletteKind::Entity && frecency <= 0) continue;
+      matches.push_back({RankedPaletteEntry{entries[i], frecency}, i, frecency});
     }
-    std::stable_sort(matches.begin(), matches.end(), [](const Indexed& a, const Indexed& b) {
+    std::stable_sort(matches.begin(), matches.end(), [ranked_by_use](const Indexed& a, const Indexed& b) {
+      if (ranked_by_use && a.frecency != b.frecency) return a.frecency > b.frecency;
       const int pa = kind_priority(a.ranked.entry.kind);
       const int pb = kind_priority(b.ranked.entry.kind);
       if (pa != pb) return pa < pb;
@@ -260,7 +358,9 @@ std::vector<RankedPaletteEntry> filter_palette_entries(
       }
 
       if (matched) {
-        matches.push_back({RankedPaletteEntry{e, best + kind_bonus(e.kind)}, i});
+        const int frecency = usage_score_for(usage, e.id);
+        const int bonus = ranked_by_use ? std::min(40, frecency) : 0;
+        matches.push_back({RankedPaletteEntry{e, best + kind_bonus(e.kind) + bonus}, i, frecency});
       }
     }
 
@@ -417,6 +517,152 @@ std::vector<PaletteEntry> palette_set_entries(const std::string& sets_json) {
     e.screen_id = "curate";
     e.target = id;
     out.push_back(std::move(e));
+  }
+  return out;
+}
+
+std::vector<PaletteEntry> palette_task_entries(const std::string& tasks_json) {
+  std::vector<PaletteEntry> out;
+  json_util::JsonValue root;
+  if (!json_util::json_parse(tasks_json, root)) return out;
+  const auto* tasks = json_named_array(root, "tasks");
+  if (!tasks) return out;
+  for (const auto& item : *tasks) {
+    if (!item.is_object()) continue;
+    const std::string id = json_field(item, "id");
+    if (id.empty()) continue;
+    const std::string title = json_field(item, "title");
+    PaletteEntry e;
+    e.id = "task." + id;
+    e.label = title.empty() ? id : title;
+    e.category = "Tasks";
+    e.keywords = "task " + id + " " + title + " " + json_field(item, "description");
+    e.kind = PaletteKind::Entity;
+    e.screen_id = "tasks";
+    e.target = id;
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+
+namespace {
+
+std::string screen_label_for(const std::string& screen_id,
+                             const std::map<std::string, std::string>& screen_labels) {
+  if (auto it = screen_labels.find(screen_id); it != screen_labels.end() && !it->second.empty()) {
+    return it->second;
+  }
+  for (const auto& d : default_screen_descriptors()) {
+    if (d.id == screen_id) return d.label.empty() ? screen_id : d.label;
+  }
+  return screen_id;
+}
+
+bool screen_takes_run(const std::string& screen_id) {
+  return screen_id == "research" || screen_id == "report_card" || screen_id == "stage-cursor";
+}
+
+bool screen_takes_set(const std::string& screen_id) {
+  return screen_id == "curate" || screen_id == "dataset";
+}
+
+}  // namespace
+
+void palette_carry_route_params(PaletteEntry& entry,
+                                const std::map<std::string, std::string>& current_params) {
+  if (auto it = current_params.find("run");
+      it != current_params.end() && !it->second.empty() && screen_takes_run(entry.screen_id)) {
+    entry.params["run"] = it->second;
+  }
+  if (auto it = current_params.find("set");
+      it != current_params.end() && !it->second.empty() && screen_takes_set(entry.screen_id)) {
+    entry.params["set"] = it->second;
+  }
+  if (auto it = current_params.find("open");
+      it != current_params.end() && !it->second.empty() && entry.screen_id == "tasks") {
+    entry.params["open"] = it->second;
+  }
+}
+
+namespace {
+
+void carry_route_params(PaletteEntry& entry, const std::map<std::string, std::string>& current_params) {
+  palette_carry_route_params(entry, current_params);
+}
+
+void push_context_jump(std::vector<PaletteEntry>& out,
+                       std::set<std::string>& seen,
+                       const std::string& current_screen_id,
+                       const std::string& dest_id,
+                       const std::string& current_label,
+                       const std::map<std::string, std::string>& current_params,
+                       const std::map<std::string, std::string>& screen_labels,
+                       const std::string& label_prefix) {
+  if (dest_id.empty() || dest_id == current_screen_id || !seen.insert(dest_id).second) return;
+  PaletteEntry e;
+  e.id = "context." + current_screen_id + "." + dest_id;
+  e.label = label_prefix + screen_label_for(dest_id, screen_labels);
+  e.category = "This screen";
+  e.keywords = current_screen_id + " " + dest_id + " " + current_label + " context destination";
+  e.kind = PaletteKind::ScreenJump;
+  e.screen_id = dest_id;
+  carry_route_params(e, current_params);
+  out.push_back(std::move(e));
+}
+
+}  // namespace
+
+std::vector<PaletteEntry> palette_context_destinations(
+    const std::string& current_screen_id,
+    const std::map<std::string, std::string>& current_params,
+    const std::map<std::string, std::string>& screen_labels) {
+  std::vector<PaletteEntry> out;
+  if (current_screen_id.empty()) return out;
+  const std::string current_label = screen_label_for(current_screen_id, screen_labels);
+  std::set<std::string> seen;
+  seen.insert(current_screen_id);
+
+  bool on_desk = false;
+  for (const NavDesk& desk : nav_desks()) {
+    bool lists_current = false;
+    for (const auto& id : desk.screens) {
+      if (id == current_screen_id) lists_current = true;
+    }
+    if (!lists_current) continue;
+    on_desk = true;
+    for (const auto& dest : desk.screens) {
+      push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
+                        screen_labels, "From " + current_label + ": Go to ");
+    }
+  }
+
+  bool pinned_current = false;
+  for (const auto& id : pinned_screens()) {
+    if (id == current_screen_id) pinned_current = true;
+  }
+  if (pinned_current || !on_desk) {
+    for (const auto& dest : pinned_screens()) {
+      push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
+                        screen_labels, "From " + current_label + ": Go to ");
+    }
+  }
+
+  if (auto it = current_params.find("run"); it != current_params.end() && !it->second.empty()) {
+    for (const char* dest : {"research", "report_card", "stage-cursor"}) {
+      push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
+                        screen_labels, "Open this run in ");
+    }
+  }
+  if (auto it = current_params.find("set"); it != current_params.end() && !it->second.empty()) {
+    for (const char* dest : {"curate", "dataset"}) {
+      push_context_jump(out, seen, current_screen_id, dest, current_label, current_params,
+                        screen_labels, "Open this set in ");
+    }
+  }
+  if (auto it = current_params.find("open");
+      it != current_params.end() && !it->second.empty() && current_screen_id != "tasks") {
+    push_context_jump(out, seen, current_screen_id, "tasks", current_label, current_params,
+                      screen_labels, "Open this task in ");
   }
   return out;
 }

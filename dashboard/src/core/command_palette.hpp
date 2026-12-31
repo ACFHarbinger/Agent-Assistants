@@ -4,6 +4,7 @@
 // F1 keyboard shortcut help overlay (#250).
 
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -15,7 +16,7 @@ enum class PaletteKind {
   ScreenAction,
   GlobalAction,
   ScreenJump,
-  Entity,  // A named run or set; shown once the query is non-empty.
+  Entity,  // A named run, set, or task; shown once the query is non-empty.
 };
 
 struct PaletteEntry {
@@ -27,7 +28,21 @@ struct PaletteEntry {
   PaletteKind kind = PaletteKind::GlobalAction;
   std::string screen_id;   // Target screen id when kind == ScreenJump or Entity
   size_t action_index = 0; // Index into caller's callback table for actions
-  std::string target{};    // Run name or set id when kind == Entity
+  std::string target{};    // Run name, set id, or task id when kind == Entity
+  std::map<std::string, std::string> params{};  // Extra route params for ScreenJump
+};
+
+// How often and how recently a palette row was chosen. `last_used` is a tick
+// from PaletteUsage::tick, not a wall clock, so tests stay deterministic.
+struct PaletteUse {
+  std::string id;
+  int count = 0;
+  int last_used = 0;
+};
+
+struct PaletteUsage {
+  int tick = 0;
+  std::vector<PaletteUse> items;
 };
 
 struct FuzzyMatchResult {
@@ -53,9 +68,21 @@ FuzzyMatchResult fuzzy_match(const std::string& query, const std::string& text);
 // Filters and ranks command palette entries against `query`.
 // Empty query returns all entries ordered by kind priority
 // (ScreenAction -> GlobalAction -> ScreenJump) preserving registration order.
+// When `usage` is non-empty, recently and frequently chosen rows rank first
+// and recently chosen Entity rows appear even with an empty query.
 std::vector<RankedPaletteEntry> filter_palette_entries(
     const std::vector<PaletteEntry>& entries,
-    const std::string& query);
+    const std::string& query,
+    const PaletteUsage& usage = {});
+
+// Combined recent+frequent score. Zero when the row has never been chosen.
+int palette_frecency_score(const PaletteUse& use, int now);
+
+// Records one choice of `id`, bumping count and recency. Caps the stored list.
+void note_palette_use(PaletteUsage& usage, const std::string& id);
+
+std::string format_palette_usage(const PaletteUsage& usage);
+PaletteUsage parse_palette_usage(const std::string& raw);
 
 // Single list of global shortcuts the shell binds. F1 help and every other
 // caller use this list so the overlay matches the window.
@@ -79,5 +106,21 @@ std::vector<PaletteEntry> palette_run_entries(const std::string& runs_json);
 
 // Palette rows for GET /sets (`{"sets":[{"id":...,"name":...}]}`).
 std::vector<PaletteEntry> palette_set_entries(const std::string& sets_json);
+
+// Palette rows for GET /tasks (`{"tasks":[{"id":...,"title":...}]}`).
+std::vector<PaletteEntry> palette_task_entries(const std::string& tasks_json);
+
+// Copies run/set/open onto `entry` when the destination screen can take them.
+void palette_carry_route_params(PaletteEntry& entry,
+                                const std::map<std::string, std::string>& current_params);
+
+// Jump rows that depend on the open screen and its route params: sibling
+// screens on the same desk, plus destinations that can take the current run,
+// set, or open task. `screen_labels` supplies live display names; missing ids
+// fall back to default_screen_descriptors(), then to the raw id.
+std::vector<PaletteEntry> palette_context_destinations(
+    const std::string& current_screen_id,
+    const std::map<std::string, std::string>& current_params,
+    const std::map<std::string, std::string>& screen_labels = {});
 
 }  // namespace rp::dashboard
