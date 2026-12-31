@@ -10,7 +10,7 @@ import re
 import secrets
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from src.dashboard.research import runs as research_runs
@@ -139,7 +139,7 @@ def create_sheet(payload: dict) -> dict:
     secrets.SystemRandom().shuffle(order)
     sheet_id = str(uuid.uuid4())
     sheet = {"context": context, "sheet_id": sheet_id, "set_id": set_id, "candidates": candidates, "order": order,
-             "created_at": datetime.now(timezone.utc).isoformat()}
+             "created_at": datetime.now(UTC).isoformat()}
     path = _sheet_path(sheet_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(sheet, indent=1) + "\n", encoding="utf-8")
@@ -236,7 +236,7 @@ def record_pick(payload: dict) -> dict:
             candidates.append({"slot": slot, **candidate})
         row = {
             "type": "rp-blind4-pick@1",
-            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "recorded_at": datetime.now(UTC).isoformat(),
             "sheet_id": sheet_id,
             "set_id": sheet["set_id"],
             "reviewer": reviewer,
@@ -274,15 +274,16 @@ def record_win_reasons(payload: dict) -> dict:
         pick = next((row for row in _rows(log_path()) if row["sheet_id"] == sheet_id), None)
         if pick is None:
             raise JobError("reasons can be given only after the pick is logged", 409)
-        if pick.get("selected_slot") == 0:
-            raise JobError("reasons are for a winning pick; reject-all already has its reject_reason", 409)
+        slot = pick.get("selected_slot")
+        if type(slot) is not int or not 1 <= slot <= 4:
+            raise JobError("reasons require a logged winning pick from slot 1 to 4", 409)
         if pick.get("reviewer") != reviewer:
             raise JobError("only the reviewer who logged the pick can give its reasons", 409)
         if any(row.get("sheet_id") == sheet_id for row in _rows(reasons_path())):
             raise JobError("reasons for this pick are already logged", 409)
         _append(reasons_path(), {
             "type": "blind4-win-reasons@1",
-            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "recorded_at": datetime.now(UTC).isoformat(),
             "sheet_id": sheet_id,
             "reviewer": reviewer,
             "reasons": [value for value in WIN_REASONS if value in reasons],

@@ -50,7 +50,7 @@ class BestOfFourTests(unittest.TestCase):
         sheet = best_of_four.create_sheet(dict(self.payload(), axes=["palette", "shape"], card="test"))
         self.assertNotIn("axes", sheet)
         self.assertNotIn("card", sheet)
-        best_of_four.record_pick(dict(sheet_id=sheet["sheet_id"], reviewer="test", selected_slot=2))
+        best_of_four.record_pick({"sheet_id": sheet["sheet_id"], "reviewer": "test", "selected_slot": 2})
         row = json.loads(best_of_four.log_path().read_text())
         private = best_of_four._load_sheet(sheet["sheet_id"])
         self.assertEqual(private["context"]["axes"], ["palette", "shape"])
@@ -139,6 +139,16 @@ class BestOfFourTests(unittest.TestCase):
         sheet_id = self.pick(0, reject_reason="detail")["sheet_id"]
         with self.assertRaisesRegex(JobError, "winning pick"):
             self.reasons(sheet_id, reasons=["palette"])
+
+    def test_incomplete_or_invalid_pick_is_not_a_win(self) -> None:
+        sheet_id = best_of_four.create_sheet(self.payload())["sheet_id"]
+        row = {"sheet_id": sheet_id, "reviewer": "Cross"}
+        for fields in ({}, {"selected_slot": True}, {"selected_slot": 5}, {"selected_slot": "1"}):
+            with self.subTest(fields=fields):
+                best_of_four.log_path().write_text(json.dumps({**row, **fields}) + "\n")
+                with self.assertRaisesRegex(JobError, "winning pick"):
+                    self.reasons(sheet_id, reasons=["palette"])
+        self.assertFalse(best_of_four.reasons_path().exists())
 
     def test_win_reasons_belong_to_the_reviewer_who_picked(self) -> None:
         sheet_id = self.pick(1)["sheet_id"]

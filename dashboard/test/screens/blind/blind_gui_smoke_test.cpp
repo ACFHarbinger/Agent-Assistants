@@ -7,12 +7,14 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
 #include <QShortcut>
 #include <QTabWidget>
 #include <QTextEdit>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <iostream>
 #include <string>
 
@@ -30,9 +32,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineF>
-#include <QMouseEvent>
 #include <QThread>
-#include <QWheelEvent>
 #include <memory>
 
 #include "screens/ca_tasks/fake_control.hpp"
@@ -621,8 +621,15 @@ bool win_reasons_session() {
   auto* box = widget.findChild<QGroupBox*>("fourReasons");
   if (!box || !box->isHidden()) return false;  // nothing is offered before the choice
 
+  // HTTP success alone does not confirm a winning pick, even if the body contains chips.
+  control.reply("POST /blind4/pick", 200, R"({"logged":false,"win_reasons":["palette"]})");
+  widget.trigger_pick(2);
+  if (!until([&] { return widget.status_text().contains("Could not confirm"); }) ||
+      !box->isHidden() || control.count("GET", "/blind4/next") != 1) return false;
+
   serve_next(second, 1);
-  control.reply("POST /blind4/pick", 200, R"({"pick_count":1,"win_reasons":["signature","palette"]})");
+  control.reply("POST /blind4/pick", 201, R"({"logged":true,"sheet_id":")" + first +
+                R"(","selected_slot":2,"pick_count":1,"win_reasons":["signature","palette"]})");
   if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
   widget.press_digit(2);
   widget.press_digit(2);
@@ -639,7 +646,16 @@ bool win_reasons_session() {
   if (chips != 2 || !palette || !save || save->isEnabled()) return false;
   palette->setChecked(true);
   if (!save->isEnabled()) return false;
-  control.reply("POST /blind4/reasons", 201, R"({"logged":true})");
+  // A failed pick on the new sheet must leave the previous sheet's draft intact.
+  control.reply("POST /blind4/pick", 400, R"({"error":"invalid reviewer"})");
+  widget.trigger_pick(3);
+  if (!until([&] { return widget.status_text().contains("Pick was not logged"); }) ||
+      box->isHidden() || !palette->isChecked() || !save->isEnabled()) return false;
+  control.reply("POST /blind4/reasons", 201, R"({"logged":true,"sheet_id":")" + second + R"("})");
+  save->click();
+  if (palette->isEnabled() || !until([&] { return save->isEnabled(); }) ||
+      box->isHidden() || !palette->isChecked()) return false;
+  control.reply("POST /blind4/reasons", 201, R"({"logged":true,"sheet_id":")" + first + R"("})");
   save->click();
   if (!until([&] { return box->isHidden(); })) return false;
   QJsonObject sent;
@@ -651,14 +667,15 @@ bool win_reasons_session() {
 
   // Reject-all with a reason chosen from the list: logged with that reason, no chips.
   serve_next(third, 2);
-  control.reply("POST /blind4/pick", 200, R"({"pick_count":2})");
+  control.reply("POST /blind4/pick", 201, R"({"logged":true,"sheet_id":")" + second +
+                R"(","selected_slot":0,"pick_count":2})");
   QComboBox* reasons = nullptr;
   for (auto* combo : widget.findChildren<QComboBox*>())
     if (combo->findData("anatomy") >= 0) reasons = combo;
   if (!reasons) return false;
   if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
   const int picks_before = control.count("POST", "/blind4/pick");
-  widget.press_digit(0);  // the combo shows its first entry, but nobody has chosen it
+  widget.press_digit(0);
   if (!widget.status_text().contains("Choose a reject-all reason")) return false;
   reasons->setCurrentIndex(1);
   emit reasons->activated(1);
@@ -713,6 +730,8 @@ void best_of_four_compare_checks(Check check) {
   four.set_slot_image(3, QPixmap::fromImage(with_clip));
   four.press_digit(2);
   check(four.last_selected_slot() == -1, "a pick key does nothing before all four images are shown");
+  four.trigger_pick(3);
+  check(four.last_selected_slot() == -1, "a button cannot pick before all four images are shown");
   four.set_slot_image(4, QPixmap::fromImage(plain));
 
   auto* view_box = four.findChild<QComboBox*>("fourViewBox");
@@ -753,7 +772,24 @@ void best_of_four_compare_checks(Check check) {
 
   // Loupe: native pixels of both candidates around one point, unscaled.
   view_box->setCurrentIndex(view_box->findText("Side by side"));
-  compare->set_loupe(QPoint(1303, 419));
+  auto* canvas = compare->findChild<QWidget*>("fourCanvas");
+  check(canvas != nullptr, "the comparison canvas is available");
+  if (!canvas) return;
+  QApplication::processEvents();
+  compare->fit();
+  const auto start = compare->view();
+  const QPointF detail(start.x + start.zoom * 1303.5, start.y + start.zoom * 419.5);
+  const QPointF right = detail + QPointF(canvas->width() / 2, 0);
+  QWheelEvent wheel(right, canvas->mapToGlobal(right), {}, QPoint(0, 120), Qt::NoButton,
+                    Qt::NoModifier, Qt::NoScrollPhase, false);
+  QApplication::sendEvent(canvas, &wheel);
+  check(compare->view().zoom > start.zoom, "the wheel over B zooms the linked view");
+  auto mouse = [&](QEvent::Type type, QPointF position, Qt::MouseButtons held = Qt::NoButton) {
+    QMouseEvent event(type, position, canvas->mapToGlobal(position),
+                      type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held, Qt::NoModifier);
+    QApplication::sendEvent(canvas, &event);
+  };
+  mouse(QEvent::MouseMove, right);
   const int mid = FourCompare::kLoupeSpan / 2;
   check(compare->loupe(0).size() == QSize(FourCompare::kLoupeSpan, FourCompare::kLoupeSpan),
         "the loupe is a square of native pixels");
@@ -765,6 +801,12 @@ void best_of_four_compare_checks(Check check) {
     for (int x = 0; x < magnified.width(); ++x)
       if (magnified.pixelColor(x, y) == clip) ++clip_pixels;
   check(clip_pixels == 36, "all 36 accessory pixels are in the loupe, none lost to scaling");
+  const QPointF shift(-30, 12);
+  mouse(QEvent::MouseButtonPress, right, Qt::LeftButton);
+  mouse(QEvent::MouseMove, right + shift, Qt::LeftButton);
+  mouse(QEvent::MouseButtonRelease, right + shift);
+  mouse(QEvent::MouseMove, detail + shift);
+  check(compare->loupe(1) == magnified, "both panes point at the same native pixels after wheel zoom and drag");
 
   // Zoom and pan are one view for both panes.
   compare->fit();
@@ -780,7 +822,8 @@ void best_of_four_compare_checks(Check check) {
   check(compare->view().zoom == moved.zoom && compare->view().x == moved.x,
         "changing the mode keeps the zoom and pan");
   compare->actual_size();
-  check(compare->view().zoom == 1.0, "native size is one screen pixel per image pixel");
+  check(qFuzzyCompare(compare->view().zoom * canvas->devicePixelRatioF(), 1.0),
+        "native size is one physical screen pixel per image pixel");
 
   // Keys. With no server a pick goes no further than last_selected_slot. A logged pick is final,
   // so a key only selects, and the same key again logs it.
@@ -800,14 +843,19 @@ void best_of_four_compare_checks(Check check) {
   four.press_digit(1);
   check(four.last_selected_slot() == 1, "key 1 twice picks candidate 1");
 
+  four.press_digit(4);
   four.press_digit(0);
-  check(four.last_selected_slot() == 1, "key 0 does not commit the reason the list merely starts on");
+  check(four.last_selected_slot() == 1, "key 0 requires a reason");
   check(four.status_text().contains("Choose a reject-all reason"), "key 0 asks for a reason");
+  four.press_digit(4);
+  check(four.last_selected_slot() == 1, "asking for a reason cancels the previous key selection");
   QComboBox* reasons = nullptr;
   for (auto* combo : four.findChildren<QComboBox*>())
     if (combo->findData("anatomy") >= 0) reasons = combo;
   check(reasons != nullptr, "reject reasons combo exists");
   if (reasons) {
+    check(reasons->currentIndex() == -1, "no reject reason is preselected");
+    reasons->setCurrentIndex(0);
     emit reasons->activated(0);
     if (auto* focused = QApplication::focusWidget()) focused->clearFocus();
     four.press_digit(0);
@@ -1003,7 +1051,8 @@ int main(int argc, char* argv[]) {
       four->trigger_pick(2);
       check(four->last_selected_slot() == 2, "best-of-four candidate pick action");
       four->trigger_pick(0);
-      check(four->last_selected_slot() == 0, "best-of-four reject-all action");
+      check(four->last_selected_slot() == 2 && four->status_text().contains("Choose a reject-all reason"),
+            "the reject-all button requires an explicit reason");
 
       // Queue flow: the next-sheet reply drives the tab, and the recipe form stays hidden.
       check(four->manual_form_hidden(), "best-of-four manual recipe form is hidden by default");

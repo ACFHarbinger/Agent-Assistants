@@ -67,6 +67,7 @@ class BestOfFourWidget : public QWidget {
   void fetch_next(const QString& note);
   void build_queue();
   void create_sheet();
+  bool can_pick(int selected_slot);
   void submit_pick(int selected_slot);
   void load_images();
   void set_error(const QString& text);

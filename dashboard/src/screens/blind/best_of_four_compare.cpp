@@ -42,6 +42,7 @@ QImage to_image(const inspect::Img& img) {
 class FourCompare::Canvas : public QWidget {
  public:
   explicit Canvas(FourCompare* owner) : QWidget(owner), owner_(owner) {
+    setObjectName("fourCanvas");
     setMouseTracking(true);
     setMinimumSize(320, 240);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -265,7 +266,9 @@ void FourCompare::fit() {
 void FourCompare::actual_size() {
   user_view_ = true;
   const QSize pane = pane_size();
-  view_ = inspect::actual_view(pane.width(), pane.height(), image_a().width(), image_a().height());
+  const auto native = inspect::actual_view(pane.width(), pane.height(), image_a().width(), image_a().height());
+  // The pane is in device-independent units. Match a source pixel to a physical display pixel.
+  view_ = inspect::zoom_at(native, 1.0 / canvas_->devicePixelRatioF(), pane.width() / 2.0, pane.height() / 2.0);
   canvas_->update();
 }
 
@@ -310,7 +313,7 @@ void FourCompare::paint_canvas(QPainter& painter, const QSize& size) const {
     return;
   }
   // Below native size the image is smoothed; at and above it every source pixel stays a square.
-  painter.setRenderHint(QPainter::SmoothPixmapTransform, view_.zoom < 1.0);
+  painter.setRenderHint(QPainter::SmoothPixmapTransform, view_.zoom * canvas_->devicePixelRatioF() < 1.0);
   const QRectF target(view_.x, view_.y, a.width() * view_.zoom, a.height() * view_.zoom);
   auto draw = [&](const QImage& image, int left, int width, const QString& label) {
     painter.save();

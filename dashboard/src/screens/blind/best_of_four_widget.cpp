@@ -118,6 +118,7 @@ void BestOfFourWidget::build_ui() {
 
   auto* reject_row = new QHBoxLayout();
   reject_reason_box_ = new QComboBox(this);
+  reject_reason_box_->setPlaceholderText("Choose a reason");
   reject_reason_box_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   reject_button_ = new QPushButton("Reject all", this);
   reject_button_->setEnabled(false);
@@ -257,19 +258,9 @@ void BestOfFourWidget::reset_compare() {
 bool BestOfFourWidget::comparing() const { return stack_->currentIndex() == 1; }
 
 void BestOfFourWidget::press_digit(int digit) {
-  if (digit < 0 || digit > 4 || !active_) return;
   const QWidget* focused = QApplication::focusWidget();
   if (qobject_cast<const QLineEdit*>(focused) || qobject_cast<const QAbstractSpinBox*>(focused)) return;
-  if (loaded_slots_ != 0xFu) {
-    status_label_->setText("Keys work once all four images are on screen.");
-    return;
-  }
-  if (!(digit > 0 ? pick_buttons_[digit - 1] : reject_button_)->isEnabled()) return;
-  if (digit == 0 && !reason_chosen_) {
-    status_label_->setText("Choose a reject-all reason from the list, then press 0.");
-    reject_reason_box_->setFocus(Qt::ShortcutFocusReason);
-    return;
-  }
+  if (!can_pick(digit)) return;
   if (armed_digit_ != digit) {
     armed_digit_ = digit;
     status_label_->setText(digit > 0
@@ -301,6 +292,7 @@ void BestOfFourWidget::show_reason_chips(const std::string& sheet_id, const std:
 
 void BestOfFourWidget::hide_reason_chips() {
   reasons_box_->hide();
+  reasons_box_->setEnabled(true);
   for (auto* chip : chips_) {
     chips_row_->removeWidget(chip);
     chip->deleteLater();
@@ -328,13 +320,16 @@ void BestOfFourWidget::save_reasons() {
   const auto payload = build_four_reasons_payload(reasons_sheet_, reasons_reviewer_, chosen,
                                                   reasons_note_->text().trimmed().toStdString());
   const auto object = QJsonDocument::fromJson(QString::fromStdString(json_lite::dump(payload)).toUtf8()).object();
-  reasons_save_->setEnabled(false);
+  reasons_box_->setEnabled(false);
   const std::string sheet = reasons_sheet_;
   api_->post_json("/blind4/reasons", object, [this, sheet](const ApiResponse& response) {
     if (sheet != reasons_sheet_) return;  // another pick has replaced or closed these chips
-    if (!response.ok) {
-      update_save_reasons();
-      set_error("Reasons were not saved: " + response.error);
+    const auto reply = response.json.object();
+    if (!response.ok || !reply.value("logged").toBool() ||
+        reply.value("sheet_id").toString().toStdString() != sheet) {
+      reasons_box_->setEnabled(true);
+      set_error(response.ok ? QString("Could not confirm the saved reasons.")
+                            : "Reasons were not saved: " + response.error);
       return;
     }
     hide_reason_chips();
@@ -465,6 +460,7 @@ void BestOfFourWidget::set_sheet(const FourSheet& sheet) {
     label.replace('_', ' ');
     reject_reason_box_->addItem(label, value);
   }
+  reject_reason_box_->setCurrentIndex(-1);
   for (int index = 0; index < 4; ++index) {
     image_labels_[index]->setText(QString("Candidate %1\nLoading image…").arg(index + 1));
     pick_buttons_[index]->setEnabled(true);
@@ -540,11 +536,26 @@ void BestOfFourWidget::load_images() {
 #endif
 }
 
+bool BestOfFourWidget::can_pick(int selected_slot) {
+  if (!active_ || selected_slot < 0 || selected_slot > 4) return false;
+  if (!(selected_slot > 0 ? pick_buttons_[selected_slot - 1] : reject_button_)->isEnabled()) return false;
+  if (loaded_slots_ != 0xFu) {
+    set_error("Wait for all four images before choosing.");
+    return false;
+  }
+  if (selected_slot == 0 && (!reason_chosen_ || reject_reason_box_->currentIndex() < 0)) {
+    armed_digit_ = -1;
+    set_error("Choose a reject-all reason from the list first.");
+    reject_reason_box_->setFocus(Qt::ShortcutFocusReason);
+    return false;
+  }
+  return true;
+}
+
 void BestOfFourWidget::submit_pick(int selected_slot) {
-  if (!active_) return;
+  if (!can_pick(selected_slot)) return;
   armed_digit_ = -1;
   last_selected_slot_ = selected_slot;
-  hide_reason_chips();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) {
     set_error("Control server is offline.");
@@ -562,13 +573,17 @@ void BestOfFourWidget::submit_pick(int selected_slot) {
   set_error("Appending pick…");
   api_->post_json("/blind4/pick", object,
                   [this, selected_slot, picked_sheet, reviewer](const ApiResponse& response) {
-    if (!response.ok) {
+    if (!active_ || sheet_.sheet_id != picked_sheet) return;
+    const auto reply = response.json.object();
+    if (!response.ok || !reply.value("logged").toBool() ||
+        reply.value("sheet_id").toString().toStdString() != picked_sheet ||
+        reply.value("selected_slot").toInt(-1) != selected_slot) {
       for (auto* button : pick_buttons_) button->setEnabled(true);
       reject_button_->setEnabled(reject_reason_box_->count() > 0);
-      set_error("Pick was not logged: " + response.error);
+      set_error(response.ok ? QString("Could not confirm this pick.") : "Pick was not logged: " + response.error);
       return;
     }
-    const int count = response.json.object().value("pick_count").toInt();
+    const int count = reply.value("pick_count").toInt();
     const QString logged = selected_slot == 0
         ? QString("Reject-all logged. Total picks: %1.").arg(count)
         : QString("Candidate %1 logged. Total picks: %2.").arg(selected_slot).arg(count);
@@ -577,6 +592,8 @@ void BestOfFourWidget::submit_pick(int selected_slot) {
     if (selected_slot != 0 &&
         json_lite::parse(response.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
       show_reason_chips(picked_sheet, reviewer, selected_slot, parse_four_win_reasons(root));
+    } else {
+      hide_reason_chips();
     }
     fetch_next(logged);
   });
