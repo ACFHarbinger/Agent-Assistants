@@ -413,6 +413,15 @@ add_screen_test(NAME bot_arena_core_tests DIR bot_arena SOURCES bot_arena_core_t
 add_screen_test(NAME bot_arena_gui_smoke_test DIR bot_arena SOURCES bot_arena_gui_smoke_test.cpp
   LINK bot_arena_qt GUI ANY_QT)
 
+# ---- practice drills (HITL-DASH / #650) --------------------------------------
+add_screen(practice_drills ANY_QT API_CLIENT
+  CORE practice_drills_model.cpp practice_drills_model.hpp
+  QT register.cpp register.hpp practice_drills_screen.cpp practice_drills_screen.hpp)
+add_screen_test(NAME practice_drills_core_tests DIR practice_drills
+  SOURCES practice_drills_core_test.cpp LINK practice_drills_core)
+add_screen_test(NAME practice_drills_gui_smoke_test DIR practice_drills
+  SOURCES practice_drills_gui_smoke_test.cpp LINK practice_drills_qt GUI ANY_QT)
+
 # ---- cast --------------------------------------------------------------------
 # Character statistics over the control server's /cast routes. cast_core parses the
 # replies with Qt's JSON types, so the whole screen needs Qt.
