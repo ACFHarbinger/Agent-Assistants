@@ -557,11 +557,13 @@ add_screen_test(NAME bus_gui_smoke_test DIR bus SOURCES bus_gui_smoke_test.cpp L
 add_screen(telemetry ANY_QT API_CLIENT
   CORE telemetry_theme.hpp telemetry_model.cpp telemetry_model_analysis.cpp telemetry_model.hpp
     agent_traces_model.cpp agent_traces_model.hpp agent_traces_v11_model.cpp
+    agent_traces_classroom_model.cpp agent_traces_classroom_model.hpp
   QT register.cpp register.hpp telemetry_screen.cpp telemetry_screen_render.cpp telemetry_screen.hpp
     telemetry_widgets.cpp telemetry_widgets_charts.cpp telemetry_widgets_detail.hpp
     telemetry_widgets.hpp
     agent_traces_tab.cpp agent_traces_tab.hpp agent_traces_watch.cpp agent_traces_watch.hpp
-    agent_traces_inspector.cpp)
+    agent_traces_inspector.cpp
+    agent_traces_classroom.cpp agent_traces_classroom.hpp)
 add_screen_test(NAME telemetry_core_tests DIR telemetry SOURCES telemetry_core_test.cpp LINK telemetry_core)
 add_screen_test(NAME agent_traces_core_tests DIR telemetry SOURCES agent_traces_core_test.cpp LINK telemetry_core)
 add_screen_test(NAME telemetry_gui_smoke_test DIR telemetry SOURCES telemetry_gui_smoke_test.cpp
@@ -573,6 +575,14 @@ if(TARGET dashboard_api AND TARGET telemetry_gui_smoke_test)
 endif()
 if(TARGET dashboard_api AND TARGET agent_traces_gui_smoke_test)
   target_compile_definitions(agent_traces_gui_smoke_test PRIVATE RP_DASHBOARD_HAS_API_CLIENT=1)
+endif()
+if(TARGET telemetry_qt)
+  target_compile_definitions(telemetry_qt PRIVATE
+    RP_CLASSROOM_SPRITE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../assets/classroom")
+endif()
+if(TARGET agent_traces_gui_smoke_test)
+  target_compile_definitions(agent_traces_gui_smoke_test PRIVATE
+    RP_CLASSROOM_SPRITE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../assets/classroom")
 endif()
 
 # ---- server ------------------------------------------------------------------

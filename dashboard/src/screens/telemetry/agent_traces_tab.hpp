@@ -16,6 +16,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSplitter>
 #include <QTableWidget>
 #include <QWidget>
 
@@ -23,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "agent_traces_classroom.hpp"
 #include "agent_traces_model.hpp"
 
 namespace rp::dashboard {
@@ -55,6 +57,12 @@ class AgentTracesTab : public QWidget {
   void focus_agent_session(const std::string& agent, const std::string& session_id);
   void open_artifact_preview(const TraceArtifactRef& artifact);
   void open_artifact_preview_path(const std::string& path, const std::string& verdict = {});
+
+  void set_classroom_mode(bool on);
+  bool classroom_mode() const { return classroom_mode_; }
+  void set_classroom_now_unix(int64_t now_unix);
+  ClassroomView* classroom_view() const { return classroom_view_; }
+  int classroom_desk_count() const;
 
   // Test & inspection accessors.
   QLabel* status_banner() const { return status_banner_; }
@@ -91,6 +99,7 @@ class AgentTracesTab : public QWidget {
   void render();
   void render_banner();
   void render_agent_tiles();
+  void render_classroom();
   void render_sessions();
   void render_timeline();
   void render_artifacts_for_selection();
@@ -113,6 +122,10 @@ class AgentTracesTab : public QWidget {
   QLabel* status_banner_ = nullptr;
   QWidget* agent_tiles_strip_ = nullptr;
   QHBoxLayout* agent_tiles_layout_ = nullptr;
+  QSplitter* main_split_ = nullptr;
+  ClassroomView* classroom_view_ = nullptr;
+  bool classroom_mode_ = false;
+  int64_t classroom_now_unix_ = 0;
   QComboBox* agent_combo_ = nullptr;
   QComboBox* severity_combo_ = nullptr;
   QLineEdit* worktree_edit_ = nullptr;

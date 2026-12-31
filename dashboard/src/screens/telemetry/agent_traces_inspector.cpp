@@ -132,6 +132,7 @@ void AgentTracesTab::reload_watch_sessions() {
     if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
     parse_agent_traces_sessions(root, snapshot_);
     render_agent_tiles();
+    render_classroom();
     emit watch_tiles_updated(watch_tiles());
   });
 #endif

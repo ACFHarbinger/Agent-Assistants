@@ -21,6 +21,7 @@
 #include "screens/ca_tasks/fake_control.hpp"
 #endif
 
+#include "screens/telemetry/agent_traces_classroom_model.hpp"
 #include "screens/telemetry/agent_traces_tab.hpp"
 #include "screens/telemetry/telemetry_screen.hpp"
 #include "support/isolated_settings.hpp"
@@ -309,6 +310,55 @@ int main(int argc, char* argv[]) {
       QApplication::processEvents();
     }
     check(screen.pinned_watch_strip()->tile_count() == 1, "Unpin removed claude tile");
+  }
+
+  // --- Classroom view mode, toggle beside the watch strip --------------------
+  {
+    TelemetryWidget screen;
+    screen.resize(1360, 860);
+    screen.show();
+    check(screen.classroom_toggle() != nullptr, "classroom toggle present");
+    check(!screen.classroom_toggle()->isChecked(), "classroom toggle starts off");
+    check(!screen.agent_traces_tab()->classroom_mode(), "classroom mode starts off");
+
+    AgentTracesSnapshot snap;
+    snap.db_exists = true;
+    snap.schema_ready = true;
+    TraceSessionRow s1;
+    s1.session_id = "codex:class";
+    s1.agent = "codex";
+    s1.model = "gpt-6";
+    s1.worktree = "Project-Rogue-Play";
+    s1.branch = "agent/codex";
+    s1.started_at = "2026-12-31T14:50:00Z";
+    s1.last_event_at = "2026-12-31T14:58:00Z";
+    s1.event_count = 7;
+    s1.max_severity = "CLEAN";
+    s1.latest_output = "working on classroom\nsecond line\nthird line";
+    s1.has_context_fill = false;
+    snap.sessions = {s1};
+    screen.agent_traces_tab()->set_classroom_now_unix(
+        *rp::dashboard::telemetry::parse_iso8601_utc("2026-12-31T15:00:00Z"));
+    screen.agent_traces_tab()->set_snapshot(snap);
+
+    screen.classroom_toggle()->click();
+    QApplication::processEvents();
+    check(screen.classroom_toggle()->isChecked(), "classroom toggle switched on");
+    check(screen.tabs()->currentWidget() == screen.agent_traces_tab(),
+          "classroom toggle opens Agent Traces");
+    check(screen.agent_traces_tab()->classroom_mode(), "classroom mode enabled");
+    check(screen.agent_traces_tab()->classroom_view()->isVisible(), "classroom view visible");
+    check(screen.agent_traces_tab()->classroom_desk_count() == 1, "classroom shows one desk");
+    auto* desk = screen.agent_traces_tab()->classroom_view()->desk_for("codex");
+    check(desk != nullptr, "codex classroom desk present");
+    if (desk) {
+      check(desk->speech_label()->text().contains("working on classroom"), "desk speech shown");
+      check(!desk->fill_bar()->isVisible(), "fill bar hidden when context_fill absent");
+    }
+
+    screen.classroom_toggle()->click();
+    QApplication::processEvents();
+    check(!screen.agent_traces_tab()->classroom_mode(), "classroom toggle switched off");
   }
 
   if (failures == 0) std::cout << "agent_traces_gui_smoke_test: all passed\n";

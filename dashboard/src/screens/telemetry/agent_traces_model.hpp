@@ -67,7 +67,14 @@ struct TraceSessionRow {
   int64_t artifact_count = 0;
   std::string latest_artifact;
   std::string latest_output;
+  bool has_last_input_context_tokens = false;
+  int64_t last_input_context_tokens = 0;
+  bool has_context_fill = false;
+  double context_fill = 0.0;
+  std::string last_event_at;
 };
+
+void parse_classroom_session_fields(const json_lite::Value& sv, TraceSessionRow& row);
 
 struct TraceEventRow {
   std::string event_id;

@@ -103,8 +103,15 @@ void TelemetryWidget::build_ui() {
   header->addWidget(export_png_btn_);
   layout->addLayout(header);
 
+  auto* watch_row = new QHBoxLayout();
   pinned_watch_strip_ = new PinnedAgentWatchStrip(this);
-  layout->addWidget(pinned_watch_strip_);
+  watch_row->addWidget(pinned_watch_strip_, 1);
+  classroom_toggle_ = new QPushButton(QStringLiteral("Classroom"), this);
+  classroom_toggle_->setObjectName(QStringLiteral("classroomToggle"));
+  classroom_toggle_->setCheckable(true);
+  classroom_toggle_->setToolTip(QStringLiteral("Show the Agent Traces classroom view"));
+  watch_row->addWidget(classroom_toggle_);
+  layout->addLayout(watch_row);
 
   tabs_ = new QTabWidget(this);
   tabs_->addTab(build_overview(), QStringLiteral("Overview"));
@@ -138,6 +145,10 @@ void TelemetryWidget::build_ui() {
             }
           });
   pinned_watch_strip_->set_tiles(agent_traces_tab_->watch_tiles());
+  connect(classroom_toggle_, &QPushButton::toggled, this, [this](bool on) {
+    tabs_->setCurrentWidget(agent_traces_tab_);
+    agent_traces_tab_->set_classroom_mode(on);
+  });
   connect(tabs_, &QTabWidget::currentChanged, this, [this](int) {
     if (api_ && tabs_->currentWidget() == agent_traces_tab_) agent_traces_tab_->reload();
   });

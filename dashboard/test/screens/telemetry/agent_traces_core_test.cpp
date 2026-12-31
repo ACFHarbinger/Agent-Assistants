@@ -4,6 +4,7 @@
 #include <iostream>
 #include <string>
 
+#include "screens/telemetry/agent_traces_classroom_model.hpp"
 #include "screens/telemetry/agent_traces_model.hpp"
 
 using rp::dashboard::json_lite::Value;
@@ -224,6 +225,82 @@ int main() {
     check(tiles.size() == 2 && tiles[0].pill.label == "Dashboard | Captured", "watch tiles built");
     const auto qopen = resolve_quick_open_target(tiles[0]);
     check(qopen.kind == QuickOpenTarget::Kind::ArtifactPreview, "image quick-open resolves to preview");
+  }
+
+  // --- Classroom: parse fill fields, rooms, latest desk, thresholds, speech ---
+  {
+    AgentTracesSnapshot snap;
+    parse_agent_traces_sessions(
+        parse(R"({"db_exists": true, "schema_ready": true, "total": 4,
+                  "sessions": [
+                    {"session_id": "codex:new", "agent": "codex", "model": "gpt-6",
+                     "worktree": "/repos/Project-Rogue-Play", "branch": "agent/codex",
+                     "started_at": "2026-12-31T14:00:00Z", "last_event_at": "2026-12-31T14:57:00Z",
+                     "event_count": 9, "max_severity": "CLEAN",
+                     "latest_output": "line one\nline two\nline three",
+                     "last_input_context_tokens": 1200, "context_fill": 0.25},
+                    {"session_id": "codex:old", "agent": "codex", "model": "gpt-5",
+                     "worktree": "/repos/Other", "branch": "agent/codex-old",
+                     "started_at": "2026-12-31T10:00:00Z", "last_event_at": "2026-12-31T10:05:00Z",
+                     "event_count": 2, "max_severity": "CLEAN", "latest_output": "old",
+                     "context_fill": null},
+                    {"session_id": "claude:s1", "agent": "claude", "model": "opus",
+                     "worktree": "/repos/Project-Rogue-Play", "branch": "agent/claude",
+                     "started_at": "2026-12-31T14:10:00Z", "last_event_at": "2026-12-31T14:20:00Z",
+                     "event_count": 4, "max_severity": "HIGH", "latest_output": "flagged work"},
+                    {"session_id": "kimi:s1", "agent": "kimi", "model": "kimi-code",
+                     "worktree": "/repos/Agent-Assistants", "branch": "agent/kimi",
+                     "started_at": "2026-12-31T12:00:00Z", "last_event_at": "2026-12-31T13:00:00Z",
+                     "event_count": 1, "max_severity": "CLEAN", "latest_output": "quiet now",
+                     "last_input_context_tokens": null, "context_fill": null}]})"),
+        snap);
+    check(snap.sessions.size() == 4, "classroom fixture sessions parsed");
+    check(snap.sessions[0].has_context_fill && snap.sessions[0].context_fill == 0.25,
+          "numeric context_fill parsed");
+    check(!snap.sessions[1].has_context_fill, "null context_fill treated as absent");
+    check(!snap.sessions[2].has_context_fill, "missing context_fill treated as absent");
+    check(snap.sessions[0].has_last_input_context_tokens &&
+              snap.sessions[0].last_input_context_tokens == 1200,
+          "last_input_context_tokens parsed");
+    check(!snap.sessions[3].has_last_input_context_tokens, "null last_input_context_tokens absent");
+    check(snap.sessions[0].last_event_at == "2026-12-31T14:57:00Z", "last_event_at parsed");
+
+    const auto now = parse_iso8601_utc("2026-12-31T15:00:00Z");
+    check(now.has_value(), "now ISO parsed");
+    check(classroom_activity_for_age(4 * 60) == ClassroomActivity::Working, "under 5 min is working");
+    check(classroom_activity_for_age(kClassroomWorkingMaxAgeSec) == ClassroomActivity::Free,
+          "exactly 5 min is free");
+    check(classroom_activity_for_age(59 * 60) == ClassroomActivity::Free, "under 60 min is free");
+    check(classroom_activity_for_age(kClassroomFreeMaxAgeSec) == ClassroomActivity::Quiet,
+          "exactly 60 min is quiet");
+    check(trim_classroom_speech("line one\nline two\nline three") == "line one\nline two…",
+          "speech bubble trimmed to two lines");
+    check(trim_classroom_speech("only one") == "only one", "single-line speech kept");
+
+    const auto rooms = compute_classroom_rooms(snap, *now);
+    check(rooms.size() == 2, "rooms grouped by latest-session worktree");
+    check(classroom_desk_count(rooms) == 3, "one desk per agent's latest session");
+    const ClassroomDesk* codex = nullptr;
+    const ClassroomDesk* claude = nullptr;
+    const ClassroomDesk* kimi = nullptr;
+    for (const auto& room : rooms) {
+      for (const auto& desk : room.desks) {
+        if (desk.tile.agent == "codex") codex = &desk;
+        if (desk.tile.agent == "claude") claude = &desk;
+        if (desk.tile.agent == "kimi") kimi = &desk;
+      }
+    }
+    check(codex && codex->tile.session_id == "codex:new", "codex desk uses latest session");
+    check(codex && codex->activity == ClassroomActivity::Working, "codex working from last event");
+    check(codex && codex->has_context_fill, "codex fill bar shown");
+    check(codex && codex->speech == "line one\nline two…", "codex speech trimmed");
+    check(claude && claude->flagged && claude->sprite_state == ClassroomSpriteState::Flagged,
+          "flagged sprite from max_severity");
+    check(claude && claude->activity == ClassroomActivity::Free, "claude free at 40 min");
+    check(claude && !claude->has_context_fill, "claude fill bar hidden when field absent");
+    check(kimi && kimi->activity == ClassroomActivity::Quiet, "kimi quiet after 2 hours");
+    check(kimi && !kimi->has_context_fill, "kimi fill bar hidden when context_fill is null");
+    check(codex && codex->sprite_key == "codex_working", "sprite key keyed by agent and state");
   }
 
   if (failures == 0) std::cout << "agent_traces_core_tests: all passed\n";

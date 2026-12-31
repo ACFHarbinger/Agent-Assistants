@@ -119,6 +119,7 @@ void parse_agent_traces_sessions(const json_lite::Value& root, AgentTracesSnapsh
     row.artifact_count = sv.int_or("artifact_count", 0);
     row.latest_artifact = sv.string_or("latest_artifact");
     row.latest_output = sv.string_or("latest_output");
+    parse_classroom_session_fields(sv, row);
     if (const auto* sp = sv.find("status_pill"); sp && sp->is_object()) {
       row.status_pill.facet = sp->string_or("facet");
       row.status_pill.state = sp->string_or("state");

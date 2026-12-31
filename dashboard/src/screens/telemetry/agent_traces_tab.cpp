@@ -124,7 +124,15 @@ void AgentTracesTab::build_ui() {
   agent_tiles_strip_->setVisible(false);
   root->addWidget(agent_tiles_strip_);
 
-  auto* main_split = new QSplitter(Qt::Vertical, this);
+  classroom_view_ = new ClassroomView(this);
+  classroom_view_->setVisible(false);
+  connect(classroom_view_, &ClassroomView::desk_activated, this, [this](const QString& agent, const QString& session_id) {
+    focus_agent_session(agent.toStdString(), session_id.toStdString());
+  });
+  root->addWidget(classroom_view_, 1);
+
+  main_split_ = new QSplitter(Qt::Vertical, this);
+  auto* main_split = main_split_;
   auto* top_split = new QSplitter(Qt::Horizontal, main_split);
   auto* sessions_box = new QWidget(top_split);
   auto* sessions_lay = new QVBoxLayout(sessions_box);
@@ -265,6 +273,7 @@ void AgentTracesTab::reload() {
     refresh_agent_combos();
     render_banner();
     render_agent_tiles();
+    render_classroom();
     render_sessions();
     emit watch_tiles_updated(watch_tiles());
     if (!snapshot_.sessions.empty() && snapshot_.selected_session_id.empty()) {
@@ -354,6 +363,7 @@ void AgentTracesTab::update_compare_inputs() {
 void AgentTracesTab::render() {
   render_banner();
   render_agent_tiles();
+  render_classroom();
   render_sessions();
   render_timeline();
   render_hotspots();
@@ -487,5 +497,4 @@ void AgentTracesTab::render_compare() {
               .arg(static_cast<int>(snapshot_.compare_buckets.size())));
   }
 }
-
 }  // namespace rp::dashboard::telemetry
