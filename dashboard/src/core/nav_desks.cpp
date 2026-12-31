@@ -29,6 +29,7 @@ const std::vector<NavDesk>& nav_desks() {
        "Source Desk",
        {"crawl", "search", "private_catalog", "extract", "stitch", "stitch-workspace",
         "stitch_lineage", "deduplicator"}},
+        "stitch-repair", "deduplicator"}},
       {"train",
        "Training Desk",
        {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},

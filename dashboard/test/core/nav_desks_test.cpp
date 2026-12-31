@@ -38,6 +38,7 @@ void test_table() {
       {"create", {"studio", "figure_lab", "cast", "curate", "drafts", "presets", "library", "provenance", "jobs"}},
       {"collect", {"crawl", "search", "private_catalog", "extract", "stitch", "stitch-workspace",
                    "stitch_lineage", "deduplicator"}},
+                   "stitch-repair", "deduplicator"}},
       {"train", {"dataset", "caption_review", "training", "hpo", "bench-review", "research", "workbench"}},
       {"game", {"atlas", "cast", "stats", "economy", "playtests", "report"}},
       {"crew",

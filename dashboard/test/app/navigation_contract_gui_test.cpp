@@ -91,6 +91,7 @@ const std::vector<Entry> kSidebar = {
     {"Dataset & Models", "stitch", "Stitch"},
     {"Dataset & Models", "stitch-workspace", "Stitch Workspace"},
     {"Dataset & Models", "stitch_lineage", "Stitch Lineage"},
+    {"Dataset & Models", "stitch-repair", "Stitch Repair"},
     {"Dataset & Models", "library", "Library"},
     {"Dataset & Models", "search", "Search"},
     {"Dataset & Models", "private_catalog", "References"},

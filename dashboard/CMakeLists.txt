@@ -306,6 +306,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     extract_side_qt
     stitch_qt
     stitch_lineage_qt
+    stitch_repair_qt
     review_qt
     tasks_qt
     overview_qt
