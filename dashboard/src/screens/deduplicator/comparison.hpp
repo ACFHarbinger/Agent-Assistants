@@ -14,12 +14,14 @@ class InspectCanvasWidget;
 }
 
 namespace rp::dashboard::deduplicator {
+struct Hint;
 struct Pair;
 
 class Comparison final : public QWidget {
  public:
   explicit Comparison(QWidget* parent);
   void display(const Pair* pair);
+  void display_hint(const Hint* hint);
 
  private:
   void resizeEvent(QResizeEvent* event) override;

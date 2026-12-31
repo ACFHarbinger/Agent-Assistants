@@ -7,7 +7,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QObject>
 #include <QStackedWidget>
+#include <QStringList>
 #include <QTimer>
 
 #include "model.hpp"
@@ -81,6 +83,27 @@ Comparison::Comparison(QWidget* parent) : QWidget(parent) {
   display(nullptr);
 }
 
+namespace {
+void load_preview(QLabel* view, QImage& photo, const QString& path) {
+  QImageReader reader(path);
+  reader.setAutoTransform(true);
+  const auto size = reader.size();
+  if (size.width() > 900 || size.height() > 900)
+    reader.setScaledSize(size.scaled(900, 900, Qt::KeepAspectRatio));
+  photo = reader.read();
+  if (photo.isNull()) view->setText(QObject::tr("Preview unavailable"));
+}
+
+QString distance_text(const Hint& hint) {
+  QStringList parts;
+  if (hint.dhash_bits) parts << QObject::tr("dHash %1").arg(*hint.dhash_bits);
+  if (hint.phash_bits) parts << QObject::tr("pHash %1").arg(*hint.phash_bits);
+  if (hint.color_distance) parts << QObject::tr("colour %1").arg(*hint.color_distance);
+  if (parts.isEmpty()) return QObject::tr("distances not in this report");
+  return parts.join(QStringLiteral(" · "));
+}
+}  // namespace
+
 void Comparison::display(const Pair* pair) {
   heading_->setText(pair ? tr("Group %1 · %2").arg(pair->group).arg(
                                 QString::fromStdString(pair->keep.reason))
@@ -96,13 +119,7 @@ void Comparison::display(const Pair* pair) {
     }
     const auto& photo = i ? pair->copy : pair->keep;
     const auto path = QString::fromStdString(photo.path);
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const auto size = reader.size();
-    if (size.width() > 900 || size.height() > 900)
-      reader.setScaledSize(size.scaled(900, 900, Qt::KeepAspectRatio));
-    photos_[i] = reader.read();
-    if (photos_[i].isNull()) view_[i]->setText(tr("Preview unavailable"));
+    load_preview(view_[i], photos_[i], path);
     const auto edited = photo.edited ? tr("Edit marked") : tr("No edit marker");
     const auto bytes = QLocale().formattedDataSize(QFileInfo(path).size());
     details_[i]->setText(tr("%1 × %2 · %3 · %4\n%5")
@@ -110,6 +127,34 @@ void Comparison::display(const Pair* pair) {
     if (i) details_[i]->setText(details_[i]->text() + "\n" + QString::fromStdString(photo.reason));
     details_[i]->setToolTip(path.toHtmlEscaped());
     hashes_[i]->setText("SHA-256  " + QString::fromStdString(photo.hash));
+    hashes_[i]->setCursorPosition(0);
+  }
+  mode_->setEnabled(!photos_[0].isNull() && !photos_[1].isNull() && mode_->count() > 1);
+  if (!mode_->isEnabled()) mode_->setCurrentIndex(0);
+  changeMode();
+}
+
+void Comparison::display_hint(const Hint* hint) {
+  heading_->setText(hint ? tr("Possible copy · %1 · not merged").arg(distance_text(*hint))
+                         : tr("Select a proposed copy to compare it with its keeper."));
+  for (int i = 0; i < 2; ++i) {
+    photos_[i] = {};
+    view_[i]->clear();
+    details_[i]->clear();
+    hashes_[i]->clear();
+    if (!hint) {
+      view_[i]->setText(i ? tr("Possible copy") : tr("Neighbour"));
+      continue;
+    }
+    const auto path = QString::fromStdString(i ? hint->b : hint->a);
+    load_preview(view_[i], photos_[i], path);
+    const auto bytes = QLocale().formattedDataSize(QFileInfo(path).size());
+    details_[i]->setText(tr("%1\n%2").arg(bytes, path));
+    if (i) details_[i]->setText(details_[i]->text() + "\n" + QString::fromStdString(hint->note));
+    details_[i]->setToolTip(path.toHtmlEscaped());
+    const auto hash = i ? hint->sha256_b : hint->sha256_a;
+    hashes_[i]->setText(hash.empty() ? tr("SHA-256 unknown")
+                                    : "SHA-256  " + QString::fromStdString(hash));
     hashes_[i]->setCursorPosition(0);
   }
   mode_->setEnabled(!photos_[0].isNull() && !photos_[1].isNull() && mode_->count() > 1);

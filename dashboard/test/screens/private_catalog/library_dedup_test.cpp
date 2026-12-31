@@ -1,6 +1,8 @@
 #include "core/server_config.hpp"
 #include "screens/private_catalog/library_dedup.hpp"
+#include "support/isolated_settings.hpp"
 
+#include <QApplication>
 #include <QDialog>
 #include <QImage>
 #include <QLabel>
@@ -40,6 +42,8 @@ class LibraryDedupTest final : public QObject {
     const auto keep = against + "/original.png";
     const auto selected = folder + "/copy.png";
     const auto untouched = folder + "/other.png";
+    const auto locked = folder + "/original-locked.png";
+    const auto near = folder + "/near.png";
     const auto moved = folder + "/_dupes/copy.png";
     QImage image(84, 64, QImage::Format_RGB32);
     image.fill(Qt::darkCyan);
@@ -47,6 +51,8 @@ class LibraryDedupTest final : public QObject {
     QVERIFY(image.save(keep));
     QVERIFY(QFile::copy(keep, selected));
     QVERIFY(QFile::copy(keep, untouched));
+    QVERIFY(QFile::copy(keep, locked));
+    QVERIFY(image.scaled(42, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(near));
 
     QWidget parent;
     bool reviewed = false;
@@ -62,12 +68,18 @@ class LibraryDedupTest final : public QObject {
       auto* move = dialog->findChild<QPushButton*>("dedupMove");
       auto* status = dialog->findChild<QLabel*>("dedupStatus");
       auto* pairs = dialog->findChild<QListWidget*>("dedupPairs");
-      QVERIFY(target && library && scan && move && status && pairs);
+      auto* hints = dialog->findChild<QListWidget*>("dedupHints");
+      QVERIFY(target && library && scan && move && status && pairs && hints);
       target->setText(folder);
       library->setText(against);
       scan->click();
       QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), 15000);
       QVERIFY2(pairs->count() == 2, qPrintable(status->text()));
+      QVERIFY(pairs->findItems("original-locked.png", Qt::MatchContains).isEmpty());
+      QVERIFY(pairs->findItems("near.png", Qt::MatchContains).isEmpty());
+      QVERIFY2(hints->count() >= 1, qPrintable(status->text()));
+      QVERIFY(hints->findItems("near.png", Qt::MatchContains).size() == 1);
+      QVERIFY(!(hints->item(0)->flags() & Qt::ItemIsUserCheckable));
       QVERIFY(!move->isEnabled());
       QCOMPARE(pairs->item(0)->checkState(), Qt::Unchecked);
       QCOMPARE(pairs->item(1)->checkState(), Qt::Unchecked);
@@ -100,6 +112,8 @@ class LibraryDedupTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), 15000);
         QVERIFY(QFile::exists(keep));
         QVERIFY(QFile::exists(untouched));
+        QVERIFY(QFile::exists(locked));
+        QVERIFY(QFile::exists(near));
         if (answer == QMessageBox::No) {
           QVERIFY(QFile::exists(selected));
           QVERIFY(!QFile::exists(moved));
@@ -117,5 +131,10 @@ class LibraryDedupTest final : public QObject {
   }
 };
 
-QTEST_MAIN(LibraryDedupTest)
+int main(int argc, char** argv) {
+  rp::dashboard::test::IsolatedSettings isolated_settings;
+  QApplication app(argc, argv);
+  LibraryDedupTest test;
+  return QTest::qExec(&test, argc, argv);
+}
 #include "library_dedup_test.moc"

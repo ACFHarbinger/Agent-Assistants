@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStringList>
 #include <QThread>
 #include <QProgressBar>
 #include <QVBoxLayout>
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <memory>
+#include <set>
 
 #include "comparison.hpp"
 #include "core/server_config.hpp"
@@ -117,14 +119,15 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   ui::theme_list_gap(pairs_, "space_xxs");
   pairs_->installEventFilter(this);
   pairs_->setFocusPolicy(Qt::StrongFocus);
-  connect(groups_, &QComboBox::currentIndexChanged, this, [this](int group) {
-    if (group < 0) return;
+  connect(groups_, &QComboBox::currentIndexChanged, this, [this](int row) {
+    if (row < 0) return;
+    const auto group = groups_->itemData(row).toULongLong();
     int first = -1;
     for (int i = 0; i < pairs_->count(); ++i) {
       const auto index = pairs_->item(i)->data(Qt::UserRole).toString().toULongLong();
       const bool visible =
           index < review_.pairs().size() &&
-          (group == 0 || review_.pairs()[index].group == std::size_t(group));
+          (row == 0 || review_.pairs()[index].group == group);
       pairs_->item(i)->setHidden(!visible);
       if (visible && first < 0) first = i;
     }
@@ -133,16 +136,29 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
   actions->addWidget(pairs_, 1);
   all_ = button(tr("Select all proposed copies"), "dedupSelectAll", groups);
   clear_ = button(tr("Clear selection"), "dedupClear", groups);
-  all_->setToolTip(tr("Select copies in every group, except locked masters."));
+  all_->setToolTip(tr("Select exact SHA-256 copies in every group. Locked masters stay off this list."));
   actions->addWidget(all_);
   actions->addWidget(clear_);
+  auto* hintBox = new QGroupBox(tr("Possible copies"), groups);
+  auto* hintLayout = new QVBoxLayout(hintBox);
+  hints_note_ = textLabel(tr("Near matches stay hints. They are never merged or moved."), hintBox);
+  hints_note_->setObjectName("dedupHintsNote");
+  hintLayout->addWidget(hints_note_);
+  hints_ = new QListWidget(hintBox);
+  hints_->setObjectName("dedupHints");
+  hints_->setAccessibleName(tr("Near-match hints with distances"));
+  hints_->setMaximumHeight(140);
+  ui::theme_list_gap(hints_, "space_xxs");
+  hintLayout->addWidget(hints_);
+  actions->addWidget(hintBox);
   comparison_ = new Comparison(split);
   split->setStretchFactor(1, 1);
   split->setSizes({285, 805});
   layout->addWidget(split, 1);
 
   auto* footer = new QHBoxLayout;
-  footer->addWidget(textLabel(tr("Near matches need review. To restore a copy, move it from "
+  footer->addWidget(textLabel(tr("Only an identical SHA-256 is a duplicate. Near matches are hints "
+                                  "with distances and are never merged. To restore a copy, move it from "
                                   "_dupes to its parent folder when the original path is free."), this), 1);
   send_stitch_ = button(tr("Send keepers to Stitcher"), "dedupSendStitch", this);
   send_dataset_ = button(tr("Send keepers to Dataset"), "dedupSendDataset", this);
@@ -179,8 +195,28 @@ DeduplicatorWidget::DeduplicatorWidget(QWidget* parent, bool modal)
     std::size_t index = review_.pairs().size();
     if (row >= 0 && pairs_->item(row))
       index = pairs_->item(row)->data(Qt::UserRole).toString().toULongLong();
-    comparison_->display(index < review_.pairs().size() ? &review_.pairs()[index] : nullptr);
-    if (index < review_.pairs().size()) triage_.focus_id(std::to_string(index));
+    if (index < review_.pairs().size()) {
+      const QSignalBlocker block(hints_);
+      hints_->clearSelection();
+      hints_->setCurrentRow(-1);
+      comparison_->display(&review_.pairs()[index]);
+      triage_.focus_id(std::to_string(index));
+    } else if (hints_->currentRow() < 0) {
+      comparison_->display(nullptr);
+    }
+  });
+  connect(hints_, &QListWidget::currentRowChanged, this, [this](int row) {
+    std::size_t index = review_.hints().size();
+    if (row >= 0 && hints_->item(row))
+      index = hints_->item(row)->data(Qt::UserRole).toString().toULongLong();
+    if (index < review_.hints().size()) {
+      const QSignalBlocker block(pairs_);
+      pairs_->clearSelection();
+      pairs_->setCurrentRow(-1);
+      comparison_->display_hint(&review_.hints()[index]);
+    } else if (pairs_->currentRow() < 0) {
+      comparison_->display(nullptr);
+    }
   });
   connect(pairs_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
     const auto index = item->data(Qt::UserRole).toString().toULongLong();
@@ -283,6 +319,8 @@ void DeduplicatorWidget::clearReview() {
   groups_->clear();
   groups_->setEnabled(false);
   pairs_->clear();
+  hints_->clear();
+  hints_note_->setText(tr("Near matches stay hints. They are never merged or moved."));
   review_ = {};
   triage_.set_rows({});
   triage_.clear_history();
@@ -315,6 +353,7 @@ void DeduplicatorWidget::populate() {
   const QSignalBlocker block(groups_);
   groups_->clear();
   pairs_->clear();
+  hints_->clear();
   std::vector<rp::dashboard::TriageRow> rows;
   for (std::size_t i = 0; i < review_.pairs().size(); ++i) {
     const auto& pair = review_.pairs()[i];
@@ -322,30 +361,52 @@ void DeduplicatorWidget::populate() {
                     triage_.mark_of(std::to_string(i))});
   }
   triage_.set_rows(std::move(rows));
-  groups_->addItem(tr("All groups"));
+  groups_->addItem(tr("All groups"), 0);
+  std::set<std::size_t> listed;
   for (const auto& pair : review_.pairs()) {
-    if (pair.group == std::size_t(groups_->count())) {
-      const auto keeper = QFileInfo(QString::fromStdString(pair.keep.path)).fileName();
-      groups_->addItem(tr("Group %1 · %2").arg(pair.group).arg(keeper));
-    }
+    if (!listed.insert(pair.group).second) continue;
+    const auto keeper = QFileInfo(QString::fromStdString(pair.keep.path)).fileName();
+    groups_->addItem(tr("Group %1 · %2").arg(pair.group).arg(keeper),
+                     static_cast<qulonglong>(pair.group));
   }
   for (const auto& row : triage_.visible_rows()) {
     const auto index = static_cast<std::size_t>(std::stoul(row.id));
     if (index >= review_.pairs().size()) continue;
     const auto& pair = review_.pairs()[index];
     const auto path = QString::fromStdString(pair.copy.path);
-    auto label = tr("Group %1 · %2").arg(pair.group).arg(
-        pair.copy.hash == pair.keep.hash ? tr("Exact") : tr("Near · review"));
-    if (pair.locked) label += tr(" · Locked");
+    auto label = tr("Group %1 · Exact").arg(pair.group);
     if (row.mark != rp::dashboard::TriageMark::Unmarked)
       label += QString(" · %1").arg(rp::dashboard::triage_mark_label(row.mark));
     auto* item = new QListWidgetItem(label + "\n" + QFileInfo(path).fileName());
     item->setData(Qt::UserRole, QString::fromStdString(row.id));
     item->setToolTip((QString::fromStdString(pair.copy.reason) + "\n" + path).toHtmlEscaped());
-    if (pair.locked) item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-    else item->setCheckState(review_.selected(index) ? Qt::Checked : Qt::Unchecked);
+    item->setCheckState(review_.selected(index) ? Qt::Checked : Qt::Unchecked);
     pairs_->addItem(item);
   }
+  for (std::size_t i = 0; i < review_.hints().size(); ++i) {
+    const auto& hint = review_.hints()[i];
+    QString distance = tr("distances not in this report");
+    QStringList parts;
+    if (hint.dhash_bits) parts << tr("dHash %1").arg(*hint.dhash_bits);
+    if (hint.phash_bits) parts << tr("pHash %1").arg(*hint.phash_bits);
+    if (hint.color_distance) parts << tr("colour %1").arg(*hint.color_distance);
+    if (!parts.isEmpty()) distance = parts.join(QStringLiteral(" · "));
+    auto* item = new QListWidgetItem(tr("Hint · %1\n%2 ~ %3")
+                                         .arg(distance, QFileInfo(QString::fromStdString(hint.a)).fileName(),
+                                              QFileInfo(QString::fromStdString(hint.b)).fileName()));
+    item->setData(Qt::UserRole, QString::number(static_cast<qulonglong>(i)));
+    item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+    item->setToolTip((QString::fromStdString(hint.note) + "\n" + QString::fromStdString(hint.a) +
+                      "\n" + QString::fromStdString(hint.b))
+                         .toHtmlEscaped());
+    hints_->addItem(item);
+  }
+  if (review_.hints().empty())
+    hints_note_->setText(tr("Near matches stay hints. They are never merged or moved."));
+  else if (review_.distances_missing())
+    hints_note_->setText(tr("Near matches are hints and are never merged. This scan did not send distances."));
+  else
+    hints_note_->setText(tr("Near matches are hints with distances. They are never merged or moved."));
   groups_->setCurrentIndex(0);
   groups_->setEnabled(groups_->count() > 2);
   int restore = 0;
@@ -373,8 +434,7 @@ void DeduplicatorWidget::chooseAll(bool enabled) {
 void DeduplicatorWidget::updateButtons() {
   const auto count = review_.count();
   const bool has_keepers = !review_.pairs().empty();
-  all_->setEnabled(std::any_of(review_.pairs().begin(), review_.pairs().end(),
-                               [](const Pair& pair) { return !pair.locked; }));
+  all_->setEnabled(!review_.pairs().empty());
   clear_->setEnabled(count > 0);
   move_->setEnabled(count > 0);
   move_->setText(tr("Set aside selected copies (%1)…").arg(count));
