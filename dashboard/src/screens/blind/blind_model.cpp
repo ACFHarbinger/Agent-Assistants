@@ -1,6 +1,10 @@
 #include "blind_model.hpp"
 
 #include <cstdio>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <string_view>
 
 namespace rp::dashboard::blind {
 
@@ -163,6 +167,148 @@ json_lite::Value build_review_payload(const std::string& reviewer,
       {"picks", json_lite::Value::object(std::move(pick_fields))},
       {"submit", json_lite::Value::boolean(submit)},
   });
+}
+
+namespace {
+
+double as_double(const json_lite::Value& v, double fallback = 0.0) {
+  if (v.type == json_lite::Value::Type::Int) return static_cast<double>(v.int_val);
+  if (v.type == json_lite::Value::Type::Double) return v.double_val;
+  return fallback;
+}
+
+double field_double(const json_lite::Value& obj, std::string_view key, double fallback = 0.0) {
+  const auto* v = obj.find(key);
+  return v ? as_double(*v, fallback) : fallback;
+}
+
+std::string format_rating(double value) {
+  std::ostringstream out;
+  out.imbue(std::locale::classic());
+  out << std::fixed << std::setprecision(2) << value;
+  return out.str();
+}
+
+}  // namespace
+
+bool parse_leaderboard(const json_lite::Value& root, Leaderboard& out) {
+  if (!root.is_object()) return false;
+  const auto* rows = root.find("leaderboard");
+  if (!rows || !rows->is_array()) return false;
+  out = Leaderboard{};
+  out.pack = root.string_or("pack");
+  out.revealed = root.bool_or("revealed");
+  out.connected = root.bool_or("connected");
+  out.mle_exists = root.bool_or("mle_exists");
+  out.n_outcomes = root.int_or("n_outcomes");
+  out.ties = root.int_or("ties");
+  out.pairs = root.int_or("pairs");
+  if (const auto* reviewers = root.find("reviewers")) {
+    if (reviewers->is_array()) {
+      for (const auto& r : reviewers->arr_val) {
+        if (r.is_string()) out.reviewers.push_back(r.str_val);
+      }
+    }
+  }
+  for (const auto& row : rows->arr_val) {
+    if (!row.is_object()) return false;
+    LeaderboardRow item;
+    item.item = row.string_or("item");
+    if (item.item.empty()) return false;
+    item.rating = field_double(row, "rating");
+    item.wins = row.int_or("wins");
+    item.losses = row.int_or("losses");
+    item.estimable = row.bool_or("estimable");
+    if (const auto* ci = row.find("ci95")) {
+      if (!ci->is_array() || ci->arr_val.size() != 2) return false;
+      item.ci_lo = as_double(ci->arr_val[0]);
+      item.ci_hi = as_double(ci->arr_val[1]);
+    }
+    out.rows.push_back(std::move(item));
+  }
+  return !out.pack.empty();
+}
+
+bool parse_verdict_summary(const json_lite::Value& root, VerdictSummary& out) {
+  if (!root.is_object()) return false;
+  const auto* counts = root.find("verdicts");
+  if (!counts || !counts->is_object()) return false;
+  out = VerdictSummary{};
+  out.files = root.int_or("files");
+  out.lines = root.int_or("lines");
+  out.keep = counts->int_or("keep");
+  out.maybe = counts->int_or("maybe");
+  out.reject = counts->int_or("reject");
+  out.scored = root.int_or("scored");
+  if (const auto* mean = root.find("mean_score")) {
+    if (mean->is_number()) out.mean_score = as_double(*mean);
+  }
+  return true;
+}
+
+bool parse_next_pair(const json_lite::Value& root, NextPair& out) {
+  if (!root.is_object()) return false;
+  out = NextPair{};
+  out.pack = root.string_or("pack");
+  const auto* next = root.find("next_pair");
+  if (!next || next->is_null()) return !out.pack.empty();
+  if (!next->is_object()) return false;
+  out.left = next->string_or("left");
+  out.right = next->string_or("right");
+  out.gain = field_double(*next, "gain");
+  out.reason = next->string_or("reason");
+  out.has_pair = !out.left.empty() && !out.right.empty();
+  return !out.pack.empty();
+}
+
+std::string format_pooled_results(bool revealed, const Leaderboard* board,
+                                  const VerdictSummary* verdicts, const NextPair* next) {
+  if (!revealed) return "Pooled results stay hidden until reveal.";
+  std::ostringstream out;
+  if (!board) {
+    out << "Pooled results unavailable.\n";
+  } else if (board->n_outcomes == 0 || board->rows.empty()) {
+    out << "No pooled comparisons yet.\n";
+    for (const auto& row : board->rows) {
+      out << row.item << " · " << row.wins << " wins, " << row.losses
+          << " losses · Not enough comparisons\n";
+    }
+  } else {
+    out << "Pooled results · " << board->n_outcomes << " comparisons";
+    if (board->ties) out << " · " << board->ties << " ties";
+    out << "\n";
+    if (!board->connected) out << "Separate groups cannot be ranked together.\n";
+    for (const auto& row : board->rows) {
+      out << row.item << " · " << row.wins << " wins, " << row.losses << " losses · ";
+      if (row.estimable && board->connected) {
+        out << format_rating(row.rating) << " [" << format_rating(row.ci_lo) << ", "
+            << format_rating(row.ci_hi) << "]";
+      } else {
+        out << "Not enough comparisons";
+      }
+      out << "\n";
+    }
+  }
+  if (!next) {
+    out << "Suggested comparison unavailable.\n";
+  } else if (!next->has_pair) {
+    out << "No further comparison suggested.\n";
+  } else {
+    out << "Suggested comparison · " << next->left << " vs " << next->right << "\n";
+  }
+  if (!verdicts) {
+    out << "Library verdicts unavailable.\n";
+  } else if (verdicts->files == 0) {
+    out << "No library verdicts yet.\n";
+  } else {
+    out << "Library verdicts · " << verdicts->files << " files · keep " << verdicts->keep
+        << " · maybe " << verdicts->maybe << " · reject " << verdicts->reject;
+    if (verdicts->mean_score) {
+      out << " · mean score " << format_rating(*verdicts->mean_score);
+    }
+    out << "\n";
+  }
+  return out.str();
 }
 
 std::string url_encode(const std::string& raw) {

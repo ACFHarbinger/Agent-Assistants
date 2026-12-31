@@ -11,6 +11,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QTabWidget>
+#include <QTextEdit>
 #include <QVBoxLayout>
 #include <iostream>
 #include <string>
@@ -219,28 +220,52 @@ bool blind_session() {
       last = QJsonDocument::fromJson(req.body).object();
   if (!last.value("submit").toBool() || last.value("picks").toObject() != final_picks) return false;
   if (control.count("POST", "/blind/day/reveal")) return false;
-  for (auto* view : widget->findChildren<QTextEdit*>())
-    if (!view->toPlainText().isEmpty()) return false;
+  for (auto* view : widget->findChildren<QTextEdit*>()) {
+    if (view->objectName() == "blindPooledResults") {
+      if (view->toPlainText() != "Pooled results stay hidden until reveal.") return false;
+      if (view->toPlainText().contains("variantA") || view->toPlainText().contains("baseline"))
+        return false;
+    } else if (!view->toPlainText().isEmpty()) {
+      return false;
+    }
+  }
   const QByteArray stats = "/research/bench/blind/";
   const QByteArray board = stats + "leaderboard?pack=day";
   const QByteArray next = stats + "next-pair?pack=day";
   const QByteArray verdicts = stats + "verdicts";
   if (control.count("GET", board) || control.count("GET", next) ||
       control.count("GET", verdicts)) return false;
-  control.reply("GET " + board, 200,
-                R"({"pack":"day","revealed":true,"connected":true,"n_outcomes":12,"leaderboard":[]})");
-  control.reply("GET " + next, 200,
-                R"({"pack":"day","next_pair":{"left":"red","right":"blue"}})");
-  control.reply("GET " + verdicts, 200, R"({"files":7,"verdicts":{"keep":4}})");
+  control.reply("GET " + board, 200, R"({
+    "pack":"day","revealed":true,"reviewers":["alice","bob"],"pairs":2,"ties":0,
+    "n_outcomes":4,"mle_exists":true,"connected":true,"separated":[],"unrated":[],
+    "leaderboard":[
+      {"item":"baseline","rating":0.0,"ci95":[-13.354211568571484,13.26552908227499],"wins":2,"losses":2,"estimable":true},
+      {"item":"variantA","rating":0.0,"ci95":[-18.945709076808928,18.945709076808928],"wins":1,"losses":1,"estimable":true},
+      {"item":"variantB","rating":0.0,"ci95":[-18.94570907680893,18.94570907680893],"wins":1,"losses":1,"estimable":true}
+    ]})");
+  control.reply("GET " + next, 200, R"({
+    "pack":"day",
+    "next_pair":{"left":"variantA","right":"variantB","gain":46.720833,
+                 "reason":"max p(1-p)*(var_left+var_right) plus few-votes exploration"}
+  })");
+  control.reply("GET " + verdicts, 200, R"({
+    "lines":3,"files":2,"verdicts":{"keep":1,"maybe":1,"reject":0},
+    "per_root":{"clips":1,"concepts":1},"scored":1,"mean_score":4.0
+  })");
   control.reply("POST /blind/day/reveal", 200, R"({"pack":"day","note":"identity unlocked"})");
   widget->trigger_reveal();
   if (!until([&] {
-        for (auto* view : widget->findChildren<QTextEdit*>()) {
-          const auto text = view->toPlainText();
-          if (text.contains("identity unlocked") && text.contains("12 comparisons") && text.contains("red vs blue") &&
-              text.contains("7 files")) return true;
-        }
-        return false;
+        const auto pooled = widget->pooled_results_text();
+        bool revealed = false;
+        for (auto* view : widget->findChildren<QTextEdit*>())
+          if (view->objectName() != "blindPooledResults" &&
+              view->toPlainText().contains("identity unlocked"))
+            revealed = true;
+        return revealed && pooled.contains("Pooled results · 4 comparisons") &&
+               pooled.contains("baseline · 2 wins, 2 losses · 0.00") &&
+               pooled.contains("variantA · 1 wins, 1 losses · 0.00") &&
+               pooled.contains("Suggested comparison · variantA vs variantB") &&
+               pooled.contains("Library verdicts · 2 files · keep 1 · maybe 1 · reject 0");
       }) || choice->isEnabled()) return false;
   // Both packs have pair 01. The old reply cannot replace the new pack's canvas.
   if (!delay("/blind/day/pair?n=01", 0)) return false;
@@ -336,6 +361,50 @@ bool forwarded_pack() {
   if (!restored_count("Test", 201, 0)) return false;
   return !control.count("POST", "/blind/night/review") &&
          !control.count("POST", "/blind/night/reveal");
+}
+
+bool pooled_empty_and_hidden() {
+  rp::dashboard::test::FakeControl control;
+  if (!control.port()) return false;
+  auto* api = control.make_client(&control);
+  control.reply("GET /blind", 200, R"({"packs":["empty"]})");
+  control.reply("GET /blind/empty", 200,
+                R"({"pack":"empty","pairs":["01"],"reviewers":[{"name":"Test","submitted":true}],"revealed":true})");
+  control.reply("GET /blind/empty/pair?n=01", 200, composite(1));
+  control.reply("GET /blind/empty/reveal", 200,
+                R"({"pairs":[],"counts":{},"reviewers":["Test"],"csv":"","note":"already revealed"})");
+  const QByteArray board = "/research/bench/blind/leaderboard?pack=empty";
+  const QByteArray next = "/research/bench/blind/next-pair?pack=empty";
+  const QByteArray verdicts = "/research/bench/blind/verdicts";
+  control.reply("GET " + board, 200, R"({
+    "pack":"empty","revealed":true,"reviewers":["alice"],"pairs":2,"ties":2,
+    "n_outcomes":0,"mle_exists":false,"connected":true,"separated":[],
+    "unrated":["baseline","variantA","variantB"],
+    "leaderboard":[
+      {"item":"baseline","rating":0.0,"ci95":[0.0,0.0],"wins":0,"losses":0,"estimable":false},
+      {"item":"variantA","rating":0.0,"ci95":[0.0,0.0],"wins":0,"losses":0,"estimable":false},
+      {"item":"variantB","rating":0.0,"ci95":[0.0,0.0],"wins":0,"losses":0,"estimable":false}
+    ]})");
+  control.reply("GET " + next, 200, R"({"pack":"empty","next_pair":null})");
+  control.reply("GET " + verdicts, 200, R"({
+    "lines":0,"files":0,"verdicts":{"keep":0,"maybe":0,"reject":0},
+    "per_root":{},"scored":0,"mean_score":null
+  })");
+
+  BlindWidget widget;
+  widget.set_api(api);
+  widget.resize(950, 700);
+  widget.show();
+  widget.reload_packs();
+  if (!until([&] {
+        const auto pooled = widget.pooled_results_text();
+        return pooled.contains("No pooled comparisons yet.") &&
+               pooled.contains("baseline · 0 wins, 0 losses · Not enough comparisons") &&
+               pooled.contains("No further comparison suggested.") &&
+               pooled.contains("No library verdicts yet.");
+      })) return false;
+  return control.count("GET", board) == 1 && control.count("GET", next) == 1 &&
+         control.count("GET", verdicts) == 1;
 }
 
 // Win reasons, end to end against a fake server: chips appear only after a winning pick is logged,
@@ -665,6 +734,10 @@ int main(int argc, char* argv[]) {
 
     // Progress starts at 0 / 3 and navigating unpicked pairs must not fabricate picks.
     check(widget->progress_text() == "Picked 0 / 3 pairs", "initial progress readout is 0 / 3");
+    check(widget->pooled_results_text() == "Pooled results stay hidden until reveal.",
+          "pooled results stay hidden before reveal");
+    check(!widget->pooled_results_text().contains(QString::fromStdString(long_pack)),
+          "before-reveal pooled panel does not name the pack");
     check(widget->current_pair_row() == 0, "starts on row 0");
     check(widget->current_pair_id() == long_pair_a, "current pair id matches raw UserRole id");
 
@@ -771,6 +844,7 @@ int main(int argc, char* argv[]) {
 #if defined(QT_NETWORK_LIB) && defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   check(blind_session(), "20 real composite replies, draft restart and stale pair, pack and session");
   check(forwarded_pack(), "forwarded pack, missing pack, reviewer isolation and digest change");
+  check(pooled_empty_and_hidden(), "revealed empty pooled results match the empty fixture");
   check(win_reasons_session(), "win reasons after a logged pick, none after reject-all, over the fake server");
 #endif
   if (failures == 0) std::cout << "blind_gui_smoke_test OK\n";
