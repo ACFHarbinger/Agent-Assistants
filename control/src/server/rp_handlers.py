@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 
+from src.server import telemetry_ingest as _telemetry_ingest  # noqa: F401  (registers the minute-loop ingest lifecycle hooks)
 from src.shared.errors import JobError
 
 

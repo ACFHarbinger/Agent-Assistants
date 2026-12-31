@@ -212,6 +212,7 @@ def _load_session_stats(
                 _col_expr(ecols, "e", "event_id"),
                 _col_expr(ecols, "e", "session_id"),
                 _col_expr(ecols, "e", "seq", "0"),
+                _col_expr(ecols, "e", "ts"),
                 _col_expr(ecols, "e", "kind"),
                 _col_expr(ecols, "e", "target_path"),
                 _col_expr(ecols, "e", "command"),
@@ -246,9 +247,13 @@ def _load_session_stats(
                         "artifact_count": 0,
                         "latest_artifact": "",
                         "latest_output": "",
+                        "last_event_at": None,
                     },
                 )
                 meta["kinds"].append(kind)
+                event_ts = str(row["ts"] or "")
+                if event_ts and (meta["last_event_at"] is None or event_ts > meta["last_event_at"]):
+                    meta["last_event_at"] = event_ts
                 cmd = str(row["command"] or "")
                 tpath = _redact_home(row["target_path"])
                 if cmd:
@@ -304,11 +309,52 @@ def _load_session_stats(
     return ev_stats, flag_stats, meta_by_sid
 
 
+def _row_value(row: sqlite3.Row, key: str) -> Any:
+    """Row value, or None when the column is absent (older database schemas)."""
+    return row[key] if key in row.keys() else None
+
+
+def _row_int_or_none(row: sqlite3.Row, key: str) -> int | None:
+    value = _row_value(row, key)
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _context_fill(row: sqlite3.Row, limits: dict[str, int] | None) -> float | None:
+    """Last-turn input context over the model's recorded limit, clamped to [0, 1].
+
+    None when the session has no captured context size, the model has no recorded
+    limit, or the limit is not positive (null-when-unknown per the CLASSROOM task).
+    """
+    tokens = _row_int_or_none(row, "last_input_context_tokens")
+    model = str(_row_value(row, "model") or "")
+    limit = (limits or {}).get(model)
+    if tokens is None or not limit or limit <= 0:
+        return None
+    return round(min(1.0, max(0.0, tokens / limit)), 4)
+
+
+def _load_context_limits(conn: sqlite3.Connection, tables: set[str]) -> dict[str, int] | None:
+    """Model -> context limit map, or None when the table is absent (older schemas)."""
+    if "model_context_limits" not in tables:
+        return None
+    try:
+        rows = conn.execute("SELECT model, context_limit FROM model_context_limits").fetchall()
+    except sqlite3.Error:
+        return None
+    return {str(row["model"]): _safe_int(row["context_limit"]) for row in rows}
+
+
 def _format_session_row(
     row: sqlite3.Row,
     ev_stats: dict[str, tuple[int, int]],
     flag_stats: dict[str, dict[str, int]],
     meta_by_sid: dict[str, dict[str, Any]] | None = None,
+    limits: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     sid = str(row["session_id"])
     inp = _safe_int(row["input_tokens"])
@@ -351,6 +397,9 @@ def _format_session_row(
         "output_tokens": out,
         "cache_tokens": cache,
         "total_tokens": inp + out + cache,
+        "last_input_context_tokens": _row_int_or_none(row, "last_input_context_tokens"),
+        "context_fill": _context_fill(row, limits),
+        "last_event_at": meta.get("last_event_at") or None,
         "event_count": ev_count,
         "error_count": err_count,
         "flag_counts": fcounts,
@@ -418,7 +467,9 @@ def sessions(query: dict[str, list[str]]) -> dict[str, Any]:
                 _col_expr(scols, "s", "output_tokens", "0"),
                 _col_expr(scols, "s", "cache_tokens", "0"),
                 _col_expr(scols, "s", "source_path"),
+                _col_expr(scols, "s", "last_input_context_tokens", "NULL"),
             ])
+            limits = _load_context_limits(conn, tables)
             where_sql, params = _session_where(
                 scols, agent=agent, worktree=worktree, branch=branch, since=since
             )
@@ -430,7 +481,7 @@ def sessions(query: dict[str, list[str]]) -> dict[str, Any]:
             all_ids = [str(r["session_id"]) for r in rows]
             wt_by_sid = {str(r["session_id"]): str(r["worktree"] or "") for r in rows}
             ev_stats, flag_stats, meta_by_sid = _load_session_stats(conn, tables, all_ids, wt_by_sid)
-            formatted = [_format_session_row(r, ev_stats, flag_stats, meta_by_sid) for r in rows]
+            formatted = [_format_session_row(r, ev_stats, flag_stats, meta_by_sid, limits) for r in rows]
             if severity:
                 formatted = [item for item in formatted if item["max_severity"] == severity]
             total = len(formatted)
@@ -503,7 +554,9 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
                 _col_expr(scols, "s", "output_tokens", "0"),
                 _col_expr(scols, "s", "cache_tokens", "0"),
                 _col_expr(scols, "s", "source_path"),
+                _col_expr(scols, "s", "last_input_context_tokens", "NULL"),
             ])
+            limits = _load_context_limits(conn, tables)
             srow = conn.execute(
                 f"SELECT {select_cols} FROM sessions s WHERE s.session_id = ?",
                 (session_id,),
@@ -513,7 +566,7 @@ def session_events(raw_session_id: str | None, query: dict[str, list[str]]) -> d
 
             wt_map = {session_id: str(srow["worktree"] or "")}
             ev_stats, flag_stats, meta_by_sid = _load_session_stats(conn, tables, [session_id], wt_map)
-            session_obj = _format_session_row(srow, ev_stats, flag_stats, meta_by_sid)
+            session_obj = _format_session_row(srow, ev_stats, flag_stats, meta_by_sid, limits)
 
             flags_list: list[dict[str, Any]] = []
             flags_by_event: dict[str, list[dict[str, Any]]] = defaultdict(list)
