@@ -353,8 +353,18 @@ int main(int argc, char* argv[]) {
     check(desk != nullptr, "codex classroom desk present");
     if (desk) {
       check(desk->speech_label()->text().contains("working on classroom"), "desk speech shown");
+      check(!desk->speech_label()->text().contains("third line"), "desk speech trimmed to two lines");
+      check(desk->speech_label()->maximumHeight() <= desk->speech_label()->fontMetrics().lineSpacing() * 2,
+            "desk speech capped at two visual lines");
       check(!desk->fill_bar()->isVisible(), "fill bar hidden when context_fill absent");
     }
+    screen.agent_traces_tab()->set_snapshot(snap);
+    QApplication::processEvents();
+    check(screen.agent_traces_tab()->classroom_mode(), "classroom mode stays on after render");
+    check(screen.agent_traces_tab()->classroom_view()->isVisible(),
+          "classroom view stays visible after render");
+    check(!screen.agent_traces_tab()->agent_tiles_strip()->isVisible(),
+          "agent tile strip stays hidden while classroom is on");
 
     screen.classroom_toggle()->click();
     QApplication::processEvents();

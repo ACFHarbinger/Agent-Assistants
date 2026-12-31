@@ -143,8 +143,8 @@ void AgentTracesTab::render_agent_tiles() {
   clear_box_layout(agent_tiles_layout_);
   const auto tiles = compute_agent_tiles(snapshot_, pinned_agents_);
   rendered_agent_tiles_ = static_cast<int>(tiles.size());
-  agent_tiles_strip_->setVisible(!tiles.empty());
-  if (tiles.empty()) return;
+  agent_tiles_strip_->setVisible(!classroom_mode_ && !tiles.empty());
+  if (classroom_mode_ || tiles.empty()) return;
 
   for (const auto& tile : tiles) {
     auto* card = new QFrame(agent_tiles_strip_);

@@ -3,16 +3,19 @@
 #include "agent_traces_classroom.hpp"
 #include "agent_traces_tab.hpp"
 
+#include <QColor>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QImageReader>
 #include <QLayoutItem>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
 #include <QVBoxLayout>
+#include <QtGlobal>
 
 #include <algorithm>
 #include <functional>
@@ -117,8 +120,23 @@ QPixmap load_classroom_sprite(const QWidget* theme_source, const std::string& ag
     });
     if (!path.isEmpty()) {
       QImageReader reader(path);
-      const QImage img = reader.read();
-      if (!img.isNull()) return QPixmap::fromImage(img);
+      QImage img = reader.read();
+      if (!img.isNull()) {
+        img = img.convertToFormat(QImage::Format_ARGB32);
+        const char* tone = "muted";
+        if (state == ClassroomSpriteState::Working) tone = "ok";
+        else if (state == ClassroomSpriteState::Free) tone = "info";
+        else if (state == ClassroomSpriteState::Flagged) tone = "error";
+        const QColor fill = ui::theme_color(theme_source, QString::fromLatin1(tone));
+        for (int y = 0; y < img.height(); ++y) {
+          auto* line = reinterpret_cast<QRgb*>(img.scanLine(y));
+          for (int x = 0; x < img.width(); ++x) {
+            const int alpha = qAlpha(line[x]);
+            line[x] = qRgba(fill.red(), fill.green(), fill.blue(), alpha);
+          }
+        }
+        return QPixmap::fromImage(img);
+      }
     }
   }
   return paint_placeholder_silhouette(theme_source, state);
@@ -136,6 +154,7 @@ ClassroomDeskWidget::ClassroomDeskWidget(const ClassroomDesk& desk, QWidget* par
   speech_->setObjectName(QStringLiteral("classroomSpeech"));
   speech_->setWordWrap(true);
   speech_->setProperty("classroomSpeech", true);
+  speech_->setMaximumHeight(speech_->fontMetrics().lineSpacing() * 2);
   if (desk.speech.empty()) {
     speech_->setVisible(false);
   } else {
