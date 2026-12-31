@@ -1160,6 +1160,10 @@ did not are verbatim at the new pin.
 | `src/screens/tasks/tasks_screen_cards.cpp` | ca-only | Definitions split out of `tasks_screen.cpp`. |
 | `src/screens/tasks/tasks_screen_detail.hpp` | ca-only | Helpers and private types split out of `tasks_screen.cpp`. |
 | `src/screens/tasks/tasks_screen.hpp` | adapted | The widget owns a `TaskImageLoader`; cards show attachment thumbnails. |
+| `src/screens/telemetry/agent_traces_classroom.cpp` | ca-only | Classroom room layout, desks and session activation. |
+| `src/screens/telemetry/agent_traces_classroom.hpp` | ca-only | Classroom widgets for Agent Traces. |
+| `src/screens/telemetry/agent_traces_classroom_model.cpp` | ca-only | Groups sessions by repository and computes activity times. |
+| `src/screens/telemetry/agent_traces_classroom_model.hpp` | ca-only | Qt-free Classroom room and desk data. |
 | `src/screens/telemetry/agent_traces_inspector.cpp` | ca-only | Agent Traces inspector, artifact thumbnails and lightbox. |
 | `src/screens/telemetry/agent_traces_model.cpp` | ca-only | Qt-free Agent Traces parsers and CSV export. |
 | `src/screens/telemetry/agent_traces_model.hpp` | ca-only | Qt-free Agent Traces snapshot types. |
