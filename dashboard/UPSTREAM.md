@@ -34,8 +34,8 @@ did not are verbatim at the new pin.
 | `src/app/account_session.hpp` | ca-only | |
 | `src/app/command_palette_dialog.cpp` | adapted | Takes every colour and size from the theme of its window (the global stylesheet, `ui::theme_color`, `ui::theme_px`) in place of its own table for the old Velvet; the row delegate reads them when it paints, and the style draws the row. No theme name in the constructor. Opens larger at a larger text scale. |
 | `src/app/command_palette_dialog.hpp` | adapted | The constructor takes no theme name. |
-| `src/app/launcher_server_control.cpp` | verbatim | |
-| `src/app/launcher_server_control.hpp` | verbatim | |
+| `src/app/launcher_server_control.cpp` | adapted | Validates and applies launch options before restarting control. |
+| `src/app/launcher_server_control.hpp` | adapted | Passes the requested launch options to restart. |
 | `src/app/login_dialog.cpp` | ca-only | The account chooser. |
 | `src/app/login_dialog.hpp` | ca-only | |
 | `src/app/local_login_window.cpp` | ca-only | Machine account chooser: create, sign in, optional password. |
@@ -730,7 +730,7 @@ did not are verbatim at the new pin.
 | `src/screens/extract/player/player_session_detail.hpp` | ca-only | Helpers and private types split out of `player_session.cpp`. |
 | `src/screens/extract/player/player_session.hpp` | adapted | Extract tab fixes (2026-12-17): playback resolution preference. |
 | `src/screens/extract/player/scrub_bar_widget.cpp` | adapted | Its gaps follow the density. |
-| `src/screens/extract/player/scrub_bar_widget.hpp` | verbatim | |
+| `src/screens/extract/player/scrub_bar_widget.hpp` | adapted | Exposes hover time, visibility and the thumbnail for preview tests. |
 | `src/screens/extract/player/shortcuts.cpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `src/screens/extract/player/shortcuts.hpp` | adapted | Configurable mouse-wheel seek step range 10..60000 ms (ui.extract_wheel_seek_ms). |
 | `src/screens/extract/player/time_format.cpp` | verbatim | |
@@ -822,7 +822,7 @@ did not are verbatim at the new pin.
 | `src/screens/hpo/hpo_model.cpp` | verbatim | |
 | `src/screens/hpo/hpo_model.hpp` | verbatim | |
 | `src/screens/hpo/hpo_screen.cpp` | adapted | Its gaps follow the density. |
-| `src/screens/hpo/hpo_screen.hpp` | verbatim | |
+| `src/screens/hpo/hpo_screen.hpp` | adapted | Adds a data root and a badge to identify synthetic results. |
 | `src/screens/hpo/register.cpp` | verbatim | |
 | `src/screens/hpo/register.hpp` | verbatim | |
 | `src/screens/hints/hints_model.cpp` | ca-only | Hints store parser and typed payloads (#657). |
@@ -910,7 +910,7 @@ did not are verbatim at the new pin.
 | `src/screens/provenance/README.md` | adapted | Control port is 8878 (RP: 8877). |
 | `src/screens/provenance/provenance_model.cpp` | verbatim | |
 | `src/screens/provenance/provenance_model.hpp` | verbatim | |
-| `src/screens/provenance/provenance_screen.cpp` | verbatim | |
+| `src/screens/provenance/provenance_screen.cpp` | adapted | Settles superseded loads and ignores stale provenance replies. |
 | `src/screens/private_catalog/library_associations.hpp` | ca-only | Resolve direct and character-derived references for listing views. |
 | `src/screens/private_catalog/library_editor.cpp` | ca-only | Source and character details, relationships and images. |
 | `src/screens/private_catalog/library_editor.hpp` | ca-only | Session-bound listing editor. |
@@ -1069,11 +1069,11 @@ did not are verbatim at the new pin.
 | `src/screens/review/review_thumb_provider.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/review/review_thumb_provider.hpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `src/screens/search/README.md` | adapted | Control port is 8878 (RP: 8877). |
-| `src/screens/search/search_model.cpp` | verbatim | |
-| `src/screens/search/search_model.hpp` | verbatim | |
+| `src/screens/search/search_model.cpp` | adapted | Includes the next-page cursor and resolves the session role with a partner fallback. |
+| `src/screens/search/search_model.hpp` | adapted | Declares the optional cursor and role parser for paginated search. |
 | `src/screens/search/search_screen.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/search/search_screen_query.cpp` | ca-only | Definitions split out of `search_screen.cpp`. |
-| `src/screens/search/search_screen.hpp` | verbatim | |
+| `src/screens/search/search_screen.hpp` | adapted | Tracks request generations and the session role for preview and paging controls. |
 | `src/screens/server/register.cpp` | verbatim | |
 | `src/screens/server/register.hpp` | verbatim | |
 | `src/screens/server/server_core.cpp` | merged | The pinned-URL warning names both variables. |
@@ -1179,7 +1179,7 @@ did not are verbatim at the new pin.
 | `src/screens/telemetry/telemetry_widgets.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
 | `src/screens/telemetry/telemetry_widgets_charts.cpp` | ca-only | Definitions split out of `telemetry_widgets.cpp`. |
 | `src/screens/telemetry/telemetry_widgets_detail.hpp` | ca-only | Helpers and private types split out of `telemetry_widgets.cpp`. |
-| `src/screens/telemetry/telemetry_widgets.hpp` | verbatim | |
+| `src/screens/telemetry/telemetry_widgets.hpp` | adapted | Uses theme colours so plots follow dashboard appearance settings. |
 | `src/screens/time_log/README.md` | ca-only | Hands-on time log: Cross enters daily hand versus delegated minutes (#653). |
 | `src/screens/time_log/register.cpp` | ca-only | |
 | `src/screens/time_log/register.hpp` | ca-only | |
@@ -1188,8 +1188,8 @@ did not are verbatim at the new pin.
 | `src/screens/time_log/time_log_screen.cpp` | ca-only | Time Log widgets: blank fields until Cross records a day. |
 | `src/screens/time_log/time_log_screen.hpp` | ca-only | |
 | `src/screens/training/README.md` | adapted | Control port is 8878 (RP: 8877). |
-| `src/screens/training/training_model.cpp` | verbatim | |
-| `src/screens/training/training_model.hpp` | verbatim | |
+| `src/screens/training/training_model.cpp` | adapted | Matches saved checkpoint samples across runs for side-by-side comparison. |
+| `src/screens/training/training_model.hpp` | adapted | Defines run keys, saved samples and the comparison layout. |
 | `src/screens/training/training_screen.cpp` | adapted | Chart training runs from the selected local record with an accessible table. Colours come from the theme (`src/ui/theme/theme_colors.hpp`). Main buttons have object names. |
 | `src/screens/training/training_screen.hpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `src/screens/workbench/register.cpp` | verbatim | |
@@ -1433,7 +1433,7 @@ did not are verbatim at the new pin.
 | `test/screens/cast/cast_fake_server.hpp` | adapted | Answers `/cast/cards` for the Card Editor tab. |
 | `test/screens/cast/cast_fixtures.hpp` | verbatim | |
 | `test/screens/cast/cast_gui_smoke_test.cpp` | adapted | Checks Studio character and lineup navigation. |
-| `test/screens/cast/cast_gui_states_test.cpp` | verbatim | |
+| `test/screens/cast/cast_gui_states_test.cpp` | adapted | Checks that a failed health refresh preserves the last good data. |
 | `test/screens/cast/cast_gui_wheel_test.cpp` | verbatim | |
 | `test/screens/cast/fixtures/composition.json` | verbatim | |
 | `test/screens/cast/fixtures/error_invalid_cards.json` | verbatim | |
@@ -1460,8 +1460,6 @@ did not are verbatim at the new pin.
 | `test/screens/dataset/dataset_gui_smoke_test.cpp` | adapted | Offscreen smoke for findings cards, Select these, and the Same/Same structural hint (#60). |
 | `test/screens/daily_sketch/daily_sketch_core_test.cpp` | ca-only | Parses the daily sketch prompt, timer, and saved-only gallery (#655). |
 | `test/screens/daily_sketch/daily_sketch_gui_smoke_test.cpp` | ca-only | Offscreen smoke: prompt, timer, blank canvas, empty gallery (#655). |
-| `test/screens/dataset/dataset_core_test.cpp` | verbatim | |
-| `test/screens/dataset/dataset_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/drafts/drafts_core_test.cpp` | verbatim | |
 | `test/screens/drafts/drafts_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/drafts/drafts_live_test.cpp` | verbatim | |
@@ -1495,8 +1493,8 @@ did not are verbatim at the new pin.
 | `test/screens/figure_lab/view3d/figure_view3d_real_glb_test.cpp` | ca-only | Reads the host checkout's character GLBs in place; skips without them. |
 | `test/screens/figure_lab/view3d/figure_view3d_real_render_test.cpp` | ca-only | Renders one host character GLB in place; skips without it. |
 | `test/screens/figure_lab/view3d/synthetic_figure.hpp` | ca-only | Synthetic mannequin for the 3D tests. |
-| `test/screens/gallery/gallery_core_test.cpp` | verbatim | |
-| `test/screens/gallery/gallery_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/gallery/gallery_core_test.cpp` | adapted | Checks parsing of the truncated listing flag. |
+| `test/screens/gallery/gallery_gui_smoke_test.cpp` | adapted | Checks truncation feedback and rejects late replies from a previous folder. |
 | `test/screens/gallery/gallery_live_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_core_test.cpp` | verbatim | |
 | `test/screens/hpo/hpo_gui_smoke_test.cpp` | verbatim | |
@@ -1514,10 +1512,10 @@ did not are verbatim at the new pin.
 | `test/screens/lore_editor/lore_editor_core_test.cpp` | ca-only | Parses the hand-written atlas store and typed payloads (#649). |
 | `test/screens/lore_editor/lore_editor_gui_smoke_test.cpp` | ca-only | Offscreen smoke: typed entry and link fields, planted mismatch display (#649). |
 | `test/screens/media/media_core_test.cpp` | adapted | Bind media review to the displayed bytes and separate character fit. |
-| `test/screens/media/media_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/media/media_gui_smoke_test.cpp` | adapted | Checks truncation badges and protects the current folder from stale listings. |
 | `test/screens/media/media_live_test.cpp` | verbatim | |
 | `test/screens/overview/overview_core_test.cpp` | verbatim | |
-| `test/screens/overview/overview_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/overview/overview_gui_smoke_test.cpp` | adapted | Checks overlapping reloads and decoding of review links. |
 | `test/screens/overview/overview_live_test.cpp` | verbatim | |
 | `test/screens/playtests/playtests_core_test.cpp` | verbatim | |
 | `test/screens/playtests/playtests_gui_smoke_test.cpp` | verbatim | |
@@ -1529,7 +1527,7 @@ did not are verbatim at the new pin.
 | `test/screens/practice_drills/practice_drills_core_test.cpp` | ca-only | HITL practice drills (#650) core parse and submit payload. |
 | `test/screens/practice_drills/practice_drills_gui_smoke_test.cpp` | ca-only | HITL practice drills (#650) offscreen smoke; wrong attempt stays as written. |
 | `test/screens/provenance/provenance_core_test.cpp` | verbatim | |
-| `test/screens/provenance/provenance_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/provenance/provenance_gui_smoke_test.cpp` | adapted | Checks that a late reload cannot replace the latest result limit. |
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |
 | `test/screens/provenance_join/provenance_join_core_test.cpp` | ca-only | Provenance join core tests. |
 | `test/screens/provenance_join/provenance_join_gui_smoke_test.cpp` | ca-only | Provenance join GUI smoke; IsolatedSettings. |
@@ -1604,8 +1602,8 @@ did not are verbatim at the new pin.
 | `test/screens/review/review_gui_smoke_test.cpp` | adapted | Use palette roles, a bounded preview cache and model previews in Review. |
 | `test/screens/review/spaced_review_test.cpp` | ca-only | |
 | `test/screens/review/review_live_test.cpp` | verbatim | |
-| `test/screens/search/search_core_test.cpp` | verbatim | |
-| `test/screens/search/search_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/search/search_core_test.cpp` | adapted | Checks cursor serialization and fallback roles for missing or invalid sessions. |
+| `test/screens/search/search_gui_smoke_test.cpp` | adapted | Checks that a late preview cannot replace the current search. |
 | `test/screens/search/search_live_test.cpp` | verbatim | |
 | `test/screens/server/server_core_test.cpp` | merged | RP's tests with default port 8878; a saved port 8877 is kept (it is a setting). |
 | `test/screens/server/server_gui_smoke_test.cpp` | merged | RP's tests with default port 8878. |
@@ -1619,7 +1617,7 @@ did not are verbatim at the new pin.
 | `test/screens/stitch/stitch_gui_smoke_test.cpp` | adapted | Preserve digest-bound edits and restore disabled stitch edges. Bridge marks a registration-only input (#612). Expects the pan labeler tab. Covers the repair loupe, linked sliders and source-frame residual (#453). |
 | `test/screens/stitch/stitch_live_test.cpp` | adapted | Initialize both optional input identifiers for warning-clean builds. |
 | `test/screens/studio/studio_core_test.cpp` | verbatim | |
-| `test/screens/studio/studio_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/studio/studio_gui_smoke_test.cpp` | adapted | Checks that workflow errors remain visible regardless of board reply order. |
 | `test/screens/studio/studio_workspace_gui_smoke.cpp` | ca-only | Exercise the Studio workspace with synthetic locks and an in-memory mesh. |
 | `test/screens/studio/studio_models_gui_smoke.cpp` | ca-only | Interactive lineup, masking, station and variant checks. |
 | `test/screens/studio/studio_edit_gui_smoke.cpp` | ca-only | Synthetic edit and handoff smoke test plus a separate Blender integration test, skipped without STUDIO_TEST_BLENDER. |
@@ -1630,19 +1628,19 @@ did not are verbatim at the new pin.
 | `test/screens/tasks/tasks_image_window_gui_test.cpp` | ca-only | Native pixel detail, cursor zoom, panning, note and attachment interactions. |
 | `test/screens/tasks/tasks_scroll_gui_test.cpp` | ca-only | Scroll position after task actions, filtering and attachment expansion. |
 | `test/screens/tasks/tasks_core_test.cpp` | verbatim | |
-| `test/screens/tasks/tasks_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/tasks/tasks_gui_smoke_test.cpp` | adapted | Checks decoding of query values when following a task link. |
 | `test/screens/tasks/tasks_live_test.cpp` | verbatim | |
 | `test/screens/telemetry/agent_traces_core_test.cpp` | ca-only | Qt-free Agent Traces parser tests. |
 | `test/screens/telemetry/agent_traces_gui_smoke_test.cpp` | ca-only | Offscreen Agent Traces tab smoke test. |
-| `test/screens/telemetry/telemetry_core_test.cpp` | verbatim | |
+| `test/screens/telemetry/telemetry_core_test.cpp` | adapted | Checks replacement of refreshed rows, study fields and playtest scores. |
 | `test/screens/telemetry/telemetry_gui_smoke_test.cpp` | adapted | Also closes the screen with every request pending: a reply must not reach it. Checks that the Agent Traces tab is wired. |
 | `test/screens/time_log/time_log_core_test.cpp` | ca-only | Empty day stays empty; recorded minutes parse. |
 | `test/screens/time_log/time_log_gui_smoke_test.cpp` | ca-only | Offscreen Time Log smoke: blank fields on an empty day. |
-| `test/screens/training/training_core_test.cpp` | verbatim | |
+| `test/screens/training/training_core_test.cpp` | adapted | Checks epoch selection and saved sample alignment against a comparison fixture. |
 | `test/screens/training/training_gui_smoke_test.cpp` | adapted | Chart training runs from the selected local record with an accessible table. |
 | `test/screens/training/training_live_test.cpp` | verbatim | |
 | `test/screens/workbench/workbench_core_test.cpp` | verbatim | |
-| `test/screens/workbench/workbench_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/workbench/workbench_gui_smoke_test.cpp` | adapted | Checks that Stop reaches the run even when requested before launch completes. |
 | `test/screens/whiteboard/whiteboard_core_test.cpp` | ca-only |  |
 | `test/screens/whiteboard/whiteboard_gui_smoke_test.cpp` | ca-only | |
 | `test/support/control_gate.py` | ca-only | Lets the Python-driven tests skip (77) while control/ does not import. |
@@ -1706,3 +1704,31 @@ did not are verbatim at the new pin.
 | `test/app/api_client_owner_test.cpp` | ca-only | Destroyed owner drops `get_json` and `post_json` replies. |
 | `test/app/api_client_timeout_test.cpp` | ca-only | Default `ApiRequest` timeout is finite; a stalled reply times out; explicit `timeout_ms` 0 still waits. |
 | `test/core/contact_sheet_triage_test.cpp` | ca-only | Qt-free checks for shot grouping, bulk undo, hidden ledger and Bridge roles (#612). |
+| `src/screens/paintover/README.md` | ca-only | Layered painting workflow and test command (#656). |
+| `src/screens/paintover/paintover_canvas.cpp` | ca-only | Draws strokes and composites layers over a still. |
+| `src/screens/paintover/paintover_canvas.hpp` | ca-only | Canvas input and rendering interface. |
+| `src/screens/paintover/paintover_model.cpp` | ca-only | Stores and reloads painted layers and measures coverage. |
+| `src/screens/paintover/paintover_model.hpp` | ca-only | Layer, stroke and document types. |
+| `src/screens/paintover/paintover_screen.cpp` | ca-only | Connects painting, layer controls and document actions. |
+| `src/screens/paintover/paintover_screen.hpp` | ca-only | Paintover widget and screen interface. |
+| `src/screens/paintover/register.cpp` | ca-only | Creates the Paintover screen. |
+| `src/screens/paintover/register.hpp` | ca-only | Paintover screen factory declaration. |
+| `src/screens/stitch_lineage/register.cpp` | ca-only | Creates the Stitch Lineage screen. |
+| `src/screens/stitch_lineage/register.hpp` | ca-only | Stitch Lineage screen factory declaration. |
+| `src/screens/stitch_lineage/stitch_lineage_model.cpp` | ca-only | Parses stitch outputs and edit history for inspection (#454). |
+| `src/screens/stitch_lineage/stitch_lineage_model.hpp` | ca-only | Lineage output and history records. |
+| `src/screens/stitch_lineage/stitch_lineage_screen.cpp` | ca-only | Displays the selected output and its edit history. |
+| `src/screens/stitch_lineage/stitch_lineage_screen.hpp` | ca-only | Read-only lineage widget and screen interface. |
+| `src/screens/today/register.cpp` | ca-only | Creates the Today screen. |
+| `src/screens/today/register.hpp` | ca-only | Today screen factory declaration. |
+| `src/screens/today/today_core.cpp` | ca-only | Parses the daily summary and builds habit, inbox, grade and task requests. |
+| `src/screens/today/today_core.hpp` | ca-only | Daily summary records and request builders. |
+| `src/screens/today/today_screen.cpp` | ca-only | Connects daily activity views to control actions. |
+| `src/screens/today/today_screen.hpp` | ca-only | Today widget and screen interface. |
+| `test/screens/paintover/paintover_core_test.cpp` | ca-only | Tests the layered paintover document. |
+| `test/screens/paintover/paintover_gui_smoke_test.cpp` | ca-only | Exercises the Paintover screen offscreen. |
+| `test/screens/stitch_lineage/stitch_lineage_core_test.cpp` | ca-only | Tests parsing of stitch lineage records. |
+| `test/screens/stitch_lineage/stitch_lineage_gui_smoke_test.cpp` | ca-only | Exercises the read-only lineage screen offscreen. |
+| `test/screens/today/today_core_test.cpp` | ca-only | Tests daily summary parsing and action payloads. |
+| `test/screens/today/today_gui_smoke_test.cpp` | ca-only | Exercises Today controls offscreen. |
+| `test/screens/training/checkpoint_compare_fixture.json` | ca-only | Saved run samples for checkpoint comparison tests. |

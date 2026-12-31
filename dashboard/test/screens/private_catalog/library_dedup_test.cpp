@@ -74,15 +74,22 @@ class LibraryDedupTest final : public QObject {
       library->setText(against);
       scan->click();
       QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), 15000);
-      QVERIFY2(pairs->count() == 2, qPrintable(status->text()));
+      QVERIFY2(pairs->count() == 3, qPrintable(status->text()));
       QVERIFY(pairs->findItems("original-locked.png", Qt::MatchContains).isEmpty());
       QVERIFY(pairs->findItems("near.png", Qt::MatchContains).isEmpty());
-      QVERIFY2(hints->count() >= 1, qPrintable(status->text()));
-      QVERIFY(hints->findItems("near.png", Qt::MatchContains).size() == 1);
-      QVERIFY(!(hints->item(0)->flags() & Qt::ItemIsUserCheckable));
+      // Each of the four originals forms a hint with the resized image.
+      QCOMPARE(hints->count(), 4);
+      for (int i = 0; i < hints->count(); ++i) {
+        QVERIFY(hints->item(i)->text().contains("near.png"));
+        QVERIFY(!(hints->item(i)->flags() & Qt::ItemIsUserCheckable));
+      }
       QVERIFY(!move->isEnabled());
-      QCOMPARE(pairs->item(0)->checkState(), Qt::Unchecked);
-      QCOMPARE(pairs->item(1)->checkState(), Qt::Unchecked);
+      for (int i = 0; i < pairs->count(); ++i)
+        QCOMPARE(pairs->item(i)->checkState(), Qt::Unchecked);
+      // The locked original takes precedence over the copy in the comparison folder.
+      const auto copies = pairs->findItems("\ncopy.png", Qt::MatchEndsWith);
+      QCOMPARE(copies.size(), 1);
+      pairs->setCurrentItem(copies.front());
       int previews = 0;
       QString details;
       for (auto* label : dialog->findChildren<QLabel*>()) {
@@ -90,12 +97,12 @@ class LibraryDedupTest final : public QObject {
         details += label->text();
       }
       QCOMPARE(previews, 2);
-      QVERIFY(details.contains(keep));
+      QVERIFY(details.contains(locked));
       QVERIFY(details.contains(selected));
       QVERIFY(QFile::exists(selected));
       QVERIFY(!QDir(folder + "/_dupes").exists());
 
-      pairs->item(0)->setCheckState(Qt::Checked);
+      copies.front()->setCheckState(Qt::Checked);
       QVERIFY(move->isEnabled());
       for (auto answer : {QMessageBox::No, QMessageBox::Yes}) {
         bool confirmed = false;
