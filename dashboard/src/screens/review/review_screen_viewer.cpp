@@ -434,6 +434,13 @@ void ReviewWidget::show_grid_items(std::vector<GridItem> items) {
   items_ = std::move(items);
   open_key_.clear();
   compare_key_.clear();
+  selected_keys_.clear();
+  selection_anchor_.clear();
+  pinned_ = {};
+  pending_bulk_verdict_.clear();
+  bulk_preview_ready_ = false;
+  bulk_results_.clear();
+  undo_results_.clear();
   if (meta_panel_) meta_panel_->clear();
   if (viewer_) viewer_->setVisible(false);
   apply_filter_and_rebuild();

@@ -156,6 +156,7 @@ VerdictIndex index_verdicts(const JsonValue& payload) {
     for (const JsonValue& row : rows.array) {
       const std::string path = row.at("path").as_string();
       if (path.empty()) continue;
+      if (row.at("cleared").as_bool()) continue;
       const std::optional<std::string> tree = optional_string(row.at("worktree"));
       Verdict verdict = verdict_from_json(row);
       out[verdict_key(path, tree)] = verdict;

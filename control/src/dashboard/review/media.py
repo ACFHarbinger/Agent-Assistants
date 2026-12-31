@@ -338,19 +338,67 @@ def _locked_log() -> Iterator[Path]:
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
+def _load_rows_unlocked(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
 def _read_log() -> list[dict]:
     with _locked_log() as path:
-        if not path.is_file():
-            return []
-        rows = []
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(row, dict):
-                rows.append(row)
-        return rows
+        return _load_rows_unlocked(path)
+
+
+def _norm_rel(rel: str) -> str:
+    return "/".join(p for p in rel.split("/") if p)
+
+
+def _row_matches_item(row: dict, root_name: str, rel: str, tree: str | None) -> bool:
+    if row.get("root") != root_name:
+        return False
+    if str(row.get("path") or "") != rel:
+        return False
+    return str(row.get("worktree") or "") == str(tree or "")
+
+
+def _latest_row(rows: list[dict], root_name: str, rel: str, tree: str | None) -> dict | None:
+    latest = None
+    for row in rows:
+        if _row_matches_item(row, root_name, rel, tree):
+            latest = row
+    return latest
+
+
+def _row_for_op(rows: list[dict], root_name: str, rel: str, tree: str | None, op_id: str) -> dict | None:
+    found = None
+    for row in rows:
+        if _row_matches_item(row, root_name, rel, tree) and row.get("op_id") == op_id:
+            found = row
+    return found
+
+
+def _previous_row(rows: list[dict], root_name: str, rel: str, tree: str | None, before: dict) -> dict | None:
+    previous = None
+    for row in rows:
+        if row is before:
+            break
+        if _row_matches_item(row, root_name, rel, tree):
+            previous = row
+    return previous
+
+
+def _append_row(path: Path, row: dict) -> dict:
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
 
 
 def latest_verdicts(root_name: str, rel_dir: str = "", worktree_id: str | None = None) -> dict:
@@ -393,24 +441,15 @@ def latest_verdicts(root_name: str, rel_dir: str = "", worktree_id: str | None =
             path = _resolve_under(directories[tree], root_name, rel)
         except (JobError, OSError, RuntimeError):
             continue
+        if row.get("cleared") is True:
+            continue
         if _matches_file(row, path):
             current.append(row)
     return {"root": root_name, "worktree": worktree_id, "verdicts": current}
 
 
-def save_verdict(root_name: str, rel: str, verdict: str, note: str, watched_all: bool,
-                 worktree_id: str | None = None, score: int | None = None, *,
-                 wrong_for_character: bool | None = None, sha256: str | None = None,
-                 revision: str | None = None) -> dict:
-    if wrong_for_character is not None and type(wrong_for_character) is not bool:
-        raise JobError("wrong_for_character must be a boolean")
-    if verdict not in _VERDICTS:
-        raise JobError("verdict must be keep, maybe or reject")
-    if score is not None and (type(score) is not int or not 0 <= score <= 4):
-        raise JobError("score must be an integer from 0 to 4")
-    if len(note) > 2000:
-        raise JobError("note is too long")
-    tree = pick_tree(root_name, worktree_id)
+def _pin_media_bytes(root_name: str, rel: str, tree: str | None, sha256: str | None,
+                     revision: str | None) -> tuple[os.stat_result, str, str]:
     path, _ = file_info(root_name, rel, tree)
     # Pin the opened file and recheck the path after hashing. A stale preview or
     # a replacement mid-read must never stamp a rating onto different bytes.
@@ -426,27 +465,128 @@ def save_verdict(root_name: str, rel: str, verdict: str, note: str, watched_all:
                 raise JobError(conflict, 409)
     except OSError as exc:
         raise JobError(conflict, 409) from exc
+    return stat, token, digest
+
+
+def save_verdict(root_name: str, rel: str, verdict: str, note: str, watched_all: bool,
+                 worktree_id: str | None = None, score: int | None = None, *,
+                 wrong_for_character: bool | None = None, sha256: str | None = None,
+                 revision: str | None = None, op_id: str | None = None,
+                 cleared: bool = False, expect_op_id: str | None = None,
+                 undo_of: str | None = None) -> dict:
+    if undo_of:
+        return undo_verdict(root_name, rel, worktree_id, undo_of, op_id,
+                            sha256=sha256, revision=revision)
+    if wrong_for_character is not None and type(wrong_for_character) is not bool:
+        raise JobError("wrong_for_character must be a boolean")
+    if cleared:
+        if verdict not in ("", None) and verdict not in _VERDICTS:
+            raise JobError("verdict must be keep, maybe or reject")
+    elif verdict not in _VERDICTS:
+        raise JobError("verdict must be keep, maybe or reject")
+    if score is not None and (type(score) is not int or not 0 <= score <= 4):
+        raise JobError("score must be an integer from 0 to 4")
+    if len(note) > 2000:
+        raise JobError("note is too long")
+    if op_id is not None and (not isinstance(op_id, str) or not op_id or len(op_id) > 200):
+        raise JobError("op_id must be a short string")
+    if expect_op_id is not None and (not isinstance(expect_op_id, str) or not expect_op_id):
+        raise JobError("expect_op_id must be a string")
+    tree = pick_tree(root_name, worktree_id)
+    stat, token, digest = _pin_media_bytes(root_name, rel, tree, sha256, revision)
+    path_key = _norm_rel(rel)
     row = {
         "ts": int(time.time()),
         "root": root_name,
-        "path": "/".join(p for p in rel.split("/") if p),
+        "path": path_key,
         "size": stat.st_size,
         "sha256": digest,
         "revision": token,
-        "verdict": verdict,
         "watched_all": bool(watched_all),
         "note": note.strip(),
     }
+    if cleared:
+        row["cleared"] = True
+    else:
+        row["verdict"] = verdict
     if wrong_for_character is not None:
         row["wrong_for_character"] = wrong_for_character
     if score is not None:
         row["score"] = score
     if tree:
         row["worktree"] = tree
-    with _locked_log() as path:
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    return row
+    if op_id:
+        row["op_id"] = op_id
+    with _locked_log() as log_path:
+        rows = _load_rows_unlocked(log_path)
+        latest = _latest_row(rows, root_name, path_key, tree)
+        if expect_op_id is not None:
+            if latest is None or latest.get("op_id") != expect_op_id:
+                raise JobError("Another verdict changed this item.", 409)
+        if op_id:
+            prior = _row_for_op(rows, root_name, path_key, tree, op_id)
+            if prior is not None:
+                if latest is not None and latest.get("op_id") == op_id:
+                    return latest
+                raise JobError("A later verdict replaced this write.", 409)
+        return _append_row(log_path, row)
+
+
+def undo_verdict(root_name: str, rel: str, worktree_id: str | None, undo_of: str,
+                 op_id: str | None = None, *, sha256: str | None = None,
+                 revision: str | None = None) -> dict:
+    """Append a superseding verdict that restores the row before ``undo_of``.
+
+    If a later write replaced the bulk verdict, report the conflict and leave
+    that later verdict in place. Replaying the same undo is idempotent.
+    """
+    if not isinstance(undo_of, str) or not undo_of:
+        raise JobError("undo_of must be a string")
+    if op_id is not None and (not isinstance(op_id, str) or not op_id or len(op_id) > 200):
+        raise JobError("op_id must be a short string")
+    tree = pick_tree(root_name, worktree_id)
+    stat, token, digest = _pin_media_bytes(root_name, rel, tree, sha256, revision)
+    path_key = _norm_rel(rel)
+    with _locked_log() as log_path:
+        rows = _load_rows_unlocked(log_path)
+        latest = _latest_row(rows, root_name, path_key, tree)
+        if op_id:
+            prior_undo = _row_for_op(rows, root_name, path_key, tree, op_id)
+            if prior_undo is not None:
+                if latest is not None and latest.get("op_id") == op_id:
+                    return latest
+                raise JobError("A later verdict replaced this write.", 409)
+        if latest is None or latest.get("op_id") != undo_of:
+            raise JobError("Another verdict changed this item.", 409)
+        previous = _previous_row(rows, root_name, path_key, tree, latest)
+        row = {
+            "ts": int(time.time()),
+            "root": root_name,
+            "path": path_key,
+            "size": stat.st_size,
+            "sha256": digest,
+            "revision": token,
+            "undo_of": undo_of,
+        }
+        if tree:
+            row["worktree"] = tree
+        if op_id:
+            row["op_id"] = op_id
+        if previous is None or previous.get("cleared") is True:
+            row["cleared"] = True
+            row["note"] = ""
+            row["watched_all"] = False
+        else:
+            row["verdict"] = previous.get("verdict")
+            row["note"] = str(previous.get("note") or "")
+            row["watched_all"] = bool(previous.get("watched_all"))
+            if "score" in previous:
+                row["score"] = previous["score"]
+            if "wrong_for_character" in previous:
+                row["wrong_for_character"] = previous["wrong_for_character"]
+            if previous.get("sha256"):
+                row["sha256"] = previous["sha256"]
+        return _append_row(log_path, row)
 
 
 def pick_tree(root_name: str, worktree_id: str | None) -> str | None:
@@ -584,8 +724,8 @@ def _mark_reviewed(root_name: str, rel_dir: str, files: list[dict], worktree_id:
         rel = f"{prefix}/{entry['name']}" if prefix else entry["name"]
         tree = str(entry.get("worktree") or worktree_id or "")
         prior = latest.get((tree, rel))
-        entry["reviewed"] = prior is not None and _matches(
-            prior, entry["revision"], entry["size"], entry["mtime"])
+        entry["reviewed"] = (prior is not None and prior.get("cleared") is not True
+                             and _matches(prior, entry["revision"], entry["size"], entry["mtime"]))
         if prior and entry["reviewed"]:
             for key in ("score", "wrong_for_character", "sha256"):
                 if key in prior:

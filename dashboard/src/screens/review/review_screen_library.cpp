@@ -377,6 +377,7 @@ void ReviewWidget::apply_filter_and_rebuild() {
   rebuild_breadcrumbs();
   rebuild_grid();
   rebuild_viewer();
+  refresh_bulk_bar();
 }
 
 void ReviewWidget::rebuild_grid() {
@@ -488,7 +489,10 @@ void ReviewWidget::render_band() {
       menu.addAction(QStringLiteral("Mark read"), this, [this, item] { mark_seen_local(item); });
       menu.exec(static_cast<QWidget*>(sender())->mapToGlobal(pos));
     });
-    connect(cell, &QToolButton::clicked, this, [this, key] { open_item(key); });
+    connect(cell, &QToolButton::clicked, this, [this, key] { on_grid_clicked(key); });
+    const bool picked = selected_keys_.count(key) != 0;
+    cell->setProperty("bulk_selected", picked);
+    if (picked && !open) cell->setChecked(true);
     grid_cells_.insert(i, cell);
     cell->setGeometry(box);
     cell->show();

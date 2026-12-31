@@ -583,6 +583,50 @@ int main(int argc, char** argv) {
     }));
   }
 
+  // Bulk review (#541): pin a filtered selection, show hidden members, keep single-key triage.
+  {
+    FakeControl control;
+    control.reply("GET /media", 200, R"({"roots":[{"id":"concepts","present":true}]})");
+    control.reply("GET /media/unreviewed", 200, R"({"total":0,"by_root":{}})");
+    control.reply("GET /media/list?root=concepts", 200,
+                  R"({"root":"concepts","path":"","dirs":[],"files":[],"truncated":false})");
+    control.reply("GET /media/verdicts?root=concepts", 200, R"({"verdicts":[]})");
+    control.reply("GET /media/meta/list?root=concepts", 200, R"({"items":[]})");
+    control.reply("POST /media/verdict", 200, R"({"verdict":"keep","path":"a.png","op_id":"x"})");
+    ReviewWidget bulk;
+    bulk.set_api_client(control.make_client(&bulk));
+    bulk.resize(1280, 800);
+    bulk.show();
+    bulk.apply_nav_string("#/review?library=concepts");
+    assert(until([&] { return bulk.current_library() == Library::Concepts; }));
+    GridItem a = grid_item(Library::Concepts, Kind::Model, "keep-a.glb");
+    GridItem b = grid_item(Library::Concepts, Kind::Model, "hide-b.glb");
+    GridItem c = grid_item(Library::Concepts, Kind::Model, "keep-c.glb");
+    bulk.show_grid_items({a, b, c});
+    bulk.select_item(item_key(a), false, false);
+    bulk.select_item(item_key(b), true, false);
+    bulk.select_item(item_key(c), true, false);
+    QLineEdit* search = nullptr;
+    for (auto* edit : bulk.findChildren<QLineEdit*>()) {
+      if (edit->placeholderText().contains(QStringLiteral("Filter by filename"))) search = edit;
+    }
+    assert(search != nullptr);
+    search->setText(QStringLiteral("keep-"));
+    QApplication::processEvents();
+    assert(bulk.filtered_items().size() == 2);
+    bulk.request_bulk_verdict("keep");
+    const QString preview = bulk.bulk_preview_text();
+    assert(preview.contains(QStringLiteral("3 selected")));
+    assert(preview.contains(QStringLiteral("hide-b.glb")));
+    bulk.confirm_bulk_verdict();
+    assert(until([&] { return bulk.bulk_result_text().contains(QStringLiteral("Confirmed:")); }));
+    bulk.open_filtered_index(1);
+    assert(!bulk.open_key().empty());
+    QKeyEvent keep(QEvent::KeyPress, Qt::Key_K, Qt::NoModifier, QStringLiteral("k"));
+    QApplication::sendEvent(&bulk, &keep);
+    assert(until([&] { return control.count("POST", "/media/verdict") >= 4; }));
+  }
+
   std::cout << "review_gui_smoke_test OK (offscreen)\n";
   return 0;
 }

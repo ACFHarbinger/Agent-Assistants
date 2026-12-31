@@ -48,7 +48,9 @@ def save_verdict(r: Request):
         str(payload.get("verdict") or ""), str(payload.get("note") or ""),
         payload.get("watched_all") is True, _body_tree(payload), payload.get("score"),
         wrong_for_character=payload.get("wrong_for_character"),
-        sha256=payload.get("sha256"), revision=payload.get("revision"))
+        sha256=payload.get("sha256"), revision=payload.get("revision"),
+        op_id=payload.get("op_id"), cleared=payload.get("cleared") is True,
+        expect_op_id=payload.get("expect_op_id"), undo_of=payload.get("undo_of"))
 
 
 def unreviewed(r: Request):

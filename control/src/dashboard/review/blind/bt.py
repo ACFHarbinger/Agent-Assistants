@@ -52,7 +52,9 @@ def load_verdicts(path: Path | None = None) -> list[dict]:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and isinstance(row.get("path"), str) and row.get("verdict") in ("keep", "maybe", "reject"):
+        if not isinstance(row, dict) or not isinstance(row.get("path"), str):
+            continue
+        if row.get("cleared") is True or row.get("verdict") in ("keep", "maybe", "reject"):
             rows.append(row)
     return rows
 
@@ -70,6 +72,8 @@ def verdict_summary(path: Path | None = None) -> dict:
     scores: list[int] = []
     per_root: dict[str, int] = {}
     for row in latest.values():
+        if row.get("cleared") is True:
+            continue
         counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
         per_root[str(row.get("root") or "")] = per_root.get(str(row.get("root") or ""), 0) + 1
         score = row.get("score")
