@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.dashboard.review import ballots
+from src.server import serve
 from src.shared.errors import JobError
 
 _PNG_1X1 = (
@@ -41,10 +43,17 @@ class BallotHubTests(unittest.TestCase):
         res = ballots.list_ballots()
         self.assertEqual(res["total_ballots"], 0)
         self.assertEqual(res["ballots"], [])
-        self.assertEqual(len(res["families"]), 4)
+        self.assertEqual(len(res["families"]), 5)
         kinds = {f["kind"] for f in res["families"]}
         self.assertEqual(
-            kinds, {"card_bakeoff", "identity_pilot", "same_char_trial", "tag_proposals"}
+            kinds,
+            {
+                "card_bakeoff",
+                "identity_pilot",
+                "same_char_trial",
+                "tag_proposals",
+                "answer_first",
+            },
         )
 
     def test_all_four_families_discover_vote_image_and_export(self) -> None:
@@ -191,6 +200,146 @@ class BallotHubTests(unittest.TestCase):
         with self.assertRaises(JobError) as ctx2:
             ballots.get_ballot("../escape")
         self.assertEqual(ctx2.exception.status, 400)
+
+    def test_answer_first_gate_conceals_until_submitted_and_persists_over_http(self) -> None:
+        sources = self.data / "ballots" / "sources" / "design_gate"
+        sources.mkdir(parents=True)
+        (sources / "answer_first.json").write_text(
+            json.dumps({
+                "id": "design-gate-1",
+                "kind": "answer_first",
+                "title": "HITL-DASH Design Questions",
+                "issue": "#642",
+                "items": [
+                    {
+                        "item_id": "q-gate",
+                        "label": "Gate Semantics",
+                        "category": "design_question",
+                        "prompt": "Should agent proposals stay hidden on the wire until Cross submits?",
+                        "context": "Goal: avoid anchoring bias during design review.",
+                        # Attempted pre-fill in source manifest must be ignored.
+                        "human_answer": "auto-filled-should-not-appear",
+                        "agent_proposals": [
+                            {
+                                "option_id": "opt-a",
+                                "agent": "Claude Cross",
+                                "answer": "Withhold proposals in GET /ballots/{slug} until JSONL has human_answer.",
+                                "rationale": "Prevents inspecting network payloads before answering.",
+                            },
+                            {
+                                "option_id": "opt-b",
+                                "agent": "Grok Cross",
+                                "answer": "Allow empty quick-reveal when urgent.",
+                                "rationale": "Faster triage, weaker anchoring protection.",
+                            },
+                        ],
+                    }
+                ],
+            }),
+            encoding="utf-8",
+        )
+
+        hot = self.root / "hot"
+        playtests = self.root / "playtests"
+        with patch.dict(
+            os.environ,
+            {
+                "ROGUE_PLAY_HOT": str(hot),
+                "ROGUE_PLAY_PLAYTESTS_DIR": str(playtests),
+            },
+            clear=False,
+        ):
+            server = serve(port=0, catalog_bridge=MagicMock())
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+
+            def req(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+                conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+                try:
+                    raw = None if body is None else json.dumps(body).encode("utf-8")
+                    headers = {"Content-Type": "application/json"} if raw is not None else {}
+                    conn.request(method, path, body=raw, headers=headers)
+                    resp = conn.getresponse()
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+                finally:
+                    conn.close()
+
+            status, listing = req("GET", "/ballots")
+            self.assertEqual(status, 200)
+            self.assertEqual(listing["total_ballots"], 1)
+            slug = listing["ballots"][0]["slug"]
+
+            # 1. Before answer submission: proposals concealed & human_answer is empty
+            status, detail = req("GET", f"/ballots/{slug}")
+            self.assertEqual(status, 200)
+            self.assertTrue(detail["answer_first"])
+            item = detail["items"][0]
+            self.assertTrue(item["answer_first"])
+            self.assertFalse(item["revealed"])
+            self.assertEqual(item["human_answer"], "")
+            self.assertEqual(item["sealed_proposal_count"], 2)
+            self.assertEqual(item["agent_proposals"], [])
+
+            # 2. Blank / whitespace-only answer is rejected
+            status, err = req(
+                "POST",
+                f"/ballots/{slug}/vote",
+                {"item_id": "q-gate", "action": "answer", "human_answer": "   "},
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("empty", err["error"].lower())
+
+            # 3. Voting before submitting own answer is rejected
+            status, err_vote = req(
+                "POST",
+                f"/ballots/{slug}/vote",
+                {"item_id": "q-gate", "choice": "mine"},
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("answer", err_vote["error"].lower())
+
+            # 4. Submitting non-empty own answer persists & reveals agent proposals
+            own = "Keep proposals withheld server-side until a non-empty answer is persisted."
+            status, reveal = req(
+                "POST",
+                f"/ballots/{slug}/vote",
+                {
+                    "item_id": "q-gate",
+                    "action": "answer",
+                    "human_answer": own,
+                    "reviewer": "cross",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(reveal["ok"])
+            self.assertTrue(reveal["revealed"])
+            self.assertEqual(reveal["item"]["human_answer"], own)
+            self.assertEqual(len(reveal["item"]["agent_proposals"]), 2)
+            self.assertEqual(reveal["item"]["agent_proposals"][0]["agent"], "Claude Cross")
+            self.assertEqual(reveal["voted"], 0)
+
+            # 5. Reloading GET /ballots/{slug} keeps answer + revealed proposals
+            status, reloaded = req("GET", f"/ballots/{slug}")
+            self.assertEqual(status, 200)
+            self.assertTrue(reloaded["items"][0]["revealed"])
+            self.assertEqual(reloaded["items"][0]["human_answer"], own)
+            self.assertEqual(len(reloaded["items"][0]["agent_proposals"]), 2)
+
+            # 6. Voting after reveal succeeds and exports cleanly
+            status, voted = req(
+                "POST",
+                f"/ballots/{slug}/vote",
+                {"item_id": "q-gate", "choice": "mine", "note": "Server gate matches mine."},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(voted["voted"], 1)
+            self.assertEqual(voted["status"], "complete")
+
+            status, exported = req("POST", f"/ballots/{slug}/export", {})
+            self.assertEqual(status, 200)
+            exp_data = json.loads(Path(exported["export_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(exp_data["answers"]["q-gate"]["human_answer"], own)
+            self.assertEqual(exp_data["answers"]["q-gate"]["choice"], "mine")
 
 
 if __name__ == "__main__":

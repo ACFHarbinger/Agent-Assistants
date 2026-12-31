@@ -11,11 +11,15 @@
 
 class QCheckBox;
 class QComboBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
+class QScrollArea;
+class QVBoxLayout;
 class QWidget;
 
 namespace rp::dashboard {
@@ -41,9 +45,11 @@ class BallotHubWidget final : public QWidget {
   void apply_ballot_detail(const BallotDetail& detail);
   void select_item(int index);
   void trigger_choice(int option_index);
+  void submit_own_answer();
 
   int current_item_index() const { return current_index_; }
   const BallotDetail& current_detail() const { return detail_; }
+  bool is_current_item_locked() const;
 
  private:
   void build_ui();
@@ -52,6 +58,7 @@ class BallotHubWidget final : public QWidget {
   void load_ballot(const std::string& slug);
   void load_item_images();
   void update_item_view();
+  void update_answer_first_view(const BallotItem& item);
   void submit_vote(const std::string& choice);
   void export_current_ballot();
   void show_status(const QString& text, const char* tone = "muted");
@@ -80,9 +87,28 @@ class BallotHubWidget final : public QWidget {
   QProgressBar* progress_bar_ = nullptr;
   QLabel* item_meta_label_ = nullptr;
 
+  QWidget* image_compare_box_ = nullptr;
   QLabel* image_a_label_ = nullptr;
   QLabel* image_b_label_ = nullptr;
   QWidget* image_b_box_ = nullptr;
+
+  // Answer-first gate & side-by-side comparison (#642 / HITL-DASH)
+  QWidget* answer_first_box_ = nullptr;
+  QFrame* prompt_card_ = nullptr;
+  QLabel* prompt_kind_chip_ = nullptr;
+  QLabel* gate_status_chip_ = nullptr;
+  QLabel* prompt_label_ = nullptr;
+  QLabel* context_label_ = nullptr;
+  QFrame* human_pane_ = nullptr;
+  QLabel* human_state_chip_ = nullptr;
+  QPlainTextEdit* answer_edit_ = nullptr;
+  QPushButton* submit_answer_btn_ = nullptr;
+  QFrame* agent_pane_ = nullptr;
+  QLabel* agent_state_chip_ = nullptr;
+  QLabel* agent_sealed_label_ = nullptr;
+  QScrollArea* agent_scroll_ = nullptr;
+  QWidget* agent_cards_host_ = nullptr;
+  QVBoxLayout* agent_cards_layout_ = nullptr;
 
   QWidget* tags_recall_box_ = nullptr;
   QCheckBox* a_prop_check_ = nullptr;
@@ -105,7 +131,7 @@ class BallotHubScreen final : public Screen {
   explicit BallotHubScreen(QWidget* parent = nullptr);
   ScreenDescriptor descriptor() const override {
     return {"ballots", "Ballot Hub", "Art Review",
-            "Card bake-offs (#468-#470), identity pilot (#477), same-character trial (#521), tag proposals (#516)"};
+            "Card bake-offs (#468-#470), identity pilot (#477), same-character trial (#521), tag proposals (#516), answer-first design gate (#642)"};
   }
   QWidget* widget() override { return widget_; }
   void attach(const ScreenContext& ctx) override;

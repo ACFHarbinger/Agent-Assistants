@@ -97,11 +97,92 @@ void test_detail_navigation_and_payloads() {
   check(payload.find("\"Bprop\":\"yes\"") != std::string::npos, "payload has tags recall");
 }
 
+void test_answer_first_model_and_gate() {
+  check(!has_non_empty_answer(""), "empty answer rejected");
+  check(!has_non_empty_answer("   \n\t "), "whitespace answer rejected");
+  check(has_non_empty_answer("Keep strict gate"), "non-empty answer accepted");
+
+  // Sealed JSON must keep agent_proposals concealed even if present in mock input while unrevealed
+  const std::string locked_json = R"json({
+    "slug": "answer-first-design",
+    "kind": "answer_first",
+    "kind_label": "Answer-First Design Gate",
+    "sheet_id": "af-1",
+    "title": "Design Gate",
+    "issue": "#642",
+    "answer_first": true,
+    "total": 1,
+    "voted": 0,
+    "remaining": 1,
+    "status": "pending",
+    "items": [
+      {
+        "item_id": "q1",
+        "label": "Gate Question",
+        "category": "design_question",
+        "prompt": "Should choices stay locked before answer submission?",
+        "context": "Avoids prior bias.",
+        "answer_first": true,
+        "revealed": false,
+        "sealed_proposal_count": 2,
+        "human_answer": "",
+        "agent_proposals": [
+          {"option_id": "o1", "agent": "Claude Cross", "answer": "Lock it", "rationale": "Prevents anchoring"}
+        ],
+        "vote": null
+      }
+    ]
+  })json";
+  const auto locked = parse_ballot_detail(locked_json);
+  check(locked.answer_first, "detail answer_first parsed");
+  check(locked.items.size() == 1, "one answer_first item parsed");
+  check(is_answer_gate_locked(locked, locked.items[0]), "gate locked before human answer");
+  check(locked.items[0].agent_proposals.empty(), "unrevealed proposals stripped in parser");
+  check(locked.items[0].sealed_proposal_count == 2, "sealed proposal count preserved");
+
+  const std::string answer_payload =
+      build_answer_payload(locked.items[0], "Lock choices until submitted.", "cross");
+  check(answer_payload.find("\"action\":\"answer\"") != std::string::npos,
+        "answer payload has action=answer");
+  check(answer_payload.find("\"human_answer\":\"Lock choices until submitted.\"") !=
+            std::string::npos,
+        "answer payload has human_answer");
+
+  const std::string reply_json = R"json({
+    "ok": true,
+    "revealed": true,
+    "item": {
+      "item_id": "q1",
+      "label": "Gate Question",
+      "category": "design_question",
+      "prompt": "Should choices stay locked before answer submission?",
+      "answer_first": true,
+      "revealed": true,
+      "sealed_proposal_count": 2,
+      "human_answer": "Lock choices until submitted.",
+      "agent_proposals": [
+        {"option_id": "o1", "agent": "Claude Cross", "answer": "Lock it", "rationale": "Prevents anchoring"},
+        {"option_id": "o2", "agent": "Grok Cross", "answer": "Keep short", "rationale": "Faster review"}
+      ]
+    }
+  })json";
+  const auto revealed_item = parse_answer_reply_item(reply_json);
+  check(revealed_item.has_value(), "answer reply item parsed");
+  check(!is_answer_gate_locked(locked, *revealed_item), "gate unlocked after human answer");
+  check(revealed_item->agent_proposals.size() == 2, "revealed proposals parsed");
+  check(revealed_item->agent_proposals[0].agent == "Claude Cross", "proposal agent parsed");
+
+  const auto af_opts = choice_options_for_kind("answer_first");
+  check(af_opts.size() == 3 && af_opts[0].value == "mine" && af_opts[2].value == "synthesize",
+        "answer_first choices");
+}
+
 }  // namespace
 
 int main() {
   test_parse_list_and_filter();
   test_detail_navigation_and_payloads();
+  test_answer_first_model_and_gate();
   std::cout << "ballots_core_tests: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
   return g_failures == 0 ? 0 : 1;
 }
