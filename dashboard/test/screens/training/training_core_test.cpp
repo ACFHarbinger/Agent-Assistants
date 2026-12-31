@@ -1,5 +1,7 @@
 // Unit tests for the Qt-free Training core (#229).
+#include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 #include "screens/training/training_model.hpp"
@@ -98,6 +100,76 @@ int main() {
             launch_json.find("\"gpu_slot\":1") != std::string::npos &&
             launch_json.find("\"dry_run\":true") != std::string::npos,
         "launch payload");
+
+  const auto landmarks = landmark_epochs({9, 1, 7, 3, 3});
+  check(landmarks.size() == 3 && landmarks[0] == 1 && landmarks[1] == 3 && landmarks[2] == 9,
+        "first, nearest-to-median and last epochs");
+  const auto two = landmark_epochs({4, 1});
+  check(two.size() == 2 && two[0] == 1 && two[1] == 4, "two epochs give two rows");
+  const auto one = landmark_epochs({5});
+  check(one.size() == 1 && one[0] == 5, "one epoch gives one row");
+
+  const std::string fixture_path =
+      std::string(__FILE__).substr(0, std::string(__FILE__).find_last_of("/\\") + 1) +
+      "checkpoint_compare_fixture.json";
+  std::ifstream fixture_file(fixture_path);
+  check(static_cast<bool>(fixture_file), "open compare fixture");
+  std::ostringstream fixture_buf;
+  fixture_buf << fixture_file.rdbuf();
+  CompareFixture fixture;
+  check(parse_compare_fixture_json(fixture_buf.str(), fixture), "parse compare fixture");
+  check(fixture.runs.size() == 2, "fixture has two runs");
+  const SampleGrid grid = build_sample_grid(fixture.runs[0], fixture.runs[1]);
+  check(grid.epochs.size() == 3 && grid.epochs[0] == 1 && grid.epochs[1] == 3 && grid.epochs[2] == 9,
+        "fixture grid uses first, median and last epochs");
+  check(grid.matched == 17, "fixture lines up 17 pairs");
+  check(grid.unmatched == 1, "fixture has one unmatched cell");
+  int empty_right = 0;
+  int filled_from_left = 0;
+  for (const SamplePair& pair : grid.pairs) {
+    if (pair.left.present && pair.right.present) {
+      check(pair.left.sample.path != pair.right.sample.path, "matched pair keeps each run's path");
+    }
+    if (!pair.right.present) {
+      ++empty_right;
+      check(!pair.right.present && pair.right.sample.path.empty(), "unmatched right cell stays empty");
+      if (pair.left.present && pair.right.sample.path == pair.left.sample.path) ++filled_from_left;
+    }
+    if (!pair.left.present) {
+      check(pair.left.sample.path.empty(), "unmatched left cell stays empty");
+    }
+  }
+  check(empty_right == 1 && filled_from_left == 0, "unmatched cell is shown empty, not filled");
+
+  const auto steps = union_sample_steps(fixture.runs[0], fixture.runs[1]);
+  check(steps.size() == 4 && steps[0] == 100 && steps[1] == 300 && steps[2] == 700 && steps[3] == 900,
+        "slider steps are the union of saved sample steps");
+  const SliderView shared = slider_at_step(fixture.runs[0], fixture.runs[1], 300, "run-a");
+  check(shared.left.has_sample && shared.right.has_sample, "slider moves both runs to the same step");
+  check(shared.left.status.find("step 300") != std::string::npos &&
+            shared.right.status.find("step 300") != std::string::npos,
+        "shared step is named for both runs");
+  const SliderView missing = slider_at_step(fixture.runs[0], fixture.runs[1], 700, "run-a");
+  check(missing.left.has_sample && !missing.right.has_sample, "one run can lack a sample at the step");
+  check(missing.right.status.find("has no sample at step 700") != std::string::npos,
+        "slider says a run has no sample there");
+  check(missing.diff_from_base.find("no sample at step 700") != std::string::npos,
+        "base-run diff reports the missing sample");
+
+  check(fixture.has_sweep && fixture.sweep.columns.size() == 3, "sweep fixture has three children");
+  check(fixture.sweep.columns[0].value == "8" && fixture.sweep.columns[1].value == "16" &&
+            fixture.sweep.columns[2].value == "32",
+        "sweep headers are the changed values");
+  int sweep_empty = 0;
+  for (const auto& row : fixture.sweep.cells) {
+    for (const SampleCell& cell : row) {
+      if (!cell.present) {
+        ++sweep_empty;
+        check(cell.sample.path.empty(), "sweep missing cell stays empty");
+      }
+    }
+  }
+  check(sweep_empty == 1, "sweep grid shows the missing cell");
 
   if (failures == 0) std::cout << "training_core_tests OK\n";
   return failures == 0 ? 0 : 1;

@@ -15,6 +15,7 @@
 #include <QUrl>
 #include <QListWidgetItem>
 #include <QScrollArea>
+#include <QAbstractItemView>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -232,6 +233,77 @@ void TrainingWidget::build_ui() {
   wb_body->addWidget(wb_tabs, 2);
   wb_layout->addLayout(wb_body);
   root->addWidget(wb_group);
+
+  auto* compare_group = new QFrame(this);
+  compare_group->setObjectName("checkpointCompare");
+  compare_group->setFrameShape(QFrame::StyledPanel);
+  auto* compare_layout = new QVBoxLayout(compare_group);
+  compare_layout->addWidget(new QLabel(
+      QStringLiteral("Compare saved checkpoint samples. Nothing here renders a new image."),
+      compare_group));
+  compare_tabs_ = new QTabWidget(compare_group);
+  compare_tabs_->setObjectName("compareTabs");
+
+  auto* grid_page = new QWidget(compare_tabs_);
+  auto* grid_layout = new QVBoxLayout(grid_page);
+  sample_grid_status_ = new QLabel(grid_page);
+  sample_grid_status_->setObjectName("sampleGridStatus");
+  sample_grid_status_->setWordWrap(true);
+  sample_grid_table_ = new QTableWidget(grid_page);
+  sample_grid_table_->setObjectName("sampleGrid");
+  sample_grid_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  sample_grid_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  grid_layout->addWidget(sample_grid_status_);
+  grid_layout->addWidget(sample_grid_table_, 1);
+  compare_tabs_->addTab(grid_page, QStringLiteral("Sample grid"));
+
+  auto* slider_page = new QWidget(compare_tabs_);
+  auto* slider_layout = new QVBoxLayout(slider_page);
+  auto* slider_row = new QHBoxLayout();
+  compare_base_combo_ = new QComboBox(slider_page);
+  compare_base_combo_->setObjectName("compareBase");
+  step_slider_ = new QSlider(Qt::Horizontal, slider_page);
+  step_slider_->setObjectName("stepSlider");
+  step_slider_->setEnabled(false);
+  slider_row->addWidget(new QLabel(QStringLiteral("Base run"), slider_page));
+  slider_row->addWidget(compare_base_combo_);
+  slider_row->addWidget(step_slider_, 1);
+  slider_layout->addLayout(slider_row);
+  slider_status_ = new QLabel(slider_page);
+  slider_status_->setObjectName("sliderStatus");
+  slider_status_->setWordWrap(true);
+  slider_diff_ = new QLabel(slider_page);
+  slider_diff_->setObjectName("sliderDiff");
+  slider_diff_->setWordWrap(true);
+  slider_table_ = new QTableWidget(slider_page);
+  slider_table_->setObjectName("sliderSamples");
+  slider_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  slider_layout->addWidget(slider_status_);
+  slider_layout->addWidget(slider_diff_);
+  slider_layout->addWidget(slider_table_, 1);
+  compare_tabs_->addTab(slider_page, QStringLiteral("Step slider"));
+
+  auto* sweep_page = new QWidget(compare_tabs_);
+  auto* sweep_layout = new QVBoxLayout(sweep_page);
+  sweep_status_ = new QLabel(sweep_page);
+  sweep_status_->setObjectName("sweepStatus");
+  sweep_status_->setWordWrap(true);
+  sweep_table_ = new QTableWidget(sweep_page);
+  sweep_table_->setObjectName("sweepGrid");
+  sweep_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  sweep_layout->addWidget(sweep_status_);
+  sweep_layout->addWidget(sweep_table_, 1);
+  compare_tabs_->addTab(sweep_page, QStringLiteral("Sweep grid"));
+
+  compare_layout->addWidget(compare_tabs_, 1);
+  root->addWidget(compare_group);
+  connect(step_slider_, &QSlider::valueChanged, this, [this](int) { rebuild_slider_view(); });
+  connect(compare_base_combo_, &QComboBox::currentIndexChanged, this, [this](int index) {
+    if (index < 0 || index >= static_cast<int>(compare_.runs.size())) return;
+    compare_base_id_ = compare_.runs[static_cast<size_t>(index)].id;
+    rebuild_slider_view();
+  });
+  rebuild_compare_views();
 
   wb_poll_timer_ = new QTimer(this);
   wb_poll_timer_->setInterval(1500);
@@ -593,6 +665,226 @@ void TrainingWidget::launch_workbench_run() {
       load_workbench_runs();
     }
   });
+}
+
+bool TrainingWidget::load_compare_json(const std::string& body) {
+  CompareFixture parsed;
+  if (!parse_compare_fixture_json(body, parsed) || parsed.runs.size() < 2) return false;
+  compare_ = std::move(parsed);
+  compare_base_id_ = compare_.runs.front().id;
+  rebuild_compare_views();
+  return true;
+}
+
+int TrainingWidget::compare_step() const {
+  if (compare_steps_.empty() || step_slider_ == nullptr) return -1;
+  const int index = step_slider_->value();
+  if (index < 0 || index >= static_cast<int>(compare_steps_.size())) return -1;
+  return compare_steps_[static_cast<size_t>(index)];
+}
+
+QString TrainingWidget::compare_slider_status() const {
+  return slider_status_ ? slider_status_->text() : QString();
+}
+
+void TrainingWidget::set_compare_step_index(int index) {
+  if (step_slider_ == nullptr || compare_steps_.empty()) return;
+  if (index < 0) index = 0;
+  if (index >= static_cast<int>(compare_steps_.size())) {
+    index = static_cast<int>(compare_steps_.size()) - 1;
+  }
+  step_slider_->setValue(index);
+}
+
+void TrainingWidget::set_compare_base_run(const std::string& id) {
+  compare_base_id_ = id;
+  if (compare_base_combo_ == nullptr) return;
+  for (int i = 0; i < compare_base_combo_->count(); ++i) {
+    if (compare_base_combo_->itemData(i).toString().toStdString() == id) {
+      compare_base_combo_->setCurrentIndex(i);
+      break;
+    }
+  }
+  rebuild_slider_view();
+}
+
+void TrainingWidget::rebuild_compare_views() {
+  compare_grid_ = SampleGrid{};
+  sweep_grid_ = SweepGrid{};
+  compare_steps_.clear();
+  if (compare_.runs.size() >= 2) {
+    compare_grid_ = build_sample_grid(compare_.runs[0], compare_.runs[1]);
+    compare_steps_ = union_sample_steps(compare_.runs[0], compare_.runs[1]);
+  }
+  if (compare_.has_sweep) sweep_grid_ = compare_.sweep;
+  if (compare_base_combo_ != nullptr) {
+    const QSignalBlocker blocker(compare_base_combo_);
+    compare_base_combo_->clear();
+    for (const SampleRun& run : compare_.runs) {
+      compare_base_combo_->addItem(QString::fromStdString(run.name.empty() ? run.id : run.name),
+                                   QString::fromStdString(run.id));
+    }
+    if (!compare_base_id_.empty()) {
+      for (int i = 0; i < compare_base_combo_->count(); ++i) {
+        if (compare_base_combo_->itemData(i).toString().toStdString() == compare_base_id_) {
+          compare_base_combo_->setCurrentIndex(i);
+          break;
+        }
+      }
+    }
+  }
+  if (step_slider_ != nullptr) {
+    const QSignalBlocker blocker(step_slider_);
+    if (compare_steps_.empty()) {
+      step_slider_->setEnabled(false);
+      step_slider_->setRange(0, 0);
+    } else {
+      step_slider_->setEnabled(true);
+      step_slider_->setRange(0, static_cast<int>(compare_steps_.size()) - 1);
+      if (step_slider_->value() > step_slider_->maximum()) step_slider_->setValue(0);
+    }
+  }
+  rebuild_sample_grid();
+  rebuild_slider_view();
+  rebuild_sweep_grid();
+}
+
+void TrainingWidget::rebuild_sample_grid() {
+  if (sample_grid_table_ == nullptr || sample_grid_status_ == nullptr) return;
+  sample_grid_table_->clear();
+  if (compare_.runs.size() < 2) {
+    sample_grid_status_->setText(QStringLiteral("Load two runs with saved samples to compare."));
+    sample_grid_table_->setRowCount(0);
+    sample_grid_table_->setColumnCount(0);
+    return;
+  }
+  const QString left_name = QString::fromStdString(
+      compare_.runs[0].name.empty() ? compare_.runs[0].id : compare_.runs[0].name);
+  const QString right_name = QString::fromStdString(
+      compare_.runs[1].name.empty() ? compare_.runs[1].id : compare_.runs[1].name);
+  sample_grid_table_->setColumnCount(6);
+  sample_grid_table_->setHorizontalHeaderLabels(
+      {QStringLiteral("Epoch"), QStringLiteral("Prompt / seed"), QStringLiteral("Strength"),
+       left_name, right_name, QStringLiteral("Pair")});
+  sample_grid_table_->setRowCount(static_cast<int>(compare_grid_.pairs.size()));
+  for (int row = 0; row < static_cast<int>(compare_grid_.pairs.size()); ++row) {
+    const SamplePair& pair = compare_grid_.pairs[static_cast<size_t>(row)];
+    sample_grid_table_->setItem(row, 0, new QTableWidgetItem(QString::number(pair.key.epoch)));
+    QString prompt = QString::fromStdString(pair.key.prompt);
+    if (!pair.key.prompt_revision.empty()) {
+      prompt += QStringLiteral(" @") + QString::fromStdString(pair.key.prompt_revision);
+    }
+    prompt += QStringLiteral(" · seed ") + QString::fromStdString(pair.key.seed);
+    sample_grid_table_->setItem(row, 1, new QTableWidgetItem(prompt));
+    sample_grid_table_->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(pair.key.strength)));
+    sample_grid_table_->setItem(
+        row, 3, new QTableWidgetItem(pair.left.present ? QString::fromStdString(pair.left.sample.path)
+                                                       : QStringLiteral("empty")));
+    sample_grid_table_->setItem(
+        row, 4, new QTableWidgetItem(pair.right.present ? QString::fromStdString(pair.right.sample.path)
+                                                        : QStringLiteral("empty")));
+    sample_grid_table_->setItem(
+        row, 5, new QTableWidgetItem(pair.left.present && pair.right.present ? QStringLiteral("matched")
+                                                                            : QStringLiteral("unmatched")));
+  }
+  QString epochs;
+  for (size_t i = 0; i < compare_grid_.epochs.size(); ++i) {
+    if (i) epochs += QStringLiteral(", ");
+    epochs += QString::number(compare_grid_.epochs[i]);
+  }
+  sample_grid_status_->setText(
+      QStringLiteral("Epochs %1 · %2 matched pairs · %3 unmatched. Missing cells stay empty.")
+          .arg(epochs, QString::number(compare_grid_.matched), QString::number(compare_grid_.unmatched)));
+}
+
+void TrainingWidget::rebuild_slider_view() {
+  if (slider_status_ == nullptr || slider_diff_ == nullptr || slider_table_ == nullptr) return;
+  slider_table_->clear();
+  if (compare_.runs.size() < 2 || compare_steps_.empty()) {
+    slider_status_->setText(QStringLiteral("No saved sample steps to slide through."));
+    slider_diff_->clear();
+    slider_table_->setRowCount(0);
+    slider_table_->setColumnCount(0);
+    return;
+  }
+  const int step = compare_step();
+  const SliderView view =
+      slider_at_step(compare_.runs[0], compare_.runs[1], step, compare_base_id_);
+  slider_status_->setText(QStringLiteral("Step %1 · %2 · %3")
+                              .arg(QString::number(step), QString::fromStdString(view.left.status),
+                                   QString::fromStdString(view.right.status)));
+  slider_diff_->setText(QString::fromStdString(view.diff_from_base));
+
+  slider_table_->setColumnCount(3);
+  slider_table_->setHorizontalHeaderLabels(
+      {QStringLiteral("Cell"),
+       QString::fromStdString(compare_.runs[0].name.empty() ? compare_.runs[0].id : compare_.runs[0].name),
+       QString::fromStdString(compare_.runs[1].name.empty() ? compare_.runs[1].id : compare_.runs[1].name)});
+  std::vector<SampleKey> keys;
+  auto collect = [&](const SampleRun& run) {
+    for (const SavedSample& sample : run.samples) {
+      if (sample.step != step) continue;
+      const SampleKey key = sample_key(sample);
+      bool seen = false;
+      for (const SampleKey& existing : keys) {
+        if (same_sample_key(existing, key)) {
+          seen = true;
+          break;
+        }
+      }
+      if (!seen) keys.push_back(key);
+    }
+  };
+  collect(compare_.runs[0]);
+  collect(compare_.runs[1]);
+  slider_table_->setRowCount(static_cast<int>(keys.size()));
+  auto path_at = [&](const SampleRun& run, const SampleKey& key) {
+    for (const SavedSample& sample : run.samples) {
+      if (sample.step == step && same_sample_key(sample_key(sample), key)) {
+        return QString::fromStdString(sample.path);
+      }
+    }
+    return QStringLiteral("empty");
+  };
+  for (int row = 0; row < static_cast<int>(keys.size()); ++row) {
+    const SampleKey& key = keys[static_cast<size_t>(row)];
+    slider_table_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(sample_key_label(key))));
+    slider_table_->setItem(row, 1, new QTableWidgetItem(path_at(compare_.runs[0], key)));
+    slider_table_->setItem(row, 2, new QTableWidgetItem(path_at(compare_.runs[1], key)));
+  }
+}
+
+void TrainingWidget::rebuild_sweep_grid() {
+  if (sweep_table_ == nullptr || sweep_status_ == nullptr) return;
+  sweep_table_->clear();
+  if (!compare_.has_sweep || sweep_grid_.columns.empty()) {
+    sweep_status_->setText(QStringLiteral("No saved sweep samples."));
+    sweep_table_->setRowCount(0);
+    sweep_table_->setColumnCount(0);
+    return;
+  }
+  sweep_table_->setColumnCount(1 + static_cast<int>(sweep_grid_.columns.size()));
+  QStringList headers{QStringLiteral("Epoch / prompt / seed / strength")};
+  for (const SweepColumn& column : sweep_grid_.columns) {
+    headers << QString::fromStdString(sweep_grid_.changed + " " + column.value);
+  }
+  sweep_table_->setHorizontalHeaderLabels(headers);
+  sweep_table_->setRowCount(static_cast<int>(sweep_grid_.rows.size()));
+  int missing = 0;
+  for (int row = 0; row < static_cast<int>(sweep_grid_.rows.size()); ++row) {
+    sweep_table_->setItem(
+        row, 0, new QTableWidgetItem(QString::fromStdString(sample_key_label(sweep_grid_.rows[static_cast<size_t>(row)]))));
+    for (int col = 0; col < static_cast<int>(sweep_grid_.columns.size()); ++col) {
+      const SampleCell& cell = sweep_grid_.cells[static_cast<size_t>(row)][static_cast<size_t>(col)];
+      if (!cell.present) ++missing;
+      sweep_table_->setItem(row, col + 1,
+                            new QTableWidgetItem(cell.present ? QString::fromStdString(cell.sample.path)
+                                                              : QStringLiteral("empty")));
+    }
+  }
+  sweep_status_->setText(QStringLiteral("Sweep by %1 · %2 rows · %3 empty cells.")
+                             .arg(QString::fromStdString(sweep_grid_.changed),
+                                  QString::number(sweep_grid_.rows.size()), QString::number(missing)));
 }
 
 void TrainingWidget::stop_selected_workbench_run() {
