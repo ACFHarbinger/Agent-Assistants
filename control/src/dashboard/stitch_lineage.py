@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
+
+from common.paths import repo_root
 
 from src.dashboard.review import extract as _extract
 from src.shared.errors import JobError
@@ -22,12 +26,25 @@ _MAX_HISTORY = 2000
 _MAX_FRAMES = 500
 
 
-def _edit_history():
-    try:
-        from pipeline.src.anim import edit_history
-    except ImportError as exc:
-        raise JobError(f"stitch edit history is not available: {exc}", 503) from exc
-    return edit_history
+_EDIT = "rp-stitch-edit@1"
+_LINEAGE = "rp-stitch-lineage@1"
+
+
+def _verify(doc: dict, output: Path) -> None:
+    """Keep the one authoritative, stdlib-only verifier in a host child process."""
+    if Path(doc["output_path"]).resolve() != output:
+        raise ValueError("lineage describes another output")
+    result = subprocess.run(
+        [sys.executable, "-c", (
+            "import json, sys\n"
+            "from pipeline.src.anim.edit_history import verify_lineage\n"
+            "verify_lineage(json.load(sys.stdin))\n"
+        )],
+        cwd=repo_root(), input=json.dumps(doc), capture_output=True, text=True, timeout=60, check=False,
+    )
+    if result.returncode:
+        lines = result.stderr.strip().splitlines()
+        raise ValueError(lines[-1] if lines else "lineage verification failed")
 
 
 def _allowed_roots() -> list[Path]:
@@ -39,8 +56,8 @@ def _allowed_roots() -> list[Path]:
             out_dir = str((job.get("payload") or {}).get("out_dir") or "").strip()
             if out_dir:
                 roots.append(Path(out_dir).expanduser().resolve())
-    except Exception:  # job store unavailable: fall back to the data root only
-        pass
+    except (OSError, ValueError, JobError, RuntimeError):
+        return [data_root()]
     return roots
 
 
@@ -75,10 +92,13 @@ def _adjustments_for(output: Path) -> Path:
     return output.with_name(f"{output.stem}_adjustments.json")
 
 
-def _history_candidates(output: Path, layout: dict[str, Path] | None) -> list[Path]:
+def _history_candidates(output: Path, adjustments: Path) -> list[Path]:
     found: list[Path] = []
-    if layout is not None:
-        found.append(layout["history"])
+    if adjustments.is_file():
+        if adjustments.name == "adjustments.json":
+            found.append(output.parent / "edit_history.jsonl")
+        elif not _STITCH_STEM.match(output.stem):
+            found.append(output.parent / f"{adjustments.stem}_edit_history.jsonl")
     match = _STITCH_STEM.match(output.stem)
     if match:
         found.append(output.parent / f"{match.group('stem')}_edit_history.jsonl")
@@ -231,32 +251,34 @@ def list_outputs() -> dict[str, Any]:
 
 def readout(path: object) -> dict[str, Any]:
     """Return history and lineage for one stitch output. Missing files are reported."""
-    eh = _edit_history()
     output = _output_for(path)
-    lineage_path = eh.lineage_path_for_output(output)
+    lineage_path = output.with_name(f"{output.stem}_lineage.json")
     adj_path = _adjustments_for(output)
-    layout = None
-    if adj_path.is_file():
-        layout = eh.layout_for(adj_path)
-        lineage_path = Path(layout["lineage"]) if Path(layout["lineage"]).is_file() else lineage_path
+    if output.name == "panorama.png" and (output.parent / "lineage.json").is_file():
+        lineage_path = output.parent / "lineage.json"
+    elif adj_path.is_file() and not _STITCH_STEM.match(output.stem):
+        alt = output.parent / f"{adj_path.stem}_lineage.json"
+        if alt.is_file():
+            lineage_path = alt
 
     history_info: dict[str, Any] | None = None
     history_path = None
-    for candidate in _history_candidates(output, layout):
+    candidates = _history_candidates(output, adj_path)
+    for candidate in candidates:
         if candidate.is_file():
             history_path = candidate
             break
     if history_path is None:
-        history_path = _history_candidates(output, layout)[0]
-    history_info = _read_history_readonly(history_path, eh.SCHEMA_EDIT)
+        history_path = candidates[0]
+    history_info = _read_history_readonly(history_path, _EDIT)
 
     lineage_doc, lineage_error = _read_json_object(lineage_path)
     lineage_missing = not lineage_path.is_file()
     schema_ok = True
-    if lineage_doc is not None and lineage_doc.get("schema") != eh.SCHEMA_LINEAGE:
+    if lineage_doc is not None and lineage_doc.get("schema") != _LINEAGE:
         schema_ok = False
         lineage_error = (
-            f"expected schema {eh.SCHEMA_LINEAGE!r}, got {lineage_doc.get('schema')!r}"
+            f"expected schema {_LINEAGE!r}, got {lineage_doc.get('schema')!r}"
         )
         lineage_doc = None
 
@@ -264,9 +286,9 @@ def readout(path: object) -> dict[str, Any]:
     verify_error = None
     if lineage_doc is not None and schema_ok:
         try:
-            eh.verify_lineage(lineage_doc)
+            _verify(lineage_doc, output)
             verify_ok = True
-        except (eh.EditHistoryError, FileNotFoundError, OSError, KeyError, TypeError, ValueError) as exc:
+        except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as exc:
             verify_ok = False
             verify_error = str(exc)
 
@@ -313,8 +335,8 @@ def readout(path: object) -> dict[str, Any]:
         "history": events,
         "lineage": _lineage_summary(lineage_doc),
         "wrote": False,
-        "schema_edit": eh.SCHEMA_EDIT,
-        "schema_lineage": eh.SCHEMA_LINEAGE,
+        "schema_edit": _EDIT,
+        "schema_lineage": _LINEAGE,
     }
 
 

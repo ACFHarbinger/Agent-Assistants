@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -9,10 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from rp_host import needs_host
 from src.dashboard import stitch_lineage
 from src.server import routes
 from src.shared.errors import JobError
+
+from rp_host import needs_host
 
 
 def _write(path: Path, text: str) -> None:
@@ -96,6 +98,26 @@ class StitchLineageTests(unittest.TestCase):
         self.assertFalse(snap["missing"]["lineage"])
         self.assertEqual(self.history.read_bytes(), before_history)
         self.assertEqual(self.lineage.read_bytes(), before_lineage)
+
+    def test_host_verifies_the_same_output_and_detects_changed_frame_bytes(self) -> None:
+        self._plant()
+        doc = json.loads(self.lineage.read_text())
+        doc["output_digest"] = hashlib.sha256(self.output.read_bytes()).hexdigest()
+        hashes = []
+        for row in doc["frames"]:
+            frame = Path(row["path"])
+            frame.write_bytes(frame.name.encode())
+            row["sha256"] = hashlib.sha256(frame.read_bytes()).hexdigest()
+            hashes.append(row["sha256"])
+        doc["source_digest"] = hashlib.sha256(json.dumps(hashes, separators=(",", ":")).encode()).hexdigest()
+        self.lineage.write_text(json.dumps(doc))
+        snap = stitch_lineage.readout(self.output)
+        self.assertTrue(snap["lineage_verified"], snap["lineage_verify_error"])
+        Path(doc["frames"][0]["path"]).write_bytes(b"edited")
+        self.assertFalse(stitch_lineage.readout(self.output)["lineage_verified"])
+        doc["output_path"] = str(self.out_dir / "different.png")
+        self.lineage.write_text(json.dumps(doc))
+        self.assertIn("another output", stitch_lineage.readout(self.output)["lineage_verify_error"])
 
     def test_missing_history_and_lineage_are_reported(self) -> None:
         snap = stitch_lineage.readout(self.output)
