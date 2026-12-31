@@ -64,8 +64,10 @@ DesignerView::DesignerView(QWidget* parent) : ViewBase(parent) {
   auto* pair_row = new QHBoxLayout;
   pick_left_ = new QPushButton(QStringLiteral("Pick left"), this);
   pick_left_->setObjectName(QStringLiteral("cast_pick_left"));
+  pick_left_->setAccessibleName(QStringLiteral("Pick left"));
   pick_right_ = new QPushButton(QStringLiteral("Pick right"), this);
   pick_right_->setObjectName(QStringLiteral("cast_pick_right"));
+  pick_right_->setAccessibleName(QStringLiteral("Pick right"));
   pair_row->addWidget(pick_left_);
   pair_row->addWidget(pick_right_);
   pair_row->addStretch(1);
@@ -100,6 +102,7 @@ QWidget* DesignerView::build_pickers(QWidget* parent) {
   stub_category_->setAccessibleName(QStringLiteral("Category of the card stub"));
   auto* copy = new QPushButton(QStringLiteral("Copy card stub"), box);
   copy->setObjectName(QStringLiteral("cast_copy_stub"));
+  copy->setAccessibleName(QStringLiteral("Copy card stub"));
   copy->setToolTip(QStringLiteral(
       "Copy a card stub of the picked traits to the clipboard; any it leaves out are named below"));
   row->addWidget(stub_category_, 1);
@@ -107,8 +110,10 @@ QWidget* DesignerView::build_pickers(QWidget* parent) {
   body->addLayout(row);
   auto* row2 = new QHBoxLayout;
   auto* clear = new QPushButton(QStringLiteral("Clear traits"), box);
+  clear->setAccessibleName(QStringLiteral("Clear traits"));
   auto* explorer = new QPushButton(QStringLiteral("Open HTML explorer"), box);
   explorer->setObjectName(QStringLiteral("cast_open_html"));
+  explorer->setAccessibleName(QStringLiteral("Open HTML explorer"));
   row2->addWidget(clear);
   row2->addWidget(explorer);
   body->addLayout(row2);
@@ -149,13 +154,17 @@ QWidget* DesignerView::build_results(QWidget* parent) {
   seed_->setAccessibleName(QStringLiteral("Seed"));
   auto* suggest = new QPushButton(QStringLiteral("Suggest"), ideas);
   suggest->setObjectName(QStringLiteral("cast_suggest"));
+  suggest->setAccessibleName(QStringLiteral("Suggest"));
   suggest->setToolTip(QStringLiteral("Trait sheets that keep the picked traits and fill gaps"));
   auto* again = new QPushButton(QStringLiteral("Reroll"), ideas);
   again->setObjectName(QStringLiteral("cast_reroll"));
+  again->setAccessibleName(QStringLiteral("Reroll"));
   use_ = new QPushButton(QStringLiteral("Use in pickers"), ideas);
+  use_->setAccessibleName(QStringLiteral("Use in pickers"));
   use_->setEnabled(false);
   copy_suggestion_ = new QPushButton(QStringLiteral("Copy its stub"), ideas);
   copy_suggestion_->setObjectName(QStringLiteral("cast_copy_suggestion"));
+  copy_suggestion_->setAccessibleName(QStringLiteral("Copy suggestion stub"));
   copy_suggestion_->setToolTip(
       QStringLiteral("Copy a card stub of the chosen suggestion to the clipboard"));
   copy_suggestion_->setEnabled(false);

@@ -8,7 +8,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeyEvent>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTreeWidget>
 
@@ -18,6 +22,7 @@
 
 #include "cast_fake_server.hpp"
 #include "ui/frame/layout_store.hpp"
+#include "screens/cast/cast_card_editor_view.hpp"
 #include "screens/cast/cast_characters_view.hpp"
 #include "screens/cast/cast_charts.hpp"
 #include "screens/cast/cast_designer_view.hpp"
@@ -324,6 +329,57 @@ void test_screen_registration() {
   delete screen.widget();
 }
 
+void test_view_persistence_and_accessible_labels(FakeServer& server) {
+  CastWidget first;
+  first.set_transport([&server](const ApiRequest& request, ApiCallback done) {
+    server.answer(request, done);
+  });
+  first.reload();
+  first.set_category("staff");
+  first.set_include_forms(false);
+  first.show_tab(Tab::Lookalikes);
+  first.lookalikes()->show_subtab(QStringLiteral("matrix"));
+  first.overview()->set_count_field(QStringLiteral("stats.build"));
+
+  const rp::dashboard::NavigationRequest saved_link = first.current_navigation();
+  CHECK(saved_link.params.at("tab") == "lookalikes");
+  CHECK(saved_link.params.at("subtab") == "matrix");
+  CHECK(saved_link.params.at("category") == "staff");
+
+  // Reopening CastWidget against the same LayoutStore restores view, subtab & filters.
+  CastWidget reopened;
+  reopened.set_transport([&server](const ApiRequest& request, ApiCallback done) {
+    server.answer(request, done);
+  });
+  reopened.reload();
+  CHECK(reopened.current_tab() == Tab::Lookalikes);
+  CHECK(reopened.lookalikes()->current_subtab_key() == "matrix");
+  CHECK(reopened.category() == "staff");
+  CHECK(!reopened.include_forms());
+  CHECK(reopened.overview()->count_field() == "stats.build");
+
+  // Reset layout restores defaults, then applying the deep link restores the exact view.
+  reopened.reset_layout();
+  CHECK(reopened.current_tab() == Tab::Overview);
+  CHECK(reopened.lookalikes()->current_subtab_key() == "map");
+  CHECK(reopened.category() == "all");
+  CHECK(!reopened.include_forms());
+
+  reopened.apply_navigation(saved_link);
+  CHECK(reopened.current_tab() == Tab::Lookalikes);
+  CHECK(reopened.lookalikes()->current_subtab_key() == "matrix");
+  CHECK(reopened.category() == "staff");
+
+  // Key interactive controls carry accessible names.
+  CHECK(!reopened.findChild<QTabWidget*>()->accessibleName().isEmpty());
+  CHECK(!reopened.lookalikes()->findChild<QTabWidget*>()->accessibleName().isEmpty());
+  CHECK(!reopened.card_editor()->filter_edit()->accessibleName().isEmpty());
+  CHECK(!reopened.card_editor()->card_tree()->accessibleName().isEmpty());
+  CHECK(!reopened.card_editor()->diff_viewer()->accessibleName().isEmpty());
+  CHECK(!reopened.card_editor()->error_list()->accessibleName().isEmpty());
+  reopened.reset_layout();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -348,6 +404,7 @@ int main(int argc, char** argv) {
   test_waiting_links(server);
   test_figure_lab_link(server);
   test_screen_registration();
+  test_view_persistence_and_accessible_labels(server);
 
   if (g_failures) {
     std::cerr << g_failures << " check(s) failed\n";

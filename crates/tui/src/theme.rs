@@ -32,9 +32,13 @@ impl ThemeName {
     }
 
     pub fn from_label(label: &str) -> Option<Self> {
+        let trimmed = label.trim();
+        if trimmed.eq_ignore_ascii_case("dark") {
+            return Some(ThemeName::Dark);
+        }
         Self::ALL
             .into_iter()
-            .find(|theme| theme.label().eq_ignore_ascii_case(label))
+            .find(|theme| theme.label().eq_ignore_ascii_case(trimmed))
     }
 
     pub fn next(self) -> Self {
@@ -110,6 +114,31 @@ impl Theme {
         self.error = Color::Reset;
         self.tab_inactive_fg = Color::Reset;
         self
+    }
+
+    /// Style for focused pills/buttons with an accent background.
+    /// Under `NO_COLOR`, uses `REVERSED` without emitting any ANSI colour.
+    pub fn pill_style(&self, bg: Color) -> Style {
+        if bg == Color::Reset {
+            Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            Style::default()
+                .fg(Color::Black)
+                .bg(bg)
+                .add_modifier(Modifier::BOLD)
+        }
+    }
+
+    /// Style for danger-confirm buttons, avoiding hardcoded white/black under `NO_COLOR`.
+    pub fn danger_confirm_style(&self, bg: Color) -> Style {
+        if bg == Color::Reset {
+            Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            Style::default()
+                .fg(Color::White)
+                .bg(bg)
+                .add_modifier(Modifier::BOLD)
+        }
     }
 
     fn palette(name: ThemeName) -> Self {
@@ -375,6 +404,8 @@ mod tests {
     fn from_label_is_case_insensitive_and_rejects_unknown_names() {
         assert_eq!(ThemeName::from_label("grok"), Some(ThemeName::Grok));
         assert_eq!(ThemeName::from_label("DRACULA"), Some(ThemeName::Dracula));
+        assert_eq!(ThemeName::from_label("dark"), Some(ThemeName::Dark));
+        assert_eq!(ThemeName::from_label("Dark (classic)"), Some(ThemeName::Dark));
         assert_eq!(ThemeName::from_label("nonexistent"), None);
     }
 

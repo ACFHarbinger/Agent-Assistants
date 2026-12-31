@@ -61,6 +61,7 @@ class CastWidget : public QWidget {
 
   void reload();
   void apply_navigation(const NavigationRequest& request);
+  NavigationRequest current_navigation() const;
   void reset_layout();
 
   void set_category(const QString& category);  // "all" or a category name

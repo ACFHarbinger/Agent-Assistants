@@ -103,10 +103,7 @@ pub fn draw_danger_modal(frame: &mut Frame, area: Rect, app: &AppState) {
     let confirm_focused = app.danger.focused_button == DangerButton::Confirm;
 
     let cancel_style = if cancel_focused {
-        Style::default()
-            .fg(Color::Black)
-            .bg(theme.accent)
-            .add_modifier(Modifier::BOLD)
+        theme.pill_style(theme.accent)
     } else {
         Style::default()
             .fg(theme.accent)
@@ -116,10 +113,7 @@ pub fn draw_danger_modal(frame: &mut Frame, area: Rect, app: &AppState) {
     let confirm_style = if !matched {
         Style::default().fg(theme.muted)
     } else if confirm_focused {
-        Style::default()
-            .fg(Color::White)
-            .bg(border_color)
-            .add_modifier(Modifier::BOLD)
+        theme.danger_confirm_style(border_color)
     } else {
         Style::default()
             .fg(border_color)

@@ -258,12 +258,14 @@ void CardEditorView::build_ui() {
 
   filter_edit_ = new QLineEdit(left);
   filter_edit_->setObjectName(QStringLiteral("card_editor_filter"));
+  filter_edit_->setAccessibleName(QStringLiteral("Filter cards"));
   filter_edit_->setPlaceholderText(QStringLiteral("Filter cards..."));
   filter_edit_->setClearButtonEnabled(true);
   left_layout->addWidget(filter_edit_);
 
   card_tree_ = new QTreeWidget(left);
   card_tree_->setObjectName(QStringLiteral("card_editor_tree"));
+  card_tree_->setAccessibleName(QStringLiteral("Character cards"));
   card_tree_->setHeaderHidden(true);
   card_tree_->setRootIsDecorated(true);
   card_tree_->setIndentation(14);
@@ -300,10 +302,13 @@ void CardEditorView::build_ui() {
 
   diff_btn_ = new QPushButton(QStringLiteral("Preview Diff"), right);
   diff_btn_->setObjectName(QStringLiteral("card_editor_diff_btn"));
+  diff_btn_->setAccessibleName(QStringLiteral("Preview diff"));
   save_btn_ = new QPushButton(QStringLiteral("Save Card"), right);
   save_btn_->setObjectName(QStringLiteral("card_editor_save_btn"));
+  save_btn_->setAccessibleName(QStringLiteral("Save card"));
   revert_btn_ = new QPushButton(QStringLiteral("Revert"), right);
   revert_btn_->setObjectName(QStringLiteral("card_editor_revert_btn"));
+  revert_btn_->setAccessibleName(QStringLiteral("Revert card edits"));
 
   top_bar->addWidget(diff_btn_);
   top_bar->addWidget(save_btn_);
@@ -335,6 +340,7 @@ void CardEditorView::build_ui() {
 
   error_list_ = new QListWidget(bottom);
   error_list_->setObjectName(QStringLiteral("card_editor_errors"));
+  error_list_->setAccessibleName(QStringLiteral("Card validation errors"));
   error_list_->setWordWrap(true);
   error_list_->setMaximumHeight(110);
   error_list_->setVisible(false);
@@ -346,6 +352,7 @@ void CardEditorView::build_ui() {
 
   diff_viewer_ = new QPlainTextEdit(bottom);
   diff_viewer_->setObjectName(QStringLiteral("card_editor_diff"));
+  diff_viewer_->setAccessibleName(QStringLiteral("Unified diff preview"));
   diff_viewer_->setReadOnly(true);
   diff_viewer_->setLineWrapMode(QPlainTextEdit::NoWrap);
   diff_viewer_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
@@ -995,11 +1002,14 @@ void CardEditorView::add_section_fields(QVBoxLayout* parent_layout, const QStrin
     QWidget* editor = build_field_widget(path, field_schema, required, val, found, box);
     const QString dotted = path.join(QLatin1Char('.'));
     editor->setObjectName(QStringLiteral("card_field_") + dotted);
+    const QString accessible = pretty_label(key);
+    editor->setAccessibleName(accessible);
     field_widgets_.insert(dotted, editor);
 
-    QString label_text = pretty_label(key);
+    QString label_text = accessible;
     if (required) label_text += QStringLiteral(" *");
     auto* label = new QLabel(label_text, box);
+    label->setBuddy(editor);
     const QString desc = field_schema.value(QStringLiteral("description")).toString();
     if (!desc.isEmpty()) {
       label->setToolTip(desc);
@@ -1123,6 +1133,8 @@ QWidget* CardEditorView::build_field_widget(const QStringList& path,
     auto* row = new QHBoxLayout(wrap);
     ui::theme_gaps(wrap, row, "space_sm", {"0"});
     auto* toggle = new QCheckBox(QStringLiteral("Set"), wrap);
+    toggle->setAccessibleName(QStringLiteral("Set ") + pretty_label(path.last()));
+    spin->setAccessibleName(pretty_label(path.last()));
     toggle->setChecked(has_num);
     spin->setEnabled(has_num);
     row->addWidget(toggle);
@@ -1167,6 +1179,8 @@ QWidget* CardEditorView::build_field_widget(const QStringList& path,
     auto* row = new QHBoxLayout(wrap);
     ui::theme_gaps(wrap, row, "space_sm", {"0"});
     auto* toggle = new QCheckBox(QStringLiteral("Set"), wrap);
+    toggle->setAccessibleName(QStringLiteral("Set ") + pretty_label(path.last()));
+    spin->setAccessibleName(pretty_label(path.last()));
     toggle->setChecked(has_num);
     spin->setEnabled(has_num);
     row->addWidget(toggle);

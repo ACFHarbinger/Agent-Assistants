@@ -28,6 +28,8 @@ class LookalikesView : public ViewBase {
   void set_radar(const Radar& radar);
   void set_selected(const QString& id) override;
   RadarChart* radar() const { return radar_; }
+  void show_subtab(const QString& key);
+  QString current_subtab_key() const;
   void reset_layout();
 
   ScatterChart* map() const { return map_; }

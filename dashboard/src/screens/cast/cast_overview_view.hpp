@@ -29,6 +29,7 @@ class OverviewView : public ViewBase {
   void set_selected(const QString& id) override;
   void set_count_field(const QString& path);
   QString count_field() const;
+  void reset_layout();
   QTableWidget* take() const { return take_; }
   QTableWidget* avoid() const { return avoid_; }
 

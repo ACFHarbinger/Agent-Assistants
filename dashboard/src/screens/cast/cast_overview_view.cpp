@@ -16,6 +16,7 @@
 #include "screens/cast/cast_model.hpp"
 #include "screens/cast/cast_trait_map.hpp"
 #include "screens/cast/cast_widgets.hpp"
+#include "ui/frame/layout_store.hpp"
 #include "ui/theme/theme_metrics.hpp"
 
 namespace rp::dashboard::cast {
@@ -141,8 +142,15 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   }
   explore_dial_ = new QSlider(Qt::Horizontal, trait_box);
   explore_dial_->setRange(0, 100);
-  explore_dial_->setValue(50);
+  explore_dial_->setValue(
+      common::LayoutStore::load_filter_int("cast", "overview_explore_dial", 50));
   explore_dial_->setAccessibleName(QStringLiteral("Explore or exploit"));
+  {
+    const QString saved_window = common::LayoutStore::load_filter_string(
+        "cast", "overview_map_window", QStringLiteral("ALL"));
+    const int idx = map_window_->findData(saved_window);
+    if (idx >= 0) map_window_->setCurrentIndex(idx);
+  }
   map_tools->addWidget(map_window_);
   map_tools->addWidget(explore_dial_, 1);
   body->addLayout(map_tools);
@@ -197,11 +205,29 @@ OverviewView::OverviewView(QWidget* parent) : ViewBase(parent) {
   outer->setContentsMargins(0, 0, 0, 0);
   outer->addWidget(scroll_page(page, this));
 
-  connect(count_field_, &QComboBox::currentIndexChanged, this, [this]() { fill_counts(); });
-  connect(representation_field_, &QComboBox::currentIndexChanged, this,
-          [this]() { fill_representation(); });
-  connect(map_window_, &QComboBox::currentIndexChanged, this, [this]() { fill_trait_map(); });
-  connect(explore_dial_, &QSlider::valueChanged, this, [this]() { fill_trait_map(); });
+  connect(count_field_, &QComboBox::currentIndexChanged, this, [this]() {
+    const QString path = count_field();
+    if (!path.isEmpty()) {
+      common::LayoutStore::save_filter_string("cast", "overview_count_field", path);
+    }
+    fill_counts();
+  });
+  connect(representation_field_, &QComboBox::currentIndexChanged, this, [this]() {
+    const QString path = representation_field_->currentData().toString();
+    if (!path.isEmpty()) {
+      common::LayoutStore::save_filter_string("cast", "overview_repr_field", path);
+    }
+    fill_representation();
+  });
+  connect(map_window_, &QComboBox::currentIndexChanged, this, [this]() {
+    common::LayoutStore::save_filter_string("cast", "overview_map_window",
+                                            map_window_->currentData().toString());
+    fill_trait_map();
+  });
+  connect(explore_dial_, &QSlider::valueChanged, this, [this](int val) {
+    common::LayoutStore::save_filter_int("cast", "overview_explore_dial", val);
+    fill_trait_map();
+  });
   connect(trait_map_, &TraitMapGrid::cell_picked, this,
           [this](const QStringList& ids, const QString&, const QString&) {
             if (!ids.isEmpty()) emit character_picked(ids.front());
@@ -270,20 +296,46 @@ void OverviewView::set_data(const Meta& meta, const View& view) {
       }
     }
   }
-  set_count_field(keep.isEmpty() ? QStringLiteral("stats.hair_colour") : keep);
+  const QString desired_count =
+      keep.isEmpty()
+          ? common::LayoutStore::load_filter_string("cast", "overview_count_field",
+                                                    QStringLiteral("stats.hair_colour"))
+          : keep;
+  set_count_field(desired_count);
   fill_counts();
   fill_gaps();
   fill_diversity();
   fill_next();
   fill_trait_map();
   {
+    const QString keep_repr = representation_field_->currentData().toString();
     const QSignalBlocker block(representation_field_);
     representation_field_->clear();
     for (const RepresentationField& field : view.representation.fields) {
       representation_field_->addItem(field_label(field.path), field.path);
     }
+    const QString desired_repr =
+        keep_repr.isEmpty()
+            ? common::LayoutStore::load_filter_string("cast", "overview_repr_field")
+            : keep_repr;
+    const int repr_idx = representation_field_->findData(desired_repr);
+    if (repr_idx >= 0) representation_field_->setCurrentIndex(repr_idx);
   }
   fill_representation();
+}
+
+void OverviewView::reset_layout() {
+  common::LayoutStore::save_filter_string("cast", "overview_count_field",
+                                          QStringLiteral("stats.hair_colour"));
+  common::LayoutStore::save_filter_string("cast", "overview_repr_field", QString());
+  common::LayoutStore::save_filter_string("cast", "overview_map_window",
+                                          QStringLiteral("ALL"));
+  common::LayoutStore::save_filter_int("cast", "overview_explore_dial", 50);
+  set_count_field(QStringLiteral("stats.hair_colour"));
+  if (representation_field_->count() > 0) representation_field_->setCurrentIndex(0);
+  const int win_idx = map_window_->findData(QStringLiteral("ALL"));
+  if (win_idx >= 0) map_window_->setCurrentIndex(win_idx);
+  explore_dial_->setValue(50);
 }
 
 void OverviewView::fill_trait_map() {

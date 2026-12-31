@@ -103,18 +103,12 @@ pub fn draw_composer_modal(frame: &mut Frame, area: Rect, app: &AppState) {
     // Intent tags row
     lines.push(Line::from(""));
     let task_tag_style = if app.composer.is_task_tag {
-        Style::default()
-            .fg(Color::Black)
-            .bg(theme.accent)
-            .add_modifier(Modifier::BOLD)
+        theme.pill_style(theme.accent)
     } else {
         Style::default().fg(theme.muted)
     };
     let wake_tag_style = if app.composer.is_wake_tag {
-        Style::default()
-            .fg(Color::Black)
-            .bg(theme.accent2)
-            .add_modifier(Modifier::BOLD)
+        theme.pill_style(theme.accent2)
     } else {
         Style::default().fg(theme.muted)
     };
@@ -199,13 +193,7 @@ pub fn draw_composer_modal(frame: &mut Frame, area: Rect, app: &AppState) {
 
 fn mode_span<'a>(label: &'a str, active: bool, theme: &crate::theme::Theme) -> Span<'a> {
     if active {
-        Span::styled(
-            format!(" [{label}] "),
-            Style::default()
-                .fg(Color::Black)
-                .bg(theme.accent)
-                .add_modifier(Modifier::BOLD),
-        )
+        Span::styled(format!(" [{label}] "), theme.pill_style(theme.accent))
     } else {
         Span::styled(format!("  {label}  "), Style::default().fg(theme.muted))
     }
