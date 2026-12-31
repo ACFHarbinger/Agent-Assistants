@@ -64,6 +64,10 @@ HELD_ENV = "ROGUE_PLAY_GPU_LOCK_HELD"
 DEVICES_ENV = "ROGUE_PLAY_GPU_LOCK_DEVICES"
 FD_ENV = "ROGUE_PLAY_GPU_LOCK_FD"
 TEST_NO_REAL_BUS_ENV = paths.TEST_NO_REAL_BUS_ENV
+DEFAULT_SLOT_COUNT = gpu_lock_bus.DEFAULT_SLOT_COUNT
+configured_slots = gpu_lock_bus.configured_slots
+bus_slot_states = gpu_lock_bus.bus_slot_states
+bus_report = gpu_lock_bus.bus_report
 _CUDA_ENV = "CUDA_VISIBLE_DEVICES"
 _REMOTE = re.compile(r"remote-[A-Za-z0-9_-]+")
 
