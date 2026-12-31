@@ -337,6 +337,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     playtests_qt
     bus_qt
     report_qt
+    stage_cursor_qt
     crawl_qt
     deduplicator_qt
     blind_qt

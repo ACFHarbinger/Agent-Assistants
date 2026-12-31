@@ -93,6 +93,8 @@ std::vector<ScreenDescriptor> default_screen_descriptors() {
        "Inspect training images, edit captions and review adapter briefs"},
       {"server", "Server", "Command & Telemetry",
        "Start, stop and attach the control server: health, PID, uptime, live log"},
+      {"stage-cursor", "Stage Cursor", "Creation & Pipeline",
+       "Step a finished run: overlay only after alignment, cached and unsampled marks, one cursor"},
       {"ca-home", "Agents Home", "Agents",
        "Control health and the agent screens"},
   };

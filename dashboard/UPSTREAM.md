@@ -1047,6 +1047,12 @@ did not are verbatim at the new pin.
 | `src/screens/stats/stats_model.hpp` | verbatim | |
 | `src/screens/stats/stats_screen.cpp` | verbatim | |
 | `src/screens/stats/stats_screen.hpp` | verbatim | |
+| `src/screens/stage_cursor/register.cpp` | ca-only | #556 first slice: Stage Cursor screen factory. |
+| `src/screens/stage_cursor/register.hpp` | ca-only | |
+| `src/screens/stage_cursor/stage_cursor_model.cpp` | ca-only | Alignment gate, cached/unsampled marks, one cursor per run. |
+| `src/screens/stage_cursor/stage_cursor_model.hpp` | ca-only | |
+| `src/screens/stage_cursor/stage_cursor_screen.cpp` | ca-only | Overlay vs two views, shared run cursor. |
+| `src/screens/stage_cursor/stage_cursor_screen.hpp` | ca-only | |
 | `src/screens/stitch/README.md` | adapted | Document digest-bound graph edits and repair comparisons. |
 | `src/screens/stitch/repair_compare.hpp` | ca-only | Inspect aligned original, repaired and residual pixels. |
 | `src/screens/stitch/repair_compare.cpp` | ca-only | Linked native-pixel repair views, loupe and source-frame residual (#453). |
@@ -1464,6 +1470,8 @@ did not are verbatim at the new pin.
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |
 | `test/screens/report/report_core_test.cpp` | verbatim | |
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/stage_cursor/stage_cursor_core_test.cpp` | ca-only | #556 alignment, cached/unsampled, cursor. |
+| `test/screens/stage_cursor/stage_cursor_gui_smoke_test.cpp` | ca-only | Offscreen overlay gate and shared cursor. |
 | `test/screens/research/benchlab/bench_core_test.cpp` | verbatim | |
 | `test/screens/research/benchlab/bench_gui_smoke_test.cpp` | adapted | Waits until findChildren reports exactly two OG tiles after rebuild_grid. |
 | `test/screens/research/benchlab/bench_web_smoke_test.cpp` | adapted | Checks the run comparison table on two generated runs: every matched cell, four known answers, keyboard, and the kept place. |

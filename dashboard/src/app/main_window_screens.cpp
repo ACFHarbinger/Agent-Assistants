@@ -64,6 +64,7 @@
 #include "screens/review/review_screen.hpp"
 #include "screens/search/search_screen.hpp"
 #include "screens/stats/stats_screen.hpp"
+#include "screens/stage_cursor/register.hpp"
 #include "screens/stitch/stitch_screen.hpp"
 #include "screens/stitch/workspace_screen.hpp"
 #include "screens/studio/register.hpp"
@@ -248,6 +249,9 @@ void MainWindow::register_default_screens() {
   reg(desc_or("workbench", "Graph Builder", "Creation & Pipeline",
               "ML-model & solver node editor validated against L0 rp-component@1 with L2 config export"),
       [this]() { return workbench::create_workbench_screen(stack_); });
+  reg(desc_or("stage-cursor", "Stage Cursor", "Creation & Pipeline",
+              "Step a finished run: overlay only after alignment, cached and unsampled marks, one cursor"),
+      [this]() { return stage_cursor::create_stage_cursor_screen(stack_); });
 
   reg(desc_or("crawl", "Crawl", "Dataset & Models", "Dataset source crawl runner"),
       []() { return std::make_unique<crawl::CrawlScreen>(); });

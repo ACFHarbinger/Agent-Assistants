@@ -491,6 +491,16 @@ add_screen_test(NAME server_core_tests DIR server SOURCES server_core_test.cpp L
 add_screen_test(NAME server_gui_smoke_test DIR server SOURCES server_gui_smoke_test.cpp
   LINK server_qt GUI ANY_QT)
 
+# ---- stage cursor (#556 / M-UX-26 first slice) -------------------------------
+add_screen(stage_cursor
+  CORE stage_cursor_model.cpp stage_cursor_model.hpp
+  CORE_LINK dashboard_core
+  QT stage_cursor_screen.cpp stage_cursor_screen.hpp register.cpp register.hpp)
+add_screen_test(NAME stage_cursor_core_tests DIR stage_cursor
+  SOURCES stage_cursor_core_test.cpp LINK stage_cursor_core)
+add_screen_test(NAME stage_cursor_gui_smoke_test DIR stage_cursor
+  SOURCES stage_cursor_gui_smoke_test.cpp LINK stage_cursor_qt screen_common_qt GUI)
+
 # ---- report, crawl, blind, editor --------------------------------------------
 add_screen(report ANY_QT API_CLIENT
   CORE report_model.cpp report_model.hpp

@@ -21,6 +21,7 @@ or not it has a row, so a new write under one of them is overseer-only without s
 from __future__ import annotations
 
 from src.agents.routes import ANY, OPEN, OVERSEER, Route
+from src.dashboard import stage_manifest
 from src.server.bus_sender import bus_sender_for
 from src.server.rp_handlers import (
     accept_draft,
@@ -436,6 +437,10 @@ _RESEARCH = (
     ("GET", "/research/gpu-lock", ANY, lambda r: research_runs.gpu_lock_state()),
     ("GET", _RR + "/{style_run}", ANY, research.run),
     ("GET", _RR + "/{style_run}/image", ANY, research.run_image, 200, PNG),
+    ("GET", _RR + "/{style_run}/stage-manifest", ANY,
+     lambda r: stage_manifest.get_manifest(r.args[0])),
+    ("GET", _RR + "/{style_run}/stage-preview", ANY,
+     lambda r: stage_manifest.get_preview(r.args[0], r.q("file")), 200, FROM_CALL),
     ("GET", _RR + "/{style_run}/graph", ANY, research.run_graph),
     ("PUT", _RR + "/{style_run}/t1", OVERSEER, research.save_t1),
 )
