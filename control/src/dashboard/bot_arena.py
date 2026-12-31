@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -184,16 +185,81 @@ def _encounters(root: Path | None) -> list[str]:
     return names or ["sample_encounter.json"]
 
 
+_MAX_SERIES_GAMES = 200
+_Z_95 = 1.959963984540054
+
+
+def _stub_path() -> Path | None:
+    candidate = Path(__file__).with_name("bot_arena_stub.py.example")
+    return candidate if candidate.is_file() else None
+
+
+def wilson_interval(wins: int, total: int, z: float = _Z_95) -> dict:
+    """Compute a 95% Wilson score confidence interval for a win count."""
+    if total <= 0:
+        return {"wins": 0, "total": 0, "rate": 0.0, "low": 0.0, "high": 0.0, "confidence": 0.95}
+    p = wins / total
+    z2 = z * z
+    denom = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)) / denom
+    return {
+        "wins": wins,
+        "total": total,
+        "rate": round(p, 6),
+        "low": round(max(0.0, center - half), 6),
+        "high": round(min(1.0, center + half), 6),
+        "confidence": 0.95,
+    }
+
+
+def _summarize_side(rows: list[dict]) -> dict:
+    wins = sum(1 for row in rows if row.get("outcome") == "win")
+    losses = sum(1 for row in rows if row.get("outcome") == "loss")
+    timeouts = sum(1 for row in rows if row.get("outcome") == "timeout")
+    total = len(rows)
+    ci = wilson_interval(wins, total)
+    return {
+        **ci,
+        "losses": losses,
+        "timeouts": timeouts,
+    }
+
+
+def _resolve_seeds(payload: dict) -> list[int]:
+    raw_seeds = payload.get("seeds")
+    if raw_seeds is not None:
+        if not isinstance(raw_seeds, list) or not raw_seeds:
+            raise JobError("seeds must be a non-empty list of non-negative integers")
+        if len(raw_seeds) > _MAX_SERIES_GAMES:
+            raise JobError(f"seeds cannot exceed {_MAX_SERIES_GAMES} games")
+        seeds: list[int] = []
+        for item in raw_seeds:
+            if isinstance(item, bool) or not isinstance(item, int) or item < 0:
+                raise JobError("each seed must be a non-negative integer")
+            seeds.append(item)
+        return seeds
+    seed = payload.get("seed", 1)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise JobError("seed must be a non-negative integer")
+    games = payload.get("games", 1)
+    if isinstance(games, bool) or not isinstance(games, int) or games < 1 or games > _MAX_SERIES_GAMES:
+        raise JobError(f"games must be an integer between 1 and {_MAX_SERIES_GAMES}")
+    return [seed + i for i in range(games)]
+
+
 def catalog() -> dict:
     root = _host_root()
     sim = find_rp_sim(root)
     host = ensure_host(root) if os.environ.get("BOT_ARENA_MOCK") != "1" else None
     mock = host is None
+    stub = _stub_path()
     return {
         "notice": _NOTICE,
         "authors_player": False,
         "players": list_players(),
         "players_dir": str(_players_dir()),
+        "stub_path": str(stub) if stub is not None else "",
         "bots": list(_BOTS),
         "encounters": _encounters(root),
         "rp_sim_available": sim is not None,
@@ -310,9 +376,7 @@ def run_match(payload: dict) -> dict:
     bot = str(payload.get("bot") or "greedy")
     if bot not in _BOTS:
         raise JobError("bot must be a built-in rp_sim policy")
-    seed = payload.get("seed", 1)
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
-        raise JobError("seed must be a non-negative integer")
+    seeds = _resolve_seeds(payload)
     encounter_name = str(payload.get("encounter") or "sample_encounter.json")
     root = _host_root()
     if root is None:
@@ -328,34 +392,45 @@ def run_match(payload: dict) -> dict:
 
     force_mock = os.environ.get("BOT_ARENA_MOCK") == "1" or bool(payload.get("mock"))
     host = None if force_mock else ensure_host(root)
-    if host is None:
-        player_result = _mock_player_match(player, seed)
-        engine = "mock"
-    else:
-        player_result = _run_player_host(host, root, player, seed=seed, encounter=encounter)
-        engine = "rules_core"
-
     sim = None if force_mock else find_rp_sim(root)
-    if sim is None:
-        bot_result = {
-            "engine": "mock",
-            "policy": bot,
-            "outcome": "unknown",
-            "turns": None,
-            "player_hp": None,
-            "seed": seed,
-            "note": "rp_sim binary missing; bot side mocked",
-        }
-    else:
-        bot_result = _run_rp_sim(sim, root, seed=seed, bot=bot, encounter=encounter)
+    engine = "mock" if host is None else "rules_core"
+
+    matches: list[dict] = []
+    player_rows: list[dict] = []
+    bot_rows: list[dict] = []
+    for run_seed in seeds:
+        if host is None:
+            player_result = _mock_player_match(player, run_seed)
+        else:
+            player_result = _run_player_host(host, root, player, seed=run_seed, encounter=encounter)
+        if sim is None:
+            bot_result = {
+                "engine": "mock",
+                "policy": bot,
+                "outcome": "unknown",
+                "turns": None,
+                "player_hp": None,
+                "seed": run_seed,
+                "note": "rp_sim binary missing; bot side mocked",
+            }
+        else:
+            bot_result = _run_rp_sim(sim, root, seed=run_seed, bot=bot, encounter=encounter)
+        player_rows.append(player_result)
+        bot_rows.append(bot_result)
+        matches.append({"seed": run_seed, "player": player_result, "bot": bot_result})
 
     return {
         "notice": _NOTICE,
         "authors_player": False,
         "player_path": str(player),
         "engine": engine,
-        "player": player_result,
-        "bot": bot_result,
+        "player": player_rows[0],
+        "bot": bot_rows[0],
         "encounter": encounter_name,
-        "seed": seed,
+        "seed": seeds[0],
+        "seeds": seeds,
+        "games": len(seeds),
+        "matches": matches,
+        "player_summary": _summarize_side(player_rows),
+        "bot_summary": _summarize_side(bot_rows),
     }

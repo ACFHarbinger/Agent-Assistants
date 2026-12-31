@@ -30,6 +30,9 @@ class BotArenaWidget : public QWidget {
   const Catalog& catalog() const { return catalog_; }
   const MatchResult& match() const { return match_; }
   QString result_text() const;
+  QString summary_text() const;
+  QString replay_seeds_text() const;
+  QString stub_hint_text() const;
 
  private:
   void build_ui();
@@ -42,13 +45,19 @@ class BotArenaWidget : public QWidget {
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
   QLabel* notice_ = nullptr;
   QLabel* engine_ = nullptr;
+  QLabel* stub_hint_ = nullptr;
   QLabel* result_ = nullptr;
+  QLabel* summary_ = nullptr;
   QLabel* error_ = nullptr;
   QComboBox* player_box_ = nullptr;
   QLineEdit* player_path_ = nullptr;
   QComboBox* bot_box_ = nullptr;
   QComboBox* encounter_box_ = nullptr;
   QSpinBox* seed_box_ = nullptr;
+  QSpinBox* games_box_ = nullptr;
+  QLineEdit* seeds_edit_ = nullptr;
+  QLineEdit* replay_seeds_ = nullptr;
+  QPushButton* replay_button_ = nullptr;
   QPushButton* run_button_ = nullptr;
 };
 
