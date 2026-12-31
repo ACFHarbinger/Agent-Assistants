@@ -25,6 +25,40 @@ def _rows(folder: Path) -> list[dict]:
 
 
 class ReportCardTests(unittest.TestCase):
+    def test_inclusive_cutoffs_and_large_loss_values(self):
+        rows = [{"step": 0, "loss": 1.0}, {"step": 1, "loss": 0.6, "val_loss": 0.8}]
+        card = report.card_from_rows(rows)
+        self.assertEqual(card["learned"]["colour"], "yellow")
+        self.assertEqual(card["overfit"]["colour"], "green")
+        large = [{"step": i, "loss": x} for i, x in enumerate([10**400, 1e308, 1e308])]
+        json.dumps(report.card_from_rows(large), allow_nan=False)
+    def test_future_or_invalid_steps_cannot_supply_a_validation_comparison(self):
+        rows = [{"step": 0, "val_loss": 0.1}, {"step": False, "loss": 0.2},
+                {"step": 2, "loss": 0.1}, {"step": 1, "loss": 0.9}]
+        card = report.card_from_rows(rows)
+        self.assertEqual(card["overfit"]["colour"], "abstain")
+        self.assertEqual(card["next"]["colour"], "abstain")
+        self.assertIn("and loss", card["overfit"]["source"])
+        self.assertEqual(report._series(rows, "loss"), [(1, 0.9), (2, 0.1)])
+
+    def test_repeat_step_is_one_observation(self):
+        rows = [{"step": 2, "loss": x} for x in (1, 0, 0, 0, 0)]
+        self.assertEqual(report.learned_answer(rows)["colour"], "abstain")
+
+    def test_tied_leaders_or_disconnected_ratings_do_not_separate(self):
+        rows = [{"ci95": bounds} for bounds in ([1, 2], [0.8, 1.2], [-2, -1])]
+        self.assertFalse(tournament._separated({"leaderboard": rows, "mle_exists": True}))
+        rows[1]["ci95"] = [0.1, 0.9]
+        self.assertFalse(tournament._separated({"leaderboard": rows, "mle_exists": False}))
+        self.assertTrue(tournament._separated({"leaderboard": rows, "mle_exists": True}))
+
+    def test_invalid_ballots_never_count_and_shuffle_preserves_intervals(self):
+        items, picks = tournament.thirty_pick_fixture()
+        with self.assertRaises(JobError):
+            tournament.ranking(items, [{"winner": "unknown", "loser": items[0]}])
+        self.assertEqual(tournament.ranking(items, picks), tournament.ranking(items, picks[::-1]))
+        self.assertEqual(tournament.keep_drop(items, picks, limit=30)["picks"], 24)
+
     def test_toy_run_matches_hand_reading(self):
         card = report.card_from_folder(FIXTURES / "toy", name="toy")
         learned, overfit, nxt = card["learned"], card["overfit"], card["next"]

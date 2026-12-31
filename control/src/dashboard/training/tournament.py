@@ -47,7 +47,9 @@ def _outcomes(picks: list[dict]) -> list[tuple[str, str]]:
 
 def ranking(items: list[str], picks: list[dict]) -> dict:
     items = _clean_items(items)
-    outcomes = _outcomes(picks)
+    outcomes = sorted(_outcomes(picks))
+    if len(outcomes) != len(picks) or any(a not in items or b not in items for a, b in outcomes):
+        raise JobError("pick must name two checkpoints in this tournament")
     fit = blind_bt.bt_fit(items, outcomes)
     boot = blind_bt.bt_bootstrap(items, outcomes)
     order = sorted(items, key=lambda name: (-fit["ratings"][name], name))
@@ -88,27 +90,31 @@ def replay_both_ways(items: list[str], picks: list[dict]) -> dict:
 
 def _separated(board: dict) -> bool:
     rows = board.get("leaderboard") or []
-    if len(rows) < 2:
+    if len(rows) < 2 or not board["mle_exists"]:
         return False
     top = rows[0]
     top_lo = top["ci95"][0]
-    return any(top_lo > other["ci95"][1] for other in rows[1:])
+    return all(top_lo > other["ci95"][1] for other in rows[1:])
 
 
 def keep_drop(items: list[str], picks: list[dict], *, limit: int = PICK_CAP) -> dict:
-    used = picks[: max(limit, 0)]
+    limit = min(PICK_CAP, max(1, limit))
+    used = picks[:limit]
     board = ranking(items, used)
     separated = _separated(board) and len(_outcomes(used)) >= 1
     enough = len(_outcomes(used)) >= limit
     if not enough:
         decision = "undecided"
         reason = f"need {limit} picks before keep or drop"
+    elif not board["mle_exists"]:
+        decision = "drop"
+        reason = "ratings cannot be estimated jointly from these picks"
     elif separated:
         decision = "keep"
-        reason = "intervals separate within 24 picks"
+        reason = f"intervals separate within {limit} picks"
     else:
         decision = "drop"
-        reason = "intervals still overlap after 24 picks"
+        reason = f"intervals still overlap after {limit} picks"
     return {
         "decision": decision,
         "separated": separated,
