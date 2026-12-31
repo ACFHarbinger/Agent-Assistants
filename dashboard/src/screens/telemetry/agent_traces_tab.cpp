@@ -209,7 +209,7 @@ void AgentTracesTab::build_ui() {
       compare_box, {QStringLiteral("Bucket"), QStringLiteral("Sessions"), QStringLiteral("Tokens"),
                     QStringLiteral("Avg Tokens"), QStringLiteral("Failure %"),
                     QStringLiteral("Loop %"), QStringLiteral("Flags (H/M/L)"),
-                    QStringLiteral("Rules (SB/SD/CDM/RL/RS)")});
+                    QStringLiteral("Rules (SB/SD/CDM/RL/RS/PR)")});
   compare_lay->addWidget(compare_table_, 1);
   connect(compare_mode_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
     update_compare_inputs();
@@ -466,8 +466,9 @@ void AgentTracesTab::render_compare() {
                    QString::fromStdString(format_rate_pct(b.failure_rate)),
                    QString::fromStdString(format_rate_pct(b.loop_rate)),
                    QStringLiteral("%1/%2/%3").arg(b.high_flags).arg(b.medium_flags).arg(b.low_flags),
-                   QStringLiteral("%1/%2/%3/%4/%5").arg(b.scope_breach_count).arg(b.silent_drop_count)
-                       .arg(b.claim_diff_mismatch_count).arg(b.retry_loop_count).arg(b.refusal_or_skip_count)},
+                   QStringLiteral("%1/%2/%3/%4/%5/%6").arg(b.scope_breach_count).arg(b.silent_drop_count)
+                       .arg(b.claim_diff_mismatch_count).arg(b.retry_loop_count).arg(b.refusal_or_skip_count)
+                       .arg(b.provider_rejection_count)},
                   tone, "");
   }
   if (snapshot_.compare_delta.valid) {

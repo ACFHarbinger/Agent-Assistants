@@ -34,6 +34,7 @@ _KNOWN_RULES = (
     "CLAIM_DIFF_MISMATCH",
     "RETRY_LOOP",
     "REFUSAL_OR_SKIP",
+    "PROVIDER_REJECTION",
 )
 _EMPTY_DB_NOTICE = (
     "No agent_traces.db found yet under data root (telemetry/agent_traces.db). "

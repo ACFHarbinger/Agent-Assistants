@@ -127,6 +127,7 @@ struct TraceCompareBucket {
   int64_t claim_diff_mismatch_count = 0;
   int64_t retry_loop_count = 0;
   int64_t refusal_or_skip_count = 0;
+  int64_t provider_rejection_count = 0;
 };
 
 struct TraceCompareDelta {

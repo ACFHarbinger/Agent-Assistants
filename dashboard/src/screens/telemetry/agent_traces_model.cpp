@@ -262,6 +262,7 @@ void parse_agent_traces_compare(const json_lite::Value& root, AgentTracesSnapsho
         b.claim_diff_mismatch_count = rc->int_or("CLAIM_DIFF_MISMATCH", 0);
         b.retry_loop_count = rc->int_or("RETRY_LOOP", 0);
         b.refusal_or_skip_count = rc->int_or("REFUSAL_OR_SKIP", 0);
+        b.provider_rejection_count = rc->int_or("PROVIDER_REJECTION", 0);
       }
       out.compare_buckets.push_back(std::move(b));
     }
