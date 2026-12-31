@@ -210,7 +210,7 @@ void test_desk_list(MainWindow& window, SettingsStore& settings) {
   check(tree->currentItem() && id_of(tree->currentItem()) == "tasks" && tree->currentItem()->isSelected(),
         "the open screen is the selected row of the desk's list");
   check(!tree->rootIsDecorated(), "a desk's list has no room for group arrows");
-  check(tree->topLevelItemCount() == 12, "eleven screens and one line, with no group above them");
+  check(tree->topLevelItemCount() == 13, "twelve screens and one line, with no group above them");
   check(rule && tree->indexOfTopLevelItem(rule) == 3, "the line is under the three pinned screens");
   check(rule && rule->flags() == Qt::NoItemFlags && id_of(rule).empty(),
         "the line is no screen and cannot be chosen");
@@ -352,6 +352,7 @@ void test_filter_and_keys(MainWindow& window, int every) {
     if (!run_command(window, "global.screen.next")) break;
     seen.push_back(window.active_screen_id());
     const std::string open = window.nav_desk();
+    if (window.active_screen_id() == "today") check(open == "all", "Today opens on All Screens");
     if (open != "all" && window.selected_nav_screen_id() != window.active_screen_id()) {
       check(false, "after Next the open screen " + window.active_screen_id() + " is selected on " + open);
     }
@@ -359,7 +360,8 @@ void test_filter_and_keys(MainWindow& window, int every) {
   std::sort(seen.begin(), seen.end());
   check(static_cast<int>(std::unique(seen.begin(), seen.end()) - seen.begin()) == every,
         "Next Screen reaches every screen from a desk");
-  check(window.active_screen_id() == "review" && window.nav_desk() == "review", "and comes back round");
+  check(window.active_screen_id() == "review" && window.nav_desk() == "all",
+        "cycling returns to Review and keeps All Screens after Today");
 }
 
 void test_setting_and_theme(MainWindow& window, SettingsStore& settings) {
