@@ -125,15 +125,8 @@ void AgentTracesTab::focus_agent_session(const std::string& agent, const std::st
 void AgentTracesTab::reload_watch_sessions() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || pinned_agents_.empty()) return;
-  const QString path = QString::fromStdString(build_agent_traces_sessions_path({}, 50));
-  api_->get_json(path, this, [this](const ApiResponse& resp) {
-    if (!resp.ok) return;
-    json_lite::Value root;
-    if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
-    parse_agent_traces_sessions(root, snapshot_);
-    render_agent_tiles();
-    emit watch_tiles_updated(watch_tiles());
-  });
+  const int gen = ++sessions_load_gen_;
+  load_sessions_page({}, 50, 0, gen, true, false);
 #endif
 }
 
@@ -142,8 +135,8 @@ void AgentTracesTab::render_agent_tiles() {
   clear_box_layout(agent_tiles_layout_);
   const auto tiles = compute_agent_tiles(snapshot_, pinned_agents_);
   rendered_agent_tiles_ = static_cast<int>(tiles.size());
-  agent_tiles_strip_->setVisible(!tiles.empty());
-  if (tiles.empty()) return;
+  agent_tiles_strip_->setVisible(!classroom_mode_ && !tiles.empty());
+  if (classroom_mode_ || tiles.empty()) return;
 
   for (const auto& tile : tiles) {
     auto* card = new QFrame(agent_tiles_strip_);

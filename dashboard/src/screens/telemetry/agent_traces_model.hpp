@@ -67,7 +67,14 @@ struct TraceSessionRow {
   int64_t artifact_count = 0;
   std::string latest_artifact;
   std::string latest_output;
+  bool has_last_input_context_tokens = false;
+  int64_t last_input_context_tokens = 0;
+  bool has_context_fill = false;
+  double context_fill = 0.0;
+  std::string last_event_at;
 };
+
+void parse_classroom_session_fields(const json_lite::Value& sv, TraceSessionRow& row);
 
 struct TraceEventRow {
   std::string event_id;
@@ -173,6 +180,7 @@ struct AgentTracesSnapshot {
 };
 
 void parse_agent_traces_sessions(const json_lite::Value& root, AgentTracesSnapshot& out);
+void merge_agent_traces_sessions_page(const json_lite::Value& root, AgentTracesSnapshot& out);
 void parse_agent_traces_events(const json_lite::Value& root, AgentTracesSnapshot& out);
 void parse_agent_traces_hotspots(const json_lite::Value& root, AgentTracesSnapshot& out);
 void parse_agent_traces_compare(const json_lite::Value& root, AgentTracesSnapshot& out);
@@ -181,8 +189,10 @@ std::vector<TraceSessionRow> filter_trace_sessions(const std::vector<TraceSessio
                                                    const AgentTracesFilter& filter);
 
 std::string percent_encode_component(const std::string& raw);
-std::string build_agent_traces_sessions_path(const AgentTracesFilter& filter, int limit = 100);
-std::string build_agent_traces_events_path(const std::string& session_id, int limit = 1000);
+std::string build_agent_traces_sessions_path(const AgentTracesFilter& filter, int limit = 100,
+                                            int offset = 0);
+std::string build_agent_traces_events_path(const std::string& session_id, int limit = 1000,
+                                          int offset = 0);
 std::string build_agent_traces_hotspots_path(const AgentTracesFilter& filter, int limit = 50);
 struct PinnedWatchTile {
   std::string agent;

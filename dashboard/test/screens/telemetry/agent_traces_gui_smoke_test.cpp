@@ -21,6 +21,7 @@
 #include "screens/ca_tasks/fake_control.hpp"
 #endif
 
+#include "screens/telemetry/agent_traces_classroom_model.hpp"
 #include "screens/telemetry/agent_traces_tab.hpp"
 #include "screens/telemetry/telemetry_screen.hpp"
 #include "support/isolated_settings.hpp"
@@ -98,6 +99,13 @@ void test_live_roundtrip_and_close_while_pending() {
                            "name":"fail.png","exists":true,"tone":"error",
                            "verdict":"FLAGGED [HIGH] SCOPE_BREACH · Protected path",
                            "event_id":"e2","seq":2}]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/claude%3As1/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"claude:s1",
+          "flags":[],"artifacts":[],
+          "events":[
+            {"event_id":"c1","seq":1,"ts":"2026-12-27T01:05:00Z","kind":"prompt","summary":"ui",
+             "is_error":false,"is_loop":false,"max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
   // Minimal valid 1x1 PNG served by FakeControl for inline visual artifact preview.
   static const unsigned char kPng1x1[] = {
       0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
@@ -168,8 +176,261 @@ void test_live_roundtrip_and_close_while_pending() {
   pump_until_settled(*api);
   check(!has_pending_replies(*api), "all in-flight requests settled safely after tab deletion");
 }
+void test_classroom_pin_shaped_live_fetch() {
+  using namespace rp::dashboard::telemetry;
+  rp::dashboard::test::FakeControl control;
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions?limit=100", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":101,"agents":["codex","grok"],
+          "sessions":[
+            {"session_id":"codex:full","agent":"codex","model":"gpt-6",
+             "worktree":"/home/user/Repositories/Repo/Project-Rogue-Play",
+             "branch":"agent/codex","started_at":"2026-12-31T14:00:00Z",
+             "ended_at":"2026-12-31T14:50:00Z","event_count":24789,
+             "max_severity":"CLEAN","latest_output":"codex full path"}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions?limit=100&offset=100", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":101,"agents":["codex","grok"],
+          "sessions":[
+            {"session_id":"grok:latest","agent":"grok","model":"grok",
+             "worktree":"Project-Rogue-Play","branch":"agent/grok",
+             "started_at":"","ended_at":"2026-12-31T14:58:00Z","event_count":12,
+             "max_severity":"CLEAN","latest_output":"latest grok"}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/codex%3Afull/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"codex:full",
+          "total_events":24789,"flags":[],"artifacts":[],
+          "events":[{"event_id":"c1","seq":1,"ts":"2026-12-22T00:15:55Z","kind":"prompt",
+                     "summary":"old","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/codex%3Afull/events?limit=5000&offset=19789", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"codex:full",
+          "total_events":24789,"flags":[],"artifacts":[],
+          "events":[{"event_id":"c9","seq":24789,"ts":"2026-12-31T14:57:00Z","kind":"prompt",
+                     "summary":"latest","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Alatest/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:latest",
+          "total_events":12,"flags":[],"artifacts":[],
+          "events":[{"event_id":"g1","seq":12,"ts":"2026-12-31T14:58:00Z","kind":"prompt",
+                     "summary":"now","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/hotspots?limit=50", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":0,"hotspots":[]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/compare", 200,
+      R"({"db_exists":true,"schema_ready":true,"mode":"agents","buckets":[]})");
+
+  QObject holder;
+  rp::dashboard::ApiClient* api = control.make_client(&holder);
+  AgentTracesTab tab;
+  tab.set_api(api);
+  tab.set_classroom_now_unix(*parse_iso8601_utc("2026-12-31T15:00:00Z"));
+  tab.set_classroom_mode(true);
+  tab.resize(1300, 820);
+  tab.show();
+  tab.reload();
+  pump_until_settled(*api);
+
+  check(tab.snapshot().sessions.size() == 2, "classroom reload pages past the first sessions window");
+  check(tab.classroom_desk_count() == 2, "paged latest sessions both get desks");
+  auto* grok = tab.classroom_view()->desk_for("grok");
+  auto* codex = tab.classroom_view()->desk_for("codex");
+  check(grok != nullptr, "null started_at latest grok session desks after paging");
+  check(codex != nullptr, "full-path codex session desks");
+  const auto rooms = compute_classroom_rooms(tab.snapshot(),
+                                             *parse_iso8601_utc("2026-12-31T15:00:00Z"));
+  check(rooms.size() == 1 && rooms[0].title == "Project-Rogue-Play",
+        "bare and full worktree titles share one live room");
+  const TraceSessionRow* codex_row = nullptr;
+  for (const auto& session : tab.snapshot().sessions) {
+    if (session.session_id == "codex:full") codex_row = &session;
+  }
+  check(codex_row && codex_row->last_event_at == "2026-12-31T14:57:00Z",
+        "long session last_event_at comes from the last events page");
+  check(control.count("GET", "/api/telemetry/agent-traces/sessions?limit=100&offset=100") == 1,
+        "sessions offset page requested");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/codex%3Afull/events?limit=5000&offset=19789") >= 1,
+        "last events page requested for the long session");
+}
+void test_classroom_empty_ts_last_page_walks_back() {
+  using namespace rp::dashboard::telemetry;
+  rp::dashboard::test::FakeControl control;
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions?limit=100", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":1,"agents":["grok"],
+          "sessions":[
+            {"session_id":"grok:c919","agent":"grok","model":"grok",
+             "worktree":"~/.grok/worktrees/repo-project-rogue-play/subagent-01a1b3f6-cd3d-7ea3-8ba7-100c4c6bea9c/",
+             "branch":"agent/grok","started_at":"2026-12-30T00:39:44.631Z",
+             "ended_at":"","event_count":18191,
+             "max_severity":"CLEAN","latest_output":"long grok session"}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e1","seq":1,"ts":"","kind":"prompt",
+                     "summary":"early empty","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=13191", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e9","seq":18191,"ts":"","kind":"prompt",
+                     "summary":"last empty","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=8191", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e8","seq":13190,"ts":"","kind":"prompt",
+                     "summary":"mid empty","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=3191", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:c919",
+          "total_events":18191,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e7","seq":8190,"ts":"2026-12-30T01:41:51.554Z","kind":"prompt",
+                     "summary":"last timestamped","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/hotspots?limit=50", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":0,"hotspots":[]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/compare", 200,
+      R"({"db_exists":true,"schema_ready":true,"mode":"agents","buckets":[]})");
+
+  QObject holder;
+  rp::dashboard::ApiClient* api = control.make_client(&holder);
+  AgentTracesTab tab;
+  tab.set_api(api);
+  tab.set_classroom_now_unix(*parse_iso8601_utc("2026-12-30T02:00:00Z"));
+  tab.set_classroom_mode(true);
+  tab.resize(1300, 820);
+  tab.show();
+  tab.reload();
+  pump_until_settled(*api);
+
+  const TraceSessionRow* grok_row = nullptr;
+  for (const auto& session : tab.snapshot().sessions) {
+    if (session.session_id == "grok:c919") grok_row = &session;
+  }
+  check(grok_row && grok_row->last_event_at == "2026-12-30T01:41:51.554Z",
+        "empty-ts last page fills last_event_at from an earlier timestamped page");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=13191") >= 1,
+        "empty-ts last events page requested");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=8191") >= 1,
+        "walk-back requested the previous empty-ts page");
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Ac919/events?limit=5000&offset=3191") >= 1,
+        "walk-back requested the earlier timestamped page");
+  const auto rooms = compute_classroom_rooms(tab.snapshot(),
+                                             *parse_iso8601_utc("2026-12-30T02:00:00Z"));
+  check(rooms.size() == 1 && rooms[0].title == "repo-project-rogue-play",
+        "live grok worktree desks share the repo folder room");
+  auto* grok = tab.classroom_view()->desk_for("grok");
+  check(grok != nullptr, "long grok session still desks after walk-back");
+  if (grok) {
+    check(grok->desk().last_event_at == "2026-12-30T01:41:51.554Z",
+          "desk age stamp is the earlier timestamp, not started_at");
+  }
+}
+void test_classroom_empty_stamp_and_redacted_paths() {
+  using namespace rp::dashboard::telemetry;
+  rp::dashboard::test::FakeControl control;
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions?limit=100", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":4,"agents":["codex","grok","kimi"],
+          "sessions":[
+            {"session_id":"grok:dated","agent":"grok","model":"grok",
+             "worktree":"Project-Rogue-Play","branch":"agent/grok-old",
+             "started_at":"2026-12-31T14:00:00Z","ended_at":"2026-12-31T14:10:00Z",
+             "event_count":4,"max_severity":"CLEAN","latest_output":"older dated session"},
+            {"session_id":"grok:empty","agent":"grok","model":"grok",
+             "worktree":"~/Repositories/Repo/Project-Rogue-Play","branch":"agent/grok",
+             "started_at":"","ended_at":"","event_count":3,
+             "max_severity":"CLEAN","latest_output":"empty stamp newer events"},
+            {"session_id":"codex:full","agent":"codex","model":"gpt-6",
+             "worktree":"/home/user/Repositories/Repo/Project-Rogue-Play",
+             "branch":"agent/codex","started_at":"2026-12-31T14:20:00Z",
+             "ended_at":"2026-12-31T14:40:00Z","event_count":2,
+             "max_severity":"CLEAN","latest_output":"codex full path"},
+            {"session_id":"kimi:bare","agent":"kimi","model":"kimi-code",
+             "worktree":"Project-Rogue-Play","branch":"agent/kimi",
+             "started_at":"2026-12-31T14:15:00Z","ended_at":"2026-12-31T14:30:00Z",
+             "event_count":1,"max_severity":"CLEAN","latest_output":"kimi bare"}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Adated/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:dated",
+          "total_events":4,"flags":[],"artifacts":[],
+          "events":[{"event_id":"d1","seq":4,"ts":"2026-12-31T14:10:00Z","kind":"prompt",
+                     "summary":"old","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/grok%3Aempty/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"grok:empty",
+          "total_events":3,"flags":[],"artifacts":[],
+          "events":[{"event_id":"e1","seq":3,"ts":"2026-12-31T14:59:00Z","kind":"prompt",
+                     "summary":"now","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/codex%3Afull/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"codex:full",
+          "total_events":2,"flags":[],"artifacts":[],
+          "events":[{"event_id":"c1","seq":2,"ts":"2026-12-31T14:40:00Z","kind":"prompt",
+                     "summary":"codex","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/sessions/kimi%3Abare/events?limit=1000", 200,
+      R"({"db_exists":true,"schema_ready":true,"found":true,"session_id":"kimi:bare",
+          "total_events":1,"flags":[],"artifacts":[],
+          "events":[{"event_id":"k1","seq":1,"ts":"2026-12-31T14:30:00Z","kind":"prompt",
+                     "summary":"kimi","is_error":false,"is_loop":false,
+                     "max_flag_severity":"CLEAN","flags":[],"artifacts":[]}]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/hotspots?limit=50", 200,
+      R"({"db_exists":true,"schema_ready":true,"total":0,"hotspots":[]})");
+  control.reply(
+      "GET /api/telemetry/agent-traces/compare", 200,
+      R"({"db_exists":true,"schema_ready":true,"mode":"agents","buckets":[]})");
+
+  QObject holder;
+  rp::dashboard::ApiClient* api = control.make_client(&holder);
+  AgentTracesTab tab;
+  tab.set_api(api);
+  tab.set_classroom_now_unix(*parse_iso8601_utc("2026-12-31T15:00:00Z"));
+  tab.set_classroom_mode(true);
+  tab.resize(1300, 820);
+  tab.show();
+  tab.reload();
+  pump_until_settled(*api);
+
+  check(control.count("GET",
+                      "/api/telemetry/agent-traces/sessions/grok%3Aempty/events?limit=1000") >= 1,
+        "empty-stamp session still gets a last-events fetch");
+  auto* grok = tab.classroom_view()->desk_for("grok");
+  check(grok != nullptr, "grok classroom desk present after last-event fill");
+  if (grok) {
+    check(grok->desk().tile.session_id == "grok:empty",
+          "empty-stamp session wins after last-event fill");
+  }
+  const auto rooms = compute_classroom_rooms(tab.snapshot(),
+                                             *parse_iso8601_utc("2026-12-31T15:00:00Z"));
+  check(rooms.size() == 1 && rooms[0].title == "Project-Rogue-Play",
+        "~/ bare and full worktree paths share one live room");
+  check(tab.classroom_desk_count() == 3, "redacted-path live fixture keeps one desk per agent");
+}
 #else
 void test_live_roundtrip_and_close_while_pending() {}
+void test_classroom_pin_shaped_live_fetch() {}
+void test_classroom_empty_ts_last_page_walks_back() {}
+void test_classroom_empty_stamp_and_redacted_paths() {}
 #endif
 
 }  // namespace
@@ -233,6 +494,9 @@ int main(int argc, char* argv[]) {
   }
 
   test_live_roundtrip_and_close_while_pending();
+  test_classroom_pin_shaped_live_fetch();
+  test_classroom_empty_ts_last_page_walks_back();
+  test_classroom_empty_stamp_and_redacted_paths();
 
   // --- v1.1: Pinned live watch strip persists across TelemetryWidget tabs ---
   {
@@ -309,6 +573,83 @@ int main(int argc, char* argv[]) {
       QApplication::processEvents();
     }
     check(screen.pinned_watch_strip()->tile_count() == 1, "Unpin removed claude tile");
+  }
+
+  // --- Classroom view mode, toggle beside the watch strip --------------------
+  {
+    TelemetryWidget screen;
+    screen.resize(1360, 860);
+    screen.show();
+    check(screen.classroom_toggle() != nullptr, "classroom toggle present");
+    check(!screen.classroom_toggle()->isChecked(), "classroom toggle starts off");
+    check(!screen.agent_traces_tab()->classroom_mode(), "classroom mode starts off");
+
+    AgentTracesSnapshot snap;
+    snap.db_exists = true;
+    snap.schema_ready = true;
+    TraceSessionRow s1;
+    s1.session_id = "codex:class";
+    s1.agent = "codex";
+    s1.model = "gpt-6";
+    s1.worktree = "Project-Rogue-Play";
+    s1.branch = "agent/codex";
+    s1.started_at = "2026-12-31T14:50:00Z";
+    s1.last_event_at = "2026-12-31T14:58:00Z";
+    s1.event_count = 7;
+    s1.max_severity = "CLEAN";
+    s1.latest_output = "working on classroom\nsecond line\nthird line";
+    s1.has_context_fill = false;
+    snap.sessions = {s1};
+    screen.agent_traces_tab()->set_classroom_now_unix(
+        *rp::dashboard::telemetry::parse_iso8601_utc("2026-12-31T15:00:00Z"));
+    screen.agent_traces_tab()->set_snapshot(snap);
+
+    screen.classroom_toggle()->click();
+    QApplication::processEvents();
+    check(screen.classroom_toggle()->isChecked(), "classroom toggle switched on");
+    check(screen.tabs()->currentWidget() == screen.agent_traces_tab(),
+          "classroom toggle opens Agent Traces");
+    check(screen.agent_traces_tab()->classroom_mode(), "classroom mode enabled");
+    check(screen.agent_traces_tab()->classroom_view()->isVisible(), "classroom view visible");
+    check(screen.agent_traces_tab()->classroom_desk_count() == 1, "classroom shows one desk");
+    auto* desk = screen.agent_traces_tab()->classroom_view()->desk_for("codex");
+    check(desk != nullptr, "codex classroom desk present");
+    if (desk) {
+      check(desk->speech_label()->text().contains("working on classroom"), "desk speech shown");
+      check(!desk->speech_label()->text().contains("third line"), "desk speech trimmed to two lines");
+      check(desk->speech_label()->maximumHeight() <= desk->speech_label()->fontMetrics().lineSpacing() * 2,
+            "desk speech capped at two visual lines");
+      check(!desk->fill_bar()->isVisible(), "fill bar hidden when context_fill absent");
+    }
+    screen.agent_traces_tab()->set_snapshot(snap);
+    QApplication::processEvents();
+    check(screen.agent_traces_tab()->classroom_mode(), "classroom mode stays on after render");
+    check(screen.agent_traces_tab()->classroom_view()->isVisible(),
+          "classroom view stays visible after render");
+    check(!screen.agent_traces_tab()->agent_tiles_strip()->isVisible(),
+          "agent tile strip stays hidden while classroom is on");
+
+    screen.classroom_toggle()->click();
+    QApplication::processEvents();
+    check(!screen.agent_traces_tab()->classroom_mode(), "classroom toggle switched off");
+
+    s1.latest_output =
+        "This classroom speech is a single long line that must wrap onto a second "
+        "line and then stop before a third visual line appears in the desk bubble.";
+    screen.agent_traces_tab()->set_snapshot(snap);
+    screen.classroom_toggle()->click();
+    QApplication::processEvents();
+    desk = screen.agent_traces_tab()->classroom_view()->desk_for("codex");
+    check(desk != nullptr, "codex classroom desk present for long speech");
+    if (desk) {
+      const QString speech = desk->speech_label()->text();
+      check(speech.contains(QLatin1Char('\n')), "long single-line speech wraps to two lines");
+      check(speech.count(QLatin1Char('\n')) <= 1, "long single-line speech stays at most two lines");
+      check(!speech.contains("third visual line"), "overflowing single-line speech is trimmed");
+      check(desk->speech_label()->maximumHeight() <=
+                desk->speech_label()->fontMetrics().lineSpacing() * 2,
+            "long speech label stays capped at two visual lines");
+    }
   }
 
   if (failures == 0) std::cout << "agent_traces_gui_smoke_test: all passed\n";

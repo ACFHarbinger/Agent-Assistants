@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96" role="img" aria-label="working silhouette">
+  <circle cx="34" cy="16" r="10" fill="currentColor"/>
+  <path d="M22 30 h22 a8 8 0 0 1 8 8 v22 h-10 v28 h-8 v-20 h-6 v20 h-8 v-28 h-8 v-22 a8 8 0 0 1 8-8z" fill="currentColor"/>
+  <rect x="44" y="40" width="14" height="6" rx="2" fill="currentColor"/>
+</svg>

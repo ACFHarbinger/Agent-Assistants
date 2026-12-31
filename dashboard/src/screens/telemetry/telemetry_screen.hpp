@@ -82,6 +82,7 @@ class TelemetryWidget : public QWidget {
   QString selected_trial_text() const;
   AgentTracesTab* agent_traces_tab() const { return agent_traces_tab_; }
   PinnedAgentWatchStrip* pinned_watch_strip() const { return pinned_watch_strip_; }
+  QPushButton* classroom_toggle() const { return classroom_toggle_; }
 
  private:
   void build_ui();
@@ -158,6 +159,7 @@ class TelemetryWidget : public QWidget {
 
   AgentTracesTab* agent_traces_tab_ = nullptr;
   PinnedAgentWatchStrip* pinned_watch_strip_ = nullptr;
+  QPushButton* classroom_toggle_ = nullptr;
   std::function<void(const rp::dashboard::NavigationRequest&)> navigate_;
 
   std::string selected_trial_params_;  // last clicked trial, for the detail label/CSV export

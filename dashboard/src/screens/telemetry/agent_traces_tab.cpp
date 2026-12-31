@@ -124,7 +124,15 @@ void AgentTracesTab::build_ui() {
   agent_tiles_strip_->setVisible(false);
   root->addWidget(agent_tiles_strip_);
 
-  auto* main_split = new QSplitter(Qt::Vertical, this);
+  classroom_view_ = new ClassroomView(this);
+  classroom_view_->setVisible(false);
+  connect(classroom_view_, &ClassroomView::desk_activated, this, [this](const QString& agent, const QString& session_id) {
+    focus_agent_session(agent.toStdString(), session_id.toStdString());
+  });
+  root->addWidget(classroom_view_, 1);
+
+  main_split_ = new QSplitter(Qt::Vertical, this);
+  auto* main_split = main_split_;
   auto* top_split = new QSplitter(Qt::Horizontal, main_split);
   auto* sessions_box = new QWidget(top_split);
   auto* sessions_lay = new QVBoxLayout(sessions_box);
@@ -246,31 +254,8 @@ void AgentTracesTab::reload() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
   const AgentTracesFilter filter = current_filter();
-  const QString sessions_path = QString::fromStdString(build_agent_traces_sessions_path(filter));
-  api_->get_json(sessions_path, this, [this](const ApiResponse& resp) {
-    if (!resp.ok) {
-      transport_error_ = QStringLiteral("Agent Traces API unavailable: ") +
-                         (resp.error.isEmpty() ? QStringLiteral("unreachable") : resp.error);
-      render_banner();
-      return;
-    }
-    json_lite::Value root;
-    if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
-      transport_error_ = QStringLiteral("Agent Traces sessions: invalid JSON");
-      render_banner();
-      return;
-    }
-    transport_error_.clear();
-    parse_agent_traces_sessions(root, snapshot_);
-    refresh_agent_combos();
-    render_banner();
-    render_agent_tiles();
-    render_sessions();
-    emit watch_tiles_updated(watch_tiles());
-    if (!snapshot_.sessions.empty() && snapshot_.selected_session_id.empty()) {
-      load_session_events(snapshot_.sessions.front().session_id);
-    }
-  });
+  const int gen = ++sessions_load_gen_;
+  load_sessions_page(filter, kClassroomSessionsPageLimit, 0, gen, true, true);
 
   const QString hotspots_path = QString::fromStdString(build_agent_traces_hotspots_path(filter));
   api_->get_json(hotspots_path, this, [this](const ApiResponse& resp) {
@@ -285,12 +270,76 @@ void AgentTracesTab::reload() {
 #endif
 }
 
+void AgentTracesTab::load_sessions_page(const AgentTracesFilter& filter, int limit, int offset,
+                                        int gen, bool replace, bool load_selected_events) {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_) return;
+  const QString sessions_path =
+      QString::fromStdString(build_agent_traces_sessions_path(filter, limit, offset));
+  api_->get_json(sessions_path, this, [this, filter, limit, offset, gen, replace,
+                                      load_selected_events](const ApiResponse& resp) {
+    if (gen != sessions_load_gen_) return;
+    if (!resp.ok) {
+      if (replace) {
+        transport_error_ = QStringLiteral("Agent Traces API unavailable: ") +
+                           (resp.error.isEmpty() ? QStringLiteral("unreachable") : resp.error);
+        render_banner();
+      }
+      return;
+    }
+    json_lite::Value root;
+    if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) {
+      if (replace) {
+        transport_error_ = QStringLiteral("Agent Traces sessions: invalid JSON");
+        render_banner();
+      }
+      return;
+    }
+    if (replace) {
+      transport_error_.clear();
+      parse_agent_traces_sessions(root, snapshot_);
+    } else {
+      merge_agent_traces_sessions_page(root, snapshot_);
+    }
+    refresh_agent_combos();
+    render_banner();
+    render_agent_tiles();
+    render_classroom();
+    render_sessions();
+    emit watch_tiles_updated(watch_tiles());
+
+    const int loaded = static_cast<int>(snapshot_.sessions.size());
+    const int next_offset = offset + limit;
+    if (snapshot_.total_sessions > loaded && loaded > offset && next_offset < 100000) {
+      load_sessions_page(filter, limit, next_offset, gen, false, load_selected_events);
+      return;
+    }
+    finish_sessions_load(load_selected_events);
+  });
+#else
+  (void)filter;
+  (void)limit;
+  (void)offset;
+  (void)gen;
+  (void)replace;
+  (void)load_selected_events;
+#endif
+}
+
+void AgentTracesTab::finish_sessions_load(bool load_selected_events) {
+  load_classroom_last_events();
+  if (load_selected_events && !snapshot_.sessions.empty() &&
+      snapshot_.selected_session_id.empty()) {
+    load_session_events(snapshot_.sessions.front().session_id);
+  }
+}
+
 void AgentTracesTab::load_session_events(const std::string& session_id) {
   snapshot_.selected_session_id = session_id;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_ || session_id.empty()) return;
   const QString path = QString::fromStdString(build_agent_traces_events_path(session_id));
-  api_->get_json(path, this, [this](const ApiResponse& resp) {
+  api_->get_json(path, this, [this, session_id](const ApiResponse& resp) {
     if (!resp.ok) {
       snapshot_.events.clear();
       snapshot_.session_flags.clear();
@@ -300,10 +349,68 @@ void AgentTracesTab::load_session_events(const std::string& session_id) {
     json_lite::Value root;
     if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
     parse_agent_traces_events(root, snapshot_);
+    apply_events_last_event_at(snapshot_, root, session_id);
     render_timeline();
+    render_classroom();
+    int64_t event_count = static_cast<int64_t>(snapshot_.events.size());
+    for (const auto& session : snapshot_.sessions) {
+      if (session.session_id == session_id) {
+        event_count = std::max(event_count, session.event_count);
+        break;
+      }
+    }
+    const int64_t total_events = root.int_or("total_events", event_count);
+    if (total_events > static_cast<int64_t>(snapshot_.events.size())) {
+      fetch_classroom_session_events(session_id, total_events);
+    }
   });
 #else
   render_timeline();
+#endif
+}
+
+void AgentTracesTab::fetch_classroom_session_events(const std::string& session_id,
+                                                   int64_t event_count, int offset) {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_ || session_id.empty()) return;
+  const int limit = classroom_events_fetch_limit(event_count);
+  if (offset < 0) offset = classroom_events_fetch_offset(event_count);
+  const QString path =
+      QString::fromStdString(build_agent_traces_events_path(session_id, limit, offset));
+  api_->get_json(path, this, [this, session_id, event_count, limit, offset](const ApiResponse& resp) {
+    if (!resp.ok) return;
+    json_lite::Value root;
+    if (!json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root)) return;
+    const std::string ts = newest_trace_event_ts(root);
+    if (!ts.empty()) {
+      if (apply_events_last_event_at(snapshot_, root, session_id)) render_classroom();
+      return;
+    }
+    // Last pages of long live sessions can be all empty ts. Walk backward until
+    // a timestamped event appears or the first page is reached.
+    if (offset > 0) {
+      const int prev = classroom_events_previous_offset(offset, limit);
+      if (prev < offset) fetch_classroom_session_events(session_id, event_count, prev);
+    }
+  });
+#else
+  (void)session_id;
+  (void)event_count;
+  (void)offset;
+#endif
+}
+
+void AgentTracesTab::load_classroom_last_events() {
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_) return;
+  // Live pin sessions omit last_event_at, so fetch before ranking latest.
+  // An empty-stamp session with a newer last event would otherwise never load.
+  for (const auto& session : snapshot_.sessions) {
+    if (session.session_id.empty()) continue;
+    const bool truncated = session.event_count > kClassroomEventsPageLimit;
+    if (!session.last_event_at.empty() && !truncated) continue;
+    fetch_classroom_session_events(session.session_id, session.event_count);
+  }
 #endif
 }
 
@@ -354,6 +461,7 @@ void AgentTracesTab::update_compare_inputs() {
 void AgentTracesTab::render() {
   render_banner();
   render_agent_tiles();
+  render_classroom();
   render_sessions();
   render_timeline();
   render_hotspots();
@@ -488,5 +596,4 @@ void AgentTracesTab::render_compare() {
               .arg(static_cast<int>(snapshot_.compare_buckets.size())));
   }
 }
-
 }  // namespace rp::dashboard::telemetry
