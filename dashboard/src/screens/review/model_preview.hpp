@@ -19,7 +19,10 @@ struct ModelPair {
   QString status;
 };
 ModelPair preview_models(const QByteArray& first, const QByteArray& second, int px, int angle);
+QImage model_state_thumbnail(const QString& state, int px);
 QImage model_thumbnail(const QByteArray& bytes, int px);
+bool is_supported_model_extension(const QString& name);
+bool is_known_model_extension(const QString& name);
 
 class ModelPreview final : public QWidget {
  public:

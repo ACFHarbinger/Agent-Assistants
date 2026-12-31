@@ -88,7 +88,10 @@ Kind kind_from_name(const std::string& name) {
   const size_t dot = name.find_last_of('.');
   const std::string ext = dot == std::string::npos ? "" : lower(name.substr(dot));
   if (ext == ".ogv" || ext == ".mp4" || ext == ".webm") return Kind::Video;
-  if (ext == ".glb") return Kind::Model;
+  if (ext == ".glb" || ext == ".gltf" || ext == ".obj" || ext == ".fbx" ||
+      ext == ".vrm" || ext == ".blend" || ext == ".dae" || ext == ".stl" ||
+      ext == ".ply")
+    return Kind::Model;
   return Kind::Image;
 }
 

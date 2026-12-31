@@ -2,9 +2,11 @@
 
 #include <QComboBox>
 #include <QFutureWatcher>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QPalette>
 #include <QPointer>
 #include <QPromise>
 #include <QPushButton>
@@ -58,18 +60,47 @@ ModelPair preview_models(const QByteArray& first, const QByteArray& second, int 
   return out;
 }
 
+bool is_supported_model_extension(const QString& name) {
+  return name.endsWith(QStringLiteral(".glb"), Qt::CaseInsensitive);
+}
+
+bool is_known_model_extension(const QString& name) {
+  static const QStringList kExts = {
+      QStringLiteral(".glb"),  QStringLiteral(".gltf"), QStringLiteral(".obj"),
+      QStringLiteral(".fbx"),  QStringLiteral(".vrm"),  QStringLiteral(".blend"),
+      QStringLiteral(".dae"),  QStringLiteral(".stl"),  QStringLiteral(".ply"),
+  };
+  for (const auto& ext : kExts) {
+    if (name.endsWith(ext, Qt::CaseInsensitive)) return true;
+  }
+  return false;
+}
+
+QImage model_state_thumbnail(const QString& state, int px) {
+  const int size = std::max(16, px);
+  QImage image(size, size, QImage::Format_ARGB32);
+  image.fill(Qt::transparent);
+  QPainter painter(&image);
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  const QPalette palette = QGuiApplication::palette();
+  const QRectF card = QRectF(image.rect()).adjusted(2.0, 2.0, -2.0, -2.0);
+  const qreal radius = std::clamp(size / 14.0, 3.0, 10.0);
+  painter.setBrush(palette.color(QPalette::AlternateBase));
+  painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
+  painter.drawRoundedRect(card, radius, radius);
+  auto font = painter.font();
+  font.setPixelSize(std::clamp(size / 10, 8, 16));
+  painter.setFont(font);
+  painter.setPen(palette.color(QPalette::Text));
+  const QRect text_rect = image.rect().adjusted(6, 6, -6, -6);
+  painter.drawText(text_rect, Qt::AlignCenter | Qt::TextWordWrap, state);
+  return image;
+}
+
 QImage model_thumbnail(const QByteArray& bytes, int px) {
   auto result = preview_models(bytes, {}, px, 0);
   if (!result.first.isNull()) return result.first;
-  QImage image(px, px, QImage::Format_ARGB32);
-  image.fill(Qt::transparent);
-  QPainter painter(&image);
-  auto font = painter.font();
-  font.setPixelSize(std::clamp(px / 10, 7, 16));
-  painter.setFont(font);
-  painter.setPen(painter.background().color());
-  painter.drawText(image.rect(), Qt::AlignCenter | Qt::TextWordWrap, result.status);
-  return image;
+  return model_state_thumbnail(result.status, px);
 }
 
 ModelPreview::ModelPreview(QWidget* parent) : QWidget(parent) {
@@ -141,8 +172,10 @@ void ModelPreview::open(ApiLink& api, const GridItem& item, const std::vector<Gr
     other_->addItem(name, QString::fromStdString(media_file_url(candidate.library, rel, candidate.worktree)));
   }
   other_->blockSignals(false);
-  if (!QString::fromStdString(item.name).endsWith(".glb", Qt::CaseInsensitive)) {
-    status_->setText(tr("Unsupported model extension"));
+  if (!is_supported_model_extension(QString::fromStdString(item.name))) {
+    const QString msg = tr("Unsupported model extension");
+    frame_->setPixmap(QPixmap::fromImage(model_state_thumbnail(msg, 240)));
+    status_->setText(msg);
     return;
   }
   status_->setText(tr("Loading model…"));
@@ -150,7 +183,9 @@ void ModelPreview::open(ApiLink& api, const GridItem& item, const std::vector<Gr
                   [this, guard = QPointer(this), id = generation_](const ApiResponse& reply) {
     if (!guard || id != generation_) return;
     if (!reply.ok || reply.raw_body.isEmpty()) {
-      status_->setText(tr("Missing or unavailable model"));
+      const QString msg = tr("Missing or unavailable model");
+      frame_->setPixmap(QPixmap::fromImage(model_state_thumbnail(msg, 240)));
+      status_->setText(msg);
       return;
     }
     first_ = reply.raw_body;

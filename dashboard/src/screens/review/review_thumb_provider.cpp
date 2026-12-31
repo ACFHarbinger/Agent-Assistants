@@ -38,7 +38,13 @@ class ThumbTask : public QRunnable {
 
   void run() override {
     QImage image;
-    const bool model = rel_.endsWith(".glb", Qt::CaseInsensitive);
+    const bool model = is_supported_model_extension(rel_);
+    if (!model && is_known_model_extension(rel_)) {
+      image = model_state_thumbnail(QStringLiteral("Unsupported model extension"), px_);
+      QMetaObject::invokeMethod(provider_, "deliver", Qt::QueuedConnection,
+                                Q_ARG(QString, key_), Q_ARG(QImage, image));
+      return;
+    }
     // 1. Disk cache (skipped for unknown-version requests).
     if (!cache_file_.isEmpty()) {
       QFileInfo info(cache_file_);
