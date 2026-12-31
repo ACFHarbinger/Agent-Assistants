@@ -362,6 +362,15 @@ add_screen_test(NAME provenance_live_test DIR provenance SOURCES provenance_live
 add_screen_test(NAME provenance_gui_smoke_test DIR provenance SOURCES provenance_gui_smoke_test.cpp
   LINK provenance_qt Qt6::Test GUI)
 
+add_screen(provenance_join
+  CORE provenance_join_model.cpp
+  CORE_LINK dashboard_core
+  QT provenance_join_screen.cpp provenance_join_screen.hpp register.cpp register.hpp)
+add_screen_test(NAME provenance_join_core_tests DIR provenance_join
+  SOURCES provenance_join_core_test.cpp LINK provenance_join_core)
+add_screen_test(NAME provenance_join_gui_smoke_test DIR provenance_join
+  SOURCES provenance_join_gui_smoke_test.cpp LINK provenance_join_qt screen_common_qt Qt6::Test GUI)
+
 add_screen(search
   CORE search_model.cpp
   CORE_LINK dashboard_core

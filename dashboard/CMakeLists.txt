@@ -329,6 +329,7 @@ if(RP_DASHBOARD_ENABLE_QT AND Qt6_FOUND)
     drafts_qt
     presets_qt
     provenance_qt
+    provenance_join_qt
     private_catalog_qt
     search_qt
     stats_qt

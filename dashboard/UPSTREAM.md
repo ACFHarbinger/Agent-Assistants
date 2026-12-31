@@ -923,6 +923,12 @@ did not are verbatim at the new pin.
 | `src/screens/private_catalog/private_catalog_workspace.cpp` | ca-only | Editable curator and evidence views. |
 | `src/screens/private_catalog/private_catalog_workspace.hpp` | ca-only | Session-owned curator workspace. |
 | `src/screens/provenance/provenance_screen.hpp` | verbatim | |
+| `src/screens/provenance_join/provenance_join_model.cpp` | ca-only | Join provenance by evidence strength (M-UX-28 / #399 / #405). |
+| `src/screens/provenance_join/provenance_join_model.hpp` | ca-only | Join provenance by evidence strength (M-UX-28 / #399 / #405). |
+| `src/screens/provenance_join/provenance_join_screen.cpp` | ca-only | Join provenance by evidence strength (M-UX-28 / #399 / #405). |
+| `src/screens/provenance_join/provenance_join_screen.hpp` | ca-only | Join provenance by evidence strength (M-UX-28 / #399 / #405). |
+| `src/screens/provenance_join/register.cpp` | ca-only | Join provenance by evidence strength (M-UX-28 / #399 / #405). |
+| `src/screens/provenance_join/register.hpp` | ca-only | Join provenance by evidence strength (M-UX-28 / #399 / #405). |
 | `src/screens/report/README.md` | verbatim | |
 | `src/screens/report/register.cpp` | verbatim | |
 | `src/screens/report/register.hpp` | verbatim | |
@@ -1468,6 +1474,8 @@ did not are verbatim at the new pin.
 | `test/screens/provenance/provenance_core_test.cpp` | verbatim | |
 | `test/screens/provenance/provenance_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/provenance/provenance_live_test.cpp` | verbatim | |
+| `test/screens/provenance_join/provenance_join_core_test.cpp` | ca-only | Provenance join core tests. |
+| `test/screens/provenance_join/provenance_join_gui_smoke_test.cpp` | ca-only | Provenance join GUI smoke; IsolatedSettings. |
 | `test/screens/report/report_core_test.cpp` | verbatim | |
 | `test/screens/report/report_gui_smoke_test.cpp` | verbatim | |
 | `test/screens/stage_cursor/stage_cursor_core_test.cpp` | ca-only | #556 alignment, cached/unsampled, cursor. |
