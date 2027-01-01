@@ -43,6 +43,10 @@ class MountTest(TempHome):
     def test_missing_mount_keeps_rows(self) -> None:
         add_mount("wiki", self.mount)
         shutil.rmtree(self.mount)
+        status = list_mounts()[0]
+        self.assertFalse(status.available)
+        self.assertEqual(status.notes, 1)
+        self.assertEqual(list_nodes(), [])
         report = refresh_mounts()
         self.assertGreaterEqual(report.status_changed, 1)
         status = list_mounts()[0]

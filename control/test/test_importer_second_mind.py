@@ -82,6 +82,21 @@ class ImporterTest(TempHome):
             import_json(payload)
         self.assertFalse((self.home / "escaped.md").exists())
 
+    def test_folder_import_refuses_a_symlink_destination(self) -> None:
+        outside = self.home / "outside.md"
+        outside.write_text("keep\n", encoding="utf-8")
+        (self.vault / "Lemma.md").symlink_to(outside)
+        with self.assertRaises(VaultError):
+            import_vault_folder(FIXTURES / "vault")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "keep\n")
+
+    def test_copy_false_adopts_the_given_folder(self) -> None:
+        report = import_source(FIXTURES / "obsidian", copy=False)
+        self.assertEqual(report["kind"], "vault")
+        self.assertEqual(report["copied"], 0)
+        paths = {row["path"] for row in list_nodes()}
+        self.assertEqual(paths, {"Daily.md", "Lemma.md"})
+
     def test_obsidian_folder_import_indexes_foreign_markdown(self) -> None:
         report = import_vault_folder(FIXTURES / "obsidian")
         self.assertEqual(report["copied"], 2)

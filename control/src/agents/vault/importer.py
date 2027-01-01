@@ -27,7 +27,9 @@ def import_source(path: Path, *, copy: bool = True) -> dict:
     if not path.exists():
         raise invalid(f"import source `{path}` does not exist")
     if path.is_dir():
-        return import_vault_folder(path, copy=copy)
+        if not copy:
+            return adopt_vault_folder(path)
+        return import_vault_folder(path, copy=True)
     if path.suffix.lower() == ".json":
         return import_json(path)
     if path.suffix.lower() in {".db", ".cozo"} or path.name.endswith(".db"):
@@ -35,30 +37,46 @@ def import_source(path: Path, *, copy: bool = True) -> dict:
     raise invalid(f"import source `{path}` is not a vault folder, JSON fixture, or .db")
 
 
+def adopt_vault_folder(folder: Path) -> dict:
+    """Index ``folder`` in place. Files stay where they are."""
+    from src.agents.vault import obsidian
+
+    report = obsidian.adopt(folder)
+    return {
+        "kind": "vault",
+        "copied": 0,
+        "skipped": 0,
+        "reindexed": report.indexed,
+        "removed": 0,
+        "notes": len(notes.list_nodes()),
+        "unresolved": [row.to_dict() for row in report.unresolved],
+    }
+
+
 def import_vault_folder(folder: Path, *, copy: bool = True) -> dict:
     if not folder.is_dir():
         raise invalid(f"vault folder `{folder}` is not a directory")
+    if not copy:
+        return adopt_vault_folder(folder)
     root = notes.vault_root()
     copied = 0
     skipped = 0
-    if copy:
-        source = folder.resolve()
-        dest = root.resolve()
-        if source == dest:
-            copy = False
-        else:
-            for relative in markdown_files(folder):
-                src = folder / relative
-                target = dest / relative
-                if target.exists():
-                    skipped += 1
-                    continue
-                try:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, target)
-                except OSError as exc:
-                    raise io_error(exc) from exc
-                copied += 1
+    source = folder.resolve()
+    dest = root.resolve()
+    if source != dest:
+        for relative in markdown_files(folder):
+            src = folder / relative
+            target = checked_vault_path(dest, relative)
+            if target.exists():
+                skipped += 1
+                continue
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                checked_vault_path(dest, relative)
+                shutil.copy2(src, target)
+            except OSError as exc:
+                raise io_error(exc) from exc
+            copied += 1
     report = reconcile()
     indexed_foreign = _index_foreign_markdown(root)
     return {

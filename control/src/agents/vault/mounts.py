@@ -232,13 +232,14 @@ def list_mounts() -> list[MountStatus]:
         count = sum(
             1 for note in notes_rows if isinstance(note, dict) and note.get("mount") == name
         )
+        live = _live_status(row)
         out.append(
             MountStatus(
                 name=name,
                 path=str(row.get("path") or ""),
                 branch=str(row.get("branch") or ""),
-                available=bool(row.get("available", True)),
-                reason=str(row.get("reason") or ""),
+                available=live[0],
+                reason=live[1],
                 notes=count,
             )
         )
@@ -392,7 +393,7 @@ def _reindex_row(data: dict, row: dict) -> int:
 
 def list_notes() -> list[MountNote]:
     data = load_index()
-    available = {str(row.get("name")) for row in _mount_rows(data) if row.get("available", True)}
+    available = {str(row.get("name")) for row in _mount_rows(data) if _live_status(row)[0]}
     out: list[MountNote] = []
     for row in data["notes"]:
         if not isinstance(row, dict) or row.get("mount") not in available:
@@ -410,10 +411,9 @@ def get_note(note_id: str) -> MountNote | None:
             status = next((item for item in _mount_rows(data) if item.get("name") == mount), None)
             if status is None:
                 return None
-            if not status.get("available", True):
-                raise invalid(
-                    f"mount `{mount}` is unavailable: {status.get('reason') or 'missing'}"
-                )
+            live_ok, live_reason = _live_status(status)
+            if not live_ok:
+                raise invalid(f"mount `{mount}` is unavailable: {live_reason or 'missing'}")
             return _read_live(row, Path(str(status.get("path") or "")))
     return None
 
@@ -433,6 +433,13 @@ def refuse_write(note_id: str) -> None:
     row = get_note_row(note_id)
     if row is not None:
         raise invalid(f"note `{note_id}` is on mount `{row.get('mount')}` and is read-only")
+
+
+def _live_status(row: dict) -> tuple[bool, str]:
+    root = Path(str(row.get("path") or ""))
+    if not root.is_dir():
+        return False, "mount folder is missing"
+    return True, ""
 
 
 def _note_from_row(row: dict) -> MountNote:
