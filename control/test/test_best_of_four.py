@@ -19,6 +19,7 @@ class BestOfFourTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         env = patch.dict(os.environ, {"ROGUE_PLAY_DATA": self._tmp.name,
+                                      "CA_HOME": self._tmp.name + "/ca",
                                       "ROGUE_PLAY_HOT": self._tmp.name + "/hot"})
         env.start()
         self.addCleanup(env.stop)
