@@ -1,21 +1,39 @@
-"""Semantic index (migration 28) and hashed-word embeddings."""
+"""Semantic index (migration 28) and hashed-word or MiniLM embeddings."""
 
 from __future__ import annotations
 
 import hashlib
 from typing import Any
 
+from src.agents.workers.knowledge.embedder import current_embedder, current_model_id
 from src.agents.workers.knowledge.engine import KnowledgeEngine, as_float, as_uuid
-from src.knowledge.embeddings import DIM, FAKE_MODEL_ID, fake_vector, has_words, note_text
+from src.knowledge.embeddings import DIM, has_words, note_text
 from src.shared.errors import JobError
 
 SEARCH_EF = 48
-MODEL_ID = FAKE_MODEL_ID
 
 
 def _digest(title: str, body: str, path: str) -> str:
-    payload = f"{path}\n{title}\n{body}".encode("utf-8")
+    payload = f"{path}\n{title}\n{body}".encode()
     return hashlib.sha256(payload).hexdigest()
+
+
+def stored_models(engine: KnowledgeEngine) -> set[str]:
+    rows = engine.rows("?[model] := *semantic_index{id, anchor: '', model}")
+    return {str(row.get("model") or "") for row in rows}
+
+
+def require_matching_index(engine: KnowledgeEngine, model_id: str | None = None) -> None:
+    """Refuse MiniLM queries against FakeEmbedder rows, and the reverse."""
+    wanted = model_id if model_id is not None else current_model_id()
+    stored = stored_models(engine)
+    mixed = {name for name in stored if name and name != wanted}
+    if mixed:
+        found = ", ".join(sorted(mixed))
+        raise JobError(
+            f"semantic index model {found} does not match {wanted}; reindex required",
+            409,
+        )
 
 
 def remove_note(engine: KnowledgeEngine, note_id: str) -> None:
@@ -26,15 +44,19 @@ def remove_note(engine: KnowledgeEngine, note_id: str) -> None:
     )
 
 
-def index_note(engine: KnowledgeEngine, note: dict[str, Any]) -> None:
+def index_note(engine: KnowledgeEngine, note: dict[str, Any], *, check_mix: bool = True) -> None:
     """Embed a note's title+body into ``semantic_index``. Empty text is stored as kind=empty."""
+    embedder = current_embedder()
+    if check_mix:
+        require_matching_index(engine, embedder.model_id)
     note_id = note["id"]
     text = note_text(str(note.get("title") or ""), str(note.get("body") or ""))
-    digest = _digest(str(note.get("title") or ""), str(note.get("body") or ""),
-                     str(note.get("path") or ""))
+    digest = _digest(
+        str(note.get("title") or ""), str(note.get("body") or ""), str(note.get("path") or "")
+    )
     kind = "journal" if str(note.get("path") or "").startswith("journal/") else "note"
     if has_words(text):
-        vector = fake_vector(text)
+        vector = embedder.embed(text)
         stored_kind = kind
     else:
         vector = [0.0] * DIM
@@ -51,7 +73,7 @@ def index_note(engine: KnowledgeEngine, note: dict[str, Any]) -> None:
             "id": note_id,
             "kind": stored_kind,
             "digest": digest,
-            "model": MODEL_ID,
+            "model": embedder.model_id,
             "now": now,
             "vec": vector,
         },
@@ -59,6 +81,7 @@ def index_note(engine: KnowledgeEngine, note: dict[str, Any]) -> None:
 
 
 def similar_notes(engine: KnowledgeEngine, note_id: str, k: int = 10) -> list[dict[str, Any]]:
+    require_matching_index(engine)
     k = max(1, min(int(k), 50))
     rows = engine.rows(
         "?[other, title, path, dist] := "
@@ -72,12 +95,14 @@ def similar_notes(engine: KnowledgeEngine, note_id: str, k: int = 10) -> list[di
     out = []
     for row in rows[:k]:
         dist = as_float(row.get("dist"), 1.0)
-        out.append({
-            "id": as_uuid(row.get("other")),
-            "title": str(row.get("title") or ""),
-            "path": str(row.get("path") or ""),
-            "similarity": max(0.0, min(1.0, 1.0 - dist)),
-        })
+        out.append(
+            {
+                "id": as_uuid(row.get("other")),
+                "title": str(row.get("title") or ""),
+                "path": str(row.get("path") or ""),
+                "similarity": max(0.0, min(1.0, 1.0 - dist)),
+            }
+        )
     return out
 
 
@@ -86,9 +111,10 @@ def search_semantic(engine: KnowledgeEngine, query: str, limit: int = 10) -> lis
     if not query:
         return []
     limit = max(1, min(int(limit), 50))
-    vector = fake_vector(query)
     if not has_words(query):
         return []
+    require_matching_index(engine)
+    vector = current_embedder().embed(query)
     rows = engine.rows(
         "?[id, title, path, dist] := "
         "~semantic_index:notes{id | query: vec($q), k: $k, ef: $ef, bind_distance: dist}, "
@@ -99,13 +125,15 @@ def search_semantic(engine: KnowledgeEngine, query: str, limit: int = 10) -> lis
     out = []
     for row in rows[:limit]:
         dist = as_float(row.get("dist"), 1.0)
-        out.append({
-            "id": as_uuid(row.get("id")),
-            "title": str(row.get("title") or ""),
-            "path": str(row.get("path") or ""),
-            "similarity": max(0.0, min(1.0, 1.0 - dist)),
-            "score": max(0.0, min(1.0, 1.0 - dist)),
-        })
+        out.append(
+            {
+                "id": as_uuid(row.get("id")),
+                "title": str(row.get("title") or ""),
+                "path": str(row.get("path") or ""),
+                "similarity": max(0.0, min(1.0, 1.0 - dist)),
+                "score": max(0.0, min(1.0, 1.0 - dist)),
+            }
+        )
     return out
 
 
@@ -115,7 +143,7 @@ def reindex(engine: KnowledgeEngine) -> dict[str, Any]:
     notes = list_notes(engine, node_type="note")
     indexed = 0
     for note in notes:
-        index_note(engine, note)
+        index_note(engine, note, check_mix=False)
         indexed += 1
     live = {note["id"] for note in notes}
     stored = engine.rows("?[id] := *semantic_index{id, anchor: ''}")
@@ -125,15 +153,16 @@ def reindex(engine: KnowledgeEngine) -> dict[str, Any]:
         if note_id not in live:
             remove_note(engine, note_id)
             removed += 1
-    return {"indexed": indexed, "removed": removed, "model": MODEL_ID}
+    return {"indexed": indexed, "removed": removed, "model": current_model_id()}
 
 
 def coverage(engine: KnowledgeEngine) -> dict[str, Any]:
     from src.agents.workers.knowledge.notes import list_notes
 
+    model_id = current_model_id()
     notes = list_notes(engine, node_type="note")
     indexed = engine.rows(
         "?[id] := *semantic_index{id, anchor: '', kind, model}, kind != 'empty', model = $m",
-        {"m": MODEL_ID},
+        {"m": model_id},
     )
-    return {"notes": len(notes), "indexed": len(indexed), "model": MODEL_ID}
+    return {"notes": len(notes), "indexed": len(indexed), "model": model_id}

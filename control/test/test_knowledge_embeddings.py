@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+import ast
+import sys
 import unittest
+from pathlib import Path
 
-from src.knowledge.embeddings import DIM, cosine, fake_vector, note_text
+from src.knowledge.embeddings import (
+    DIM,
+    FAKE_MODEL_ID,
+    MINILM_MODEL_ID,
+    cosine,
+    fake_vector,
+    note_text,
+)
 
 
 class FakeEmbedderTest(unittest.TestCase):
@@ -32,3 +42,23 @@ class FakeEmbedderTest(unittest.TestCase):
         self.assertIn("The gap.", text)
         self.assertNotIn("#Limitation", text)
         self.assertNotIn("^block-id", text)
+
+    def test_default_model_ids_are_distinct(self) -> None:
+        self.assertEqual(FAKE_MODEL_ID, "fake-hashed-words")
+        self.assertEqual(MINILM_MODEL_ID, "all-MiniLM-L6-v2")
+        self.assertNotEqual(FAKE_MODEL_ID, MINILM_MODEL_ID)
+        self.assertEqual(DIM, 384)
+
+    def test_control_embeddings_stay_stdlib(self) -> None:
+        path = Path(__file__).resolve().parents[1] / "src" / "knowledge" / "embeddings.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module.split(".", 1)[0])
+        allowed = sys.stdlib_module_names | {"__future__"}
+        self.assertTrue(imported <= allowed, imported - allowed)
+        self.assertNotIn("onnxruntime", path.read_text(encoding="utf-8"))
+        self.assertNotIn("tokenizers", path.read_text(encoding="utf-8"))
