@@ -56,6 +56,11 @@ def adopt(root: Path, ks: KnowledgeStore | None = None) -> AdoptionReport:
         raise invalid(f"Obsidian vault `{root}` is not a directory")
     notes.set_vault_root(root, ks)
     root = notes.vault_root(ks)
+    for note in list(ks.list_notes()):
+        ks.retract_note(note.id)
+        ks.forget_digest(note.id)
+    for conflict in list(ks.list_conflicts()):
+        ks.clear_conflict(conflict.id)
     files: list[tuple[str, bytes | None, str | None, Described | None]] = []
     names: set[str] = set()
     for relative in markdown_files(root):

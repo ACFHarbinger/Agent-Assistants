@@ -14,7 +14,7 @@ from pathlib import Path
 from src.agents.vault import frontmatter, notes
 from src.agents.vault.errors import invalid, io_error
 from src.agents.vault.frontmatter import Frontmatter
-from src.agents.vault.paths import markdown_files, unique_path, write_atomic
+from src.agents.vault.paths import checked_vault_path, markdown_files, unique_path, write_atomic
 from src.agents.vault.sync import reconcile
 
 
@@ -60,11 +60,12 @@ def import_vault_folder(folder: Path, *, copy: bool = True) -> dict:
                     raise io_error(exc) from exc
                 copied += 1
     report = reconcile()
+    indexed_foreign = _index_foreign_markdown(root)
     return {
         "kind": "vault",
         "copied": copied,
         "skipped": skipped,
-        "reindexed": report.reindexed,
+        "reindexed": report.reindexed + indexed_foreign,
         "removed": report.removed,
         "notes": len(notes.list_nodes()),
     }
@@ -125,6 +126,7 @@ def _write_rows(rows: list, *, kind: str, overwrite: bool = False) -> dict:
     root = notes.vault_root()
     written = 0
     skipped = 0
+    titles: dict[str, str] = {}
     for row in rows:
         if not isinstance(row, dict):
             skipped += 1
@@ -137,7 +139,7 @@ def _write_rows(rows: list, *, kind: str, overwrite: bool = False) -> dict:
             relative = f"{_slug(title)}.md"
         if not relative.endswith(".md"):
             relative = f"{relative}.md"
-        target = root / relative
+        target = checked_vault_path(root, relative)
         if target.exists() and not overwrite:
             skipped += 1
             continue
@@ -155,7 +157,9 @@ def _write_rows(rows: list, *, kind: str, overwrite: bool = False) -> dict:
         except OSError as exc:
             raise io_error(exc) from exc
         written += 1
+        titles[note_id] = title
     report = reconcile()
+    _restore_titles(titles)
     return {
         "kind": kind,
         "written": written,
@@ -163,6 +167,38 @@ def _write_rows(rows: list, *, kind: str, overwrite: bool = False) -> dict:
         "reindexed": report.reindexed,
         "notes": len(notes.list_nodes()),
     }
+
+
+def _index_foreign_markdown(root: Path) -> int:
+    """Index Markdown that has no Second-Mind frontmatter, as Obsidian adopt does."""
+    from src.agents.vault import obsidian
+
+    ks = notes.store()
+    indexed = 0
+    for relative in markdown_files(root):
+        if ks.note_at_path(relative) is not None:
+            continue
+        absolute = root / relative
+        try:
+            raw = absolute.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if frontmatter.try_parse(raw) is not None:
+            continue
+        obsidian.refresh(relative, raw, obsidian.describe(raw), ks)
+        indexed += 1
+    return indexed
+
+
+def _restore_titles(titles: dict[str, str]) -> None:
+    ks = notes.store()
+    for note_id, title in titles.items():
+        found = ks.get_note(note_id)
+        if found is None or found.title == title:
+            continue
+        found.title = title
+        found.search_text = f"{title}\n{found.search_text.split(chr(10), 1)[-1]}"
+        ks.put_note(found)
 
 
 def _slug(title: str) -> str:

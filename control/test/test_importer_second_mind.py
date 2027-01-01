@@ -7,6 +7,7 @@ from pathlib import Path
 
 from src.agents import knowledge
 from src.agents.vault import get_node, list_nodes, set_vault_root
+from src.agents.vault.errors import VaultError
 from src.agents.vault.importer import import_db, import_json, import_source, import_vault_folder
 
 from support import TempHome
@@ -42,7 +43,9 @@ class ImporterTest(TempHome):
         path = self.vault / "imported-card.md"
         self.assertTrue(path.is_file())
         self.assertIn("Body stored on disk after import.", path.read_text(encoding="utf-8"))
-        note = get_node(list_nodes()[0]["id"])
+        listed = list_nodes()[0]
+        self.assertEqual(listed["title"], "Imported card")
+        note = get_node(listed["id"])
         self.assertEqual(note.body.strip(), "Body stored on disk after import.")
 
     def test_import_source_detects_folder_and_json(self) -> None:
@@ -68,3 +71,19 @@ class ImporterTest(TempHome):
         self.assertIn("Body from the fixture db.", written.read_text(encoding="utf-8"))
         note = get_node(list_nodes()[0]["id"])
         self.assertEqual(note.body.strip(), "Body from the fixture db.")
+
+    def test_json_path_escape_is_refused(self) -> None:
+        payload = self.home / "escape.json"
+        payload.write_text(
+            '{"notes":[{"title":"Escape","path":"../escaped.md","body":"nope"}]}',
+            encoding="utf-8",
+        )
+        with self.assertRaises(VaultError):
+            import_json(payload)
+        self.assertFalse((self.home / "escaped.md").exists())
+
+    def test_obsidian_folder_import_indexes_foreign_markdown(self) -> None:
+        report = import_vault_folder(FIXTURES / "obsidian")
+        self.assertEqual(report["copied"], 2)
+        paths = {row["path"] for row in list_nodes()}
+        self.assertEqual(paths, {"Daily.md", "Lemma.md"})

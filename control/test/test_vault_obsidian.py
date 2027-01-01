@@ -52,3 +52,16 @@ class ObsidianAdoptTest(TempHome):
     def test_missing_folder_is_refused(self) -> None:
         with self.assertRaises(VaultError):
             adopt(self.home / "missing")
+
+    def test_adopt_drops_the_previous_vault_index(self) -> None:
+        from src.agents.vault import create_node, list_nodes, set_vault_root
+
+        previous = self.home / "old-vault"
+        previous.mkdir()
+        set_vault_root(previous)
+        create_node("Old", "from the previous vault")
+        self.assertEqual(len(list_nodes()), 1)
+        adopt(self.vault)
+        paths = {row["path"] for row in list_nodes()}
+        self.assertNotIn("Old.md", paths)
+        self.assertEqual(paths, {"Daily.md", "Lemma.md"})
