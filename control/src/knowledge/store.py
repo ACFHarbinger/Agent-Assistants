@@ -271,3 +271,30 @@ def query(
     script: str, params: dict[str, Any] | None = None, *, db: str | Path | None = None
 ) -> dict:
     return call("query", {"script": script, "params": params if params is not None else {}}, db=db)
+
+
+# ---- today habits ------------------------------------------------------------
+
+
+def habits_seed(*, db: str | Path | None = None) -> list[dict]:
+    return call("habits_seed", db=db)
+
+
+def habits_load(*, db: str | Path | None = None) -> dict:
+    return call("habits_load", db=db)
+
+
+def habits_checkin(habit_id: str, now: float, done: bool, *, db: str | Path | None = None) -> dict:
+    return call(
+        "habits_checkin",
+        {"habit_id": habit_id, "now": now, "done": done},
+        db=db,
+    )
+
+
+def habits_restore(logs: dict[str, Any], *, db: str | Path | None = None) -> dict:
+    return call("habits_restore", {"logs": logs}, db=db)
+
+
+def habits_reset(*, db: str | Path | None = None) -> dict:
+    return call("habits_reset", db=db)

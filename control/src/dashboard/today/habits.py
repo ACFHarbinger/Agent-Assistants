@@ -10,6 +10,7 @@ from typing import Any
 
 from src.agents import paths
 from src.dashboard.today.day import TIMEZONE, habit_day_iso, habit_week_days
+from src.knowledge import habits as knowledge_habits
 from src.shared.errors import JobError
 
 HABITS: tuple[tuple[str, str], ...] = (
@@ -21,10 +22,13 @@ HABITS: tuple[tuple[str, str], ...] = (
 HABIT_IDS = frozenset(hid for hid, _ in HABITS)
 _OUTCOMES = frozenset({"done", "skipped"})
 _STORE_NAME = "habit_logs.json"
+_UNAVAILABLE = frozenset({502, 503, 504})
 
 _LOCK = threading.Lock()
 # data_root -> habit_id -> day ISO -> outcome ("done" | "skipped")
 _LOGS: dict[str, dict[str, dict[str, str]]] = {}
+# data_root -> True when the knowledge worker accepted a habit seed
+_COZO: dict[str, bool] = {}
 
 
 def store_path() -> Path:
@@ -32,17 +36,24 @@ def store_path() -> Path:
 
 
 def reset_habits() -> None:
-    """Drop the in-memory cache and the persisted file for the current data root."""
+    """Drop the in-memory cache, JSON file, and Cozo logs for the current data root."""
     with _LOCK:
         _LOGS.clear()
+        _COZO.clear()
         path = store_path()
         path.unlink(missing_ok=True)
+    try:
+        knowledge_habits.reset_logs()
+    except JobError as exc:
+        if exc.status not in _UNAVAILABLE:
+            raise
 
 
 def drop_habit_cache() -> None:
     """Forget in-memory logs so the next read reloads from disk (simulated restart)."""
     with _LOCK:
         _LOGS.clear()
+        _COZO.clear()
 
 
 def _home() -> str:
@@ -53,15 +64,8 @@ def _empty() -> dict[str, dict[str, str]]:
     return {hid: {} for hid, _ in HABITS}
 
 
-def _load_from_disk() -> dict[str, dict[str, str]]:
+def _normalize(data: object) -> dict[str, dict[str, str]]:
     store = _empty()
-    path = store_path()
-    if not path.is_file():
-        return store
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return store
     if not isinstance(data, dict):
         return store
     for hid, _ in HABITS:
@@ -72,6 +76,17 @@ def _load_from_disk() -> dict[str, dict[str, str]]:
             if isinstance(day, str) and outcome in _OUTCOMES:
                 store[hid][day] = outcome
     return store
+
+
+def _load_from_disk() -> dict[str, dict[str, str]]:
+    path = store_path()
+    if not path.is_file():
+        return _empty()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return _empty()
+    return _normalize(data)
 
 
 def _save_to_disk(store: dict[str, dict[str, str]]) -> None:
@@ -92,12 +107,45 @@ def _save_to_disk(store: dict[str, dict[str, str]]) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _has_logs(store: dict[str, dict[str, str]]) -> bool:
+    return any(bucket for bucket in store.values())
+
+
+def _cozo_ready(home: str) -> bool:
+    cached = _COZO.get(home)
+    if cached is not None:
+        return cached
+    ready = knowledge_habits.try_seed()
+    _COZO[home] = ready
+    return ready
+
+
+def _load_from_cozo() -> dict[str, dict[str, str]] | None:
+    home = _home()
+    try:
+        if not _cozo_ready(home):
+            return None
+        loaded = _normalize(knowledge_habits.load_logs())
+        if not _has_logs(loaded):
+            disk = _load_from_disk()
+            if _has_logs(disk):
+                loaded = _normalize(knowledge_habits.restore_logs(disk))
+        return loaded
+    except JobError as exc:
+        if exc.status in _UNAVAILABLE:
+            _COZO[home] = False
+            return None
+        raise
+
+
 def _logs() -> dict[str, dict[str, str]]:
     home = _home()
     with _LOCK:
         store = _LOGS.get(home)
         if store is None:
-            store = _load_from_disk()
+            store = _load_from_cozo()
+            if store is None:
+                store = _load_from_disk()
             _LOGS[home] = store
         return store
 
@@ -160,12 +208,20 @@ def checkin(habit_id: str, now: float, done: bool) -> dict[str, Any]:
         raise JobError(f"not found: {habit_id}", 404)
     day = habit_day_iso(now)
     logs = _logs()
+    home = _home()
     with _LOCK:
         bucket = logs.setdefault(habit_id, {})
         if done:
             bucket[day] = "done"
         else:
             bucket.pop(day, None)
+        if _COZO.get(home):
+            try:
+                knowledge_habits.checkin(habit_id, now, done)
+            except JobError as exc:
+                if exc.status not in _UNAVAILABLE:
+                    raise
+                _COZO[home] = False
         _save_to_disk(logs)
     for row in list_today(now):
         if row["id"] == habit_id:

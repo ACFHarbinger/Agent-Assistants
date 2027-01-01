@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from src.agents.workers.knowledge import cards, graph, notes, semantic
+from src.agents.workers.knowledge import cards, graph, habits, notes, semantic
 from src.agents.workers.knowledge import vault as vault_ops
 from src.agents.workers.knowledge.engine import engine_for
 from src.agents.workers.protocol import serve
@@ -77,6 +77,20 @@ def _int(params: dict[str, Any], key: str, default: int, *, low: int = 1, high: 
         return default
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise JobError(f"{key} must be an integer from {low} to {high}", 400)
+    return value
+
+
+def _float(params: dict[str, Any], key: str) -> float:
+    value = params.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise JobError(f"{key} must be a number", 400)
+    return float(value)
+
+
+def _bool(params: dict[str, Any], key: str) -> bool:
+    value = params.get(key)
+    if not isinstance(value, bool):
+        raise JobError(f"{key} must be a boolean", 400)
     return value
 
 
@@ -230,5 +244,19 @@ serve(
         "vault": _with_engine(lambda engine, params: vault_ops.dispatch(engine, params)),
         "lab_upsert": _with_engine(lambda engine, params: vault_ops.lab_upsert(engine, params)),
         "query": _with_engine(lambda engine, params: vault_ops.read_query(engine, params)),
+        "habits_seed": _with_engine(lambda engine, params: habits.ensure_habits(engine)),
+        "habits_load": _with_engine(lambda engine, params: habits.load_logs(engine)),
+        "habits_checkin": _with_engine(
+            lambda engine, params: habits.checkin(
+                engine,
+                _text(params, "habit_id"),
+                _float(params, "now"),
+                _bool(params, "done"),
+            )
+        ),
+        "habits_restore": _with_engine(
+            lambda engine, params: habits.restore_logs(engine, params.get("logs"))
+        ),
+        "habits_reset": _with_engine(lambda engine, params: habits.reset_logs(engine)),
     }
 )
