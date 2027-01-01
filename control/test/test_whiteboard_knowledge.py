@@ -1,0 +1,165 @@
+"""Whiteboard knowledge protocol: native Cozo store, file fallback, no pycozo in control."""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from src.agents.whiteboard.cozo_store import CozoKnowledgeStore, knowledge_worker_available
+from src.agents.whiteboard.knowledge import FileKnowledgeStore, open_knowledge
+from src.knowledge import store
+from src.shared.errors import JobError
+
+from support import TempHome
+
+
+def _prefer_worker_python() -> None:
+    if os.environ.get("CA_WORKER_PYTHON", "").strip():
+        return
+    here = Path(__file__).resolve()
+    candidates = [here.parents[2] / ".venv" / "bin" / "python"]
+    for parent in here.parents:
+        candidates.append(
+            parent
+            / "Project-Rogue-Play"
+            / "submodules"
+            / "agent-assistants"
+            / ".venv"
+            / "bin"
+            / "python"
+        )
+        candidates.append(parent / "submodules" / "agent-assistants" / ".venv" / "bin" / "python")
+    for candidate in candidates:
+        if candidate.is_file():
+            os.environ["CA_WORKER_PYTHON"] = str(candidate)
+            return
+
+
+def _worker_ready() -> bool:
+    _prefer_worker_python()
+    try:
+        return knowledge_worker_available(db=":memory:")
+    except JobError:
+        return False
+
+
+WORKER_READY = _worker_ready()
+
+
+class FileFallbackTest(TempHome):
+    def test_file_store_round_trip_without_the_worker(self) -> None:
+        root = self.home / "knowledge"
+        file_store = FileKnowledgeStore(root=root)
+        created = file_store.create_note("File Board", "offline body", "Boards", ["Whiteboard"])
+        loaded = file_store.get_note(created["id"])
+        self.assertEqual(loaded["title"], "File Board")
+        self.assertEqual(loaded["body"], "offline body")
+        self.assertEqual(loaded["supertags"], ["Whiteboard"])
+        self.assertTrue((root / "notes" / f"{created['id']}.json").is_file())
+
+    def test_open_knowledge_falls_back_when_the_worker_cannot_run(self) -> None:
+        with patch(
+            "src.agents.whiteboard.cozo_store.knowledge_worker_available", return_value=False
+        ):
+            chosen = open_knowledge()
+        self.assertIsInstance(chosen, FileKnowledgeStore)
+        created = chosen.create_note("Fallback Board", "", "Boards", ["Whiteboard"])
+        self.assertEqual(chosen.get_note(created["id"])["title"], "Fallback Board")
+        self.assertTrue((self.home / "knowledge" / "notes" / f"{created['id']}.json").is_file())
+
+    def test_unavailable_status_is_treated_as_worker_down(self) -> None:
+        with patch(
+            "src.knowledge.store.status", side_effect=JobError("worker knowledge exited", 503)
+        ):
+            self.assertFalse(knowledge_worker_available())
+
+    def test_a_real_store_error_is_not_swallowed(self) -> None:
+        with (
+            patch("src.knowledge.store.status", side_effect=JobError("bad db", 400)),
+            self.assertRaises(JobError) as caught,
+        ):
+            knowledge_worker_available()
+        self.assertEqual(caught.exception.status, 400)
+
+    def test_control_does_not_import_pycozo(self) -> None:
+        from src.agents.whiteboard import cozo_store, knowledge
+
+        self.assertNotIn("pycozo", sys.modules)
+        self.assertFalse(hasattr(cozo_store, "pycozo"))
+        self.assertFalse(hasattr(knowledge, "pycozo"))
+
+
+@unittest.skipUnless(WORKER_READY, "knowledge worker cannot run (pycozo missing)")
+class NativeStoreTest(TempHome):
+    def setUp(self) -> None:
+        super().setUp()
+        self.db = str(self.home / "knowledge" / "throwaway.db")
+        self.store = CozoKnowledgeStore(db=self.db, root=self.home / "knowledge")
+
+    def test_native_note_is_visible_to_whiteboard(self) -> None:
+        native = store.create_note(
+            "Native Note",
+            "created through the native store",
+            path="Notes/Native Note.md",
+            supertags=["Idea"],
+            db=self.db,
+        )
+        seen = self.store.get_note(native["id"])
+        self.assertEqual(seen["id"], native["id"])
+        self.assertEqual(seen["title"], "Native Note")
+        self.assertEqual(seen["body"], "created through the native store")
+        self.assertEqual(seen["supertags"], ["Idea"])
+        listed = {row["id"] for row in self.store.list_notes()}
+        self.assertIn(native["id"], listed)
+
+    def test_whiteboard_note_lands_in_the_native_store(self) -> None:
+        created = self.store.create_note("Morning Board", "", "Boards", ["Whiteboard"])
+        native = store.get_note(created["id"], db=self.db)
+        self.assertEqual(native["title"], "Morning Board")
+        self.assertEqual(native["path"], "Boards/Morning Board.md")
+        self.assertIn("Whiteboard", native["supertags"])
+        self.assertFalse((self.home / "knowledge" / "notes" / f"{created['id']}.json").exists())
+
+    def test_route_fields_round_trip_on_the_native_store(self) -> None:
+        board = self.store.create_note("Morning Board", "", "Boards", ["Whiteboard"])
+        patched = self.store.update_note(
+            board["id"],
+            {"concerns": ["proj-1"], "related": ["other"], "body": "hello world"},
+        )
+        self.assertEqual(patched["concerns"], ["proj-1"])
+        self.assertEqual(patched["related"], ["other"])
+        self.assertEqual(patched["body"], "hello world")
+        loaded = self.store.get_note(board["id"])
+        self.assertEqual(loaded["body"], "hello world")
+        hits = self.store.search_notes("morning")
+        self.assertTrue(any(row["id"] == board["id"] for row in hits))
+
+    def test_layout_sidecar_stays_a_file(self) -> None:
+        board = self.store.create_note("Layout Board", "", "Boards", ["Whiteboard"])
+        self.store.write_layout(board["id"], '{"version": 1, "cards": [], "arrows": []}')
+        sidecar = self.home / "knowledge" / "layouts" / f"{board['id']}.json"
+        self.assertTrue(sidecar.is_file())
+        self.assertEqual(
+            self.store.read_layout(board["id"]),
+            '{"version": 1, "cards": [], "arrows": []}',
+        )
+
+    def test_open_knowledge_uses_cozo_when_the_worker_is_available(self) -> None:
+        chosen = open_knowledge()
+        self.assertIsInstance(chosen, CozoKnowledgeStore)
+        created = chosen.create_note("Default path board", "", "Boards", ["Whiteboard"])
+        loaded = store.get_note(created["id"])
+        self.assertEqual(loaded["title"], "Default path board")
+        self.assertIn("Whiteboard", loaded["supertags"])
+
+    def test_missing_note_is_404(self) -> None:
+        with self.assertRaises(JobError) as caught:
+            self.store.get_note("missing-id")
+        self.assertEqual(caught.exception.status, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
