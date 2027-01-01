@@ -6,6 +6,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDrag>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -29,7 +30,6 @@ namespace rp::dashboard::whiteboard {
 
 namespace {
 
-#if !defined(RP_DASHBOARD_HAS_API_CLIENT) || !RP_DASHBOARD_HAS_API_CLIENT
 NoteRecord board_from_summary(const NoteSummary& summary) {
   NoteRecord note;
   note.id = summary.id;
@@ -38,12 +38,30 @@ NoteRecord board_from_summary(const NoteSummary& summary) {
   note.supertags = summary.supertags;
   return note;
 }
-#else
 
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 QJsonObject json_object(const std::string& text) {
   return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object();
 }
 #endif
+
+void flush_window_layout(QWidget* window) {
+  if (!window) return;
+  if (auto* inner = window->findChild<WhiteboardWidget*>()) inner->flush_layout();
+}
+
+class DetachedWindowCloser : public QObject {
+ public:
+  using QObject::QObject;
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Close) {
+      flush_window_layout(qobject_cast<QWidget*>(watched));
+    }
+    return QObject::eventFilter(watched, event);
+  }
+};
 
 constexpr const char* kCardMime = "application/x-agent-assistants-card";
 
@@ -95,6 +113,7 @@ WhiteboardWidget::~WhiteboardWidget() {
   for (auto& [id, window] : windows) {
     (void)id;
     if (!window) continue;
+    flush_window_layout(window);
     window->hide();
     delete window;
   }
@@ -595,10 +614,15 @@ void WhiteboardWidget::open_detached_board(const std::string& board_id) {
   }
 
   remember_detached(board_id, window);
-  inner->open_board(board_id);
-  if (summary.id.empty() && board_.id == board_id) {
+  window->installEventFilter(new DetachedWindowCloser(window));
+  if (board_.id == board_id) {
     inner->show_board(board_, canvas_model_.snapshot(), notes_);
+  } else if (!summary.id.empty()) {
+    inner->show_board(board_from_summary(summary), Snapshot{});
   }
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (api_) inner->open_board(board_id);
+#endif
   window->show();
 }
 

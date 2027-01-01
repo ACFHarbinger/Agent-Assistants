@@ -55,6 +55,13 @@ int main(int argc, char* argv[]) {
         "detached window is named with board_window_name");
   check(detached && detached->isVisible(), "detached window is shown offscreen");
   check(widget.detached_window_count() == 1, "one detached board window");
+  auto* detached_inner = detached ? detached->findChild<WhiteboardWidget*>() : nullptr;
+  check(detached_inner && detached_inner->board_page() && detached_inner->board_page()->isVisible(),
+        "detached window shows the board page");
+  auto* detached_title =
+      detached_inner ? detached_inner->findChild<QLabel*>(QStringLiteral("wb-title")) : nullptr;
+  check(detached_title && detached_title->text() == QStringLiteral("Morning Board"),
+        "detached window shows the board title");
   widget.open_detached_board("b1");
   check(widget.detached_window_count() == 1, "reopening focuses the same window");
   if (detached) detached->close();
@@ -84,6 +91,13 @@ int main(int argc, char* argv[]) {
   widget.show_board(board, canvas.snapshot(), {{a.id, a}, {paper.id, paper}});
   check(widget.view() != nullptr && widget.view()->card_items() == 2, "two note cards on the canvas");
   check(widget.board_page() && widget.board_page()->isVisible(), "board page is shown");
+  widget.open_detached_board("b1");
+  QWidget* copied = widget.detached_board_window("b1");
+  auto* copied_inner = copied ? copied->findChild<WhiteboardWidget*>() : nullptr;
+  check(copied_inner && copied_inner->model().cards().size() == 2,
+        "detached window copies the open board cards");
+  if (copied) copied->close();
+  QApplication::processEvents();
 
   auto* title = widget.findChild<QLabel*>(QStringLiteral("wb-title"));
   check(title && title->text() == QStringLiteral("Morning Board"), "board title");
@@ -174,6 +188,43 @@ int main(int argc, char* argv[]) {
   }
   check(posted_svg && connected.status_text().find("exports/Morning-Board.svg") != std::string::npos,
         "export posts real base64 SVG bytes and shows the saved path");
+
+  control.reply("GET /ca/whiteboard/b1", 200,
+                R"({"id":"b1","title":"Morning Board","supertags":["Whiteboard"]})");
+  control.reply("GET /ca/whiteboard/b1/layout", 200, R"({"layout":null})");
+  control.reply("PUT /ca/whiteboard/b1/layout", 200, R"({"ok":true})");
+  control.reply("GET /ca/whiteboard/notes/n-a", 200,
+                R"({"id":"n-a","title":"Claim","body":"the body of the claim"})");
+  control.reply("GET /ca/whiteboard/notes/n-a/anchors", 200, R"({"anchors":[]})");
+  WhiteboardWidget saver;
+  saver.set_api(control.make_client(&saver));
+  saver.set_boards({{"b1", "Morning Board", "Boards/Morning Board.md", {"Whiteboard"}}});
+  saver.show_board(board, canvas.snapshot(), {{a.id, a}, {paper.id, paper}});
+  saver.open_detached_board("b1");
+  QWidget* save_window = saver.detached_board_window("b1");
+  auto* save_inner = save_window ? save_window->findChild<WhiteboardWidget*>() : nullptr;
+  check(save_inner != nullptr, "connected detached window has an inner board");
+  if (save_inner) {
+    save_inner->set_drop_anchor_choice(std::string());
+    save_inner->simulate_drop({"n-a", "Claim", "Notes/Claim.md", 1.0}, 12, 18);
+    QElapsedTimer drop_wait;
+    drop_wait.start();
+    while (save_inner->model().cards().size() < 3 && drop_wait.elapsed() < 5000) {
+      QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+  }
+  if (save_window) save_window->close();
+  QApplication::processEvents();
+  QElapsedTimer save_wait;
+  save_wait.start();
+  bool put_layout = false;
+  while (!put_layout && save_wait.elapsed() < 5000) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+    for (const auto& seen : control.seen()) {
+      if (seen.method == "PUT" && seen.target == "/ca/whiteboard/b1/layout") put_layout = true;
+    }
+  }
+  check(put_layout, "closing a detached window flushes the pending layout");
 #endif
 
   if (failures == 0) std::cout << "whiteboard_gui_smoke_test OK\n";
