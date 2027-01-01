@@ -264,22 +264,12 @@ def split_series_route(request: Request) -> dict:
     return _run(lambda store: cal.split_recurrence(store, rid, key, now))
 
 
-def _import_args(request: Request) -> tuple[str | None, str | None, str, float]:
-    if request.json:
-        data = b.body_of(request)
-        path = b.opt_text_arg(data, "path")
-        text = b.opt_text_arg(data, "text")
-        timezone = b.opt_text_arg(data, "timezone") or "UTC"
-        now = _now(request, data)
-        return path, text, timezone, now
-    path = request.q("path", None)
-    text = request.q("text", None)
-    timezone = request.q("timezone", None) or "UTC"
-    return path, text, timezone, _now(request)
-
-
 def import_ics(request: Request) -> dict:
-    path, text, timezone, now = _import_args(request)
+    data = b.body_of(request)
+    path = b.opt_text_arg(data, "path")
+    text = b.opt_text_arg(data, "text")
+    timezone = b.opt_text_arg(data, "timezone") or "UTC"
+    now = _now(request, data)
     if bool(path) == bool(text):
         raise JobError("provide exactly one of path or text")
 
@@ -351,7 +341,6 @@ ROUTES = (
     Route("DELETE", "/ca/planner/recurrence/{id}/exceptions", OVERSEER, clear_exception),
     Route("POST", "/ca/planner/recurrence/{id}/log", OVERSEER, log_occurrence),
     Route("POST", "/ca/planner/recurrence/{id}/split", OVERSEER, split_series_route),
-    Route("GET", "/ca/planner/ics/import", OVERSEER, import_ics),
     Route("POST", "/ca/planner/ics/import", OVERSEER, import_ics),
     Route("GET", "/ca/planner/ics/export", ANY, export_ics),
     Route("POST", "/ca/planner/ics/export", OVERSEER, export_ics_file),

@@ -121,6 +121,46 @@ class PlannerIcsTests(TempHome):
         )
         self.assertEqual(UUID(result["new_id"]), UUID(right[0]["node_id"]))
 
+    def test_split_keeps_a_repeating_task_as_a_task(self) -> None:
+        from src.agents.planner import items
+
+        start = datetime(2026, 3, 2, 9, tzinfo=UTC).timestamp()
+        task = items.create(self.store, "task", "Deadline chore", None, 1, NOW)
+        task_id = UUID(task["id"])
+        items.set_schedule(self.store, task_id, Schedule(None, None, start, False, "UTC"))
+        series = cal.set_recurrence(self.store, task_id, "FREQ=DAILY;COUNT=6", "schedule")
+        result = cal.split_recurrence(self.store, series, "2026-03-05T09:00:00", NOW)
+        new_id = UUID(result["new_id"])
+        new_item = items.get(self.store, new_id)
+        self.assertEqual(new_item["kind"], "task")
+        self.assertEqual(
+            new_item["schedule"]["due_at"], datetime(2026, 3, 5, 9, tzinfo=UTC).timestamp()
+        )
+        self.assertIsNone(new_item["schedule"]["starts_at"])
+        listed = {row["id"] for row in items.list_items(self.store, {"kind": "task"})}
+        self.assertIn(str(new_id), listed)
+
+        block_start = datetime(2026, 3, 2, 9, tzinfo=UTC).timestamp()
+        timed = items.create(self.store, "task", "Timed chore", None, 1, NOW)
+        timed_id = UUID(timed["id"])
+        items.set_schedule(
+            self.store,
+            timed_id,
+            Schedule(block_start, block_start + HOUR, None, False, "UTC"),
+        )
+        timed_series = cal.set_recurrence(self.store, timed_id, "FREQ=DAILY;COUNT=6", "schedule")
+        timed_split = cal.split_recurrence(self.store, timed_series, "2026-03-05T09:00:00", NOW)
+        timed_new = items.get(self.store, UUID(timed_split["new_id"]))
+        self.assertEqual(timed_new["kind"], "task")
+        self.assertEqual(
+            timed_new["schedule"]["starts_at"],
+            datetime(2026, 3, 5, 9, tzinfo=UTC).timestamp(),
+        )
+        self.assertEqual(
+            timed_new["schedule"]["ends_at"],
+            datetime(2026, 3, 5, 10, tzinfo=UTC).timestamp(),
+        )
+
 
 class PlannerIcsRouteTests(ServerCase):
     def setUp(self) -> None:
@@ -142,8 +182,17 @@ class PlannerIcsRouteTests(ServerCase):
 
         source = self.home / "route-in.ics"
         source.write_text(SIMPLE, encoding="utf-8")
-        status, _, from_file = self.call(
+        status, _, refused_get = self.call(
             "GET", "/ca/planner/ics/import?path=route-in.ics&timezone=UTC&now=1"
+        )
+        self.assertIn(status, {404, 405}, refused_get)
+        status, _, after_get = self.call("GET", "/ca/planner/ics/export")
+        self.assertEqual(status, 200, after_get)
+        self.assertEqual(after_get["ics"].count("SUMMARY:Seminar"), 1)
+        status, _, from_file = self.call(
+            "POST",
+            "/ca/planner/ics/import",
+            {"path": "route-in.ics", "timezone": "UTC", "now": 1},
         )
         self.assertEqual(status, 200, from_file)
         self.assertEqual(len(from_file["created"]), 1)

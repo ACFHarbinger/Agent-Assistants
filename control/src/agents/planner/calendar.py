@@ -18,6 +18,7 @@ from src.agents.planner.store import (
     OccurrenceLogRow,
     RecurrenceRow,
     ScheduleRow,
+    WorkItemRow,
 )
 from src.agents.recurrence import (
     ExceptionKind as EngineKind,
@@ -583,6 +584,30 @@ def export_records(store: KnowledgeStore) -> list[dict]:
     return records
 
 
+def _clone_split_node(store: KnowledgeStore, node: Node, schedule: Schedule, now: float) -> UUID:
+    """Copy the original item kind and schedule onto the new half of a split."""
+    if node.node_type == EVENT:
+        return create_event(store, node.title, schedule, now)
+    nid = uuid4()
+    store.put_node(
+        Node(
+            id=nid,
+            title=node.title,
+            node_type=node.node_type,
+            created_at=now,
+            updated_at=now,
+            path=node.path,
+            supertags=list(node.supertags),
+        )
+    )
+    old_item = store.work_items.get(node.id)
+    if old_item is not None:
+        store.put_work_item(WorkItemRow(node_id=nid, priority=old_item.priority))
+        store.set_status(nid, "todo", now)
+    write_schedule(store, nid, schedule, _location(store, node.id))
+    return nid
+
+
 def split_recurrence(
     store: KnowledgeStore, recurrence_id: UUID, occurrence_key: str, now: float
 ) -> dict:
@@ -607,13 +632,18 @@ def split_recurrence(
     ):
         old_rule.count = None
     row.rrule = format_rrule(old_rule)
-    duration = None
-    if schedule.starts_at is not None and schedule.ends_at is not None:
-        duration = schedule.ends_at - schedule.starts_at
-    new_start = _seconds(new.dtstart)
-    new_end = None if duration is None else new_start + duration
-    new_schedule = Schedule(new_start, new_end, None, schedule.all_day, schedule.tz)
-    new_id = create_event(store, node.title, new_schedule, now)
+    anchor = _anchor(schedule)
+    if anchor is None:
+        raise invalid("schedule the item before splitting")
+    delta = _seconds(new.dtstart) - anchor
+    new_schedule = Schedule(
+        None if schedule.starts_at is None else schedule.starts_at + delta,
+        None if schedule.ends_at is None else schedule.ends_at + delta,
+        None if schedule.due_at is None else schedule.due_at + delta,
+        schedule.all_day,
+        schedule.tz,
+    )
+    new_id = _clone_split_node(store, node, new_schedule, now)
     new_rid = set_recurrence(store, new_id, format_rrule(new.rule), "schedule")
     for key, exc in list(store.exceptions.items()):
         if key[0] != recurrence_id or exc.occurrence_key < occurrence_key:
