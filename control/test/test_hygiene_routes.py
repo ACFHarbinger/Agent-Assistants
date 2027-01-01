@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
 import unittest
 from unittest.mock import patch
 
+from src.agents import workers
 from src.agents.routes import ANY, OVERSEER
 from src.agents.routes import hygiene as family
+from src.knowledge import store
 
 from support import ServerCase
 
@@ -118,3 +121,116 @@ class HygieneRouteTest(ServerCase):
     def test_unblock_requires_idea_id(self) -> None:
         status, _, payload = self.call("GET", "/ca/hygiene/unblock")
         self.assertEqual(status, 400, payload)
+
+
+def _knowledge_worker_missing() -> str | None:
+    try:
+        done = subprocess.run(
+            [workers.python_command(), "-c", "import pycozo"],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return (
+            f"knowledge worker interpreter cannot run ({type(exc).__name__}); set CA_WORKER_PYTHON"
+        )
+    if done.returncode != 0:
+        return "knowledge worker interpreter lacks pycozo; set CA_WORKER_PYTHON"
+    return None
+
+
+_WORKER_MISSING = _knowledge_worker_missing()
+
+
+@unittest.skipIf(_WORKER_MISSING is not None, _WORKER_MISSING or "")
+class LiveHygieneRouteTest(ServerCase):
+    """Live HTTP writes through the knowledge worker. Does not mock store.call."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.addCleanup(workers.stop_all)
+        self.start(rows=family.ROUTES)
+
+    def call_db(self, method: str, path: str, body=None):
+        return self.call(method, path, body, timeout=60.0)
+
+    def test_live_rename_apply_and_dismissals(self) -> None:
+        renamed = store.create_note("New Title", "renamed")
+        linker = store.create_note("Linker", "See [[Old Title]].")
+        status, _, recorded = self.call_db(
+            "POST",
+            "/ca/hygiene/renames",
+            {
+                "note_id": renamed["id"],
+                "old_title": "Old Title",
+                "new_title": "New Title",
+            },
+        )
+        self.assertEqual(status, 200, recorded)
+        self.assertEqual(recorded["note_id"], renamed["id"])
+
+        status, _, stale = self.call_db("GET", "/ca/hygiene/renames")
+        self.assertEqual(status, 200, stale)
+        self.assertEqual(len(stale), 1)
+        self.assertEqual(stale[0]["note_id"], renamed["id"])
+        self.assertEqual(stale[0]["notes"][0]["id"], linker["id"])
+
+        status, _, entry = self.call_db(
+            "POST",
+            "/ca/hygiene/renames/apply",
+            {"note_id": renamed["id"], "old_title": "Old Title"},
+        )
+        self.assertEqual(status, 200, entry)
+        self.assertEqual(entry["touched"][0]["id"], linker["id"])
+        self.assertIn("[[New Title]]", store.get_note(linker["id"])["body"])
+
+        keep = store.create_note("Keep", "See [[Old Title]].")
+        status, _, recorded = self.call_db(
+            "POST",
+            "/ca/hygiene/renames",
+            {
+                "note_id": renamed["id"],
+                "old_title": "Old Title",
+                "new_title": "New Title",
+            },
+        )
+        self.assertEqual(status, 200, recorded)
+        status, _, payload = self.call_db(
+            "POST",
+            "/ca/hygiene/renames/dismiss",
+            {"note_id": renamed["id"], "old_title": "Old Title"},
+        )
+        self.assertEqual(status, 200, payload)
+        status, _, stale = self.call_db("GET", "/ca/hygiene/renames")
+        self.assertEqual(status, 200, stale)
+        self.assertEqual(stale, [])
+        self.assertIn("[[Old Title]]", store.get_note(keep["id"])["body"])
+
+        experiment = store.create_note(
+            "Adam trial",
+            "outcome: failed\n#Experiment\n\nSparse gradients stall Adam. #Limitation ^lim-1\n",
+            supertags=["Experiment"],
+        )
+        idea = store.create_note("Sparse recovery", "RMSProp helps sparse gradients.")
+        status, _, suggestions = self.call_db("GET", f"/ca/hygiene/unblock?idea_id={idea['id']}")
+        self.assertEqual(status, 200, suggestions)
+        self.assertEqual(suggestions[0]["limitation"]["note_id"], experiment["id"])
+        status, _, payload = self.call_db(
+            "POST",
+            "/ca/hygiene/unblock/dismiss",
+            {"idea_id": idea["id"], "to_id": experiment["id"], "to_anchor": "lim-1"},
+        )
+        self.assertEqual(status, 200, payload)
+        status, _, suggestions = self.call_db("GET", f"/ca/hygiene/unblock?idea_id={idea['id']}")
+        self.assertEqual(status, 200, suggestions)
+        self.assertEqual(suggestions, [])
+
+        twin_a = store.create_note("Same concept", "identical wording here")
+        twin_b = store.create_note("Same concept copy", "identical wording here")
+        status, _, payload = self.call_db(
+            "POST",
+            "/ca/hygiene/duplicates/dismiss",
+            {"a_id": twin_a["id"], "b_id": twin_b["id"]},
+        )
+        self.assertEqual(status, 200, payload)

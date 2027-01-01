@@ -1,8 +1,7 @@
 """Stdlib client for graph hygiene, dormant search, and duplicate dismissal.
 
 Reads go through ``store.query``. Writes go through ``store.call`` so the
-knowledge worker can apply them once ``__main__.py`` dispatches the hygiene
-methods. Control stays standard-library only.
+knowledge worker applies them. Control stays standard-library only.
 """
 
 from __future__ import annotations

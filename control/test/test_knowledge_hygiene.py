@@ -6,11 +6,16 @@ with a fake ``query`` / ``call``.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import tempfile
 import unittest
 import uuid
+from pathlib import Path
 from unittest.mock import patch
 
-from src.knowledge import hygiene
+from src.agents import workers
+from src.knowledge import hygiene, store
 from src.shared.errors import JobError
 
 try:
@@ -255,6 +260,86 @@ class WorkerHygieneTest(unittest.TestCase):
         with self.assertRaises(JobError) as caught:
             worker.dispatch(self.engine, "hygiene_missing", {})
         self.assertEqual(caught.exception.status, 404)
+
+
+def _knowledge_worker_missing() -> str | None:
+    """None when the knowledge worker interpreter can import pycozo."""
+    try:
+        done = subprocess.run(
+            [workers.python_command(), "-c", "import pycozo"],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return (
+            f"knowledge worker interpreter cannot run ({type(exc).__name__}); set CA_WORKER_PYTHON"
+        )
+    if done.returncode != 0:
+        return "knowledge worker interpreter lacks pycozo; set CA_WORKER_PYTHON"
+    return None
+
+
+_WORKER_MISSING = _knowledge_worker_missing()
+
+
+@unittest.skipIf(_WORKER_MISSING is not None, _WORKER_MISSING or "")
+class LiveWorkerHygieneTest(unittest.TestCase):
+    """Live ``store.call`` writes. Does not mock the worker path."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="ca-hygiene-live-")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        patcher = patch.dict(os.environ, {"CA_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(workers.stop_all)
+        self.db = str(self.home / "knowledge" / "store.db")
+        store.migrate(db=self.db)
+
+    def test_live_record_list_apply_and_dismissals(self) -> None:
+        renamed = store.create_note("New Title", "renamed", db=self.db)
+        linker = store.create_note("Linker", "See [[Old Title]].", db=self.db)
+        recorded = hygiene.record_rename(renamed["id"], "Old Title", "New Title", db=self.db)
+        self.assertEqual(recorded["note_id"], renamed["id"])
+        stale = hygiene.list_stale_renames(db=self.db)
+        self.assertEqual(len(stale), 1)
+        self.assertEqual(stale[0]["note_id"], renamed["id"])
+        self.assertEqual(stale[0]["notes"][0]["id"], linker["id"])
+        entry = hygiene.apply_rewrite(renamed["id"], "Old Title", db=self.db)
+        self.assertEqual(entry["touched"][0]["id"], linker["id"])
+        self.assertIn("[[New Title]]", store.get_note(linker["id"], db=self.db)["body"])
+
+        keep = store.create_note("Keep", "See [[Old Title]].", db=self.db)
+        hygiene.record_rename(renamed["id"], "Old Title", "New Title", db=self.db)
+        hygiene.dismiss_rewrite(renamed["id"], "Old Title", db=self.db)
+        self.assertEqual(hygiene.list_stale_renames(db=self.db), [])
+        self.assertIn("[[Old Title]]", store.get_note(keep["id"], db=self.db)["body"])
+
+        experiment = store.create_note(
+            "Adam trial",
+            "outcome: failed\n#Experiment\n\nSparse gradients stall Adam. #Limitation ^lim-1\n",
+            supertags=["Experiment"],
+            db=self.db,
+        )
+        idea = store.create_note("Sparse recovery", "RMSProp helps sparse gradients.", db=self.db)
+        suggestions = hygiene.list_unblock_suggestions(idea["id"], db=self.db)
+        self.assertEqual(suggestions[0]["limitation"]["note_id"], experiment["id"])
+        hygiene.dismiss_suggestion(idea["id"], experiment["id"], "lim-1", db=self.db)
+        self.assertEqual(hygiene.list_unblock_suggestions(idea["id"], db=self.db), [])
+
+        twin_a = store.create_note("Same concept", "identical wording here", db=self.db)
+        twin_b = store.create_note("Same concept copy", "identical wording here", db=self.db)
+        hygiene.dismiss_duplicate(twin_b["id"], twin_a["id"], db=self.db)
+        dismissed = {
+            (str(row.get("a_id")), str(row.get("b_id")))
+            for row in hygiene.query(
+                "?[a_id, b_id] := *duplicate_dismissal{a_id, b_id}", db=self.db
+            )
+        }
+        pair = tuple(sorted((twin_a["id"], twin_b["id"])))
+        self.assertIn(pair, dismissed)
 
 
 class UuidSanityTest(unittest.TestCase):

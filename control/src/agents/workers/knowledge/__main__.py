@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from src.agents.workers.knowledge import cards, graph, notes, semantic
+from src.agents.workers.knowledge import cards, graph, hygiene, notes, semantic
 from src.agents.workers.knowledge import vault as vault_ops
 from src.agents.workers.knowledge.engine import engine_for
 from src.agents.workers.protocol import serve
@@ -230,5 +230,38 @@ serve(
         "vault": _with_engine(lambda engine, params: vault_ops.dispatch(engine, params)),
         "lab_upsert": _with_engine(lambda engine, params: vault_ops.lab_upsert(engine, params)),
         "query": _with_engine(lambda engine, params: vault_ops.read_query(engine, params)),
+        "hygiene_record": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_record", params)
+        ),
+        "hygiene_renames": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_renames", params)
+        ),
+        "hygiene_apply": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_apply", params)
+        ),
+        "hygiene_dismiss": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_dismiss", params)
+        ),
+        "hygiene_log": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_log", params)
+        ),
+        "hygiene_undo": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_undo", params)
+        ),
+        "hygiene_dormant": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_dormant", params)
+        ),
+        "hygiene_unblock": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_unblock", params)
+        ),
+        "hygiene_unblock_dismiss": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_unblock_dismiss", params)
+        ),
+        "hygiene_duplicates": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_duplicates", params)
+        ),
+        "hygiene_duplicate_dismiss": _with_engine(
+            lambda engine, params: hygiene.dispatch(engine, "hygiene_duplicate_dismiss", params)
+        ),
     }
 )

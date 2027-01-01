@@ -1,9 +1,9 @@
 """Graph hygiene, dormant search, and duplicate dismissal inside the Cozo worker.
 
 Port of Second-Mind ``vault/hygiene.rs`` and ``vault/dormant.rs``. The control
-server never imports this module. Dispatch from ``__main__.py`` is a separate
-change: until that lands, the stdlib client reads through ``store.query`` and
-writes through ``store.call``, which the worker does not yet route here.
+server never imports this module. ``__main__.py`` routes every ``hygiene_*``
+method through ``dispatch``. The stdlib client still reads through
+``store.query`` and writes through ``store.call``.
 """
 
 from __future__ import annotations
@@ -783,7 +783,7 @@ def dismiss_duplicate(engine: KnowledgeEngine, a_id: str, b_id: str) -> None:
 
 
 def dispatch(engine: KnowledgeEngine, method: str, params: dict[str, Any]) -> Any:
-    """Route a worker method. ``__main__.py`` does not call this yet."""
+    """Route a worker ``hygiene_*`` method."""
     if method == "hygiene_record":
         return record_rename(
             engine,
