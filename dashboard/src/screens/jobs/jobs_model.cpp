@@ -46,6 +46,25 @@ int state_rank(std::string_view state) {
   return 0;
 }
 
+// Pipeline, workbench and research share the queue states, with a few native
+// spellings. An unfamiliar state must not turn into a cancellable queued job.
+std::string run_state(const std::string& status) {
+  if (status.empty()) return "unknown";
+  if (status == "succeeded" || status == "completed") return "done";
+  if (status == "canceled") return "cancelled";
+  if (status == "interrupted") return "waiting_for_history";
+  if (status == "stopping" || status == "cancelling" || status == "scoring") return "running";
+  return status;
+}
+
+bool accepts_cancel(const UnifiedJobRecord& job) {
+  if (job.provider != "workbench" && job.provider != "pipeline" && job.provider != "research")
+    return false;
+  if (job.is_pre_gpu()) return job.native_status == "queued" || job.native_status == "waiting_gpu";
+  return job.normalized_state == "running" &&
+         (job.native_status == "running" || (job.provider == "research" && job.native_status == "scoring"));
+}
+
 double median_of(std::vector<double> vals) {
   if (vals.empty()) return 0.0;
   std::sort(vals.begin(), vals.end());
@@ -136,32 +155,13 @@ UnifiedJobRecord from_workbench_record(const WorkbenchJobRecord& r) {
   u.native_id = r.id;
   u.kind = to_lower(r.kind.empty() ? std::string("workbench") : r.kind);
   u.title = !r.name.empty() ? r.name : r.id;
-  u.native_status = to_lower(r.status.empty() ? std::string("queued") : r.status);
-  if (u.native_status == "done" || u.native_status == "failed" ||
-      u.native_status == "cancelled" || u.native_status == "queued" ||
-      u.native_status == "waiting_gpu" || u.native_status == "waiting_for_history" ||
-      u.native_status == "lost") {
-    u.normalized_state = u.native_status;
-  } else if (u.native_status == "canceled") {
-    u.normalized_state = "cancelled";
-  } else if (u.native_status == "interrupted") {
-    u.normalized_state = "waiting_for_history";
-  } else if (u.native_status == "running" || u.native_status == "stopping") {
-    u.normalized_state = "running";
-  } else {
-    u.normalized_state = "queued";
-  }
-  const bool terminal = u.is_terminal();
-  u.can_cancel = !terminal && u.normalized_state != "waiting_for_history";
-  u.can_retry = (u.normalized_state == "failed" || u.normalized_state == "cancelled" ||
-                 u.normalized_state == "lost");
+  u.native_status = to_lower(trim(r.status));
+  u.normalized_state = run_state(u.native_status);
+  u.can_cancel = accepts_cancel(u);
+  // WorkbenchJobRecord omits the workflow, overrides and dry-run setting.
+  // POST /workbench/runs starts a new request and cannot retry by ID.
   if (u.can_cancel) {
     u.cancel_endpoint = "/workbench/runs/" + u.native_id + "/stop";
-  }
-  if (u.can_retry) {
-    u.retry_endpoint = "/workbench/runs";
-    u.retry_payload_json = build_workbench_job_payload(
-        u.kind, u.title, r.gpu, r.gpu_slot >= 0 ? r.gpu_slot : 0, true, {});
   }
   u.gpu = r.gpu;
   u.gpu_slot = r.gpu_slot;
@@ -502,25 +502,9 @@ bool parse_pipeline_unified_json(std::string_view json,
     if (!u.title.empty()) {
       u.title[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(u.title[0])));
     }
-    u.native_status = to_lower(item.string_or("state", "queued"));
-    if (u.native_status == "succeeded") {
-      u.normalized_state = "done";
-    } else if (u.native_status == "failed" || u.native_status == "cancelled" ||
-               u.native_status == "queued") {
-      u.normalized_state = u.native_status;
-    } else if (u.native_status == "canceled") {
-      u.normalized_state = "cancelled";
-    } else if (u.native_status == "interrupted") {
-      u.normalized_state = "waiting_for_history";
-    } else if (u.native_status == "running" || u.native_status == "cancelling") {
-      u.normalized_state = "running";
-    } else {
-      u.normalized_state = "queued";
-    }
-    const bool terminal = (u.native_status == "succeeded" || u.native_status == "failed" ||
-                           u.native_status == "cancelled" || u.native_status == "canceled" ||
-                           u.native_status == "interrupted");
-    u.can_cancel = !terminal && u.normalized_state != "waiting_for_history";
+    u.native_status = to_lower(trim(item.string_or("state", item.string_or("status"))));
+    u.normalized_state = run_state(u.native_status);
+    u.can_cancel = accepts_cancel(u);
     u.can_retry = false;
     if (u.can_cancel) {
       u.cancel_endpoint = "/jobs/pipeline/" + u.native_id + "/cancel";
@@ -581,22 +565,9 @@ bool parse_research_unified_json(std::string_view json,
     u.kind = req_kind;
     u.title = item.string_or("name");
     if (u.title.empty()) u.title = !req_run.empty() ? req_run : u.native_id;
-    u.native_status = to_lower(item.string_or("status", "queued"));
-    if (u.native_status == "done" || u.native_status == "failed" ||
-        u.native_status == "cancelled" || u.native_status == "queued" ||
-        u.native_status == "waiting_gpu" || u.native_status == "waiting_for_history" ||
-        u.native_status == "lost") {
-      u.normalized_state = u.native_status;
-    } else if (u.native_status == "canceled") {
-      u.normalized_state = "cancelled";
-    } else if (u.native_status == "interrupted") {
-      u.normalized_state = "waiting_for_history";
-    } else if (u.native_status == "running" || u.native_status == "scoring") {
-      u.normalized_state = "running";
-    } else {
-      u.normalized_state = "queued";
-    }
-    u.can_cancel = !u.is_terminal() && u.normalized_state != "waiting_for_history";
+    u.native_status = to_lower(trim(item.string_or("status")));
+    u.normalized_state = run_state(u.native_status);
+    u.can_cancel = accepts_cancel(u);
     u.can_retry = false;
     if (u.can_cancel) {
       u.cancel_endpoint = "/research/runs/jobs/" + u.native_id + "/cancel";
@@ -634,12 +605,14 @@ bool parse_unified_jobs_json(std::string_view json,
     if (u.provider.empty() || u.native_id.empty()) continue;
     u.kind = to_lower(item.string_or("kind"));
     u.title = item.string_or("title");
-    u.native_status = to_lower(item.string_or("native_status"));
-    u.normalized_state = to_lower(item.string_or("state"));
-    u.can_cancel = item.bool_or("can_cancel", false);
-    u.can_retry = item.bool_or("can_retry", false);
-    u.cancel_endpoint = item.string_or("cancel_endpoint");
-    u.retry_endpoint = item.string_or("retry_endpoint");
+    u.native_status = to_lower(trim(item.string_or("native_status")));
+    u.normalized_state = to_lower(trim(item.string_or("state")));
+    if (item.bool_or("can_cancel", false) && accepts_cancel(u)) {
+      u.cancel_endpoint = item.string_or("cancel_endpoint");
+      u.can_cancel = !u.cancel_endpoint.empty();
+    }
+    // The aggregate advertises an endpoint but carries no replayable launch request.
+    u.can_retry = false;
     u.gpu = item.bool_or("gpu", false);
     u.gpu_slot = static_cast<int>(item.int_or("gpu_slot", -1));
     if (const Value* prog = item.find("progress"); prog && prog->is_number()) {
@@ -682,7 +655,7 @@ ResourceEstimate calibrate_resource_estimate(std::string_view kind,
   std::vector<PeakRunSample> matched;
   for (const PeakRunSample& s : samples) {
     const std::string rk = to_lower(trim(s.kind));
-    if (!target_kind.empty() && !rk.empty() && rk != target_kind) continue;
+    if (target_kind.empty() || rk != target_kind) continue;
     if (!std::isfinite(s.peak_vram_mib) || s.peak_vram_mib <= 0.0) continue;
     matched.push_back(s);
   }
@@ -722,7 +695,9 @@ ResourceEstimate calibrate_resource_estimate(std::string_view kind,
                          matched[i].estimated_vram_mib > 0.0)
                             ? matched[i].estimated_vram_mib
                             : median_vram;
-    const double ratio = std::max(pred / actual, actual / pred);
+    // Validate the median we actually display as well as any saved prediction.
+    const double ratio = std::max({pred / actual, actual / pred,
+                                   median_vram / actual, actual / median_vram});
     if (ratio > max_ratio) max_ratio = ratio;
   }
 
@@ -781,95 +756,70 @@ std::vector<UnifiedJobRecord> join_and_reconcile_jobs(
 
   const int wait_limit = std::max(1, max_wait_polls);
 
-  for (auto& [key, cur] : joined) {
-    auto hist_it = history_map.find(key);
-    if (cur.normalized_state == "waiting_for_history") {
-      if (hist_it != history_map.end()) {
-        const std::string hs = to_lower(hist_it->second.status);
-        cur.native_status = hs.empty() ? std::string("done") : hs;
-        cur.normalized_state =
-            (cur.native_status == "done" || cur.native_status == "succeeded" ||
-             cur.native_status == "kept")
-                ? "done"
-                : "failed";
-        cur.can_cancel = false;
-        cur.can_retry = (cur.provider == "workbench" && cur.normalized_state == "failed");
-        cur.cancel_endpoint.clear();
-        cur.retry_endpoint = cur.can_retry ? "/workbench/runs" : "";
-        cur.reconciled_from_history = true;
-        cur.error = hist_it->second.error;
-      } else {
-        auto p_it = prior_map.find(key);
-        const int prev_waited = (p_it != prior_map.end()) ? p_it->second.history_polls_waited : 0;
-        const int waited = std::max(cur.history_polls_waited, prev_waited + 1);
-        cur.history_polls_waited = waited;
-        cur.can_cancel = false;
-        cur.cancel_endpoint.clear();
-        if (waited >= wait_limit) {
-          cur.normalized_state = "lost";
-          cur.can_retry = (cur.provider == "workbench");
-          cur.retry_endpoint = cur.can_retry ? "/workbench/runs" : "";
-          if (cur.error.empty()) cur.error = "history did not arrive within grace window";
-        } else {
-          cur.can_retry = false;
-          cur.retry_endpoint.clear();
-        }
-      }
-    } else if (auto p_it = prior_map.find(key);
-               p_it != prior_map.end() &&
-               p_it->second.normalized_state == "waiting_for_history" &&
-               (cur.normalized_state == "done" || cur.normalized_state == "failed" ||
-                cur.normalized_state == "cancelled")) {
-      cur.reconciled_from_history = true;
-      cur.history_polls_waited = p_it->second.history_polls_waited;
+  // Missing active rows and explicit interruptions follow the same history path.
+  for (const auto& [key, prev] : prior_map) {
+    if (joined.count(key)) continue;
+    // Keep confirmed history through gaps in the provider snapshot. Ordinary
+    // completed rows still drop out when the provider stops listing them.
+    if (prev.reconciled_from_history && prev.normalized_state == "done") {
+      joined.emplace(key, prev);
+      continue;
     }
+    if (prev.normalized_state != "running" && prev.normalized_state != "waiting_gpu" &&
+        !prev.is_waiting_for_history()) continue;
+    UnifiedJobRecord held = prev;
+    held.normalized_state = "waiting_for_history";
+    if (offline.count(held.provider) && !prev.is_waiting_for_history()) {
+      held.detail = (held.detail.empty() ? held.kind : held.detail) + " (provider offline; waiting for history)";
+    }
+    joined.emplace(key, std::move(held));
   }
 
-  for (const auto& [key, prev] : prior_map) {
-    if (joined.find(key) != joined.end()) continue;
-    const bool was_active = (prev.normalized_state == "running" ||
-                             prev.normalized_state == "waiting_gpu" ||
-                             prev.normalized_state == "waiting_for_history");
-    if (!was_active) continue;
-
-    auto hist_it = history_map.find(key);
-    if (hist_it != history_map.end()) {
-      UnifiedJobRecord resolved = prev;
-      const std::string hs = to_lower(hist_it->second.status);
-      resolved.native_status = hs.empty() ? std::string("done") : hs;
-      resolved.normalized_state =
-          (resolved.native_status == "done" || resolved.native_status == "succeeded" ||
-           resolved.native_status == "kept")
-              ? "done"
-              : "failed";
-      resolved.can_cancel = false;
-      resolved.can_retry = (resolved.provider == "workbench" && resolved.normalized_state == "failed");
-      resolved.cancel_endpoint.clear();
-      resolved.retry_endpoint = resolved.can_retry ? "/workbench/runs" : "";
-      resolved.reconciled_from_history = true;
-      resolved.error = hist_it->second.error;
-      joined.emplace(key, std::move(resolved));
+  for (auto& [key, cur] : joined) {
+    const auto p_it = prior_map.find(key);
+    const UnifiedJobRecord* prev = p_it == prior_map.end() ? nullptr : &p_it->second;
+    // Each provider refresh reuses cached rows. A completed run cannot reopen
+    // under the same ID. Ordinary ArtLab review decisions can still be changed.
+    if (prev && prev->normalized_state == "done" &&
+        (prev->reconciled_from_history || prev->provider != "artlab")) {
+      if (cur.normalized_state != "done") {
+        cur = *prev;
+      } else if (prev->reconciled_from_history) {
+        cur.reconciled_from_history = true;
+        cur.history_polls_waited = prev->history_polls_waited;
+      }
       continue;
     }
 
-    UnifiedJobRecord held = prev;
-    held.history_polls_waited = prev.history_polls_waited + 1;
-    held.can_cancel = false;
-    held.cancel_endpoint.clear();
-    if (held.history_polls_waited >= wait_limit) {
-      held.normalized_state = "lost";
-      held.can_retry = (held.provider == "workbench");
-      held.retry_endpoint = held.can_retry ? "/workbench/runs" : "";
-      if (held.error.empty()) held.error = "history did not arrive within grace window";
-    } else {
-      held.normalized_state = "waiting_for_history";
-      held.can_retry = false;
-      held.retry_endpoint.clear();
-      if (offline.count(held.provider) > 0) {
-        held.detail = (held.detail.empty() ? held.kind : held.detail) + " (provider offline; waiting for history)";
+    const bool was_waiting = prev && prev->is_waiting_for_history();
+    const auto hist_it = history_map.find(key);
+    // A cached active snapshot can arrive between interruption and history.
+    // Let terminal evidence for that same native run win even after a refresh.
+    const bool active_run = cur.provider != "artlab" &&
+                            (cur.normalized_state == "running" || cur.is_pre_gpu());
+    if ((was_waiting || cur.is_waiting_for_history() || active_run ||
+         cur.normalized_state == "lost") && hist_it != history_map.end() &&
+        cur.normalized_state != "done") {
+      const auto status = to_lower(trim(hist_it->second.status));
+      const auto state = status == "kept" ? "done" : status == "rejected" ? "failed" : run_state(status);
+      if (state == "done" || state == "failed" || state == "cancelled") {
+        cur.native_status = status;
+        cur.normalized_state = state;
+        cur.reconciled_from_history = true;
+        cur.error = hist_it->second.error;
       }
     }
-    joined.emplace(key, std::move(held));
+    if (cur.is_waiting_for_history()) {
+      const int prev_waited = prev ? prev->history_polls_waited : 0;
+      cur.history_polls_waited = std::max(cur.history_polls_waited, prev_waited + 1);
+      if (cur.history_polls_waited >= wait_limit) {
+        cur.normalized_state = "lost";
+        if (cur.error.empty()) cur.error = "history did not arrive within grace window";
+      }
+    } else if (was_waiting && cur.is_terminal()) {
+      cur.reconciled_from_history = true;
+      cur.history_polls_waited = prev->history_polls_waited;
+    }
   }
 
   std::map<std::string, ResourceEstimate> est_cache;
@@ -877,6 +827,19 @@ std::vector<UnifiedJobRecord> join_and_reconcile_jobs(
   out.reserve(joined.size());
   for (auto& [key, row] : joined) {
     (void)key;
+    const bool available = offline.count(row.provider) == 0;
+    if (!available || !row.can_cancel || !accepts_cancel(row) || row.cancel_endpoint.empty()) {
+      row.can_cancel = false;
+      row.cancel_endpoint.clear();
+    }
+    // A history-only observation may carry no original workbench request.
+    // Posting an empty object to /workbench/runs cannot retry that job.
+    if (!available || row.provider != "workbench" || !row.is_terminal() ||
+        row.normalized_state == "done" || row.retry_endpoint.empty() ||
+        row.retry_payload_json.empty()) {
+      row.can_retry = false;
+      row.retry_endpoint.clear();
+    }
     if (row.gpu && row.is_pre_gpu()) {
       auto it = est_cache.find(row.kind);
       if (it == est_cache.end()) {
