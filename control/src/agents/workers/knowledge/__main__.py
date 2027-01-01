@@ -7,6 +7,7 @@ from typing import Any
 
 from src.agents.workers.knowledge import cards, graph, notes, semantic
 from src.agents.workers.knowledge import vault as vault_ops
+from src.agents.workers.knowledge import xp as xp_ops
 from src.agents.workers.knowledge.engine import engine_for
 from src.agents.workers.protocol import serve
 from src.shared.errors import JobError
@@ -160,6 +161,7 @@ serve(
             lambda engine, params: {
                 "applied_version": engine.migrate(),
                 **engine.status(),
+                "xp_backfill": xp_ops.run_pending_award_backfill(engine),
             }
         ),
         "notes_list": _with_engine(
@@ -230,5 +232,8 @@ serve(
         "vault": _with_engine(lambda engine, params: vault_ops.dispatch(engine, params)),
         "lab_upsert": _with_engine(lambda engine, params: vault_ops.lab_upsert(engine, params)),
         "query": _with_engine(lambda engine, params: vault_ops.read_query(engine, params)),
+        "xp": _with_engine(
+            lambda engine, params: xp_ops.dispatch(engine, _text(params, "op"), params)
+        ),
     }
 )

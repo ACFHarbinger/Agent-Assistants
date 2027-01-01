@@ -271,3 +271,12 @@ def query(
     script: str, params: dict[str, Any] | None = None, *, db: str | Path | None = None
 ) -> dict:
     return call("query", {"script": script, "params": params if params is not None else {}}, db=db)
+
+
+# ---- XP award log ------------------------------------------------------------
+
+
+def xp(operation: str, data: dict[str, Any] | None = None, *, db: str | Path | None = None) -> Any:
+    payload = dict(data or {})
+    payload["op"] = operation
+    return call("xp", payload, db=db)
