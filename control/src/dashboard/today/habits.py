@@ -78,15 +78,23 @@ def _normalize(data: object) -> dict[str, dict[str, str]]:
     return store
 
 
-def _load_from_disk() -> dict[str, dict[str, str]]:
+def _disk_snapshot() -> dict[str, dict[str, str]] | None:
+    """Return the JSON fallback map, or None when the file is missing or unreadable."""
     path = store_path()
     if not path.is_file():
-        return _empty()
+        return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return _empty()
+        return None
+    if not isinstance(data, dict):
+        return None
     return _normalize(data)
+
+
+def _load_from_disk() -> dict[str, dict[str, str]]:
+    snapshot = _disk_snapshot()
+    return _empty() if snapshot is None else snapshot
 
 
 def _save_to_disk(store: dict[str, dict[str, str]]) -> None:
@@ -107,10 +115,6 @@ def _save_to_disk(store: dict[str, dict[str, str]]) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _has_logs(store: dict[str, dict[str, str]]) -> bool:
-    return any(bucket for bucket in store.values())
-
-
 def _cozo_ready(home: str) -> bool:
     cached = _COZO.get(home)
     if cached is not None:
@@ -126,10 +130,9 @@ def _load_from_cozo() -> dict[str, dict[str, str]] | None:
         if not _cozo_ready(home):
             return None
         loaded = _normalize(knowledge_habits.load_logs())
-        if not _has_logs(loaded):
-            disk = _load_from_disk()
-            if _has_logs(disk):
-                loaded = _normalize(knowledge_habits.restore_logs(disk))
+        disk = _disk_snapshot()
+        if disk is not None:
+            loaded = _normalize(knowledge_habits.restore_logs(disk))
         return loaded
     except JobError as exc:
         if exc.status in _UNAVAILABLE:

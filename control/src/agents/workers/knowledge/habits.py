@@ -180,26 +180,42 @@ def checkin(engine: KnowledgeEngine, habit_id: str, now: float, done: bool) -> d
     }
 
 
+def _noon(day: str) -> float | None:
+    try:
+        parsed = date.fromisoformat(day)
+    except ValueError:
+        return None
+    return datetime(parsed.year, parsed.month, parsed.day, 12, 0, tzinfo=TZ).timestamp()
+
+
 def restore_logs(engine: KnowledgeEngine, logs: object) -> dict[str, dict[str, str]]:
-    """Write missing done days from a JSON fallback map. Existing Cozo days win."""
+    """Apply a JSON fallback snapshot onto Cozo, including later unchecks."""
     if not isinstance(logs, dict):
         raise JobError("logs must be an object", 400)
     current = load_logs(engine)
+    desired = _empty_logs()
     for slug, _title in HABITS:
         bucket = logs.get(slug)
         if not isinstance(bucket, dict):
             continue
         for day, outcome in bucket.items():
-            if not isinstance(day, str) or outcome != "done":
-                continue
+            if isinstance(day, str) and outcome == "done":
+                desired[slug][day] = "done"
+    for slug, _title in HABITS:
+        for day in desired[slug]:
             if day in current[slug]:
                 continue
-            try:
-                parsed = date.fromisoformat(day)
-            except ValueError:
+            noon = _noon(day)
+            if noon is None:
                 continue
-            noon = datetime(parsed.year, parsed.month, parsed.day, 12, 0, tzinfo=TZ).timestamp()
             checkin(engine, slug, noon, True)
+        for day in current[slug]:
+            if day in desired[slug]:
+                continue
+            noon = _noon(day)
+            if noon is None:
+                continue
+            checkin(engine, slug, noon, False)
     return load_logs(engine)
 
 
