@@ -635,8 +635,10 @@ def _planner_edge(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any
             "from_id = to_uuid($from), to_id = to_uuid($to), edge_type = $t",
             {"from": from_id, "to": to_id, "t": edge_type},
         )
-        if existing is not None and as_uuid(existing.get("id")) != edge_id:
-            _planner_edge(engine, {"id": as_uuid(existing.get("id"))}, "planner_edge_retract")
+        if existing is not None:
+            existing_id = as_uuid(existing.get("id"))
+            if existing_id and existing_id != edge_id:
+                return {"id": existing_id}
         engine.run(
             "?[id, from_id, to_id, edge_type, created_at] := id = to_uuid($id), "
             "from_id = to_uuid($from), to_id = to_uuid($to), edge_type = $t, created_at = $at "

@@ -80,7 +80,7 @@ def retract_node(node_id: str) -> None:
     store.vault("note_retract", {"id": node_id})
 
 
-def put_anchors(note_id: str, anchors: list[dict[str, str]]) -> None:
+def put_anchors(note_id: str, anchors: list[dict[str, Any]]) -> None:
     store.vault("anchors_put", {"id": note_id, "anchors": anchors})
 
 
@@ -136,6 +136,10 @@ def put_card_state(state: dict[str, Any]) -> None:
 
 def put_review_log(row: dict[str, Any]) -> None:
     store.vault("planner_log_put", row)
+
+
+def drop_review_log(log_id: str) -> None:
+    store.vault("planner_log_rm", {"id": log_id})
 
 
 def put_edge(edge: dict[str, Any]) -> None:
@@ -230,7 +234,33 @@ def live_edges() -> list[dict[str, Any]]:
 
 
 def live_anchors() -> list[dict[str, Any]]:
-    return query_rows("?[note_id, slug, excerpt] := *anchor{note_id, slug, excerpt}")
+    anchors = query_rows("?[note_id, slug, kind, excerpt] := *anchor{note_id, slug, kind, excerpt}")
+    details = {
+        (str(row.get("note_id")), str(row.get("slug") or "")): row
+        for row in query_rows(
+            "?[note_id, slug, starred, offset, text] := "
+            "*vault_anchor_detail{note_id, slug, starred, offset, text}"
+        )
+    }
+    out: list[dict[str, Any]] = []
+    for row in anchors:
+        detail = details.get((str(row.get("note_id")), str(row.get("slug") or "")), {})
+        try:
+            offset = int(detail.get("offset") or 0)
+        except (TypeError, ValueError):
+            offset = 0
+        out.append(
+            {
+                "note_id": row.get("note_id"),
+                "slug": str(row.get("slug") or ""),
+                "kind": str(row.get("kind") or ""),
+                "excerpt": str(row.get("excerpt") or ""),
+                "starred": bool(detail.get("starred")),
+                "offset": offset,
+                "text": str(detail.get("text") or ""),
+            }
+        )
+    return out
 
 
 def work_items() -> list[dict[str, Any]]:

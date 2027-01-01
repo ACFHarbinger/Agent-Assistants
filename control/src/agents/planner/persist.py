@@ -157,6 +157,7 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self._owned_cards: set[str] = set()
         self._owned_recurrences: set[str] = set()
         self._owned_work: set[str] = set()
+        self._anchor_details: dict[tuple[Any, str], dict[str, Any]] = {}
 
     def watch(self, value: Any) -> Any:
         if isinstance(value, list) and not isinstance(value, PersistList):
@@ -364,12 +365,20 @@ class PersistentKnowledgeStore(KnowledgeStore):
                 created_at=native.as_float(row.get("created_at")),
             )
             dict.__setitem__(self.edges, edge.id, edge)
+        self._anchor_details = {}
         for row in native.live_anchors():
-            dict.__setitem__(
-                self.anchors,
-                (native.as_uuid(row.get("note_id")), str(row.get("slug") or "")),
-                str(row.get("excerpt") or ""),
-            )
+            key = (native.as_uuid(row.get("note_id")), str(row.get("slug") or ""))
+            dict.__setitem__(self.anchors, key, str(row.get("excerpt") or ""))
+            try:
+                offset = int(row.get("offset") or 0)
+            except (TypeError, ValueError):
+                offset = 0
+            self._anchor_details[key] = {
+                "kind": str(row.get("kind") or ""),
+                "starred": bool(row.get("starred")),
+                "offset": offset,
+                "text": str(row.get("text") or ""),
+            }
         for row in native.work_items():
             item = _work_load(row)
             dict.__setitem__(self.work_items, item.node_id, item)
@@ -411,7 +420,12 @@ class PersistentKnowledgeStore(KnowledgeStore):
         for row in native.review_states():
             state = _state_load(row)
             dict.__setitem__(self.review_state, state.card_id, state)
-        logs = [_review_log_load(row) for row in native.review_logs()]
+        live_cards = set(self.review_cards)
+        logs = [
+            _review_log_load(row)
+            for row in native.review_logs()
+            if native.as_uuid(row.get("card_id")) in live_cards
+        ]
         logs.sort(key=lambda row: (row.at, str(row.id)))
         for row in logs:
             list.append(self.review_logs, row)
@@ -435,12 +449,6 @@ class PersistentKnowledgeStore(KnowledgeStore):
             cached = PersistentKnowledgeStore()
             cached._hold = True
             cached._restore(data)
-            for node_id, node in cached.nodes.items():
-                if node_id not in self.nodes:
-                    dict.__setitem__(self.nodes, node_id, node)
-            for edge_id, edge in cached.edges.items():
-                if edge_id not in self.edges:
-                    dict.__setitem__(self.edges, edge_id, edge)
             for node_id, item in cached.work_items.items():
                 if node_id not in self.work_items:
                     dict.__setitem__(self.work_items, node_id, item)
@@ -450,9 +458,6 @@ class PersistentKnowledgeStore(KnowledgeStore):
             for node_id, events in cached.status_events.items():
                 if node_id not in self.status_events:
                     dict.__setitem__(self.status_events, node_id, events)
-            for key, excerpt in cached.anchors.items():
-                if key not in self.anchors:
-                    dict.__setitem__(self.anchors, key, excerpt)
             for rec_id, rec in cached.recurrences.items():
                 if rec_id not in self.recurrences:
                     dict.__setitem__(self.recurrences, rec_id, rec)
@@ -465,16 +470,17 @@ class PersistentKnowledgeStore(KnowledgeStore):
             for key, value in cached.preferences.items():
                 if key not in self.preferences:
                     dict.__setitem__(self.preferences, key, value)
-            for card_id, card in cached.review_cards.items():
-                if card_id not in self.review_cards:
-                    dict.__setitem__(self.review_cards, card_id, card)
             for card_id, state in cached.review_state.items():
+                if card_id not in self.review_cards:
+                    continue
                 current = self.review_state.get(card_id)
                 if current is None or (current.reps == 0 and current.state == "new" and state.reps):
                     dict.__setitem__(self.review_state, card_id, state)
             if not self.review_logs:
+                live_cards = set(self.review_cards)
                 for row in cached.review_logs:
-                    list.append(self.review_logs, row)
+                    if row.card_id in live_cards:
+                        list.append(self.review_logs, row)
             for name, weights in cached.review_weights.items():
                 if name not in self.review_weights:
                     dict.__setitem__(self.review_weights, name, weights)
@@ -508,10 +514,27 @@ class PersistentKnowledgeStore(KnowledgeStore):
                     native.retract_node(str(node.id))
             except JobError:
                 continue
-        anchors_by_note: dict[str, list[dict[str, str]]] = {}
+        native_anchors = {
+            (str(row.get("note_id")), str(row.get("slug") or "")): row
+            for row in native.live_anchors()
+        }
+        anchors_by_note: dict[str, list[dict[str, Any]]] = {}
         for (note_id, slug), excerpt in self.anchors.items():
+            key = (note_id, slug)
+            cached = self._anchor_details.get(key) or native_anchors.get((str(note_id), slug), {})
+            try:
+                offset = int(cached.get("offset") or 0)
+            except (TypeError, ValueError):
+                offset = 0
             anchors_by_note.setdefault(str(note_id), []).append(
-                {"slug": slug, "kind": "block", "excerpt": excerpt}
+                {
+                    "slug": slug,
+                    "kind": str(cached.get("kind") or "block"),
+                    "excerpt": excerpt,
+                    "starred": bool(cached.get("starred")),
+                    "offset": offset,
+                    "text": str(cached.get("text") or ""),
+                }
             )
         for note_id, anchors in anchors_by_note.items():
             if note_id not in live_ids:
@@ -595,7 +618,21 @@ class PersistentKnowledgeStore(KnowledgeStore):
                 native.put_card_state(_state_dump(state))
             except JobError:
                 continue
+        live_card_ids = set(live_cards)
+        live_log_ids = {str(row.id) for row in self.review_logs}
+        for row in native.review_logs():
+            log_id = str(row.get("id") or "")
+            card_id = str(row.get("card_id") or "")
+            if not log_id:
+                continue
+            if card_id not in live_card_ids or log_id not in live_log_ids:
+                try:
+                    native.drop_review_log(log_id)
+                except JobError:
+                    continue
         for row in self.review_logs:
+            if str(row.card_id) not in live_card_ids:
+                continue
             try:
                 native.put_review_log(_review_log_dump(row))
             except JobError:

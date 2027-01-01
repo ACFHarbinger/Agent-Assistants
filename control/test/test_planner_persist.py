@@ -15,6 +15,7 @@ from src.agents.planner.store import KnowledgeStore, open_store, reset_stores
 from src.agents.review.fsrs import Rating
 from src.knowledge import planner_persist
 from src.knowledge import store as native
+from src.shared.errors import JobError
 
 from support import TempHome
 
@@ -250,6 +251,101 @@ class PlannerPersistTest(TempHome):
         self.assertIn((first["id"], second["id"], "related"), live)
         self.assertEqual(native.get_card(native_card["id"])["front"], "Native front")
         self.assertEqual(link["id"], native.list_links(first["id"])["outgoing"][0]["id"])
+
+    def test_native_link_keeps_existing_edge_id(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        store = open_store()
+        task = items.create(store, "task", "Write intro", None, 0, 1.0)
+        note_id = store.create_note("Lemma", 1.0)
+        link = native.create_link(task["id"], str(note_id), "CONCERNS")
+        items.link_note(store, UUID(task["id"]), note_id, 3.0)
+        outgoing = native.list_links(task["id"])["outgoing"]
+        concern_ids = [row["id"] for row in outgoing if row["edge_type"] == "CONCERNS"]
+        self.assertEqual(concern_ids, [link["id"]])
+        live_ids = {str(row["id"]) for row in planner_persist.live_edges()}
+        self.assertIn(link["id"], live_ids)
+
+    def test_deleted_native_note_is_not_resurrected(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        note = native.create_note("Gone note", "Body that must stay deleted.")
+        store = open_store()
+        found = store.live_node(UUID(note["id"]))
+        self.assertIsNotNone(found)
+        self.assertEqual(found.title, "Gone note")
+        items.create(store, "task", "Keep snapshot warm", None, 0, 1.0)
+        native.delete_note(note["id"])
+        reset_stores()
+        again = open_store()
+        self.assertIsNone(again.live_node(UUID(note["id"])))
+        titles = {row.title for row in again.nodes.values()}
+        self.assertNotIn("Gone note", titles)
+        with self.assertRaises(JobError):
+            native.get_note(note["id"])
+        items.create(again, "task", "After delete", None, 0, 2.0)
+        with self.assertRaises(JobError):
+            native.get_note(note["id"])
+        titles_after = {row["title"] for row in native.list_notes(node_type=None)}
+        self.assertNotIn("Gone note", titles_after)
+
+    def test_flush_preserves_native_anchor_fields(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        note = native.create_note("Anchored", "Heading body.")
+        native.vault(
+            "anchors_put",
+            {
+                "id": note["id"],
+                "anchors": [
+                    {
+                        "slug": "intro",
+                        "kind": "heading",
+                        "excerpt": "short excerpt",
+                        "starred": True,
+                        "offset": 12,
+                        "text": "full anchor text",
+                    }
+                ],
+            },
+        )
+        store = open_store()
+        task = items.create(store, "task", "Touch planner", None, 0, 1.0)
+        items.change_status(store, UUID(task["id"]), "in_progress", 2.0)
+        loaded = native.vault("anchors_get", {"id": note["id"]})
+        self.assertEqual(len(loaded), 1)
+        row = loaded[0]
+        self.assertEqual(row["kind"], "heading")
+        self.assertTrue(row["starred"])
+        self.assertEqual(int(row["offset"]), 12)
+        self.assertEqual(row["text"], "full anchor text")
+        self.assertEqual(row["excerpt"], "short excerpt")
+
+    def test_deleted_card_drops_review_logs(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        from src.agents.review import cards
+
+        store = open_store()
+        note_id = store.create_note("Attention", 1.0)
+        card = cards.create_card(store, note_id, 1.0, front="What is attention?", back="Focus.")
+        cards.grade_card(store, UUID(card["id"]), Rating.GOOD, 2.0)
+        self.assertEqual(len(planner_persist.review_logs()), 1)
+        cards.delete_card(store, UUID(card["id"]))
+        leftover = [
+            row for row in planner_persist.review_logs() if str(row.get("card_id")) == card["id"]
+        ]
+        self.assertEqual(leftover, [])
+        planner_persist.clear_snapshot()
+        reset_stores()
+        again = open_store()
+        self.assertNotIn(UUID(card["id"]), again.review_cards)
+        reloaded = [row for row in again.review_logs if str(row.card_id) == card["id"]]
+        self.assertEqual(reloaded, [])
+        native_logs = [
+            row for row in planner_persist.review_logs() if str(row.get("card_id")) == card["id"]
+        ]
+        self.assertEqual(native_logs, [])
 
 
 if __name__ == "__main__":
