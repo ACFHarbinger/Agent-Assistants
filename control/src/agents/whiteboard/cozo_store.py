@@ -144,8 +144,11 @@ class CozoKnowledgeStore:
         self.exports_dir = self.root / EXPORT_DIR
 
     def _raw(self, note_id: str) -> dict[str, Any]:
+        checked = _check_id(note_id)
+        if not _is_uuid(checked):
+            raise JobError(f"not found: {note_id}", 404)
         try:
-            return store.get_note(_check_id(note_id), db=self.db)
+            return store.get_note(checked, db=self.db)
         except JobError as exc:
             if exc.status == 404:
                 raise JobError(f"not found: {note_id}", 404) from exc

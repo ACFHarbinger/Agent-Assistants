@@ -167,6 +167,13 @@ class NativeStoreTest(TempHome):
         with self.assertRaises(JobError) as caught:
             self.store.get_note("missing-id")
         self.assertEqual(caught.exception.status, 404)
+        self.store.create_note("Populated Board", "body", "Boards", ["Whiteboard"])
+        with self.assertRaises(JobError) as caught:
+            self.store.get_note("missing-id")
+        self.assertEqual(caught.exception.status, 404)
+        with self.assertRaises(JobError) as caught:
+            self.store.update_note("missing-id", {"title": "Nope"})
+        self.assertEqual(caught.exception.status, 404)
 
     def test_native_yaml_body_is_not_stripped(self) -> None:
         body = "---\ntitle: Native YAML\n---\nvisible paragraph"
