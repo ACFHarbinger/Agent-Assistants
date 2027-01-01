@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from src.agents.knowledge.types import CardSource, IndexedAnchor, NoteHit, NoteIndex, VaultConflict
 from src.knowledge import store
+from src.shared.errors import JobError
 
 
 def _note(data: dict[str, Any]) -> NoteIndex:
@@ -163,11 +165,21 @@ class CozoLabIndex:
     def __init__(self, *, db: str | Path | None = None) -> None:
         self.db = db
 
+    def _upsert(self, kind: str, record: dict) -> None:
+        try:
+            store.lab_upsert(kind, str(record["id"]), record, db=self.db)
+        except JobError as exc:
+            # Lab files are authoritative. An absent optional index must not
+            # report a failed save after the file has already been written.
+            if exc.status != 503 or not str(exc).startswith("CozoDB bindings unavailable:"):
+                raise
+            logging.getLogger(__name__).warning("Lab index unavailable for %s: %s", kind, exc)
+
     def upsert_claim(self, report: dict) -> None:
-        store.lab_upsert("claim", str(report["id"]), report, db=self.db)
+        self._upsert("claim", report)
 
     def upsert_goal(self, goal: dict) -> None:
-        store.lab_upsert("goal", str(goal["id"]), goal, db=self.db)
+        self._upsert("goal", goal)
 
     def upsert_proposal(self, proposal: dict) -> None:
-        store.lab_upsert("proposal", str(proposal["id"]), proposal, db=self.db)
+        self._upsert("proposal", proposal)

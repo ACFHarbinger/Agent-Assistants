@@ -19,6 +19,30 @@ except ImportError:
     Client = None  # type: ignore[misc, assignment]
 
 
+class OptionalLabIndexTest(unittest.TestCase):
+    def test_missing_embedded_engine_reports_unavailable(self) -> None:
+        from src.agents.workers.knowledge import engine
+
+        with patch.object(engine, "Client", side_effect=ImportError("missing embedded engine")):
+            with self.assertRaisesRegex(JobError, "CozoDB bindings unavailable") as caught:
+                engine.KnowledgeEngine.open(":memory:")
+        self.assertEqual(caught.exception.status, 503)
+
+    def test_missing_bindings_do_not_fail_completed_saves(self) -> None:
+        from src.knowledge.adapters import CozoLabIndex
+
+        index = CozoLabIndex()
+        with patch("src.knowledge.store.lab_upsert") as upsert:
+            upsert.side_effect = JobError("CozoDB bindings unavailable: missing", 503)
+            with self.assertLogs("src.knowledge.adapters", level="WARNING"):
+                index.upsert_goal({"id": "goal"})
+                index.upsert_proposal({"id": "proposal"})
+                index.upsert_claim({"id": "claim"})
+            upsert.side_effect = JobError("worker unavailable", 503)
+            with self.assertRaisesRegex(JobError, "worker unavailable"):
+                index.upsert_goal({"id": "goal"})
+
+
 @unittest.skipIf(Client is None, "pycozo / cozo-embedded is not installed")
 class KnowledgeStoreTest(unittest.TestCase):
     def setUp(self) -> None:

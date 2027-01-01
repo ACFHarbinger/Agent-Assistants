@@ -98,10 +98,14 @@ class KnowledgeEngine:
     @classmethod
     def open(cls, path: str) -> KnowledgeEngine:
         require_cozo()
-        if path == ":memory:":
-            client = Client(engine="mem", path="", dataframe=False)
-        else:
-            client = Client(engine="sqlite", path=path, dataframe=False)
+        try:
+            if path == ":memory:":
+                client = Client(engine="mem", path="", dataframe=False)
+            else:
+                client = Client(engine="sqlite", path=path, dataframe=False)
+        except ImportError as exc:
+            # The Python client imports the optional embedded engine lazily.
+            raise JobError(f"CozoDB bindings unavailable: {exc}", 503) from exc
         engine = cls(client, path)
         engine.migrate()
         engine._ensure_hyperedge_type()
