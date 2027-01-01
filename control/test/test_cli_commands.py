@@ -119,7 +119,7 @@ class BareParentTests(unittest.TestCase):
     def test_every_parent_without_a_subcommand_prints_its_help_to_stderr(self) -> None:
         env = {"CA_HOME": "/nonexistent-ca-home"}
         parents = [c.name for c in spec.build().subcommands if c.subcommands]
-        self.assertEqual(len(parents), 17)
+        self.assertEqual(len(parents), 18)
         for name in parents:
             with self.subTest(parent=name):
                 code, out, err = self.run_ca(name, env=env)
