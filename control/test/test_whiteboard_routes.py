@@ -58,6 +58,8 @@ class WhiteboardOverHttpTest(ServerCase):
 
         hits = self.call("GET", "/ca/whiteboard/search?query=morning")[2]
         self.assertEqual(hits[0]["id"], board_id)
+        status, _, hyphen = self.call("GET", "/ca/whiteboard/search?query=proj-1")
+        self.assertEqual(status, 200, hyphen)
 
         status, _, paper = self.call("GET", f"/ca/whiteboard/papers/{board_id}")
         self.assertEqual((status, paper["paper_path"]), (200, ""))

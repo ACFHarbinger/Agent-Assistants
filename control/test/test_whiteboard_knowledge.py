@@ -188,6 +188,24 @@ class NativeStoreTest(TempHome):
         patched = self.store.update_note(native["id"], {"title": "YAML Note renamed"})
         self.assertEqual(patched["body"], body)
         self.assertEqual(store.get_note(native["id"], db=self.db)["body"], body)
+        collision = "---\ntitle: Collision\nwhiteboard_meta: not-json\n---\nvisible paragraph"
+        marked = store.create_note(
+            "YAML Collision",
+            collision,
+            path="Notes/YAML Collision.md",
+            db=self.db,
+        )
+        self.assertEqual(self.store.get_note(marked["id"])["body"], collision)
+        renamed = self.store.update_note(marked["id"], {"title": "YAML Collision renamed"})
+        self.assertEqual(renamed["body"], collision)
+        self.assertEqual(store.get_note(marked["id"], db=self.db)["body"], collision)
+
+    def test_hyphenated_search_does_not_error(self) -> None:
+        board = self.store.create_note(
+            "Project Board", "see proj-1 later", "Boards", ["Whiteboard"]
+        )
+        hits = self.store.search_notes("proj-1")
+        self.assertTrue(any(row["id"] == board["id"] for row in hits))
 
     def test_uuid_concerns_use_native_edges(self) -> None:
         board = self.store.create_note("Edge Board", "board body", "Boards", ["Whiteboard"])

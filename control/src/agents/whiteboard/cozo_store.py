@@ -117,21 +117,17 @@ def _decode_body(raw: str) -> tuple[dict[str, Any], str]:
     if end < 0:
         return {}, text
     header = text[4:end]
-    if not any(line.startswith(META_MARK) for line in header.splitlines()):
+    lines = header.splitlines()
+    if len(lines) != 1 or not lines[0].startswith(META_MARK):
         return {}, text
-    body = text[end + 5 :]
-    meta: dict[str, Any] = {}
-    for line in header.splitlines():
-        if line.startswith(META_MARK):
-            blob = line[len(META_MARK) :].strip()
-            try:
-                loaded = json.loads(blob)
-            except ValueError:
-                loaded = {}
-            if isinstance(loaded, dict):
-                meta = loaded
-            break
-    return meta, body
+    blob = lines[0][len(META_MARK) :].strip()
+    try:
+        loaded = json.loads(blob)
+    except ValueError:
+        return {}, text
+    if not isinstance(loaded, dict):
+        return {}, text
+    return loaded, text[end + 5 :]
 
 
 class CozoKnowledgeStore:
@@ -289,12 +285,42 @@ class CozoKnowledgeStore:
         )
         return self.get_note(note_id)
 
+    def _substring_search(self, query: str) -> list[dict]:
+        needle = query.strip().lower()
+        hits = []
+        for summary in self.list_notes():
+            note = self.get_note(summary["id"])
+            blob = " ".join(
+                [
+                    str(note.get("title") or ""),
+                    str(note.get("body") or ""),
+                    str(note.get("path") or ""),
+                    " ".join(str(tag) for tag in note.get("supertags") or []),
+                ]
+            ).lower()
+            if needle in blob:
+                hits.append(
+                    {
+                        "id": note["id"],
+                        "title": note["title"],
+                        "path": note.get("path") or "",
+                        "score": 1.0,
+                    }
+                )
+        return hits
+
     def search_notes(self, query: str) -> list[dict]:
         needle = query.strip()
         if not needle:
             return []
+        try:
+            rows = store.search(needle, db=self.db)
+        except JobError as exc:
+            if exc.status in {502, 503, 504}:
+                raise
+            return self._substring_search(needle)
         hits = []
-        for row in store.search(needle, db=self.db):
+        for row in rows:
             hits.append(
                 {
                     "id": str(row.get("id") or ""),
