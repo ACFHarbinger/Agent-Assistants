@@ -1,10 +1,11 @@
 """Whiteboard protocol over the native Cozo store client.
 
 Control stays standard-library only. This adapter calls ``src.knowledge.store``;
-pycozo stays in the knowledge worker. Extra whiteboard fields that the ``node``
-relation does not hold (concerns, related, might_unblock, paper_path, anchors)
-live in a frontmatter block on the note body. Layout sidecars and exports stay
-as files under ``<CA_HOME>/knowledge/``.
+pycozo stays in the knowledge worker. Note-to-note ``concerns``, ``related`` and
+``might_unblock`` use native edges. Opaque targets that are not note ids, plus
+``paper_path``, stay in a ``whiteboard_meta`` frontmatter block. Ordinary
+Markdown ``---`` bodies are left intact. Layout sidecars and exports stay as
+files under ``<CA_HOME>/knowledge/``.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from src.agents.whiteboard.knowledge import (
     EXPORT_DIR,
@@ -28,9 +30,14 @@ from src.agents.whiteboard.knowledge import (
 from src.knowledge import store
 from src.shared.errors import JobError
 
-WORKER_UNAVAILABLE = frozenset({502, 503, 504})
+WORKER_UNAVAILABLE = frozenset({503})
 META_MARK = "whiteboard_meta:"
-EXTRA_KEYS = ("concerns", "related", "might_unblock", "paper_path", "anchors", "links")
+EDGE_TYPES = {
+    "concerns": "CONCERNS",
+    "related": "related",
+    "might_unblock": "MIGHT_UNBLOCK",
+}
+EXTRA_KEYS = ("concerns", "related", "might_unblock", "paper_path", "anchors")
 ALLOWED_UPDATES = {
     "title",
     "body",
@@ -70,6 +77,14 @@ def _as_anchors(value: object) -> list[dict[str, Any]]:
     return [dict(item) for item in value if isinstance(item, dict)]
 
 
+def _is_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _meta_needed(meta: dict[str, Any]) -> bool:
     if _as_str_list(meta.get("concerns")):
         return True
@@ -77,11 +92,7 @@ def _meta_needed(meta: dict[str, Any]) -> bool:
         return True
     if _as_str_list(meta.get("might_unblock")):
         return True
-    if str(meta.get("paper_path") or ""):
-        return True
-    if _as_anchors(meta.get("anchors")):
-        return True
-    return bool(_as_str_list(meta.get("links")))
+    return bool(str(meta.get("paper_path") or ""))
 
 
 def _encode_body(body: str, meta: dict[str, Any]) -> str:
@@ -93,8 +104,6 @@ def _encode_body(body: str, meta: dict[str, Any]) -> str:
         "related": _as_str_list(meta.get("related")),
         "might_unblock": _as_str_list(meta.get("might_unblock")),
         "paper_path": str(meta.get("paper_path") or ""),
-        "anchors": _as_anchors(meta.get("anchors")),
-        "links": _as_str_list(meta.get("links")),
     }
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return f"---\n{META_MARK} {blob}\n---\n{text}"
@@ -108,6 +117,8 @@ def _decode_body(raw: str) -> tuple[dict[str, Any], str]:
     if end < 0:
         return {}, text
     header = text[4:end]
+    if not any(line.startswith(META_MARK) for line in header.splitlines()):
+        return {}, text
     body = text[end + 5 :]
     meta: dict[str, Any] = {}
     for line in header.splitlines():
@@ -143,16 +154,56 @@ class CozoKnowledgeStore:
     def _vault_anchors(self, note_id: str) -> list[dict[str, Any]]:
         try:
             rows = store.vault("anchors_get", {"id": note_id}, db=self.db)
-        except JobError:
-            return []
+        except JobError as exc:
+            if exc.status == 404:
+                return []
+            raise
         return _as_anchors(rows)
+
+    def _outgoing(self, note_id: str, edge_type: str) -> list[str]:
+        links = store.list_links(note_id, db=self.db)
+        return [
+            str(row.get("to_id") or "")
+            for row in links.get("outgoing") or []
+            if str(row.get("edge_type") or "") == edge_type and row.get("to_id")
+        ]
+
+    def _merge_targets(self, native: list[str], leftover: list[str]) -> list[str]:
+        seen: set[str] = set()
+        out: list[str] = []
+        for item in [*native, *leftover]:
+            if item and item not in seen:
+                seen.add(item)
+                out.append(item)
+        return out
+
+    def _sync_relation(self, note_id: str, field: str, wanted: list[str]) -> list[str]:
+        edge_type = EDGE_TYPES[field]
+        native: list[str] = []
+        leftover: list[str] = []
+        for target in wanted:
+            if not _is_uuid(target):
+                leftover.append(target)
+                continue
+            try:
+                store.get_note(target, db=self.db)
+            except JobError as exc:
+                if exc.status == 404:
+                    leftover.append(target)
+                    continue
+                raise
+            native.append(target)
+        current = set(self._outgoing(note_id, edge_type))
+        want_native = set(native)
+        for target in current - want_native:
+            store.delete_link(note_id, target, edge_type, db=self.db)
+        for target in want_native - current:
+            store.create_link(note_id, target, edge_type, db=self.db)
+        return leftover
 
     def _view(self, raw: dict[str, Any]) -> dict[str, Any]:
         meta, body = _decode_body(str(raw.get("body") or ""))
         note_id = str(raw["id"])
-        native_links = _as_str_list(raw.get("links"))
-        meta_links = _as_str_list(meta.get("links"))
-        anchors = self._vault_anchors(note_id) or _as_anchors(meta.get("anchors"))
         note = empty_note(
             note_id,
             str(raw.get("title") or ""),
@@ -160,20 +211,27 @@ class CozoKnowledgeStore:
             body=body,
             node_type=str(raw.get("node_type") or "note"),
             supertags=_as_str_list(raw.get("supertags")),
-            links=meta_links or native_links,
-            concerns=_as_str_list(meta.get("concerns")),
-            might_unblock=_as_str_list(meta.get("might_unblock")),
-            related=_as_str_list(meta.get("related")),
+            links=_as_str_list(raw.get("links")),
+            concerns=self._merge_targets(
+                self._outgoing(note_id, "CONCERNS"), _as_str_list(meta.get("concerns"))
+            ),
+            might_unblock=self._merge_targets(
+                self._outgoing(note_id, "MIGHT_UNBLOCK"),
+                _as_str_list(meta.get("might_unblock")),
+            ),
+            related=self._merge_targets(
+                self._outgoing(note_id, "related"), _as_str_list(meta.get("related"))
+            ),
             created_at=raw.get("created_at") or 0,
             updated_at=raw.get("updated_at") or 0,
             paper_path=str(meta.get("paper_path") or ""),
-            anchors=anchors,
+            anchors=self._vault_anchors(note_id),
         )
         return note
 
     def list_notes(self) -> list[dict]:
         notes = [
-            summary_of(self._view(row)) for row in store.list_notes(node_type=None, db=self.db)
+            summary_of(self._view(row)) for row in store.list_notes(node_type="note", db=self.db)
         ]
         notes.sort(key=lambda note: str(note.get("title") or "").lower())
         return notes
@@ -202,7 +260,22 @@ class CozoKnowledgeStore:
             if key not in ALLOWED_UPDATES:
                 raise JobError(f"{key} cannot be updated")
             note[key] = value
-        meta = {key: note.get(key) for key in EXTRA_KEYS}
+        leftover = {
+            field: self._sync_relation(note_id, field, _as_str_list(note.get(field)))
+            for field in EDGE_TYPES
+        }
+        if "anchors" in fields:
+            store.vault(
+                "anchors_put",
+                {"id": note_id, "anchors": _as_anchors(note.get("anchors"))},
+                db=self.db,
+            )
+        meta = {
+            "concerns": leftover["concerns"],
+            "related": leftover["related"],
+            "might_unblock": leftover["might_unblock"],
+            "paper_path": str(note.get("paper_path") or ""),
+        }
         store.update_note(
             note_id,
             title=str(note.get("title") or ""),

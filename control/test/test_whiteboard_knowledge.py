@@ -84,6 +84,14 @@ class FileFallbackTest(TempHome):
             knowledge_worker_available()
         self.assertEqual(caught.exception.status, 400)
 
+    def test_a_worker_timeout_is_not_treated_as_down(self) -> None:
+        with (
+            patch("src.knowledge.store.status", side_effect=JobError("worker timeout", 504)),
+            self.assertRaises(JobError) as caught,
+        ):
+            knowledge_worker_available()
+        self.assertEqual(caught.exception.status, 504)
+
     def test_control_does_not_import_pycozo(self) -> None:
         from src.agents.whiteboard import cozo_store, knowledge
 
@@ -159,6 +167,66 @@ class NativeStoreTest(TempHome):
         with self.assertRaises(JobError) as caught:
             self.store.get_note("missing-id")
         self.assertEqual(caught.exception.status, 404)
+
+    def test_native_yaml_body_is_not_stripped(self) -> None:
+        body = "---\ntitle: Native YAML\n---\nvisible paragraph"
+        native = store.create_note(
+            "YAML Note",
+            body,
+            path="Notes/YAML Note.md",
+            db=self.db,
+        )
+        seen = self.store.get_note(native["id"])
+        self.assertEqual(seen["body"], body)
+        patched = self.store.update_note(native["id"], {"title": "YAML Note renamed"})
+        self.assertEqual(patched["body"], body)
+        self.assertEqual(store.get_note(native["id"], db=self.db)["body"], body)
+
+    def test_uuid_concerns_use_native_edges(self) -> None:
+        board = self.store.create_note("Edge Board", "board body", "Boards", ["Whiteboard"])
+        target = store.create_note(
+            "Project Note", "project body", path="Notes/Project.md", db=self.db
+        )
+        patched = self.store.update_note(board["id"], {"concerns": [target["id"]]})
+        self.assertEqual(patched["concerns"], [target["id"]])
+        links = store.list_links(board["id"], db=self.db)
+        outgoing = [
+            row["to_id"]
+            for row in links.get("outgoing") or []
+            if row.get("edge_type") == "CONCERNS"
+        ]
+        self.assertEqual(outgoing, [target["id"]])
+        native_body = store.get_note(board["id"], db=self.db)["body"]
+        self.assertEqual(native_body, "board body")
+        self.assertNotIn("whiteboard_meta", native_body)
+
+    def test_native_concerns_are_visible_to_whiteboard(self) -> None:
+        board = store.create_note(
+            "Native Board", "native board", path="Boards/Native.md", db=self.db
+        )
+        target = store.create_note("Native Target", "target", path="Notes/Target.md", db=self.db)
+        store.create_link(board["id"], target["id"], "CONCERNS", db=self.db)
+        seen = self.store.get_note(board["id"])
+        self.assertEqual(seen["concerns"], [target["id"]])
+        self.assertEqual(seen["body"], "native board")
+
+    def test_opaque_concerns_still_round_trip(self) -> None:
+        board = self.store.create_note("Opaque Board", "", "Boards", ["Whiteboard"])
+        patched = self.store.update_note(
+            board["id"], {"concerns": ["proj-1"], "related": ["other"]}
+        )
+        self.assertEqual(patched["concerns"], ["proj-1"])
+        self.assertEqual(patched["related"], ["other"])
+        self.assertEqual(store.list_links(board["id"], db=self.db).get("outgoing"), [])
+
+    def test_vault_anchor_errors_are_not_swallowed(self) -> None:
+        board = self.store.create_note("Anchor Board", "", "Boards", ["Whiteboard"])
+        with (
+            patch("src.knowledge.store.vault", side_effect=JobError("vault failed", 500)),
+            self.assertRaises(JobError) as caught,
+        ):
+            self.store.note_anchors(board["id"])
+        self.assertEqual(caught.exception.status, 500)
 
 
 if __name__ == "__main__":
