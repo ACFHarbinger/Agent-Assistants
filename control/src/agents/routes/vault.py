@@ -51,7 +51,9 @@ def set_root(request: Request) -> dict:
     path = b.text(b.body(request), "path")
 
     def work() -> dict:
-        root = notes.set_vault_root(Path(path))
+        with notes.LOCK:
+            root = notes.set_vault_root(Path(path))
+            reconcile()
         watcher().start(lambda report: _publish("reconcile", report.to_dict()))
         return {"root": str(root)}
 
@@ -189,7 +191,8 @@ def adopt_obsidian(request: Request) -> dict:
     path = b.text(b.body(request), "path")
 
     def work() -> dict:
-        report = obsidian.adopt(Path(path))
+        with notes.LOCK:
+            report = obsidian.adopt(Path(path))
         watcher().start(lambda scan: _publish("reconcile", scan.to_dict()))
         return report.to_dict()
 
@@ -236,7 +239,8 @@ def import_vault(request: Request) -> dict:
     data = b.body(request)
     path = b.text(data, "path")
     copy = True if "copy" not in data else bool(data.get("copy"))
-    result = run_vault(lambda: importer.import_source(Path(path), copy=copy))
+    with notes.LOCK:
+        result = run_vault(lambda: importer.import_source(Path(path), copy=copy))
     _publish("import", {"kind": result.get("kind"), "notes": result.get("notes")})
     return result
 

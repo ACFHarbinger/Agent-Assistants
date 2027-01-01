@@ -8,21 +8,27 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
+import tempfile
 import uuid
 from pathlib import Path
+
+from common.data_backup import BackupError, copy_database
 
 from src.agents.vault import frontmatter, notes
 from src.agents.vault.errors import invalid, io_error
 from src.agents.vault.frontmatter import Frontmatter
 from src.agents.vault.paths import checked_vault_path, markdown_files, unique_path, write_atomic
 from src.agents.vault.sync import reconcile
+from src.agents.workers import Worker
+from src.shared.errors import JobError
 
 
 def import_source(path: Path, *, copy: bool = True) -> dict:
     """Import ``path`` into the configured vault.
 
     ``path`` may be a vault folder, a JSON fixture ``{notes: [...]}``, or a
-    Cozo knowledge ``.db`` opened through ``src.knowledge.store``.
+    SQLite-backed Cozo knowledge ``.db``.
     """
     if not path.exists():
         raise invalid(f"import source `{path}` does not exist")
@@ -101,30 +107,28 @@ def import_json(path: Path) -> dict:
 
 
 def import_db(path: Path) -> dict:
-    sidecar = Path(str(path) + ".json")
+    """Run Cozo's automatic migrations on a snapshot, including committed WAL pages."""
     try:
-        from src.knowledge import store
-    except ImportError:
-        store = None
-    if store is not None:
-        try:
-            rows = store.list_notes(db=path, node_type=None)
-        except Exception as exc:
-            if sidecar.is_file():
-                result = import_json(sidecar)
-                result["kind"] = "db"
-                result["source"] = "sidecar"
-                return result
-            raise invalid(f"could not read knowledge db `{path}`: {exc}") from exc
-        if not isinstance(rows, list):
-            raise invalid(f"knowledge db `{path}` did not return notes")
-        return _write_rows(rows, kind="db")
-    if sidecar.is_file():
-        result = import_json(sidecar)
-        result["kind"] = "db"
-        result["source"] = "sidecar"
-        return result
-    raise invalid("knowledge store client is not available")
+        with tempfile.TemporaryDirectory(prefix="ca-vault-import-") as tmp:
+            snapshot = Path(tmp) / "store.db"
+            copy_database(path, snapshot)
+            # The shared worker caches open engines by path. Release this one
+            # before its temporary database and journals go away.
+            reader = Worker("knowledge")
+            try:
+                rows = reader.call("notes_list", {"db": str(snapshot), "node_type": None})
+            finally:
+                reader.stop()
+    except (sqlite3.Error, BackupError, OSError, JobError) as exc:
+        # A non-database fixture can supply its notes in a JSON sidecar.
+        # Never hide a failed migration or a locked source behind a stale export.
+        sidecar = Path(str(path) + ".json")
+        if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_NOTADB and sidecar.is_file():
+            return {**import_json(sidecar), "kind": "db", "source": "sidecar"}
+        raise invalid(f"could not read knowledge db `{path}`: {exc}") from exc
+    if not isinstance(rows, list):
+        raise invalid(f"knowledge db `{path}` did not return notes")
+    return _write_rows(rows, kind="db")
 
 
 def write_store_bodies(*, db: str | Path | None = None) -> dict:

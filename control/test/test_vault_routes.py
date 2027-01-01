@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 
 from src.agents import knowledge
 from src.agents.routes import ANY, OVERSEER
 from src.agents.routes import vault as family
 from src.agents.vault import anchors as anchor_mod
+
 from support import ServerCase
 
 
@@ -80,6 +82,13 @@ class VaultHttpTest(ServerCase):
         self.assertEqual(status, 409, payload)
         status, _, open_rows = self.call("GET", "/ca/vault/conflicts")
         self.assertEqual(len(open_rows["conflicts"]), 1)
+        other = self.home / "other"
+        other.mkdir()
+        for endpoint in ("/ca/vault", "/ca/vault/obsidian"):
+            status, _, payload = self.call("POST", endpoint, {"path": str(other)})
+            self.assertEqual(status, 409, payload)
+            self.assertEqual(self.call("GET", "/ca/vault/conflicts")[2], open_rows)
+            self.assertEqual(self.call("GET", "/ca/vault")[2]["root"], str(self.folder.resolve()))
         status, _, resolved = self.call(
             "POST",
             f"/ca/vault/conflicts/{note['id']}/resolve",
@@ -88,6 +97,39 @@ class VaultHttpTest(ServerCase):
         self.assertEqual(status, 200, resolved)
         _, _, loaded = self.call("GET", f"/ca/vault/notes/{note['id']}")
         self.assertEqual(loaded["body"], "theirs")
+
+    def test_root_switch_retires_old_ids_before_writing_in_new_folder(self) -> None:
+        self._check_root_switch()
+
+    @unittest.skipUnless(find_spec("pycozo") and find_spec("cozo_embedded"), "Cozo unavailable")
+    def test_root_switch_with_persistent_index(self) -> None:
+        from src.knowledge.adapters import CozoVaultStore
+
+        knowledge.set_store(CozoVaultStore())
+        self.addCleanup(knowledge.reset)
+        self._check_root_switch()
+
+    def _check_root_switch(self) -> None:
+        _, _, note = self.call("POST", "/ca/vault/notes", {"title": "Foo", "body": "first"})
+        first = self.folder / note["path"]
+        original = first.read_bytes()
+        other = self.home / "other"
+        other.mkdir()
+        second = other / note["path"]
+        second.write_text("unrelated markdown", encoding="utf-8")
+        status, _, payload = self.call("POST", "/ca/vault", {"path": str(other)})
+        self.assertEqual(status, 200, payload)
+
+        url = f"/ca/vault/notes/{note['id']}"
+        self.assertEqual(self.call("PATCH", url, {"body": "stale"})[0], 404)
+        self.assertEqual(self.call("POST", url + "/move", {"directory": "new"})[0], 404)
+        self.assertEqual(self.call("DELETE", url)[0], 404)
+        self.assertEqual(second.read_text(encoding="utf-8"), "unrelated markdown")
+        self.assertEqual(first.read_bytes(), original)
+
+        status, _, payload = self.call("POST", "/ca/vault", {"path": str(self.folder)})
+        self.assertEqual(status, 200, payload)
+        self.assertEqual(self.call("GET", url)[2]["body"], "first")
 
     def test_card_sources_and_anchors(self) -> None:
         body = f"A limitation. {anchor_mod.STAR} ^lim-1\n"

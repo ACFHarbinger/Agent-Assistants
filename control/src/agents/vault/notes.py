@@ -125,22 +125,32 @@ def load_persisted_root(ks: KnowledgeStore) -> None:
         return
     root = data.get("root") if isinstance(data, dict) else None
     if isinstance(root, str) and root:
-        ks.set_setting(VAULT_ROOT_KEY, root)
+        with LOCK:
+            if not ks.get_setting(VAULT_ROOT_KEY):
+                ks.set_setting(VAULT_ROOT_KEY, root)
 
 
 def set_vault_root(root: Path, ks: KnowledgeStore | None = None) -> Path:
-    ks = ks or store()
-    try:
-        root.mkdir(parents=True, exist_ok=True)
-        root = root.resolve()
-    except OSError as exc:
-        raise io_error(exc) from exc
     from src.agents.vault import mounts
 
-    mounts.check_root_free(root)
-    ks.set_setting(VAULT_ROOT_KEY, str(root))
-    persist_root(root)
-    return root
+    ks = ks or store()
+    with LOCK:
+        if ks.list_conflicts():
+            raise conflict("resolve open vault conflicts before setting the vault root")
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            root = root.resolve()
+        except OSError as exc:
+            raise io_error(exc) from exc
+        mounts.check_root_free(root)
+        if ks.get_setting(VAULT_ROOT_KEY) != str(root):
+            # Every indexed path is relative to the old root. Retire those
+            # identities before any writer can use them in the new folder.
+            for note in ks.list_notes():
+                ks.retract_note(note.id)
+            ks.set_setting(VAULT_ROOT_KEY, str(root))
+        persist_root(root)
+        return root
 
 
 def vault_root(ks: KnowledgeStore | None = None) -> Path:
