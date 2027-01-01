@@ -199,6 +199,20 @@ class NativeStoreTest(TempHome):
         renamed = self.store.update_note(marked["id"], {"title": "YAML Collision renamed"})
         self.assertEqual(renamed["body"], collision)
         self.assertEqual(store.get_note(marked["id"], db=self.db)["body"], collision)
+        for index, payload in enumerate(('{"foo": 1}', '{"concerns":[]}')):
+            native_json = f"---\nwhiteboard_meta: {payload}\n---\nvisible paragraph"
+            created = store.create_note(
+                f"YAML JSON {index}",
+                native_json,
+                path=f"Notes/YAML JSON {index}.md",
+                db=self.db,
+            )
+            self.assertEqual(self.store.get_note(created["id"])["body"], native_json)
+            patched_json = self.store.update_note(
+                created["id"], {"title": f"YAML JSON {index} renamed"}
+            )
+            self.assertEqual(patched_json["body"], native_json)
+            self.assertEqual(store.get_note(created["id"], db=self.db)["body"], native_json)
 
     def test_hyphenated_search_does_not_error(self) -> None:
         board = self.store.create_note(

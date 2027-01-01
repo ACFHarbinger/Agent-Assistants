@@ -125,9 +125,19 @@ def _decode_body(raw: str) -> tuple[dict[str, Any], str]:
         loaded = json.loads(blob)
     except ValueError:
         return {}, text
-    if not isinstance(loaded, dict):
+    if not _is_envelope(loaded):
         return {}, text
     return loaded, text[end + 5 :]
+
+
+def _is_envelope(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    if set(value) != {"concerns", "related", "might_unblock", "paper_path"}:
+        return False
+    if not all(isinstance(value[key], list) for key in ("concerns", "related", "might_unblock")):
+        return False
+    return isinstance(value.get("paper_path"), str)
 
 
 class CozoKnowledgeStore:
@@ -316,7 +326,10 @@ class CozoKnowledgeStore:
         try:
             rows = store.search(needle, db=self.db)
         except JobError as exc:
-            if exc.status in {502, 503, 504}:
+            message = str(exc).lower()
+            if exc.status in {502, 503, 504} or (
+                "fts" not in message and "expected eoi" not in message
+            ):
                 raise
             return self._substring_search(needle)
         hits = []
