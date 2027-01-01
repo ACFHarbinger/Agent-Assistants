@@ -42,6 +42,7 @@ std::vector<SettingsTab> settings_tabs() {
        "Expose local creative app MCP bridges (Blender, Krita, Godot, etc.) to coding agents.", false},
       {"external_mcp", "External MCP",
        "External MCP server registry (Perplexity API, Perplexity Web) with launcher status and auth hints.", false},
+      {"plugins", "Plugins & clipper", "Per-plugin permission grants and the local web-clipper connection.", false},
       {"credentials", "Credentials",
        "Store API keys and tokens in the system keychain. Values are write-only and never displayed.", false},
       {"sync", "Sync", "Owner-started cloud Drive preview and lock. Snapshot transfer is S5.", false},

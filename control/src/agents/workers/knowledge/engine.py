@@ -9,7 +9,13 @@ import threading
 import time
 from typing import Any
 
-from src.knowledge.migrations import CREATE_LEDGER, MIGRATIONS, latest_version, load_script, statements
+from src.knowledge.migrations import (
+    CREATE_LEDGER,
+    MIGRATIONS,
+    latest_version,
+    load_script,
+    statements,
+)
 from src.shared.errors import JobError
 
 try:
@@ -87,7 +93,7 @@ class KnowledgeEngine:
     def __init__(self, client: Any, path: str) -> None:
         self.client = client
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     @classmethod
     def open(cls, path: str) -> KnowledgeEngine:
@@ -123,13 +129,15 @@ class KnowledgeEngine:
     def rows(self, script: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         result = self.query(script, params)
         headers = as_headers(result)
-        return [row_dict(headers, row) if not isinstance(row, dict) else row for row in as_rows(result)]
+        return [
+            row_dict(headers, row) if not isinstance(row, dict) else row for row in as_rows(result)
+        ]
 
     def one(self, script: str, params: dict[str, Any] | None = None) -> dict[str, Any] | None:
         found = self.rows(script, params)
         return found[0] if found else None
 
-    def write_lock(self) -> threading.Lock:
+    def write_lock(self) -> Any:
         return self._lock
 
     def relation_names(self) -> list[str]:
@@ -207,7 +215,8 @@ class KnowledgeEngine:
                     except JobError as exc:
                         self.record(version, name, index, False)
                         raise JobError(
-                            f"migration {name} statement {index + 1}: {exc}", 500,
+                            f"migration {name} statement {index + 1}: {exc}",
+                            500,
                         ) from exc
                     self.record(version, name, index + 1, False)
                 self.record(version, name, len(parts), True)

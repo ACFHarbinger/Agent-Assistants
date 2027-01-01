@@ -30,6 +30,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTableWidget>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -154,6 +155,53 @@ void ReviewWidget::refresh_all() {
     rebuild_library_tabs();
   });
   refresh_listing();
+  load_spaced_queue();
+}
+
+void ReviewWidget::show_spaced_queue(const SpacedQueue& queue) {
+  spaced_label_->setVisible(!queue.items.empty());
+  spaced_table_->setVisible(!queue.items.empty());
+  if (queue.items.empty()) return;
+  spaced_label_->setText(QStringLiteral("Spaced review · %1 cards · %2 overdue")
+                             .arg(queue.items.size())
+                             .arg(queue.strict ? queue.strict->overdue : 0));
+  spaced_table_->setRowCount(static_cast<int>(queue.items.size()));
+  for (size_t i = 0; i < queue.items.size(); ++i) {
+    const auto& item = queue.items[i];
+    const int row = static_cast<int>(i);
+    spaced_table_->setItem(row, 0, new QTableWidgetItem(qstr(spaced_lane_label(item.lane))));
+    const std::string title = !item.front.empty() ? item.front
+                                                  : (!item.title.empty() ? item.title : item.target_title);
+    auto* card = new QTableWidgetItem(qstr(title));
+    card->setData(Qt::UserRole, qstr(item.id));
+    card->setToolTip(qstr(item.back));
+    spaced_table_->setItem(row, 1, card);
+    const auto due = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(item.due));
+    spaced_table_->setItem(row, 2, new QTableWidgetItem(due.toString(QStringLiteral("yyyy-MM-dd HH:mm"))));
+    spaced_table_->setItem(row, 3, new QTableWidgetItem(qstr(item.card_state.empty() ? "-" : item.card_state)));
+    spaced_table_->setItem(row, 4, new QTableWidgetItem(qstr(item.reason.empty() ? "-" : item.reason)));
+  }
+}
+
+void ReviewWidget::load_spaced_queue() {
+  const double now = static_cast<double>(QDateTime::currentSecsSinceEpoch());
+  api_.get(qstr(spaced_queue_path(now, "", "")), [this](const rp::dashboard::ApiResponse& reply) {
+    if (!reply.ok) {
+      spaced_label_->show();
+      spaced_table_->hide();
+      spaced_label_->setText(QStringLiteral("Spaced review · unavailable"));
+      return;
+    }
+    SpacedQueue queue;
+    std::string error;
+    if (!parse_spaced_queue(stdstr(QString::fromUtf8(reply.raw_body)), queue, &error)) {
+      spaced_label_->show();
+      spaced_table_->hide();
+      spaced_label_->setText(qstr("Spaced review · " + error));
+      return;
+    }
+    show_spaced_queue(queue);
+  });
 }
 
 void ReviewWidget::refresh_listing() {

@@ -120,6 +120,11 @@ int main(int argc, char* argv[]) {
   // --- Against a canned control -----------------------------------------------------
   rp::dashboard::test::FakeControl fake;
   fake.reply("GET /ca/tasks", 200, kTasks);
+  fake.reply("GET /ca/planner/items", 200, R"([
+    {"id":"p1","title":"Write proof","kind":"task","status":"todo","priority":2,"parent":null,
+     "schedule":{"starts_at":1893456000,"ends_at":null,"due_at":null,"all_day":false,"tz":"UTC"},
+     "blocked":false,"progress":null,"created_at":1893450000}
+  ])");
   fake.reply("GET /ca/activity/timeline?task_id=t-par", 200, kTimeline);
   fake.reply("POST /ca/tasks/complete-member", 400,
              R"({"error":"invalid argument: agent 'grok' is not in the open parallel set"})");
@@ -135,6 +140,9 @@ int main(int argc, char* argv[]) {
   check(w->stat_text(0) == "2" && w->stat_text(1) == "1" && w->stat_text(3) == "1", "counts");
   check(w->selected() && w->selected()->id == "t-par", "first task selected");
   check(wait_for([&] { return w->timeline_tree()->topLevelItemCount() == 1; }), "timeline loaded");
+  check(wait_for([&] { return w->planner_table()->rowCount() == 1; }) &&
+            w->planner_table()->item(0, 0)->text() == "Write proof",
+        "planner items rendered from the control route");
   check(w->step_tree()->topLevelItemCount() == 3, "three steps");
   check(w->step_tree()->topLevelItem(0)->text(2) == "Open", "claude open");
   check(w->step_tree()->topLevelItem(2)->text(2) == "Upcoming", "gemini upcoming");

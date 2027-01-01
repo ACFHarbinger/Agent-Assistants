@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QComboBox>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -32,6 +33,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTableWidget>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -203,6 +205,24 @@ void ReviewWidget::build_ui() {
   refresh_bulk_bar();
   update_position_readout();
   root->addLayout(header);
+  spaced_label_ = new QLabel(QStringLiteral("Spaced review"), this);
+  spaced_label_->setObjectName(QStringLiteral("reviewSpacedLabel"));
+  root->addWidget(spaced_label_);
+  spaced_table_ = new QTableWidget(0, 5, this);
+  spaced_table_->setObjectName(QStringLiteral("reviewSpacedTable"));
+  spaced_table_->setHorizontalHeaderLabels({QStringLiteral("Lane"), QStringLiteral("Card"),
+                                            QStringLiteral("Due"), QStringLiteral("State"),
+                                            QStringLiteral("Reason")});
+  spaced_table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+  for (int col : {0, 2, 3, 4}) {
+    spaced_table_->horizontalHeader()->setSectionResizeMode(col, QHeaderView::ResizeToContents);
+  }
+  spaced_table_->verticalHeader()->setVisible(false);
+  spaced_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  spaced_table_->setMaximumHeight(150);
+  spaced_label_->hide();
+  spaced_table_->hide();
+  root->addWidget(spaced_table_);
 
   auto* splitter = new QSplitter(Qt::Horizontal, this);
   folder_tree_ = new QTreeWidget(splitter);

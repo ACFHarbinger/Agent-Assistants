@@ -33,8 +33,13 @@ def _db(db: str | Path | None) -> str:
     return text
 
 
-def call(method: str, params: dict[str, Any] | None = None, *, db: str | Path | None = None,
-         timeout: float = DEFAULT_TIMEOUT) -> Any:
+def call(
+    method: str,
+    params: dict[str, Any] | None = None,
+    *,
+    db: str | Path | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> Any:
     payload = dict(params or {})
     payload.setdefault("db", _db(db))
     return workers.call(WORKER, method, payload, timeout=timeout)
@@ -62,21 +67,50 @@ def get_note(note_id: str, *, db: str | Path | None = None) -> dict:
     return call("notes_get", {"id": note_id}, db=db)
 
 
-def create_note(title: str, body: str = "", *, path: str = "", supertags: list[str] | None = None,
-                node_type: str = "note", note_id: str | None = None,
-                db: str | Path | None = None) -> dict:
-    return call("notes_create", {
-        "title": title, "body": body, "path": path, "supertags": supertags or [],
-        "node_type": node_type, "id": note_id,
-    }, db=db)
+def create_note(
+    title: str,
+    body: str = "",
+    *,
+    path: str = "",
+    supertags: list[str] | None = None,
+    node_type: str = "note",
+    note_id: str | None = None,
+    db: str | Path | None = None,
+) -> dict:
+    return call(
+        "notes_create",
+        {
+            "title": title,
+            "body": body,
+            "path": path,
+            "supertags": supertags or [],
+            "node_type": node_type,
+            "id": note_id,
+        },
+        db=db,
+    )
 
 
-def update_note(note_id: str, *, title: str | None = None, body: str | None = None,
-                path: str | None = None, supertags: list[str] | None = None,
-                db: str | Path | None = None) -> dict:
-    return call("notes_update", {
-        "id": note_id, "title": title, "body": body, "path": path, "supertags": supertags,
-    }, db=db)
+def update_note(
+    note_id: str,
+    *,
+    title: str | None = None,
+    body: str | None = None,
+    path: str | None = None,
+    supertags: list[str] | None = None,
+    db: str | Path | None = None,
+) -> dict:
+    return call(
+        "notes_update",
+        {
+            "id": note_id,
+            "title": title,
+            "body": body,
+            "path": path,
+            "supertags": supertags,
+        },
+        db=db,
+    )
 
 
 def delete_note(note_id: str, *, db: str | Path | None = None) -> None:
@@ -94,21 +128,50 @@ def get_card(card_id: str, *, db: str | Path | None = None) -> dict:
     return call("cards_get", {"id": card_id}, db=db)
 
 
-def create_card(note_id: str, front: str, back: str = "", *, anchor_slug: str = "",
-                lane: str = "recall", card_id: str | None = None,
-                db: str | Path | None = None) -> dict:
-    return call("cards_create", {
-        "note_id": note_id, "front": front, "back": back, "anchor_slug": anchor_slug,
-        "lane": lane, "id": card_id,
-    }, db=db)
+def create_card(
+    note_id: str,
+    front: str,
+    back: str = "",
+    *,
+    anchor_slug: str = "",
+    lane: str = "recall",
+    card_id: str | None = None,
+    db: str | Path | None = None,
+) -> dict:
+    return call(
+        "cards_create",
+        {
+            "note_id": note_id,
+            "front": front,
+            "back": back,
+            "anchor_slug": anchor_slug,
+            "lane": lane,
+            "id": card_id,
+        },
+        db=db,
+    )
 
 
-def update_card(card_id: str, *, front: str | None = None, back: str | None = None,
-                starred: bool | None = None, lane: str | None = None,
-                db: str | Path | None = None) -> dict:
-    return call("cards_update", {
-        "id": card_id, "front": front, "back": back, "starred": starred, "lane": lane,
-    }, db=db)
+def update_card(
+    card_id: str,
+    *,
+    front: str | None = None,
+    back: str | None = None,
+    starred: bool | None = None,
+    lane: str | None = None,
+    db: str | Path | None = None,
+) -> dict:
+    return call(
+        "cards_update",
+        {
+            "id": card_id,
+            "front": front,
+            "back": back,
+            "starred": starred,
+            "lane": lane,
+        },
+        db=db,
+    )
 
 
 def delete_card(card_id: str, *, db: str | Path | None = None) -> None:
@@ -138,11 +201,24 @@ def delete_link_by_id(edge_id: str, *, db: str | Path | None = None) -> None:
     call("links_delete_id", {"id": edge_id}, db=db)
 
 
-def create_hyperedge(member_ids: list[str], *, title: str = "", relation: str = "HYPEREDGE_MEMBER",
-                     hyperedge_id: str | None = None, db: str | Path | None = None) -> dict:
-    return call("hyperedges_create", {
-        "member_ids": member_ids, "title": title, "relation": relation, "id": hyperedge_id,
-    }, db=db)
+def create_hyperedge(
+    member_ids: list[str],
+    *,
+    title: str = "",
+    relation: str = "HYPEREDGE_MEMBER",
+    hyperedge_id: str | None = None,
+    db: str | Path | None = None,
+) -> dict:
+    return call(
+        "hyperedges_create",
+        {
+            "member_ids": member_ids,
+            "title": title,
+            "relation": relation,
+            "id": hyperedge_id,
+        },
+        db=db,
+    )
 
 
 def get_hyperedge(hyperedge_id: str, *, db: str | Path | None = None) -> dict:
@@ -174,3 +250,24 @@ def similar_notes(note_id: str, *, k: int = 10, db: str | Path | None = None) ->
 
 def reindex(*, db: str | Path | None = None) -> dict:
     return call("reindex", db=db, timeout=120.0)
+
+
+# ---- native protocol adapters ------------------------------------------------
+
+
+def vault(
+    operation: str, data: dict[str, Any] | None = None, *, db: str | Path | None = None
+) -> Any:
+    return call("vault", {"op": operation, "data": data if data is not None else {}}, db=db)
+
+
+def lab_upsert(
+    kind: str, note_id: str, payload: dict[str, Any], *, db: str | Path | None = None
+) -> None:
+    call("lab_upsert", {"kind": kind, "id": note_id, "payload": payload}, db=db)
+
+
+def query(
+    script: str, params: dict[str, Any] | None = None, *, db: str | Path | None = None
+) -> dict:
+    return call("query", {"script": script, "params": params if params is not None else {}}, db=db)

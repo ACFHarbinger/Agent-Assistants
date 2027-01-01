@@ -38,6 +38,7 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     (27, "027_data_files"),
     (28, "028_semantic_index"),
     (29, "029_web_clip"),
+    (30, "030_native_store"),
 )
 
 

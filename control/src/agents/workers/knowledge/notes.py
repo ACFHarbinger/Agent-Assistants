@@ -73,9 +73,16 @@ def list_notes(engine: KnowledgeEngine, node_type: str | None = "note") -> list[
     return out
 
 
-def create_note(engine: KnowledgeEngine, title: str, body: str = "", *, path: str = "",
-                supertags: list[str] | None = None, node_type: str = "note",
-                note_id: str | None = None) -> dict[str, Any]:
+def create_note(
+    engine: KnowledgeEngine,
+    title: str,
+    body: str = "",
+    *,
+    path: str = "",
+    supertags: list[str] | None = None,
+    node_type: str = "note",
+    note_id: str | None = None,
+) -> dict[str, Any]:
     title = title.strip()
     if not title:
         raise JobError("title must be a non-empty string", 400)
@@ -109,9 +116,15 @@ def create_note(engine: KnowledgeEngine, title: str, body: str = "", *, path: st
     return get_note(engine, note_id)
 
 
-def update_note(engine: KnowledgeEngine, note_id: str, *, title: str | None = None,
-                body: str | None = None, path: str | None = None,
-                supertags: list[str] | None = None) -> dict[str, Any]:
+def update_note(
+    engine: KnowledgeEngine,
+    note_id: str,
+    *,
+    title: str | None = None,
+    body: str | None = None,
+    path: str | None = None,
+    supertags: list[str] | None = None,
+) -> dict[str, Any]:
     current = get_note(engine, note_id)
     new_title = current["title"] if title is None else title.strip()
     if not new_title:
@@ -161,16 +174,18 @@ def delete_note(engine: KnowledgeEngine, note_id: str) -> None:
         semantic.remove_note(engine, note_id)
 
 
-def search_fts(engine: KnowledgeEngine, query: str) -> list[dict[str, Any]]:
+def search_fts(engine: KnowledgeEngine, query: str, limit: int = 50) -> list[dict[str, Any]]:
     query = query.strip()
     if not query:
         return []
+    if limit < 1 or limit > 1000:
+        raise JobError("search limit must be from 1 to 1000", 400)
     rows = engine.rows(
         "?[id, title, path, score] := "
-        "~note_search:body { id, text | query: $q, k: 50, bind_score: score }, "
+        "~note_search:body { id, text | query: $q, k: $limit, bind_score: score }, "
         "*node{id, title, path @ 'NOW'} "
         ":order -score",
-        {"q": query},
+        {"q": query, "limit": limit},
     )
     return [
         {

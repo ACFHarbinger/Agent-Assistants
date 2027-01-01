@@ -3,7 +3,7 @@
 //
 //   QT_QPA_PLATFORM=offscreen ./ca_settings_screenshots --port <control port> --out <dir> --workspace <dir>
 //
-// Writes <dir>/<tab>-<theme>.png for the eleven tabs in the themes velvet, obsidian and
+// Writes <dir>/<tab>-<theme>.png for every React and native tab in the themes velvet, obsidian and
 // parchment, <tab>-end-<theme>.png for the long tabs scrolled to the end, and a few states:
 // the workspace scope, an open danger confirmation and the open audit drawer. With --writes it
 // then drives the tabs' write paths against that control and prints each tab's notice. Ports 8877, 8878

@@ -25,6 +25,8 @@ class WhiteboardCanvas : public QGraphicsView {
   void set_canvas(BoardCanvas* model);
   void rebuild();
   void fit_all();
+  QByteArray render_png() const;
+  QByteArray render_svg() const;
 
   QString selected_card_id() const { return selected_id_; }
   int card_items() const { return card_items_.size(); }

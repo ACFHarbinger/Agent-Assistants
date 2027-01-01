@@ -1,4 +1,4 @@
-"""In-memory knowledge store. Lane m2 replaces this with CozoDB bindings."""
+"""In-memory knowledge store for isolated tests. Production uses CozoDB."""
 
 from __future__ import annotations
 
@@ -55,7 +55,11 @@ class InMemoryKnowledgeStore:
 
     def notes_with_title(self, title: str) -> list[NoteIndex]:
         with self._lock:
-            return [_copy_note(n) for n in self._notes.values() if n.title == title and n.node_type == "note"]
+            return [
+                _copy_note(n)
+                for n in self._notes.values()
+                if n.title == title and n.node_type == "note"
+            ]
 
     def list_notes(self) -> list[NoteIndex]:
         with self._lock:
@@ -111,8 +115,12 @@ class InMemoryKnowledgeStore:
     def get_conflict(self, note_id: str) -> VaultConflict | None:
         with self._lock:
             found = self._conflicts.get(note_id)
-            return None if found is None else VaultConflict(
-                id=found.id, path=found.path, mine=found.mine, theirs=found.theirs
+            return (
+                None
+                if found is None
+                else VaultConflict(
+                    id=found.id, path=found.path, mine=found.mine, theirs=found.theirs
+                )
             )
 
     def list_conflicts(self) -> list[VaultConflict]:
@@ -130,8 +138,12 @@ class InMemoryKnowledgeStore:
         with self._lock:
             self._anchors[note_id] = [
                 IndexedAnchor(
-                    slug=a.slug, kind=a.kind, excerpt=a.excerpt,
-                    starred=a.starred, offset=a.offset, text=a.text,
+                    slug=a.slug,
+                    kind=a.kind,
+                    excerpt=a.excerpt,
+                    starred=a.starred,
+                    offset=a.offset,
+                    text=a.text,
                 )
                 for a in anchors
             ]
@@ -140,8 +152,12 @@ class InMemoryKnowledgeStore:
         with self._lock:
             return [
                 IndexedAnchor(
-                    slug=a.slug, kind=a.kind, excerpt=a.excerpt,
-                    starred=a.starred, offset=a.offset, text=a.text,
+                    slug=a.slug,
+                    kind=a.kind,
+                    excerpt=a.excerpt,
+                    starred=a.starred,
+                    offset=a.offset,
+                    text=a.text,
                 )
                 for a in self._anchors.get(note_id, [])
             ]

@@ -1,13 +1,16 @@
 #include "screens/whiteboard/whiteboard_canvas.hpp"
 
 #include <QBrush>
+#include <QBuffer>
 #include <QColor>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFont>
+#include <QFontMetrics>
 #include <QGraphicsPathItem>
 #include <QGraphicsScene>
 #include <QGraphicsSceneMouseEvent>
+#include <QImage>
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -15,6 +18,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QWheelEvent>
+#include <QXmlStreamWriter>
 
 #include <cmath>
 
@@ -204,6 +208,139 @@ void WhiteboardCanvas::fit_all() {
   QRectF bounds;
   for (auto* item : card_items_) bounds = bounds.united(item->sceneBoundingRect());
   fitInView(bounds.adjusted(-40, -40, 40, 40), Qt::KeepAspectRatio);
+}
+
+QByteArray WhiteboardCanvas::render_png() const {
+  if (!model_ || model_->cards().empty()) return {};
+  QRectF bounds;
+  auto item = card_items_.cbegin();
+  if (item == card_items_.cend()) return {};
+  bounds = item.value()->sceneBoundingRect();
+  for (++item; item != card_items_.cend(); ++item) {
+    bounds = bounds.united(item.value()->sceneBoundingRect());
+  }
+  bounds.adjust(-40, -40, 40, 40);
+  const qreal scale = std::min(1.0, 4096.0 / std::max(bounds.width(), bounds.height()));
+  QSize size((bounds.size() * scale).toSize());
+  size.setWidth(std::max(1, size.width()));
+  size.setHeight(std::max(1, size.height()));
+  QImage image(size, QImage::Format_ARGB32_Premultiplied);
+  image.fill(QColor("#f4f1ea"));
+  QPainter painter(&image);
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  scene_->render(&painter, QRectF(QPointF(0, 0), QSizeF(image.size())), bounds);
+  painter.end();
+  QByteArray data;
+  QBuffer buffer(&data);
+  buffer.open(QIODevice::WriteOnly);
+  if (!image.save(&buffer, "PNG")) return {};
+  return data;
+}
+
+QByteArray WhiteboardCanvas::render_svg() const {
+  if (!model_ || model_->cards().empty()) return {};
+  const auto& cards = model_->cards();
+  QRectF bounds(cards.front().x, cards.front().y, cards.front().w, cards.front().h);
+  for (auto it = cards.begin() + 1; it != cards.end(); ++it) {
+    bounds = bounds.united(QRectF(it->x, it->y, it->w, it->h));
+  }
+  bounds.adjust(-40, -40, 40, 40);
+  QByteArray data;
+  QXmlStreamWriter xml(&data);
+  xml.setAutoFormatting(true);
+  xml.writeStartDocument();
+  xml.writeStartElement(QStringLiteral("svg"));
+  xml.writeAttribute(QStringLiteral("xmlns"), QStringLiteral("http://www.w3.org/2000/svg"));
+  xml.writeAttribute(QStringLiteral("viewBox"),
+                     QStringLiteral("%1 %2 %3 %4")
+                         .arg(bounds.x()).arg(bounds.y()).arg(bounds.width()).arg(bounds.height()));
+  xml.writeAttribute(QStringLiteral("width"), QString::number(bounds.width()));
+  xml.writeAttribute(QStringLiteral("height"), QString::number(bounds.height()));
+  xml.writeStartElement(QStringLiteral("rect"));
+  xml.writeAttribute(QStringLiteral("x"), QString::number(bounds.x()));
+  xml.writeAttribute(QStringLiteral("y"), QString::number(bounds.y()));
+  xml.writeAttribute(QStringLiteral("width"), QString::number(bounds.width()));
+  xml.writeAttribute(QStringLiteral("height"), QString::number(bounds.height()));
+  xml.writeAttribute(QStringLiteral("fill"), QStringLiteral("#f4f1ea"));
+  xml.writeEndElement();
+  for (const auto& arrow : model_->arrows()) {
+    const NoteCard* from = model_->find_card(arrow.from_shape);
+    const NoteCard* to = model_->find_card(arrow.to_shape);
+    if (!from || !to) continue;
+    const QPointF a = card_right(*from);
+    const QPointF b = card_left(*to);
+    const double dx = std::max(40.0, std::abs(b.x() - a.x()) * 0.45);
+    xml.writeEmptyElement(QStringLiteral("path"));
+    xml.writeAttribute(QStringLiteral("d"),
+                       QStringLiteral("M %1 %2 C %3 %4, %5 %6, %7 %8")
+                           .arg(a.x()).arg(a.y()).arg(a.x() + dx).arg(a.y())
+                           .arg(b.x() - dx).arg(b.y()).arg(b.x()).arg(b.y()));
+    xml.writeAttribute(QStringLiteral("fill"), QStringLiteral("none"));
+    xml.writeAttribute(QStringLiteral("stroke"), kind_color(arrow.kind).name());
+    xml.writeAttribute(QStringLiteral("stroke-width"), QString::number(kind_width(arrow.kind)));
+    if (kind_dash(arrow.kind) == Qt::DotLine) {
+      xml.writeAttribute(QStringLiteral("stroke-dasharray"), QStringLiteral("2 3"));
+    }
+  }
+  for (const auto& card : model_->cards()) {
+    xml.writeStartElement(QStringLiteral("g"));
+    xml.writeEmptyElement(QStringLiteral("rect"));
+    xml.writeAttribute(QStringLiteral("x"), QString::number(card.x));
+    xml.writeAttribute(QStringLiteral("y"), QString::number(card.y));
+    xml.writeAttribute(QStringLiteral("width"), QString::number(card.w));
+    xml.writeAttribute(QStringLiteral("height"), QString::number(card.h));
+    xml.writeAttribute(QStringLiteral("rx"), QStringLiteral("8"));
+    xml.writeAttribute(QStringLiteral("fill"), QStringLiteral("#fffdf8"));
+    xml.writeAttribute(QStringLiteral("stroke"), QStringLiteral("#3a3a3a"));
+    xml.writeStartElement(QStringLiteral("text"));
+    xml.writeAttribute(QStringLiteral("x"), QString::number(card.x + 10));
+    xml.writeAttribute(QStringLiteral("y"), QString::number(card.y + 26));
+    xml.writeAttribute(QStringLiteral("font-size"), QStringLiteral("14"));
+    xml.writeAttribute(QStringLiteral("font-weight"), QStringLiteral("bold"));
+    xml.writeAttribute(QStringLiteral("fill"), QStringLiteral("#1a1a1a"));
+    xml.writeCharacters(QString::fromStdString(card.title));
+    xml.writeEndElement();
+    if (!card.preview.empty()) {
+      QFont preview_font;
+      preview_font.setPointSize(12);
+      const QFontMetrics metrics(preview_font);
+      const int width = std::max(20, static_cast<int>(card.w) - 20);
+      QStringList lines;
+      const QString preview = QString::fromStdString(card.preview);
+      for (const QString& paragraph : preview.split(QLatin1Char('\n'))) {
+        QString line;
+        for (const QString& word : paragraph.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+          const QString candidate = line.isEmpty() ? word : line + QLatin1Char(' ') + word;
+          if (!line.isEmpty() && metrics.horizontalAdvance(candidate) > width) {
+            lines.push_back(line);
+            line = word;
+          } else {
+            line = candidate;
+          }
+        }
+        if (!line.isEmpty()) lines.push_back(line);
+        if (paragraph.isEmpty()) lines.push_back(QString());
+      }
+      const int max_lines = std::max(1, static_cast<int>((card.h - 42) / 16));
+      if (lines.size() > max_lines) {
+        lines = lines.mid(0, max_lines);
+        lines.back() = metrics.elidedText(lines.back() + QStringLiteral("…"), Qt::ElideRight, width);
+      }
+      for (int line = 0; line < lines.size(); ++line) {
+        xml.writeStartElement(QStringLiteral("text"));
+        xml.writeAttribute(QStringLiteral("x"), QString::number(card.x + 10));
+        xml.writeAttribute(QStringLiteral("y"), QString::number(card.y + 52 + 16 * line));
+        xml.writeAttribute(QStringLiteral("font-size"), QStringLiteral("12"));
+        xml.writeAttribute(QStringLiteral("fill"), QStringLiteral("#333333"));
+        xml.writeCharacters(metrics.elidedText(lines[line], Qt::ElideRight, width));
+        xml.writeEndElement();
+      }
+    }
+    xml.writeEndElement();
+  }
+  xml.writeEndElement();
+  xml.writeEndDocument();
+  return data;
 }
 
 void WhiteboardCanvas::on_selection_changed() {

@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <QFrame>
+#include <QDateTime>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -33,7 +34,10 @@ CaTasksWidget::CaTasksWidget(QWidget* parent) : QWidget(parent), banner_(this) {
 
 void CaTasksWidget::set_api(rp::dashboard::ApiClient* api) { api_ = api; }
 
-void CaTasksWidget::refresh() { refresh_from(banner_.mark()); }
+void CaTasksWidget::refresh() {
+  refresh_from(banner_.mark());
+  load_planner();
+}
 
 void CaTasksWidget::refresh_from(int mark) {
   if (!api_) return;
@@ -136,6 +140,60 @@ void CaTasksWidget::show_tasks(const std::vector<TaskRecord>& tasks) {
   wanted_id_.clear();
   show_detail();
   load_timeline();
+}
+
+void CaTasksWidget::show_planner_items(const std::vector<PlannerItem>& items) {
+  planner_label_->setVisible(!items.empty());
+  planner_table_->setVisible(!items.empty());
+  if (items.empty()) return;
+  planner_label_->setText(QStringLiteral("Planner work items  ·  %1 ready  ·  %2 blocked")
+                              .arg(count_ready(items))
+                              .arg(count_blocked(items)));
+  planner_table_->setRowCount(static_cast<int>(items.size()));
+  for (size_t i = 0; i < items.size(); ++i) {
+    const auto& item = items[i];
+    const int row = static_cast<int>(i);
+    auto* title = new QTableWidgetItem(q(item.title));
+    title->setData(Qt::UserRole, q(item.id));
+    title->setToolTip(q(item.title));
+    planner_table_->setItem(row, 0, title);
+    planner_table_->setItem(row, 1, new QTableWidgetItem(q(planner_kind_label(item.kind))));
+    planner_table_->setItem(row, 2, new QTableWidgetItem(q(item.status + (item.blocked ? " · blocked" : ""))));
+    planner_table_->setItem(row, 3, new QTableWidgetItem(QString::number(item.priority)));
+    QString schedule = QStringLiteral("-");
+    if (item.schedule) {
+      const auto value = item.schedule->starts_at ? item.schedule->starts_at : item.schedule->due_at;
+      if (value) {
+        const auto when = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(*value));
+        schedule = when.toString(item.schedule->all_day ? QStringLiteral("yyyy-MM-dd")
+                                                        : QStringLiteral("yyyy-MM-dd HH:mm"));
+      }
+    }
+    planner_table_->setItem(row, 4, new QTableWidgetItem(schedule));
+  }
+}
+
+void CaTasksWidget::load_planner() {
+  if (!api_) return;
+  api_->send(rp::dashboard::ApiRequest{"GET", q(planner_list_path("", "", false, false)),
+                                       {}, {}, {}, 10000, true},
+             this, [this](const rp::dashboard::ApiResponse& res) {
+               if (!res.ok) {
+                 planner_label_->show();
+                 planner_table_->hide();
+                 planner_label_->setText(QStringLiteral("Planner work items  ·  unavailable"));
+                 return;
+               }
+               std::vector<PlannerItem> items;
+               std::string error;
+               if (!parse_planner_list(res.raw_body.toStdString(), items, &error)) {
+                 planner_label_->show();
+                 planner_table_->hide();
+                 planner_label_->setText(q("Planner work items  ·  " + error));
+                 return;
+               }
+               show_planner_items(items);
+             });
 }
 
 void CaTasksWidget::load_task(const QString& id) {

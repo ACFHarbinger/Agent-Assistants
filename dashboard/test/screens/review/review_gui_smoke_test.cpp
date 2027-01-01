@@ -26,6 +26,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSlider>
+#include <QTableWidget>
 
 #include <cassert>
 #include <iostream>
@@ -82,6 +83,20 @@ void test_image_graph() {
                           image("broken.png", made.substr(0, 200)),
                           file(grid_item(Library::Packs, Kind::Image, "pack.png"), made),
                           grid_item(Library::ArtModels, Kind::Model, "lamp/lamp.glb")});
+  SpacedQueue spaced;
+  SpacedQueueItem recall;
+  recall.lane = "recall";
+  recall.id = "card-1";
+  recall.front = "What is deletion tuning?";
+  recall.back = "Learning a binary weight mask.";
+  recall.due = 1893456000;
+  recall.card_state = "review";
+  spaced.items.push_back(recall);
+  spaced.strict = SpacedStrict{};
+  spaced.strict->overdue = 1;
+  widget.show_spaced_queue(spaced);
+  assert(widget.spaced_table()->rowCount() == 1);
+  assert(widget.spaced_table()->item(0, 1)->text() == "What is deletion tuning?");
   auto* note = widget.findChild<QLabel*>(QStringLiteral("reviewGraphNote"));
   auto* view = widget.findChild<QPlainTextEdit*>(QStringLiteral("reviewGraph"));
   assert(note && view && view->isReadOnly());

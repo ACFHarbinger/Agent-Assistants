@@ -23,7 +23,9 @@ def get_store() -> KnowledgeStore:
     global _store
     with _lock:
         if _store is None:
-            _store = InMemoryKnowledgeStore()
+            from src.knowledge.adapters import CozoVaultStore
+
+            _store = CozoVaultStore()
         return _store
 
 
@@ -44,8 +46,8 @@ def set_store(store: KnowledgeStore) -> None:
 
 __all__ = [
     "CardSource",
-    "IndexedAnchor",
     "InMemoryKnowledgeStore",
+    "IndexedAnchor",
     "KnowledgeStore",
     "NoteHit",
     "NoteIndex",

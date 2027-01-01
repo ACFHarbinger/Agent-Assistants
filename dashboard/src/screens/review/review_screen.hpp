@@ -7,6 +7,7 @@
 #pragma once
 
 #include "review_model.hpp"
+#include "spaced_review.hpp"
 #include "ui/frame/screen_status_strip.hpp"
 #include "review_thumb_provider.hpp"
 #include "net/api_link.hpp"
@@ -31,6 +32,7 @@ class QPushButton;
 class QScrollArea;
 class QSlider;
 class QStackedWidget;
+class QTableWidget;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -104,6 +106,8 @@ class ReviewWidget : public QWidget {
   int reload_tick() const { return tick_; }
   // Offline grid (tests). Does not call the control API; drops in-flight listings.
   void show_grid_items(std::vector<GridItem> items);
+  void show_spaced_queue(const SpacedQueue& queue);
+  QTableWidget* spaced_table() const { return spaced_table_; }
   // Open the 1-based index in the filtered set. No-op when out of range.
   void open_filtered_index(int index_1based);
   // Bulk review (#541). Tests drive selection, preview, confirm and undo.
@@ -141,6 +145,7 @@ class ReviewWidget : public QWidget {
   void mark_shown_read();
   void refresh_all();      // roots + unreviewed + listing + verdicts + meta
   void refresh_listing();
+  void load_spaced_queue();
   std::vector<std::string> selected_worktrees() const;
   void rebuild_library_tabs();
   void rebuild_type_tabs();
@@ -267,6 +272,8 @@ class ReviewWidget : public QWidget {
   QWidget* type_tabs_ = nullptr;
   QTreeWidget* folder_tree_ = nullptr;
   QScrollArea* grid_scroll_ = nullptr;
+  QTableWidget* spaced_table_ = nullptr;
+  QLabel* spaced_label_ = nullptr;
   QMap<int, QToolButton*> grid_cells_;
   void render_band();
   bool laying_out_ = false;

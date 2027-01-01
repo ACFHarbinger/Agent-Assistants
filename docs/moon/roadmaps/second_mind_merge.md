@@ -223,10 +223,9 @@ Shared registration points touched additively:
 - **Cozo / vault lane:** `queryDatalog` and the live `web_clip` relation. This lane
   stubs notes as markdown under `<CA_HOME>/vault` and writes `web_clips.json` as a
   stand-in for schema 029. Swap `knowledge.FileVault` for pycozo in a worker.
-- **Dashboard settings UI:** plugin grants and clipper token/port belong on the
-  existing Settings screen (`dashboard/src/screens/ca_settings`), not a new screen.
-  Control already serves `GET /ca/plugins`, `PUT /ca/plugins/{name}/grants`, and
-  `GET /ca/clipper/status`.
+- **Dashboard settings UI:** plugin grants and clipper token/port are on the
+  existing Settings screen's **Plugins & clipper** tab. Grant changes use
+  `PUT /ca/plugins/{name}/grants`; the token is concealed until explicit reveal.
 - **UI slots in Qt:** `registerUISlot` stores HTML on the host. The research /
   editor screens should render `sidebar:bottom` (paper importer) and
   `experiment-panel:data-viz` when those lanes take it.
@@ -315,6 +314,11 @@ protocols onto this Cozo engine is follow-up, not a second store.
   resume-after-failure).
 - Notes / cards CRUD, typed v1 edges, star-topology hyperedges, FTS, and the
   384-d semantic index (HNSW `semantic_index:vec` and `:notes`).
+- Schema 018 Claim fields and schema 029 `web_clip` through the migration
+  runner, covered by an in-process Cozo regression test.
+- Schema 030 native protocol fields plus `CozoVaultStore` and `CozoLabIndex`
+  adapters through the knowledge worker; vault defaults to Cozo and lab
+  defaults to the Cozo index, with in-memory test doubles retained.
 - A Qt **Graph** screen (`ca-graph`) that reuses `MemoryGraphView` from
   ca-memory instead of standing up a second graph widget or Atlas graph3d.
 
@@ -377,11 +381,9 @@ Writes publish `hub:knowledge-changed`. The existing SQLite hub graph
 
 ### What is left
 
-- Wire vault `src.agents.knowledge.KnowledgeStore` and lab
-  `src.agents.lab.cozo.Index` onto this engine (`set_store` / `set_index`).
-- Load repo-root `schemas/029_web_clip.cozo` and lab
-  `control/src/agents/lab/schemas/018_claim_supertag.cozo` through the
-  migration runner (018 is already in the Second-Mind schema set).
+- Wire the plugin/web-clipper, whiteboard, and planner/review protocols onto
+  the native store API. Vault and lab adapters are wired; their JSON/file
+  authorities remain unchanged.
 - Vault file IO: note bodies still live in `note_search`, not Markdown on
   disk. Mounts, sync, and the editor lane own that.
 - Production embedder (`bge-small-en-v1.5` / MiniLM ONNX) in place of the
@@ -401,7 +403,8 @@ Writes publish `hub:knowledge-changed`. The existing SQLite hub graph
 - `control/test/test_knowledge_migrations.py` — catalog, splitter (no Cozo).
 - `control/test/test_knowledge_embeddings.py` — FakeEmbedder (no Cozo).
 - `control/test/test_knowledge_store.py` — in-process Cozo CRUD, links,
-  hyperedges, semantic search (skips without pycozo).
+  hyperedges, semantic search, native vault/lab worker round-trips (skips
+  without pycozo).
 - `control/test/test_knowledge_routes.py` — HTTP round-trip through the
   worker (skips without pycozo).
 - `dashboard/test/screens/ca_graph/ca_graph_core_test.cpp` — parse, paths,
@@ -660,6 +663,7 @@ the sidecar is JSON on the knowledge-store API. Distinct from `ca-board`
 | `frontend/src/whiteboard/cardOpen.ts` (+ `.test.ts`) | `control/src/agents/whiteboard/card_open.py`; Qt navigates to existing **editor** / **library** screens |
 | `frontend/src/whiteboard/WhiteboardSurface.tsx` (+ `.test.tsx`) | Python `BoardCanvas` + Qt `WhiteboardCanvas` (`QGraphicsView`) |
 | Rust `whiteboard_layout_read` / `write` / `export` | `GET`/`PUT /ca/whiteboard/{id}/layout`, `POST …/export` (OVERSEER) |
+| Qt scene export | Native PNG scene rendering and SVG generation in `whiteboard_canvas`; the screen posts base64 bytes to the existing export route |
 | tldraw document JSON | `{version, cards, arrows}` snapshot (5 MiB cap, must be JSON) |
 
 ### Where it lives
@@ -672,7 +676,6 @@ the sidecar is JSON on the knowledge-store API. Distinct from `ca-board`
 ### What is left
 
 - Swap the file stub for Cozo / pycozo once this protocol is wired to `src.knowledge.store` (same route contract).
-- Real SVG/PNG export from the Qt scene (the route writes bytes; the screen still reports "The export failed." until a renderer is wired).
 - Palette drag-and-drop from search hits (MIME `application/x-agent-assistants-card` is accepted; the list is double-click to add).
 - Detached board windows (`board_window_name` / `board_id_from_label` are ported, not shown as extra Qt windows).
 - Anchor picker on drop (block slugs are stored on the card and used when opening).
@@ -696,9 +699,9 @@ the existing **ca-tasks**, **ca-schedule**, and **review** screens.
 | `schemas/002, 003, 005, 012, 021` | already in `control/src/knowledge/schemas/` (graph lane) |
 | Tauri planner / calendar commands | `control/src/agents/routes/planner.py` (`/ca/planner/…`) |
 | Tauri review commands | `control/src/agents/routes/spaced_review.py` (`/ca/review/…`, not RP `/review`) |
-| Planner work-item UI | Qt-free `dashboard/src/screens/ca_tasks/planner_items.*` on **ca-tasks** |
-| Calendar window UI | Qt-free `dashboard/src/screens/ca_schedule/planner_calendar.*` on **ca-schedule** |
-| Spaced-review queue UI | Qt-free `dashboard/src/screens/review/spaced_review.*` on **review** |
+| Planner work-item UI | Qt-free `dashboard/src/screens/ca_tasks/planner_items.*` on **ca-tasks**, rendered in the native work-item table |
+| Calendar window UI | Qt-free `dashboard/src/screens/ca_schedule/planner_calendar.*` on **ca-schedule**, rendered in the native 30-day table |
+| Spaced-review queue UI | Qt-free `dashboard/src/screens/review/spaced_review.*` on **review**, rendered beside media review |
 
 Recurrence semantics are kept: DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, BYDAY
 (ordinal only on MONTHLY/YEARLY), BYMONTHDAY, BYMONTH, COUNT xor UNTIL, WKST,
@@ -730,8 +733,6 @@ leech suspend, bury-until-midnight, and strict-mode reminder.
 - Persist planner/review rows through the Cozo worker (`src.knowledge.store`).
 - Habits, early starts, gamification, starred-note promotion, assistance,
   deep work, inbox preferences, planner properties, areas extras.
-- Qt widgets on ca-tasks / ca-schedule / review that *render* planner items,
-  calendar occurrences, and FSRS cards.
 - Time-travel queries (`@ 'NOW'`) beyond version counters.
 - Shuffle order uses SHA-256 instead of SipHash; tests only assert length.
 - Split-series HTTP route (engine function exists; not exposed).

@@ -43,10 +43,12 @@ class CaTasksWidget : public QWidget {
   // Replies, also fed directly by the offscreen smoke test.
   void show_tasks(const std::vector<TaskRecord>& tasks);
   void show_timeline(const Timeline& timeline);
+  void show_planner_items(const std::vector<PlannerItem>& items);
   void show_problem(int status, const QString& server_error, const QString& transport_error);
 
   // Introspection for the smoke test.
   QTableWidget* task_table() const { return task_table_; }
+  QTableWidget* planner_table() const { return planner_table_; }
   QTreeWidget* step_tree() const { return step_tree_; }
   QTreeWidget* timeline_tree() const { return timeline_tree_; }
   QComboBox* status_filter() const { return status_filter_; }
@@ -69,6 +71,7 @@ class CaTasksWidget : public QWidget {
   void build_ui();
   void show_detail();
   void load_timeline();
+  void load_planner();
   void load_task(const QString& id);  // GET /ca/tasks/{id} for a task off the list
   // refresh(), keeping any banner shown since `mark` (a write's refusal) when the list loads.
   void refresh_from(int mark);
@@ -94,6 +97,8 @@ class CaTasksWidget : public QWidget {
   QPushButton* refresh_btn_ = nullptr;
   std::vector<ca_work::StatTile> stats_;
   QTableWidget* task_table_ = nullptr;
+  QTableWidget* planner_table_ = nullptr;
+  QLabel* planner_label_ = nullptr;
   QLabel* title_label_ = nullptr;
   QPushButton* status_pill_ = nullptr;
   QLabel* meta_label_ = nullptr;

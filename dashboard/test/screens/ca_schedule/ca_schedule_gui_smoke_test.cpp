@@ -82,6 +82,17 @@ int main(int argc, char* argv[]) {
   screen.on_activated({"ca-schedule", {}});  // no client: nothing sent
   CaScheduleWidget* w = screen.schedule_widget();
   check(w->task_table()->rowCount() == 0 && !w->cancel_button()->isEnabled(), "idle");
+  CalendarEntry calendar;
+  calendar.node_id = "n1";
+  calendar.title = "Lean practice";
+  calendar.kind = "block";
+  calendar.starts_at = 1893456000;
+  calendar.status = "todo";
+  calendar.recurrence_id = "r1";
+  w->show_calendar({calendar});
+  check(w->calendar_table()->rowCount() == 1 &&
+            w->calendar_table()->item(0, 1)->text() == "Lean practice",
+        "planner calendar entries render");
   check(screen.commands().size() == 1, "one palette command");
 
   rp::dashboard::test::FakeControl fake;
@@ -95,6 +106,13 @@ int main(int argc, char* argv[]) {
   w->show();
   screen.on_activated({"ca-schedule", {}});
   check(wait_for([&] { return w->task_table()->rowCount() == 2; }), "two goals listed");
+  bool calendar_requested = false;
+  for (const auto& seen : fake.seen()) {
+    if (seen.method == "GET" && seen.target.startsWith("/ca/planner/calendar?from=")) {
+      calendar_requested = true;
+    }
+  }
+  check(calendar_requested, "planner calendar requested from the control route");
   check(w->stat_text(0) == "2" && w->stat_text(1) == "1" && w->stat_text(4) == "1", "counts");
   check(w->task_table()->item(0, 4)->text() == "every 1 d", "cadence column");
   check(w->detail_label()->text().contains("command `cargo test` exits 0"), "gate in the detail");

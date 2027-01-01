@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+import uuid
+from pathlib import Path
 
 from src.shared.errors import JobError
 
 try:
-    from pycozo.client import Client  # noqa: F401
-    from src.agents.workers.knowledge.engine import KnowledgeEngine
+    from pycozo.client import Client
     from src.agents.workers.knowledge import cards, graph, notes, semantic
+    from src.agents.workers.knowledge.engine import KnowledgeEngine
 except ImportError:
     Client = None  # type: ignore[misc, assignment]
 
@@ -33,6 +36,18 @@ class KnowledgeStoreTest(unittest.TestCase):
         self.assertIn("semantic_index", names)
         self.assertIn("review_card", names)
         self.assertTrue(all(":" not in name for name in names))
+
+    def test_web_clip_and_lab_claim_schemas_are_migrated(self) -> None:
+        self.assertIn("web_clip", self.engine.relation_names())
+        fields = {}
+        for tag in ("Claim", "WebClip"):
+            rows = self.engine.rows(
+                "?[field] := *supertag_field{supertag, field}, supertag = $tag",
+                {"tag": tag},
+            )
+            fields[tag] = {row["field"] for row in rows}
+        self.assertEqual(fields["Claim"], {"empirical", "formal", "faithfulness", "review"})
+        self.assertEqual(fields["WebClip"], {"source_url", "captured_at", "title"})
 
     def test_note_crud_and_fts(self) -> None:
         created = notes.create_note(self.engine, "Sparse gradients", "Adam fails on them.")
@@ -66,7 +81,9 @@ class KnowledgeStoreTest(unittest.TestCase):
         a = notes.create_note(self.engine, "A", "task a")
         b = notes.create_note(self.engine, "B", "task b")
         names = [t["name"] for t in graph.vocabulary(self.engine)]
-        self.assertEqual(names[:6], ["CONCERNS", "related", "MIGHT_UNBLOCK", "PURSUES", "DEPENDS_ON", "CONTAINS"])
+        self.assertEqual(
+            names[:6], ["CONCERNS", "related", "MIGHT_UNBLOCK", "PURSUES", "DEPENDS_ON", "CONTAINS"]
+        )
         related = graph.create_link(self.engine, a["id"], b["id"], "related")
         self.assertEqual(related["to_title"], "B")
         again = graph.create_link(self.engine, a["id"], b["id"], "related")
@@ -98,7 +115,9 @@ class KnowledgeStoreTest(unittest.TestCase):
             graph.get_hyperedge(self.engine, hub["id"])
 
     def test_semantic_search_and_similar_notes(self) -> None:
-        sparse = notes.create_note(self.engine, "Sparse gradients", "Adam fails when gradients are sparse.")
+        sparse = notes.create_note(
+            self.engine, "Sparse gradients", "Adam fails when gradients are sparse."
+        )
         notes.create_note(self.engine, "Tidal energy", "The moon pulls the oceans.")
         rms = notes.create_note(self.engine, "RMSProp", "A fix for sparse gradients in deep nets.")
         hits = semantic.search_semantic(self.engine, "sparse gradients", limit=5)
@@ -109,3 +128,117 @@ class KnowledgeStoreTest(unittest.TestCase):
         self.assertTrue(any(row["id"] == rms["id"] for row in similar))
         report = semantic.reindex(self.engine)
         self.assertEqual(report["indexed"], 3)
+
+
+@unittest.skipIf(Client is None, "pycozo / cozo-embedded is not installed")
+class NativeAdapterTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db = str(Path(self.temp.name) / "native.db")
+
+    def test_vault_and_lab_protocols_roundtrip_through_worker(self) -> None:
+        from src.agents.knowledge.types import CardSource, IndexedAnchor, NoteIndex, VaultConflict
+        from src.knowledge import store as client
+        from src.knowledge.adapters import CozoLabIndex, CozoVaultStore
+
+        vault = CozoVaultStore(db=self.db)
+        note_id = str(uuid.uuid4())
+        note = NoteIndex(
+            id=note_id,
+            title="Lemma",
+            path="notes/lemma.md",
+            created_at=1.0,
+            updated_at=2.0,
+            search_text="a searchable proof",
+        )
+        vault.put_note(note)
+        self.assertEqual(vault.get_note(note_id).search_text, "a searchable proof")
+        self.assertEqual(vault.note_at_path("notes/lemma.md").id, note_id)
+        self.assertEqual(vault.notes_with_title("Lemma")[0].id, note_id)
+        self.assertEqual(vault.search_notes("searchable")[0].id, note_id)
+
+        vault.set_setting("vault.root", "/vault")
+        self.assertEqual(vault.get_setting("vault.root"), "/vault")
+        vault.put_digest(note_id, "abc123")
+        self.assertEqual(vault.get_digest(note_id), "abc123")
+        vault.put_conflict(VaultConflict(note_id, "notes/lemma.md", "mine", "theirs"))
+        self.assertEqual(vault.get_conflict(note_id).theirs, "theirs")
+        self.assertEqual(len(vault.list_conflicts()), 1)
+
+        anchors = [IndexedAnchor("block-1", "block", "proof excerpt", True, 12, "full text")]
+        vault.put_anchors(note_id, anchors)
+        loaded = vault.get_anchors(note_id)
+        self.assertEqual(loaded[0].text, "full text")
+        self.assertTrue(loaded[0].starred)
+        self.assertEqual(loaded[0].offset, 12)
+
+        card_id = str(uuid.uuid4())
+        card = CardSource(
+            id=card_id,
+            note_id=note_id,
+            slug="block-1",
+            title="Lemma",
+            text="full text",
+            previous_slug="old-block",
+            previous_title="Old lemma",
+            previous_text="old text",
+        )
+        vault.put_card_source(card)
+        self.assertEqual(vault.get_card_source(card_id).previous_text, "old text")
+        self.assertEqual(vault.card_sources_for_note(note_id)[0].id, card_id)
+
+        lab = CozoLabIndex(db=self.db)
+        lab.upsert_goal({"id": "goal-1", "title": "Prove the lemma", "status": "active"})
+        result = client.query(
+            "?[payload] := *lab_goal{id, payload}, id = $id",
+            {"id": "goal-1"},
+            db=self.db,
+        )
+        self.assertIn("Prove the lemma", result["rows"][0][0])
+        self.assertEqual(vault.search_notes("searchable", limit=0), [])
+        for operation in (
+            "put",
+            "rm",
+            "replace",
+            "insert",
+            "update",
+            "delete",
+            "create",
+            "ensure",
+            "ensure_not",
+        ):
+            with self.subTest(operation=operation), self.assertRaises(JobError) as caught:
+                client.query(
+                    f"?[id] := id = $id :{operation} lab_goal {{ id }}",
+                    {"id": "goal-1"},
+                    db=self.db,
+                )
+            self.assertEqual(caught.exception.status, 400)
+        fts = client.query(
+            "?[id, title, path, score] := "
+            "~note_search:body { id, text | query: $q, k: $limit, bind_score: score }, "
+            "*node{id, title, path @ 'NOW'} :order -score",
+            {"q": "searchable", "limit": 1},
+            db=self.db,
+        )
+        self.assertEqual(len(fts["rows"]), 1)
+        with self.assertRaises(JobError) as caught:
+            client.vault("digest_get", {}, db=self.db)
+        self.assertEqual(caught.exception.status, 400)
+        with self.assertRaises(JobError) as caught:
+            client.vault("digest_get", {"id": "not-a-uuid"}, db=self.db)
+        self.assertEqual(caught.exception.status, 400)
+        with self.assertRaises(JobError) as caught:
+            client.query("?[id] := *lab_goal{id}", [1], db=self.db)
+        self.assertEqual(caught.exception.status, 400)
+
+        vault.retract_note(note_id)
+        self.assertIsNone(vault.get_note(note_id))
+        self.assertEqual(vault.get_anchors(note_id), [])
+        self.assertEqual(vault.card_sources_for_note(note_id), [])
+        self.assertIsNone(vault.get_digest(note_id))
+        vault.put_digest(note_id, "orphan")
+        vault.retract_note(note_id)
+        self.assertIsNone(vault.get_note(note_id))
+        self.assertIsNone(vault.get_digest(note_id))

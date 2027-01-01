@@ -156,16 +156,12 @@ void WhiteboardWidget::build_ui() {
   connect(unblock_radio_, &QRadioButton::toggled, this, on_kind);
   auto* export_svg = new QPushButton("Export SVG", board_page_);
   auto* export_png = new QPushButton("Export PNG", board_page_);
+  export_svg->setObjectName(QStringLiteral("wb-export-svg"));
+  export_png->setObjectName(QStringLiteral("wb-export-png"));
   header->addWidget(export_svg);
   header->addWidget(export_png);
-  connect(export_svg, &QPushButton::clicked, this, [this] {
-    status_text_ = "The export failed.";
-    status_label_->setText(QString::fromStdString(status_text_));
-  });
-  connect(export_png, &QPushButton::clicked, this, [this] {
-    status_text_ = "The export failed.";
-    status_label_->setText(QString::fromStdString(status_text_));
-  });
+  connect(export_svg, &QPushButton::clicked, this, [this] { export_board(QStringLiteral("svg")); });
+  connect(export_png, &QPushButton::clicked, this, [this] { export_board(QStringLiteral("png")); });
   board_layout->addLayout(header);
   status_label_ = new QLabel(board_page_);
   status_label_->setObjectName(QStringLiteral("wb-status"));
@@ -462,6 +458,45 @@ void WhiteboardWidget::persist_layout() {
   if (board_.id.empty()) return;
   saver_.schedule(layout_body(canvas_model_.snapshot()));
   save_timer_->start();
+}
+
+QByteArray WhiteboardWidget::render_export(const QString& format) const {
+  if (format == QStringLiteral("png")) return view_->render_png();
+  if (format == QStringLiteral("svg")) return view_->render_svg();
+  return {};
+}
+
+void WhiteboardWidget::export_board(const QString& format) {
+  const QByteArray data = render_export(format);
+  if (data.isEmpty()) {
+    status_text_ = "There are no cards to export.";
+    status_label_->setText(QString::fromStdString(status_text_));
+    return;
+  }
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (!api_ || board_.id.empty()) {
+    status_text_ = "Rendered " + format.toUpper().toStdString() + "; no control connection to save it.";
+    status_label_->setText(QString::fromStdString(status_text_));
+    return;
+  }
+  status_text_ = "Exporting " + format.toUpper().toStdString() + "…";
+  status_label_->setText(QString::fromStdString(status_text_));
+  const QJsonObject body{{QStringLiteral("format"), format},
+                         {QStringLiteral("data"), QString::fromLatin1(data.toBase64())}};
+  api_->post_json(QString::fromStdString(export_path(board_.id)), body, this,
+                  [this, format](const ApiResponse& resp) {
+                    if (!resp.ok) {
+                      status_text_ = "Export failed: " + resp.error.toStdString();
+                    } else {
+                      status_text_ = "Exported " + format.toUpper().toStdString() + " to " +
+                                     resp.json.object().value(QStringLiteral("path")).toString().toStdString();
+                    }
+                    status_label_->setText(QString::fromStdString(status_text_));
+                  });
+#else
+  status_text_ = "Rendered " + format.toUpper().toStdString() + ".";
+  status_label_->setText(QString::fromStdString(status_text_));
+#endif
 }
 
 void WhiteboardWidget::flush_layout() { saver_.flush(); }

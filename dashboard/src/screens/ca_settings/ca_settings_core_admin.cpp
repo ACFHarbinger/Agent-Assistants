@@ -41,6 +41,51 @@ std::string plural(int64_t n, const std::string& one, const std::string& many) {
 
 }  // namespace
 
+bool parse_plugins(const std::string& body, std::vector<PluginRow>& out) {
+  out.clear();
+  JsonValue root;
+  const auto* rows = root_array(body, root);
+  if (!rows) return false;
+  for (const auto& value : *rows) {
+    if (!value.is_object()) continue;
+    PluginRow row;
+    row.name = str_at(value, "name");
+    row.directory = str_at(value, "directory");
+    row.bundled = bool_at(value, "bundled");
+    row.error = str_at(value, "error");
+    row.granted = strings_at(value, "granted");
+    if (const auto* manifest = value.find("manifest"); manifest && manifest->is_object()) {
+      row.has_manifest = true;
+      row.version = str_at(*manifest, "version");
+      row.description = str_at(*manifest, "description");
+      row.permissions = strings_at(*manifest, "permissions");
+    }
+    out.push_back(std::move(row));
+  }
+  return true;
+}
+
+Request set_plugin_grants(const std::string& name, const std::vector<std::string>& permissions) {
+  JsonArray values;
+  for (const auto& permission : permissions) values.emplace_back(permission);
+  return {"PUT", std::string(kPluginsPath) + "/" + name + "/grants",
+          dump({{"permissions", JsonValue(std::move(values))}})};
+}
+
+bool parse_clipper_status(const std::string& body, ClipperStatus& out) {
+  JsonValue root;
+  if (!parse_json(body, root) || !root.is_object()) return false;
+  out.host = str_at(root, "host");
+  out.path = str_at(root, "path");
+  out.token = str_at(root, "token");
+  out.default_port = static_cast<int>(int_at(root, "default_port", 8878));
+  return !out.host.empty() && !out.path.empty() && !out.token.empty() && out.default_port > 0;
+}
+
+std::string clipper_endpoint(const ClipperStatus& status) {
+  return "http://" + status.host + ":" + std::to_string(status.default_port) + status.path;
+}
+
 Request mcp_set_enabled(const std::string& family, const std::string& workspace, const std::string& key,
                         bool enabled) {
   return {"POST", "/ca/mcp/" + family + "/set-enabled",

@@ -36,9 +36,9 @@ struct SettingsTab {
   bool dangerous = false;
 };
 
-// The 11 tabs in React's order (general, workspace, agents, creative, external_mcp,
-// credentials, sync, orchestration, memory, diagnostics, danger), with the dashboard's own
-// preferences ("dashboard") before danger.
+// React's order (general, workspace, agents, creative, external_mcp, credentials, sync,
+// orchestration, memory, diagnostics, danger), with native plugins before credentials and the
+// dashboard's own preferences ("dashboard") before danger.
 std::vector<SettingsTab> settings_tabs();
 
 // ---- One request -----------------------------------------------------------------------------
@@ -343,6 +343,33 @@ std::string role_permissions_text(const PermissionRole& role);
 std::string role_limits_text(const PermissionRole& role);
 Request assign_role(const std::string& agent_id, const std::string& role_id);
 Request unassign_role(const std::string& agent_id, const std::string& role_id);
+
+// ---- Plugin grants and web clipper -------------------------------------------------------
+
+struct PluginRow {
+  std::string name;
+  std::string directory;
+  std::string version;
+  std::string description;
+  std::string error;
+  bool bundled = false;
+  bool has_manifest = false;
+  std::vector<std::string> permissions;
+  std::vector<std::string> granted;
+};
+bool parse_plugins(const std::string& body, std::vector<PluginRow>& out);
+inline constexpr const char* kPluginsPath = "/ca/plugins";
+inline constexpr const char* kClipperStatusPath = "/ca/clipper/status";
+Request set_plugin_grants(const std::string& name, const std::vector<std::string>& permissions);
+
+struct ClipperStatus {
+  std::string host;
+  std::string path;
+  std::string token;
+  int default_port = 8878;
+};
+bool parse_clipper_status(const std::string& body, ClipperStatus& out);
+std::string clipper_endpoint(const ClipperStatus& status);
 
 // ---- MCP tabs (CreativeToolsTab.tsx, ExternalMcpTab.tsx) ------------------------------------
 

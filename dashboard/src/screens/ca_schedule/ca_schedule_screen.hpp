@@ -39,11 +39,13 @@ class CaScheduleWidget : public QWidget {
   // Replies, also fed directly by the offscreen smoke test.
   void show_tasks(const std::vector<ScheduledTask>& tasks);
   void show_trigger(const TriggerStatus& status);
+  void show_calendar(const std::vector<CalendarEntry>& entries);
   void show_problem(int status, const QString& server_error, const QString& transport_error);
   void select_task(const QString& id);
 
   // Introspection for the smoke test.
   QTableWidget* task_table() const { return task_table_; }
+  QTableWidget* calendar_table() const { return calendar_table_; }
   QLabel* detail_label() const { return detail_label_; }
   QLabel* detail_title() const { return detail_title_; }
   std::optional<ScheduledTask> selected() const { return selected_; }
@@ -73,6 +75,7 @@ class CaScheduleWidget : public QWidget {
   void build_ui();
   void show_detail();
   void load_trigger();
+  void load_calendar();
   void show_trigger_unknown();  // no status yet: "Unknown", no Remove
   // React ScheduleTriggerSection: Install needs systemd available and a workspace.
   void update_install();
@@ -99,6 +102,8 @@ class CaScheduleWidget : public QWidget {
   QPushButton* remove_btn_ = nullptr;
   std::vector<ca_work::StatTile> stats_;
   QTableWidget* task_table_ = nullptr;
+  QTableWidget* calendar_table_ = nullptr;
+  QLabel* calendar_label_ = nullptr;
   QLabel* detail_title_ = nullptr;
   QPushButton* status_pill_ = nullptr;
   QLabel* detail_label_ = nullptr;

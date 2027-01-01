@@ -1,10 +1,9 @@
 """Cozo index seam for Lab claims (ADR-001: Cozo is a rebuildable index).
 
-This lane does not open a Cozo engine. Control is stdlib-only; pycozo /
-cozo-embedded belong in a worker under ``control/src/agents/workers/``, owned
-by the knowledge-store lane. Callers may install an :class:`Index`
-implementation with :func:`set_index`. The default records upserts in memory
-so tests can assert the seam was called.
+Control is stdlib-only; pycozo / cozo-embedded run in the knowledge worker.
+The default index is ``src.knowledge.adapters.CozoLabIndex``. Tests may install
+an :class:`Index` implementation with :func:`set_index`; :class:`MemoryIndex`
+records upserts in memory for assertions.
 
 The migrated Claim supertag schema lives next to this module at
 ``schemas/018_claim_supertag.cozo``.
@@ -28,7 +27,7 @@ class Index(Protocol):
 
 
 class MemoryIndex:
-    """In-process stand-in until the knowledge-store lane wires pycozo."""
+    """In-process test double for the Cozo-backed default index."""
 
     def __init__(self) -> None:
         self.claims: list[dict] = []
@@ -46,17 +45,22 @@ class MemoryIndex:
 
 
 _lock = threading.Lock()
-_index: Index = MemoryIndex()
+_index: Index | None = None
 
 
 def set_index(index: Index | None) -> None:
     global _index
     with _lock:
-        _index = index if index is not None else MemoryIndex()
+        _index = index
 
 
 def index() -> Index:
+    global _index
     with _lock:
+        if _index is None:
+            from src.knowledge.adapters import CozoLabIndex
+
+            _index = CozoLabIndex()
         return _index
 
 

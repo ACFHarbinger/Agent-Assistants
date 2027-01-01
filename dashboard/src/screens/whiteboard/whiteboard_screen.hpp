@@ -8,6 +8,7 @@
 #include <QStackedWidget>
 #include <QString>
 #include <QWidget>
+#include <QByteArray>
 
 #include <functional>
 #include <map>
@@ -61,6 +62,7 @@ class WhiteboardWidget : public QWidget {
   const std::string& status_text() const { return status_text_; }
   void simulate_title_open(const std::string& shape_id);
   void simulate_arrow(const std::string& from_shape, const std::string& to_shape);
+  QByteArray render_export(const QString& format) const;
   int picker_count() const;
   void flush_layout();
 
@@ -68,6 +70,7 @@ class WhiteboardWidget : public QWidget {
   void build_ui();
   void show_picker();
   void persist_layout();
+  void export_board(const QString& format);
   void search_notes(const QString& query);
   void add_hit_as_card(const NoteHit& hit, double x, double y);
   void open_card(const std::string& shape_id);

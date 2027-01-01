@@ -2,8 +2,7 @@
 
 // Qt 6 "Settings" screen (id "ca-settings", lane S3): the React Settings window
 // (src/components/settings/SettingsApp.tsx) with its eleven tabs over CA control's settings,
-// credentials, danger, roles and MCP routes, plus a Dashboard tab for this program's own
-// preferences. A header picks the workspace and the scope
+// credentials, danger, roles and MCP routes, plus native Plugins & clipper and Dashboard tabs. A header picks the workspace and the scope
 // (Global or This workspace) every tab uses; a left list picks the tab; the drawer at the
 // bottom lists recent settings changes. Every route is the overseer's: a 403 shows the
 // server's text in the tab and in a banner under the header.

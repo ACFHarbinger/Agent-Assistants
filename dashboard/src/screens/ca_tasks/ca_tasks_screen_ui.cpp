@@ -176,6 +176,23 @@ void CaTasksWidget::build_ui() {
   split->setStretchFactor(1, 3);
   split->setSizes({460, 700});
   layout->addWidget(split, 1);
+  planner_label_ = bold_label(this, QStringLiteral("Planner work items"));
+  layout->addWidget(planner_label_);
+  planner_table_ = new QTableWidget(0, 5, this);
+  planner_table_->setObjectName(QStringLiteral("caTasksPlannerTable"));
+  planner_table_->setHorizontalHeaderLabels({QStringLiteral("Title"), QStringLiteral("Kind"),
+                                             QStringLiteral("Status"), QStringLiteral("Priority"),
+                                             QStringLiteral("Schedule")});
+  planner_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+  for (int col = 1; col < 5; ++col) {
+    planner_table_->horizontalHeader()->setSectionResizeMode(col, QHeaderView::ResizeToContents);
+  }
+  planner_table_->verticalHeader()->setVisible(false);
+  planner_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  planner_table_->setMaximumHeight(170);
+  planner_label_->hide();
+  planner_table_->hide();
+  layout->addWidget(planner_table_);
   show_detail();
 }
 

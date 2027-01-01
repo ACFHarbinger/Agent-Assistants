@@ -1,0 +1,36 @@
+# Native protocol fields not present in the original Second-Mind migrations.
+
+:create vault_anchor_detail {
+    note_id: Uuid,
+    slug: String =>
+    starred: Bool,
+    offset: Int,
+    text: String
+}
+
+:create review_card_source_detail {
+    card_id: Uuid =>
+    note_id: Uuid,
+    status: String,
+    starred: Bool,
+    renamed: Bool,
+    edited: Bool,
+    previous_slug: String,
+    previous_title: String,
+    previous_text: String
+}
+
+:create lab_claim {
+    id: String =>
+    payload: String
+}
+
+:create lab_goal {
+    id: String =>
+    payload: String
+}
+
+:create lab_proposal {
+    id: String =>
+    payload: String
+}

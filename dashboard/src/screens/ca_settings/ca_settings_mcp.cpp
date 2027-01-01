@@ -252,4 +252,175 @@ void McpTab::copy_codex_snippet() {
   });
 }
 
+PluginsTab::PluginsTab(CaTransport* transport, QWidget* parent) : SettingsTabBase(transport, parent) {
+  QWidget* pw = page_widget();
+  QVBoxLayout* grants_card = nullptr;
+  page()->addWidget(make_card(pw, QStringLiteral("Plugin permission grants"), &grants_card));
+  grants_card->addWidget(muted_label(pw, QStringLiteral(
+      "Plugins start with no permissions. A change writes the complete grant set for that plugin.")));
+  table_ = make_table(pw, {QStringLiteral("Plugin"), QStringLiteral("Permission"), QStringLiteral("Granted")},
+                      "caSettingsPluginsTable");
+  table_->setTextElideMode(Qt::ElideMiddle);
+  grants_card->addWidget(table_);
+  connect(table_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
+    if (filling_ || item->column() != 2) return;
+    const int row = item->row();
+    if (row < 0 || row >= static_cast<int>(rows_.size())) return;
+    const auto [plugin_index, permission] = rows_[static_cast<size_t>(row)];
+    if (permission.empty() || plugin_index < 0 || plugin_index >= static_cast<int>(plugins_.size())) return;
+    const std::string name = plugins_[static_cast<size_t>(plugin_index)].name;
+    const bool granted = item->checkState() == Qt::Checked;
+    QTimer::singleShot(0, this, [this, name, permission, granted] {
+      write_grant(name, permission, granted);
+    });
+  });
+
+  QVBoxLayout* clipper_card = nullptr;
+  page()->addWidget(make_card(pw, QStringLiteral("Web clipper connection"), &clipper_card));
+  clipper_card->addWidget(muted_label(pw, QStringLiteral(
+      "The browser extension posts to this loopback endpoint with the bearer token below.")));
+  auto* endpoint_row = new QHBoxLayout();
+  endpoint_ = new QLineEdit(pw);
+  endpoint_->setObjectName("caSettingsClipperEndpoint");
+  endpoint_->setReadOnly(true);
+  auto* copy_endpoint = new QPushButton(QStringLiteral("Copy endpoint"), pw);
+  copy_endpoint->setObjectName("caSettingsClipperCopyEndpoint");
+  endpoint_row->addWidget(endpoint_, 1);
+  endpoint_row->addWidget(copy_endpoint);
+  clipper_card->addLayout(endpoint_row);
+  auto* token_row = new QHBoxLayout();
+  token_ = new QLineEdit(pw);
+  token_->setObjectName("caSettingsClipperToken");
+  token_->setReadOnly(true);
+  token_->setEchoMode(QLineEdit::Password);
+  reveal_ = new QPushButton(QStringLiteral("Show token"), pw);
+  reveal_->setObjectName("caSettingsClipperReveal");
+  reveal_->setCheckable(true);
+  auto* copy_token = new QPushButton(QStringLiteral("Copy token"), pw);
+  copy_token->setObjectName("caSettingsClipperCopyToken");
+  token_row->addWidget(token_, 1);
+  token_row->addWidget(reveal_);
+  token_row->addWidget(copy_token);
+  clipper_card->addLayout(token_row);
+  connect(reveal_, &QPushButton::toggled, this, [this](bool shown) {
+    token_->setEchoMode(shown ? QLineEdit::Normal : QLineEdit::Password);
+    reveal_->setText(shown ? QStringLiteral("Hide token") : QStringLiteral("Show token"));
+  });
+  connect(copy_endpoint, &QPushButton::clicked, this, [this] {
+    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(endpoint_->text());
+    set_notice("Copied the web-clipper endpoint.", Tone::kOk);
+  });
+  connect(copy_token, &QPushButton::clicked, this, [this] {
+    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(token_->text());
+    set_notice("Copied the web-clipper token.", Tone::kOk);
+  });
+  page()->addStretch(1);
+}
+
+void PluginsTab::refresh() {
+  ++generation_;
+  set_notice({});
+  endpoint_->clear();
+  token_->clear();
+  load(kPluginsPath, "Plugin grants", [this](const std::string& body) { show_plugins(body); });
+  load(kClipperStatusPath, "Web clipper status", [this](const std::string& body) { show_clipper(body); });
+}
+
+void PluginsTab::show_plugins(const std::string& body) {
+  if (!parse_plugins(body, plugins_)) {
+    set_notice("Plugin grants: control sent a reply this screen cannot read.", Tone::kError);
+    return;
+  }
+  filling_ = true;
+  rows_.clear();
+  table_->setRowCount(0);
+  for (size_t index = 0; index < plugins_.size(); ++index) {
+    const auto& plugin = plugins_[index];
+    const std::vector<std::string> permissions =
+        plugin.has_manifest && !plugin.permissions.empty() ? plugin.permissions : std::vector<std::string>{};
+    const size_t count = std::max<size_t>(1, permissions.size());
+    for (size_t n = 0; n < count; ++n) {
+      const int row = table_->rowCount();
+      table_->insertRow(row);
+      auto* name = cell(n == 0 ? plugin.name + (plugin.version.empty() ? "" : " " + plugin.version) : "");
+      name->setToolTip(qs(plugin.description + (plugin.directory.empty() ? "" : "\n" + plugin.directory)));
+      table_->setItem(row, 0, name);
+      const std::string permission = n < permissions.size() ? permissions[n] : "";
+      table_->setItem(row, 1, cell(permission.empty() ? (plugin.error.empty() ? "No permissions requested" : plugin.error)
+                                                     : permission));
+      if (!permission.empty()) {
+        const bool granted = std::find(plugin.granted.begin(), plugin.granted.end(), permission) != plugin.granted.end();
+        auto* item = new QTableWidgetItem(granted ? QStringLiteral("granted") : QStringLiteral("not granted"));
+        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
+        item->setCheckState(granted ? Qt::Checked : Qt::Unchecked);
+        table_->setItem(row, 2, item);
+      } else {
+        table_->setItem(row, 2, cell("-"));
+      }
+      rows_.push_back({static_cast<int>(index), permission});
+    }
+  }
+  fit_columns(table_, 280);
+  fit_rows(table_, 12);
+  filling_ = false;
+}
+
+void PluginsTab::show_clipper(const std::string& body) {
+  ClipperStatus status;
+  if (!parse_clipper_status(body, status)) {
+    set_notice("Web clipper status: control sent a reply this screen cannot read.", Tone::kError);
+    return;
+  }
+  endpoint_->setText(qs(clipper_endpoint(status)));
+  token_->setText(qs(status.token));
+}
+
+void PluginsTab::set_grant(int row, bool granted) {
+  if (row < 0 || row >= static_cast<int>(rows_.size())) return;
+  const auto [plugin_index, permission] = rows_[static_cast<size_t>(row)];
+  if (permission.empty() || plugin_index < 0 || plugin_index >= static_cast<int>(plugins_.size())) return;
+  write_grant(plugins_[static_cast<size_t>(plugin_index)].name, permission, granted);
+}
+
+void PluginsTab::write_grant(const std::string& name, const std::string& permission, bool granted) {
+  auto plugin = std::find_if(plugins_.begin(), plugins_.end(), [&](const PluginRow& row) {
+    return row.name == name;
+  });
+  if (plugin == plugins_.end() || permission.empty()) return;
+  const auto found = std::find(plugin->granted.begin(), plugin->granted.end(), permission);
+  if (granted && found == plugin->granted.end()) plugin->granted.push_back(permission);
+  if (!granted && found != plugin->granted.end()) plugin->granted.erase(found);
+  if (grant_writes_in_flight_.count(name)) return;
+  flush_grant(name);
+}
+
+void PluginsTab::flush_grant(const std::string& name) {
+  auto plugin = std::find_if(plugins_.begin(), plugins_.end(), [&](const PluginRow& row) {
+    return row.name == name;
+  });
+  if (plugin == plugins_.end()) return;
+  grant_writes_in_flight_.insert(name);
+  const auto sent = plugin->granted;
+  const Request request = set_plugin_grants(name, sent);
+  transport_->send(request.verb, request.path, request.body,
+                   [this, name, sent](const CaReply& reply) {
+                     grant_writes_in_flight_.erase(name);
+                     if (!reply.ok()) {
+                       refresh();
+                       fail(reply, "Updating grants for " + name);
+                       return;
+                     }
+                     auto current = std::find_if(plugins_.begin(), plugins_.end(), [&](const PluginRow& row) {
+                       return row.name == name;
+                     });
+                     if (current != plugins_.end() && current->granted != sent) {
+                       flush_grant(name);
+                       return;
+                     }
+                     refresh();
+                     set_notice("Plugin grants saved for " + name + ".", Tone::kOk);
+                     emit changed();
+                   });
+}
+
 }  // namespace rp::dashboard::ca_settings

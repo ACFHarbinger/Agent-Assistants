@@ -1,7 +1,7 @@
 #pragma once
 
-// The eleven tabs of the ca-settings screen (SettingsApp.tsx). Each tab loads its own routes,
-// shows a failure in its own notice line (a 403 also reaches the screen's banner through
+// The React ca-settings tabs plus the native plugin/clipper and dashboard tabs. Each tab loads
+// its own routes, shows a failure in its own notice line (a 403 also reaches the screen's banner through
 // forbidden()), and reloads itself after a write that worked. Writes are the overseer's, so a
 // partner sees the server's 403 text in place of each tab's data.
 
@@ -19,6 +19,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -299,6 +300,34 @@ class McpTab : public SettingsTabBase {
   QPushButton* reapply_ = nullptr;
   QPushButton* snippet_btn_ = nullptr;
   QPlainTextEdit* snippet_ = nullptr;
+};
+
+class PluginsTab : public SettingsTabBase {
+  Q_OBJECT
+ public:
+  PluginsTab(CaTransport* transport, QWidget* parent);
+  void refresh() override;
+  void set_grant(int row, bool granted);
+
+  QTableWidget* table() const { return table_; }
+  QLineEdit* token_edit() const { return token_; }
+  QLineEdit* endpoint_edit() const { return endpoint_; }
+  QPushButton* reveal_button() const { return reveal_; }
+
+ private:
+  void show_plugins(const std::string& body);
+  void show_clipper(const std::string& body);
+  void write_grant(const std::string& name, const std::string& permission, bool granted);
+  void flush_grant(const std::string& name);
+
+  std::vector<PluginRow> plugins_;
+  std::vector<std::pair<int, std::string>> rows_;
+  std::set<std::string> grant_writes_in_flight_;
+  bool filling_ = false;
+  QTableWidget* table_ = nullptr;
+  QLineEdit* endpoint_ = nullptr;
+  QLineEdit* token_ = nullptr;
+  QPushButton* reveal_ = nullptr;
 };
 
 // ---- Credentials -------------------------------------------------------------------------

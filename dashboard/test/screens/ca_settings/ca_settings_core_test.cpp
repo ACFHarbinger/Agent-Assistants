@@ -62,7 +62,7 @@ int main() {
   // ---- Tabs -------------------------------------------------------------------------------
   {
     const auto tabs = settings_tabs();
-    check(tabs.size() == 12, "React's eleven tabs and the dashboard's own");
+    check(tabs.size() == 13, "React's eleven tabs, plugins, and the dashboard's own");
     check(tabs.front().id == "general" && tabs.back().id == "danger" && tabs.back().dangerous,
           "general first, danger last and marked dangerous");
     int dangerous = 0;
@@ -337,6 +337,28 @@ int main() {
     check_eq(account_display_name("openai"), "ChatGPT / OpenAI", "account name");
     check_eq(link_account("openai", "  ").body, R"({"external_label":null,"provider":"openai"})", "blank label null");
     check_eq(unlink_account("openai").path, "/ca/settings/credentials/accounts/unlink", "unlink path");
+  }
+
+  // ---- Plugins and clipper -------------------------------------------------------------------
+  {
+    std::vector<PluginRow> plugins;
+    check(parse_plugins(R"([{"name":"paper-importer","directory":"/p","bundled":true,
+                            "manifest":{"name":"paper-importer","version":"1.2","entry":"importer.py",
+                                        "permissions":["fetch_metadata","create_paper_notes"],"description":"Papers"},
+                            "error":null,"granted":["fetch_metadata"]}])", plugins) &&
+              plugins.size() == 1 && plugins[0].has_manifest && plugins[0].version == "1.2" &&
+              plugins[0].permissions.size() == 2 && plugins[0].granted.size() == 1,
+          "plugin manifest and grants");
+    const auto request = set_plugin_grants("paper-importer", {"fetch_metadata", "create_paper_notes"});
+    check_eq(request.verb + " " + request.path, "PUT /ca/plugins/paper-importer/grants", "grant route");
+    check_eq(request.body, R"({"permissions":["fetch_metadata","create_paper_notes"]})", "grant body");
+    ClipperStatus status;
+    check(parse_clipper_status(R"({"host":"127.0.0.1","path":"/ca/clipper/clip",
+                                   "token":"token","default_port":8878})", status) &&
+              clipper_endpoint(status) == "http://127.0.0.1:8878/ca/clipper/clip",
+          "clipper status and endpoint");
+    check(!parse_clipper_status(R"({"host":"127.0.0.1","path":"/ca/clipper/clip"})", status),
+          "clipper token is required");
   }
 
   // ---- MCP -----------------------------------------------------------------------------------

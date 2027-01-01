@@ -1,10 +1,9 @@
-"""The knowledge-store API the vault talks to.
+"""Knowledge-store API the vault talks to.
 
-Lane m2 owns CozoDB (pycozo / cozo-embedded) and the migrated ``.cozo`` schemas.
-Until that service lands, the vault codes against this protocol and the in-memory
-stub in ``memory.py``. The file on disk stays the write authority for note bodies;
-the store holds identity, path, parsed links, anchors, digests, conflicts, and
-card-source snapshots.
+The file on disk stays the write authority for note bodies; the Cozo-backed
+implementation lives in ``src.knowledge.adapters`` and holds identity, path,
+parsed links, anchors, digests, conflicts, and card-source snapshots. The
+in-memory implementation remains available for isolated tests.
 """
 
 from __future__ import annotations

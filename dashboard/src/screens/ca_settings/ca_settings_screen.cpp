@@ -29,6 +29,7 @@ SettingsTabBase* make_tab(const std::string& id, CaTransport* transport, QWidget
   if (id == "agents") return new AgentsTab(transport, parent);
   if (id == "creative") return new McpTab("creative", transport, parent);
   if (id == "external_mcp") return new McpTab("external", transport, parent);
+  if (id == "plugins") return new PluginsTab(transport, parent);
   if (id == "credentials") return new CredentialsTab(transport, parent);
   if (id == "sync") return new SyncTab(transport, parent);
   if (id == "orchestration") return new OrchestrationTab(transport, parent);

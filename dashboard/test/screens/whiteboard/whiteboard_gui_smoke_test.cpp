@@ -2,6 +2,10 @@
 // relation cases of Second-Mind WhiteboardSurface.test.tsx onto QGraphicsView.
 
 #include <QApplication>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -12,6 +16,7 @@
 #include <string>
 
 #include "support/isolated_settings.hpp"
+#include "screens/ca_tasks/fake_control.hpp"
 #include "screens/whiteboard/register.hpp"
 #include "screens/whiteboard/whiteboard_canvas.hpp"
 #include "screens/whiteboard/whiteboard_screen.hpp"
@@ -82,6 +87,12 @@ int main(int argc, char* argv[]) {
   auto* hits = widget.findChild<QListWidget*>(QStringLiteral("wb-hits"));
   check(hits && hits->count() == 1, "palette lists search hits");
 
+  const QByteArray svg = widget.render_export(QStringLiteral("svg"));
+  const QByteArray png = widget.render_export(QStringLiteral("png"));
+  check(svg.contains("<svg") && svg.contains("Claim") && svg.contains("<path"),
+        "SVG export contains the scene and its relation");
+  check(png.startsWith("\x89PNG") && png.size() > 100, "PNG export contains an encoded image");
+
   bool saw_export = false;
   for (auto* btn : widget.findChildren<QPushButton*>()) {
     if (btn->text() == QStringLiteral("Export SVG")) {
@@ -89,8 +100,43 @@ int main(int argc, char* argv[]) {
       saw_export = true;
     }
   }
-  check(saw_export && widget.status_text() == "The export failed.",
-        "export without a renderer reports failure");
+  check(saw_export && widget.status_text().rfind("Rendered SVG", 0) == 0,
+        "export action renders the scene");
+  widget.model().add_card(a, 6000, 6000, "", "", "shape:far");
+  widget.view()->rebuild();
+  const QImage large_png = QImage::fromData(widget.render_export(QStringLiteral("png")));
+  check(!large_png.isNull() && large_png.width() <= 4096 && large_png.height() <= 4096 &&
+            (large_png.width() == 4096 || large_png.height() == 4096),
+        "large boards scale into the PNG bounds");
+
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  rp::dashboard::test::FakeControl control;
+  control.reply("POST /ca/whiteboard/b1/export", 200,
+                R"({"path":"exports/Morning-Board.svg"})");
+  WhiteboardWidget connected;
+  connected.set_api(control.make_client(&connected));
+  connected.show_board(board, canvas.snapshot());
+  if (auto* button = connected.findChild<QPushButton*>(QStringLiteral("wb-export-svg"))) {
+    button->click();
+  }
+  QElapsedTimer wait;
+  wait.start();
+  while (connected.status_text().rfind("Exported SVG", 0) != 0 && wait.elapsed() < 5000) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  bool posted_svg = false;
+  for (const auto& seen : control.seen()) {
+    if (seen.method != "POST" || seen.target != "/ca/whiteboard/b1/export") continue;
+    const auto doc = QJsonDocument::fromJson(seen.body);
+    const auto object = doc.object();
+    const QByteArray decoded = QByteArray::fromBase64(
+        object.value(QStringLiteral("data")).toString().toLatin1());
+    posted_svg = object.value(QStringLiteral("format")).toString() == "svg" &&
+                 decoded.contains("<svg") && decoded.contains("Claim");
+  }
+  check(posted_svg && connected.status_text().find("exports/Morning-Board.svg") != std::string::npos,
+        "export posts real base64 SVG bytes and shows the saved path");
+#endif
 
   if (failures == 0) std::cout << "whiteboard_gui_smoke_test OK\n";
   return failures == 0 ? 0 : 1;

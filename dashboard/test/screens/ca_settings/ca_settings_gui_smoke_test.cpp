@@ -131,6 +131,15 @@ void script_ok(rp::dashboard::ca_overview_ops::test::FakeTransport& fake) {
       {"key":"blender","displayName":"Blender","transport":"stdio","port":null,"gatedFlag":"--allow-python",
        "binaryFound":false,"binaryPath":"","appRunning":false,"enabled":true}]})");
   fake.reply("GET", "/ca/mcp/creative/codex-snippet", 200, R"("[mcp_servers.blender]\ncommand = \"blender-mcp\"\n")");
+  fake.reply("GET", "/ca/plugins", 200,
+             R"([{"name":"paper-importer","directory":"/plugins/paper-importer","bundled":true,
+                  "manifest":{"name":"paper-importer","version":"1.0","entry":"importer.py",
+                              "permissions":["fetch_metadata","create_paper_notes"],"description":"Import papers"},
+                  "error":null,"granted":["fetch_metadata"]}])");
+  fake.reply("PUT", "/ca/plugins/paper-importer/grants", 200,
+             R"({"name":"paper-importer","granted":["fetch_metadata","create_paper_notes"]})");
+  fake.reply("GET", "/ca/clipper/status", 200,
+             R"({"host":"127.0.0.1","path":"/ca/clipper/clip","token":"clip-test-token","default_port":8878})");
   fake.reply("GET", "/ca/settings/credentials/fields", 200,
              R"([{"id":"provider.deepseek.api_key","displayName":"DeepSeek API key","ownerKind":"provider",
                   "ownerKey":"deepseek","envVar":"DEEPSEEK_API_KEY","secret":true,"scope":"global","docsUrl":"","notes":""}])");
@@ -380,8 +389,8 @@ int main(int argc, char* argv[]) {
   w->resize(1400, 900);
   w->show();
   check(screen.descriptor().id == "ca-settings" && screen.descriptor().group == "Agents", "descriptor");
-  check(w->nav()->count() == 12, "twelve tabs in the nav");
-  check(screen.commands().size() == 13, "refresh plus one command per tab");
+  check(w->nav()->count() == 13, "thirteen tabs in the nav");
+  check(screen.commands().size() == 14, "refresh plus one command per tab");
 
   screen.on_activated({"ca-settings", {{"workspace", kWorkspace}}});
   app.processEvents();
@@ -422,6 +431,38 @@ int main(int argc, char* argv[]) {
   auto* creative = static_cast<McpTab*>(w->tab("creative"));
   check(creative->table()->rowCount() == 1 && creative->table()->item(0, 0)->text() == "Blender", "creative table");
   check(static_cast<McpTab*>(w->tab("external_mcp"))->table()->rowCount() == 1, "external table");
+  auto* plugins = static_cast<PluginsTab*>(w->tab("plugins"));
+  check(plugins->table()->rowCount() == 2 &&
+            plugins->table()->item(0, 2)->checkState() == Qt::Checked &&
+            plugins->table()->item(1, 2)->checkState() == Qt::Unchecked,
+        "plugins: requested permissions and grants");
+  check(plugins->endpoint_edit()->text() == "http://127.0.0.1:8878/ca/clipper/clip" &&
+            plugins->token_edit()->echoMode() == QLineEdit::Password,
+        "clipper: endpoint and concealed token");
+  plugins->reveal_button()->click();
+  check(plugins->token_edit()->echoMode() == QLineEdit::Normal &&
+            plugins->token_edit()->text() == "clip-test-token",
+        "clipper: explicit token reveal");
+  plugins->reveal_button()->click();
+  plugins->table()->item(1, 2)->setCheckState(Qt::Checked);
+  app.processEvents();
+  const auto* grant = fake.last("PUT", "/ca/plugins/paper-importer/grants");
+  check(grant && field(grant->body, "permissions") == R"(["fetch_metadata","create_paper_notes"])",
+        "plugins: grant write sends the full permission set");
+  const size_t writes_before_race = fake.count("PUT", "/ca/plugins/paper-importer/grants");
+  fake.deferred = true;
+  plugins->table()->item(0, 2)->setCheckState(Qt::Unchecked);
+  app.processEvents();
+  plugins->table()->item(1, 2)->setCheckState(Qt::Checked);
+  app.processEvents();
+  check(fake.count("PUT", "/ca/plugins/paper-importer/grants") == writes_before_race + 1,
+        "plugins: rapid toggles share one in-flight write");
+  fake.flush();
+  fake.deferred = false;
+  const auto* coalesced = fake.last("PUT", "/ca/plugins/paper-importer/grants");
+  check(fake.count("PUT", "/ca/plugins/paper-importer/grants") == writes_before_race + 2 &&
+            coalesced && field(coalesced->body, "permissions") == R"(["create_paper_notes"])",
+        "plugins: the queued write preserves both rapid choices");
   auto* credentials = static_cast<CredentialsTab*>(w->tab("credentials"));
   check(credentials->value_edit("provider.deepseek.api_key") != nullptr, "credentials: a field row");
   check(credentials->accounts_table()->rowCount() == 1, "credentials: accounts");
@@ -685,7 +726,7 @@ int main(int argc, char* argv[]) {
          {"/ca/settings/effective", "/ca/settings/load-status", "/ca/settings/audit-events", "/ca/settings/profiles",
           "/ca/settings/harnesses", "/ca/settings/harness-models", "/ca/settings/credentials/fields",
           "/ca/settings/credentials/accounts", "/ca/settings/standing-policy", "/ca/settings/agent-budgets",
-          "/ca/mcp/creative", "/ca/mcp/external"}) {
+          "/ca/mcp/creative", "/ca/mcp/external", "/ca/plugins", "/ca/clipper/status"}) {
       partner.reply("GET", path, 403, refusal);
     }
     partner.reply("GET", "/ca/agents/data-dir", 200, R"("/tmp/ca-test-home/data")");

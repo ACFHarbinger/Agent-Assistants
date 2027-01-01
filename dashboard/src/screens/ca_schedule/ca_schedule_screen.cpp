@@ -199,6 +199,23 @@ void CaScheduleWidget::build_ui() {
   layout->addWidget(split, 1);
   result_label_ = muted_label(this, QString());
   layout->addWidget(result_label_);
+  calendar_label_ = bold_label(this, QStringLiteral("Planner calendar · next 30 days"));
+  layout->addWidget(calendar_label_);
+  calendar_table_ = new QTableWidget(0, 5, this);
+  calendar_table_->setObjectName(QStringLiteral("caScheduleCalendarTable"));
+  calendar_table_->setHorizontalHeaderLabels({QStringLiteral("Starts"), QStringLiteral("Title"),
+                                              QStringLiteral("Kind"), QStringLiteral("Status"),
+                                              QStringLiteral("Recurrence")});
+  calendar_table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+  for (int col : {0, 2, 3, 4}) {
+    calendar_table_->horizontalHeader()->setSectionResizeMode(col, QHeaderView::ResizeToContents);
+  }
+  calendar_table_->verticalHeader()->setVisible(false);
+  calendar_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  calendar_table_->setMaximumHeight(170);
+  calendar_label_->hide();
+  calendar_table_->hide();
+  layout->addWidget(calendar_table_);
 
   connect(tick_btn_, &QPushButton::clicked, this, [this] {
     post(QStringLiteral("/ca/schedule/tick"), "{}", QStringLiteral("Tick"), false);
@@ -282,6 +299,7 @@ void CaScheduleWidget::refresh() {
                show_tasks(tasks);
              });
   load_trigger();
+  load_calendar();
 }
 
 void CaScheduleWidget::load_trigger() {
@@ -344,6 +362,55 @@ void CaScheduleWidget::show_trigger(const TriggerStatus& s) {
   remove_btn_->setEnabled(s.installed);
   trigger_available_ = s.available;
   update_install();
+}
+
+void CaScheduleWidget::show_calendar(const std::vector<CalendarEntry>& entries) {
+  calendar_label_->setVisible(!entries.empty());
+  calendar_table_->setVisible(!entries.empty());
+  if (entries.empty()) return;
+  calendar_label_->setText(QStringLiteral("Planner calendar · %1 entries · %2 deadlines")
+                               .arg(entries.size())
+                               .arg(count_deadlines(entries)));
+  calendar_table_->setRowCount(static_cast<int>(entries.size()));
+  for (size_t i = 0; i < entries.size(); ++i) {
+    const auto& entry = entries[i];
+    const int row = static_cast<int>(i);
+    const auto starts = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(entry.starts_at));
+    calendar_table_->setItem(row, 0, new QTableWidgetItem(starts.toString(
+        entry.all_day ? QStringLiteral("yyyy-MM-dd") : QStringLiteral("yyyy-MM-dd HH:mm"))));
+    auto* title = new QTableWidgetItem(q(entry.title));
+    title->setData(Qt::UserRole, q(entry.node_id));
+    calendar_table_->setItem(row, 1, title);
+    calendar_table_->setItem(row, 2, new QTableWidgetItem(q(calendar_kind_label(entry.kind))));
+    calendar_table_->setItem(row, 3, new QTableWidgetItem(q(entry.status.empty() ? "-" : entry.status)));
+    calendar_table_->setItem(row, 4, new QTableWidgetItem(q(
+        entry.occurrence_key.empty() ? (entry.recurrence_id.empty() ? "-" : entry.recurrence_id)
+                                     : entry.occurrence_key)));
+  }
+}
+
+void CaScheduleWidget::load_calendar() {
+  if (!api_) return;
+  const double from = static_cast<double>(QDateTime::currentSecsSinceEpoch());
+  const double to = from + 30.0 * 24.0 * 60.0 * 60.0;
+  api_->send(rp::dashboard::ApiRequest{"GET", q(calendar_path(from, to)), {}, {}, {}, 10000, true},
+             this, [this](const rp::dashboard::ApiResponse& res) {
+               if (!res.ok) {
+                 calendar_label_->show();
+                 calendar_table_->hide();
+                 calendar_label_->setText(QStringLiteral("Planner calendar · unavailable"));
+                 return;
+               }
+               std::vector<CalendarEntry> entries;
+               std::string error;
+               if (!parse_calendar_window(res.raw_body.toStdString(), entries, &error)) {
+                 calendar_label_->show();
+                 calendar_table_->hide();
+                 calendar_label_->setText(q("Planner calendar · " + error));
+                 return;
+               }
+               show_calendar(entries);
+             });
 }
 
 void CaScheduleWidget::show_tasks(const std::vector<ScheduledTask>& tasks) {
