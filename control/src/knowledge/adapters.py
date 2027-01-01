@@ -46,7 +46,10 @@ class CozoVaultStore:
         self.db = db
 
     def _call(self, operation: str, data: dict[str, Any] | None = None) -> Any:
-        return store.vault(operation, data, db=self.db)
+        # Adoption and sync can retract the entire Markdown index. Keep it
+        # separate from native notes, even when a file reuses a note's UUID.
+        db = self.db if self.db is not None else store.db_path().with_name("vault.db")
+        return store.vault(operation, data, db=db)
 
     def get_setting(self, key: str) -> str | None:
         return self._call("setting_get", {"key": key})

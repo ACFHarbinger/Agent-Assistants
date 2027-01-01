@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 from src.shared.errors import JobError
 
@@ -136,6 +138,30 @@ class NativeAdapterTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.db = str(Path(self.temp.name) / "native.db")
+
+    def test_vault_adoption_and_sync_preserve_native_notes(self) -> None:
+        from src.agents.vault import adopt_obsidian, reconcile
+        from src.knowledge import store as client
+        from src.knowledge.adapters import CozoVaultStore
+
+        with patch.dict(os.environ, {"CA_HOME": self.temp.name}):
+            vault = CozoVaultStore()
+            native = client.create_note("Native", "Only in the knowledge store")
+            root = Path(self.temp.name) / "obsidian"
+            root.mkdir()
+            page = root / "Imported.md"
+            page.write_text(f"---\nid: {native['id']}\n---\nImported body", encoding="utf-8")
+
+            self.assertEqual(adopt_obsidian(root, vault).indexed, 1)
+            self.assertEqual(vault.get_note(native["id"]).path, "Imported.md")
+            self.assertEqual(client.get_note(native["id"]), native)
+
+            other = client.create_note("Unrelated", "No file on disk")
+            page.unlink()
+            self.assertEqual(reconcile(vault).removed, 1)
+            self.assertEqual(vault.list_notes(), [])
+            self.assertEqual(client.get_note(native["id"]), native)
+            self.assertEqual(client.get_note(other["id"]), other)
 
     def test_vault_and_lab_protocols_roundtrip_through_worker(self) -> None:
         from src.agents.knowledge.types import CardSource, IndexedAnchor, NoteIndex, VaultConflict
