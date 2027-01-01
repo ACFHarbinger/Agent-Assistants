@@ -144,14 +144,15 @@ void EditorWidget::build_ui() {
   note_body_edit_->installEventFilter(this);
   math_preview_ = new QTextBrowser(notes);
   math_preview_->setObjectName("mathPreview");
-  math_preview_->setMaximumHeight(140);
+  math_preview_->setOpenLinks(false);
+  math_preview_->setMaximumHeight(160);
   backlinks_list_ = new QListWidget(notes);
   backlinks_list_->setObjectName("backlinksList");
   backlinks_list_->setMaximumHeight(120);
   edit_col->addWidget(note_title_edit_);
   edit_col->addWidget(note_path_label_);
   edit_col->addWidget(note_body_edit_, 3);
-  edit_col->addWidget(new QLabel("Math preview (KaTeX spans)", notes));
+  edit_col->addWidget(new QLabel("Live math & note preview", notes));
   edit_col->addWidget(math_preview_, 1);
   edit_col->addWidget(new QLabel("Backlinks", notes));
   edit_col->addWidget(backlinks_list_, 1);
@@ -167,6 +168,12 @@ void EditorWidget::build_ui() {
   connect(new_btn, &QPushButton::clicked, this, [this] { create_new_note(); });
   connect(save_btn, &QPushButton::clicked, this, [this] { save_current_note(); });
   connect(note_body_edit_, &QPlainTextEdit::textChanged, this, [this] { refresh_preview(); });
+  connect(note_title_edit_, &QLineEdit::textChanged, this, [this] { refresh_preview(); });
+  connect(math_preview_, &QTextBrowser::anchorClicked, this, [this](const QUrl& url) {
+    if (url.scheme() == QStringLiteral("wikilink")) {
+      follow_wikilink(url.path().toStdString());
+    }
+  });
   connect(backlinks_list_, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
     if (!item) return;
     follow_wikilink(item->data(Qt::UserRole).toString().toStdString());

@@ -42,8 +42,8 @@ def _save(hub, state) -> None:
     reminders_io.save_state(hub.data_dir, state)
 
 
-def _entries(hub):
-    return reminders_io.scheduled_entries(hub)
+def _entries(hub, now: float | None = None):
+    return reminders_io.scheduled_entries(hub, now=now)
 
 
 def get_reminder_status(_request: Request) -> dict:
@@ -52,15 +52,20 @@ def get_reminder_status(_request: Request) -> dict:
         now = _now()
         permission = reminders_io.notification_permission()
         probe = None
-        if state.enabled and permission != "granted":
-            probe = "Desktop notifications are unavailable (notify-send not on PATH)."
-        next_one = engine.next_upcoming(state, _entries(hub), now)
+        probed = False
+        if state.enabled:
+            if permission == "denied":
+                probe = "The system does not allow notifications from Agent Assistants"
+            else:
+                probe = reminders_io.check_notification_service()
+            probed = True
+        next_one = engine.next_upcoming(state, _entries(hub, now), now)
         return {
             "enabled": state.enabled,
             "intensity": state.intensity,
             "permission": permission,
             "last_checked_at": state.last_checked_at,
-            "last_error": reminders_io.status_error(state.enabled, probe, state.last_error),
+            "last_error": reminders_io.status_error(state.enabled, probe, state.last_error, probed=probed),
             "next": None if next_one is None else next_one.as_dict(),
             "autostart": state.autostart,
         }
@@ -140,7 +145,8 @@ def remove_reminder(request: Request) -> dict:
 def get_autostart(_request: Request) -> dict:
     def work(hub):
         state = _load(hub)
-        return {"enabled": state.autostart, "applied": False}
+        registered = reminders_io.is_autostart_registered(hub.data_dir)
+        return {"enabled": state.autostart, "applied": registered}
 
     return b.with_hub(work)
 
@@ -154,13 +160,14 @@ def set_autostart(request: Request) -> dict:
     def work(hub):
         state = _load(hub)
         state.autostart = enabled
+        applied = reminders_io.apply_autostart(enabled, hub.data_dir)
         _save(hub, state)
         record_audit_event(
             hub, str(hub.data_dir), "reminders.autostart", "set",
-            to_compact({"enabled": enabled}),
+            to_compact({"enabled": enabled, "applied": applied}),
         )
-        events.publish("reminders-changed", {"autostart": enabled})
-        return {"enabled": enabled, "applied": False}
+        events.publish("reminders-changed", {"autostart": enabled, "applied": applied})
+        return {"enabled": enabled, "applied": applied}
 
     return b.with_hub(work)
 
@@ -194,14 +201,44 @@ def tick_reminders(request: Request) -> dict:
     def work(hub):
         state = _load(hub)
         notices: list[dict] = []
+        last_error: str | None = None
+        shown = 0
 
         def show(notice):
+            reminders_io.show_desktop(notice, require_service=True)
             notices.append(notice.as_dict())
-            reminders_io.show_desktop(notice)
 
-        shown = engine.deliver(state, _entries(hub), when, show)
+        if state.enabled:
+            try:
+                probe = reminders_io.check_notification_service()
+                if probe is not None:
+                    last_error = probe
+                else:
+                    shown = engine.deliver(state, _entries(hub, when), when, show)
+                    try:
+                        from src.agents.planner.store import open_store
+                        from src.agents.review import queue as review_queue
+
+                        rev_store = open_store()
+                        offset = review_queue.local_offset_secs(when)
+                        rev_notice = review_queue.reminder_notice(rev_store, when, offset)
+                        if rev_notice is not None:
+                            notice = engine.Notice(
+                                title=str(rev_notice["title"]),
+                                body=str(rev_notice["body"]),
+                            )
+                            reminders_io.show_desktop(notice, require_service=True)
+                            review_queue.deliver_reminder(rev_store, when, offset)
+                            notices.append(notice.as_dict())
+                            shown += 1
+                    except Exception:  # noqa: BLE001 — optional review reminder
+                        pass
+            except Exception as exc:  # noqa: BLE001 — leave failed reminders pending
+                last_error = str(exc) or type(exc).__name__
+        state.last_checked_at = when
+        state.last_error = last_error
         _save(hub, state)
-        events.publish("reminders-changed", {"shown": shown})
+        events.publish("reminders-changed", {"shown": shown, "last_error": last_error})
         return {"shown": shown, "notices": notices}
 
     return b.with_hub(work)

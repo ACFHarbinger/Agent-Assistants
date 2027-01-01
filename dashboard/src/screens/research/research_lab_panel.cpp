@@ -128,6 +128,24 @@ void LabPanel::build_ui() {
   prop_layout->addWidget(propose_btn_, 0, Qt::AlignLeft);
   right_layout->addWidget(prop_box, 1);
 
+  auto* runs_box = new QGroupBox(tr("WSmart-Route runs"), right);
+  auto* runs_layout = new QVBoxLayout(runs_box);
+  runs_list_ = new QListWidget(runs_box);
+  runs_list_->setObjectName("researchLabRuns");
+  runs_list_->setWordWrap(true);
+  runs_layout->addWidget(runs_list_, 1);
+  auto* import_row = new QHBoxLayout();
+  import_path_ = new QLineEdit(runs_box);
+  import_path_->setObjectName("researchLabImportPath");
+  import_path_->setPlaceholderText(tr("Archived run bundle or manifest path"));
+  import_row->addWidget(import_path_, 1);
+  import_btn_ = new QPushButton(tr("Import run"), runs_box);
+  import_btn_->setObjectName("researchLabImportRun");
+  connect(import_btn_, &QPushButton::clicked, this, &LabPanel::submit_import_run);
+  import_row->addWidget(import_btn_);
+  runs_layout->addLayout(import_row);
+  right_layout->addWidget(runs_box, 1);
+
   split->setStretchFactor(0, 1);
   split->setStretchFactor(1, 1);
 }
@@ -136,6 +154,7 @@ void LabPanel::reload() {
   load_status();
   load_claims();
   load_goals();
+  load_runs();
 }
 
 void LabPanel::focus_goal_title() {
@@ -332,6 +351,63 @@ void LabPanel::submit_propose() {
     }
     load_proposals(selected_goal_id_);
     emit status_message(tr("Lab: directions stored"));
+  });
+}
+
+void LabPanel::load_runs() {
+  client_->get("/ca/lab/runs", this, [this](const HttpResult& r) {
+    if (!r.ok) return;
+    std::string err;
+    if (!parse_lab_runs_json(r.body_str(), runs_, &err)) {
+      emit status_message(qs(err));
+      return;
+    }
+    render_runs();
+  });
+}
+
+void LabPanel::render_runs() {
+  if (!runs_list_) return;
+  runs_list_->clear();
+  if (runs_.empty()) {
+    runs_list_->addItem(tr("No WSmart-Route runs imported yet."));
+    return;
+  }
+  for (const auto& run : runs_) {
+    const QString badge = run.exploration_mode ? tr("exploration / non-golden")
+                          : run.golden_eligible ? tr("golden-eligible")
+                                                : tr("non-golden");
+    QString line = QStringLiteral("%1 · %2 · %3")
+                       .arg(qs(run.run_id), qs(run.problem), badge);
+    if (!run.metrics_sha256.empty()) {
+      line += QStringLiteral("\nmetrics: %1").arg(qs(run.metrics_sha256.substr(0, 12)));
+    }
+    auto* item = new QListWidgetItem(line, runs_list_);
+    ui::set_item_tone(runs_list_, item, run.golden_eligible ? "ok" : "warn");
+  }
+}
+
+void LabPanel::submit_import_run() {
+  if (!import_path_) return;
+  std::string body;
+  std::string err;
+  const std::string raw = import_path_->text().trimmed().toStdString();
+  if (!lab_run_import_body(raw, body, &err)) {
+    emit status_message(qs(err));
+    return;
+  }
+  client_->post("/ca/lab/runs/import", body, this, [this](const HttpResult& r) {
+    if (!r.ok) {
+      emit status_message(r.error.isEmpty() ? tr("Run import failed") : r.error);
+      return;
+    }
+    LabImportedRun imported;
+    std::string parse_err;
+    if (parse_lab_run_import_json(r.body_str(), imported, &parse_err)) {
+      import_path_->clear();
+      load_runs();
+      emit status_message(tr("Lab: imported run %1").arg(qs(imported.run_id)));
+    }
   });
 }
 

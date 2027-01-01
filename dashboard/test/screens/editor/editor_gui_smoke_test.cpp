@@ -4,7 +4,10 @@
 #include <QTableWidget>
 #include <QComboBox>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QTabWidget>
+#include <QTextBrowser>
+#include <QUrl>
 #include <iostream>
 #include <vector>
 
@@ -73,6 +76,18 @@ int main(int argc, char* argv[]) {
   widget.open_note(notes[1]);
   check(widget.current_note_id() == "2", "open note by value");
   check(widget.preview_html().find("katex-math") != std::string::npos, "math preview marks tex");
+  auto* body_edit = widget.findChild<QPlainTextEdit*>();
+  auto* math_browser = widget.findChild<QTextBrowser*>("mathPreview");
+  check(body_edit != nullptr && math_browser != nullptr, "body editor and math preview exist");
+  if (body_edit && math_browser) {
+    body_edit->setPlainText(QStringLiteral("See [[Simplex]] and $\\alpha + \\frac{1}{2} \\in \\mathbb{R}$"));
+    const QString rendered = math_browser->toPlainText();
+    check(rendered.contains(QStringLiteral("\u03b1")) && rendered.contains(QStringLiteral("\u211d")),
+          "live typing renders greek and blackboard math");
+    emit math_browser->anchorClicked(QUrl(QStringLiteral("wikilink:Simplex")));
+    check(widget.current_note_id() == "1", "clicking wikilink anchor opens note");
+    widget.open_note(notes[1]);
+  }
   const auto payload = widget.current_note_payload();
   check(payload.string_or("title") == "Lecture", "save payload title");
   auto* notes_list = widget.findChild<QListWidget*>("vaultNotesList");

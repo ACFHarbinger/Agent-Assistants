@@ -72,7 +72,17 @@ class ReminderRoutesTest(ServerCase):
         status, _, auto = self.call(
             "POST", "/ca/reminders/autostart", {"enabled": True}, token=self.overseer
         )
-        self.assertEqual(auto, {"enabled": True, "applied": False})
+        self.assertEqual(auto, {"enabled": True, "applied": True})
+        desktop = reminders_io.autostart_desktop_path(self.home)
+        self.assertTrue(desktop.is_file())
+        self.assertIn("--minimized", desktop.read_text(encoding="utf-8"))
+        status, _, auto = self.call("GET", "/ca/reminders/autostart", token=self.partner)
+        self.assertEqual(auto, {"enabled": True, "applied": True})
+        status, _, auto = self.call(
+            "POST", "/ca/reminders/autostart", {"enabled": False}, token=self.overseer
+        )
+        self.assertEqual(auto, {"enabled": False, "applied": True})
+        self.assertFalse(desktop.exists())
 
         with open_hub() as hub:
             state = reminders_io.load_state(hub.data_dir)

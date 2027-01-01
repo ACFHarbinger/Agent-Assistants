@@ -175,6 +175,12 @@ class FakeControl : public QObject {
     if (r.method == "GET" && p.startsWith("/ca/lab/goals/") && p.endsWith("/proposals")) {
       return fixture("lab_proposals.json");
     }
+    if (r.method == "GET" && p == "/ca/lab/runs") {
+      return R"({"runs":[{"run_id":"cvrp-1","kind":"run_manifest","problem":"cvrp","graph_id":"presets/classic","seed":1,"feasible":true,"exploration_mode":false,"golden_eligible":true,"metrics_sha256":"abcdef123456","artifacts":[]}]})";
+    }
+    if (r.method == "POST" && p == "/ca/lab/runs/import") {
+      return R"({"run":{"run_id":"cvrp-2","kind":"run_manifest","problem":"cvrp","graph_id":"presets/classic","seed":2,"feasible":true,"exploration_mode":true,"golden_eligible":false,"metrics_sha256":"123456abcdef","artifacts":[]}})";
+    }
     if (r.method == "GET" && p == "/research/journals") return fixture("journals.json");
     if (r.method == "GET" && p == "/research/journals/comfyui-style-recreation") {
       return fixture("journal_comfyui_style_recreation.json");
@@ -449,6 +455,7 @@ int main(int argc, char** argv) {
   screen->on_activated({"research", {}});
   const bool loaded_ok = wait_until([&] { return jp->detail().id == "comfyui-style-recreation"; });
   expect(wait_until([&] { return !w->lab()->claims().empty(); }), "lab claims loaded");
+  expect(wait_until([&] { return !w->lab()->runs().empty(); }), "lab runs loaded");
   if (!loaded_ok) {
     std::cerr << "requests seen: " << fake.log.size() << " strip: "
               << jp->status_strip()->text().toStdString() << "\n";

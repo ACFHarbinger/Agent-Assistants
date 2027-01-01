@@ -126,6 +126,29 @@ LabProposal parse_proposal_obj(const jl::Value& obj) {
   return p;
 }
 
+LabImportedRun parse_run_obj(const jl::Value& obj) {
+  LabImportedRun r;
+  r.run_id = str_or(obj, "run_id");
+  r.kind = str_or(obj, "kind");
+  r.problem = str_or(obj, "problem");
+  r.graph_id = str_or(obj, "graph_id");
+  if (const auto* s = obj.find("seed"); s && s->is_number()) {
+    r.seed = static_cast<int64_t>(s->double_val);
+  }
+  if (const auto* f = obj.find("feasible"); f && f->is_bool()) r.feasible = f->bool_val;
+  r.exploration_mode = obj.bool_or("exploration_mode", false);
+  r.golden_eligible = obj.bool_or("golden_eligible", true);
+  r.manifest_sha256 = str_or(obj, "manifest_sha256");
+  r.metrics_sha256 = str_or(obj, "metrics_sha256");
+  r.producing_revision = str_or(obj, "producing_revision");
+  r.experiment_note = str_or(obj, "experiment_note");
+  if (const auto* arts = obj.find("artifacts"); arts && arts->is_array()) {
+    r.artifact_count = arts->arr_val.size();
+  }
+  r.imported_at = str_or(obj, "imported_at");
+  return r;
+}
+
 }  // namespace
 
 LabVerdict parse_lab_verdict(std::string_view text) {
@@ -238,6 +261,34 @@ bool parse_lab_proposals_json(std::string_view json, std::vector<LabProposal>& o
   return true;
 }
 
+bool parse_lab_runs_json(std::string_view json, std::vector<LabImportedRun>& out, std::string* error) {
+  jl::Value root;
+  if (!parse_root_object(json, root, error)) return false;
+  const auto* runs = root.find("runs");
+  if (!runs || !runs->is_array()) {
+    if (error) *error = "missing runs array";
+    return false;
+  }
+  std::vector<LabImportedRun> rows;
+  for (const auto& item : runs->arr_val) {
+    if (item.is_object()) rows.push_back(parse_run_obj(item));
+  }
+  out = std::move(rows);
+  return true;
+}
+
+bool parse_lab_run_import_json(std::string_view json, LabImportedRun& out, std::string* error) {
+  jl::Value root;
+  if (!parse_root_object(json, root, error)) return false;
+  const auto* run = root.find("run");
+  if (!run || !run->is_object()) {
+    if (error) *error = "missing run object";
+    return false;
+  }
+  out = parse_run_obj(*run);
+  return true;
+}
+
 bool lab_goal_create_body(std::string_view title, std::string_view body, std::string& json_out,
                           std::string* error) {
   if (title.empty()) {
@@ -261,6 +312,15 @@ bool lab_evidence_body(std::string_view path, std::string_view kind, std::string
   }
   json_out = std::string("{\"path\":\"") + json_escape(path) + "\",\"kind\":\"" + json_escape(kind) +
              "\",\"run\":\"" + json_escape(run) + "\"}";
+  return true;
+}
+
+bool lab_run_import_body(std::string_view path, std::string& json_out, std::string* error) {
+  if (path.empty()) {
+    if (error) *error = "run archive path must not be empty";
+    return false;
+  }
+  json_out = std::string("{\"path\":\"") + json_escape(path) + "\"}";
   return true;
 }
 

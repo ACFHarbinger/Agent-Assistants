@@ -100,6 +100,26 @@ void test_bodies() {
   check(lab_evidence_body("claims/a.md", "SUPPORTS", "run-1", json, &err), "evidence body");
   check(json.find("\"kind\":\"SUPPORTS\"") != std::string::npos, "kind field");
   check(json.find("claims/a.md") != std::string::npos, "path field");
+  check(!lab_run_import_body("", json, &err), "empty import path rejected");
+  check(lab_run_import_body("outputs/run-1", json, &err), "import body");
+  check(json.find("\"path\":\"outputs/run-1\"") != std::string::npos, "import path field");
+}
+
+void test_runs() {
+  std::vector<LabImportedRun> runs;
+  std::string err;
+  const std::string payload =
+      R"({"runs":[{"run_id":"cvrp-1","kind":"run_manifest","problem":"cvrp","graph_id":"presets/classic","seed":1,"feasible":true,"exploration_mode":false,"golden_eligible":true,"metrics_sha256":"abcd","artifacts":[{"role":"log","path":"day.jsonl","sha256":"0000"}]}]})";
+  check(parse_lab_runs_json(payload, runs, &err), "parse runs: " + err);
+  check(runs.size() == 1 && runs[0].run_id == "cvrp-1" && runs[0].golden_eligible &&
+            runs[0].artifact_count == 1,
+        "run fields");
+  LabImportedRun one;
+  const std::string imported =
+      R"({"run":{"run_id":"exp-1","kind":"run_manifest","problem":"knapsack","exploration_mode":true,"golden_eligible":false}})";
+  check(parse_lab_run_import_json(imported, one, &err), "parse import run: " + err);
+  check(one.run_id == "exp-1" && one.exploration_mode && !one.golden_eligible,
+        "exploration run flagged non-golden");
 }
 
 }  // namespace
@@ -109,6 +129,7 @@ int main() {
   test_claims();
   test_goals_and_proposals();
   test_bodies();
+  test_runs();
   if (g_failures) {
     std::cerr << g_failures << " of " << g_checks << " checks failed\n";
     return 1;

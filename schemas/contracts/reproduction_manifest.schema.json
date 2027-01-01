@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-assistants.local/schemas/contracts/reproduction_manifest.schema.json",
+  "title": "WSmart-Route Reproduction Manifest",
+  "type": "object",
+  "required": ["networks"],
+  "properties": {
+    "extraction_revision": { "type": ["string", "null"] },
+    "extraction_dirty": { "type": ["boolean", "null"] },
+    "code_commit": { "type": ["string", "null"] },
+    "code_dirty": { "type": ["boolean", "null"] },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "producing_revision": { "type": ["string", "null"] },
+          "producing_revision_status": { "enum": ["recorded", "unknown"] },
+          "producing_dirty": { "type": ["boolean", "null"] },
+          "local_changes": { "type": ["string", "null"] },
+          "paper_revision": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "dependency_lock_sha256": { "type": ["string", "null"] },
+    "python": { "type": "string" },
+    "solvers": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "networks": { "type": "object" }
+  }
+}

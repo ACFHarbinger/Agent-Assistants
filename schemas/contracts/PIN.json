@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "source": "ADR-001 + WSmart-Route logic.gen.manifests",
+  "schemas": {
+    "run_manifest": {
+      "file": "run_manifest.schema.json",
+      "schema_version": 1,
+      "sha256": "929e4ab77542dc6753cccf6349847abe00efc4ece889371559b907ec4f0c6a85"
+    },
+    "reproduction_manifest": {
+      "file": "reproduction_manifest.schema.json",
+      "schema_version": 1,
+      "sha256": "2d6fa3be43f21b2df2d862298e8695add8949e54ef3bf1b59fc284d13c860fe2"
+    }
+  }
+}

@@ -25,6 +25,7 @@ from src.agents.lab.directions import propose_directions
 from src.agents.lab.goals import create_goal, get_goal, list_goals, list_proposals
 from src.agents.lab.status import lab_status
 from src.agents.lab.vault import apply_evidence_at, lint_vault_claims
+from src.agents.lab.wsmart_import import get_run, import_run, list_runs
 from src.agents.routes import ANY, OVERSEER, Route
 from src.agents.routes import _body as b
 from src.shared.errors import JobError
@@ -123,7 +124,7 @@ def post_propose(request: Request) -> dict:
         raise JobError(str(exc), 404) from exc
     except (ValueError, ConfigError) as exc:
         raise JobError(str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 — orchestrator failures are the request's error
+    except Exception as exc:
         from src.agents.agent.commands import RunError
         from src.shared.errors import JobError as _Job
 
@@ -132,6 +133,54 @@ def post_propose(request: Request) -> dict:
         if isinstance(exc, _Job):
             raise
         raise JobError(str(exc) or type(exc).__name__, 400) from exc
+
+
+def get_runs(request: Request) -> dict:
+    del request
+    return {"runs": [run.to_dict() for run in list_runs()]}
+
+
+def get_run_route(request: Request) -> dict:
+    run_id = request.args[0]
+    try:
+        return {"run": get_run(run_id).to_dict()}
+    except FileNotFoundError as exc:
+        raise JobError(str(exc), 404) from exc
+    except ValueError as exc:
+        raise JobError(str(exc)) from exc
+
+
+def post_import_run(request: Request) -> dict:
+    body = b.body_of(request)
+    path = b.opt_text_arg(body, "path")
+    manifest = body.get("manifest")
+    bundle_dir = b.opt_text_arg(body, "bundle_dir")
+    expected_metrics = b.opt_text_arg(body, "expected_metrics_sha256")
+    experiment_note = b.opt_text_arg(body, "experiment_note")
+    create_note = bool(body.get("create_experiment_note", False))
+    claim_evidence = body.get("claim_evidence")
+    if manifest is not None and not isinstance(manifest, dict):
+        raise JobError("manifest must be an object")
+    if claim_evidence is not None and not isinstance(claim_evidence, dict):
+        raise JobError("claim_evidence must be an object")
+    try:
+        imported = import_run(
+            path,
+            manifest=manifest,
+            bundle_dir=bundle_dir,
+            expected_metrics_sha256=expected_metrics,
+            experiment_note=experiment_note,
+            create_experiment_note=create_note,
+            claim_evidence=claim_evidence,
+        )
+    except FileNotFoundError as exc:
+        raise JobError(str(exc), 404) from exc
+    except ValueError as exc:
+        raise JobError(str(exc)) from exc
+    from src.agents import events
+
+    events.publish("lab-run-imported", {"run_id": imported.run_id, "problem": imported.problem})
+    return {"run": imported.to_dict()}
 
 
 ROUTES: tuple[Route, ...] = (
@@ -143,4 +192,7 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/ca/lab/goals/{id}", ANY, get_goal_route),
     Route("GET", "/ca/lab/goals/{id}/proposals", ANY, get_proposals),
     Route("POST", "/ca/lab/goals/{id}/propose", OVERSEER, post_propose),
+    Route("GET", "/ca/lab/runs", ANY, get_runs),
+    Route("GET", "/ca/lab/runs/{id}", ANY, get_run_route),
+    Route("POST", "/ca/lab/runs/import", OVERSEER, post_import_run),
 )

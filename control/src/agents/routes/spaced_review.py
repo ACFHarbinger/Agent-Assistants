@@ -116,6 +116,15 @@ def set_settings(request: Request) -> dict:
     return settings.as_dict()
 
 
+def list_cards(request: Request) -> list[dict]:
+    suspended = request.q("suspended", None)
+    if suspended and suspended.lower() in {"1", "true", "yes"}:
+        return _run(cards.list_suspended_cards)
+    raw_note_id = request.q("note_id", None)
+    note_id = _uuid(raw_note_id, "note_id") if raw_note_id else None
+    return _run(lambda store: cards.list_cards(store, note_id))
+
+
 def create_card(request: Request) -> dict:
     data = b.body_of(request)
     note_id = _uuid(str(data.get("note_id") or ""), "note_id")
@@ -156,11 +165,19 @@ def delete_card(request: Request) -> None:
 def grade_card(request: Request) -> dict:
     data = b.body_of(request)
     card_id = _uuid(request.args[0] or "")
-    rating = Rating.from_int(int(b.int_arg(data, "rating", 1, 4) or 0))
-    if rating is None:
+    raw_passed = data.get("solver_passed")
+    if raw_passed is not None and not isinstance(raw_passed, bool):
+        raise JobError("solver_passed must be a boolean")
+    solver_passed: bool | None = raw_passed
+    rating: Rating | None = None
+    if data.get("rating") is not None:
+        rating = Rating.from_int(int(b.int_arg(data, "rating", 1, 4) or 0))
+        if rating is None:
+            raise JobError("rating must be an integer from 1 to 4")
+    elif solver_passed is None:
         raise JobError("rating must be an integer from 1 to 4")
     now = _now(request, data)
-    return _run(lambda store: cards.grade_card(store, card_id, rating, now))
+    return _run(lambda store: cards.grade_card(store, card_id, rating, now, solver_passed=solver_passed))
 
 
 def preview_card(request: Request) -> list[dict]:
@@ -222,6 +239,7 @@ ROUTES = (
     Route("GET", "/ca/review/queue", ANY, get_queue),
     Route("GET", "/ca/review/settings", ANY, get_settings),
     Route("PUT", "/ca/review/settings", OVERSEER, set_settings),
+    Route("GET", "/ca/review/cards", ANY, list_cards),
     Route("POST", "/ca/review/cards", OVERSEER, create_card),
     Route("GET", "/ca/review/cards/{id}", ANY, get_card),
     Route("PATCH", "/ca/review/cards/{id}", OVERSEER, update_card),

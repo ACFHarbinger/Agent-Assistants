@@ -78,6 +78,7 @@ int main(int argc, char* argv[]) {
   parser.setApplicationDescription("Native Dashboard: Rogue Play art screens and Agent-Assistants Agents screens (Qt 6 + libmpv)");
   parser.addHelpOption();
   QCommandLineOption no_autostart("no-autostart", "Do not spawn the local Python control server.");
+  QCommandLineOption minimized_opt("minimized", "Start minimized for login autostart.");
   QCommandLineOption screen_opt("screen", "Initial screen id or URI (e.g. extract, ca-home).", "uri");
   QCommandLineOption video_opt("video", "Open a local video directly in the Extract screen.", "path");
   QCommandLineOption new_instance("new-instance",
@@ -94,6 +95,7 @@ int main(int argc, char* argv[]) {
                                           "Milliseconds before --screenshot grabs (default 1500).",
                                           "ms", "1500");
   parser.addOption(no_autostart);
+  parser.addOption(minimized_opt);
   parser.addOption(screen_opt);
   parser.addOption(video_opt);
   parser.addOption(new_instance);
@@ -323,7 +325,11 @@ int main(int argc, char* argv[]) {
         std::cout << "startup_first_paint_ms=" << startup_timer.elapsed() << std::endl;
       });
     }
-    window->show();
+    if (parser.isSet(minimized_opt) && !one_shot) {
+      window->showMinimized();
+    } else {
+      window->show();
+    }
     if (first_window && auto_start_server && !sign_in_first) {
       // Defer server launch by one event-loop turn so the window paints immediately.
       QTimer::singleShot(0, &launcher, &rp::dashboard::ServerLauncher::ensure_running);

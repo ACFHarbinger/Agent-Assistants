@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from src.agents.planner.store import open_store
 from src.agents.review.fsrs import DAY
+
 from support import ServerCase
 
 NOW = 1_799_841_600.0
@@ -54,3 +55,37 @@ class SpacedReviewRoutesTest(ServerCase):
         paths = {(row.method, row.path) for row in all_routes()}
         self.assertIn(("GET", "/ca/review/queue"), paths)
         self.assertNotIn(("GET", "/review"), {(r.method, r.path) for r in all_routes() if r.path == "/review"})
+
+    def test_cards_list_and_drill_grade_rules_over_http(self) -> None:
+        status, _, card = self.call("POST", "/ca/review/cards", {"note_id": self.note_id, "now": NOW})
+        self.assertEqual(status, 200, card)
+        cid = card["id"]
+        status, _, listed = self.call("GET", f"/ca/review/cards?note_id={self.note_id}")
+        self.assertEqual(status, 200, listed)
+        self.assertEqual([c["id"] for c in listed], [cid])
+
+        # Solver fail forces Again even when rating is omitted or Easy
+        status, _, failed = self.call(
+            "POST", f"/ca/review/cards/{cid}/grade", {"solver_passed": False, "rating": 4, "now": NOW}
+        )
+        self.assertEqual(status, 200, failed)
+        self.assertEqual(failed["effective_rating"], 1)
+        self.assertTrue(failed["forced_again"])
+
+        # Solver pass rejects Again (1) and missing rating
+        status, _, bad1 = self.call(
+            "POST", f"/ca/review/cards/{cid}/grade", {"solver_passed": True, "rating": 1, "now": NOW + 60.0}
+        )
+        self.assertEqual(status, 400, bad1)
+        status, _, bad2 = self.call(
+            "POST", f"/ca/review/cards/{cid}/grade", {"solver_passed": True, "now": NOW + 60.0}
+        )
+        self.assertEqual(status, 400, bad2)
+
+        # Solver pass accepts Good (3)
+        status, _, ok = self.call(
+            "POST", f"/ca/review/cards/{cid}/grade", {"solver_passed": True, "rating": 3, "now": NOW + 60.0}
+        )
+        self.assertEqual(status, 200, ok)
+        self.assertEqual(ok["effective_rating"], 3)
+        self.assertFalse(ok["forced_again"])

@@ -22,7 +22,16 @@ from src.agents.reminders import (
     set_enabled,
     tick,
 )
-from src.agents.reminders_io import show_desktop
+from src.agents.reminders_io import (
+    MINIMIZED_ARG,
+    apply_autostart,
+    autostart_desktop_path,
+    check_notification_service,
+    is_autostart_registered,
+    service_unavailable,
+    show_desktop,
+    status_error,
+)
 from src.agents.store.errors import StoreError
 
 HOUR = 3_600.0
@@ -277,8 +286,86 @@ class ReminderEngineTest(unittest.TestCase):
             mock.patch("src.agents.reminders_io.shutil.which", return_value="/usr/bin/notify-send"),
             mock.patch("subprocess.run") as run,
         ):
-                show_desktop(notice)
-                run.assert_called_once()
-                argv = run.call_args[0][0]
-                self.assertEqual(argv[0], "/usr/bin/notify-send")
-                self.assertEqual(argv[-2:], ["Standup", "Starts at 09:00"])
+            run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+            show_desktop(notice)
+            run.assert_called_once()
+            argv = run.call_args[0][0]
+            self.assertEqual(argv[0], "/usr/bin/notify-send")
+            self.assertEqual(argv[-2:], ["Standup", "Starts at 09:00"])
+
+    def test_status_error_clears_unavailable_on_recovery_and_keeps_refused_send(self) -> None:
+        unavailable = "Linux notification service is unavailable: timeout"
+        refused = "Linux notification service rejected delivery: no"
+        self.assertIsNone(status_error(True, None, unavailable, probed=True))
+        self.assertEqual(status_error(True, None, refused, probed=True), refused)
+        self.assertEqual(status_error(True, "bus down", refused, probed=True), "bus down")
+        self.assertIsNone(status_error(False, "bus down", unavailable, probed=True))
+        self.assertTrue(service_unavailable("Cannot reach the Linux notification session bus: missing"))
+        self.assertTrue(service_unavailable("The system does not allow notifications from Agent Assistants"))
+        self.assertFalse(service_unavailable("Linux notification service returned an invalid notification ID"))
+
+    def test_autostart_writes_and_removes_desktop_entry(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory(prefix="ca-autostart-test-") as tmp:
+            autostart_dir = Path(tmp) / "autostart"
+            with mock.patch.dict(os.environ, {"CA_AUTOSTART_DIR": str(autostart_dir)}):
+                self.assertFalse(is_autostart_registered())
+                self.assertTrue(apply_autostart(True, exec_cmd="/opt/bin/ca_dashboard"))
+                desktop = autostart_desktop_path()
+                self.assertTrue(desktop.is_file())
+                self.assertTrue(is_autostart_registered())
+                text = desktop.read_text(encoding="utf-8")
+                self.assertIn("[Desktop Entry]", text)
+                self.assertIn(f"/opt/bin/ca_dashboard {MINIMIZED_ARG}", text)
+                self.assertIn("X-GNOME-Autostart-enabled=true", text)
+                self.assertTrue(apply_autostart(False))
+                self.assertFalse(desktop.exists())
+                self.assertFalse(is_autostart_registered())
+                # Idempotent remove
+                self.assertTrue(apply_autostart(False))
+
+    def test_dbus_probe_and_notify_against_isolated_bus(self) -> None:
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        if not shutil.which("dbus-daemon") or not shutil.which("gdbus"):
+            self.skipTest("dbus-daemon and gdbus are required")
+        with tempfile.TemporaryDirectory(prefix="ca-dbus-test-") as tmp:
+            conf = Path(tmp) / "bus.conf"
+            conf.write_text(
+                '<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen>'
+                '<policy context="default"><allow send_destination="*"/>'
+                '<allow receive_sender="*"/><allow own="*"/></policy></busconfig>',
+                encoding="utf-8",
+            )
+            proc = subprocess.Popen(
+                ["dbus-daemon", "--nofork", "--print-address=1", f"--config-file={conf}"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            try:
+                assert proc.stdout is not None
+                address = proc.stdout.readline().strip()
+                self.assertTrue(address)
+                err = check_notification_service(bus_address=address, timeout=1.0)
+                self.assertIsNotNone(err)
+                self.assertIn("unavailable", err or "")
+                with self.assertRaises(RuntimeError) as ctx:
+                    show_desktop(
+                        Notice(title="Call", body="<b>now</b>"),
+                        bus_address=address,
+                        timeout=1.0,
+                        require_service=True,
+                    )
+                self.assertIn("rejected delivery", str(ctx.exception))
+            finally:
+                if proc.stdout is not None:
+                    proc.stdout.close()
+                proc.terminate()
+                proc.wait(timeout=5)

@@ -112,9 +112,78 @@ def delete_card(store: KnowledgeStore, card_id: UUID) -> None:
     store.review_cards.pop(card_id, None)
 
 
-def grade_card(store: KnowledgeStore, card_id: UUID, rating: Rating, now: float) -> dict:
+def list_cards(store: KnowledgeStore, note_id: UUID | None = None) -> list[dict]:
+    if note_id is not None:
+        return list_cards_for_note(store, note_id)
+    cards = [get_card(store, cid) for cid in store.review_cards]
+    cards.sort(key=lambda c: (c["note_id"], c["anchor_slug"], c["created_at"]))
+    return cards
+
+
+def resolve_grade_rating(
+    rating: Rating | None,
+    *,
+    solver_passed: bool | None = None,
+) -> Rating:
+    """Apply the drill-grade rule (ev-af0dec8b2e71):
+
+    - A solver fail (``solver_passed=False``) always forces ``Rating.AGAIN``.
+    - A solver pass (``solver_passed=True``) requires ``Hard``, ``Good``, or
+      ``Easy`` (``2..4``); ``Again`` or missing rating is rejected.
+    - Non-drill cards (``solver_passed=None``) require an explicit rating.
+    """
+    if solver_passed is False:
+        return Rating.AGAIN
+    if solver_passed is True:
+        if rating is None or rating is Rating.AGAIN:
+            raise invalid("passed drill requires Hard, Good, or Easy (2..4)")
+        return rating
+    if rating is None:
+        raise invalid("rating must be an integer from 1 to 4")
+    return rating
+
+
+def ensure_drill_family_cards(
+    store: KnowledgeStore,
+    note_id: UUID,
+    drills: list[dict],
+    now: float,
+) -> list[dict]:
+    """Ensure one review card per drill anchor inside one drill-family note."""
+    created: list[dict] = []
+    for drill in drills:
+        slug = str(drill.get("anchor_slug") or drill.get("slug") or "").strip()
+        if not slug:
+            raise invalid("each drill requires a non-empty anchor_slug")
+        front = drill.get("front")
+        back = drill.get("back")
+        if store.anchor_excerpt(note_id, slug) is None:
+            excerpt = str(back or front or slug).strip()
+            store.put_anchor(note_id, slug, excerpt)
+        created.append(
+            create_card(
+                store,
+                note_id,
+                now,
+                anchor_slug=slug,
+                front=None if front is None else str(front),
+                back=None if back is None else str(back),
+            )
+        )
+    return created
+
+
+def grade_card(
+    store: KnowledgeStore,
+    card_id: UUID,
+    rating: Rating | None,
+    now: float,
+    *,
+    solver_passed: bool | None = None,
+) -> dict:
     if not math.isfinite(now):
         raise invalid("time must be finite")
+    effective = resolve_grade_rating(rating, solver_passed=solver_passed)
     settings = get_settings(store)
     scheduler = _scheduler(store, settings)
     card = get_card(store, card_id)
@@ -126,7 +195,7 @@ def grade_card(store: KnowledgeStore, card_id: UUID, rating: Rating, now: float)
         card["difficulty"],
         card["last_review"],
     )
-    outcome = scheduler.grade(memory, now, rating)
+    outcome = scheduler.grade(memory, now, effective)
     elapsed_days = 0.0 if card["last_review"] is None else (now - card["last_review"]) / DAY
     lapses = card["lapses"] + int(outcome.lapse)
     became_leech = outcome.lapse and not card["leech"] and lapses >= settings.leech_lapses
@@ -145,7 +214,7 @@ def grade_card(store: KnowledgeStore, card_id: UUID, rating: Rating, now: float)
         ReviewLogRow(
             id=uuid4(),
             card_id=card_id,
-            rating=rating.value,
+            rating=effective.value,
             at=now,
             state_before=card["state"],
             elapsed_days=elapsed_days,
@@ -154,7 +223,12 @@ def grade_card(store: KnowledgeStore, card_id: UUID, rating: Rating, now: float)
             difficulty=state.difficulty,
         )
     )
-    return {"card": get_card(store, card_id), "became_leech": became_leech}
+    return {
+        "card": get_card(store, card_id),
+        "became_leech": became_leech,
+        "effective_rating": effective.value,
+        "forced_again": solver_passed is False,
+    }
 
 
 def preview_card(store: KnowledgeStore, card_id: UUID, now: float) -> list[dict]:

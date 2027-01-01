@@ -334,6 +334,40 @@ class QueueTests(unittest.TestCase):
         self.store.review_weights["default"] = weights
         self.assertEqual(queue.load_weights(self.store)[2], 5.0)
 
+    def test_solver_fail_forces_again_and_pass_requires_hard_good_or_easy(self) -> None:
+        card = card_at(self.store, note(self.store, "Drill Family", NOW), NOW)
+        cid = UUID(card["id"])
+        # Solver fail overrides even an Easy rating (and accepts None)
+        res = cards.grade_card(self.store, cid, Rating.EASY, NOW, solver_passed=False)
+        self.assertEqual(res["effective_rating"], Rating.AGAIN.value)
+        self.assertTrue(res["forced_again"])
+        self.assertEqual(res["card"]["state"], "learning")
+        self.assertTrue(close(res["card"]["due"], NOW + AGAIN_DELAY_SECS))
+        self.assertEqual(self.store.review_logs[-1].rating, 1)
+
+        # Solver pass rejects Again and missing rating
+        with self.assertRaises(KnowledgeError):
+            cards.grade_card(self.store, cid, Rating.AGAIN, NOW + 60.0, solver_passed=True)
+        with self.assertRaises(KnowledgeError):
+            cards.grade_card(self.store, cid, None, NOW + 60.0, solver_passed=True)
+
+        # Solver pass accepts Hard/Good/Easy
+        passed = cards.grade_card(self.store, cid, Rating.HARD, NOW + 60.0, solver_passed=True)
+        self.assertEqual(passed["effective_rating"], Rating.HARD.value)
+        self.assertFalse(passed["forced_again"])
+        self.assertEqual(self.store.review_logs[-1].rating, 2)
+
+    def test_ensure_drill_family_cards_is_idempotent_per_anchor(self) -> None:
+        fam = note(self.store, "DP Drills", NOW)
+        drills = [
+            {"anchor_slug": "knapsack-1", "front": "0/1 Knapsack", "back": "dp[w] = max(...)"},
+            {"anchor_slug": "lis-1", "front": "LIS", "back": "patience sorting"},
+        ]
+        first = cards.ensure_drill_family_cards(self.store, fam, drills, NOW)
+        second = cards.ensure_drill_family_cards(self.store, fam, drills, NOW + 10.0)
+        self.assertEqual([c["id"] for c in first], [c["id"] for c in second])
+        self.assertEqual([c["anchor_slug"] for c in cards.list_cards(self.store, fam)], ["knapsack-1", "lis-1"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -67,7 +67,42 @@ int main() {
   expect(ranges.size() == 1 && ranges[0].anchor == "slug", "wikilink block anchor");
   const auto math = math_spans("cost $5 and $x^2$ then $$a+b$$");
   expect(math.size() == 2 && math[0].kind == "inline" && math[1].kind == "display", "math spans");
-  expect(math_preview_html("$x$").find("katex-math") != std::string::npos, "math preview html");
+  const std::string preview = math_preview_html("$x$");
+  expect(preview.find("katex-math") != std::string::npos &&
+             preview.find("data-tex=\"x\"") != std::string::npos &&
+             preview.find("<i>x</i>") != std::string::npos,
+         "math preview html");
+  expect(render_tex_math("\\alpha + \\Omega").find("\xce\xb1") != std::string::npos &&
+             render_tex_math("\\alpha + \\Omega").find("\xce\xa9") != std::string::npos,
+         "greek symbols");
+  const std::string scripts = render_tex_math("x_i^2 + e^{-\\lambda t}");
+  expect(scripts.find("<sub><i>i</i></sub>") != std::string::npos &&
+             scripts.find("<sup>2</sup>") != std::string::npos &&
+             scripts.find("\xce\xbb") != std::string::npos,
+         "subscripts and superscripts");
+  const std::string inline_frac = render_tex_math("\\frac{a+b}{c}", false);
+  expect(inline_frac.find("\xe2\x81\x84") != std::string::npos, "inline fraction slash");
+  const std::string display_frac = render_tex_math("\\frac{a+b}{c}", true);
+  expect(display_frac.find("<table>") != std::string::npos &&
+             display_frac.find("<u>") != std::string::npos,
+         "display fraction table");
+  const std::string sqrt_html = render_tex_math("\\sqrt[3]{x}");
+  expect(sqrt_html.find("<sup>3</sup>") != std::string::npos &&
+             sqrt_html.find("\xe2\x88\x9a") != std::string::npos,
+         "nth root");
+  expect(render_tex_math("\\mathbb{R}").find("\xe2\x84\x9d") != std::string::npos, "blackboard bold R");
+  expect(render_tex_math("\\hat{\\theta}").find("\xcc\x82") != std::string::npos, "combining hat accent");
+  const std::string matrix = render_tex_math("\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}", true);
+  expect(matrix.find("<table>") != std::string::npos && matrix.front() == '(' && matrix.back() == ')',
+         "pmatrix table");
+  expect(render_tex_math("\\text{subject to}").find("subject to") != std::string::npos, "text span");
+  expect(render_tex_math("\\tan(x)").find("<span>tan</span>") != std::string::npos, "operator tan");
+  const std::string escaped = math_preview_html("$<script>$");
+  expect(escaped.find("<script>") == std::string::npos && escaped.find("&lt;script&gt;") != std::string::npos,
+         "html escaped in math");
+  const std::string wiki_html = math_preview_html("See [[Simplex|the method]]");
+  expect(wiki_html.find("<a href=\"wikilink:Simplex\">the method</a>") != std::string::npos,
+         "wikilink anchor in preview");
   const auto tags = hashtag_ranges("[[#not a tag]] #Real");
   expect(tags.size() == 1 && tags[0].tag == "Real", "hashtags skip wikilinks");
 

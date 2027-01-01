@@ -15,6 +15,7 @@ from src.agents.lab.cozo import MemoryIndex, set_index
 from src.agents.routes import ANY, OVERSEER
 from src.agents.routes import lab as family
 from src.server import accounts
+
 from support import ServerCase
 from test_orchestrator_support import ScriptedClient, config_json
 
@@ -46,8 +47,8 @@ class StdlibOnlyTest(unittest.TestCase):
 
 
 class RouteRowsTest(unittest.TestCase):
-    def test_eight_rows_and_their_roles(self) -> None:
-        self.assertEqual(len(family.ROUTES), 8)
+    def test_eleven_rows_and_their_roles(self) -> None:
+        self.assertEqual(len(family.ROUTES), 11)
         overseer = {(row.method, row.path) for row in family.ROUTES if row.role == OVERSEER}
         self.assertEqual(
             overseer,
@@ -55,6 +56,7 @@ class RouteRowsTest(unittest.TestCase):
                 ("POST", "/ca/lab/claims/evidence"),
                 ("POST", "/ca/lab/goals"),
                 ("POST", "/ca/lab/goals/{id}/propose"),
+                ("POST", "/ca/lab/runs/import"),
             },
         )
         self.assertTrue(all(row.role in (ANY, OVERSEER) for row in family.ROUTES))
@@ -185,6 +187,48 @@ class LabRoutesTest(ServerCase):
         status, _, payload = self.call("GET", "/ca/lab/goals/no-such-goal")
         self.assertEqual(status, 404)
         self.assertIn("no-such-goal", str(payload))
+
+    def test_import_and_list_wsmart_route_runs(self) -> None:
+        import hashlib
+
+        self.start()
+        bundle = self.home / "archive" / "cvrp-http-1"
+        bundle.mkdir(parents=True)
+        raw_log = b'{"day":1}\n'
+        (bundle / "day.jsonl").write_bytes(raw_log)
+        manifest = {
+            "schema_version": 1,
+            "run_id": "cvrp-http-1",
+            "problem": "cvrp",
+            "graph_id": "presets/classic_chain",
+            "seed": 7,
+            "feasible": True,
+            "objective": {"values": [9.5], "sense": ["min"]},
+            "metrics": {"cost": 9.5},
+            "artifacts": [
+                {"role": "log", "path": "day.jsonl", "sha256": hashlib.sha256(raw_log).hexdigest()}
+            ],
+        }
+        (bundle / "run_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        boss = accounts.save_account("boss", "overseer")["token"]
+        partner = accounts.save_account("pat", "partner")["token"]
+        self.assertEqual(
+            self.call("POST", "/ca/lab/runs/import", {"path": str(bundle)}, token=partner)[0],
+            403,
+        )
+        status, _, payload = self.call("POST", "/ca/lab/runs/import", {"path": str(bundle)}, token=boss)
+        self.assertEqual(status, 200, payload)
+        self.assertEqual(payload["run"]["run_id"], "cvrp-http-1")
+        self.assertTrue(payload["run"]["golden_eligible"])
+        status, _, listed = self.call("GET", "/ca/lab/runs", token=partner)
+        self.assertEqual(status, 200)
+        self.assertEqual([r["run_id"] for r in listed["runs"]], ["cvrp-http-1"])
+        status, _, single = self.call("GET", "/ca/lab/runs/cvrp-http-1", token=partner)
+        self.assertEqual(status, 200)
+        self.assertEqual(single["run"]["metrics_sha256"], payload["run"]["metrics_sha256"])
+        status, _, _ = self.call("GET", "/ca/lab/runs/missing-run", token=partner)
+        self.assertEqual(status, 404)
 
 
 if __name__ == "__main__":

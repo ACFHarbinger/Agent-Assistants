@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-assistants.local/schemas/contracts/run_manifest.schema.json",
+  "title": "ADR-001 WSmart-Route Run Manifest v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "problem",
+    "graph_id",
+    "seed",
+    "metrics",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "problem": { "type": "string", "minLength": 1 },
+    "instance_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "graph_id": { "type": "string", "minLength": 1 },
+    "graph_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "seed": { "type": "integer" },
+    "feasible": { "type": "boolean" },
+    "objective": {
+      "type": "object",
+      "required": ["values", "sense"],
+      "properties": {
+        "values": { "type": "array", "items": { "type": "number" } },
+        "sense": { "type": "array", "items": { "enum": ["min", "max"] } }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": { "type": "number" }
+    },
+    "metrics_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "path", "sha256"],
+        "properties": {
+          "role": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "media_type": { "type": "string" }
+        }
+      }
+    },
+    "streams": {
+      "type": "object",
+      "additionalProperties": { "type": ["integer", "string"] }
+    },
+    "budget": { "type": "string" },
+    "tier": { "enum": ["golden", "exploration", "non_golden"] },
+    "exploration_mode": { "type": "boolean" },
+    "platform": { "type": "string" },
+    "producing_revision": { "type": "string" },
+    "experiment_note": { "type": "string" }
+  }
+}

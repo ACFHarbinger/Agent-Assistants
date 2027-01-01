@@ -123,6 +123,7 @@ json_lite::Value build_note_save_payload(const std::string& title, const std::st
 std::string vault_notes_path();
 std::string vault_note_path(const std::string& id);
 std::string vault_backlinks_path(const std::string& id);
+std::string render_tex_math(std::string_view tex, bool display = false);
 std::string math_preview_html(std::string_view body);
 
 }  // namespace rp::dashboard::editor

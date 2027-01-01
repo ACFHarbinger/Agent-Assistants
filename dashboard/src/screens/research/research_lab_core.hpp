@@ -81,6 +81,23 @@ struct LabProposal {
   std::string source;
 };
 
+struct LabImportedRun {
+  std::string run_id;
+  std::string kind;
+  std::string problem;
+  std::string graph_id;
+  std::optional<int64_t> seed;
+  std::optional<bool> feasible;
+  bool exploration_mode = false;
+  bool golden_eligible = true;
+  std::string manifest_sha256;
+  std::string metrics_sha256;
+  std::string producing_revision;
+  std::string experiment_note;
+  size_t artifact_count = 0;
+  std::string imported_at;
+};
+
 LabVerdict parse_lab_verdict(std::string_view text);
 const char* lab_verdict_label(LabVerdict v);
 const char* lab_verdict_token(LabVerdict v);  // theme token; "" for Unknown
@@ -92,6 +109,10 @@ bool parse_lab_goals_json(std::string_view json, std::vector<LabGoal>& out, std:
 bool parse_lab_goal_json(std::string_view json, LabGoal& out, std::string* error = nullptr);
 bool parse_lab_proposals_json(std::string_view json, std::vector<LabProposal>& out,
                               std::string* error = nullptr);
+bool parse_lab_runs_json(std::string_view json, std::vector<LabImportedRun>& out,
+                         std::string* error = nullptr);
+bool parse_lab_run_import_json(std::string_view json, LabImportedRun& out,
+                               std::string* error = nullptr);
 
 // POST /ca/lab/goals body. Empty title is invalid.
 bool lab_goal_create_body(std::string_view title, std::string_view body, std::string& json_out,
@@ -99,6 +120,9 @@ bool lab_goal_create_body(std::string_view title, std::string_view body, std::st
 // POST /ca/lab/claims/evidence body.
 bool lab_evidence_body(std::string_view path, std::string_view kind, std::string_view run,
                        std::string& json_out, std::string* error = nullptr);
+// POST /ca/lab/runs/import body. Empty path is invalid.
+bool lab_run_import_body(std::string_view path, std::string& json_out,
+                         std::string* error = nullptr);
 
 int lab_missing_count(const LabStatus& status);
 int lab_failing_claims(const std::vector<LabClaimReport>& reports);
