@@ -94,6 +94,19 @@ class XpRouteTest(ServerCase):
         status, _, payload = self.call_xp("GET", "/ca/xp/sweep")
         self.assertIn(status, {404, 405}, payload)
 
+    def test_get_summary_does_not_run_backfill(self) -> None:
+        from src.knowledge import xp as xp_store
+
+        xp_store.seed({"kind": "pending"})
+        status, _, summary = self.call_xp("GET", "/ca/xp")
+        self.assertEqual(status, 200, summary)
+        self.assertTrue(summary["pending_backfill"])
+        status, _, awards = self.call_xp("GET", "/ca/xp/awards")
+        self.assertEqual(status, 200, awards)
+        status, _, again = self.call_xp("GET", "/ca/xp")
+        self.assertEqual(status, 200, again)
+        self.assertTrue(again["pending_backfill"])
+
     def test_backfill_route_clears_pending_marker(self) -> None:
         status, _, first = self.call_xp("POST", "/ca/xp/backfill", {"now": NOW})
         self.assertEqual(status, 200, first)

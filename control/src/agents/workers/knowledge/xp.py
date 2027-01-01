@@ -568,7 +568,13 @@ def _task_awards_from_cozo(
     awards = []
     for row in rows:
         node_id = as_uuid(row.get("node_id"))
-        at = as_float(row.get("min") if "min" in row else row.get("at"))
+        at = as_float(
+            row.get("min(at)")
+            if "min(at)" in row
+            else row.get("min")
+            if "min" in row
+            else row.get("at")
+        )
         if not node_id:
             continue
         awards.append(
@@ -803,10 +809,8 @@ def dispatch(engine: KnowledgeEngine, op: str, params: dict[str, Any]) -> Any:
     now_f = None if now is None else float(now)
     offset_i = None if offset is None else int(offset)
     if op == "summary":
-        run_pending_award_backfill(engine, now_f, offset_i)
         return summary(engine, now_f, offset_i)
     if op == "awards":
-        run_pending_award_backfill(engine, now_f, offset_i)
         return list_awards(engine)
     if op == "backfill":
         return run_pending_award_backfill(engine, now_f, offset_i)

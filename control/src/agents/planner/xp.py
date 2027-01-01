@@ -163,9 +163,21 @@ def _award_planner_events(store: KnowledgeStore, now: float, utc_offset_secs: in
         if node.live and node.node_type == "event" and node.id in repeats
     ]
     if repeating_ids:
-        from_ = now - float(cal.MAX_WINDOW_DAYS * 86_400)
+        starts = [
+            store.schedules[node_id].starts_at
+            for node_id in repeating_ids
+            if node_id in store.schedules and store.schedules[node_id].starts_at is not None
+        ]
+        to = now + 1.0
+        chunk_start = min(starts) if starts else now
+        entries: list[dict] = []
         try:
-            entries = cal.window(store, from_, now + 1.0)
+            while chunk_start < to:
+                chunk_end = min(chunk_start + float(cal.MAX_WINDOW_DAYS * 86_400), to)
+                if chunk_end <= chunk_start:
+                    break
+                entries.extend(cal.window(store, chunk_start, chunk_end))
+                chunk_start = chunk_end
         except (KnowledgeError, ValueError, OSError):
             entries = []
         wanted = {str(node_id) for node_id in repeating_ids}

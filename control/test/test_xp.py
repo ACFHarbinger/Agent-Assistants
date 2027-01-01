@@ -163,6 +163,12 @@ class XpAwardTest(unittest.TestCase):
         self.assertFalse(summary["pending_backfill"])
         expected = xp_store.XP_PER_HABIT + xp_store.XP_PER_TASK + xp_store.XP_PER_TASK
         self.assertEqual(summary["total_xp"], expected)
+        task_award = next(
+            row for row in xp_store.awards(db=self.db) if row["source"] == f"task:{task_id}"
+        )
+        self.assertEqual(task_award["occurred_at"], NOW - 50.0)
+        self.assertEqual(task_award["day"], int(((NOW - 50.0) + OFFSET) // 86400))
+        self.assertNotEqual(task_award["day"], 0)
         second = xp_store.backfill(now=NOW, utc_offset_secs=OFFSET, db=self.db)
         self.assertFalse(second["ran"])
         again = xp_store.summary(now=NOW, utc_offset_secs=OFFSET, db=self.db)
@@ -183,6 +189,37 @@ class XpAwardTest(unittest.TestCase):
         awards = xp_store.awards(db=self.db)
         sources = {row["source"] for row in awards}
         self.assertTrue(any(source.startswith("habit:walk:") for source in sources))
+        again = planner_xp.sweep(now=NOW, utc_offset_secs=OFFSET)
+        self.assertEqual(again["total_xp"], result["total_xp"])
+
+    def test_summary_does_not_run_the_pending_backfill(self) -> None:
+        xp_store.seed({"kind": "pending"}, db=self.db)
+        summary = xp_store.summary(now=NOW, utc_offset_secs=OFFSET, db=self.db)
+        self.assertTrue(summary["pending_backfill"])
+        awards = xp_store.awards(now=NOW, utc_offset_secs=OFFSET, db=self.db)
+        self.assertEqual(awards, [])
+        again = xp_store.summary(now=NOW, utc_offset_secs=OFFSET, db=self.db)
+        self.assertTrue(again["pending_backfill"])
+
+    def test_repeating_planner_event_awards_each_ended_occurrence(self) -> None:
+        from src.agents.planner import calendar as cal
+        from src.agents.planner import xp as planner_xp
+        from src.agents.planner.calendar import Schedule
+        from src.agents.planner.store import open_store
+
+        store_obj = open_store()
+        event = cal.create_event(
+            store_obj,
+            "Standup",
+            Schedule(starts_at=NOW - 3 * 86_400.0, ends_at=NOW - 3 * 86_400.0 + 1_800.0),
+            NOW,
+        )
+        cal.set_recurrence(store_obj, event, "FREQ=DAILY;COUNT=3", "schedule")
+        result = planner_xp.sweep(now=NOW, utc_offset_secs=OFFSET)
+        sources = {row["source"] for row in xp_store.awards(db=self.db)}
+        occurrence_sources = {source for source in sources if source.startswith(f"event:{event}:")}
+        self.assertEqual(len(occurrence_sources), 3)
+        self.assertGreaterEqual(result["total_xp"], 3 * xp_store.XP_PER_TASK)
         again = planner_xp.sweep(now=NOW, utc_offset_secs=OFFSET)
         self.assertEqual(again["total_xp"], result["total_xp"])
 
