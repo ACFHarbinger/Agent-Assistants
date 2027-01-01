@@ -238,6 +238,16 @@ bool parse_note(const json_lite::Value& root, NoteRecord& out);
 bool parse_notes_list(const json_lite::Value& root, std::vector<NoteSummary>& out);
 bool parse_hits(const json_lite::Value& root, std::vector<NoteHit>& out);
 bool parse_layout_reply(const json_lite::Value& root, Snapshot& out, bool* missing);
+bool parse_anchors_reply(const json_lite::Value& root,
+                         std::vector<std::pair<std::string, std::string>>& out);
+
+// Drop onto a board: Cross picks one slug or none. Empty chosen means none.
+// Never returns the first anchor unless that slug was chosen.
+bool drop_needs_anchor_pick(const std::vector<std::pair<std::string, std::string>>& anchors);
+std::string resolve_drop_anchor(const std::vector<std::pair<std::string, std::string>>& anchors,
+                                const std::string& chosen);
+std::string excerpt_for_anchor(const std::vector<std::pair<std::string, std::string>>& anchors,
+                               const std::string& slug);
 
 // Screen navigation from a card click: editor for notes, library for papers
 // (the knowledge-editor / PDF-reader lanes own those screens).

@@ -230,6 +230,28 @@ bool parse_hits(const json_lite::Value& root, std::vector<NoteHit>& out) {
   return true;
 }
 
+bool parse_anchors_reply(const json_lite::Value& root,
+                         std::vector<std::pair<std::string, std::string>>& out) {
+  out.clear();
+  const json_lite::Value* list = nullptr;
+  if (root.is_array()) {
+    list = &root;
+  } else if (root.is_object()) {
+    list = root.find("anchors");
+  } else {
+    return false;
+  }
+  if (!list) return true;
+  if (!list->is_array()) return false;
+  for (const auto& item : list->arr_val) {
+    if (!item.is_object()) continue;
+    const std::string slug = item.string_or("slug");
+    if (slug.empty()) continue;
+    out.emplace_back(slug, item.string_or("excerpt"));
+  }
+  return true;
+}
+
 bool parse_layout_reply(const json_lite::Value& root, Snapshot& out, bool* missing) {
   if (!root.is_object()) return false;
   const auto* layout = root.find("layout");

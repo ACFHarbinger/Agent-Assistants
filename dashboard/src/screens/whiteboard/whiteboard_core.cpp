@@ -439,4 +439,26 @@ const NoteCard* BoardCanvas::find_card(const std::string& shape_id) const {
   return nullptr;
 }
 
+bool drop_needs_anchor_pick(const std::vector<std::pair<std::string, std::string>>& anchors) {
+  return !anchors.empty();
+}
+
+std::string resolve_drop_anchor(const std::vector<std::pair<std::string, std::string>>& anchors,
+                                const std::string& chosen) {
+  if (chosen.empty()) return "";
+  for (const auto& anchor : anchors) {
+    if (anchor.first == chosen) return chosen;
+  }
+  return "";
+}
+
+std::string excerpt_for_anchor(const std::vector<std::pair<std::string, std::string>>& anchors,
+                               const std::string& slug) {
+  if (slug.empty()) return "";
+  for (const auto& anchor : anchors) {
+    if (anchor.first == slug) return anchor.second;
+  }
+  return "";
+}
+
 }  // namespace rp::dashboard::whiteboard

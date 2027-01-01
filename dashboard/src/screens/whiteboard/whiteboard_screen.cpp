@@ -1,14 +1,20 @@
 #include "screens/whiteboard/whiteboard_screen.hpp"
 
+#include <QAbstractItemView>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDrag>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QListWidgetItem>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -39,6 +45,29 @@ QJsonObject json_object(const std::string& text) {
 }
 #endif
 
+constexpr const char* kCardMime = "application/x-agent-assistants-card";
+
+class HitList : public QListWidget {
+ public:
+  using QListWidget::QListWidget;
+
+ protected:
+  void startDrag(Qt::DropActions) override {
+    QListWidgetItem* item = currentItem();
+    if (!item) return;
+    auto* mime = new QMimeData();
+    const std::string payload =
+        json_lite::dump(json_lite::Value::object({
+            {"noteId", json_lite::Value::string(item->data(Qt::UserRole).toString().toStdString())},
+            {"title", json_lite::Value::string(item->text().toStdString())},
+        }));
+    mime->setData(QString::fromLatin1(kCardMime), QByteArray::fromStdString(payload));
+    auto* drag = new QDrag(this);
+    drag->setMimeData(mime);
+    drag->exec(Qt::CopyAction);
+  }
+};
+
 }  // namespace
 
 WhiteboardWidget::WhiteboardWidget(QWidget* parent)
@@ -58,6 +87,17 @@ WhiteboardWidget::WhiteboardWidget(QWidget* parent)
   save_timer_->setInterval(kSaveDebounceMs);
   connect(save_timer_, &QTimer::timeout, this, [this] { saver_.advance(kSaveDebounceMs); });
   build_ui();
+}
+
+WhiteboardWidget::~WhiteboardWidget() {
+  const auto windows = detached_windows_;
+  detached_windows_.clear();
+  for (auto& [id, window] : windows) {
+    (void)id;
+    if (!window) continue;
+    window->hide();
+    delete window;
+  }
 }
 
 void WhiteboardWidget::build_ui() {
@@ -87,9 +127,17 @@ void WhiteboardWidget::build_ui() {
   new_title_->setObjectName(QStringLiteral("wb-new-title"));
   auto* create_btn = new QPushButton("Create board", picker_);
   create_btn->setObjectName(QStringLiteral("wb-create"));
+  auto* open_window_btn = new QPushButton("Open in window", picker_);
+  open_window_btn->setObjectName(QStringLiteral("wb-open-window"));
   new_row->addWidget(new_title_, 1);
   new_row->addWidget(create_btn);
+  new_row->addWidget(open_window_btn);
   picker_layout->addLayout(new_row);
+  connect(open_window_btn, &QPushButton::clicked, this, [this] {
+    QListWidgetItem* item = board_list_->currentItem();
+    if (!item) return;
+    open_detached_board(item->data(Qt::UserRole).toString().toStdString());
+  });
   connect(create_btn, &QPushButton::clicked, this, [this] {
     const QString title = new_title_->text().trimmed();
     if (title.isEmpty()) return;
@@ -131,6 +179,12 @@ void WhiteboardWidget::build_ui() {
   title_label_->setObjectName(QStringLiteral("wb-title"));
   header->addWidget(back);
   header->addWidget(title_label_, 1);
+  auto* detach_btn = new QPushButton("Open in window", board_page_);
+  detach_btn->setObjectName(QStringLiteral("wb-detach"));
+  header->addWidget(detach_btn);
+  connect(detach_btn, &QPushButton::clicked, this, [this] {
+    if (!board_.id.empty()) open_detached_board(board_.id);
+  });
   concerns_ = new QComboBox(board_page_);
   concerns_->setObjectName(QStringLiteral("wb-concerns"));
   header->addWidget(new QLabel("Concerns project", board_page_));
@@ -176,8 +230,10 @@ void WhiteboardWidget::build_ui() {
   search_edit_->setPlaceholderText("Search notes");
   search_edit_->setObjectName(QStringLiteral("wb-search"));
   connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString& text) { search_notes(text); });
-  hits_list_ = new QListWidget(palette);
+  hits_list_ = new HitList(palette);
   hits_list_->setObjectName(QStringLiteral("wb-hits"));
+  hits_list_->setDragEnabled(true);
+  hits_list_->setDragDropMode(QAbstractItemView::DragOnly);
   palette_layout->addWidget(search_edit_);
   palette_layout->addWidget(hits_list_, 1);
   connect(hits_list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
@@ -220,7 +276,7 @@ void WhiteboardWidget::build_ui() {
             NoteHit hit;
             hit.id = root.string_or("noteId");
             hit.title = root.string_or("title");
-            add_hit_as_card(hit, at.x(), at.y());
+            drop_hit_as_card(hit, at.x(), at.y());
           });
 
   stack_->setCurrentWidget(picker_);
@@ -355,6 +411,14 @@ void WhiteboardWidget::search_notes(const QString& query) {
 #endif
 }
 
+void WhiteboardWidget::place_card(const NoteRecord& note, double x, double y, const std::string& anchor,
+                                 const std::string& excerpt) {
+  notes_[note.id] = note;
+  canvas_model_.add_card(note, x, y, anchor, excerpt);
+  view_->rebuild();
+  persist_layout();
+}
+
 void WhiteboardWidget::add_hit_as_card(const NoteHit& hit, double x, double y) {
   auto found = notes_.find(hit.id);
   if (found != notes_.end()) {
@@ -391,6 +455,168 @@ void WhiteboardWidget::add_hit_as_card(const NoteHit& hit, double x, double y) {
     persist_layout();
   });
 #endif
+}
+
+void WhiteboardWidget::simulate_drop(const NoteHit& hit, double x, double y) {
+  drop_hit_as_card(hit, x, y);
+}
+
+void WhiteboardWidget::set_drop_anchor_choice(std::optional<std::string> choice) {
+  drop_anchor_choice_ = std::move(choice);
+}
+
+std::optional<std::string> WhiteboardWidget::pick_drop_anchor(
+    const std::vector<std::pair<std::string, std::string>>& anchors) {
+  if (drop_anchor_choice_) return drop_anchor_choice_;
+
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("wb-anchor-picker"));
+  dialog.setWindowTitle(QStringLiteral("Pick a block anchor"));
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->addWidget(new QLabel(QStringLiteral("This note has block anchors. Pick one, or none."),
+                               &dialog));
+  auto* list = new QListWidget(&dialog);
+  list->setObjectName(QStringLiteral("wb-anchor-list"));
+  auto* none = new QListWidgetItem(QStringLiteral("No anchor"), list);
+  none->setData(Qt::UserRole, QString());
+  for (const auto& anchor : anchors) {
+    const QString label = QStringLiteral("^") + QString::fromStdString(anchor.first) +
+                          (anchor.second.empty()
+                               ? QString()
+                               : QStringLiteral(" — ") + QString::fromStdString(anchor.second));
+    auto* item = new QListWidgetItem(label, list);
+    item->setData(Qt::UserRole, QString::fromStdString(anchor.first));
+  }
+  layout->addWidget(list, 1);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
+  layout->addWidget(buttons);
+  connect(list, &QListWidget::currentItemChanged, &dialog,
+          [buttons](QListWidgetItem* current, QListWidgetItem*) {
+            buttons->button(QDialogButtonBox::Ok)->setEnabled(current != nullptr);
+          });
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  connect(list, &QListWidget::itemDoubleClicked, &dialog, [&dialog](QListWidgetItem*) {
+    dialog.accept();
+  });
+  if (dialog.exec() != QDialog::Accepted || !list->currentItem()) return std::nullopt;
+  return list->currentItem()->data(Qt::UserRole).toString().toStdString();
+}
+
+void WhiteboardWidget::finish_drop(
+    const NoteRecord& note, const std::vector<std::pair<std::string, std::string>>& anchors, double x,
+    double y) {
+  std::string chosen;
+  std::string excerpt;
+  if (drop_needs_anchor_pick(anchors)) {
+    const auto pick = pick_drop_anchor(anchors);
+    if (!pick) return;
+    chosen = resolve_drop_anchor(anchors, *pick);
+    excerpt = excerpt_for_anchor(anchors, chosen);
+  }
+  place_card(note, x, y, chosen, excerpt);
+}
+
+void WhiteboardWidget::drop_hit_as_card(const NoteHit& hit, double x, double y) {
+  auto found = notes_.find(hit.id);
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (api_) {
+    api_->get_json(QString::fromStdString(note_path(hit.id)), [this, hit, x, y](const ApiResponse& resp) {
+      NoteRecord note;
+      note.id = hit.id;
+      note.title = hit.title;
+      if (resp.ok) {
+        json_lite::Value root;
+        NoteRecord loaded;
+        if (json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root) &&
+            parse_note(root, loaded)) {
+          note = loaded;
+        }
+      }
+      api_->get_json(QString::fromStdString(note_anchors_path(hit.id)),
+                     [this, note, x, y](const ApiResponse& anchors_resp) {
+                       std::vector<std::pair<std::string, std::string>> anchors = note.anchors;
+                       if (anchors_resp.ok) {
+                         json_lite::Value root;
+                         std::vector<std::pair<std::string, std::string>> parsed;
+                         if (json_lite::parse(
+                                 anchors_resp.json.toJson(QJsonDocument::Compact).toStdString(),
+                                 root) &&
+                             parse_anchors_reply(root, parsed)) {
+                           anchors = std::move(parsed);
+                         }
+                       }
+                       finish_drop(note, anchors, x, y);
+                     });
+    });
+    return;
+  }
+#endif
+  NoteRecord note;
+  if (found != notes_.end()) {
+    note = found->second;
+  } else {
+    note.id = hit.id;
+    note.title = hit.title;
+  }
+  finish_drop(note, note.anchors, x, y);
+}
+
+void WhiteboardWidget::open_detached_board(const std::string& board_id) {
+  if (!allow_detach_ || board_id.empty()) return;
+  if (QWidget* existing = detached_board_window(board_id)) {
+    existing->show();
+    existing->raise();
+    existing->activateWindow();
+    return;
+  }
+
+  auto* window = new QWidget(nullptr, Qt::Window);
+  window->setAttribute(Qt::WA_DeleteOnClose);
+  window->setObjectName(QString::fromStdString(board_window_name(board_id)));
+  window->resize(1100, 700);
+  auto* layout = new QVBoxLayout(window);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto* inner = new WhiteboardWidget(window);
+  inner->set_allow_detach(false);
+  inner->set_api(api_);
+  inner->set_navigate(navigate_);
+  inner->set_boards(boards_);
+  layout->addWidget(inner);
+  window->setWindowTitle(QString::fromStdString(board_window_name(board_id)));
+
+  NoteSummary summary;
+  for (const auto& board : boards_) {
+    if (board.id == board_id) {
+      summary = board;
+      break;
+    }
+  }
+
+  remember_detached(board_id, window);
+  inner->open_board(board_id);
+  if (summary.id.empty() && board_.id == board_id) {
+    inner->show_board(board_, canvas_model_.snapshot(), notes_);
+  }
+  window->show();
+}
+
+QWidget* WhiteboardWidget::detached_board_window(const std::string& board_id) const {
+  auto it = detached_windows_.find(board_id);
+  if (it == detached_windows_.end()) return nullptr;
+  return it->second;
+}
+
+int WhiteboardWidget::detached_window_count() const {
+  return static_cast<int>(detached_windows_.size());
+}
+
+void WhiteboardWidget::remember_detached(const std::string& board_id, QWidget* window) {
+  detached_windows_[board_id] = window;
+  connect(window, &QObject::destroyed, this, [this, board_id] {
+    detached_windows_.erase(board_id);
+  });
 }
 
 void WhiteboardWidget::open_card(const std::string& shape_id) {

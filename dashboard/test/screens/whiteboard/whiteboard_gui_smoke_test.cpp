@@ -10,6 +10,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QWidget>
 
 #include <iostream>
 #include <map>
@@ -46,6 +47,21 @@ int main(int argc, char* argv[]) {
   widget.set_boards({{"b1", "Morning Board", "Boards/Morning Board.md", {"Whiteboard"}},
                      {"b2", "Reading Board", "Boards/Reading Board.md", {"Whiteboard"}}});
   check(widget.picker_count() == 2, "picker lists boards");
+
+  widget.open_detached_board("b1");
+  QWidget* detached = widget.detached_board_window("b1");
+  check(detached != nullptr, "detached board window opens");
+  check(detached && detached->objectName() == QStringLiteral("whiteboard-b1"),
+        "detached window is named with board_window_name");
+  check(detached && detached->isVisible(), "detached window is shown offscreen");
+  check(widget.detached_window_count() == 1, "one detached board window");
+  widget.open_detached_board("b1");
+  check(widget.detached_window_count() == 1, "reopening focuses the same window");
+  if (detached) detached->close();
+  QApplication::processEvents();
+  check(widget.detached_board_window("b1") == nullptr, "closing the window drops the handle");
+  check(widget.picker_count() == 2, "closing the window does not delete the board");
+  check(widget.detached_window_count() == 0, "no detached windows remain");
 
   NoteRecord board;
   board.id = "b1";
@@ -108,6 +124,28 @@ int main(int argc, char* argv[]) {
   check(!large_png.isNull() && large_png.width() <= 4096 && large_png.height() <= 4096 &&
             (large_png.width() == 4096 || large_png.height() == 4096),
         "large boards scale into the PNG bounds");
+
+  NoteRecord anchored_note;
+  anchored_note.id = "n-drop";
+  anchored_note.title = "Anchored";
+  anchored_note.body = "body of the anchored note";
+  anchored_note.anchors = {{"claim", "Claim excerpt"}, {"eq", "E=mc^2"}};
+  widget.show_board(board, canvas.snapshot(),
+                    {{a.id, a}, {paper.id, paper}, {anchored_note.id, anchored_note}});
+  widget.set_drop_anchor_choice(std::string("eq"));
+  widget.simulate_drop({"n-drop", "Anchored", "Notes/Anchored.md", 1.0}, 80, 200);
+  bool stored_eq = false;
+  for (const auto& card : widget.model().cards()) {
+    if (card.note_id == "n-drop" && card.anchor == "eq") stored_eq = true;
+  }
+  check(stored_eq, "drop stores the chosen anchor slug");
+  widget.set_drop_anchor_choice(std::string());
+  widget.simulate_drop({"n-a", "Claim", "Notes/Claim.md", 1.0}, 90, 220);
+  bool claim_plain = false;
+  for (const auto& card : widget.model().cards()) {
+    if (card.note_id == "n-a" && card.anchor.empty() && card.x == 90) claim_plain = true;
+  }
+  check(claim_plain, "drop of a note with no anchors stays unanchored");
 
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   rp::dashboard::test::FakeControl control;
