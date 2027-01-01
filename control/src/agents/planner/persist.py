@@ -153,6 +153,10 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self.resurface = PersistDict(self)
         self.revisits = PersistDict(self)
         self._hold = False
+        self._owned_edges: set[str] = set()
+        self._owned_cards: set[str] = set()
+        self._owned_recurrences: set[str] = set()
+        self._owned_work: set[str] = set()
 
     def watch(self, value: Any) -> Any:
         if isinstance(value, list) and not isinstance(value, PersistList):
@@ -193,10 +197,13 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self._hold = True
         try:
             snapshot = native.load_snapshot()
+            self._restore_native()
             if snapshot is not None:
-                self._restore(snapshot)
-            else:
-                self._restore_native()
+                self._merge_snapshot_gaps(snapshot)
+            self._owned_edges = {str(edge.id) for edge in self.edges.values()}
+            self._owned_cards = {str(card.id) for card in self.review_cards.values()}
+            self._owned_recurrences = {str(row.id) for row in self.recurrences.values()}
+            self._owned_work = {str(node_id) for node_id in self.work_items}
             self._arm_all()
         finally:
             self._hold = False
@@ -357,24 +364,128 @@ class PersistentKnowledgeStore(KnowledgeStore):
                 created_at=native.as_float(row.get("created_at")),
             )
             dict.__setitem__(self.edges, edge.id, edge)
-        for row in native.review_cards():
-            card = ReviewCardRow(
-                id=native.as_uuid(row.get("id")),
-                note_id=native.as_uuid(row.get("note_id")),
-                anchor_slug=str(row.get("anchor_slug") or ""),
-                starred=bool(row.get("starred", True)),
-                front=str(row.get("front") or ""),
-                back=str(row.get("back") or ""),
-                created_at=native.as_float(row.get("created_at")),
-                updated_at=native.as_float(row.get("updated_at")),
-                lane=str(row.get("lane") or "recall"),
-            )
-            dict.__setitem__(self.review_cards, card.id, card)
+        for row in native.live_anchors():
             dict.__setitem__(
-                self.review_state,
-                card.id,
-                ReviewStateRow(card_id=card.id, due=card.created_at),
+                self.anchors,
+                (native.as_uuid(row.get("note_id")), str(row.get("slug") or "")),
+                str(row.get("excerpt") or ""),
             )
+        for row in native.work_items():
+            item = _work_load(row)
+            dict.__setitem__(self.work_items, item.node_id, item)
+        for row in native.live_schedules():
+            schedule = _schedule_load(row)
+            dict.__setitem__(self.schedules, schedule.node_id, schedule)
+        grouped: dict[Any, PersistList] = {}
+        for row in native.status_events():
+            node_id = native.as_uuid(row.get("node_id"))
+            packed = grouped.get(node_id)
+            if packed is None:
+                packed = PersistList(self)
+                grouped[node_id] = packed
+            list.append(packed, (native.as_float(row.get("at")), str(row.get("status") or "")))
+        for node_id, packed in grouped.items():
+            dict.__setitem__(self.status_events, node_id, packed)
+        for row in native.recurrences():
+            rec = _recurrence_load(row)
+            dict.__setitem__(self.recurrences, rec.id, rec)
+        for row in native.recurrence_exceptions():
+            exc = _exception_load(row)
+            dict.__setitem__(self.exceptions, (exc.recurrence_id, exc.occurrence_key), exc)
+        for row in native.occurrence_logs():
+            log = _log_load(row)
+            dict.__setitem__(self.occurrence_logs, (log.recurrence_id, log.occurrence_key), log)
+        for row in native.preferences():
+            dict.__setitem__(
+                self.preferences, str(row.get("key") or ""), str(row.get("value") or "")
+            )
+        for row in native.review_cards():
+            card = _card_load(row)
+            dict.__setitem__(self.review_cards, card.id, card)
+            if card.id not in self.review_state:
+                dict.__setitem__(
+                    self.review_state,
+                    card.id,
+                    ReviewStateRow(card_id=card.id, due=card.created_at),
+                )
+        for row in native.review_states():
+            state = _state_load(row)
+            dict.__setitem__(self.review_state, state.card_id, state)
+        logs = [_review_log_load(row) for row in native.review_logs()]
+        logs.sort(key=lambda row: (row.at, str(row.id)))
+        for row in logs:
+            list.append(self.review_logs, row)
+        for row in native.review_weights():
+            dict.__setitem__(
+                self.review_weights,
+                str(row.get("name") or ""),
+                [native.as_float(item) for item in (row.get("weights") or [])],
+            )
+        for row in native.resurface_rows():
+            resurface = _resurface_load(row)
+            dict.__setitem__(self.resurface, resurface.note_id, resurface)
+        for row in native.revisit_rows():
+            revisit = _revisit_load(row)
+            dict.__setitem__(self.revisits, revisit.id, revisit)
+
+    def _merge_snapshot_gaps(self, data: dict[str, Any]) -> None:
+        held = self._hold
+        self._hold = True
+        try:
+            cached = PersistentKnowledgeStore()
+            cached._hold = True
+            cached._restore(data)
+            for node_id, node in cached.nodes.items():
+                if node_id not in self.nodes:
+                    dict.__setitem__(self.nodes, node_id, node)
+            for edge_id, edge in cached.edges.items():
+                if edge_id not in self.edges:
+                    dict.__setitem__(self.edges, edge_id, edge)
+            for node_id, item in cached.work_items.items():
+                if node_id not in self.work_items:
+                    dict.__setitem__(self.work_items, node_id, item)
+            for node_id, schedule in cached.schedules.items():
+                if node_id not in self.schedules:
+                    dict.__setitem__(self.schedules, node_id, schedule)
+            for node_id, events in cached.status_events.items():
+                if node_id not in self.status_events:
+                    dict.__setitem__(self.status_events, node_id, events)
+            for key, excerpt in cached.anchors.items():
+                if key not in self.anchors:
+                    dict.__setitem__(self.anchors, key, excerpt)
+            for rec_id, rec in cached.recurrences.items():
+                if rec_id not in self.recurrences:
+                    dict.__setitem__(self.recurrences, rec_id, rec)
+            for key, exc in cached.exceptions.items():
+                if key not in self.exceptions:
+                    dict.__setitem__(self.exceptions, key, exc)
+            for key, log in cached.occurrence_logs.items():
+                if key not in self.occurrence_logs:
+                    dict.__setitem__(self.occurrence_logs, key, log)
+            for key, value in cached.preferences.items():
+                if key not in self.preferences:
+                    dict.__setitem__(self.preferences, key, value)
+            for card_id, card in cached.review_cards.items():
+                if card_id not in self.review_cards:
+                    dict.__setitem__(self.review_cards, card_id, card)
+            for card_id, state in cached.review_state.items():
+                current = self.review_state.get(card_id)
+                if current is None or (current.reps == 0 and current.state == "new" and state.reps):
+                    dict.__setitem__(self.review_state, card_id, state)
+            if not self.review_logs:
+                for row in cached.review_logs:
+                    list.append(self.review_logs, row)
+            for name, weights in cached.review_weights.items():
+                if name not in self.review_weights:
+                    dict.__setitem__(self.review_weights, name, weights)
+            for note_id, row in cached.resurface.items():
+                if note_id not in self.resurface:
+                    dict.__setitem__(self.resurface, note_id, row)
+            for revisit_id, row in cached.revisits.items():
+                if revisit_id not in self.revisits:
+                    dict.__setitem__(self.revisits, revisit_id, row)
+        finally:
+            self._hold = held
 
     def _mirror_native(self) -> None:
         live_ids = {str(node.id) for node in self.nodes.values() if node.live}
@@ -391,7 +502,6 @@ class PersistentKnowledgeStore(KnowledgeStore):
                             "node_type": node.node_type,
                             "supertags": list(node.supertags),
                             "links": list(node.links),
-                            "search_text": node.title,
                         }
                     )
                 else:
@@ -410,29 +520,84 @@ class PersistentKnowledgeStore(KnowledgeStore):
                 native.put_anchors(note_id, anchors)
             except JobError:
                 continue
-        native_edges = {
-            (str(row.get("from_id")), str(row.get("to_id")), str(row.get("edge_type"))): row
-            for row in native.live_edges()
-        }
-        wanted = {
-            (str(edge.from_id), str(edge.to_id), edge.edge_type)
-            for edge in self.edges.values()
-            if edge.live
-        }
-        for key in native_edges:
-            if key not in wanted:
-                native.drop_link(*key)
-        for key in wanted:
-            if key not in native_edges:
-                native.ensure_link(*key)
-        native_cards = {str(row.get("id")): row for row in native.review_cards()}
+        live_work = {str(node_id) for node_id in self.work_items}
+        for node_id in self._owned_work:
+            if node_id not in live_work:
+                try:
+                    native.drop_work_item(node_id)
+                except JobError:
+                    continue
+        for row in self.work_items.values():
+            try:
+                native.put_work_item(_work_dump(row))
+            except JobError:
+                continue
+        for row in self.schedules.values():
+            try:
+                native.put_schedule(_schedule_dump(row))
+            except JobError:
+                continue
+        for node_id, events in self.status_events.items():
+            for when, status in events:
+                try:
+                    native.put_status(str(node_id), float(when), str(status))
+                except JobError:
+                    continue
+        live_recs = {str(row.id) for row in self.recurrences.values()}
+        for rec_id in self._owned_recurrences:
+            if rec_id not in live_recs:
+                try:
+                    native.drop_recurrence(rec_id)
+                except JobError:
+                    continue
+        for row in self.recurrences.values():
+            try:
+                native.put_recurrence(_recurrence_dump(row))
+            except JobError:
+                continue
+        for row in self.exceptions.values():
+            try:
+                native.put_exception(_exception_dump(row))
+            except JobError:
+                continue
+        for row in self.occurrence_logs.values():
+            try:
+                native.put_occurrence(_log_dump(row))
+            except JobError:
+                continue
+        live_edge_ids = {str(edge.id) for edge in self.edges.values() if edge.live}
+        native_edges = {str(row.get("id")): row for row in native.live_edges()}
+        for edge_id in native_edges:
+            if edge_id in self._owned_edges and edge_id not in live_edge_ids:
+                try:
+                    native.retract_edge(edge_id)
+                except JobError:
+                    continue
+        for edge in self.edges.values():
+            if not edge.live:
+                continue
+            try:
+                native.put_edge(_edge_dump(edge))
+            except JobError:
+                continue
         live_cards = {str(card.id): card for card in self.review_cards.values()}
+        native_cards = {str(row.get("id")): row for row in native.review_cards()}
         for card_id in native_cards:
-            if card_id not in live_cards:
+            if card_id in self._owned_cards and card_id not in live_cards:
                 native.drop_card(card_id)
         for card in live_cards.values():
             try:
                 native.ensure_card(_card_dump(card))
+            except JobError:
+                continue
+        for state in self.review_state.values():
+            try:
+                native.put_card_state(_state_dump(state))
+            except JobError:
+                continue
+        for row in self.review_logs:
+            try:
+                native.put_review_log(_review_log_dump(row))
             except JobError:
                 continue
         for key, value in self.preferences.items():
@@ -440,6 +605,25 @@ class PersistentKnowledgeStore(KnowledgeStore):
                 native.put_preference(str(key), str(value))
             except JobError:
                 continue
+        for row in self.resurface.values():
+            try:
+                native.put_resurface(_resurface_dump(row))
+            except JobError:
+                continue
+        for row in self.revisits.values():
+            try:
+                native.put_revisit(_revisit_dump(row))
+            except JobError:
+                continue
+        for name, weights in self.review_weights.items():
+            try:
+                native.put_weights(str(name), [float(item) for item in weights])
+            except JobError:
+                continue
+        self._owned_edges = {str(edge.id) for edge in self.edges.values()}
+        self._owned_cards = {str(card.id) for card in self.review_cards.values()}
+        self._owned_recurrences = {str(row.id) for row in self.recurrences.values()}
+        self._owned_work = {str(node_id) for node_id in self.work_items}
 
 
 def _node_dump(row: Node) -> dict[str, Any]:

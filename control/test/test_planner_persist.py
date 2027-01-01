@@ -12,6 +12,7 @@ from src.agents.planner import calendar as cal
 from src.agents.planner import items
 from src.agents.planner.calendar import Schedule
 from src.agents.planner.store import KnowledgeStore, open_store, reset_stores
+from src.agents.review.fsrs import Rating
 from src.knowledge import planner_persist
 from src.knowledge import store as native
 
@@ -30,6 +31,10 @@ def _worker_python() -> str | None:
     if local.is_file():
         return str(local)
     return None
+
+
+def _ids(rows: list[dict], key: str) -> set[str]:
+    return {str(row.get(key)) for row in rows}
 
 
 class PlannerPersistTest(TempHome):
@@ -110,6 +115,141 @@ class PlannerPersistTest(TempHome):
         native_cards = native.list_cards(note_id=str(note_id))
         self.assertEqual(len(native_cards), 1)
         self.assertEqual(native_cards[0]["id"], card["id"])
+
+    def test_typed_relations_hold_planner_and_review_rows(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        from src.agents.review import cards
+
+        store = open_store()
+        project = items.create(store, "project", "Thesis", None, 2, 1.0)
+        task = items.create(store, "task", "Write intro", UUID(project["id"]), 1, 4.0)
+        items.set_schedule(store, UUID(task["id"]), Schedule(due_at=100.0, tz="Europe/Lisbon"))
+        items.change_status(store, UUID(task["id"]), "in_progress", 5.0)
+        event = cal.create_event(
+            store, "Seminar", Schedule(starts_at=MONDAY + 9 * HOUR, ends_at=MONDAY + 10 * HOUR), 6.0
+        )
+        series = cal.set_recurrence(store, event, "FREQ=WEEKLY;BYDAY=MO", "schedule")
+        store.set_preference("today.view", "week")
+        note_id = store.create_note("Attention", 7.0)
+        card = cards.create_card(store, note_id, 8.0, front="What is attention?", back="Focus.")
+        graded = cards.grade_card(store, UUID(card["id"]), Rating.GOOD, 9.0)
+
+        work_ids = _ids(planner_persist.work_items(), "node_id")
+        self.assertIn(project["id"], work_ids)
+        self.assertIn(task["id"], work_ids)
+        work = {str(row["node_id"]): row for row in planner_persist.work_items()}
+        self.assertEqual(int(work[project["id"]]["priority"]), 2)
+        self.assertEqual(int(work[task["id"]]["priority"]), 1)
+
+        schedules = {str(row["node_id"]): row for row in planner_persist.live_schedules()}
+        self.assertEqual(float(schedules[task["id"]]["due_at"]), 100.0)
+        self.assertEqual(str(schedules[task["id"]]["tz"]), "Europe/Lisbon")
+        self.assertIn(str(event), schedules)
+
+        statuses = [
+            (str(row["node_id"]), float(row["at"]), str(row["status"]))
+            for row in planner_persist.status_events()
+        ]
+        self.assertIn((task["id"], 4.0, "todo"), statuses)
+        self.assertIn((task["id"], 5.0, "in_progress"), statuses)
+
+        recs = {str(row["id"]): row for row in planner_persist.recurrences()}
+        self.assertIn(str(series), recs)
+        self.assertEqual(str(recs[str(series)]["rrule"]), "FREQ=WEEKLY;BYDAY=MO")
+
+        prefs = {str(row["key"]): str(row["value"]) for row in planner_persist.preferences()}
+        self.assertEqual(prefs.get("today.view"), "week")
+
+        states = {str(row["card_id"]): row for row in planner_persist.review_states()}
+        self.assertIn(card["id"], states)
+        self.assertEqual(str(states[card["id"]]["state"]), graded["card"]["state"])
+        self.assertEqual(int(states[card["id"]]["reps"]), 1)
+        self.assertEqual(float(states[card["id"]]["last_review"]), 9.0)
+        self.assertNotEqual(float(states[card["id"]]["due"]), 8.0)
+
+        logs = planner_persist.review_logs()
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(str(logs[0]["card_id"]), card["id"])
+        self.assertEqual(int(logs[0]["rating"]), Rating.GOOD.value)
+        self.assertEqual(float(logs[0]["at"]), 9.0)
+
+        native_card = native.get_card(card["id"])
+        self.assertEqual(float(native_card["created_at"]), 8.0)
+        self.assertEqual(float(native_card["updated_at"]), 8.0)
+
+    def test_cleared_snapshot_reloads_typed_rows(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        from src.agents.review import cards
+
+        store = open_store()
+        project = items.create(store, "project", "Thesis", None, 2, 1.0)
+        task = items.create(store, "task", "Write intro", UUID(project["id"]), 0, 1.0)
+        items.set_schedule(store, UUID(task["id"]), Schedule(due_at=100.0, tz="Europe/Lisbon"))
+        items.change_status(store, UUID(task["id"]), "in_progress", 2.0)
+        event = cal.create_event(
+            store, "Seminar", Schedule(starts_at=MONDAY + 9 * HOUR, ends_at=MONDAY + 10 * HOUR), 3.0
+        )
+        series = cal.set_recurrence(store, event, "FREQ=WEEKLY;BYDAY=MO", "schedule")
+        note_id = store.create_note("Attention", 4.0)
+        card = cards.create_card(store, note_id, 4.0, front="What is attention?", back="Focus.")
+        cards.grade_card(store, UUID(card["id"]), Rating.GOOD, 5.0)
+        parent_edge = store.contains_parent(UUID(task["id"]))
+        self.assertIsNotNone(parent_edge)
+        edge_id = parent_edge[0]
+
+        planner_persist.clear_snapshot()
+        reset_stores()
+        again = open_store()
+        loaded = items.get(again, UUID(task["id"]))
+        self.assertEqual(loaded["title"], "Write intro")
+        self.assertEqual(loaded["status"], "in_progress")
+        self.assertEqual(loaded["parent"], project["id"])
+        self.assertEqual(loaded["schedule"]["due_at"], 100.0)
+        window = cal.window(again, MONDAY, MONDAY + 8 * 86_400.0)
+        self.assertEqual([row["title"] for row in window], ["Seminar", "Seminar"])
+        self.assertEqual(window[0]["recurrence_id"], str(series))
+        restored = cards.get_card(again, UUID(card["id"]))
+        self.assertEqual(restored["reps"], 1)
+        self.assertEqual(restored["last_review"], 5.0)
+        self.assertNotEqual(restored["state"], "new")
+        reloaded_parent = again.contains_parent(UUID(task["id"]))
+        self.assertIsNotNone(reloaded_parent)
+        self.assertEqual(reloaded_parent[0], edge_id)
+
+    def test_later_native_notes_survive_snapshot_reset(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        store = open_store()
+        items.create(store, "task", "Anchor task", None, 0, 1.0)
+        later = native.create_note("Later note", "Body kept for search.")
+        reset_stores()
+        again = open_store()
+        found = again.live_node(UUID(later["id"]))
+        self.assertIsNotNone(found)
+        self.assertEqual(found.title, "Later note")
+        body = native.get_note(later["id"])
+        self.assertEqual(body["body"], "Body kept for search.")
+
+    def test_mirror_keeps_native_links_cards_and_note_bodies(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        first = native.create_note("Alpha", "Alpha body stays.")
+        second = native.create_note("Beta", "Beta body stays.")
+        link = native.create_link(first["id"], second["id"], "related")
+        native_card = native.create_card(first["id"], "Native front", "Native back")
+        store = open_store()
+        items.create(store, "task", "Planner task", None, 0, 1.0)
+        self.assertEqual(native.get_note(first["id"])["body"], "Alpha body stays.")
+        self.assertEqual(native.get_note(second["id"])["body"], "Beta body stays.")
+        live = {
+            (row["from_id"], row["to_id"], row["edge_type"])
+            for row in native.list_links(first["id"])["outgoing"]
+        }
+        self.assertIn((first["id"], second["id"], "related"), live)
+        self.assertEqual(native.get_card(native_card["id"])["front"], "Native front")
+        self.assertEqual(link["id"], native.list_links(first["id"])["outgoing"][0]["id"])
 
 
 if __name__ == "__main__":

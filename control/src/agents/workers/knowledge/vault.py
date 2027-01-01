@@ -65,7 +65,14 @@ def _put_note(engine: KnowledgeEngine, record: dict[str, Any]) -> None:
                 "links": list(record.get("links") or []),
             },
         )
-        text = f"{record.get('title') or ''}\n{record.get('search_text') or ''}"
+        title = str(record.get("title") or "")
+        if "search_text" in record:
+            body = str(record.get("search_text") or "")
+        else:
+            found = engine.one("?[text] := *note_search{id: to_uuid($id), text}", {"id": note_id})
+            existing = str(found.get("text") or "") if found else ""
+            body = existing.split("\n", 1)[1] if "\n" in existing else existing
+        text = f"{title}\n{body}"
         engine.run(
             "?[id, text] := id = to_uuid($id), text = $text :put note_search { id => text }",
             {"id": note_id, "text": text},
@@ -327,6 +334,374 @@ def _card_sources(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any
     return out
 
 
+def _opt_float(value: object) -> float | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise JobError("timestamp must be a number", 400)
+    return float(value)
+
+
+def _opt_int(value: object) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise JobError("integer field must be an integer", 400) from exc
+
+
+def _planner_work(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    node_id = _required_id(data, "node_id")
+    if op == "planner_work_rm":
+        engine.run(
+            "?[node_id] := node_id = to_uuid($id) :rm work_item { node_id }", {"id": node_id}
+        )
+        return None
+    engine.run(
+        "?[node_id, priority, estimate_min] := node_id = to_uuid($id), priority = $priority, "
+        "estimate_min = $estimate :put work_item { node_id => priority, estimate_min }",
+        {
+            "id": node_id,
+            "priority": int(data.get("priority") or 0),
+            "estimate": _opt_int(data.get("estimate_min")),
+        },
+    )
+    return None
+
+
+def _planner_schedule(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    node_id = _required_id(data, "node_id")
+    live = bool(data.get("live", True))
+    engine.run(
+        "?[node_id, vld, starts_at, ends_at, due_at, all_day, tz, location] := "
+        "node_id = to_uuid($id), vld = $vld, starts_at = $starts, ends_at = $ends, "
+        "due_at = $due, all_day = $all_day, tz = $tz, location = $location "
+        ":put schedule { node_id, vld => starts_at, ends_at, due_at, all_day, tz, location }",
+        {
+            "id": node_id,
+            "vld": "ASSERT" if live else "RETRACT",
+            "starts": _opt_float(data.get("starts_at")),
+            "ends": _opt_float(data.get("ends_at")),
+            "due": _opt_float(data.get("due_at")),
+            "all_day": bool(data.get("all_day")),
+            "tz": str(data.get("tz") or "UTC"),
+            "location": str(data.get("location") or ""),
+        },
+    )
+    return None
+
+
+def _planner_status(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    node_id = _required_id(data, "node_id")
+    at = _opt_float(data.get("at"))
+    if at is None:
+        raise JobError("status time must be a number", 400)
+    status = str(data.get("status") or "")
+    if not status:
+        raise JobError("status must not be empty", 400)
+    engine.run(
+        "?[node_id, at, status] := node_id = to_uuid($id), at = $at, status = $status "
+        ":put status_event { node_id, at => status }",
+        {"id": node_id, "at": at, "status": status},
+    )
+    return None
+
+
+def _planner_recurrence(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    rec_id = _required_id(data)
+    if op == "planner_recurrence_rm":
+        with engine.write_lock():
+            engine.run("?[id] := id = to_uuid($id) :rm recurrence { id }", {"id": rec_id})
+            for row in engine.rows(
+                "?[occurrence_key] := *recurrence_exception{recurrence_id, occurrence_key}, "
+                "recurrence_id = to_uuid($id)",
+                {"id": rec_id},
+            ):
+                engine.run(
+                    "?[recurrence_id, occurrence_key] := recurrence_id = to_uuid($id), "
+                    "occurrence_key = $key :rm recurrence_exception { recurrence_id, occurrence_key }",
+                    {"id": rec_id, "key": row["occurrence_key"]},
+                )
+            for row in engine.rows(
+                "?[occurrence_key] := *occurrence_log{recurrence_id, occurrence_key}, "
+                "recurrence_id = to_uuid($id)",
+                {"id": rec_id},
+            ):
+                engine.run(
+                    "?[recurrence_id, occurrence_key] := recurrence_id = to_uuid($id), "
+                    "occurrence_key = $key :rm occurrence_log { recurrence_id, occurrence_key }",
+                    {"id": rec_id, "key": row["occurrence_key"]},
+                )
+        return None
+    engine.run(
+        "?[id, node_id, rrule, dtstart, tz, mode] := id = to_uuid($id), node_id = to_uuid($node), "
+        "rrule = $rrule, dtstart = $dtstart, tz = $tz, mode = $mode "
+        ":put recurrence { id => node_id, rrule, dtstart, tz, mode }",
+        {
+            "id": rec_id,
+            "node": _required_id(data, "node_id"),
+            "rrule": str(data.get("rrule") or ""),
+            "dtstart": as_float(data.get("dtstart")),
+            "tz": str(data.get("tz") or "UTC"),
+            "mode": str(data.get("mode") or "schedule"),
+        },
+    )
+    return None
+
+
+def _planner_exception(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    rec_id = _required_id(data, "recurrence_id")
+    key = str(data.get("occurrence_key") or "")
+    if not key:
+        raise JobError("occurrence_key must not be empty", 400)
+    if op == "planner_exception_rm":
+        engine.run(
+            "?[recurrence_id, occurrence_key] := recurrence_id = to_uuid($id), "
+            "occurrence_key = $key :rm recurrence_exception { recurrence_id, occurrence_key }",
+            {"id": rec_id, "key": key},
+        )
+        return None
+    engine.run(
+        "?[recurrence_id, occurrence_key, kind, starts_at, ends_at] := "
+        "recurrence_id = to_uuid($id), occurrence_key = $key, kind = $kind, "
+        "starts_at = $starts, ends_at = $ends "
+        ":put recurrence_exception { recurrence_id, occurrence_key => kind, starts_at, ends_at }",
+        {
+            "id": rec_id,
+            "key": key,
+            "kind": str(data.get("kind") or ""),
+            "starts": _opt_float(data.get("starts_at")),
+            "ends": _opt_float(data.get("ends_at")),
+        },
+    )
+    return None
+
+
+def _planner_occurrence(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    rec_id = _required_id(data, "recurrence_id")
+    key = str(data.get("occurrence_key") or "")
+    if not key:
+        raise JobError("occurrence_key must not be empty", 400)
+    if op == "planner_occurrence_rm":
+        engine.run(
+            "?[recurrence_id, occurrence_key] := recurrence_id = to_uuid($id), "
+            "occurrence_key = $key :rm occurrence_log { recurrence_id, occurrence_key }",
+            {"id": rec_id, "key": key},
+        )
+        return None
+    at = _opt_float(data.get("at"))
+    if at is None:
+        raise JobError("occurrence time must be a number", 400)
+    engine.run(
+        "?[recurrence_id, occurrence_key, outcome, at] := recurrence_id = to_uuid($id), "
+        "occurrence_key = $key, outcome = $outcome, at = $at "
+        ":put occurrence_log { recurrence_id, occurrence_key => outcome, at }",
+        {
+            "id": rec_id,
+            "key": key,
+            "outcome": str(data.get("outcome") or ""),
+            "at": at,
+        },
+    )
+    return None
+
+
+def _planner_pref(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    key = str(data.get("key") or "")
+    if not key:
+        raise JobError("preference key must not be empty", 400)
+    if op == "planner_pref_rm":
+        engine.run("?[key] := key = $key :rm planner_preference { key }", {"key": key})
+        return None
+    engine.run(
+        "?[key, value] := key = $key, value = $value :put planner_preference { key => value }",
+        {"key": key, "value": str(data.get("value") or "")},
+    )
+    return None
+
+
+def _planner_card(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    card_id = _required_id(data)
+    engine.run(
+        "?[id, note_id, anchor_slug, lane, starred, front, back, created_at, updated_at] := "
+        "id = to_uuid($id), note_id = to_uuid($note), anchor_slug = $slug, lane = $lane, "
+        "starred = $starred, front = $front, back = $back, created_at = $created, "
+        "updated_at = $updated "
+        ":put review_card { id => note_id, anchor_slug, lane, starred, front, back, "
+        "created_at, updated_at }",
+        {
+            "id": card_id,
+            "note": _required_id(data, "note_id"),
+            "slug": str(data.get("anchor_slug") or ""),
+            "lane": str(data.get("lane") or "recall"),
+            "starred": bool(data.get("starred", True)),
+            "front": str(data.get("front") or ""),
+            "back": str(data.get("back") or ""),
+            "created": as_float(data.get("created_at")),
+            "updated": as_float(data.get("updated_at")),
+        },
+    )
+    return None
+
+
+def _planner_state(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    card_id = _required_id(data, "card_id")
+    due = _opt_float(data.get("due"))
+    if due is None:
+        raise JobError("due must be a number", 400)
+    engine.run(
+        "?[card_id, state, stability, difficulty, due, last_review, reps, lapses, "
+        "suspended, buried_until, leech, params] := card_id = to_uuid($id), state = $state, "
+        "stability = $stability, difficulty = $difficulty, due = $due, last_review = $last, "
+        "reps = $reps, lapses = $lapses, suspended = $suspended, buried_until = $buried, "
+        "leech = $leech, params = $params "
+        ":put review_card_state { card_id => state, stability, difficulty, due, last_review, "
+        "reps, lapses, suspended, buried_until, leech, params }",
+        {
+            "id": card_id,
+            "state": str(data.get("state") or "new"),
+            "stability": as_float(data.get("stability")),
+            "difficulty": as_float(data.get("difficulty")),
+            "due": due,
+            "last": _opt_float(data.get("last_review")),
+            "reps": int(data.get("reps") or 0),
+            "lapses": int(data.get("lapses") or 0),
+            "suspended": bool(data.get("suspended")),
+            "buried": _opt_float(data.get("buried_until")),
+            "leech": bool(data.get("leech")),
+            "params": str(data.get("params") or "default"),
+        },
+    )
+    return None
+
+
+def _planner_log(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    log_id = _required_id(data)
+    if op == "planner_log_rm":
+        engine.run("?[id] := id = to_uuid($id) :rm review_log { id }", {"id": log_id})
+        return None
+    at = _opt_float(data.get("at"))
+    if at is None:
+        raise JobError("review time must be a number", 400)
+    engine.run(
+        "?[id, card_id, rating, at, state_before, elapsed_days, scheduled_days, "
+        "stability, difficulty] := id = to_uuid($id), card_id = to_uuid($card), "
+        "rating = $rating, at = $at, state_before = $before, elapsed_days = $elapsed, "
+        "scheduled_days = $scheduled, stability = $stability, difficulty = $difficulty "
+        ":put review_log { id => card_id, rating, at, state_before, elapsed_days, "
+        "scheduled_days, stability, difficulty }",
+        {
+            "id": log_id,
+            "card": _required_id(data, "card_id"),
+            "rating": int(data.get("rating") or 0),
+            "at": at,
+            "before": str(data.get("state_before") or "new"),
+            "elapsed": as_float(data.get("elapsed_days")),
+            "scheduled": as_float(data.get("scheduled_days")),
+            "stability": as_float(data.get("stability")),
+            "difficulty": as_float(data.get("difficulty")),
+        },
+    )
+    return None
+
+
+def _planner_edge(engine: KnowledgeEngine, data: dict[str, Any], op: str) -> Any:
+    edge_id = _required_id(data)
+    if op == "planner_edge_retract":
+        found = engine.one(
+            "?[id] := *edge{id @ 'NOW'}, id = to_uuid($id)",
+            {"id": edge_id},
+        )
+        if found is None:
+            return None
+        engine.run(
+            "?[id, vld, from_id, to_id, edge_type, weight, metadata, created_at, note] := "
+            "*edge{id, from_id, to_id, edge_type, weight, metadata, created_at, note @ 'NOW'}, "
+            "id = to_uuid($id), vld = 'RETRACT' "
+            ":put edge { id, vld => from_id, to_id, edge_type, weight, metadata, created_at, note }",
+            {"id": edge_id},
+        )
+        return None
+    from_id = _required_id(data, "from_id")
+    to_id = _required_id(data, "to_id")
+    edge_type = str(data.get("edge_type") or "")
+    if not edge_type:
+        raise JobError("edge_type must not be empty", 400)
+    created = as_float(data.get("created_at"))
+    with engine.write_lock():
+        existing = engine.one(
+            "?[id] := *edge{id, from_id, to_id, edge_type @ 'NOW'}, "
+            "from_id = to_uuid($from), to_id = to_uuid($to), edge_type = $t",
+            {"from": from_id, "to": to_id, "t": edge_type},
+        )
+        if existing is not None and as_uuid(existing.get("id")) != edge_id:
+            _planner_edge(engine, {"id": as_uuid(existing.get("id"))}, "planner_edge_retract")
+        engine.run(
+            "?[id, from_id, to_id, edge_type, created_at] := id = to_uuid($id), "
+            "from_id = to_uuid($from), to_id = to_uuid($to), edge_type = $t, created_at = $at "
+            ":put edge { id => from_id, to_id, edge_type, created_at }",
+            {"id": edge_id, "from": from_id, "to": to_id, "t": edge_type, "at": created},
+        )
+    return {"id": edge_id}
+
+
+def _planner_resurface(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    note_id = _required_id(data, "note_id")
+    engine.run(
+        "?[note_id, last_seen_at, buried_until] := note_id = to_uuid($id), "
+        "last_seen_at = $seen, buried_until = $buried "
+        ":put review_resurface { note_id => last_seen_at, buried_until }",
+        {
+            "id": note_id,
+            "seen": _opt_float(data.get("last_seen_at")),
+            "buried": _opt_float(data.get("buried_until")),
+        },
+    )
+    return None
+
+
+def _planner_revisit(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    revisit_id = _required_id(data)
+    engine.run(
+        "?[id, idea_id, target_id, reason, created_at, dismissed_at, buried_until] := "
+        "id = to_uuid($id), idea_id = to_uuid($idea), target_id = to_uuid($target), "
+        "reason = $reason, created_at = $created, dismissed_at = $dismissed, "
+        "buried_until = $buried "
+        ":put review_revisit { id => idea_id, target_id, reason, created_at, dismissed_at, "
+        "buried_until }",
+        {
+            "id": revisit_id,
+            "idea": _required_id(data, "idea_id"),
+            "target": _required_id(data, "target_id"),
+            "reason": str(data.get("reason") or ""),
+            "created": as_float(data.get("created_at")),
+            "dismissed": _opt_float(data.get("dismissed_at")),
+            "buried": _opt_float(data.get("buried_until")),
+        },
+    )
+    return None
+
+
+def _planner_weights(engine: KnowledgeEngine, data: dict[str, Any]) -> Any:
+    name = str(data.get("name") or "")
+    if not name:
+        raise JobError("weight set name must not be empty", 400)
+    raw = data.get("weights") or []
+    if not isinstance(raw, list):
+        raise JobError("weights must be a list", 400)
+    engine.run(
+        "?[name, weights, updated_at] := name = $name, weights = $weights, updated_at = $at "
+        ":put review_parameters { name => weights, updated_at }",
+        {
+            "name": name,
+            "weights": [float(item) for item in raw],
+            "at": as_float(data.get("updated_at")),
+        },
+    )
+    return None
+
+
 def dispatch(engine: KnowledgeEngine, params: dict[str, Any]) -> Any:
     op = str(params.get("op") or "")
     data = params.get("data") or {}
@@ -371,6 +746,34 @@ def dispatch(engine: KnowledgeEngine, params: dict[str, Any]) -> Any:
         return _anchors(engine, data, op)
     if op.startswith("card_"):
         return _card_sources(engine, data, op)
+    if op in {"planner_work_put", "planner_work_rm"}:
+        return _planner_work(engine, data, op)
+    if op == "planner_schedule_put":
+        return _planner_schedule(engine, data)
+    if op == "planner_status_put":
+        return _planner_status(engine, data)
+    if op in {"planner_recurrence_put", "planner_recurrence_rm"}:
+        return _planner_recurrence(engine, data, op)
+    if op in {"planner_exception_put", "planner_exception_rm"}:
+        return _planner_exception(engine, data, op)
+    if op in {"planner_occurrence_put", "planner_occurrence_rm"}:
+        return _planner_occurrence(engine, data, op)
+    if op in {"planner_pref_put", "planner_pref_rm"}:
+        return _planner_pref(engine, data, op)
+    if op == "planner_card_put":
+        return _planner_card(engine, data)
+    if op == "planner_state_put":
+        return _planner_state(engine, data)
+    if op in {"planner_log_put", "planner_log_rm"}:
+        return _planner_log(engine, data, op)
+    if op in {"planner_edge_put", "planner_edge_retract"}:
+        return _planner_edge(engine, data, op)
+    if op == "planner_resurface_put":
+        return _planner_resurface(engine, data)
+    if op == "planner_revisit_put":
+        return _planner_revisit(engine, data)
+    if op == "planner_weights_put":
+        return _planner_weights(engine, data)
     raise JobError(f"unknown vault operation {op}", 400)
 
 
