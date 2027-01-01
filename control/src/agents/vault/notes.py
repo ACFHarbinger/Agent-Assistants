@@ -135,6 +135,9 @@ def set_vault_root(root: Path, ks: KnowledgeStore | None = None) -> Path:
         root = root.resolve()
     except OSError as exc:
         raise io_error(exc) from exc
+    from src.agents.vault import mounts
+
+    mounts.check_root_free(root)
     ks.set_setting(VAULT_ROOT_KEY, str(root))
     persist_root(root)
     return root
@@ -183,6 +186,9 @@ def create_node(
 
 
 def update_node(note_id: str, update: NodeUpdate, ks: KnowledgeStore | None = None) -> Note:
+    from src.agents.vault import mounts
+
+    mounts.refuse_write(note_id)
     ks = ks or store()
     with LOCK:
         root = vault_root(ks)
@@ -237,6 +243,9 @@ def update_node(note_id: str, update: NodeUpdate, ks: KnowledgeStore | None = No
 
 
 def move_node(note_id: str, directory: str, ks: KnowledgeStore | None = None) -> Note:
+    from src.agents.vault import mounts
+
+    mounts.refuse_write(note_id)
     ks = ks or store()
     with LOCK:
         root = vault_root(ks)
@@ -260,13 +269,21 @@ def move_node(note_id: str, directory: str, ks: KnowledgeStore | None = None) ->
 
 
 def get_node(note_id: str, ks: KnowledgeStore | None = None) -> Note:
+    from src.agents.vault import mounts
+
     ks = ks or store()
     with LOCK:
+        mounted = mounts.get_note(note_id)
+        if mounted is not None:
+            return mounted.to_note()
         return _codec()._read_note(ks, vault_root(ks), note_id)
 
 
 def delete_node(note_id: str, ks: KnowledgeStore | None = None) -> dict:
     """Move the file into ``.trash/`` and drop the derived index (SM command behaviour)."""
+    from src.agents.vault import mounts
+
+    mounts.refuse_write(note_id)
     ks = ks or store()
     with LOCK:
         summary = _codec()._load_summary(ks, note_id)
@@ -286,17 +303,37 @@ def delete_node(note_id: str, ks: KnowledgeStore | None = None) -> dict:
 
 
 def list_nodes(ks: KnowledgeStore | None = None) -> list[dict]:
+    from src.agents.vault import mounts
+
     ks = ks or store()
     load_persisted_root(ks)
-    return [note.summary() for note in ks.list_notes()]
+    rows = [note.summary() for note in ks.list_notes()]
+    rows.extend(note.summary() for note in mounts.list_notes())
+    return rows
 
 
 def search_nodes(query: str, ks: KnowledgeStore | None = None) -> list[dict]:
+    from src.agents.vault import mounts
+
     ks = ks or store()
-    return [
+    hits = [
         {"id": hit.id, "title": hit.title, "path": hit.path, "score": hit.score}
         for hit in ks.search_notes(query)
     ]
+    needle = query.strip().lower()
+    if needle:
+        for note in mounts.list_notes():
+            blob = f"{note.title}\n{note.body}".lower()
+            if needle in blob:
+                hits.append(
+                    {
+                        "id": note.id,
+                        "title": note.title,
+                        "path": f"{note.mount}/{note.path}",
+                        "score": 1.0,
+                    }
+                )
+    return hits
 
 
 def backlinks(note_id: str, ks: KnowledgeStore | None = None) -> list[dict]:
@@ -369,7 +406,6 @@ def retract_indexed(note_id: str, ks: KnowledgeStore | None = None) -> None:
 def id_at_path(path: str, ks: KnowledgeStore | None = None) -> str | None:
     found = (ks or store()).note_at_path(path)
     return None if found is None else found.id
-
 
 
 def run_vault(work):

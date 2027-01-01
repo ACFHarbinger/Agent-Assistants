@@ -15,7 +15,7 @@ from pathlib import Path
 from src.agents import events, knowledge
 from src.agents.routes import ANY, OVERSEER, Route
 from src.agents.routes import _body as b
-from src.agents.vault import notes
+from src.agents.vault import importer, mounts, notes, obsidian
 from src.agents.vault.anchors import parse as parse_anchors
 from src.agents.vault.cards import accept_card_source
 from src.agents.vault.errors import VaultError
@@ -185,6 +185,62 @@ def resolve_conflict(request: Request) -> dict:
     return {"id": note_id, "choice": choice}
 
 
+def adopt_obsidian(request: Request) -> dict:
+    path = b.text(b.body(request), "path")
+
+    def work() -> dict:
+        report = obsidian.adopt(Path(path))
+        watcher().start(lambda scan: _publish("reconcile", scan.to_dict()))
+        return report.to_dict()
+
+    result = run_vault(work)
+    _publish("obsidian", {"indexed": result["indexed"]})
+    return result
+
+
+def list_mounts(_request: Request) -> dict:
+    return run_vault(lambda: {"mounts": [row.to_dict() for row in mounts.list_mounts()]})
+
+
+def add_mount(request: Request) -> dict:
+    data = b.body(request)
+    name = b.text(data, "name")
+    path = b.text(data, "path")
+    result = run_vault(lambda: mounts.add_mount(name, Path(path)).to_dict())
+    _publish("mount", result)
+    return result
+
+
+def remove_mount(request: Request) -> dict:
+    name = request.args[0] or ""
+    run_vault(lambda: mounts.remove_mount(name))
+    _publish("unmount", {"name": name})
+    return {"name": name}
+
+
+def rebuild_mount(request: Request) -> dict:
+    name = request.args[0] or ""
+    result = run_vault(lambda: mounts.rebuild_mount(name).to_dict())
+    _publish("mount", result)
+    return result
+
+
+def refresh_mounts(_request: Request) -> dict:
+    result = run_vault(lambda: mounts.refresh_mounts().to_dict())
+    if result["reindexed"] or result["removed"] or result["status_changed"]:
+        _publish("mounts", result)
+    return result
+
+
+def import_vault(request: Request) -> dict:
+    data = b.body(request)
+    path = b.text(data, "path")
+    copy = True if "copy" not in data else bool(data.get("copy"))
+    result = run_vault(lambda: importer.import_source(Path(path), copy=copy))
+    _publish("import", {"kind": result.get("kind"), "notes": result.get("notes")})
+    return result
+
+
 ROUTES = (
     Route("GET", "/ca/vault", ANY, get_root),
     Route("POST", "/ca/vault", OVERSEER, set_root),
@@ -195,6 +251,13 @@ ROUTES = (
     Route("GET", "/ca/vault/conflicts", ANY, list_conflicts),
     Route("POST", "/ca/vault/conflicts/{id}/resolve", OVERSEER, resolve_conflict),
     Route("POST", "/ca/vault/card-sources/{id}/accept", OVERSEER, accept_source),
+    Route("POST", "/ca/vault/obsidian", OVERSEER, adopt_obsidian),
+    Route("GET", "/ca/vault/mounts", ANY, list_mounts),
+    Route("POST", "/ca/vault/mounts", OVERSEER, add_mount),
+    Route("POST", "/ca/vault/mounts/refresh", OVERSEER, refresh_mounts),
+    Route("DELETE", "/ca/vault/mounts/{id}", OVERSEER, remove_mount),
+    Route("POST", "/ca/vault/mounts/{id}/rebuild", OVERSEER, rebuild_mount),
+    Route("POST", "/ca/vault/import", OVERSEER, import_vault),
     Route("GET", "/ca/vault/notes/{id}", ANY, get_note),
     Route("PATCH", "/ca/vault/notes/{id}", OVERSEER, patch_note),
     Route("DELETE", "/ca/vault/notes/{id}", OVERSEER, delete_note),
