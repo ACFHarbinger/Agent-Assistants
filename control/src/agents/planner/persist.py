@@ -27,6 +27,67 @@ from src.agents.planner.store import (
 from src.knowledge import planner_persist as native
 from src.shared.errors import JobError
 
+
+class _PersistRow:
+    """Class-level setattr so field writes flush to the native store."""
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        object.__setattr__(self, name, value)
+        if name.startswith("_persist_"):
+            return
+        owner = getattr(self, "_persist_owner", None)
+        if owner is not None:
+            owner.touch()
+
+
+class PersistNode(_PersistRow, Node):
+    pass
+
+
+class PersistEdge(_PersistRow, Edge):
+    pass
+
+
+class PersistWorkItem(_PersistRow, WorkItemRow):
+    pass
+
+
+class PersistSchedule(_PersistRow, ScheduleRow):
+    pass
+
+
+class PersistRecurrence(_PersistRow, RecurrenceRow):
+    pass
+
+
+class PersistException(_PersistRow, ExceptionRow):
+    pass
+
+
+class PersistOccurrence(_PersistRow, OccurrenceLogRow):
+    pass
+
+
+class PersistReviewCard(_PersistRow, ReviewCardRow):
+    pass
+
+
+class PersistReviewState(_PersistRow, ReviewStateRow):
+    pass
+
+
+class PersistReviewLog(_PersistRow, ReviewLogRow):
+    pass
+
+
+class PersistRevisit(_PersistRow, RevisitRow):
+    pass
+
+
+class PersistResurface(_PersistRow, ResurfaceRow):
+    pass
+
+
 _WATCHED = (
     Node,
     Edge,
@@ -41,6 +102,21 @@ _WATCHED = (
     RevisitRow,
     ResurfaceRow,
 )
+
+_WRAPPERS = {
+    Node: PersistNode,
+    Edge: PersistEdge,
+    WorkItemRow: PersistWorkItem,
+    ScheduleRow: PersistSchedule,
+    RecurrenceRow: PersistRecurrence,
+    ExceptionRow: PersistException,
+    OccurrenceLogRow: PersistOccurrence,
+    ReviewCardRow: PersistReviewCard,
+    ReviewStateRow: PersistReviewState,
+    ReviewLogRow: PersistReviewLog,
+    RevisitRow: PersistRevisit,
+    ResurfaceRow: PersistResurface,
+}
 
 
 class PersistDict(dict):
@@ -161,6 +237,7 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self._owned_cards: set[str] = set()
         self._owned_recurrences: set[str] = set()
         self._owned_work: set[str] = set()
+        self._owned_anchors: set[tuple[Any, str]] = set()
         self._anchor_details: dict[tuple[Any, str], dict[str, Any]] = {}
         self._dirty_anchors: set[tuple[Any, str]] = set()
 
@@ -182,17 +259,11 @@ class PersistentKnowledgeStore(KnowledgeStore):
             return
         if getattr(value, "_persist_armed", False):
             return
+        wrapper = _WRAPPERS.get(type(value))
+        if wrapper is not None:
+            value.__class__ = wrapper
+        object.__setattr__(value, "_persist_owner", self)
         object.__setattr__(value, "_persist_armed", True)
-        owner = self
-
-        def _setattr(
-            obj: Any, name: str, new: Any, _owner: PersistentKnowledgeStore = owner
-        ) -> None:
-            object.__setattr__(obj, name, new)
-            if name != "_persist_armed":
-                _owner.touch()
-
-        object.__setattr__(value, "__setattr__", _setattr.__get__(value, type(value)))
 
     def touch(self) -> None:
         if self._hold:
@@ -243,6 +314,7 @@ class PersistentKnowledgeStore(KnowledgeStore):
             self._owned_cards = {str(card.id) for card in self.review_cards.values()}
             self._owned_recurrences = {str(row.id) for row in self.recurrences.values()}
             self._owned_work = {str(node_id) for node_id in self.work_items}
+            self._owned_anchors = {(note_id, str(slug)) for note_id, slug in self.anchors}
             self._dirty_anchors.clear()
             self._arm_all()
         finally:
@@ -591,6 +663,34 @@ class PersistentKnowledgeStore(KnowledgeStore):
                         "text": detail["text"],
                     }
                 )
+            for (raw_note, slug), native_row in native_anchors.items():
+                note_id = native.as_uuid(raw_note)
+                key = (note_id, slug)
+                if key in self.anchors or key in self._owned_anchors:
+                    continue
+                excerpt = str(native_row.get("excerpt") or "")
+                dict.__setitem__(self.anchors, key, excerpt)
+                try:
+                    offset = int(native_row.get("offset") or 0)
+                except (TypeError, ValueError):
+                    offset = 0
+                detail = {
+                    "kind": str(native_row.get("kind") or "block"),
+                    "starred": bool(native_row.get("starred")),
+                    "offset": offset,
+                    "text": str(native_row.get("text") or ""),
+                }
+                self._anchor_details[key] = detail
+                anchors_by_note.setdefault(str(note_id), []).append(
+                    {
+                        "slug": slug,
+                        "kind": detail["kind"],
+                        "excerpt": excerpt,
+                        "starred": detail["starred"],
+                        "offset": detail["offset"],
+                        "text": detail["text"],
+                    }
+                )
         finally:
             self._hold = held
         for note_id, anchors in anchors_by_note.items():
@@ -725,6 +825,7 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self._owned_cards = {str(card.id) for card in self.review_cards.values()}
         self._owned_recurrences = {str(row.id) for row in self.recurrences.values()}
         self._owned_work = {str(node_id) for node_id in self.work_items}
+        self._owned_anchors = {(note_id, str(slug)) for note_id, slug in self.anchors}
         self._dirty_anchors.clear()
 
     def _adopt_native_edge(self, edge: Edge, native_id: str) -> None:

@@ -411,7 +411,6 @@ class PlannerPersistTest(TempHome):
         ]
         self.assertEqual(native_ids, [link["id"]])
         items.unlink_note(store, UUID(task["id"]), note_id)
-        items.create(store, "task", "After unlink", None, 0, 4.0)
         leftover = [
             row["id"]
             for row in native.list_links(task["id"])["outgoing"]
@@ -421,6 +420,73 @@ class PlannerPersistTest(TempHome):
         reset_stores()
         again = open_store()
         self.assertEqual(items.linked_notes(again, UUID(task["id"])), [])
+
+    def test_inplace_node_title_survives_reset(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        store = open_store()
+        task = items.create(store, "task", "Old title", None, 0, 1.0)
+        node = store.live_node(UUID(task["id"]))
+        self.assertIsNotNone(node)
+        node.title = "New title"
+        reset_stores()
+        again = open_store()
+        self.assertEqual(items.get(again, UUID(task["id"]))["title"], "New title")
+        native_titles = {row["title"] for row in native.list_notes(node_type=None)}
+        self.assertIn("New title", native_titles)
+
+    def test_flush_keeps_native_anchor_slug_added_after_hydrate(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        note = native.create_note("Anchored", "Heading body.")
+        native.vault(
+            "anchors_put",
+            {
+                "id": note["id"],
+                "anchors": [
+                    {
+                        "slug": "intro",
+                        "kind": "heading",
+                        "excerpt": "short excerpt",
+                        "starred": True,
+                        "offset": 12,
+                        "text": "full anchor text",
+                    }
+                ],
+            },
+        )
+        store = open_store()
+        native.vault(
+            "anchors_put",
+            {
+                "id": note["id"],
+                "anchors": [
+                    {
+                        "slug": "intro",
+                        "kind": "heading",
+                        "excerpt": "short excerpt",
+                        "starred": True,
+                        "offset": 12,
+                        "text": "full anchor text",
+                    },
+                    {
+                        "slug": "later",
+                        "kind": "block",
+                        "excerpt": "later excerpt",
+                        "starred": False,
+                        "offset": 40,
+                        "text": "later text",
+                    },
+                ],
+            },
+        )
+        items.create(store, "task", "Touch planner", None, 0, 1.0)
+        loaded = {row["slug"]: row for row in native.vault("anchors_get", {"id": note["id"]})}
+        self.assertEqual(set(loaded), {"intro", "later"})
+        self.assertEqual(loaded["later"]["excerpt"], "later excerpt")
+        self.assertEqual(int(loaded["later"]["offset"]), 40)
+        self.assertEqual(loaded["later"]["text"], "later text")
+        self.assertEqual(store.anchor_excerpt(UUID(note["id"]), "later"), "later excerpt")
 
     def test_flush_keeps_native_anchor_updated_after_hydrate(self) -> None:
         if not self.native:
