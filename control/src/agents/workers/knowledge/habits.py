@@ -188,6 +188,48 @@ def _noon(day: str) -> float | None:
     return datetime(parsed.year, parsed.month, parsed.day, 12, 0, tzinfo=TZ).timestamp()
 
 
+def _latest_period_at(engine: KnowledgeEngine, node_id: str, period: int) -> float | None:
+    latest = None
+    for row in engine.rows(
+        "?[logged_at, period_index] := *habit_log{habit_id, at: logged_at, period_index}, "
+        "habit_id = to_uuid($id)",
+        {"id": node_id},
+    ):
+        if int(row.get("period_index") or 0) != period:
+            continue
+        at = as_float(row.get("logged_at"))
+        if latest is None or at > latest:
+            latest = at
+    return latest
+
+
+def _restore_write(engine: KnowledgeEngine, slug: str, day: str, done: bool) -> None:
+    """Append a fallback row later than any existing log for that habit day."""
+    try:
+        parsed = date.fromisoformat(day)
+    except ValueError:
+        return
+    noon = _noon(day)
+    if noon is None:
+        return
+    node_id = HABIT_NODE_IDS[slug]
+    period = parsed.toordinal()
+    latest = _latest_period_at(engine, node_id, period)
+    start = noon if latest is None else latest
+    with engine.write_lock():
+        at = _next_at(engine, node_id, start)
+        engine.run(
+            LOG_PUT,
+            {
+                "id": node_id,
+                "at": at,
+                "period": period,
+                "outcome": "done" if done else "skipped",
+                "value": 1.0 if done else 0.0,
+            },
+        )
+
+
 def restore_logs(engine: KnowledgeEngine, logs: object) -> dict[str, dict[str, str]]:
     """Merge JSON fallback writes into Cozo. Missing JSON days are not unchecks."""
     if not isinstance(logs, dict):
@@ -200,13 +242,10 @@ def restore_logs(engine: KnowledgeEngine, logs: object) -> dict[str, dict[str, s
         for day, outcome in bucket.items():
             if not isinstance(day, str):
                 continue
-            noon = _noon(day)
-            if noon is None:
-                continue
             if outcome == "done" and day not in current[slug]:
-                checkin(engine, slug, noon, True)
+                _restore_write(engine, slug, day, True)
             elif outcome == "skipped" and day in current[slug]:
-                checkin(engine, slug, noon, False)
+                _restore_write(engine, slug, day, False)
     return load_logs(engine)
 
 

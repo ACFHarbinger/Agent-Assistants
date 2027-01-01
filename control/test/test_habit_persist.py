@@ -23,6 +23,7 @@ LISBON = ZoneInfo("Europe/Lisbon")
 BEFORE_START = datetime(2026, 12, 30, 3, 30, tzinfo=LISBON).timestamp()
 AT_START = datetime(2026, 12, 30, 4, 0, tzinfo=LISBON).timestamp()
 NOON = datetime(2026, 12, 30, 12, 0, tzinfo=LISBON).timestamp()
+AFTERNOON = datetime(2026, 12, 30, 15, 0, tzinfo=LISBON).timestamp()
 SCRATCH = Path.home() / "RoguePlay-Data" / "agent-scratch" / "grok-sm-habit"
 HABIT_IDS = ["sleep", "walk", "outside", "exercise"]
 
@@ -264,6 +265,58 @@ class HabitCozoPersistTest(ScratchHomeCase):
         loaded = store.habits_load()
         self.assertEqual(loaded["walk"].get("2026-12-30"), "done")
         self.assertEqual(loaded["sleep"].get("2026-12-30"), "done")
+
+    def test_afternoon_fallback_uncheck_survives_worker_recovery(self) -> None:
+        status, _, checked = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": True, "now": AFTERNOON}
+        )
+        self.assertEqual(status, 200, checked)
+        workers.stop_all()
+        missing = mock.patch.dict(os.environ, {"CA_WORKER_PYTHON": str(self.home / "no-python")})
+        missing.start()
+        self.addCleanup(missing.stop)
+        drop_habit_cache()
+        status, _, unchecked = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": False, "now": AFTERNOON}
+        )
+        self.assertEqual(status, 200, unchecked)
+        missing.stop()
+        workers.stop_all()
+        drop_habit_cache()
+        status, _, body = self.call("GET", f"/today?now={AFTERNOON}")
+        self.assertEqual(status, 200, body)
+        walk = next(row for row in body["habits"] if row["id"] == "walk")
+        self.assertFalse(walk["done"])
+        loaded = store.habits_load()
+        self.assertNotIn("2026-12-30", loaded["walk"])
+
+    def test_afternoon_fallback_recheck_survives_worker_recovery(self) -> None:
+        status, _, checked = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": True, "now": AFTERNOON}
+        )
+        self.assertEqual(status, 200, checked)
+        status, _, cleared = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": False, "now": AFTERNOON}
+        )
+        self.assertEqual(status, 200, cleared)
+        workers.stop_all()
+        missing = mock.patch.dict(os.environ, {"CA_WORKER_PYTHON": str(self.home / "no-python")})
+        missing.start()
+        self.addCleanup(missing.stop)
+        drop_habit_cache()
+        status, _, again = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": True, "now": AFTERNOON}
+        )
+        self.assertEqual(status, 200, again)
+        missing.stop()
+        workers.stop_all()
+        drop_habit_cache()
+        status, _, body = self.call("GET", f"/today?now={AFTERNOON}")
+        self.assertEqual(status, 200, body)
+        walk = next(row for row in body["habits"] if row["id"] == "walk")
+        self.assertTrue(walk["done"])
+        loaded = store.habits_load()
+        self.assertEqual(loaded["walk"].get("2026-12-30"), "done")
 
 
 class HabitTodayShapeTest(ServerCase):
