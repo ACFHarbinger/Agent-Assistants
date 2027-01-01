@@ -142,8 +142,12 @@ def drop_review_log(log_id: str) -> None:
     store.vault("planner_log_rm", {"id": log_id})
 
 
-def put_edge(edge: dict[str, Any]) -> None:
-    store.vault("planner_edge_put", edge)
+def put_edge(edge: dict[str, Any]) -> str | None:
+    result = store.vault("planner_edge_put", edge)
+    if isinstance(result, dict) and result.get("id") is not None:
+        return str(result["id"])
+    edge_id = edge.get("id")
+    return None if edge_id is None else str(edge_id)
 
 
 def retract_edge(edge_id: str) -> None:

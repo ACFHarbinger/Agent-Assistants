@@ -53,10 +53,12 @@ class PersistDict(dict):
     def __setitem__(self, key: Any, value: Any) -> None:
         value = self._owner.watch(value)
         super().__setitem__(key, value)
+        self._owner.note_mapping_write(self, key)
         self._owner.touch()
 
     def __delitem__(self, key: Any) -> None:
         super().__delitem__(key)
+        self._owner.note_mapping_write(self, key)
         self._owner.touch()
 
     def pop(self, key: Any, *args: Any) -> Any:
@@ -66,6 +68,7 @@ class PersistDict(dict):
             if args:
                 return args[0]
             raise KeyError(key)
+        self._owner.note_mapping_write(self, key)
         self._owner.touch()
         return found
 
@@ -116,6 +119,7 @@ class PersistList(list):
 
     def __delitem__(self, key: Any) -> None:
         super().__delitem__(key)
+        self._owner.note_mapping_write(self, key)
         self._owner.touch()
 
     def pop(self, index: int = -1) -> Any:
@@ -158,6 +162,7 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self._owned_recurrences: set[str] = set()
         self._owned_work: set[str] = set()
         self._anchor_details: dict[tuple[Any, str], dict[str, Any]] = {}
+        self._dirty_anchors: set[tuple[Any, str]] = set()
 
     def watch(self, value: Any) -> Any:
         if isinstance(value, list) and not isinstance(value, PersistList):
@@ -194,6 +199,39 @@ class PersistentKnowledgeStore(KnowledgeStore):
             return
         self.flush()
 
+    def note_mapping_write(self, mapping: PersistDict, key: Any) -> None:
+        if mapping is self.anchors and isinstance(key, tuple) and len(key) == 2:
+            self._dirty_anchors.add((key[0], str(key[1])))
+
+    def link(self, from_id: Any, to_id: Any, edge_type: str, now: float) -> Any:
+        for edge in self.live_edges():
+            if edge.from_id == from_id and edge.to_id == to_id and edge.edge_type == edge_type:
+                return edge.id
+        native_id = self._native_edge_id(from_id, to_id, edge_type)
+        if native_id is not None:
+            created = now
+            for row in native.live_edges():
+                if str(row.get("id")) == str(native_id):
+                    created = native.as_float(row.get("created_at"), now)
+                    break
+            self.edges[native_id] = Edge(native_id, from_id, to_id, edge_type, created)
+            return native_id
+        return super().link(from_id, to_id, edge_type, now)
+
+    def _native_edge_id(self, from_id: Any, to_id: Any, edge_type: str) -> Any:
+        try:
+            rows = native.live_edges()
+        except JobError:
+            return None
+        for row in rows:
+            if (
+                str(row.get("from_id")) == str(from_id)
+                and str(row.get("to_id")) == str(to_id)
+                and str(row.get("edge_type") or "") == edge_type
+            ):
+                return native.as_uuid(row.get("id"))
+        return None
+
     def hydrate(self) -> None:
         self._hold = True
         try:
@@ -205,6 +243,7 @@ class PersistentKnowledgeStore(KnowledgeStore):
             self._owned_cards = {str(card.id) for card in self.review_cards.values()}
             self._owned_recurrences = {str(row.id) for row in self.recurrences.values()}
             self._owned_work = {str(node_id) for node_id in self.work_items}
+            self._dirty_anchors.clear()
             self._arm_all()
         finally:
             self._hold = False
@@ -519,23 +558,41 @@ class PersistentKnowledgeStore(KnowledgeStore):
             for row in native.live_anchors()
         }
         anchors_by_note: dict[str, list[dict[str, Any]]] = {}
-        for (note_id, slug), excerpt in self.anchors.items():
-            key = (note_id, slug)
-            cached = self._anchor_details.get(key) or native_anchors.get((str(note_id), slug), {})
-            try:
-                offset = int(cached.get("offset") or 0)
-            except (TypeError, ValueError):
-                offset = 0
-            anchors_by_note.setdefault(str(note_id), []).append(
-                {
-                    "slug": slug,
-                    "kind": str(cached.get("kind") or "block"),
-                    "excerpt": excerpt,
-                    "starred": bool(cached.get("starred")),
+        held = self._hold
+        self._hold = True
+        try:
+            for (note_id, slug), excerpt in list(self.anchors.items()):
+                key = (note_id, slug)
+                native_row = native_anchors.get((str(note_id), slug))
+                if key not in self._dirty_anchors and native_row is not None:
+                    source = native_row
+                    excerpt = str(native_row.get("excerpt") or "")
+                    dict.__setitem__(self.anchors, key, excerpt)
+                else:
+                    source = self._anchor_details.get(key) or native_row or {}
+                try:
+                    offset = int(source.get("offset") or 0)
+                except (TypeError, ValueError):
+                    offset = 0
+                detail = {
+                    "kind": str(source.get("kind") or "block"),
+                    "starred": bool(source.get("starred")),
                     "offset": offset,
-                    "text": str(cached.get("text") or ""),
+                    "text": str(source.get("text") or ""),
                 }
-            )
+                self._anchor_details[key] = detail
+                anchors_by_note.setdefault(str(note_id), []).append(
+                    {
+                        "slug": slug,
+                        "kind": detail["kind"],
+                        "excerpt": excerpt,
+                        "starred": detail["starred"],
+                        "offset": detail["offset"],
+                        "text": detail["text"],
+                    }
+                )
+        finally:
+            self._hold = held
         for note_id, anchors in anchors_by_note.items():
             if note_id not in live_ids:
                 continue
@@ -596,13 +653,20 @@ class PersistentKnowledgeStore(KnowledgeStore):
                     native.retract_edge(edge_id)
                 except JobError:
                     continue
-        for edge in self.edges.values():
-            if not edge.live:
-                continue
-            try:
-                native.put_edge(_edge_dump(edge))
-            except JobError:
-                continue
+        held = self._hold
+        self._hold = True
+        try:
+            for edge in list(self.edges.values()):
+                if not edge.live:
+                    continue
+                try:
+                    kept = native.put_edge(_edge_dump(edge))
+                except JobError:
+                    continue
+                if kept and kept != str(edge.id):
+                    self._adopt_native_edge(edge, kept)
+        finally:
+            self._hold = held
         live_cards = {str(card.id): card for card in self.review_cards.values()}
         native_cards = {str(row.get("id")): row for row in native.review_cards()}
         for card_id in native_cards:
@@ -619,13 +683,13 @@ class PersistentKnowledgeStore(KnowledgeStore):
             except JobError:
                 continue
         live_card_ids = set(live_cards)
-        live_log_ids = {str(row.id) for row in self.review_logs}
+        deleted_owned_cards = self._owned_cards - live_card_ids
         for row in native.review_logs():
             log_id = str(row.get("id") or "")
             card_id = str(row.get("card_id") or "")
             if not log_id:
                 continue
-            if card_id not in live_card_ids or log_id not in live_log_ids:
+            if card_id in deleted_owned_cards:
                 try:
                     native.drop_review_log(log_id)
                 except JobError:
@@ -661,6 +725,16 @@ class PersistentKnowledgeStore(KnowledgeStore):
         self._owned_cards = {str(card.id) for card in self.review_cards.values()}
         self._owned_recurrences = {str(row.id) for row in self.recurrences.values()}
         self._owned_work = {str(node_id) for node_id in self.work_items}
+        self._dirty_anchors.clear()
+
+    def _adopt_native_edge(self, edge: Edge, native_id: str) -> None:
+        adopted = native.as_uuid(native_id)
+        if adopted == edge.id:
+            return
+        dict.pop(self.edges, edge.id, None)
+        object.__setattr__(edge, "id", adopted)
+        dict.__setitem__(self.edges, adopted, edge)
+        self.arm(edge)
 
 
 def _node_dump(row: Node) -> dict[str, Any]:

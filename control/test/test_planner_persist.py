@@ -347,6 +347,128 @@ class PlannerPersistTest(TempHome):
         ]
         self.assertEqual(native_logs, [])
 
+    def test_flush_keeps_native_review_logs_created_after_hydrate(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        from src.agents.review import cards
+
+        store = open_store()
+        note_id = store.create_note("Attention", 1.0)
+        card = cards.create_card(store, note_id, 1.0, front="What is attention?", back="Focus.")
+        owned_log = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        planner_persist.put_review_log(
+            {
+                "id": owned_log,
+                "card_id": card["id"],
+                "rating": Rating.GOOD.value,
+                "at": 2.0,
+                "state_before": "new",
+                "elapsed_days": 0.0,
+                "scheduled_days": 1.0,
+                "stability": 1.0,
+                "difficulty": 5.0,
+            }
+        )
+        later_note = native.create_note("Later card note", "Body.")
+        later_card = native.create_card(later_note["id"], "Later front", "Later back")
+        later_log = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        planner_persist.put_review_log(
+            {
+                "id": later_log,
+                "card_id": later_card["id"],
+                "rating": Rating.HARD.value,
+                "at": 3.0,
+                "state_before": "new",
+                "elapsed_days": 0.0,
+                "scheduled_days": 1.0,
+                "stability": 1.0,
+                "difficulty": 5.0,
+            }
+        )
+        items.create(store, "task", "Unrelated write", None, 0, 4.0)
+        kept = {str(row.get("id")) for row in planner_persist.review_logs()}
+        self.assertIn(owned_log, kept)
+        self.assertIn(later_log, kept)
+
+    def test_link_note_adopts_native_concerns_created_after_hydrate(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        store = open_store()
+        task = items.create(store, "task", "Write intro", None, 0, 1.0)
+        note_id = store.create_note("Lemma", 1.0)
+        link = native.create_link(task["id"], str(note_id), "CONCERNS")
+        items.link_note(store, UUID(task["id"]), note_id, 3.0)
+        live_ids = {
+            str(edge.id)
+            for edge in store.live_edges()
+            if edge.edge_type == "CONCERNS" and str(edge.from_id) == task["id"]
+        }
+        self.assertEqual(live_ids, {link["id"]})
+        native_ids = [
+            row["id"]
+            for row in native.list_links(task["id"])["outgoing"]
+            if row["edge_type"] == "CONCERNS"
+        ]
+        self.assertEqual(native_ids, [link["id"]])
+        items.unlink_note(store, UUID(task["id"]), note_id)
+        items.create(store, "task", "After unlink", None, 0, 4.0)
+        leftover = [
+            row["id"]
+            for row in native.list_links(task["id"])["outgoing"]
+            if row["edge_type"] == "CONCERNS"
+        ]
+        self.assertEqual(leftover, [])
+        reset_stores()
+        again = open_store()
+        self.assertEqual(items.linked_notes(again, UUID(task["id"])), [])
+
+    def test_flush_keeps_native_anchor_updated_after_hydrate(self) -> None:
+        if not self.native:
+            self.skipTest("knowledge worker is not available")
+        note = native.create_note("Anchored", "Heading body.")
+        native.vault(
+            "anchors_put",
+            {
+                "id": note["id"],
+                "anchors": [
+                    {
+                        "slug": "intro",
+                        "kind": "heading",
+                        "excerpt": "short excerpt",
+                        "starred": True,
+                        "offset": 12,
+                        "text": "full anchor text",
+                    }
+                ],
+            },
+        )
+        store = open_store()
+        native.vault(
+            "anchors_put",
+            {
+                "id": note["id"],
+                "anchors": [
+                    {
+                        "slug": "intro",
+                        "kind": "heading",
+                        "excerpt": "updated excerpt",
+                        "starred": False,
+                        "offset": 99,
+                        "text": "updated text",
+                    }
+                ],
+            },
+        )
+        items.create(store, "task", "Touch planner", None, 0, 1.0)
+        loaded = native.vault("anchors_get", {"id": note["id"]})
+        self.assertEqual(len(loaded), 1)
+        row = loaded[0]
+        self.assertEqual(row["excerpt"], "updated excerpt")
+        self.assertFalse(row["starred"])
+        self.assertEqual(int(row["offset"]), 99)
+        self.assertEqual(row["text"], "updated text")
+        self.assertEqual(store.anchor_excerpt(UUID(note["id"]), "intro"), "updated excerpt")
+
 
 if __name__ == "__main__":
     unittest.main()
