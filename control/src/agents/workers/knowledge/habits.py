@@ -189,33 +189,24 @@ def _noon(day: str) -> float | None:
 
 
 def restore_logs(engine: KnowledgeEngine, logs: object) -> dict[str, dict[str, str]]:
-    """Apply a JSON fallback snapshot onto Cozo, including later unchecks."""
+    """Merge JSON fallback writes into Cozo. Missing JSON days are not unchecks."""
     if not isinstance(logs, dict):
         raise JobError("logs must be an object", 400)
     current = load_logs(engine)
-    desired = _empty_logs()
     for slug, _title in HABITS:
         bucket = logs.get(slug)
         if not isinstance(bucket, dict):
             continue
         for day, outcome in bucket.items():
-            if isinstance(day, str) and outcome == "done":
-                desired[slug][day] = "done"
-    for slug, _title in HABITS:
-        for day in desired[slug]:
-            if day in current[slug]:
+            if not isinstance(day, str):
                 continue
             noon = _noon(day)
             if noon is None:
                 continue
-            checkin(engine, slug, noon, True)
-        for day in current[slug]:
-            if day in desired[slug]:
-                continue
-            noon = _noon(day)
-            if noon is None:
-                continue
-            checkin(engine, slug, noon, False)
+            if outcome == "done" and day not in current[slug]:
+                checkin(engine, slug, noon, True)
+            elif outcome == "skipped" and day in current[slug]:
+                checkin(engine, slug, noon, False)
     return load_logs(engine)
 
 

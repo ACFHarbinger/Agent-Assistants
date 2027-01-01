@@ -232,6 +232,39 @@ class HabitCozoPersistTest(ScratchHomeCase):
         loaded = store.habits_load()
         self.assertNotIn("2026-12-30", loaded["walk"])
 
+    def test_partial_json_after_cache_delete_does_not_drop_cozo_days(self) -> None:
+        status, _, checked = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": True, "now": NOON}
+        )
+        self.assertEqual(status, 200, checked)
+        store_path().unlink(missing_ok=True)
+        drop_habit_cache()
+        status, _, body = self.call("GET", f"/today?now={NOON}")
+        self.assertEqual(status, 200, body)
+        walk = next(row for row in body["habits"] if row["id"] == "walk")
+        self.assertTrue(walk["done"])
+        workers.stop_all()
+        missing = mock.patch.dict(os.environ, {"CA_WORKER_PYTHON": str(self.home / "no-python")})
+        missing.start()
+        self.addCleanup(missing.stop)
+        drop_habit_cache()
+        store_path().unlink(missing_ok=True)
+        status, _, slept = self.call(
+            "POST", "/today/habits/sleep/checkin", {"done": True, "now": NOON}
+        )
+        self.assertEqual(status, 200, slept)
+        missing.stop()
+        workers.stop_all()
+        drop_habit_cache()
+        status, _, recovered = self.call("GET", f"/today?now={NOON}")
+        self.assertEqual(status, 200, recovered)
+        by_id = {row["id"]: row for row in recovered["habits"]}
+        self.assertTrue(by_id["walk"]["done"])
+        self.assertTrue(by_id["sleep"]["done"])
+        loaded = store.habits_load()
+        self.assertEqual(loaded["walk"].get("2026-12-30"), "done")
+        self.assertEqual(loaded["sleep"].get("2026-12-30"), "done")
+
 
 class HabitTodayShapeTest(ServerCase):
     def setUp(self) -> None:

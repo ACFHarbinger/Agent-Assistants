@@ -133,6 +133,7 @@ def _load_from_cozo() -> dict[str, dict[str, str]] | None:
         disk = _disk_snapshot()
         if disk is not None:
             loaded = _normalize(knowledge_habits.restore_logs(disk))
+        _save_to_disk(loaded)
         return loaded
     except JobError as exc:
         if exc.status in _UNAVAILABLE:
@@ -159,6 +160,7 @@ def list_today(now: float) -> list[dict[str, Any]]:
     rows = []
     for hid, title in HABITS:
         outcome = logs.get(hid, {}).get(day)
+        shown = outcome if outcome == "done" else None
         rows.append(
             {
                 "id": hid,
@@ -167,8 +169,8 @@ def list_today(now: float) -> list[dict[str, Any]]:
                 "period": "day",
                 "tz": TIMEZONE,
                 "day": day,
-                "done": outcome == "done",
-                "outcome": outcome,
+                "done": shown == "done",
+                "outcome": shown,
             }
         )
     return rows
@@ -187,15 +189,15 @@ def list_week(now: float) -> dict[str, Any]:
         logged = []
         for hid, title in HABITS:
             outcome = logs.get(hid, {}).get(iso)
-            if outcome is None:
+            if outcome != "done":
                 continue
             logged.append(
                 {
                     "id": hid,
                     "title": title,
                     "day": iso,
-                    "done": outcome == "done",
-                    "outcome": outcome,
+                    "done": True,
+                    "outcome": "done",
                 }
             )
         days.append({"day": iso, "habits": logged})
@@ -217,7 +219,7 @@ def checkin(habit_id: str, now: float, done: bool) -> dict[str, Any]:
         if done:
             bucket[day] = "done"
         else:
-            bucket.pop(day, None)
+            bucket[day] = "skipped"
         if _COZO.get(home):
             try:
                 knowledge_habits.checkin(habit_id, now, done)
