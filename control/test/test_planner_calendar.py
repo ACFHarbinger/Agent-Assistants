@@ -52,7 +52,9 @@ class CalendarTests(unittest.TestCase):
 
     def test_window_tells_events_blocks_and_deadlines_apart(self) -> None:
         day = monday()
-        event = cal.create_event(self.store, " Seminar ", block(day + 9 * HOUR, day + 10 * HOUR), 1.0)
+        event = cal.create_event(
+            self.store, " Seminar ", block(day + 9 * HOUR, day + 10 * HOUR), 1.0
+        )
         blocked = task(self.store, "Write proof", block(day + 11 * HOUR, day + 12 * HOUR))
         due = task(self.store, "Submit", deadline(day + 17 * HOUR))
         both = task(
@@ -65,7 +67,9 @@ class CalendarTests(unittest.TestCase):
         items.change_status(self.store, due, "done", 2.0)
         entries = cal.window(self.store, day, day + DAY)
         self.assertEqual(titles(entries), ["Seminar", "Write proof", "Review", "Submit", "Review"])
-        self.assertEqual([e["kind"] for e in entries], ["block", "block", "block", "deadline", "deadline"])
+        self.assertEqual(
+            [e["kind"] for e in entries], ["block", "block", "block", "deadline", "deadline"]
+        )
         self.assertEqual(UUID(entries[0]["node_id"]), event)
         self.assertEqual(entries[0]["node_type"], "event")
         self.assertIsNone(entries[0]["status"])
@@ -97,7 +101,9 @@ class CalendarTests(unittest.TestCase):
             return cal.window(self.store, monday(), monday() + 14 * DAY)
 
         entries = two_weeks()
-        self.assertEqual(starts(entries), [first, first + 2 * DAY, first + 7 * DAY, first + 9 * DAY])
+        self.assertEqual(
+            starts(entries), [first, first + 2 * DAY, first + 7 * DAY, first + 9 * DAY]
+        )
         self.assertTrue(all(e["recurrence_id"] == str(series) for e in entries))
         self.assertTrue(all(e["ends_at"] == e["starts_at"] + HOUR for e in entries))
         keys = [e["occurrence_key"] for e in entries]
@@ -148,7 +154,9 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(entries[0]["starts_at"], utc(2026, 6, 30, 15))
         self.assertTrue(all(e["all_day"] for e in entries))
 
-    def test_a_repeating_deadline_gives_deadlines_and_a_repeating_block_keeps_its_one_deadline(self) -> None:
+    def test_a_repeating_deadline_gives_deadlines_and_a_repeating_block_keeps_its_one_deadline(
+        self,
+    ) -> None:
         due = monday() + 17 * HOUR
         report = task(self.store, "Weekly report", deadline(due))
         cal.set_recurrence(self.store, report, "FREQ=WEEKLY", "schedule")
@@ -212,6 +220,27 @@ class CalendarTests(unittest.TestCase):
     def test_refuses_an_inverted_window(self) -> None:
         with self.assertRaises(KnowledgeError):
             cal.window(self.store, monday() + DAY, monday())
+
+    def test_split_series_keeps_count_on_the_new_half(self) -> None:
+        first = monday() + 9 * HOUR
+        event = cal.create_event(self.store, "Stand-up", block(first, first + HOUR), 1.0)
+        series = cal.set_recurrence(self.store, event, "FREQ=DAILY;COUNT=6", "schedule")
+        with self.assertRaises(KnowledgeError):
+            cal.split_recurrence(self.store, series, "2026-03-02T09:00:00", 1.0)
+        result = cal.split_recurrence(self.store, series, "2026-03-05T09:00:00", 1.0)
+        self.assertEqual(result["new_rrule"], "FREQ=DAILY;COUNT=3")
+        entries = cal.window(self.store, monday(), monday() + 8 * DAY)
+        self.assertEqual(
+            [row["occurrence_key"] for row in entries],
+            [
+                "2026-03-02T09:00:00",
+                "2026-03-03T09:00:00",
+                "2026-03-04T09:00:00",
+                "2026-03-05T09:00:00",
+                "2026-03-06T09:00:00",
+                "2026-03-07T09:00:00",
+            ],
+        )
 
 
 if __name__ == "__main__":

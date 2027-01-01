@@ -10,15 +10,17 @@ from __future__ import annotations
 import time
 from uuid import UUID
 
+from src.agents.planner import calendar as cal
+from src.agents.planner import ics, items
+from src.agents.planner.calendar import schedule_from_json
 from src.agents.planner.errors import KnowledgeError
 from src.agents.planner.store import open_store
-from src.agents.planner import calendar as cal
-from src.agents.planner import items
-from src.agents.planner.calendar import schedule_from_json
 from src.agents.routes import ANY, OVERSEER, Route
 from src.agents.routes import _body as b
 from src.shared.errors import JobError
 from src.shared.request import Request
+
+ICS_BODY_LIMIT = ics.MAX_BYTES + 65_536
 
 
 def _run(work):
@@ -254,6 +256,77 @@ def log_occurrence(request: Request) -> None:
     _run(lambda store: cal.log_occurrence(store, rid, key, outcome, at))
 
 
+def split_series_route(request: Request) -> dict:
+    data = b.body_of(request)
+    rid = _uuid(request.args[0] or "")
+    key = b.text_arg(data, "occurrence_key")
+    now = _now(request, data)
+    return _run(lambda store: cal.split_recurrence(store, rid, key, now))
+
+
+def _import_args(request: Request) -> tuple[str | None, str | None, str, float]:
+    if request.json:
+        data = b.body_of(request)
+        path = b.opt_text_arg(data, "path")
+        text = b.opt_text_arg(data, "text")
+        timezone = b.opt_text_arg(data, "timezone") or "UTC"
+        now = _now(request, data)
+        return path, text, timezone, now
+    path = request.q("path", None)
+    text = request.q("text", None)
+    timezone = request.q("timezone", None) or "UTC"
+    return path, text, timezone, _now(request)
+
+
+def import_ics(request: Request) -> dict:
+    path, text, timezone, now = _import_args(request)
+    if bool(path) == bool(text):
+        raise JobError("provide exactly one of path or text")
+
+    def work(store):
+        if path:
+            return ics.import_file(store, path, timezone, now).as_dict()
+        assert text is not None
+        return ics.import_text(store, text, timezone, now).as_dict()
+
+    return _run(work)
+
+
+def _export_path(request: Request) -> str | None:
+    if request.json:
+        data = b.body_of(request)
+        return b.opt_text_arg(data, "path")
+    return request.q("path", None)
+
+
+def export_ics(request: Request) -> dict:
+    return _export_ics(request, write=False)
+
+
+def export_ics_file(request: Request) -> dict:
+    return _export_ics(request, write=True)
+
+
+def _export_ics(request: Request, *, write: bool) -> dict:
+    path = _export_path(request)
+    if path and not write:
+        raise JobError("GET export returns ICS text; POST a path to write a file")
+    if write and not path:
+        raise JobError("path is required")
+
+    def work(store):
+        text, report = ics.export_text(store)
+        payload = report.as_dict()
+        payload["ics"] = text
+        if write:
+            written = ics.export_file(store, path or "")
+            payload["events"] = written.events
+            payload["path"] = str(ics.checked_ics_path(path or "", must_exist=True))
+        return payload
+
+    return _run(work)
+
+
 ROUTES = (
     Route("GET", "/ca/planner/items", ANY, list_items),
     Route("POST", "/ca/planner/items", OVERSEER, create_item),
@@ -277,4 +350,13 @@ ROUTES = (
     Route("POST", "/ca/planner/recurrence/{id}/exceptions", OVERSEER, set_exception),
     Route("DELETE", "/ca/planner/recurrence/{id}/exceptions", OVERSEER, clear_exception),
     Route("POST", "/ca/planner/recurrence/{id}/log", OVERSEER, log_occurrence),
+    Route("POST", "/ca/planner/recurrence/{id}/split", OVERSEER, split_series_route),
+    Route("GET", "/ca/planner/ics/import", OVERSEER, import_ics),
+    Route("POST", "/ca/planner/ics/import", OVERSEER, import_ics),
+    Route("GET", "/ca/planner/ics/export", ANY, export_ics),
+    Route("POST", "/ca/planner/ics/export", OVERSEER, export_ics_file),
 )
+
+BODY_LIMITS = {
+    ("POST", "/ca/planner/ics/import"): ICS_BODY_LIMIT,
+}
