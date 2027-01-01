@@ -107,13 +107,13 @@ def similar_notes(engine: KnowledgeEngine, note_id: str, k: int = 10) -> list[di
 
 
 def search_semantic(engine: KnowledgeEngine, query: str, limit: int = 10) -> list[dict[str, Any]]:
+    require_matching_index(engine)
     query = query.strip()
     if not query:
         return []
     limit = max(1, min(int(limit), 50))
     if not has_words(query):
         return []
-    require_matching_index(engine)
     vector = current_embedder().embed(query)
     rows = engine.rows(
         "?[id, title, path, dist] := "

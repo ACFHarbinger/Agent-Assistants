@@ -48,6 +48,7 @@ def _get_note(engine: KnowledgeEngine, note_id: str) -> dict[str, Any] | None:
 
 def _put_note(engine: KnowledgeEngine, record: dict[str, Any]) -> None:
     note_id = _required_id(record)
+    semantic.require_matching_index(engine)
     with engine.write_lock():
         engine.run(
             "?[id, title, path, created_at, updated_at, node_type, supertags, links] := "

@@ -149,6 +149,22 @@ class KnowledgeSemanticIndexTest(unittest.TestCase):
         with self.assertRaises(JobError) as similar:
             semantic.similar_notes(self.engine, notes.list_notes(self.engine)[0]["id"], k=5)
         self.assertEqual(similar.exception.status, 409)
+        before = notes.list_notes(self.engine)
+        with self.assertRaises(JobError) as created:
+            notes.create_note(self.engine, "Tidal energy", "The moon pulls the oceans.")
+        self.assertEqual(created.exception.status, 409)
+        self.assertEqual(
+            [row["title"] for row in notes.list_notes(self.engine)],
+            [row["title"] for row in before],
+        )
+        original = before[0]
+        with self.assertRaises(JobError) as updated:
+            notes.update_note(self.engine, original["id"], body="Adam fails badly on them.")
+        self.assertEqual(updated.exception.status, 409)
+        self.assertEqual(notes.get_note(self.engine, original["id"])["body"], original["body"])
+        with self.assertRaises(JobError) as empty:
+            semantic.search_semantic(self.engine, "", limit=5)
+        self.assertEqual(empty.exception.status, 409)
         report = semantic.reindex(self.engine)
         self.assertEqual(report["model"], FAKE_MODEL_ID)
         hits = semantic.search_semantic(self.engine, "sparse gradients", limit=5)
@@ -208,6 +224,11 @@ class MiniLMOptInTest(unittest.TestCase):
         with self.assertRaises(JobError) as caught:
             semantic.search_semantic(self.engine, "sparse gradients", limit=5)
         self.assertEqual(caught.exception.status, 409)
+        before = notes.list_notes(self.engine)
+        with self.assertRaises(JobError) as created:
+            notes.create_note(self.engine, "Tidal energy", "The moon pulls the oceans.")
+        self.assertEqual(created.exception.status, 409)
+        self.assertEqual(len(notes.list_notes(self.engine)), len(before))
         report = semantic.reindex(self.engine)
         self.assertEqual(report["model"], MINILM_MODEL_ID)
         hits = semantic.search_semantic(self.engine, "sparse gradients", limit=5)
