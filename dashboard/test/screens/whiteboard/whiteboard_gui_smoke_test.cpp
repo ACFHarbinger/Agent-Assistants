@@ -287,6 +287,23 @@ int main(int argc, char* argv[]) {
   }
   check(late_put.detached_board_window("b1") == nullptr,
         "closing before a failed layout PUT returns does not crash");
+
+  control.delay("GET /ca/whiteboard/b1", 400);
+  control.delay("GET /ca/whiteboard/b1/layout", 400);
+  WhiteboardWidget late_open;
+  late_open.set_api(control.make_client(&late_open));
+  late_open.set_boards({{"b1", "Morning Board", "Boards/Morning Board.md", {"Whiteboard"}}});
+  late_open.open_detached_board("b1");
+  QWidget* open_window = late_open.detached_board_window("b1");
+  check(open_window != nullptr, "late-open detached window exists");
+  if (open_window) open_window->close();
+  QElapsedTimer open_wait;
+  open_wait.start();
+  while (open_wait.elapsed() < 1200) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  check(late_open.detached_board_window("b1") == nullptr,
+        "closing while the board load is in flight does not crash");
 #endif
 
   if (failures == 0) std::cout << "whiteboard_gui_smoke_test OK\n";

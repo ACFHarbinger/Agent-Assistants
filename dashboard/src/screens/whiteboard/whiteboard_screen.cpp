@@ -167,7 +167,7 @@ void WhiteboardWidget::build_ui() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
     if (!api_) return;
     api_->post_json(QString::fromStdString(boards_path()),
-                    json_object(create_board_body(title.toStdString())),
+                    json_object(create_board_body(title.toStdString())), this,
                     [this](const ApiResponse& resp) {
                       if (!resp.ok) {
                         status_strip_->set_error(resp.error);
@@ -321,7 +321,7 @@ void WhiteboardWidget::show_picker() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
   status_strip_->set_loading(QStringLiteral("Loading whiteboards…"));
-  api_->get_json(QString::fromStdString(boards_path()), [this](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(boards_path()), this, [this](const ApiResponse& resp) {
     if (!resp.ok) {
       status_strip_->set_error(resp.error.isEmpty() ? QStringLiteral("Cannot reach the control server")
                                                     : resp.error);
@@ -352,7 +352,8 @@ int WhiteboardWidget::picker_count() const { return board_list_->count(); }
 void WhiteboardWidget::open_board(const std::string& board_id) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json(QString::fromStdString(board_path(board_id)), [this, board_id](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(board_path(board_id)), this,
+                 [this, board_id](const ApiResponse& resp) {
     if (!resp.ok) {
       status_text_ = "That board note is gone.";
       status_label_->setText(QString::fromStdString(status_text_));
@@ -364,7 +365,8 @@ void WhiteboardWidget::open_board(const std::string& board_id) {
         !parse_note(root, note)) {
       return;
     }
-    api_->get_json(QString::fromStdString(layout_path(board_id)), [this, note](const ApiResponse& layout_resp) {
+    api_->get_json(QString::fromStdString(layout_path(board_id)), this,
+                   [this, note](const ApiResponse& layout_resp) {
       Snapshot snap;
       if (layout_resp.ok) {
         json_lite::Value layout_root;
@@ -422,7 +424,8 @@ void WhiteboardWidget::search_notes(const QString& query) {
   }
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json(QString::fromStdString(search_path(query.toStdString())), [this](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(search_path(query.toStdString())), this,
+                 [this](const ApiResponse& resp) {
     if (!resp.ok) return;
     json_lite::Value root;
     std::vector<NoteHit> hits;
@@ -458,7 +461,7 @@ void WhiteboardWidget::add_hit_as_card(const NoteHit& hit, double x, double y) {
   persist_layout();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json(QString::fromStdString(note_path(hit.id)), [this, x, y](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(note_path(hit.id)), this, [this, x, y](const ApiResponse& resp) {
     if (!resp.ok) return;
     json_lite::Value root;
     NoteRecord loaded;
@@ -689,9 +692,13 @@ void WhiteboardWidget::write_relation(const RelationWrite& write) {
   notes_[note.id] = note;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->patch_json(QString::fromStdString(note_path(write.note_id)),
-                   json_object(patch_relations_body(relation_field(write.kind), *field)),
-                   [this, note](const ApiResponse& resp) {
+  ApiRequest request;
+  request.verb = "PATCH";
+  request.path = QString::fromStdString(note_path(write.note_id));
+  request.body = QJsonDocument(json_object(patch_relations_body(relation_field(write.kind), *field)))
+                     .toJson(QJsonDocument::Compact);
+  request.content_type = "application/json";
+  api_->send(request, this, [this, note](const ApiResponse& resp) {
                      if (!resp.ok) {
                        status_text_ = "Could not write the " +
                                       relation_label(canvas_model_.kind) + " relation.";
