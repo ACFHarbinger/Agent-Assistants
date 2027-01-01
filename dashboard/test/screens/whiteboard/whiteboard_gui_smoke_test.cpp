@@ -96,6 +96,9 @@ int main(int argc, char* argv[]) {
   auto* copied_inner = copied ? copied->findChild<WhiteboardWidget*>() : nullptr;
   check(copied_inner && copied_inner->model().cards().size() == 2,
         "detached window copies the open board cards");
+  QApplication::processEvents();
+  check(copied_inner && copied_inner->model().cards().size() == 2,
+        "detached window keeps the copied cards");
   if (copied) copied->close();
   QApplication::processEvents();
 
@@ -204,6 +207,13 @@ int main(int argc, char* argv[]) {
   QWidget* save_window = saver.detached_board_window("b1");
   auto* save_inner = save_window ? save_window->findChild<WhiteboardWidget*>() : nullptr;
   check(save_inner != nullptr, "connected detached window has an inner board");
+  QElapsedTimer layout_wait;
+  layout_wait.start();
+  while (layout_wait.elapsed() < 500) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  check(save_inner && save_inner->model().cards().size() == 2,
+        "connected detached window keeps the copied cards after layout load");
   if (save_inner) {
     save_inner->set_drop_anchor_choice(std::string());
     save_inner->simulate_drop({"n-a", "Claim", "Notes/Claim.md", 1.0}, 12, 18);
@@ -212,6 +222,7 @@ int main(int argc, char* argv[]) {
     while (save_inner->model().cards().size() < 3 && drop_wait.elapsed() < 5000) {
       QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
+    check(save_inner->model().cards().size() >= 3, "connected drop adds a card before close");
   }
   if (save_window) save_window->close();
   QApplication::processEvents();

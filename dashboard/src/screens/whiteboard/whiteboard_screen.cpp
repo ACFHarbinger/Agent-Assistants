@@ -615,13 +615,15 @@ void WhiteboardWidget::open_detached_board(const std::string& board_id) {
 
   remember_detached(board_id, window);
   window->installEventFilter(new DetachedWindowCloser(window));
-  if (board_.id == board_id) {
+  const bool copied_open_board = board_.id == board_id;
+  if (copied_open_board) {
     inner->show_board(board_, canvas_model_.snapshot(), notes_);
   } else if (!summary.id.empty()) {
     inner->show_board(board_from_summary(summary), Snapshot{});
   }
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
-  if (api_) inner->open_board(board_id);
+  // Reloading a missing layout would replace the copied canvas with an empty board.
+  if (api_ && !copied_open_board) inner->open_board(board_id);
 #endif
   window->show();
 }
