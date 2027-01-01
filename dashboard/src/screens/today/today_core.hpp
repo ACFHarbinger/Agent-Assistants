@@ -4,6 +4,8 @@
 // the four allowed write bodies: habit check-in, inbox capture, card grade,
 // task status.
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,6 +32,22 @@ struct WeekState {
   std::vector<WeekDayRow> days;
 };
 
+struct HoursDayRow {
+  std::string date;
+  bool recorded = false;
+  std::optional<int64_t> hand_minutes;
+  std::optional<int64_t> delegated_minutes;
+};
+
+struct HoursWeek {
+  std::string start;
+  std::string end;
+  std::vector<HoursDayRow> days;
+  int64_t recorded_days = 0;
+  int64_t hand_minutes = 0;
+  int64_t delegated_minutes = 0;
+};
+
 struct TaskRow {
   std::string id;
   std::string title;
@@ -53,6 +71,7 @@ struct TodayState {
   std::string day_start;
   std::vector<HabitRow> habits;
   WeekState week;
+  HoursWeek hours;
   std::vector<TaskRow> inbox;
   std::vector<TaskRow> tasks;
   std::vector<CardRow> cards;

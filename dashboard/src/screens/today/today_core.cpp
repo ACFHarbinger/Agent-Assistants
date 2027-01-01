@@ -67,6 +67,17 @@ HabitRow parse_habit(const Value& v) {
   return row;
 }
 
+HoursDayRow parse_hours_day(const Value& v) {
+  HoursDayRow row;
+  row.date = get_str(v, "date");
+  if (row.date.empty()) row.date = get_str(v, "day");
+  row.recorded = get_bool(v, "recorded");
+  if (!row.recorded) return row;
+  row.hand_minutes = v.opt_int("hand_minutes");
+  row.delegated_minutes = v.opt_int("delegated_minutes");
+  return row;
+}
+
 }  // namespace
 
 TodayState parse_today(const std::string& json_text, std::string* error) {
@@ -101,6 +112,21 @@ TodayState parse_today(const std::string& json_text, std::string* error) {
         }
         state.week.days.push_back(std::move(day));
       }
+    }
+  }
+  if (const Value* hours = root.find("hours"); hours && hours->is_object()) {
+    state.hours.start = get_str(*hours, "start");
+    state.hours.end = get_str(*hours, "end");
+    if (const Value* days = hours->find("days"); days && days->is_array()) {
+      for (const Value& day_val : days->arr_val) {
+        if (!day_val.is_object()) continue;
+        state.hours.days.push_back(parse_hours_day(day_val));
+      }
+    }
+    if (const Value* totals = hours->find("totals"); totals && totals->is_object()) {
+      state.hours.recorded_days = totals->int_or("recorded_days");
+      state.hours.hand_minutes = totals->int_or("hand_minutes");
+      state.hours.delegated_minutes = totals->int_or("delegated_minutes");
     }
   }
   auto read_tasks = [](const Value& root, const char* key, std::vector<TaskRow>& out) {

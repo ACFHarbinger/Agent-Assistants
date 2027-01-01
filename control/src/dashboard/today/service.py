@@ -11,6 +11,7 @@ from src.agents.planner.errors import KnowledgeError
 from src.agents.planner.store import open_store
 from src.agents.review import cards, queue
 from src.agents.review.fsrs import Rating
+from src.dashboard import time_log
 from src.dashboard.today import habits
 from src.dashboard.today.day import (
     TIMEZONE,
@@ -99,6 +100,7 @@ def snapshot(now: float) -> dict[str, Any]:
             "day_start": "04:00",
             "habits": habits.list_today(now),
             "week": habits.list_week(now),
+            "hours": time_log.list_week(now),
             "inbox": inbox,
             "tasks": tasks,
             "cards": cards_due,

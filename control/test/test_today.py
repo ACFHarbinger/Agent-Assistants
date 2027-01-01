@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from src.agents.planner.store import open_store, reset_stores
 from src.agents.review import cards
+from src.dashboard import time_log
 from src.dashboard.today.day import habit_day_iso
 from src.dashboard.today.habits import drop_habit_cache, reset_habits, store_path
 
@@ -22,6 +25,11 @@ NOON = datetime(2026, 12, 30, 12, 0, tzinfo=LISBON).timestamp()
 class TodayRoutesTest(ServerCase):
     def setUp(self) -> None:
         super().setUp()
+        data = self.home / "rp-data"
+        data.mkdir()
+        env_patch = patch.dict(os.environ, {"ROGUE_PLAY_DATA": str(data)}, clear=False)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         reset_stores()
         reset_habits()
         self.start()
@@ -73,9 +81,7 @@ class TodayRoutesTest(ServerCase):
         self.assertTrue(sleep_prev["done"])
 
     def test_inbox_capture_and_task_status(self) -> None:
-        status, _, created = self.call(
-            "POST", "/today/inbox", {"title": "Buy milk", "now": NOON}
-        )
+        status, _, created = self.call("POST", "/today/inbox", {"title": "Buy milk", "now": NOON})
         self.assertEqual(status, 200, created)
         self.assertEqual(created["title"], "Buy milk")
         self.assertIsNone(created["parent"])
@@ -229,15 +235,62 @@ class TodayRoutesTest(ServerCase):
         self.assertEqual(by_day["2027-01-01"], [])
         self.assertEqual(by_day["2027-01-02"], [])
 
+    def test_hours_week_reads_the_time_log_without_inventing_empty_days(self) -> None:
+        time_log.save_day(
+            {
+                "date": "2026-12-30",
+                "hand_minutes": 90,
+                "delegated_minutes": 40,
+                "note": "card sketches",
+            }
+        )
+        status, _, body = self.call("GET", f"/today?now={NOON}")
+        self.assertEqual(status, 200, body)
+        for key in (
+            "day",
+            "timezone",
+            "day_start",
+            "habits",
+            "week",
+            "inbox",
+            "tasks",
+            "cards",
+        ):
+            self.assertIn(key, body)
+        hours = body["hours"]
+        self.assertEqual(hours["start"], "2026-12-27")
+        self.assertEqual(hours["end"], "2027-01-02")
+        self.assertEqual(len(hours["days"]), 7)
+        by_date = {row["date"]: row for row in hours["days"]}
+        self.assertEqual(by_date["2026-12-27"], {"date": "2026-12-27", "recorded": False})
+        self.assertNotIn("hand_minutes", by_date["2026-12-27"])
+        self.assertNotIn("delegated_minutes", by_date["2026-12-28"])
+        recorded = by_date["2026-12-30"]
+        self.assertTrue(recorded["recorded"])
+        self.assertEqual(recorded["hand_minutes"], 90)
+        self.assertEqual(recorded["delegated_minutes"], 40)
+        self.assertEqual(hours["totals"]["recorded_days"], 1)
+        self.assertEqual(hours["totals"]["hand_minutes"], 90)
+        self.assertEqual(hours["totals"]["delegated_minutes"], 40)
+        self.assertEqual(body["week"]["start"], hours["start"])
+
+        status, _, checked = self.call(
+            "POST", "/today/habits/walk/checkin", {"done": True, "now": NOON}
+        )
+        self.assertEqual(status, 200, checked)
+        status, _, again = self.call("GET", f"/today?now={NOON}")
+        self.assertEqual(status, 200, again)
+        walk = next(row for row in again["habits"] if row["id"] == "walk")
+        self.assertTrue(walk["done"])
+        self.assertEqual(again["hours"]["days"][3]["hand_minutes"], 90)
+
     def test_ca_planner_and_review_still_serve(self) -> None:
         status, _, item = self.call(
             "POST", "/ca/planner/items", {"kind": "task", "title": "Keep AA store", "now": NOON}
         )
         self.assertEqual(status, 200, item)
         note_id = str(open_store().create_note("Keep review", NOON))
-        status, _, card = self.call(
-            "POST", "/ca/review/cards", {"note_id": note_id, "now": NOON}
-        )
+        status, _, card = self.call("POST", "/ca/review/cards", {"note_id": note_id, "now": NOON})
         self.assertEqual(status, 200, card)
         status, _, queue = self.call("GET", f"/ca/review/queue?now={NOON}&utc_offset_secs=0")
         self.assertEqual(status, 200, queue)

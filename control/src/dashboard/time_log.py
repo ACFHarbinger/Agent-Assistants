@@ -129,6 +129,29 @@ def _totals(days: dict[str, dict]) -> dict:
     }
 
 
+def list_week(now: float) -> dict:
+    """Sunday-start habit week of recorded minutes. Empty days stay unrecorded."""
+    from src.dashboard.today.day import habit_week_days
+
+    week = habit_week_days(now)
+    with _LOCK:
+        store = _load()
+    recorded: dict[str, dict] = {}
+    days = []
+    for day in week:
+        iso = day.isoformat()
+        row = store["days"].get(iso)
+        days.append(_day_payload(iso, row))
+        if row is not None:
+            recorded[iso] = row
+    return {
+        "start": week[0].isoformat(),
+        "end": week[-1].isoformat(),
+        "days": days,
+        "totals": _totals(recorded),
+    }
+
+
 def list_log(query: dict | None = None) -> dict:
     query = query or {}
     wanted = (query.get("date") or [None])[0]
