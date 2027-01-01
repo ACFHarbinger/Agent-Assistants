@@ -1,8 +1,8 @@
 """Knowledge-store interface used by plugins and the web clipper.
 
-The CozoDB / vault lane owns the live graph. Until that lane wires pycozo (a
-third-party binding, so it belongs in a worker), this module keeps a file-backed
-stub under ``<CA_HOME>/vault`` so paper import and web clips actually write notes.
+Production writes go through the native Cozo store when the knowledge worker
+can run. ``FileVault`` stays as the file-backed test double and as the fallback
+when that worker cannot start.
 """
 
 from __future__ import annotations
@@ -37,19 +37,47 @@ class KnowledgeStore(Protocol):
 
 
 _store: KnowledgeStore | None = None
+_default_backend: str | None = None
 
 
 def set_store(store: KnowledgeStore | None) -> None:
-    global _store
+    global _store, _default_backend
     _store = store
+    if store is None:
+        _default_backend = None
 
 
 def current_store() -> KnowledgeStore:
-    return _store if _store is not None else FileVault()
+    if _store is not None:
+        return _store
+    global _default_backend
+    if _default_backend is None:
+        from src.agents.plugins.cozo_store import knowledge_worker_available
+
+        _default_backend = "cozo" if knowledge_worker_available() else "file"
+    if _default_backend == "cozo":
+        from src.agents.plugins.cozo_store import CozoKnowledgeStore
+
+        return CozoKnowledgeStore()
+    return FileVault()
 
 
 def vault_root() -> Path:
     return data_root() / VAULT_SUBDIR
+
+
+def confined_vault_path(root: Path, rel: object) -> Path:
+    """Resolve ``rel`` under ``root``; refuse ``..``, absolute segments, and symlink escape."""
+    path = _plain_rel(rel)
+    resolved_root = Path(root).resolve()
+    dest = (resolved_root / path).resolve()
+    try:
+        dest.relative_to(resolved_root)
+    except ValueError as exc:
+        raise JobError(f"vault path `{rel}` resolves outside the vault") from exc
+    if dest == resolved_root:
+        raise JobError(f"vault path `{rel}` is not allowed")
+    return dest
 
 
 def _yaml_string(text: str) -> str:
@@ -101,16 +129,7 @@ class FileVault:
 
     def _confined(self, rel: object) -> Path:
         """Resolve ``rel`` under the vault root; refuse ``..``, absolute segments, and symlink escape."""
-        path = _plain_rel(rel)
-        root = self.root.resolve()
-        dest = (root / path).resolve()
-        try:
-            dest.relative_to(root)
-        except ValueError as exc:
-            raise JobError(f"vault path `{rel}` resolves outside the vault") from exc
-        if dest == root:
-            raise JobError(f"vault path `{rel}` is not allowed")
-        return dest
+        return confined_vault_path(self.root, rel)
 
     def _load(self) -> None:
         path = self._index_path()
@@ -284,10 +303,12 @@ class FileVault:
             except (OSError, ValueError):
                 rows = []
         clip = note.get("web_clip") or {}
-        rows.append({
-            "note_id": note["id"],
-            "source_url": clip.get("source_url"),
-            "captured_at": clip.get("captured_at"),
-            "title": clip.get("title") or note["title"],
-        })
+        rows.append(
+            {
+                "note_id": note["id"],
+                "source_url": clip.get("source_url"),
+                "captured_at": clip.get("captured_at"),
+                "title": clip.get("title") or note["title"],
+            }
+        )
         path.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
