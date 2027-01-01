@@ -1,0 +1,11 @@
+{
+  "notes": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "title": "Imported card",
+      "path": "imported-card.md",
+      "body": "Body stored on disk after import.",
+      "supertags": ["Inbox"]
+    }
+  ]
+}

@@ -19,6 +19,9 @@ class RouteRowsTest(unittest.TestCase):
         self.assertEqual(rows[("POST", "/ca/vault")], OVERSEER)
         self.assertEqual(rows[("POST", "/ca/vault/notes")], OVERSEER)
         self.assertEqual(rows[("GET", "/ca/vault/notes/{id}/backlinks")], ANY)
+        self.assertEqual(rows[("POST", "/ca/vault/obsidian")], OVERSEER)
+        self.assertEqual(rows[("GET", "/ca/vault/mounts")], ANY)
+        self.assertEqual(rows[("POST", "/ca/vault/import")], OVERSEER)
         self.assertTrue(all(role in (ANY, OVERSEER) for role in rows.values()))
 
 
