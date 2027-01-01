@@ -92,10 +92,14 @@ WhiteboardWidget::WhiteboardWidget(QWidget* parent)
     : QWidget(parent), saver_([this](const std::string& text) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
         if (!api_ || board_.id.empty()) return;
-        api_->put_json(QString::fromStdString(layout_path(board_.id)), json_object(text),
-                       [this](const ApiResponse& resp) {
-                         if (!resp.ok) status_label_->setText("Could not save the layout.");
-                       });
+        ApiRequest request;
+        request.verb = "PUT";
+        request.path = QString::fromStdString(layout_path(board_.id));
+        request.body = QJsonDocument(json_object(text)).toJson(QJsonDocument::Compact);
+        request.content_type = "application/json";
+        api_->send(request, this, [this](const ApiResponse& resp) {
+          if (!resp.ok) status_label_->setText("Could not save the layout.");
+        });
 #else
         (void)text;
 #endif
@@ -541,7 +545,8 @@ void WhiteboardWidget::drop_hit_as_card(const NoteHit& hit, double x, double y) 
   auto found = notes_.find(hit.id);
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (api_) {
-    api_->get_json(QString::fromStdString(note_path(hit.id)), [this, hit, x, y](const ApiResponse& resp) {
+    api_->get_json(QString::fromStdString(note_path(hit.id)), this,
+                   [this, hit, x, y](const ApiResponse& resp) {
       NoteRecord note;
       note.id = hit.id;
       note.title = hit.title;
@@ -553,7 +558,7 @@ void WhiteboardWidget::drop_hit_as_card(const NoteHit& hit, double x, double y) 
           note = loaded;
         }
       }
-      api_->get_json(QString::fromStdString(note_anchors_path(hit.id)),
+      api_->get_json(QString::fromStdString(note_anchors_path(hit.id)), this,
                      [this, note, x, y](const ApiResponse& anchors_resp) {
                        std::vector<std::pair<std::string, std::string>> anchors = note.anchors;
                        if (anchors_resp.ok) {

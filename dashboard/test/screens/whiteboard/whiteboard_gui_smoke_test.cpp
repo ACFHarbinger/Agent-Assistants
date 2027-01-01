@@ -236,6 +236,57 @@ int main(int argc, char* argv[]) {
     }
   }
   check(put_layout, "closing a detached window flushes the pending layout");
+
+  control.delay("GET /ca/whiteboard/notes/n-a", 400);
+  control.delay("GET /ca/whiteboard/notes/n-a/anchors", 400);
+  WhiteboardWidget late_drop;
+  late_drop.set_api(control.make_client(&late_drop));
+  late_drop.show_board(board, canvas.snapshot(), {{a.id, a}, {paper.id, paper}});
+  late_drop.open_detached_board("b1");
+  QWidget* late_window = late_drop.detached_board_window("b1");
+  auto* late_inner = late_window ? late_window->findChild<WhiteboardWidget*>() : nullptr;
+  check(late_inner != nullptr, "late-drop detached window has an inner board");
+  if (late_inner) {
+    late_inner->set_drop_anchor_choice(std::string());
+    late_inner->simulate_drop({"n-a", "Claim", "Notes/Claim.md", 1.0}, 12, 18);
+  }
+  if (late_window) late_window->close();
+  QElapsedTimer late_wait;
+  late_wait.start();
+  while (late_wait.elapsed() < 1200) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  check(late_drop.detached_board_window("b1") == nullptr,
+        "closing during a late drop does not crash");
+
+  control.delay("GET /ca/whiteboard/notes/n-a", 0);
+  control.delay("GET /ca/whiteboard/notes/n-a/anchors", 0);
+  control.reply("PUT /ca/whiteboard/b1/layout", 500, R"({"error":"nope"})");
+  control.delay("PUT /ca/whiteboard/b1/layout", 400);
+  WhiteboardWidget late_put;
+  late_put.set_api(control.make_client(&late_put));
+  late_put.show_board(board, canvas.snapshot(), {{a.id, a}, {paper.id, paper}});
+  late_put.open_detached_board("b1");
+  QWidget* put_window = late_put.detached_board_window("b1");
+  auto* put_inner = put_window ? put_window->findChild<WhiteboardWidget*>() : nullptr;
+  check(put_inner != nullptr, "late-put detached window has an inner board");
+  if (put_inner) {
+    put_inner->set_drop_anchor_choice(std::string());
+    put_inner->simulate_drop({"n-a", "Claim", "Notes/Claim.md", 1.0}, 14, 20);
+    QElapsedTimer put_drop_wait;
+    put_drop_wait.start();
+    while (put_inner->model().cards().size() < 3 && put_drop_wait.elapsed() < 5000) {
+      QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+  }
+  if (put_window) put_window->close();
+  QElapsedTimer put_wait;
+  put_wait.start();
+  while (put_wait.elapsed() < 1200) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  check(late_put.detached_board_window("b1") == nullptr,
+        "closing before a failed layout PUT returns does not crash");
 #endif
 
   if (failures == 0) std::cout << "whiteboard_gui_smoke_test OK\n";
