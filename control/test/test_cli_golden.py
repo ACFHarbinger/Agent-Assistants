@@ -36,7 +36,17 @@ _PY_EMBED = ("local MiniLM embedding unavailable: model files not found, need mo
              "tokenizer_config.json (set CA_MEMORY_MODEL_DIR)")
 _SEARCH_WARNING = f"Semantic search embedding unavailable, returning no vector matches: {_PY_EMBED}\n"
 _HOME_HELP = ("the Rust recording still names ~/.coding-assistants; Python --home help follows "
-              "paths.data_root(): $CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca")
+              "paths.data_root(): $CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca. "
+              "Python also lists the knowledge command after memory")
+_HOME_MISSING = ("Python lists knowledge in the missing-subcommand error; the Rust recording does not")
+_HOME_MISSING_STDERR = (
+    "error: 'ca' requires a subcommand but one was not provided\n"
+    "  [subcommands: init, memory, knowledge, msg, wake, journal, agent, agents, "
+    "export-markdown, task, budget, audit, review, inbox, harness, shutdown, tui, "
+    "telegram, discord, sync, tool, schedule, guardrail, preflight, help]\n\n"
+    "Usage: ca [OPTIONS] <COMMAND>\n\n"
+    "For more information, try '--help'.\n"
+)
 _HOME_HELP_STDOUT = """Agent-Assistants shared hub CLI
 
 Usage: ca [OPTIONS] <COMMAND>
@@ -44,6 +54,7 @@ Usage: ca [OPTIONS] <COMMAND>
 Commands:
   init             Create the hub data directory and database if they don't exist yet
   memory           Shared memory operations
+  knowledge        Knowledge store operations
   msg              Durable inbox/outbox messages between agents
   wake             Ephemeral wake requests (separate from durable memory/messages)
   journal          Append to a private, per-agent journal (never shared)
@@ -103,6 +114,7 @@ def _cases(indices, produced: dict, reason) -> dict[int, Known]:
 KNOWN: dict[str, dict[int, Known]] = {
     "ca": {
         **_cases([0, 1, 2], {"stdout": _HOME_HELP_STDOUT}, _HOME_HELP),
+        **_cases([3], {"stderr": _HOME_MISSING_STDERR}, _HOME_MISSING),
     },
     "memory": {
         **_cases([102, 103, 104, 105, 106, 107, 108], {"stderr": _SEARCH_WARNING}, _EMBED),

@@ -96,6 +96,32 @@ def _memory() -> Command:
     )
 
 
+def _knowledge() -> Command:
+    return cmd(
+        "knowledge", "Knowledge store operations",
+        cmd("status", "Show knowledge-store engine status and relations"),
+        cmd("notes", "List notes in the knowledge store",
+            opt("node_type", "Node type to list (default note)", default="note")),
+        cmd("note", "Show one knowledge-store note", pos("id")),
+        cmd("note-create", "Create a knowledge-store note",
+            req("title"), opt("body"), opt("path"), many("supertags", delimiter=","),
+            opt("node_type", default="note"), opt("id")),
+        cmd("note-update", "Edit a knowledge-store note. Omitted fields are left unchanged",
+            pos("id"), opt("title"), opt("body"), opt("path"), many("supertags", delimiter=",")),
+        cmd("note-delete", "Delete a knowledge-store note", pos("id")),
+        cmd("search", "Search knowledge-store notes", pos("query")),
+        cmd("search-semantic", "Semantic search across knowledge-store notes",
+            pos("query"), opt("limit", default="10", parser=usize)),
+        cmd("cards", "List review cards, optionally for one note", opt("note_id")),
+        cmd("card", "Show one review card", pos("id")),
+        cmd("card-create", "Create a review card on a knowledge-store note",
+            req("note_id"), req("front"), opt("back"), opt("anchor_slug"),
+            opt("lane", default="recall"), opt("id")),
+        cmd("neighborhood", "Walk the knowledge graph around a node",
+            pos("id"), opt("depth", default="1", parser=usize)),
+    )
+
+
 def _msg() -> Command:
     return cmd(
         "msg", "Durable inbox/outbox messages between agents",
@@ -435,7 +461,7 @@ def build() -> Command:
         opt("home", "Hub data directory (contains hub.db, journals/, markdown/, wake/). Defaults to "
             "$CA_HOME, else $ROGUE_PLAY_DATA/ca, else ~/RoguePlay-Data/ca", parser=path, env="CA_HOME"),
         cmd("init", "Create the hub data directory and database if they don't exist yet"),
-        _memory(), _msg(), _wake(), _journal(), _agent(),
+        _memory(), _knowledge(), _msg(), _wake(), _journal(), _agent(),
         cmd("agents", "Backward-compatible alias for `agent list`"),
         cmd("export-markdown", "Export episodic/semantic memory as git-friendly Markdown",
             opt("out", parser=path),

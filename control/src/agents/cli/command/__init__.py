@@ -143,6 +143,7 @@ def _dispatch(name: str, sub: clap.Matches, hub, home: Path, io: Io) -> None:
 
 _MODULES = {
     "memory": ("command.memory", "run"),
+    "knowledge": ("command.knowledge", "run"),
     "msg": ("command.msg", "run"),
     "review": ("command.review", "run"),
     "wake": ("command.core", "wake"),
