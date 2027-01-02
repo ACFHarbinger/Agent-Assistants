@@ -58,6 +58,8 @@ class WhiteboardOverHttpTest(ServerCase):
 
         hits = self.call("GET", "/ca/whiteboard/search?query=morning")[2]
         self.assertEqual(hits[0]["id"], board_id)
+        status, _, hyphen = self.call("GET", "/ca/whiteboard/search?query=proj-1")
+        self.assertEqual(status, 200, hyphen)
 
         status, _, paper = self.call("GET", f"/ca/whiteboard/papers/{board_id}")
         self.assertEqual((status, paper["paper_path"]), (200, ""))
@@ -85,6 +87,12 @@ class WhiteboardOverHttpTest(ServerCase):
                          (400, {"error": "title must be a string"}))
         self.assertEqual(self.call("GET", "/ca/whiteboard/missing-id")[0], 404)
         board_id = self.call("POST", "/ca/whiteboard", {"title": "B"})[2]["id"]
+        self.assertEqual(self.call("GET", "/ca/whiteboard/missing-id")[0], 404)
+        self.assertEqual(self.call("GET", "/ca/whiteboard/notes/missing-id")[0], 404)
+        self.assertEqual(self.call("GET", "/ca/whiteboard/missing-id/layout")[0], 404)
+        self.assertEqual(
+            self.call("PATCH", "/ca/whiteboard/missing-id", {"title": "Nope"})[0], 404
+        )
         self.assertEqual(
             self.call("PUT", f"/ca/whiteboard/{board_id}/layout", {})[::2],
             (400, {"error": "layout is required"}),

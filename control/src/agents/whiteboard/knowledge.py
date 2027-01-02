@@ -1,13 +1,12 @@
 """Knowledge-store interface the whiteboard persists through.
 
-The Cozo-backed knowledge store is another merge lane. Until that lands, a
-file-backed stub under ``<CA_HOME>/knowledge/`` holds notes, layouts and
-exports. ``open_knowledge()`` prefers ``src.agents.knowledge.open_store`` when
-that module exists so the two PRs merge without a rewrite.
+When the knowledge worker answers, notes go through ``src.knowledge.store``.
+``FileKnowledgeStore`` stays as the JSON test double and as the fallback when
+that worker cannot run. Layout sidecars and exports stay as files under
+``<CA_HOME>/knowledge/``. Control never imports pycozo.
 
 Layout sidecars stay next to the board note in Second-Mind (``.whiteboard.json``).
-Here they live at ``knowledge/layouts/<id>.json``; the knowledge-store lane can
-move them beside vault files without changing the route contract.
+Here they live at ``knowledge/layouts/<id>.json``.
 """
 
 from __future__ import annotations
@@ -108,7 +107,7 @@ def summary_of(note: dict) -> dict:
 
 
 class FileKnowledgeStore:
-    """JSON files under ``CA_HOME/knowledge``. Not Cozo; swap via ``open_knowledge``."""
+    """JSON files under ``CA_HOME/knowledge``. Test double and worker-down fallback."""
 
     def __init__(self, root: Path | None = None) -> None:
         self.root = Path(root) if root is not None else knowledge_root()
@@ -159,8 +158,16 @@ class FileKnowledgeStore:
     def update_note(self, note_id: str, fields: dict) -> dict:
         note = self.get_note(note_id)
         allowed = {
-            "title", "body", "path", "supertags", "links", "concerns",
-            "might_unblock", "related", "paper_path", "anchors",
+            "title",
+            "body",
+            "path",
+            "supertags",
+            "links",
+            "concerns",
+            "might_unblock",
+            "related",
+            "paper_path",
+            "anchors",
         }
         for key, value in fields.items():
             if key not in allowed:
@@ -177,19 +184,23 @@ class FileKnowledgeStore:
         hits = []
         for summary in self.list_notes():
             note = self.get_note(summary["id"])
-            blob = " ".join([
-                str(note.get("title") or ""),
-                str(note.get("body") or ""),
-                str(note.get("path") or ""),
-                " ".join(str(tag) for tag in note.get("supertags") or []),
-            ]).lower()
+            blob = " ".join(
+                [
+                    str(note.get("title") or ""),
+                    str(note.get("body") or ""),
+                    str(note.get("path") or ""),
+                    " ".join(str(tag) for tag in note.get("supertags") or []),
+                ]
+            ).lower()
             if needle in blob:
-                hits.append({
-                    "id": note["id"],
-                    "title": note["title"],
-                    "path": note.get("path") or "",
-                    "score": 1.0,
-                })
+                hits.append(
+                    {
+                        "id": note["id"],
+                        "title": note["title"],
+                        "path": note.get("path") or "",
+                        "score": 1.0,
+                    }
+                )
         return hits
 
     def note_anchors(self, note_id: str) -> list[dict]:
@@ -256,12 +267,9 @@ def _unique_export(folder: Path, filename: str) -> Path:
 
 
 def open_knowledge() -> KnowledgeStore:
-    """Prefer the knowledge-store lane when it is on PYTHONPATH; else the file stub."""
-    try:
-        from src.agents.knowledge import open_store  # type: ignore
-    except ImportError:
-        return FileKnowledgeStore()
-    store = open_store()
-    if store is None:
-        return FileKnowledgeStore()
-    return store
+    """Native Cozo store when the knowledge worker answers; else the file stub."""
+    from src.agents.whiteboard.cozo_store import CozoKnowledgeStore, knowledge_worker_available
+
+    if knowledge_worker_available():
+        return CozoKnowledgeStore()
+    return FileKnowledgeStore()
