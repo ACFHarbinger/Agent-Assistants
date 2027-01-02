@@ -20,13 +20,15 @@ class PlannerRoutesTest(ServerCase):
 
     def test_create_list_tree_and_status(self) -> None:
         status, _, project = self.call(
-            "POST", "/ca/planner/items",
+            "POST",
+            "/ca/planner/items",
             {"kind": "project", "title": "Thesis", "now": NOW},
         )
         self.assertEqual(status, 200, project)
         self.assertEqual(project["status"], "todo")
         status, _, task = self.call(
-            "POST", "/ca/planner/items",
+            "POST",
+            "/ca/planner/items",
             {"kind": "task", "title": "Write", "parent": project["id"], "priority": 2, "now": NOW},
         )
         self.assertEqual(status, 200, task)
@@ -35,22 +37,29 @@ class PlannerRoutesTest(ServerCase):
         status, _, tree = self.call("GET", f"/ca/planner/items/{project['id']}/tree")
         self.assertEqual(tree["children"][0]["item"]["title"], "Write")
         status, _, applied = self.call(
-            "POST", f"/ca/planner/items/{task['id']}/status",
+            "POST",
+            f"/ca/planner/items/{task['id']}/status",
             {"status": "done", "now": 2.0},
         )
         self.assertEqual(applied["outcome"], "applied")
         self.assertEqual(applied["item"]["status"], "done")
 
     def test_prerequisites_block_done(self) -> None:
-        _, _, write = self.call("POST", "/ca/planner/items", {"kind": "task", "title": "Write", "now": NOW})
-        _, _, read = self.call("POST", "/ca/planner/items", {"kind": "task", "title": "Read", "now": NOW})
+        _, _, write = self.call(
+            "POST", "/ca/planner/items", {"kind": "task", "title": "Write", "now": NOW}
+        )
+        _, _, read = self.call(
+            "POST", "/ca/planner/items", {"kind": "task", "title": "Read", "now": NOW}
+        )
         status, _, _ = self.call(
-            "POST", f"/ca/planner/items/{write['id']}/prerequisites",
+            "POST",
+            f"/ca/planner/items/{write['id']}/prerequisites",
             {"prerequisite": read["id"], "now": NOW},
         )
         self.assertEqual(status, 200)
         status, _, blocked = self.call(
-            "POST", f"/ca/planner/items/{write['id']}/status",
+            "POST",
+            f"/ca/planner/items/{write['id']}/status",
             {"status": "done", "now": 2.0},
         )
         self.assertEqual(blocked["outcome"], "blocked")
@@ -59,7 +68,8 @@ class PlannerRoutesTest(ServerCase):
     def test_calendar_weekly_series(self) -> None:
         first = MONDAY + 9 * HOUR
         status, _, created = self.call(
-            "POST", "/ca/planner/events",
+            "POST",
+            "/ca/planner/events",
             {
                 "title": "Group meeting",
                 "schedule": {
@@ -74,7 +84,8 @@ class PlannerRoutesTest(ServerCase):
         )
         self.assertEqual(status, 200, created)
         status, _, series = self.call(
-            "POST", f"/ca/planner/events/{created['id']}/recurrence",
+            "POST",
+            f"/ca/planner/events/{created['id']}/recurrence",
             {"rrule": "FREQ=WEEKLY;BYDAY=MO,WE", "mode": "schedule"},
         )
         self.assertEqual(status, 200, series)
@@ -91,10 +102,13 @@ class PlannerRoutesTest(ServerCase):
         self.assertIn("error", payload)
 
     def test_note_link_round_trip(self) -> None:
-        _, _, task = self.call("POST", "/ca/planner/items", {"kind": "task", "title": "T", "now": NOW})
+        _, _, task = self.call(
+            "POST", "/ca/planner/items", {"kind": "task", "title": "T", "now": NOW}
+        )
         note_id = str(open_store().create_note("Note", NOW))
         status, _, _ = self.call(
-            "POST", f"/ca/planner/items/{task['id']}/notes",
+            "POST",
+            f"/ca/planner/items/{task['id']}/notes",
             {"note_id": note_id, "now": 2.0},
         )
         self.assertEqual(status, 200)
@@ -112,3 +126,6 @@ class PlannerRoutesTestIds(ServerCase):
         self.assertIn(("GET", "/ca/planner/items"), paths)
         self.assertIn(("GET", "/ca/planner/calendar"), paths)
         self.assertIn(("POST", "/ca/planner/events"), paths)
+        self.assertIn(("POST", "/ca/planner/ics/import"), paths)
+        self.assertIn(("GET", "/ca/planner/ics/export"), paths)
+        self.assertIn(("POST", "/ca/planner/recurrence/{id}/split"), paths)

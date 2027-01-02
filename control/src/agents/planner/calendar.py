@@ -6,7 +6,7 @@ Port of ``planner/calendar.rs``. Occurrences are computed on read.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -18,18 +18,26 @@ from src.agents.planner.store import (
     OccurrenceLogRow,
     RecurrenceRow,
     ScheduleRow,
+    WorkItemRow,
 )
 from src.agents.recurrence import (
     ExceptionKind as EngineKind,
+)
+from src.agents.recurrence import (
     OccurrenceException,
     RecurrenceError,
+    Rule,
     Series,
     TaskMode,
-    expand as expand_series,
     next_due,
     parse_rrule,
+    split_series,
+)
+from src.agents.recurrence import (
+    expand as expand_series,
 )
 from src.agents.recurrence.expand import resolve_local
+from src.agents.recurrence.types import WEEKDAYS
 
 MAX_WINDOW_DAYS = 400
 EVENT = "event"
@@ -96,7 +104,11 @@ def validate(schedule: Schedule) -> None:
     times = [t for t in (schedule.starts_at, schedule.ends_at, schedule.due_at) if t is not None]
     if any(not _finite(t) for t in times):
         raise invalid("schedule times must be finite")
-    if schedule.starts_at is not None and schedule.ends_at is not None and schedule.ends_at < schedule.starts_at:
+    if (
+        schedule.starts_at is not None
+        and schedule.ends_at is not None
+        and schedule.ends_at < schedule.starts_at
+    ):
         raise invalid("schedule ends before it starts")
     if schedule.ends_at is not None and schedule.starts_at is None:
         raise invalid("schedule has an end but no start")
@@ -126,7 +138,14 @@ def create_event(store: KnowledgeStore, title: str, schedule: Schedule, now: flo
     validate(schedule)
     nid = uuid4()
     store.put_node(
-        Node(id=nid, title=title, node_type=EVENT, created_at=now, updated_at=now, supertags=["Event"])
+        Node(
+            id=nid,
+            title=title,
+            node_type=EVENT,
+            created_at=now,
+            updated_at=now,
+            supertags=["Event"],
+        )
     )
     write_schedule(store, nid, schedule, "")
     return nid
@@ -320,7 +339,11 @@ def _series(rrule: str, dtstart: float, schedule: Schedule, mode: str) -> Series
 
 
 def _engine_kind(kind: str) -> EngineKind | None:
-    return {"cancelled": EngineKind.CANCEL, "skipped": EngineKind.SKIP, "moved": EngineKind.MOVE}.get(kind)
+    return {
+        "cancelled": EngineKind.CANCEL,
+        "skipped": EngineKind.SKIP,
+        "moved": EngineKind.MOVE,
+    }.get(kind)
 
 
 def window(store: KnowledgeStore, from_: float, to: float) -> list[dict]:
@@ -402,7 +425,10 @@ def _occurrences(repeat: dict, schedule: Schedule, from_: float, to: float):
                 longest_move = max(longest_move, exc.ends_at - exc.starts_at)
         try:
             found = expand_series(
-                series, _instant(from_) - max(reach, longest_move), _instant(to), repeat["exceptions"]
+                series,
+                _instant(from_) - max(reach, longest_move),
+                _instant(to),
+                repeat["exceptions"],
             )
         except RecurrenceError as exc:
             raise invalid(str(exc)) from exc
@@ -489,3 +515,156 @@ def _load_repeats(store: KnowledgeStore) -> dict[UUID, list[dict]]:
     for rid, repeat in by_id.items():
         by_node.setdefault(owner[rid], []).append(repeat)
     return by_node
+
+
+def format_rrule(rule: Rule) -> str:
+    """Serialize a parsed rule. COUNT and UNTIL stay mutually exclusive."""
+    parts = [f"FREQ={rule.frequency.value}"]
+    if rule.interval != 1:
+        parts.append(f"INTERVAL={rule.interval}")
+    if rule.byday:
+        tokens = []
+        for item in rule.byday:
+            prefix = "" if item.ordinal is None else str(item.ordinal)
+            tokens.append(f"{prefix}{WEEKDAYS[item.weekday]}")
+        parts.append("BYDAY=" + ",".join(tokens))
+    if rule.bymonthday:
+        parts.append("BYMONTHDAY=" + ",".join(str(n) for n in rule.bymonthday))
+    if rule.bymonth:
+        parts.append("BYMONTH=" + ",".join(str(n) for n in rule.bymonth))
+    if rule.until is not None:
+        stamp = rule.until.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+        parts.append(f"UNTIL={stamp}")
+    elif rule.until_date is not None:
+        parts.append("UNTIL=" + rule.until_date.strftime("%Y%m%d"))
+    elif rule.count is not None:
+        parts.append(f"COUNT={rule.count}")
+    if rule.week_start != 0:
+        parts.append(f"WKST={WEEKDAYS[rule.week_start]}")
+    return ";".join(parts)
+
+
+def export_records(store: KnowledgeStore) -> list[dict]:
+    """Unexpanded calendar rows for local ICS interchange."""
+    repeats = _load_repeats(store)
+    records = []
+    for item in _load_scheduled(store):
+        if item["status"] == "dropped":
+            continue
+        records.append(
+            {
+                "id": item["id"],
+                "title": item["title"],
+                "node_type": item["node_type"],
+                "schedule": item["schedule"],
+                "repeats": [
+                    {
+                        "rrule": row["rrule"],
+                        "mode": row["mode"],
+                        "exceptions": [
+                            {
+                                "occurrence_key": exc.occurrence_key,
+                                "kind": {
+                                    EngineKind.CANCEL: "cancelled",
+                                    EngineKind.SKIP: "skipped",
+                                    EngineKind.MOVE: "moved",
+                                }[exc.kind],
+                                "starts_at": None
+                                if exc.starts_at is None
+                                else _seconds(exc.starts_at),
+                                "ends_at": None if exc.ends_at is None else _seconds(exc.ends_at),
+                            }
+                            for exc in row["exceptions"]
+                        ],
+                    }
+                    for row in repeats.get(item["id"], [])
+                ],
+            }
+        )
+    return records
+
+
+def _clone_split_node(store: KnowledgeStore, node: Node, schedule: Schedule, now: float) -> UUID:
+    """Copy the original item kind and schedule onto the new half of a split."""
+    if node.node_type == EVENT:
+        return create_event(store, node.title, schedule, now)
+    nid = uuid4()
+    store.put_node(
+        Node(
+            id=nid,
+            title=node.title,
+            node_type=node.node_type,
+            created_at=now,
+            updated_at=now,
+            path=node.path,
+            supertags=list(node.supertags),
+        )
+    )
+    old_item = store.work_items.get(node.id)
+    if old_item is not None:
+        store.put_work_item(WorkItemRow(node_id=nid, priority=old_item.priority))
+        store.set_status(nid, "todo", now)
+    write_schedule(store, nid, schedule, _location(store, node.id))
+    return nid
+
+
+def split_recurrence(
+    store: KnowledgeStore, recurrence_id: UUID, occurrence_key: str, now: float
+) -> dict:
+    """Split a stored schedule series at an occurrence, keeping COUNT on the new half."""
+    row = _require_recurrence(store, recurrence_id)
+    if row.mode != "schedule":
+        raise invalid("only Schedule series can be split")
+    schedule = _current_schedule(store, row.node_id)
+    if schedule is None:
+        raise invalid("schedule the item before splitting")
+    node = store.live_node(row.node_id)
+    if node is None:
+        raise not_found(f"event `{row.node_id}`")
+    series = _series(row.rrule, row.dtstart, schedule, row.mode)
+    try:
+        old, new = split_series(series, occurrence_key)
+    except RecurrenceError as exc:
+        raise invalid(str(exc)) from exc
+    old_rule = old.rule
+    if old_rule.count is not None and (
+        old_rule.until is not None or old_rule.until_date is not None
+    ):
+        old_rule.count = None
+    row.rrule = format_rrule(old_rule)
+    anchor = _anchor(schedule)
+    if anchor is None:
+        raise invalid("schedule the item before splitting")
+    delta = _seconds(new.dtstart) - anchor
+    new_schedule = Schedule(
+        None if schedule.starts_at is None else schedule.starts_at + delta,
+        None if schedule.ends_at is None else schedule.ends_at + delta,
+        None if schedule.due_at is None else schedule.due_at + delta,
+        schedule.all_day,
+        schedule.tz,
+    )
+    new_id = _clone_split_node(store, node, new_schedule, now)
+    new_rid = set_recurrence(store, new_id, format_rrule(new.rule), "schedule")
+    for key, exc in list(store.exceptions.items()):
+        if key[0] != recurrence_id or exc.occurrence_key < occurrence_key:
+            continue
+        store.exceptions.pop(key)
+        store.exceptions[(new_rid, exc.occurrence_key)] = ExceptionRow(
+            new_rid, exc.occurrence_key, exc.kind, exc.starts_at, exc.ends_at
+        )
+    for key, log in list(store.occurrence_logs.items()):
+        if key[0] != recurrence_id or log.occurrence_key < occurrence_key:
+            continue
+        store.occurrence_logs.pop(key)
+        store.occurrence_logs[(new_rid, log.occurrence_key)] = OccurrenceLogRow(
+            new_rid, log.occurrence_key, log.outcome, log.at
+        )
+    return {
+        "old_id": str(row.node_id),
+        "new_id": str(new_id),
+        "old_recurrence_id": str(recurrence_id),
+        "new_recurrence_id": str(new_rid),
+        "old_rrule": row.rrule,
+        "new_rrule": format_rrule(new.rule),
+        "occurrence_key": occurrence_key,
+    }
