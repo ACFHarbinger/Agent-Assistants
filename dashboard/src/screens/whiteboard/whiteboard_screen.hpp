@@ -12,7 +12,9 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "screens/whiteboard/whiteboard_core.hpp"
@@ -40,6 +42,7 @@ class WhiteboardWidget : public QWidget {
 
  public:
   explicit WhiteboardWidget(QWidget* parent = nullptr);
+  ~WhiteboardWidget() override;
 
   void set_api(rp::dashboard::ApiClient* api);
   void set_navigate(std::function<void(const rp::dashboard::NavigationRequest&)> navigate);
@@ -62,9 +65,19 @@ class WhiteboardWidget : public QWidget {
   const std::string& status_text() const { return status_text_; }
   void simulate_title_open(const std::string& shape_id);
   void simulate_arrow(const std::string& from_shape, const std::string& to_shape);
+  void simulate_drop(const NoteHit& hit, double x, double y);
   QByteArray render_export(const QString& format) const;
   int picker_count() const;
   void flush_layout();
+
+  // Detached board windows. Closing a window does not delete the board.
+  void open_detached_board(const std::string& board_id);
+  QWidget* detached_board_window(const std::string& board_id) const;
+  int detached_window_count() const;
+  void set_allow_detach(bool allow) { allow_detach_ = allow; }
+
+  // Test hook: when set, drop uses this slug (empty = none) and skips the dialog.
+  void set_drop_anchor_choice(std::optional<std::string> choice);
 
  private:
   void build_ui();
@@ -73,8 +86,17 @@ class WhiteboardWidget : public QWidget {
   void export_board(const QString& format);
   void search_notes(const QString& query);
   void add_hit_as_card(const NoteHit& hit, double x, double y);
+  void drop_hit_as_card(const NoteHit& hit, double x, double y);
+  void finish_drop(const NoteRecord& note,
+                   const std::vector<std::pair<std::string, std::string>>& anchors, double x,
+                   double y);
+  std::optional<std::string> pick_drop_anchor(
+      const std::vector<std::pair<std::string, std::string>>& anchors);
+  void place_card(const NoteRecord& note, double x, double y, const std::string& anchor,
+                  const std::string& excerpt);
   void open_card(const std::string& shape_id);
   void write_relation(const RelationWrite& write);
+  void remember_detached(const std::string& board_id, QWidget* window);
 
   rp::dashboard::ApiClient* api_ = nullptr;
   std::function<void(const rp::dashboard::NavigationRequest&)> navigate_;
@@ -105,6 +127,9 @@ class WhiteboardWidget : public QWidget {
   QLabel* status_label_ = nullptr;
   rp::dashboard::common::ScreenStatusStrip* status_strip_ = nullptr;
   int in_flight_ = 0;
+  bool allow_detach_ = true;
+  std::optional<std::string> drop_anchor_choice_;
+  std::map<std::string, QWidget*> detached_windows_;
 };
 
 class WhiteboardScreen : public rp::dashboard::Screen {

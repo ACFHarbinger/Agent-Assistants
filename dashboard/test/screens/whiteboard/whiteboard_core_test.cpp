@@ -51,10 +51,16 @@ int main() {
   const std::string uuid = "01234567-89ab-cdef-0123-456789abcdef";
   expect(board_window_name(uuid) == "whiteboard-" + uuid, "window name");
   expect(board_window_name(uuid).size() <= 48, "window name fits 48");
+  expect(board_window_name("board-one") == "whiteboard-board-one", "detached window name");
   expect(board_id_from_label("detached-whiteboard-abc") == "abc", "label id");
   expect(!board_id_from_label("detached-whiteboard-"), "empty id after prefix");
   expect(!board_id_from_label("detached-whiteboard"), "prefix without dash-id");
   expect(!board_id_from_label("detached-calendar"), "other detached window");
+  {
+    const std::string long_id(60, 'x');
+    expect(board_window_name(long_id).size() == 48, "long board id truncates to 48");
+    expect(board_window_name(long_id).rfind("whiteboard-", 0) == 0, "truncated name keeps prefix");
+  }
 
   // relations.ts
   expect(relation_field(RelationKind::Related) == "related", "related field");
@@ -216,6 +222,43 @@ int main() {
     expect(boards_path() == "/ca/whiteboard", "boards path");
     expect(layout_path("b1") == "/ca/whiteboard/b1/layout", "layout path");
     expect(search_path("a b") == "/ca/whiteboard/search?query=a+b", "search query encoding");
+    expect(note_anchors_path("n1") == "/ca/whiteboard/notes/n1/anchors", "anchors path");
+  }
+
+  {
+    rp::dashboard::json_lite::Value root;
+    expect(rp::dashboard::json_lite::parse(
+               R"({"anchors":[{"slug":"claim","excerpt":"Claim excerpt"},{"slug":"eq","excerpt":"E=mc^2"}]})",
+               root),
+           "anchors json");
+    std::vector<std::pair<std::string, std::string>> anchors;
+    expect(parse_anchors_reply(root, anchors) && anchors.size() == 2, "parse anchors reply");
+    expect(anchors[0].first == "claim" && anchors[1].first == "eq", "anchor slugs");
+    expect(drop_needs_anchor_pick(anchors), "anchors require a pick");
+    expect(!drop_needs_anchor_pick({}), "no anchors skip the pick");
+    expect(resolve_drop_anchor(anchors, "") == "", "none stores empty slug");
+    expect(resolve_drop_anchor(anchors, "eq") == "eq", "chosen slug is kept");
+    expect(resolve_drop_anchor(anchors, "missing") == "", "unknown slug is not stored");
+    expect(resolve_drop_anchor(anchors, "") != anchors.front().first, "does not auto-pick first");
+
+    NoteRecord idea = note("n-drop", "Idea");
+    idea.body = "full body of the idea";
+    idea.anchors = anchors;
+    BoardCanvas dropped;
+    const std::string chosen = resolve_drop_anchor(idea.anchors, "eq");
+    const NoteCard anchored =
+        dropped.add_card(idea, 8, 9, chosen, excerpt_for_anchor(idea.anchors, chosen), "shape:eq");
+    expect(anchored.anchor == "eq", "dropped card stores the chosen anchor");
+    expect(anchored.preview == "E=mc^2", "anchored drop uses the excerpt");
+    const NoteCard none = dropped.add_card(idea, 1, 2, resolve_drop_anchor(idea.anchors, ""),
+                                           card_preview(idea.body), "shape:none");
+    expect(none.anchor.empty(), "none leaves the card unanchored");
+    expect(none.preview == card_preview(idea.body), "unanchored drop keeps the body preview");
+    Snapshot snap = dropped.snapshot();
+    Snapshot back;
+    expect(parse_snapshot_text(dump_snapshot(snap), &back, nullptr) && back.cards.size() == 2 &&
+               back.cards[0].anchor == "eq" && back.cards[1].anchor.empty(),
+           "chosen anchor survives layout round-trip");
   }
 
   std::cout << "whiteboard_core_test OK\n";

@@ -1,14 +1,21 @@
 #include "screens/whiteboard/whiteboard_screen.hpp"
 
+#include <QAbstractItemView>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDrag>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QListWidgetItem>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -23,7 +30,6 @@ namespace rp::dashboard::whiteboard {
 
 namespace {
 
-#if !defined(RP_DASHBOARD_HAS_API_CLIENT) || !RP_DASHBOARD_HAS_API_CLIENT
 NoteRecord board_from_summary(const NoteSummary& summary) {
   NoteRecord note;
   note.id = summary.id;
@@ -32,12 +38,53 @@ NoteRecord board_from_summary(const NoteSummary& summary) {
   note.supertags = summary.supertags;
   return note;
 }
-#else
 
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
 QJsonObject json_object(const std::string& text) {
   return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object();
 }
 #endif
+
+void flush_window_layout(QWidget* window) {
+  if (!window) return;
+  if (auto* inner = window->findChild<WhiteboardWidget*>()) inner->flush_layout();
+}
+
+class DetachedWindowCloser : public QObject {
+ public:
+  using QObject::QObject;
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Close) {
+      flush_window_layout(qobject_cast<QWidget*>(watched));
+    }
+    return QObject::eventFilter(watched, event);
+  }
+};
+
+constexpr const char* kCardMime = "application/x-agent-assistants-card";
+
+class HitList : public QListWidget {
+ public:
+  using QListWidget::QListWidget;
+
+ protected:
+  void startDrag(Qt::DropActions) override {
+    QListWidgetItem* item = currentItem();
+    if (!item) return;
+    auto* mime = new QMimeData();
+    const std::string payload =
+        json_lite::dump(json_lite::Value::object({
+            {"noteId", json_lite::Value::string(item->data(Qt::UserRole).toString().toStdString())},
+            {"title", json_lite::Value::string(item->text().toStdString())},
+        }));
+    mime->setData(QString::fromLatin1(kCardMime), QByteArray::fromStdString(payload));
+    auto* drag = new QDrag(this);
+    drag->setMimeData(mime);
+    drag->exec(Qt::CopyAction);
+  }
+};
 
 }  // namespace
 
@@ -45,10 +92,14 @@ WhiteboardWidget::WhiteboardWidget(QWidget* parent)
     : QWidget(parent), saver_([this](const std::string& text) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
         if (!api_ || board_.id.empty()) return;
-        api_->put_json(QString::fromStdString(layout_path(board_.id)), json_object(text),
-                       [this](const ApiResponse& resp) {
-                         if (!resp.ok) status_label_->setText("Could not save the layout.");
-                       });
+        ApiRequest request;
+        request.verb = "PUT";
+        request.path = QString::fromStdString(layout_path(board_.id));
+        request.body = QJsonDocument(json_object(text)).toJson(QJsonDocument::Compact);
+        request.content_type = "application/json";
+        api_->send(request, this, [this](const ApiResponse& resp) {
+          if (!resp.ok) status_label_->setText("Could not save the layout.");
+        });
 #else
         (void)text;
 #endif
@@ -58,6 +109,18 @@ WhiteboardWidget::WhiteboardWidget(QWidget* parent)
   save_timer_->setInterval(kSaveDebounceMs);
   connect(save_timer_, &QTimer::timeout, this, [this] { saver_.advance(kSaveDebounceMs); });
   build_ui();
+}
+
+WhiteboardWidget::~WhiteboardWidget() {
+  const auto windows = detached_windows_;
+  detached_windows_.clear();
+  for (auto& [id, window] : windows) {
+    (void)id;
+    if (!window) continue;
+    flush_window_layout(window);
+    window->hide();
+    delete window;
+  }
 }
 
 void WhiteboardWidget::build_ui() {
@@ -87,16 +150,24 @@ void WhiteboardWidget::build_ui() {
   new_title_->setObjectName(QStringLiteral("wb-new-title"));
   auto* create_btn = new QPushButton("Create board", picker_);
   create_btn->setObjectName(QStringLiteral("wb-create"));
+  auto* open_window_btn = new QPushButton("Open in window", picker_);
+  open_window_btn->setObjectName(QStringLiteral("wb-open-window"));
   new_row->addWidget(new_title_, 1);
   new_row->addWidget(create_btn);
+  new_row->addWidget(open_window_btn);
   picker_layout->addLayout(new_row);
+  connect(open_window_btn, &QPushButton::clicked, this, [this] {
+    QListWidgetItem* item = board_list_->currentItem();
+    if (!item) return;
+    open_detached_board(item->data(Qt::UserRole).toString().toStdString());
+  });
   connect(create_btn, &QPushButton::clicked, this, [this] {
     const QString title = new_title_->text().trimmed();
     if (title.isEmpty()) return;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
     if (!api_) return;
     api_->post_json(QString::fromStdString(boards_path()),
-                    json_object(create_board_body(title.toStdString())),
+                    json_object(create_board_body(title.toStdString())), this,
                     [this](const ApiResponse& resp) {
                       if (!resp.ok) {
                         status_strip_->set_error(resp.error);
@@ -131,6 +202,12 @@ void WhiteboardWidget::build_ui() {
   title_label_->setObjectName(QStringLiteral("wb-title"));
   header->addWidget(back);
   header->addWidget(title_label_, 1);
+  auto* detach_btn = new QPushButton("Open in window", board_page_);
+  detach_btn->setObjectName(QStringLiteral("wb-detach"));
+  header->addWidget(detach_btn);
+  connect(detach_btn, &QPushButton::clicked, this, [this] {
+    if (!board_.id.empty()) open_detached_board(board_.id);
+  });
   concerns_ = new QComboBox(board_page_);
   concerns_->setObjectName(QStringLiteral("wb-concerns"));
   header->addWidget(new QLabel("Concerns project", board_page_));
@@ -176,8 +253,10 @@ void WhiteboardWidget::build_ui() {
   search_edit_->setPlaceholderText("Search notes");
   search_edit_->setObjectName(QStringLiteral("wb-search"));
   connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString& text) { search_notes(text); });
-  hits_list_ = new QListWidget(palette);
+  hits_list_ = new HitList(palette);
   hits_list_->setObjectName(QStringLiteral("wb-hits"));
+  hits_list_->setDragEnabled(true);
+  hits_list_->setDragDropMode(QAbstractItemView::DragOnly);
   palette_layout->addWidget(search_edit_);
   palette_layout->addWidget(hits_list_, 1);
   connect(hits_list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
@@ -220,7 +299,7 @@ void WhiteboardWidget::build_ui() {
             NoteHit hit;
             hit.id = root.string_or("noteId");
             hit.title = root.string_or("title");
-            add_hit_as_card(hit, at.x(), at.y());
+            drop_hit_as_card(hit, at.x(), at.y());
           });
 
   stack_->setCurrentWidget(picker_);
@@ -242,7 +321,7 @@ void WhiteboardWidget::show_picker() {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
   status_strip_->set_loading(QStringLiteral("Loading whiteboards…"));
-  api_->get_json(QString::fromStdString(boards_path()), [this](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(boards_path()), this, [this](const ApiResponse& resp) {
     if (!resp.ok) {
       status_strip_->set_error(resp.error.isEmpty() ? QStringLiteral("Cannot reach the control server")
                                                     : resp.error);
@@ -273,7 +352,8 @@ int WhiteboardWidget::picker_count() const { return board_list_->count(); }
 void WhiteboardWidget::open_board(const std::string& board_id) {
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json(QString::fromStdString(board_path(board_id)), [this, board_id](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(board_path(board_id)), this,
+                 [this, board_id](const ApiResponse& resp) {
     if (!resp.ok) {
       status_text_ = "That board note is gone.";
       status_label_->setText(QString::fromStdString(status_text_));
@@ -285,7 +365,8 @@ void WhiteboardWidget::open_board(const std::string& board_id) {
         !parse_note(root, note)) {
       return;
     }
-    api_->get_json(QString::fromStdString(layout_path(board_id)), [this, note](const ApiResponse& layout_resp) {
+    api_->get_json(QString::fromStdString(layout_path(board_id)), this,
+                   [this, note](const ApiResponse& layout_resp) {
       Snapshot snap;
       if (layout_resp.ok) {
         json_lite::Value layout_root;
@@ -343,7 +424,8 @@ void WhiteboardWidget::search_notes(const QString& query) {
   }
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json(QString::fromStdString(search_path(query.toStdString())), [this](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(search_path(query.toStdString())), this,
+                 [this](const ApiResponse& resp) {
     if (!resp.ok) return;
     json_lite::Value root;
     std::vector<NoteHit> hits;
@@ -353,6 +435,14 @@ void WhiteboardWidget::search_notes(const QString& query) {
     }
   });
 #endif
+}
+
+void WhiteboardWidget::place_card(const NoteRecord& note, double x, double y, const std::string& anchor,
+                                 const std::string& excerpt) {
+  notes_[note.id] = note;
+  canvas_model_.add_card(note, x, y, anchor, excerpt);
+  view_->rebuild();
+  persist_layout();
 }
 
 void WhiteboardWidget::add_hit_as_card(const NoteHit& hit, double x, double y) {
@@ -371,7 +461,7 @@ void WhiteboardWidget::add_hit_as_card(const NoteHit& hit, double x, double y) {
   persist_layout();
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->get_json(QString::fromStdString(note_path(hit.id)), [this, x, y](const ApiResponse& resp) {
+  api_->get_json(QString::fromStdString(note_path(hit.id)), this, [this, x, y](const ApiResponse& resp) {
     if (!resp.ok) return;
     json_lite::Value root;
     NoteRecord loaded;
@@ -391,6 +481,176 @@ void WhiteboardWidget::add_hit_as_card(const NoteHit& hit, double x, double y) {
     persist_layout();
   });
 #endif
+}
+
+void WhiteboardWidget::simulate_drop(const NoteHit& hit, double x, double y) {
+  drop_hit_as_card(hit, x, y);
+}
+
+void WhiteboardWidget::set_drop_anchor_choice(std::optional<std::string> choice) {
+  drop_anchor_choice_ = std::move(choice);
+}
+
+std::optional<std::string> WhiteboardWidget::pick_drop_anchor(
+    const std::vector<std::pair<std::string, std::string>>& anchors) {
+  if (drop_anchor_choice_) return drop_anchor_choice_;
+
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("wb-anchor-picker"));
+  dialog.setWindowTitle(QStringLiteral("Pick a block anchor"));
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->addWidget(new QLabel(QStringLiteral("This note has block anchors. Pick one, or none."),
+                               &dialog));
+  auto* list = new QListWidget(&dialog);
+  list->setObjectName(QStringLiteral("wb-anchor-list"));
+  auto* none = new QListWidgetItem(QStringLiteral("No anchor"), list);
+  none->setData(Qt::UserRole, QString());
+  for (const auto& anchor : anchors) {
+    const QString label = QStringLiteral("^") + QString::fromStdString(anchor.first) +
+                          (anchor.second.empty()
+                               ? QString()
+                               : QStringLiteral(" — ") + QString::fromStdString(anchor.second));
+    auto* item = new QListWidgetItem(label, list);
+    item->setData(Qt::UserRole, QString::fromStdString(anchor.first));
+  }
+  layout->addWidget(list, 1);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
+  layout->addWidget(buttons);
+  connect(list, &QListWidget::currentItemChanged, &dialog,
+          [buttons](QListWidgetItem* current, QListWidgetItem*) {
+            buttons->button(QDialogButtonBox::Ok)->setEnabled(current != nullptr);
+          });
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  connect(list, &QListWidget::itemDoubleClicked, &dialog, [&dialog](QListWidgetItem*) {
+    dialog.accept();
+  });
+  if (dialog.exec() != QDialog::Accepted || !list->currentItem()) return std::nullopt;
+  return list->currentItem()->data(Qt::UserRole).toString().toStdString();
+}
+
+void WhiteboardWidget::finish_drop(
+    const NoteRecord& note, const std::vector<std::pair<std::string, std::string>>& anchors, double x,
+    double y) {
+  std::string chosen;
+  std::string excerpt;
+  if (drop_needs_anchor_pick(anchors)) {
+    const auto pick = pick_drop_anchor(anchors);
+    if (!pick) return;
+    chosen = resolve_drop_anchor(anchors, *pick);
+    excerpt = excerpt_for_anchor(anchors, chosen);
+  }
+  place_card(note, x, y, chosen, excerpt);
+}
+
+void WhiteboardWidget::drop_hit_as_card(const NoteHit& hit, double x, double y) {
+  auto found = notes_.find(hit.id);
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  if (api_) {
+    api_->get_json(QString::fromStdString(note_path(hit.id)), this,
+                   [this, hit, x, y](const ApiResponse& resp) {
+      NoteRecord note;
+      note.id = hit.id;
+      note.title = hit.title;
+      if (resp.ok) {
+        json_lite::Value root;
+        NoteRecord loaded;
+        if (json_lite::parse(resp.json.toJson(QJsonDocument::Compact).toStdString(), root) &&
+            parse_note(root, loaded)) {
+          note = loaded;
+        }
+      }
+      api_->get_json(QString::fromStdString(note_anchors_path(hit.id)), this,
+                     [this, note, x, y](const ApiResponse& anchors_resp) {
+                       std::vector<std::pair<std::string, std::string>> anchors = note.anchors;
+                       if (anchors_resp.ok) {
+                         json_lite::Value root;
+                         std::vector<std::pair<std::string, std::string>> parsed;
+                         if (json_lite::parse(
+                                 anchors_resp.json.toJson(QJsonDocument::Compact).toStdString(),
+                                 root) &&
+                             parse_anchors_reply(root, parsed)) {
+                           anchors = std::move(parsed);
+                         }
+                       }
+                       finish_drop(note, anchors, x, y);
+                     });
+    });
+    return;
+  }
+#endif
+  NoteRecord note;
+  if (found != notes_.end()) {
+    note = found->second;
+  } else {
+    note.id = hit.id;
+    note.title = hit.title;
+  }
+  finish_drop(note, note.anchors, x, y);
+}
+
+void WhiteboardWidget::open_detached_board(const std::string& board_id) {
+  if (!allow_detach_ || board_id.empty()) return;
+  if (QWidget* existing = detached_board_window(board_id)) {
+    existing->show();
+    existing->raise();
+    existing->activateWindow();
+    return;
+  }
+
+  auto* window = new QWidget(nullptr, Qt::Window);
+  window->setAttribute(Qt::WA_DeleteOnClose);
+  window->setObjectName(QString::fromStdString(board_window_name(board_id)));
+  window->resize(1100, 700);
+  auto* layout = new QVBoxLayout(window);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto* inner = new WhiteboardWidget(window);
+  inner->set_allow_detach(false);
+  inner->set_api(api_);
+  inner->set_navigate(navigate_);
+  inner->set_boards(boards_);
+  layout->addWidget(inner);
+  window->setWindowTitle(QString::fromStdString(board_window_name(board_id)));
+
+  NoteSummary summary;
+  for (const auto& board : boards_) {
+    if (board.id == board_id) {
+      summary = board;
+      break;
+    }
+  }
+
+  remember_detached(board_id, window);
+  window->installEventFilter(new DetachedWindowCloser(window));
+  const bool copied_open_board = board_.id == board_id;
+  if (copied_open_board) {
+    inner->show_board(board_, canvas_model_.snapshot(), notes_);
+  } else if (!summary.id.empty()) {
+    inner->show_board(board_from_summary(summary), Snapshot{});
+  }
+#if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
+  // Reloading a missing layout would replace the copied canvas with an empty board.
+  if (api_ && !copied_open_board) inner->open_board(board_id);
+#endif
+  window->show();
+}
+
+QWidget* WhiteboardWidget::detached_board_window(const std::string& board_id) const {
+  auto it = detached_windows_.find(board_id);
+  if (it == detached_windows_.end()) return nullptr;
+  return it->second;
+}
+
+int WhiteboardWidget::detached_window_count() const {
+  return static_cast<int>(detached_windows_.size());
+}
+
+void WhiteboardWidget::remember_detached(const std::string& board_id, QWidget* window) {
+  detached_windows_[board_id] = window;
+  connect(window, &QObject::destroyed, this, [this, board_id] {
+    detached_windows_.erase(board_id);
+  });
 }
 
 void WhiteboardWidget::open_card(const std::string& shape_id) {
@@ -432,9 +692,13 @@ void WhiteboardWidget::write_relation(const RelationWrite& write) {
   notes_[note.id] = note;
 #if defined(RP_DASHBOARD_HAS_API_CLIENT) && RP_DASHBOARD_HAS_API_CLIENT
   if (!api_) return;
-  api_->patch_json(QString::fromStdString(note_path(write.note_id)),
-                   json_object(patch_relations_body(relation_field(write.kind), *field)),
-                   [this, note](const ApiResponse& resp) {
+  ApiRequest request;
+  request.verb = "PATCH";
+  request.path = QString::fromStdString(note_path(write.note_id));
+  request.body = QJsonDocument(json_object(patch_relations_body(relation_field(write.kind), *field)))
+                     .toJson(QJsonDocument::Compact);
+  request.content_type = "application/json";
+  api_->send(request, this, [this, note](const ApiResponse& resp) {
                      if (!resp.ok) {
                        status_text_ = "Could not write the " +
                                       relation_label(canvas_model_.kind) + " relation.";
