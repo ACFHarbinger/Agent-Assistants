@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -93,11 +94,19 @@ class FileFallbackTest(TempHome):
         self.assertEqual(caught.exception.status, 504)
 
     def test_control_does_not_import_pycozo(self) -> None:
-        from src.agents.whiteboard import cozo_store, knowledge
-
-        self.assertNotIn("pycozo", sys.modules)
-        self.assertFalse(hasattr(cozo_store, "pycozo"))
-        self.assertFalse(hasattr(knowledge, "pycozo"))
+        # Worker tests can already have loaded pycozo during test collection.
+        probe = """
+import sys
+from src.agents.whiteboard import cozo_store, knowledge
+if 'pycozo' in sys.modules or any(hasattr(m, 'pycozo') for m in (cozo_store, knowledge)):
+    sys.exit('whiteboard loaded pycozo in the control process')
+"""
+        subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=Path(__file__).resolve().parents[1],
+            check=True,
+            timeout=30,
+        )
 
 
 @unittest.skipUnless(WORKER_READY, "knowledge worker cannot run (pycozo missing)")
