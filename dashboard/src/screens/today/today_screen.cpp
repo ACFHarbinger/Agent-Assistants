@@ -78,6 +78,21 @@ void TodayWidget::build_ui() {
   week_table_->setMaximumHeight(180);
   root->addWidget(week_table_);
 
+  auto* hours_title = new QLabel(tr("Hands-on hours"), this);
+  ui::set_text_role(hours_title, "subtitle");
+  root->addWidget(hours_title);
+  hours_label_ = new QLabel(this);
+  hours_label_->setObjectName("todayHoursLabel");
+  root->addWidget(hours_label_);
+  hours_table_ = new QTableWidget(this);
+  hours_table_->setObjectName("todayHoursTable");
+  hours_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  hours_table_->setSelectionMode(QAbstractItemView::NoSelection);
+  hours_table_->verticalHeader()->setVisible(true);
+  hours_table_->horizontalHeader()->setStretchLastSection(true);
+  hours_table_->setMaximumHeight(120);
+  root->addWidget(hours_table_);
+
   auto* inbox_title = new QLabel(tr("Inbox"), this);
   ui::set_text_role(inbox_title, "subtitle");
   root->addWidget(inbox_title);
@@ -219,6 +234,7 @@ void TodayWidget::apply_today(const TodayState& state) {
   day_label_->setText(day);
   rebuild_habits();
   rebuild_week();
+  rebuild_hours();
   rebuild_lists();
   selected_card_ = state_.cards.empty() ? -1 : 0;
   front_revealed_ = false;
@@ -287,6 +303,47 @@ void TodayWidget::rebuild_week() {
     }
   }
   week_table_->setVerticalHeaderLabels(row_labels);
+}
+
+void TodayWidget::rebuild_hours() {
+  if (state_.hours.start.empty() || state_.hours.days.empty()) {
+    hours_label_->setText(tr("No hours loaded"));
+    hours_table_->clear();
+    hours_table_->setRowCount(0);
+    hours_table_->setColumnCount(0);
+    return;
+  }
+  hours_label_->setText(
+      QString("%1 – %2 · recorded %3 d · %4 hand · %5 delegated")
+          .arg(QString::fromStdString(state_.hours.start),
+               QString::fromStdString(state_.hours.end))
+          .arg(state_.hours.recorded_days)
+          .arg(state_.hours.hand_minutes)
+          .arg(state_.hours.delegated_minutes));
+  const int cols = static_cast<int>(state_.hours.days.size());
+  hours_table_->setColumnCount(cols);
+  hours_table_->setRowCount(2);
+  QStringList headers;
+  for (const HoursDayRow& day : state_.hours.days) {
+    headers << QString::fromStdString(day.date);
+  }
+  hours_table_->setHorizontalHeaderLabels(headers);
+  hours_table_->setVerticalHeaderLabels({tr("Hand"), tr("Delegated")});
+  for (int c = 0; c < cols; ++c) {
+    const HoursDayRow& day = state_.hours.days[static_cast<size_t>(c)];
+    QString hand;
+    QString delegated;
+    if (day.recorded) {
+      if (day.hand_minutes) hand = QString::number(*day.hand_minutes);
+      if (day.delegated_minutes) delegated = QString::number(*day.delegated_minutes);
+    }
+    auto* hand_item = new QTableWidgetItem(hand);
+    hand_item->setTextAlignment(Qt::AlignCenter);
+    hours_table_->setItem(0, c, hand_item);
+    auto* delegated_item = new QTableWidgetItem(delegated);
+    delegated_item->setTextAlignment(Qt::AlignCenter);
+    hours_table_->setItem(1, c, delegated_item);
+  }
 }
 
 void TodayWidget::rebuild_lists() {

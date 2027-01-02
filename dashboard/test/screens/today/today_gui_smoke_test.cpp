@@ -1,3 +1,4 @@
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QLabel>
@@ -37,6 +38,7 @@ int main(int argc, char* argv[]) {
   check(widget.inbox_edit() != nullptr, "inbox edit exists");
   check(widget.habit_box("sleep") == nullptr, "habits empty before load");
   check(widget.week_table() != nullptr, "week table exists");
+  check(widget.hours_table() != nullptr, "hours table exists");
 
   TodayState state;
   state.day = "2026-12-30";
@@ -59,6 +61,29 @@ int main(int argc, char* argv[]) {
       {"2027-01-02", {}},
       {"2027-01-03", {}},
   };
+  state.hours.start = "2026-12-27";
+  state.hours.end = "2027-01-02";
+  HoursDayRow empty_sun;
+  empty_sun.date = "2026-12-27";
+  HoursDayRow empty_mon;
+  empty_mon.date = "2026-12-28";
+  HoursDayRow empty_tue;
+  empty_tue.date = "2026-12-29";
+  HoursDayRow recorded_wed;
+  recorded_wed.date = "2026-12-30";
+  recorded_wed.recorded = true;
+  recorded_wed.hand_minutes = 90;
+  recorded_wed.delegated_minutes = 40;
+  HoursDayRow empty_thu;
+  empty_thu.date = "2026-12-31";
+  HoursDayRow empty_fri;
+  empty_fri.date = "2027-01-01";
+  HoursDayRow empty_sat;
+  empty_sat.date = "2027-01-02";
+  state.hours.days = {empty_sun, empty_mon, empty_tue, recorded_wed, empty_thu, empty_fri, empty_sat};
+  state.hours.recorded_days = 1;
+  state.hours.hand_minutes = 90;
+  state.hours.delegated_minutes = 40;
   state.inbox = {{"t1", "Buy milk", "todo", "task"}};
   state.tasks = {{"t2", "Ship notes", "todo", "task"}};
   CardRow regular;
@@ -90,6 +115,19 @@ int main(int argc, char* argv[]) {
         "empty Monday walk cell stays empty");
   check(widget.week_table()->item(1, 2) != nullptr && widget.week_table()->item(1, 2)->text() == QString("done"),
         "Wednesday walk is done");
+  check(widget.hours_label()->text().contains("2026-12-27"), "hours week start shown");
+  check(widget.hours_table()->columnCount() == 7, "hours week has seven days");
+  check(widget.hours_table()->rowCount() == 2, "hours week has hand and delegated rows");
+  check(widget.hours_table()->item(0, 0) != nullptr && widget.hours_table()->item(0, 0)->text().isEmpty(),
+        "empty Sunday hand cell stays empty");
+  check(widget.hours_table()->item(1, 0) != nullptr && widget.hours_table()->item(1, 0)->text().isEmpty(),
+        "empty Sunday delegated cell stays empty");
+  check(widget.hours_table()->item(0, 3) != nullptr && widget.hours_table()->item(0, 3)->text() == QString("90"),
+        "Wednesday hand minutes shown");
+  check(widget.hours_table()->item(1, 3) != nullptr && widget.hours_table()->item(1, 3)->text() == QString("40"),
+        "Wednesday delegated minutes shown");
+  check(widget.hours_table()->editTriggers() == QAbstractItemView::NoEditTriggers,
+        "hours table stays read-only");
   check(widget.inbox_list()->count() == 1, "inbox lists captured task");
   check(widget.task_list()->count() == 1, "work tasks listed");
   check(widget.card_list()->count() == 2, "due cards listed");

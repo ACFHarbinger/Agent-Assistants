@@ -46,6 +46,20 @@ int main() {
         {"day": "2027-01-03", "habits": []}
       ]
     },
+    "hours": {
+      "start": "2026-12-27",
+      "end": "2027-01-02",
+      "days": [
+        {"date": "2026-12-27", "recorded": false},
+        {"date": "2026-12-28", "recorded": false},
+        {"date": "2026-12-29", "recorded": false},
+        {"date": "2026-12-30", "recorded": true, "hand_minutes": 90, "delegated_minutes": 40},
+        {"date": "2026-12-31", "recorded": false},
+        {"date": "2027-01-01", "recorded": false},
+        {"date": "2027-01-02", "recorded": false}
+      ],
+      "totals": {"recorded_days": 1, "hand_minutes": 90, "delegated_minutes": 40}
+    },
     "inbox": [{"id": "t1", "title": "Buy milk", "status": "todo", "kind": "task"}],
     "tasks": [{"id": "t2", "title": "Ship notes", "status": "in_progress", "kind": "task"}],
     "cards": [
@@ -67,6 +81,17 @@ int main() {
   check(state.week.days[0].habits.empty(), "empty Monday stays empty");
   check(state.week.days[2].habits.size() == 1 && state.week.days[2].habits[0].id == "walk",
         "Wednesday lists only the logged walk");
+  check(state.hours.start == "2026-12-27" && state.hours.end == "2027-01-02", "hours week bounds");
+  check(state.hours.days.size() == 7, "seven hours days");
+  check(!state.hours.days[0].recorded, "empty Sunday stays unrecorded");
+  check(!state.hours.days[0].hand_minutes.has_value(), "empty Sunday has no hand minutes");
+  check(!state.hours.days[0].delegated_minutes.has_value(), "empty Sunday has no delegated minutes");
+  check(state.hours.days[3].recorded && state.hours.days[3].hand_minutes == 90 &&
+            state.hours.days[3].delegated_minutes == 40,
+        "Wednesday shows recorded minutes");
+  check(state.hours.recorded_days == 1 && state.hours.hand_minutes == 90 &&
+            state.hours.delegated_minutes == 40,
+        "hours totals sum recorded days");
   check(state.inbox.size() == 1 && state.inbox[0].title == "Buy milk", "inbox row");
   check(state.tasks.size() == 1 && state.tasks[0].status == "in_progress", "task row");
   check(state.cards.size() == 2, "two cards");
@@ -84,6 +109,13 @@ int main() {
   check(habit_checkin_path("walk") == "/today/habits/walk/checkin", "habit path");
   check(task_status_path("abc") == "/today/tasks/abc/status", "task path");
   check(card_grade_path("abc") == "/today/cards/abc/grade", "card path");
+
+  error.clear();
+  const TodayState legacy = parse_today(
+      R"json({"day":"2026-12-30","habits":[],"week":{"start":"2026-12-27","end":"2027-01-02","days":[]}})json",
+      &error);
+  check(error.empty(), "legacy today reply still parses");
+  check(legacy.hours.days.empty(), "missing hours stays empty");
 
   std::cout << "today_core_tests: " << (g_checks - g_failures) << "/" << g_checks << " passed\n";
   return g_failures == 0 ? 0 : 1;
