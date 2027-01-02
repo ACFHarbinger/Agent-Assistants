@@ -280,6 +280,8 @@ class AtlasBuildingViewerWindow : public QWidget {
   std::filesystem::path override_root_;
   BuildingModelInfo model_info_;
   RegionBuildingsCatalog catalog_;
+  // Only metadata supplied by open_building. Disk models and manifests are rescanned on F5.
+  BuildingEntry requested_site_;
   QString active_building_id_;
   bool syncing_ui_ = false;
   bool info_panel_visible_ = true;

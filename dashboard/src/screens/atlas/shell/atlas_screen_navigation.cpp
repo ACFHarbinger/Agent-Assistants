@@ -42,6 +42,34 @@ void AtlasWidget::apply_pending_navigation() {
   apply_navigation(req);
 }
 
+void AtlasWidget::sync_map_selection(bool focus_map) {
+  if (!map_widget_) return;
+  QString region;
+  QString building;
+  QSet<QString> highlights;
+  if (selection_kind_ == SelectionKind::Region) {
+    region = selected_id_;
+  } else if (selection_kind_ == SelectionKind::Building) {
+    region = selected_building_region_id_;
+    building = selected_id_;
+  } else if (selection_kind_ == SelectionKind::Character) {
+    // The index can declare a link on either the character or the region.
+    for (const auto& link : regions_for_character(index_, selected_id_.toStdString())) {
+      if (const auto* site = find_region(index_, link.region_id)) {
+        const auto id = QString::fromStdString(site->id);
+        if (region.isEmpty()) region = id;
+        highlights.insert(id);
+      }
+    }
+  }
+  map_widget_->set_selected_pin(region);
+  if (focus_map && !region.isEmpty()) {
+    map_widget_->focus_pin(region, selection_kind_ == SelectionKind::Character ? 2.0 : 2.4);
+  }
+  map_widget_->set_selected_building(building.isEmpty() ? QString() : region, building);
+  if (!highlights.isEmpty()) map_widget_->set_highlighted_pins(highlights);
+}
+
 bool AtlasWidget::select_pin(const QString& pin_id, bool focus_map) {
   const auto* r = find_region(index_, pin_id.toStdString());
   if (!r) return false;
@@ -50,16 +78,13 @@ bool AtlasWidget::select_pin(const QString& pin_id, bool focus_map) {
   selection_kind_ = SelectionKind::Region;
   selected_id_ = QString::fromStdString(r->id);
   selected_building_region_id_.clear();
-  if (!is_causeway_member_id(r->id)) {
+  if (!cluster_region_ids_.contains(selected_id_)) {
     close_causeway_cluster_list();
   }
   if (drawer_collapsed_) set_drawer_collapsed(false);
   set_drawer_tab(DrawerTab::Inspector);
 
-  if (map_widget_) {
-    map_widget_->set_selected_pin(selected_id_);
-    if (focus_map) map_widget_->focus_pin(selected_id_);
-  }
+  sync_map_selection(focus_map);
   sync_graph_selection();
   refresh_inspector(changed);
   emit selection_changed(QStringLiteral("pin"), selected_id_);
@@ -81,10 +106,7 @@ bool AtlasWidget::select_building(const QString& region_id, const QString& build
   if (drawer_collapsed_) set_drawer_collapsed(false);
   set_drawer_tab(DrawerTab::Inspector);
 
-  if (map_widget_) {
-    map_widget_->set_selected_pin(rid);
-    if (focus_map) map_widget_->focus_pin(rid);
-  }
+  sync_map_selection(focus_map);
   sync_graph_selection();
   refresh_inspector(changed);
   emit selection_changed(QStringLiteral("building"), selected_id_);
@@ -103,14 +125,7 @@ bool AtlasWidget::select_character(const QString& who_id, bool focus_map) {
   if (drawer_collapsed_) set_drawer_collapsed(false);
   set_drawer_tab(DrawerTab::Inspector);
 
-  const auto linked = regions_for_character(index_, ch->id);
-  const QString first_region =
-      linked.empty() ? QString() : QString::fromStdString(linked.front().region_id);
-
-  if (map_widget_) {
-    map_widget_->set_selected_pin(first_region);
-    if (focus_map) map_widget_->focus_character(selected_id_);
-  }
+  sync_map_selection(focus_map);
   sync_graph_selection();
   refresh_inspector(changed);
   emit selection_changed(QStringLiteral("who"), selected_id_);
@@ -125,6 +140,7 @@ bool AtlasWidget::select_faction(const QString& faction_id) {
   selection_kind_ = SelectionKind::Faction;
   selected_id_ = QString::fromStdString(fac->id);
   selected_building_region_id_.clear();
+  sync_map_selection(false);
   close_causeway_cluster_list();
   if (drawer_collapsed_) set_drawer_collapsed(false);
   set_drawer_tab(DrawerTab::Inspector);
@@ -137,6 +153,7 @@ bool AtlasWidget::select_faction(const QString& faction_id) {
 void AtlasWidget::open_causeway_cluster_list(const QStringList& member_ids) {
   populate_causeway_list(member_ids);
   if (causeway_group_) causeway_group_->show();
+  if (inspector_scroll_) inspector_scroll_->verticalScrollBar()->setValue(0);
 }
 
 void AtlasWidget::close_causeway_cluster_list() {
@@ -146,18 +163,24 @@ void AtlasWidget::close_causeway_cluster_list() {
 void AtlasWidget::populate_causeway_list(const QStringList& member_ids) {
   clear_layout(causeway_list_layout_);
   causeway_titles_.clear();
+  cluster_region_ids_.clear();
 
   std::vector<const AtlasRegion*> members;
-  if (!member_ids.isEmpty()) {
-    for (const QString& id : member_ids) {
-      if (const auto* r = find_region(index_, id.toStdString())) {
-        members.push_back(r);
-      }
+  if (member_ids.isEmpty()) {
+    members = causeway_cluster_members(index_);
+  } else {
+    for (const auto& id : member_ids) {
+      const auto* r = find_region(index_, id.toStdString());
+      if (r && std::find(members.begin(), members.end(), r) == members.end()) members.push_back(r);
     }
   }
-  if (members.empty()) {
-    members = causeway_cluster_members(index_);
-  }
+  const bool causeway = member_ids.isEmpty() ||
+      (!members.empty() && std::all_of(members.begin(), members.end(), [](const auto* region) {
+         return is_causeway_member_id(region->id);
+       }));
+  const auto title = causeway ? QStringLiteral("Causeway Island (%1) — Select a Site")
+                              : QStringLiteral("Nearby regions (%1)");
+  causeway_group_->setTitle(title.arg(members.size()));
 
   for (const auto* r : members) {
     causeway_titles_.push_back(QString::fromStdString(r->title));
@@ -174,12 +197,13 @@ void AtlasWidget::populate_causeway_list(const QStringList& member_ids) {
         "color: @text; border: 1px solid @button_border; border-radius: @radius_sm; }"
         "QPushButton:hover { background: @button_hover; border-color: @accent; }");
     const QString rid = QString::fromStdString(r->id);
+    cluster_region_ids_.push_back(rid);
     connect(btn, &QPushButton::clicked, this, [this, rid]() { select_pin(rid, true); });
     causeway_list_layout_->addWidget(btn);
   }
   if (members.empty()) {
     causeway_list_layout_->addWidget(
-        new QLabel(QStringLiteral("No Causeway Island sites loaded in current index."),
+        new QLabel(QStringLiteral("No sites from this group in the current index."),
                    causeway_group_));
   }
 }
@@ -245,6 +269,12 @@ void AtlasWidget::set_animations_enabled(bool enabled) {
   animations_enabled_ = enabled;
   sync_toolbar_state();
   if (map_widget_) map_widget_->set_animations_enabled(enabled);
+#ifdef RP_ATLAS_HAS_GRAPH_3D
+  if (auto* graph = graph_3d_window()) graph->set_reduced_motion(!enabled);
+#endif
+#ifdef RP_ATLAS_HAS_BUILDING_VIEWER
+  if (auto* viewer = building_viewer_window()) viewer->set_reduced_motion(!enabled);
+#endif
   if (!enabled) {
     if (drawer_anim_ && drawer_anim_->state() == QAbstractAnimation::Running) {
       drawer_anim_->stop();
@@ -375,8 +405,8 @@ void AtlasWidget::reset_layout() {
   if (search_edit_) search_edit_->clear();
   undecided_only_ = false;
   show_mechanics_ = false;
-  safe_share_ = false;
-  animations_enabled_ = true;
+  set_safe_share(false);
+  set_animations_enabled(true);
   drawer_collapsed_ = false;
   drawer_tab_ = DrawerTab::Inspector;
   expanded_drawer_width_ = 430;
@@ -394,8 +424,8 @@ void AtlasWidget::reset_layout() {
     map_widget_->set_changed_since_enabled(false);
     map_widget_->fit_to_window();
   }
+  sync_graph_filters();
   if (graph_widget_) {
-    graph_widget_->set_filters({}, false, false);
     graph_widget_->clear_highlighted_paths();
     graph_widget_->fit_to_window();
   }
@@ -432,8 +462,6 @@ void AtlasWidget::reset_layout() {
   refresh_directory();
   refresh_open_gaps();
   refresh_inspector(false);
-  emit safe_share_changed(false);
-  emit animations_enabled_changed(true);
 }
 
 // ===========================================================================

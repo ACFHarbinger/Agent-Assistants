@@ -75,6 +75,10 @@ Graph3DController::Graph3DController(QObject* parent) : QObject(parent) {
 }
 
 void Graph3DController::set_index(const rp::dashboard::atlas_shell::AtlasIndex& index) {
+  // The first scene published for the new index must not reuse images from the old one.
+  portrait_cache_.clear();
+  filter_.hovered_id.clear();
+  if (std::exchange(flying_, false)) emit camera_nudged();
   index_ = index;
   layout_ = layout_graph_3d(index_);
   ++texture_rev_;
@@ -92,13 +96,14 @@ void Graph3DController::set_filters(const QString& query, bool undecided_only,
 void Graph3DController::set_safe_share(bool safe_share) {
   if (safe_share_ == safe_share) return;
   safe_share_ = safe_share;
-  refresh_node_textures();
-  rebuild_scene();
+  clear_portraits();
 }
 
 void Graph3DController::set_selected_id(const QString& id) {
   const std::string next = id.toStdString();
   if (filter_.selected_id == next) return;
+  if (std::exchange(flying_, false)) emit camera_nudged();
+  set_auto_orbit(false);
   filter_.selected_id = next;
   refresh_node_textures();
   rebuild_scene();
@@ -141,6 +146,7 @@ QVector3D Graph3DController::cam_pos() const {
 
 void Graph3DController::orbitBy(double delta_yaw_deg, double delta_pitch_deg) {
   flying_ = false;
+  set_auto_orbit(false);
   camera_.orbit_by(delta_yaw_deg, delta_pitch_deg);
   ++camera_rev_;
   emit camera_changed();
@@ -149,6 +155,7 @@ void Graph3DController::orbitBy(double delta_yaw_deg, double delta_pitch_deg) {
 
 void Graph3DController::panBy(double dx_pixels, double dy_pixels, double viewport_height) {
   flying_ = false;
+  set_auto_orbit(false);
   camera_.pan_by(dx_pixels, dy_pixels, viewport_height);
   ++camera_rev_;
   emit camera_changed();
@@ -157,6 +164,7 @@ void Graph3DController::panBy(double dx_pixels, double dy_pixels, double viewpor
 
 void Graph3DController::zoomBy(double scale_factor) {
   flying_ = false;
+  set_auto_orbit(false);
   camera_.zoom_by(scale_factor);
   ++camera_rev_;
   emit camera_changed();
@@ -202,6 +210,7 @@ void Graph3DController::focusSelected() {
 void Graph3DController::focusNode(const QString& id) {
   const int idx = find_node_3d_index(layout_, id.toStdString());
   if (idx < 0) return;
+  emit camera_nudged();
   OrbitCamera3D dest = camera_;
   dest.focus_on(layout_.nodes[static_cast<std::size_t>(idx)].position, 340.0);
   start_fly_to(dest);
@@ -217,27 +226,27 @@ QString Graph3DController::parse_picked_node_id(const QString& object_name) {
 
 void Graph3DController::selectFromPick(const QString& object_name) {
   const QString id = parse_picked_node_id(object_name);
+  // A click can interrupt a preset even when there is no selection change.
+  if (std::exchange(flying_, false)) emit camera_nudged();
+  set_auto_orbit(false);
   if (id.isEmpty()) {
-    if (!filter_.selected_id.empty()) {
-      filter_.selected_id.clear();
-      refresh_node_textures();
-      rebuild_scene();
-      emit selection_cleared_by_user();
-    }
+    const bool had_selection = !filter_.selected_id.empty();
+    if (!had_selection && filter_.hovered_id.empty()) return;
+    filter_.hovered_id.clear();
+    filter_.selected_id.clear();
+    refresh_node_textures();
+    rebuild_scene();
+    if (had_selection) emit selection_cleared_by_user();
     return;
   }
-  filter_.selected_id = id.toStdString();
-  refresh_node_textures();
-  rebuild_scene();
+  set_selected_id(id);
   emit node_selected_by_user(id);
 }
 
 void Graph3DController::focusFromPick(const QString& object_name) {
   const QString id = parse_picked_node_id(object_name);
   if (id.isEmpty()) return;
-  filter_.selected_id = id.toStdString();
-  refresh_node_textures();
-  rebuild_scene();
+  set_selected_id(id);
   focusNode(id);
   emit node_selected_by_user(id);
 }
@@ -250,6 +259,7 @@ void Graph3DController::hoverFromPick(const QString& object_name) {
 }
 
 void Graph3DController::start_fly_to(const OrbitCamera3D& destination) {
+  set_auto_orbit(false);
   if (reduced_motion_) {
     flying_ = false;
     camera_ = destination;

@@ -155,6 +155,15 @@ Item {
         }
 
         // --- Pickable Billboarded Circular Portrait Nodes ---
+        Texture {
+            id: halo
+            sourceItem: Rectangle {
+                width: 128; height: 128; radius: 64
+                color: "transparent"
+                border.color: graphTheme.accent
+                border.width: 3
+            }
+        }
         Repeater3D {
             model: graph3dController.nodesModel
             delegate: Node {
@@ -163,21 +172,34 @@ Item {
                 position: Qt.vector3d(modelData.x, modelData.y, modelData.z)
                 eulerRotation: Qt.vector3d(-graph3dController.camPitchDeg, graph3dController.camYawDeg, 0)
 
-                property real pulseScale: 1.0
-                SequentialAnimation on pulseScale {
+                property real ringAlpha: 1.0
+                SequentialAnimation on ringAlpha {
                     running: modelData.selected && !graph3dController.reducedMotion
                     loops: Animation.Infinite
-                    NumberAnimation { from: 1.0; to: 1.07; duration: 1200; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1.07; to: 1.0; duration: 1200; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: 1.0; to: 0.55; duration: 1200; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: 0.55; to: 1.0; duration: 1200; easing.type: Easing.InOutSine }
+                }
+                Model {
+                    visible: nodeAnchor.modelData.selected
+                    source: "#Rectangle"
+                    z: 0.2
+                    scale: portrait.scale
+                    materials: PrincipledMaterial {
+                        lighting: PrincipledMaterial.NoLighting
+                        alphaMode: PrincipledMaterial.Blend
+                        baseColorMap: halo
+                        opacity: graph3dController.reducedMotion ? 1 : nodeAnchor.ringAlpha
+                    }
                 }
 
                 // Built-in #Rectangle is 100x100 in XY facing +Z.
                 Model {
+                    id: portrait
                     objectName: "node:" + nodeAnchor.modelData.id
                     source: "#Rectangle"
                     pickable: true
                     property real diameterScale: (nodeAnchor.modelData.radius * 2.0) / 100.0
-                    property real s: diameterScale * (nodeAnchor.modelData.selected ? 1.12 * nodeAnchor.pulseScale : (nodeAnchor.modelData.hovered ? 1.06 : 1.0))
+                    property real s: diameterScale * (nodeAnchor.modelData.selected ? 1.12 : (nodeAnchor.modelData.hovered ? 1.06 : 1.0))
                     scale: Qt.vector3d(s, s, 1.0)
                     materials: PrincipledMaterial {
                         lighting: PrincipledMaterial.NoLighting
@@ -267,16 +289,11 @@ Item {
             }
         }
 
-        onExited: {
-            graph3dController.hoverFromPick("")
-        }
+        onExited: graph3dController.hoverFromPick("")
 
         onWheel: function(wheel) {
-            var delta = wheel.angleDelta.y
-            if (delta !== 0) {
-                var factor = delta > 0 ? 0.88 : 1.136
-                graph3dController.zoomBy(factor)
-            }
+            const delta = wheel.angleDelta.y
+            if (delta !== 0) graph3dController.zoomBy(delta > 0 ? 0.88 : 1.136)
         }
     }
 
@@ -288,18 +305,74 @@ Item {
         enabled: false
         visible: graph3dController.labelsVisible
 
+        // Resolve all projected rectangles once per frame. Keep node names anchored to
+        // their portraits and try nearby rows for edges sharing a busy midpoint.
+        function placeLabels() {
+            const labels = []
+            for (const group of [nodeLabels, edgeLabels]) {
+                for (let i = 0; i < group.count; ++i) {
+                    const item = group.itemAt(i)
+                    if (item && item.visible) labels.push(item)
+                }
+            }
+            labels.sort((a, b) => a.priority - b.priority || a.proj.z - b.proj.z)
+            const occupied = []
+            for (const item of labels) {
+                const step = item.height + 3
+                const offsets = item.priority === 2 ? [0, -step, step, -2*step, 2*step, -3*step, 3*step] : [0]
+                if (item.priority <= 0) {
+                    const n = item.modelData
+                    const p = view3d.mapFrom3DScene(Qt.vector3d(n.x, n.y, n.z))
+                    const r = Math.abs(item.proj.y - p.y)
+                    occupied.push({left: p.x - r, right: p.x + r, top: p.y - r, bottom: p.y + r})
+                    const above = Math.floor(p.y - r - step - item.y)
+                    offsets.push(above, step, above - step)
+                }
+                let placed = false
+                for (const dy of offsets) {
+                    const top = item.y + dy
+                    const bottom = top + item.height
+                    if (top < 0 || bottom > height) continue
+                    const right = item.x + item.width
+                    if (occupied.some(r => item.x < r.right + 3 && right + 3 > r.left &&
+                                      top < r.bottom + 2 && bottom + 2 > r.top)) continue
+                    occupied.push({left: item.x, right: right, top: top, bottom: bottom})
+                    item.rowOffset = dy
+                    placed = true
+                    break
+                }
+                item.placed = placed
+            }
+        }
+
+        component ProjectedLabel: Item {
+            required property var modelData
+            property int priority: 2
+            property int rowOffset: 0
+            property bool placed: false
+            property real drop: 0
+            readonly property vector3d proj: {
+                void(graph3dController.cameraRev)
+                void(view3d.width + view3d.height)
+                const center = Qt.vector3d(modelData.x, modelData.y, modelData.z)
+                return view3d.mapFrom3DScene(center.minus(mainCamera.up.times(drop)))
+            }
+            onVisibleChanged: Qt.callLater(labelOverlay.placeLabels)
+            onProjChanged: Qt.callLater(labelOverlay.placeLabels)
+            onWidthChanged: Qt.callLater(labelOverlay.placeLabels)
+            onHeightChanged: Qt.callLater(labelOverlay.placeLabels)
+            Component.onCompleted: Qt.callLater(labelOverlay.placeLabels)
+        }
+
         // 1-hop active edge pills projected at 3D quadratic Bézier midpoints.
         Repeater {
+            id: edgeLabels
+            onItemRemoved: Qt.callLater(labelOverlay.placeLabels)
             model: graph3dController.activeEdgeLabelsModel
-            delegate: Item {
-                required property var modelData
-                property int rev: graph3dController.cameraRev
-                property vector3d proj: {
-                    void(rev)
-                    void(view3d.width)
-                    void(view3d.height)
-                    return view3d.mapFrom3DScene(Qt.vector3d(modelData.x, modelData.y, modelData.z))
-                }
+            delegate: ProjectedLabel {
+                width: pill.width
+                height: pill.height
+                opacity: placed ? 1 : 0
                 visible: proj.z > 0.0 && proj.x > -80 && proj.x < root.width + 80 &&
                          proj.y > -40 && proj.y < root.height + 40
                 x: Math.round(proj.x - pill.width * 0.5)
@@ -307,7 +380,8 @@ Item {
 
                 Rectangle {
                     id: pill
-                    width: Math.min(edgeText.implicitWidth, 195) + 14
+                    y: parent.rowOffset
+                    width: edgeText.width + 14
                     height: edgeText.implicitHeight + 6
                     radius: 7
                     color: graphTheme.surface
@@ -331,52 +405,44 @@ Item {
 
         // Node nameplates projected cleanly underneath each 3D portrait medallion.
         Repeater {
+            id: nodeLabels
+            onItemRemoved: Qt.callLater(labelOverlay.placeLabels)
             model: graph3dController.nodesModel
-            delegate: Item {
-                required property var modelData
-                property int rev: graph3dController.cameraRev
-                property vector3d proj: {
-                    void(rev)
-                    void(view3d.width)
-                    void(view3d.height)
-                    return view3d.mapFrom3DScene(
-                        Qt.vector3d(modelData.x, modelData.y - modelData.radius - 7.0, modelData.z)
-                    )
-                }
+            delegate: ProjectedLabel {
+                priority: modelData.selected ? -1 : modelData.hovered ? 0 : (modelData.neighbor ? 1 : 3)
+                drop: modelData.radius * (modelData.selected ? 1.12 : modelData.hovered ? 1.06 : 1)
+                width: plate.width
+                height: plate.height
+                Behavior on opacity { NumberAnimation { duration: graph3dController.reducedMotion ? 0 : 90 } }
                 // Distance LOD: focused/neighbor nodes stay 100% legible; distant unfocused fade softly.
-                property real distToCam: {
-                    void(rev)
-                    var cp = graph3dController.camPos
-                    var dx = modelData.x - cp.x
-                    var dy = modelData.y - cp.y
-                    var dz = modelData.z - cp.z
-                    return Math.sqrt(dx * dx + dy * dy + dz * dz)
-                }
+                readonly property real distToCam: graph3dController.camPos.minus(Qt.vector3d(modelData.x, modelData.y, modelData.z)).length()
                 visible: proj.z > 0.0 && proj.x > -90 && proj.x < root.width + 90 &&
                          proj.y > -30 && proj.y < root.height + 30 &&
-                         (modelData.selected || modelData.neighbor || distToCam < 1350.0)
-                opacity: modelData.selected ? 1.0 :
+                         (priority <= 1 || distToCam < 1350.0)
+                opacity: !placed ? 0 : modelData.selected || modelData.hovered ? 1.0 :
                          (modelData.neighbor ? 0.96 :
                          Math.max(0.35, Math.min(0.95, modelData.opacity * (1.28 - distToCam / 1500.0))))
                 x: Math.max(8, Math.min(root.width - plate.width - 8, Math.round(proj.x - plate.width * 0.5)))
-                y: Math.max(8, Math.min(root.height - plate.height - 34, Math.round(proj.y + 2)))
+                y: Math.max(8, Math.min(root.height - plate.height - 34, Math.round(proj.y + 4)))
 
                 Rectangle {
                     id: plate
+                    y: parent.rowOffset
                     width: nameLabel.implicitWidth + 14
                     height: nameLabel.implicitHeight + 6
                     radius: 8
                     color: modelData.selected ? graphTheme.selection_bg : graphTheme.surface
-                    border.width: modelData.selected ? 1.5 : 1.0
-                    border.color: modelData.selected ? graphTheme.accent : root.graphInk(modelData.accentHex)
+                    border.width: priority <= 0 ? 1.5 : 1.0
+                    border.color: priority <= 0 ? graphTheme.accent : root.graphInk(modelData.accentHex)
 
                     Text {
                         id: nameLabel
                         anchors.centerIn: parent
                         text: modelData.labelText
                         color: modelData.selected ? graphTheme.selection_text : graphTheme.text
-                        font.pixelSize: modelData.selected ? graphTheme.fs_small : graphTheme.fs_caption
-                        font.weight: modelData.selected ? Font.Bold : Font.DemiBold
+                        font.pixelSize: priority <= 0 ? graphTheme.fs_body :
+                                        (distToCam > 1000 ? graphTheme.fs_caption : graphTheme.fs_small)
+                        font.weight: priority <= 0 ? Font.Bold : Font.DemiBold
                     }
                 }
             }

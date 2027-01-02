@@ -166,6 +166,34 @@ int main(int argc, char** argv) {
   EXPECT(ab::write_architectural_test_glb(reg_dir / "academy_courtyard_lod1.glb", 0, &glb_err, 1));
   EXPECT(ab::write_architectural_test_glb(reg_dir / "academy_courtyard_lod2.glb", 0, &glb_err, 2));
   {
+    // Exercise RuntimeLoader callbacks without relying on an offscreen GPU.
+    ab::BuildingViewerController controller;
+    const auto model = reg_dir / "academy_courtyard.glb";
+    controller.load_local_model(model, {});
+    controller.onModelReady({-2, 0, -2}, {2, 8, 2});
+    controller.set_reduced_motion(true);
+    controller.orbitBy(35, 10);
+    controller.load_local_model(model, {});
+    EXPECT(controller.model_loaded());
+    EXPECT(controller.cam_yaw_deg() == controller.camera().default_yaw_deg);
+    controller.set_reduced_motion(false);
+    controller.set_auto_rotate(true);
+    controller.orbitBy(10, 0);
+    EXPECT(!controller.auto_rotate());
+    controller.set_auto_rotate(true);
+    controller.zoomBy(0.9);
+    EXPECT(!controller.auto_rotate());
+    controller.set_auto_rotate(true);
+    controller.panBy(20, 10, 500);
+    EXPECT(!controller.auto_rotate());
+    controller.set_auto_rotate(true);
+    controller.load_local_model(reg_dir / "velvet_salon.glb", {});
+    EXPECT(!controller.model_loaded() && !controller.auto_rotate());
+    controller.onModelReady({-1, 0, -1}, {1, 3, 1});
+    controller.load_local_model(reg_dir / "velvet_salon.glb", {}, true);
+    EXPECT(!controller.model_loaded());
+  }
+  {
     std::ofstream st(reg_dir / "academy_courtyard.stats.json");
     st << R"({"triangles": 1234, "seed": 27011, "footprint_metres": [20.0, 18.0], "under_budget": true})";
   }
@@ -223,6 +251,7 @@ int main(int argc, char** argv) {
 
   // Open via region first, then exercise U8c `open_building(region_id, building_id)`.
   EXPECT(atlas.select_pin(QStringLiteral("iron_conservatory"), false));
+  atlas.set_animations_enabled(false);
   atlas.open_building_viewer(QStringLiteral("iron_conservatory"));
   QCoreApplication::processEvents();
 
@@ -230,9 +259,19 @@ int main(int argc, char** argv) {
   EXPECT(viewer != nullptr);
   EXPECT(atlas.is_building_viewer_open());
   if (!viewer) return 1;
+  EXPECT(viewer->reduced_motion());
+  atlas.set_animations_enabled(true);
+  EXPECT(!viewer->reduced_motion());
+  viewer->set_auto_rotate(true);
+  EXPECT(viewer->auto_rotate());
+  atlas.set_animations_enabled(false);
+  EXPECT(viewer->reduced_motion() && !viewer->auto_rotate());
+  viewer->set_reduced_motion(false);
+  EXPECT(atlas.animations_enabled());
+  viewer->set_reduced_motion(true);
+  EXPECT(!atlas.animations_enabled());
 
   // U8c (#285): Open directly on the 3rd building (`velvet_salon`), NOT the 1st!
-  viewer->set_reduced_motion(true);
   EXPECT(viewer->open_building(QStringLiteral("iron_conservatory"), QStringLiteral("velvet_salon"),
                                QStringLiteral("The Iron Conservatory"), QStringLiteral("overseer"),
                                QStringLiteral("drafted")));
@@ -249,9 +288,20 @@ int main(int argc, char** argv) {
 
   // Switch to a pending building (`academy_halls`) in the SAME region -> missing-model
   // placeholder names `Academy Halls` + expected path, while keeping all 3 buildings in the list.
+  viewer->set_building_filter(QStringLiteral("velvet"));
+  atlas.set_animations_enabled(true);
+  viewer->set_camera_view_preset(ab::CameraViewPreset::Right);
+  viewer->set_auto_rotate(true);
   EXPECT(viewer->open_building(QStringLiteral("iron_conservatory"), QStringLiteral("academy_halls"),
                                QStringLiteral("The Iron Conservatory"), QStringLiteral("overseer"),
                                QStringLiteral("drafted")));
+  EXPECT(viewer->building_filter().isEmpty() && viewer->visible_building_card_count() == 3);
+  EXPECT(!viewer->auto_rotate());
+  viewer->set_auto_rotate(true);
+  EXPECT(!viewer->auto_rotate());
+  // Motion Off finishes any pending camera move. The previous model's preset must be gone.
+  atlas.set_animations_enabled(false);
+  EXPECT(viewer->camera().yaw_deg == viewer->camera().default_yaw_deg);
   QCoreApplication::processEvents();
   EXPECT(viewer->active_building_id() == QStringLiteral("academy_halls"));
   EXPECT(viewer->catalog().buildings.size() == 3);
@@ -425,11 +475,8 @@ int main(int argc, char** argv) {
 
   // Open on a building in an empty/inferred region (`sovereign_sanctum` / `sanctum_citadel`) ->
   // shows inferred/drafted confidence + clean missing-model placeholder naming `sanctum_citadel.glb`.
-  EXPECT(viewer->open_building(
-      QStringLiteral("sovereign_sanctum"), QStringLiteral("sanctum_citadel"),
-      QStringLiteral("The Sovereign Sanctum"), QStringLiteral("inferred"), QStringLiteral("drafted"),
-      QStringLiteral("Sanctum Citadel"), QStringLiteral("inferred"), QStringLiteral("drafted"),
-      QStringLiteral("inferred from lore_bible.md §4")));
+  // Open from the inspector with no visible map markers. All metadata comes from the index.
+  atlas.open_building_viewer(QStringLiteral("sovereign_sanctum"), QStringLiteral("sanctum_citadel"));
   QCoreApplication::processEvents();
   EXPECT(viewer->active_region_id() == QStringLiteral("sovereign_sanctum"));
   EXPECT(viewer->active_building_id() == QStringLiteral("sanctum_citadel"));
@@ -439,6 +486,35 @@ int main(int argc, char** argv) {
   EXPECT(viewer->placeholder_headline().contains(QStringLiteral("Sanctum Citadel")));
   EXPECT(viewer->placeholder_hint().contains(
       QStringLiteral("sovereign_sanctum/sanctum_citadel.glb")));
+
+  // F5 keeps the index-only site, but a newly staged model and manifest take precedence.
+  const auto citation = viewer->source_path_text();
+  const auto confidence = viewer->active_building_confidence_summary();
+  EXPECT(citation.contains(QStringLiteral("lore_bible.md")));
+  EXPECT(viewer->reload_current_region());
+  EXPECT(viewer->active_building_id() == QStringLiteral("sanctum_citadel"));
+  EXPECT(!viewer->has_active_model() && viewer->source_path_text() == citation);
+  EXPECT(viewer->active_building_confidence_summary() == confidence);
+  const auto sanctum = staged_root / "sovereign_sanctum";
+  EXPECT(ab::write_architectural_test_glb(sanctum / "sanctum_citadel.glb", 1, &glb_err));
+  std::ofstream(sanctum / "buildings.json") << R"({"buildings":[{
+    "id":"sanctum_citadel","file":"sanctum_citadel.glb","title":"Staged Citadel",
+    "source":"Staging manifest","coord_confidence":"overseer_reviewed"
+  }]})";
+  viewer->set_models_override_root(staged_root);
+  EXPECT(viewer->reload_current_region());
+  EXPECT(viewer->has_active_model() && viewer->catalog().buildings.size() == 1);
+  EXPECT(viewer->active_building_title() == QStringLiteral("Staged Citadel"));
+  EXPECT(viewer->source_path_text().contains(QStringLiteral("Staging manifest")));
+  EXPECT(viewer->active_building_confidence_summary().contains(QStringLiteral("Reviewed")));
+  EXPECT(viewer->active_building_confidence_summary().contains(QStringLiteral("Inferred")));
+  viewer->set_models_override_root({});
+  EXPECT(viewer->reload_current_region());
+  EXPECT(!viewer->has_active_model() && viewer->source_path_text() == citation);
+  EXPECT(viewer->active_building_confidence_summary() == confidence);
+  viewer->load_region(QStringLiteral("iron_conservatory"));
+  EXPECT(viewer->reload_current_region());
+  EXPECT(ab::find_building_index(viewer->catalog(), "sanctum_citadel") < 0);
 
   // Close the viewer cleanly; Atlas remains responsive.
   atlas.close_building_viewer();

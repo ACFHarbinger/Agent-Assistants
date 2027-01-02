@@ -441,8 +441,15 @@ void AtlasMapWidget::apply_plate_result(uint64_t gen, const PlateValidation& val
                                         QImage image) {
   if (gen != load_generation_.load()) return;
   plate_loading_ = false;
-  plate_validation_ = validation;
   plate_image_ = std::move(image);
+  // The index can change while the worker hashes the plate. Check the decoded image
+  // against the current model, preserving file and decode failures from the worker.
+  if (!plate_image_.isNull() && !validation.actual_sha256.empty()) {
+    plate_validation_ = validate_plate_metadata(
+        model_.plate, validation.actual_sha256, plate_image_.width(), plate_image_.height());
+  } else {
+    plate_validation_ = validation;
+  }
 
   if (!has_fitted_once_ && !plate_image_.isNull() && width() > 0 && height() > 0) {
     view_ = fit_view(static_cast<double>(width()), static_cast<double>(height()),

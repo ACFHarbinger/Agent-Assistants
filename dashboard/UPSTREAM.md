@@ -163,7 +163,7 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/buildings/atlas_building_model_gltf.cpp` | ca-only | Definitions split out of `atlas_building_model.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_model_test_glb.cpp` | ca-only | Definitions split out of `atlas_building_model.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_model.hpp` | verbatim | |
-| `src/screens/atlas/buildings/atlas_building_viewer.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/buildings/atlas_building_viewer.cpp` | adapted | Split into sibling files. Interrupt camera motion on input and preserve model state on reselection. |
 | `src/screens/atlas/buildings/atlas_building_viewer_detail.hpp` | ca-only | Helpers and private types split out of `atlas_building_viewer.cpp`. |
 | `src/screens/atlas/buildings/atlas_building_viewer_panels.cpp` | ca-only | Split from the viewer. Shows draft source names and accessible card text. Uses the full triangle count and lets the runtime frame large scenes when the CPU preview covers only part of the mesh. |
 | `src/screens/atlas/buildings/atlas_building_viewer_ui.cpp` | ca-only | Split from the viewer. Lists manifest folders under RP_ATLAS_MODELS_DIR so unplaced collections can be opened on demand. |
@@ -186,16 +186,16 @@ did not are verbatim at the new pin.
 | `src/screens/atlas/graph3d/atlas_graph_3d.qrc` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.cpp` | verbatim | |
 | `src/screens/atlas/graph3d/atlas_graph_3d_geometry.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split the camera into a sibling file. Space the relationship nodes for larger rosters. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_model.cpp` | adapted | Split the camera into a sibling file. Space the relationship nodes for larger rosters and resolve valid map links. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model_camera.cpp` | ca-only | Definitions split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model_detail.hpp` | ca-only | Helpers and private types split out of `atlas_graph_3d_model.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_model.hpp` | verbatim | |
-| `src/screens/atlas/graph3d/atlas_graph_3d_window.cpp` | adapted | Split into sibling files to keep each .cpp at 500 lines or fewer; definitions unchanged. |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window.cpp` | adapted | Split into sibling files. Sync Atlas controls and show the selected portrait and map destination availability. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window_controller.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window_detail.hpp` | ca-only | Helpers and private types split out of `atlas_graph_3d_window.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window_portraits.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
 | `src/screens/atlas/graph3d/atlas_graph_3d_window_ui.cpp` | ca-only | Definitions split out of `atlas_graph_3d_window.cpp`. |
-| `src/screens/atlas/graph3d/atlas_graph_3d_window.hpp` | verbatim | |
+| `src/screens/atlas/graph3d/atlas_graph_3d_window.hpp` | adapted | Holds the search field shared with the Atlas filter. |
 | `src/screens/atlas/graph3d/qml/AtlasGraph3D.qml` | adapted | Use the Atlas palette for the graph background and overlays. |
 | `src/screens/atlas/map/atlas_change_highlight.cpp` | verbatim | |
 | `src/screens/atlas/map/atlas_change_highlight.hpp` | verbatim | |
@@ -1333,7 +1333,7 @@ did not are verbatim at the new pin.
 | `test/screens/atlas/graph/atlas_graph_gui_smoke_test.cpp` | adapted | Verify the generated relationship counts with mechanics shown and hidden. |
 | `test/screens/atlas/graph/atlas_graph_path_core_test.cpp` | adapted | Resolve the contract relationship by its endpoints and label because the generated map sorts its edges. |
 | `test/screens/atlas/graph3d/atlas_graph_3d_core_test.cpp` | adapted | Exercise minimum spacing on a dense squad as the graph expands. |
-| `test/screens/atlas/graph3d/atlas_graph_3d_gui_smoke_test.cpp` | verbatim | |
+| `test/screens/atlas/graph3d/atlas_graph_3d_gui_smoke_test.cpp` | adapted | Exercises two-way Atlas filters, motion, map destinations, portrait masking and late replies after closing the window. |
 | `test/screens/atlas/map/atlas_change_highlight_core_test.cpp` | verbatim | |
 | `test/screens/atlas/map/atlas_core_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. Asserts the repo icon paths. |
 | `test/screens/atlas/map/atlas_map_gui_smoke_test.cpp` | adapted | Skips (77) when the host `game/data/world_map` is missing. |

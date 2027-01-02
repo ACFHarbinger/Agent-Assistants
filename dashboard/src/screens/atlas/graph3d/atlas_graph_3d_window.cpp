@@ -9,9 +9,11 @@
 #include <QImageReader>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPixmap>
 #include <QPushButton>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -19,6 +21,7 @@
 #include <QQuickWidget>
 #include <QRadialGradient>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -54,16 +57,16 @@ AtlasGraph3DWindow::AtlasGraph3DWindow(QWidget* parent)
 
   controller_ = new Graph3DController(this);
   connect(controller_, &Graph3DController::node_selected_by_user, this,
-          [this](const QString& id) {
-            refresh_bottom_bar();
-            emit entity_selected(id);
-          });
+          &AtlasGraph3DWindow::entity_selected);
   connect(controller_, &Graph3DController::selection_cleared_by_user, this,
-          [this]() { refresh_bottom_bar(); });
+          [this]() { emit entity_selected({}); });
   connect(controller_, &Graph3DController::scene_changed, this,
           [this]() { refresh_bottom_bar(); });
-  connect(controller_, &Graph3DController::motion_changed, this,
-          [this]() { sync_header_buttons(); });
+  connect(controller_, &Graph3DController::motion_changed, this, [this]() {
+    auto_orbit_ = controller_->auto_orbit();
+    reduced_motion_ = controller_->reduced_motion();
+    sync_header_buttons();
+  });
   connect(controller_, &Graph3DController::camera_nudged, this, [this]() {
     if (active_view_preset_ < 0) return;
     active_view_preset_ = -1;
@@ -98,30 +101,28 @@ void AtlasGraph3DWindow::set_repo_root(std::filesystem::path repo_root) {
 
 void AtlasGraph3DWindow::set_index(const rp::dashboard::atlas_shell::AtlasIndex& index) {
   index_set_ = true;
+  if (portrait_provider_) portrait_provider_->clear_portraits();
   controller_->set_index(index);
-  controller_->clear_portraits();
-  if (portrait_provider_) {
-    portrait_provider_->set_layout(controller_->layout());
-    portrait_provider_->clear_portraits();
-  }
+  if (portrait_provider_) portrait_provider_->set_layout(controller_->layout());
   load_portraits();
-  refresh_bottom_bar();
   refresh_empty_state();
 }
 
 void AtlasGraph3DWindow::set_selected_id(const QString& id) {
   controller_->set_selected_id(id);
-  refresh_bottom_bar();
 }
 
 void AtlasGraph3DWindow::set_filters(const QString& query, bool undecided_only,
                                      bool show_mechanics) {
   query_ = query;
+  if (search_edit_->text() != query) {
+    const QSignalBlocker blocker(search_edit_);
+    search_edit_->setText(query);
+  }
   undecided_only_ = undecided_only;
   show_mechanics_ = show_mechanics;
   controller_->set_filters(query_, undecided_only_, show_mechanics_);
   sync_header_buttons();
-  refresh_bottom_bar();
 }
 
 void AtlasGraph3DWindow::set_safe_share(bool safe_share) {
@@ -130,9 +131,8 @@ void AtlasGraph3DWindow::set_safe_share(bool safe_share) {
     return;
   }
   safe_share_ = safe_share;
-  controller_->clear_portraits();
-  controller_->set_safe_share(safe_share_);
   if (portrait_provider_) portrait_provider_->clear_portraits();
+  controller_->set_safe_share(safe_share_);
   load_portraits();
   sync_header_buttons();
 }
@@ -285,9 +285,8 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
   const auto& layout = controller_->layout();
   const auto& vs = controller_->view_state();
   const int idx = find_node_3d_index(layout, sel.toStdString());
+  if (idx < 0) selection_badge_->setText(QStringLiteral("●"));
   if (layout.nodes.empty()) {
-    atlas::set_style(selection_badge_,
-        QStringLiteral("color: @muted; font-size: @fs_body; border: none;"));
     selection_summary_->setText(
         index_set_ ? QStringLiteral("Index loaded, but §7 nodes and edges are missing")
                    : QStringLiteral("Waiting for /lore/index — graph nodes and edges are missing"));
@@ -295,8 +294,6 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
     return;
   }
   if (idx < 0) {
-    atlas::set_style(selection_badge_,
-        QStringLiteral("color: @muted; font-size: @fs_body; border: none;"));
     selection_summary_->setText(QStringLiteral(
         "Showing %1 nodes · %2 edges — click any 3D medallion to isolate its 1-hop neighborhood")
                                     .arg(vs.visible_nodes.size())
@@ -306,10 +303,12 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
   }
 
   const auto& n = layout.nodes[static_cast<std::size_t>(idx)];
-  atlas::set_style(selection_badge_,
-      QStringLiteral("color: %1; font-size: @fs_body; border: none;")
-          .arg(ui::readable_on(this, QColor(QString::fromStdString(n.accent_hex)),
-                               ui::theme_color(this, "surface")).name()));
+  const qreal scale = selection_badge_->devicePixelRatioF();
+  auto badge = QPixmap::fromImage(controller_->medallion_image_for(sel))
+                   .scaled(selection_badge_->size() * scale, Qt::KeepAspectRatio,
+                           Qt::SmoothTransformation);
+  badge.setDevicePixelRatio(scale);
+  selection_badge_->setPixmap(badge);
 
   const QString conf_str =
       (n.confidence_visual == ConfidenceVisual::Inferred)
@@ -324,11 +323,12 @@ void AtlasGraph3DWindow::refresh_bottom_bar() {
                              hops == 1 ? QString() : QStringLiteral("s"));
   if (safe_share_) summary += QStringLiteral("  ·  Safe Share (T0)");
   selection_summary_->setText(summary);
-  jump_map_btn_->setEnabled(true);
+  jump_map_btn_->setEnabled(!n.linked_region_id.empty());
 }
 
 void AtlasGraph3DWindow::closeEvent(QCloseEvent* event) {
-  controller_->set_auto_orbit(false);
+  ++portrait_fetch_gen_;
+  set_auto_orbit(false);
   emit window_closed();
   QWidget::closeEvent(event);
 }

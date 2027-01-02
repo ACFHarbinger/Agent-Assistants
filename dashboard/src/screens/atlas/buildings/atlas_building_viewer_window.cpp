@@ -34,6 +34,12 @@ namespace {
 
 using namespace detail_building_viewer;
 
+int merge_requested_site(RegionBuildingsCatalog& catalog, const BuildingEntry& site) {
+  if (site.id.empty() || site.region_id != catalog.region_id) return -1;
+  return ensure_building_entry(catalog, site.id, site.title, site.placement_confidence,
+                               site.coord_confidence, site.source);
+}
+
 }  // namespace
 
 void AtlasBuildingViewerWindow::setup_shortcuts() {
@@ -84,6 +90,7 @@ void AtlasBuildingViewerWindow::set_models_override_root(std::filesystem::path o
 void AtlasBuildingViewerWindow::load_region(const QString& region_id, const QString& region_title,
                                             const QString& placement_confidence,
                                             const QString& coord_confidence) {
+  requested_site_ = {};
   const std::string next_rid = sanitize_slug(region_id.toStdString());
   if (filter_edit_ && next_rid != catalog_.region_id && !filter_edit_->text().isEmpty()) {
     const QSignalBlocker blocker(filter_edit_);
@@ -185,9 +192,13 @@ bool AtlasBuildingViewerWindow::open_building(
     coord_chip_->hide();
   }
 
-  const int idx = ensure_building_entry(
-      catalog_, bid, building_title.toStdString(), building_placement_confidence.toStdString(),
-      building_coord_confidence.toStdString(), building_source.toStdString());
+  requested_site_.region_id = catalog_.region_id;
+  requested_site_.id = bid;
+  requested_site_.title = building_title.toStdString();
+  requested_site_.placement_confidence = building_placement_confidence.toStdString();
+  requested_site_.coord_confidence = building_coord_confidence.toStdString();
+  requested_site_.source = building_source.toStdString();
+  const int idx = merge_requested_site(catalog_, requested_site_);
   if (idx < 0) return false;
 
   return select_building(QString::fromStdString(catalog_.buildings[static_cast<std::size_t>(idx)].id));
@@ -209,7 +220,10 @@ bool AtlasBuildingViewerWindow::select_building_impl(const QString& building_id,
   }
   if (!found) return false;
 
-  const bool same_file = (active_building_id_.toStdString() == found->id);
+  if (filter_edit_ && !matches_building_filter(*found, filter_edit_->text().toStdString())) {
+    const QSignalBlocker blocker(filter_edit_);
+    filter_edit_->clear();
+  }
   active_building_id_ = QString::fromStdString(found->id);
   const QString expected_file =
       QString::fromStdString(found->display_path.empty()
@@ -217,7 +231,6 @@ bool AtlasBuildingViewerWindow::select_building_impl(const QString& building_id,
                                  : found->display_path);
   if (found->has_model) {
     controller_->load_local_model(found->file_path, expected_file, force_reload);
-    if (same_file && !force_reload) controller_->resetCamera();
   } else {
     QString detail;
     if (!found->source.empty()) {
@@ -235,7 +248,7 @@ bool AtlasBuildingViewerWindow::select_building_impl(const QString& building_id,
   }
   update_header_for_selection(found);
   update_info_panel(found);
-  if (found->has_model && model_info_.has_bounds) {
+  if (controller_->has_model() && !controller_->model_loaded() && model_info_.has_bounds) {
     controller_->prime_bounds(model_info_.bounds_min, model_info_.bounds_max);
   }
   rebuild_building_cards();
@@ -286,6 +299,7 @@ bool AtlasBuildingViewerWindow::reload_current_region() {
 
   catalog_ = discover_region_buildings(prev_region_id, prev_region_title, prev_pconf, prev_cconf,
                                        data_root_, repo_root_, override_root_);
+  merge_requested_site(catalog_, requested_site_);
 
   refresh_preview_folders();
   if (!prev_building_id.isEmpty() &&
@@ -381,6 +395,7 @@ bool AtlasBuildingViewerWindow::load_local_file(const std::filesystem::path& fil
   entry.triangle_count = probe.triangle_count;
   entry.status_note = probe.is_binary_glb ? "Local glTF binary" : "Local glTF scene";
 
+  requested_site_ = {};
   catalog_.buildings = {entry};
   if (catalog_.region_title.empty()) catalog_.region_title = "Local Model";
   refresh_preview_folders();

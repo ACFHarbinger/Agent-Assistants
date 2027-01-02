@@ -66,6 +66,8 @@ AtlasBuildingViewerWindow::AtlasBuildingViewerWindow(QWidget* parent)
           [this]() { sync_controls(); });
   connect(controller_, &BuildingViewerController::motion_changed, this,
           [this]() { sync_controls(); });
+  connect(controller_, &BuildingViewerController::model_changed, this,
+          [this]() { sync_controls(); });
   connect(controller_, &BuildingViewerController::view_preset_changed, this,
           [this]() { sync_controls(); });
 

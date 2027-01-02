@@ -27,6 +27,7 @@
 #include "screens/atlas/shell/atlas_index_model.hpp"
 
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QQuickWidget;
 
@@ -274,6 +275,7 @@ class AtlasGraph3DWindow : public QWidget {
   uint64_t portrait_fetch_gen_ = 0;
 
   QString query_;
+  QLineEdit* search_edit_ = nullptr;
   bool undecided_only_ = false;
   bool show_mechanics_ = false;  // Roadmap Rule 4: defaults OFF
   bool safe_share_ = false;      // Roadmap Rule 7: safe=1 masks above-T0 server-side

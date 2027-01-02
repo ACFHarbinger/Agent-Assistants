@@ -29,15 +29,8 @@ CoordConfidence merge_coord_confidence(CoordConfidence a, CoordConfidence b) {
   return CoordConfidence::OverseerReviewed;
 }
 
-bool is_causeway_cluster(const std::vector<std::string>& ids) {
-  if (ids.size() < 2) return false;
-  int matches = 0;
-  for (const auto& id : ids) {
-    if (id == "iron_conservatory" || id == "quicksilver_gallery" || id == "annex") {
-      ++matches;
-    }
-  }
-  return matches == static_cast<int>(ids.size());
+bool is_causeway_pin(std::string_view id) {
+  return id == "iron_conservatory" || id == "quicksilver_gallery" || id == "annex";
 }
 
 }  // namespace
@@ -67,6 +60,7 @@ std::vector<LaidOutItem> layout_pins(const std::vector<MapPin>& pins,
     double sx = 0.0;
     double sy = 0.0;
     bool dimmed = false;
+    bool causeway = false;
   };
 
   const std::string query_lower = to_lower_ascii(opts.search_query);
@@ -90,7 +84,7 @@ std::vector<LaidOutItem> layout_pins(const std::vector<MapPin>& pins,
     if (!query_lower.empty() && !p.matches_query(query_lower)) dimmed = true;
     if (has_highlight_set && opts.highlighted_pin_ids.count(p.id) == 0) dimmed = true;
 
-    active.push_back(ProjectedPin{&p, u, v, sc.x, sc.y, dimmed});
+    active.push_back(ProjectedPin{&p, u, v, sc.x, sc.y, dimmed, is_causeway_pin(p.id)});
   }
 
   // Deterministic single-linkage clustering in screen space.
@@ -115,6 +109,8 @@ std::vector<LaidOutItem> layout_pins(const std::vector<MapPin>& pins,
     const double r2 = opts.cluster_radius_px * opts.cluster_radius_px;
     for (std::size_t i = 0; i < n; ++i) {
       for (std::size_t j = i + 1; j < n; ++j) {
+        // Keep the Causeway badge distinct when compact views bring Sanctum within range.
+        if (active[i].causeway != active[j].causeway) continue;
         const double dx = active[i].sx - active[j].sx;
         const double dy = active[i].sy - active[j].sy;
         if (dx * dx + dy * dy <= r2) {
@@ -229,7 +225,7 @@ std::vector<LaidOutItem> layout_pins(const std::vector<MapPin>& pins,
       item.has_untyped_link = any_untyped;
       item.priority = max_prio + 5;
 
-      if (is_causeway_cluster(item.member_ids)) {
+      if (active[members.front()].causeway) {
         item.id = "causeway_island";
         item.label = "Causeway Island (" + std::to_string(members.size()) + ")";
       } else {

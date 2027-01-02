@@ -258,9 +258,9 @@ void AtlasBuildingViewerWindow::sync_controls() {
     wire_btn_->setChecked(controller_->wireframe_enabled());
   }
   if (rotate_btn_) {
-    const bool reduced = controller_->reduced_motion();
-    rotate_btn_->setEnabled(!reduced);
-    rotate_btn_->setChecked(controller_->auto_rotate() && !reduced);
+    rotate_btn_->setEnabled(!controller_->reduced_motion() && controller_->has_model() &&
+                            controller_->model_error().isEmpty());
+    rotate_btn_->setChecked(controller_->auto_rotate());
   }
   if (motion_btn_) {
     const bool reduced = controller_->reduced_motion();

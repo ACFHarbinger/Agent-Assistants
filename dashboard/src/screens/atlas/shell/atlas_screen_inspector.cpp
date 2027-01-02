@@ -4,6 +4,8 @@
 namespace rp::dashboard::atlas_shell {
 
 void AtlasWidget::refresh_inspector(bool animate_crossfade) {
+  // The hero widget is reused. A pending reply belongs to its previous occupant.
+  ++portrait_generation_;
   sync_changes_panel_selection();
   clear_layout(links_layout_);
   clear_layout(edges_layout_);

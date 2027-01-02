@@ -224,8 +224,7 @@ void AtlasMapWidget::mouseReleaseEvent(QMouseEvent* event) {
     const QPointF pos = event->position();
     if (auto hit = hit_test_layout(laid_out_, pos.x(), pos.y())) {
       const LaidOutItem item = laid_out_[*hit];
-      selected_building_region_id_.clear();
-      selected_building_id_.clear();
+      set_selected_building({}, {});
       if (item.is_cluster) {
         QStringList members;
         for (const auto& mid : item.member_ids) {

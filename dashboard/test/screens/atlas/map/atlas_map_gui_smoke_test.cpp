@@ -366,6 +366,21 @@ int main(int argc, char** argv) {
     assert(clicked_r == "iron_conservatory" && clicked_b == "academy_courtyard");
     assert(map.selected_building_id() == "academy_courtyard");
 
+    // A real click on the parent pin must also release the building's painted selection.
+    QPointF parent_pt;
+    for (const auto& item : map.laid_out_items()) {
+      if (item.id == "iron_conservatory") parent_pt = QPointF(item.sx, item.sy);
+    }
+    assert(!parent_pt.isNull());
+    QMouseEvent press(QEvent::MouseButtonPress, parent_pt, parent_pt, Qt::LeftButton,
+                      Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, parent_pt, parent_pt, Qt::LeftButton,
+                        Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&map, &press);
+    QApplication::sendEvent(&map, &release);
+    assert(map.selected_building_id().isEmpty() && map.selected_pin() == "iron_conservatory");
+    for (const auto& b : map.laid_out_buildings()) assert(!b.selected);
+
     // Zoom to 4x -> buildings scale smoothly larger.
     assert(map.focus_pin("iron_conservatory", 4.0));
     map.grab();
@@ -615,6 +630,21 @@ int main(int argc, char** argv) {
     map.set_animations_enabled(true);
   }
 
+  // Character focus is transient. Search is a separate, persistent filter.
+  {
+    map.set_animations_enabled(false);
+    map.set_search_query("Sabine");
+    assert(map.focus_character("sabine"));
+    assert(map.capture_export_snapshot().layout_opts.highlighted_pin_ids.count("feline_homeland"));
+    assert(map.focus_pin("sovereign_sanctum"));
+    assert(map.capture_export_snapshot().layout_opts.highlighted_pin_ids.empty());
+    assert(map.focus_character("sabine"));
+    QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&map, &esc);
+    assert(map.capture_export_snapshot().layout_opts.highlighted_pin_ids.empty());
+    assert(map.selected_pin().isEmpty() && map.search_query() == "Sabine");
+  }
+
   // 6. Tampered plate SHA-256 MUST refuse region art, buildings, AND pins (Roadmap Rule 6).
   {
     QImage fake(1672, 941, QImage::Format_RGB32);
@@ -626,6 +656,28 @@ int main(int argc, char** argv) {
     assert(map.drawn_building_count() == 0);
     assert(map.drawn_region_art_count() == 0);
     assert(!map.hover_card_visible());
+  }
+
+  // 7. A queued load validated against the old index must respect a new plate lock.
+  {
+    auto changed = map.model();
+    const auto actual_hash = changed.plate.sha256;
+    changed.plate.sha256[0] = actual_hash[0] == '0' ? '1' : '0';
+    QEventLoop loop;
+    bool finished = false;
+    QObject::connect(&map, &AtlasMapWidget::plate_load_finished, &loop, [&](bool ok) {
+      assert(!ok);
+      finished = true;
+      loop.quit();
+    });
+    map.set_plate_path_async(QString::fromStdString(plate_path.string()));
+    map.set_model(changed);  // Before the queued callback can run on the GUI thread.
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    assert(finished && !map.plate_valid());
+    assert(map.plate_validation().expected_sha256 == changed.plate.sha256);
+    assert(map.plate_validation().actual_sha256 == actual_hash);
+    assert(map.laid_out_items().empty() && map.laid_out_buildings().empty());
   }
 
   std::cout << "atlas_map_gui_smoke: ALL PASSED\n";

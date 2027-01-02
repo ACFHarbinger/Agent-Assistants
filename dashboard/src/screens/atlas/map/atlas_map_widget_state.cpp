@@ -18,7 +18,9 @@ namespace rp::dashboard::atlas {
 void AtlasMapWidget::set_selected_pin(const QString& pin_id) {
   const std::string next = pin_id.toStdString();
   if (!next.empty()) nudge_focus_building_ = false;
-  if (layout_opts_.selected_pin_id == next) return;
+  // A direct pin selection ends character focus, even on the same region.
+  if (layout_opts_.selected_pin_id == next && layout_opts_.highlighted_pin_ids.empty()) return;
+  layout_opts_.highlighted_pin_ids.clear();
   layout_opts_.selected_pin_id = next;
   sync_selection_pulse_timer();
   rebuild_layout();

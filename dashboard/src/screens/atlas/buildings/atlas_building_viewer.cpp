@@ -159,10 +159,18 @@ void BuildingViewerController::load_local_model(const std::filesystem::path& fil
   }
 
   const QUrl next_url = QUrl::fromLocalFile(QString::fromStdString(file_path.string()));
+  flying_ = false;
+  set_auto_rotate(false);
+  const bool same_source = model_source_url_ == next_url;
+  // RuntimeLoader does not signal a new load when its URL stays the same.
+  if (same_source && !force_reload && model_error_.isEmpty()) {
+    resetCamera();
+    return;
+  }
   has_model_ = true;
   model_loaded_ = false;
   model_error_.clear();
-  if (force_reload && model_source_url_ == next_url) {
+  if (same_source) {
     model_source_url_ = QUrl();
     emit source_changed();
   }
@@ -174,6 +182,8 @@ void BuildingViewerController::load_local_model(const std::filesystem::path& fil
 void BuildingViewerController::set_empty_placeholder(const QString& headline,
                                                      const QString& expected_hint,
                                                      const QString& status_note) {
+  flying_ = false;
+  set_auto_rotate(false);
   has_model_ = false;
   model_loaded_ = false;
   model_error_.clear();
@@ -225,7 +235,7 @@ void BuildingViewerController::set_reduced_motion(bool reduced) {
 }
 
 void BuildingViewerController::set_auto_rotate(bool enabled) {
-  const bool next = enabled && !reduced_motion_;
+  const bool next = enabled && !reduced_motion_ && has_model_ && model_error_.isEmpty();
   if (auto_rotate_ == next) return;
   auto_rotate_ = next;
   if (auto_rotate_) {
@@ -247,19 +257,24 @@ QVector3D BuildingViewerController::cam_pos() const {
 
 void BuildingViewerController::orbitBy(double delta_yaw_deg, double delta_pitch_deg) {
   flying_ = false;
+  set_auto_rotate(false);
   camera_.orbit_by(delta_yaw_deg, delta_pitch_deg);
   set_active_view_preset_int(-1);
   emit camera_changed();
 }
 
 void BuildingViewerController::panBy(double dx_pixels, double dy_pixels, double viewport_height) {
+  if (flying_) set_active_view_preset_int(-1);
   flying_ = false;
+  set_auto_rotate(false);
   camera_.pan_by(dx_pixels, dy_pixels, viewport_height);
   emit camera_changed();
 }
 
 void BuildingViewerController::zoomBy(double scale_factor) {
+  if (flying_) set_active_view_preset_int(-1);
   flying_ = false;
+  set_auto_rotate(false);
   camera_.zoom_by(scale_factor);
   emit camera_changed();
 }
@@ -285,6 +300,7 @@ void BuildingViewerController::prime_bounds(const Vec3& bmin, const Vec3& bmax) 
 
 void BuildingViewerController::onModelReady(const QVector3D& bounds_min,
                                             const QVector3D& bounds_max) {
+  if (model_source_url_.isEmpty()) return;
   model_loaded_ = true;
   model_error_.clear();
 
@@ -292,6 +308,7 @@ void BuildingViewerController::onModelReady(const QVector3D& bounds_min,
   const Vec3 bmax{bounds_max.x(), bounds_max.y(), bounds_max.z()};
   const double span = std::hypot(bmax.x - bmin.x, bmax.z - bmin.z);
   if (span > 0.001 && std::isfinite(span)) {
+    flying_ = false;
     camera_.frame_bounds(bmin, bmax);
     plinth_radius_ = static_cast<float>(std::max(1.5, span * 0.68));
     plinth_y_ = static_cast<float>(bmin.y - 0.02);
@@ -303,6 +320,9 @@ void BuildingViewerController::onModelReady(const QVector3D& bounds_min,
 }
 
 void BuildingViewerController::onModelError(const QString& err) {
+  if (model_source_url_.isEmpty()) return;
+  flying_ = false;
+  set_auto_rotate(false);
   model_loaded_ = false;
   model_error_ = err.isEmpty() ? QStringLiteral("Failed to load glTF model") : err;
   placeholder_headline_ = QStringLiteral("Could not render 3D model");

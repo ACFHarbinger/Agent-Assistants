@@ -352,6 +352,35 @@ void test_declutter_1x_2x_4x_with_medallions_and_pips(const std::filesystem::pat
   const int pw = model.plate.width;
   const int ph = model.plate.height;
 
+  // At compact fit, Annex and Sanctum are only 55 px apart. Keep both targets reachable.
+  const MapView compact = fit_view(960, 540, pw, ph, 18);
+  for (const MapView& view : {compact, pan_by(compact, 36, -12)}) {
+    LayoutOptions opts;
+    opts.selected_pin_id = "annex";
+    const auto items = layout_pins(model.pins, view, 960, 540, pw, ph, opts);
+    test::assert_fit_zoom_members(model.pins, items);
+    assert_no_label_overlaps(items, "compact fit");
+    bool found_causeway = false, found_sanctum = false;
+    for (const auto& item : items) {
+      if (item.id == "causeway_island") {
+        found_causeway = true;
+        const std::vector<std::string> sites = {"iron_conservatory", "quicksilver_gallery", "annex"};
+        assert(item.is_cluster && item.selected && item.member_ids == sites);
+        assert(item.placement_confidence == PlacementConfidence::Overseer);
+      } else if (item.id == "sovereign_sanctum") {
+        found_sanctum = true;
+        assert(!item.is_cluster && !item.selected);
+        assert(item.placement_confidence == PlacementConfidence::Inferred);
+      } else {
+        continue;
+      }
+      assert(item.coord_confidence == CoordConfidence::Drafted);
+      const auto hit = hit_test_layout(items, item.sx, item.sy);
+      assert(hit && items[*hit].id == item.id);
+    }
+    assert(found_causeway && found_sanctum);
+  }
+
   // 1x zoom: Causeway clusters to 1 badge, max 1 portrait pip per pin, zero label/pip overlaps!
   {
     const MapView v1{1.0, 0.0, 0.0};

@@ -320,8 +320,7 @@ bool AtlasMapWidget::focus_pin(const QString& pin_id, double target_zoom) {
   if (pw <= 0 || ph <= 0) return false;
 
   const Point2D uv = current_uv(pin->id);
-  layout_opts_.selected_pin_id = pin->id;
-  sync_selection_pulse_timer();
+  set_selected_pin(pin_id);
 
   const MapView target = focus_uv(static_cast<double>(width()), static_cast<double>(height()),
                                   pw, ph, uv.x, uv.y, target_zoom);
@@ -331,11 +330,15 @@ bool AtlasMapWidget::focus_pin(const QString& pin_id, double target_zoom) {
 
 bool AtlasMapWidget::focus_character(const QString& character_id, double target_zoom) {
   const auto pin_ids = model_.pin_ids_for_character(character_id.toStdString());
-  if (pin_ids.empty()) return false;
+  if (pin_ids.empty()) {
+    set_selected_pin({});
+    return false;
+  }
+  if (!focus_pin(QString::fromStdString(pin_ids.front()), target_zoom)) return false;
   QSet<QString> hl;
   for (const auto& pid : pin_ids) hl.insert(QString::fromStdString(pid));
   set_highlighted_pins(hl);
-  return focus_pin(QString::fromStdString(pin_ids.front()), target_zoom);
+  return true;
 }
 
 void AtlasMapWidget::position_hud() {

@@ -356,6 +356,7 @@ class AtlasWidget : public QWidget {
   void apply_index_to_views();
   void sync_graph_filters();
   void sync_graph_selection();
+  void sync_map_selection(bool focus_map);
   void sync_connection_panel_visibility();
   void on_graph_entity_clicked(const QString& id);
   void refresh_inspector(bool animate_crossfade = false);
@@ -456,6 +457,7 @@ class AtlasWidget : public QWidget {
   QDialog* active_source_dialog_ = nullptr;
   AtlasCommitDiffDialog* active_commit_diff_dialog_ = nullptr;
   QStringList causeway_titles_;
+  QStringList cluster_region_ids_;
   std::vector<SavedAtlasView> saved_views_;
   QString active_saved_view_name_;
   QString last_saved_view_notice_;

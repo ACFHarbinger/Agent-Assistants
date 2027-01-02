@@ -213,8 +213,12 @@ Graph3DLayout layout_graph_3d(const AtlasIndex& idx) {
       n.has_portrait = ch->portrait.available;
       n.portrait_path = ch->portrait.path;
       n.portrait_tier = ch->portrait.tier;
-      const auto regs = regions_for_character(idx, ch->id);
-      if (!regs.empty()) n.linked_region_id = regs.front().region_id;
+      for (const auto& link : regions_for_character(idx, ch->id)) {
+        if (const auto* region = find_region(idx, link.region_id)) {
+          n.linked_region_id = region->id;
+          break;
+        }
+      }
     } else if (const AtlasRegion* r = find_region(idx, n.id)) {
       n.linked_region_id = r->id;
     }

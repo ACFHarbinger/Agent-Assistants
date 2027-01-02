@@ -10,6 +10,7 @@
 #include <QImageReader>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -200,6 +201,15 @@ void AtlasGraph3DWindow::build_ui() {
   });
   view_lay->addWidget(labels_btn_);
   view_lay->addStretch(1);
+  search_edit_ = new QLineEdit(view_bar);
+  search_edit_->setObjectName(QStringLiteral("atlasGraph3DSearch"));
+  search_edit_->setPlaceholderText(QStringLiteral("Search Atlas…"));
+  search_edit_->setClearButtonEnabled(true);
+  search_edit_->setAccessibleName(QStringLiteral("Search Atlas"));
+  connect(search_edit_, &QLineEdit::textChanged, this, [this](const QString& query) {
+    set_filters(query, undecided_only_, show_mechanics_);
+  });
+  view_lay->addWidget(search_edit_, 1);
   root->addWidget(view_bar);
 
   // --- Central Qt Quick 3D Viewport ---
@@ -261,6 +271,9 @@ void AtlasGraph3DWindow::build_ui() {
   ui::theme_gaps(bot_bar, bot_lay, "space_lg", {"space_xl", "space_sm"});
 
   selection_badge_ = new QLabel(QStringLiteral("●"), bot_bar);
+  selection_badge_->setObjectName(QStringLiteral("atlasGraph3DSelectionPortrait"));
+  selection_badge_->setFixedSize(40, 40);
+  selection_badge_->setAlignment(Qt::AlignCenter);
   atlas::set_style(selection_badge_, QStringLiteral("color: @muted; font-size: @fs_body; border: none;"));
   bot_lay->addWidget(selection_badge_);
 
@@ -289,6 +302,7 @@ void AtlasGraph3DWindow::build_ui() {
   bot_lay->addWidget(legend_lbl);
 
   jump_map_btn_ = new QPushButton(QStringLiteral("Jump on Map ⇄"), bot_bar);
+  jump_map_btn_->setObjectName(QStringLiteral("atlasGraph3DJump"));
   atlas::set_style(jump_map_btn_, button_style(true));
   jump_map_btn_->setEnabled(false);
   jump_map_btn_->setToolTip(
@@ -310,9 +324,17 @@ void AtlasGraph3DWindow::setup_shortcuts() {
   };
   bind(QKeySequence(Qt::Key_R), [this]() { reset_camera(); });
   bind(QKeySequence(Qt::Key_F), [this]() { focus_selected(); });
+  bind(QKeySequence::Find, [this]() {
+    search_edit_->setFocus(Qt::ShortcutFocusReason);
+    search_edit_->selectAll();
+  });
   bind(QKeySequence(Qt::Key_Escape), [this]() {
-    set_selected_id({});
-    emit entity_selected({});
+    if (search_edit_->hasFocus()) {
+      search_edit_->clear();
+      quick_widget_->setFocus();
+    } else {
+      controller_->selectFromPick({});
+    }
   });
   bind(QKeySequence(Qt::Key_G), [this]() { gdd_btn_->toggle(); });
   bind(QKeySequence(Qt::Key_U), [this]() { undecided_btn_->toggle(); });

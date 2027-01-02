@@ -13,9 +13,9 @@ void AtlasWidget::build_inspector_tab() {
   auto* right_lay = new QVBoxLayout(inspector_body_);
   ui::theme_gaps(inspector_body_, right_lay, "space_lg", {"space_sm", "space_xs", "space_md", "space_lg"});
 
-  // Causeway Island (3) quick-switch card (shown on Causeway cluster click).
-  causeway_group_ = new QGroupBox(QStringLiteral("Causeway Island (3) — Select a Site"),
-                                  inspector_body_);
+  // At fit zoom several groups of nearby regions can share a badge.
+  causeway_group_ = new QGroupBox(inspector_body_);
+  causeway_group_->setObjectName(QStringLiteral("atlasClusterSites"));
   auto* cw_outer = new QVBoxLayout(causeway_group_);
   ui::theme_gaps(causeway_group_, cw_outer, "space_sm");
   auto* cw_hdr = new QHBoxLayout();

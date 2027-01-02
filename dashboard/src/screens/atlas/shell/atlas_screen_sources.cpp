@@ -56,7 +56,10 @@ void AtlasWidget::fetch_portrait_async(const AtlasCharacter& ch, const QString& 
       QString::fromStdString(portrait_request_path(ch, size_token.toStdString(), safe_share_));
   if (route.isEmpty()) return;
 
-  api_->get_bytes(route, [this, gen, key, target](const rp::dashboard::ApiResponse& resp) {
+  rp::dashboard::ApiRequest request;
+  request.path = route;
+  request.parse_json = false;
+  api_->send(request, this, [this, gen, key, target](const rp::dashboard::ApiResponse& resp) {
     if (gen != portrait_generation_) return;
     if (!resp.ok || resp.status >= 400 || resp.raw_body.isEmpty()) return;
     QImage decoded;
@@ -127,22 +130,12 @@ SourceRef AtlasWidget::primary_source_for_selection() const {
 
 bool AtlasWidget::open_selected_source(bool show_dialog) {
   SourceRef ref = primary_source_for_selection();
-  if (ref.file.empty() && selection_kind_ == SelectionKind::Region) {
-    if (const auto* r = find_region(index_, selected_id_.toStdString())) {
-      for (const auto& cl : r->characters) {
-        if (!cl.source.file.empty()) {
-          ref = cl.source;
-          break;
-        }
-      }
-      if (ref.file.empty()) {
-        ref.file = "game/data/world_map/world_map.json";
-        ref.quote = r->id;
-      }
-    }
-  } else if (ref.file.empty() && selection_kind_ == SelectionKind::Building) {
-    ref.file = "game/data/world_map/world_map.json";
-    ref.quote = selected_id_.toStdString();
+  if (ref.file.empty() && (selection_kind_ == SelectionKind::Region ||
+                           selection_kind_ == SelectionKind::Building)) {
+    // A linked character's citation describes their role. The placement is recorded on the map.
+    ref = {};
+    ref.file = atlas_tiles::kWorldMapRelPath;
+    ref.quote = "\"" + selected_id_.toStdString() + "\"";
   }
 
   const auto resolved = resolve_source_path(repo_root_, ref.file);

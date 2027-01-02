@@ -28,10 +28,9 @@ void AtlasWidget::restore_persisted_filters() {
   // Roadmap Rule 4: Show GDD / Mechanics ALWAYS starts OFF on fresh launch.
   show_mechanics_ =
       rp::dashboard::common::LayoutStore::load_filter_bool(kScreenId, "show_mechanics", false);
-  safe_share_ =
-      rp::dashboard::common::LayoutStore::load_filter_bool(kScreenId, "safe_share", false);
-  animations_enabled_ =
-      rp::dashboard::common::LayoutStore::load_filter_bool(kScreenId, "animations", true);
+  set_safe_share(rp::dashboard::common::LayoutStore::load_filter_bool(kScreenId, "safe_share", false));
+  set_animations_enabled(
+      rp::dashboard::common::LayoutStore::load_filter_bool(kScreenId, "animations", true));
   const QString saved_search =
       rp::dashboard::common::LayoutStore::load_filter_string(kScreenId, "search", "");
   if (search_edit_) search_edit_->setText(saved_search);

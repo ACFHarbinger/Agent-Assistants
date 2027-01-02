@@ -243,13 +243,7 @@ void AtlasWidget::focus_entity_from_open_question(const QString& group_id,
     selection_kind_ = SelectionKind::Character;
     selected_id_ = QString::fromStdString(ch->id);
     selected_building_region_id_.clear();
-    const auto linked = regions_for_character(index_, ch->id);
-    const QString first_region =
-        linked.empty() ? QString() : QString::fromStdString(linked.front().region_id);
-    if (map_widget_) {
-      map_widget_->set_selected_pin(first_region);
-      map_widget_->focus_character(selected_id_);
-    }
+    sync_map_selection(true);
     sync_graph_selection();
     refresh_inspector(false);
     emit selection_changed(QStringLiteral("who"), selected_id_);
@@ -259,10 +253,7 @@ void AtlasWidget::focus_entity_from_open_question(const QString& group_id,
     selection_kind_ = SelectionKind::Region;
     selected_id_ = QString::fromStdString(r->id);
     selected_building_region_id_.clear();
-    if (map_widget_) {
-      map_widget_->set_selected_pin(selected_id_);
-      map_widget_->focus_pin(selected_id_);
-    }
+    sync_map_selection(true);
     sync_graph_selection();
     refresh_inspector(false);
     emit selection_changed(QStringLiteral("pin"), selected_id_);
@@ -275,10 +266,7 @@ void AtlasWidget::focus_entity_from_open_question(const QString& group_id,
       selection_kind_ = SelectionKind::Building;
       selected_id_ = QString::fromStdString(fb.building->id);
       selected_building_region_id_ = QString::fromStdString(fb.region->id);
-      if (map_widget_) {
-        map_widget_->set_selected_pin(selected_building_region_id_);
-        map_widget_->focus_pin(selected_building_region_id_);
-      }
+      sync_map_selection(true);
       sync_graph_selection();
       refresh_inspector(false);
       emit selection_changed(QStringLiteral("building"), selected_id_);

@@ -336,10 +336,13 @@ void AtlasGraph3DWindow::load_portraits() {
     for (const auto& n : layout.nodes) {
       if (!n.has_portrait) continue;
       const QString nid = QString::fromStdString(n.id);
-      const QString req_path =
+      rp::dashboard::ApiRequest request;
+      request.path =
           QString::fromStdString(build_portrait_request_path(n.id, safe_share_, "thumb"));
+      request.parse_json = false;
       const bool req_safe = safe_share_;
-      api_->get_bytes(req_path, [this, gen, nid, req_safe](const rp::dashboard::ApiResponse& resp) {
+      // The control client outlives this pop-out. Drop replies after its destruction.
+      api_->send(request, this, [this, gen, nid, req_safe](const rp::dashboard::ApiResponse& resp) {
         if (gen != portrait_fetch_gen_) return;
         if (!resp.ok || resp.raw_body.isEmpty()) return;
         QImage img;

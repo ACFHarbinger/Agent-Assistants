@@ -3,6 +3,7 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QDialog>
+#include <QGroupBox>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
@@ -240,6 +241,7 @@ constexpr const char* kFixtureJson = R"json({
   "graph": {
     "source_anchor": "#7-relationship-map",
     "nodes": [
+      {"id": "sovereign_sanctum", "display": "The Sovereign Sanctum", "kind": "region"},
       {"id": "thalassa", "display": "Thalassa", "mermaid_id": "Thalassa", "kind": "boss", "subgraph": "bosses", "line": null},
       {"id": "charlotte", "display": "Charlotte", "mermaid_id": "Charlotte", "kind": "playable", "subgraph": "playable", "line": null}
     ],
@@ -843,6 +845,74 @@ int main(int argc, char* argv[]) {
   using StripState = rp::dashboard::common::ScreenStatusStrip::State;
   using PortraitState = rp::dashboard::atlas_shell::PortraitVisualState;
 
+  {
+    // Both the linked character's brief and the pin's own map record exist.
+    const auto map_file = tmp / "game/data/world_map/world_map.json";
+    std::filesystem::create_directories(map_file.parent_path());
+    std::ofstream(map_file) << R"json({"continent":{"regions":[
+      {"id":"iron_conservatory_annex"},
+      {"id":"iron_conservatory"},
+      {"id":"sovereign_sanctum"}
+    ]}})json";
+    rp::dashboard::atlas_shell::AtlasWidget atlas;
+    atlas.set_repo_root(tmp);
+    check(atlas.load_index_json(kFixtureJson), "Load the local Atlas selection fixture");
+    auto* map = atlas.map_widget();
+    auto* graph = atlas.graph_widget();
+    const auto highlights = [map]() {
+      return map->capture_export_snapshot().layout_opts.highlighted_pin_ids;
+    };
+
+    emit map->pin_clicked("iron_conservatory");
+    check(atlas.open_selected_source(false) &&
+              atlas.last_opened_source_file() == "game/data/world_map/world_map.json" &&
+              atlas.last_opened_source_line() == 3,
+          "A pin with a free-text citation opens its own map record even with a linked brief");
+
+    emit graph->entity_clicked("thalassa");
+    check(atlas.selected_id() == "thalassa" && map->selected_pin() == "iron_conservatory" &&
+              highlights().count("iron_conservatory") == 1,
+          "Selecting a graph character highlights her linked pin");
+    emit map->pin_clicked("sovereign_sanctum");
+    check(graph->selected_entity() == "sovereign_sanctum" && highlights().empty(),
+          "Selecting a map pin updates the graph and clears the previous character's highlights");
+
+    emit graph->entity_clicked("thalassa");
+    emit graph->entity_clicked("charlotte");
+    check(atlas.selected_id() == "charlotte" && map->selected_pin().isEmpty() && highlights().empty(),
+          "Selecting an unlinked graph character clears the map selection and highlights");
+
+    emit graph->entity_clicked("thalassa");
+    check(atlas.select_building("iron_conservatory", "academy_courtyard", false) &&
+              map->selected_pin() == "iron_conservatory" && highlights().empty(),
+          "A building clears character highlights even when the parent pin stays selected");
+
+    emit map->cluster_clicked("cluster:sovereign_sanctum", {"sovereign_sanctum", "annex"});
+    auto* sites = atlas.findChild<QGroupBox*>("atlasClusterSites");
+    check(sites && atlas.causeway_list_visible() && sites->title() == "Nearby regions (2)" &&
+              atlas.causeway_listed_titles() == QStringList{"The Sovereign Sanctum", "The Annex"},
+          "A mixed cluster shows exactly the sites on the clicked badge");
+    atlas.select_pin("iron_conservatory", false);
+    check(!atlas.causeway_list_visible(), "Selecting an unrelated pin dismisses the cluster");
+    atlas.open_causeway_cluster_list();
+    check(sites && sites->title().startsWith("Causeway Island (3)") &&
+              atlas.causeway_listed_titles().size() == 3,
+          "The Causeway shortcut restores the island group after another badge");
+    emit map->cluster_clicked("cluster:missing", {"missing"});
+    check(atlas.causeway_listed_titles().isEmpty(),
+          "Stale member IDs cannot substitute unrelated Causeway sites");
+
+    const std::string one_way = R"json({
+      "index_version":0,
+      "regions":[{"id":"annex","title":"The Annex","world_uv":[0.6,0.2],"characters":[]}],
+      "characters":[{"id":"guest","name":"Guest","links":[{"region_id":"annex"}]}],
+      "graph":{"nodes":[],"edges":[]}
+    })json";
+    check(atlas.load_index_json(one_way) && atlas.select_character("guest", true) &&
+              map->selected_pin() == "annex" && highlights().count("annex"),
+          "A character-side link is enough to select and highlight a site");
+  }
+
 #ifdef RP_ATLAS_HAS_BUILDING_VIEWER
   {
     // The server has one site. The preview mixes flat and nested models
@@ -1229,11 +1299,14 @@ int main(int argc, char* argv[]) {
     rp::dashboard::atlas_shell::AtlasScreen screen2;
     auto* w2 = screen2.atlas_widget();
     check(w2->undecided_only() && w2->safe_share() && !w2->animations_enabled() &&
+              w2->map_widget()->safe_share() && !w2->map_widget()->animations_enabled() &&
+              w2->map_widget()->capture_export_snapshot().safe_share &&
               w2->search_query() == "Sanctum" &&
               w2->view_mode() == rp::dashboard::atlas_shell::AtlasViewMode::Graph,
           "LayoutStore restores Atlas view, undecided, safe_share, motion, and search");
     screen2.on_layout_reset();
     check(!w2->undecided_only() && !w2->show_mechanics() && !w2->safe_share() &&
+              !w2->map_widget()->safe_share() && w2->map_widget()->animations_enabled() &&
               w2->animations_enabled() && !w2->drawer_collapsed() &&
               w2->search_query().isEmpty() &&
               w2->view_mode() == rp::dashboard::atlas_shell::AtlasViewMode::Map,

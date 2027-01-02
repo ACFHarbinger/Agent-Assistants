@@ -2,6 +2,22 @@
 
 namespace rp::dashboard::atlas_shell {
 
+namespace {
+
+// Both controllers also emit motion_changed when automatic rotation changes.
+// Only an actual change to the shared motion preference should propagate.
+template <typename Controller>
+void bind_motion(AtlasWidget* atlas, QWidget* window) {
+  if (auto* controller = window->findChild<Controller*>()) {
+    QObject::connect(controller, &Controller::motion_changed, atlas, [atlas, controller] {
+      const bool enabled = !controller->reduced_motion();
+      if (enabled != atlas->animations_enabled()) atlas->set_animations_enabled(enabled);
+    });
+  }
+}
+
+}  // namespace
+
 AtlasWidget::AtlasWidget(QWidget* parent) : QWidget(parent) {
   build_ui();
   restore_persisted_filters();
@@ -40,17 +56,37 @@ void AtlasWidget::open_3d_graph_window() {
 
     w->set_api_client(api_);
     if (!repo_root_.empty()) w->set_repo_root(repo_root_);
+    // Applying the index starts fetching portraits immediately.
+    w->set_safe_share(safe_share_);
+    w->set_reduced_motion(!animations_enabled_);
     if (index_loaded_) w->set_index(index_);
     w->set_filters(search_query(), undecided_only_, show_mechanics_);
-    w->set_safe_share(safe_share_);
     w->set_selected_id(selected_id_);
+    bind_motion<rp::dashboard::atlas_graph_3d::Graph3DController>(this, w);
+    if (auto* search = w->findChild<QLineEdit*>(QStringLiteral("atlasGraph3DSearch"))) {
+      connect(search, &QLineEdit::textChanged, this, &AtlasWidget::set_search_query);
+    }
 
     connect(w, &rp::dashboard::atlas_graph_3d::AtlasGraph3DWindow::entity_selected, this,
             [this](const QString& id) {
-              if (!id.isEmpty()) on_graph_entity_clicked(id);
+              if (!id.isEmpty()) {
+                on_graph_entity_clicked(id);
+                return;
+              }
+              selection_kind_ = SelectionKind::None;
+              selected_id_.clear();
+              selected_building_region_id_.clear();
+              close_causeway_cluster_list();
+              sync_map_selection(false);
+              sync_graph_selection();
+              refresh_inspector(false);
+              emit selection_changed({}, {});
             });
     connect(w, &rp::dashboard::atlas_graph_3d::AtlasGraph3DWindow::jump_on_map_requested, this,
-            [this](const QString& id) {
+            [this, w](const QString& id) {
+              const auto& layout = w->layout();
+              const int i = find_node_3d_index(layout, id.toStdString());
+              if (i < 0 || layout.nodes[static_cast<std::size_t>(i)].linked_region_id.empty()) return;
               set_view_mode(AtlasViewMode::Map);
               if (!select_character(id, true)) {
                 select_pin(id, true);
@@ -104,6 +140,8 @@ void AtlasWidget::open_building_viewer(const QString& region_id, const QString& 
     w = new rp::dashboard::atlas_buildings::AtlasBuildingViewerWindow(nullptr);
     w->setAttribute(Qt::WA_DeleteOnClose);
     building_viewer_window_ = w;
+    w->set_reduced_motion(!animations_enabled_);
+    bind_motion<rp::dashboard::atlas_buildings::BuildingViewerController>(this, w);
     if (!data_root_.empty()) w->set_data_root(data_root_);
     if (!repo_root_.empty()) w->set_repo_root(repo_root_);
   }
@@ -122,24 +160,13 @@ void AtlasWidget::open_building_viewer(const QString& region_id, const QString& 
     QString bpconf;
     QString bcconf;
     QString bsource;
-    if (map_widget_) {
-      for (const auto& b : map_widget_->laid_out_buildings()) {
-        if (QString::fromStdString(b.region_id) == region_id &&
-            QString::fromStdString(b.building_id) == building_id) {
-          btitle = QString::fromStdString(b.title);
-          // Raw world_map tokens (the viewer formats its own chips; the map's labels differ).
-          using PC = rp::dashboard::atlas::PlacementConfidence;
-          using CC = rp::dashboard::atlas::CoordConfidence;
-          bpconf = b.placement_confidence == PC::Overseer   ? QStringLiteral("overseer")
-                   : b.placement_confidence == PC::Inferred ? QStringLiteral("inferred")
-                                                            : QStringLiteral("open");
-          bcconf = b.coord_confidence == CC::OverseerReviewed ? QStringLiteral("overseer_reviewed")
-                   : b.coord_confidence == CC::Drafted        ? QStringLiteral("drafted")
-                                                              : QString();
-          bsource = QString::fromStdString(b.source);
-          break;
-        }
-      }
+    // The inspector can open a site while its map marker is hidden at world zoom.
+    const auto site = find_building(index_, building_id.toStdString(), region_id.toStdString());
+    if (const auto* b = site.building) {
+      btitle = QString::fromStdString(b->title);
+      bpconf = QString::fromStdString(b->placement_confidence);
+      bcconf = QString::fromStdString(b->coord_confidence);
+      if (!b->source.empty()) bsource = QString::fromStdString(format_source_summary(b->source));
     }
     w->open_building(region_id, building_id, rtitle, pconf, cconf, btitle, bpconf, bcconf,
                      bsource);
