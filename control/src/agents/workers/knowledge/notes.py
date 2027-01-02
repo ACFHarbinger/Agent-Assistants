@@ -86,6 +86,9 @@ def create_note(
     title = title.strip()
     if not title:
         raise JobError("title must be a non-empty string", 400)
+    from src.agents.workers.knowledge import semantic
+
+    semantic.require_matching_index(engine)
     note_id = note_id or str(uuid.uuid4())
     now = engine.now()
     tags = list(supertags or [])
@@ -110,8 +113,6 @@ def create_note(
         )
         _index_search(engine, note_id, title, body)
     note = get_note(engine, note_id)
-    from src.agents.workers.knowledge import semantic
-
     semantic.index_note(engine, note)
     return get_note(engine, note_id)
 
@@ -129,6 +130,9 @@ def update_note(
     new_title = current["title"] if title is None else title.strip()
     if not new_title:
         raise JobError("title must be a non-empty string", 400)
+    from src.agents.workers.knowledge import semantic
+
+    semantic.require_matching_index(engine)
     new_body = current["body"] if body is None else body
     new_path = current["path"] if path is None else path
     new_tags = current["supertags"] if supertags is None else list(supertags)
@@ -152,8 +156,6 @@ def update_note(
         )
         _index_search(engine, note_id, new_title, new_body)
     note = get_note(engine, note_id)
-    from src.agents.workers.knowledge import semantic
-
     semantic.index_note(engine, note)
     return get_note(engine, note_id)
 

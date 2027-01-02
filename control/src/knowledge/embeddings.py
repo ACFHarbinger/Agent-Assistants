@@ -4,6 +4,19 @@ Second-Mind's production engine is ``bge-small-en-v1.5`` (ONNX). Tests and the
 default worker use the hashed-word stand-in from
 ``frontend/src-tauri/src/embeddings/mod.rs`` (``FakeEmbedder``). MiniLM from
 the memory worker is an optional upgrade when a model dir is configured.
+
+Control stays standard-library only. ONNX MiniLM runs in the knowledge worker
+(``src.agents.workers.knowledge.embedder``), never here.
+
+Opt in with ``CA_KNOWLEDGE_EMBEDDER=minilm``. Model files are discovered the
+same way as the memory worker: ``CA_KNOWLEDGE_MODEL_DIR`` or
+``CA_MEMORY_MODEL_DIR``, else ``<CA_HOME>/models/fastembed``, else the Rust
+cache ``~/.coding-assistants/models/fastembed``. Missing files fall back to
+FakeEmbedder. Weights are never downloaded. CPU only.
+
+Stored rows keep a model id (``fake-hashed-words`` or ``all-MiniLM-L6-v2``).
+A MiniLM query against FakeEmbedder rows, or the reverse, is refused until
+``reindex``.
 """
 
 from __future__ import annotations
@@ -13,6 +26,9 @@ import re
 
 DIM = 384
 FAKE_MODEL_ID = "fake-hashed-words"
+MINILM_MODEL_ID = "all-MiniLM-L6-v2"
+KNOWLEDGE_EMBEDDER_ENV = "CA_KNOWLEDGE_EMBEDDER"
+KNOWLEDGE_MODEL_DIR_ENV = "CA_KNOWLEDGE_MODEL_DIR"
 UNBLOCK_SIMILARITY = 0.72
 NEIGHBOUR_SIMILARITY = 0.75
 DUPLICATE_SIMILARITY = 0.93

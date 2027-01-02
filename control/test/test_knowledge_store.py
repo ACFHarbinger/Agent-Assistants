@@ -23,9 +23,11 @@ class OptionalLabIndexTest(unittest.TestCase):
     def test_missing_embedded_engine_reports_unavailable(self) -> None:
         from src.agents.workers.knowledge import engine
 
-        with patch.object(engine, "Client", side_effect=ImportError("missing embedded engine")):
-            with self.assertRaisesRegex(JobError, "CozoDB bindings unavailable") as caught:
-                engine.KnowledgeEngine.open(":memory:")
+        with (
+            patch.object(engine, "Client", side_effect=ImportError("missing embedded engine")),
+            self.assertRaisesRegex(JobError, "CozoDB bindings unavailable") as caught,
+        ):
+            engine.KnowledgeEngine.open(":memory:")
         self.assertEqual(caught.exception.status, 503)
 
     def test_missing_bindings_do_not_fail_completed_saves(self) -> None:
@@ -46,6 +48,9 @@ class OptionalLabIndexTest(unittest.TestCase):
 @unittest.skipIf(Client is None, "pycozo / cozo-embedded is not installed")
 class KnowledgeStoreTest(unittest.TestCase):
     def setUp(self) -> None:
+        env = patch.dict(os.environ, {"CA_KNOWLEDGE_EMBEDDER": "", "CA_KNOWLEDGE_MODEL_DIR": ""})
+        env.start()
+        self.addCleanup(env.stop)
         self.engine = KnowledgeEngine.open(":memory:")
         self.addCleanup(self.engine.close)
 
@@ -154,6 +159,10 @@ class KnowledgeStoreTest(unittest.TestCase):
         self.assertTrue(any(row["id"] == rms["id"] for row in similar))
         report = semantic.reindex(self.engine)
         self.assertEqual(report["indexed"], 3)
+        self.assertEqual(report["model"], "fake-hashed-words")
+        coverage = semantic.coverage(self.engine)
+        self.assertEqual(coverage["model"], "fake-hashed-words")
+        self.assertEqual(coverage["indexed"], 3)
 
 
 @unittest.skipIf(Client is None, "pycozo / cozo-embedded is not installed")
