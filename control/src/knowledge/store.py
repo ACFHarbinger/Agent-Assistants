@@ -298,3 +298,12 @@ def habits_restore(logs: dict[str, Any], *, db: str | Path | None = None) -> dic
 
 def habits_reset(*, db: str | Path | None = None) -> dict:
     return call("habits_reset", db=db)
+
+
+# ---- XP award log ------------------------------------------------------------
+
+
+def xp(operation: str, data: dict[str, Any] | None = None, *, db: str | Path | None = None) -> Any:
+    payload = dict(data or {})
+    payload["op"] = operation
+    return call("xp", payload, db=db)
