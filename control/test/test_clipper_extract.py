@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from src.agents.clipper.extract import ClipRequest, preview_clip
 from src.agents.clipper.file import file_clip
+from src.agents.plugins.cozo_store import CozoKnowledgeStore, knowledge_worker_available
 from src.agents.plugins.knowledge import FileVault
+from src.knowledge import store
 from src.shared.errors import JobError
 
 from support import TempHome
@@ -83,3 +85,26 @@ class ExtractTest(TempHome):
         index = (self.home / "vault" / "web_clips.json").read_text(encoding="utf-8")
         self.assertIn("https://example.com/article", index)
         self.assertIn(filed.id, index)
+
+    def test_filing_through_the_native_store_when_the_worker_runs(self) -> None:
+        from test_plugins_cozo_store import _prefer_worker_python
+
+        _prefer_worker_python()
+        if not knowledge_worker_available(db=str(self.home / "knowledge" / "clip.db")):
+            self.skipTest("knowledge worker cannot run (pycozo missing)")
+        native = CozoKnowledgeStore(
+            db=str(self.home / "knowledge" / "clip.db"), vault=self.home / "vault"
+        )
+        incoming = request(
+            "<article><h1>Hello</h1><p>Body text that is long enough to be the article region for the reader.</p>"
+            '<img src="x.png"></article>'
+        )
+        incoming.title = "Hello"
+        filed = file_clip(incoming, native)
+        self.assertTrue(filed.path.startswith("clips/"))
+        note = native.get_node(filed.id)
+        self.assertEqual(note["supertags"], ["WebClip"])
+        self.assertEqual(note["web_clip"]["source_url"], "https://example.com/article")
+        stored = store.get_note(filed.id, db=str(self.home / "knowledge" / "clip.db"))
+        self.assertEqual(stored["path"], filed.path)
+        self.assertIn("WebClip", stored["supertags"])
