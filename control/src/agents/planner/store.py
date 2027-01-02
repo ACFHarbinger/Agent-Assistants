@@ -1,9 +1,9 @@
-"""In-memory planner / review graph matching Cozo schemas 002, 003, 012, 021.
+"""Planner / review graph matching Cozo schemas 002, 003, 012, 021.
 
-The knowledge lane owns ``src.agents.knowledge`` (vault protocol) and the Cozo
-worker. Planner keeps this CA_HOME-keyed store until those relations are wired
-through ``src.knowledge.store``. Time-travel is assertion history: ``@ 'NOW'``
-is the live row.
+``KnowledgeStore`` is the in-memory test double. ``open_store()`` persists
+through ``src.knowledge.store`` when the knowledge worker is available, and
+falls back to the in-memory store when it is not. Time-travel is assertion
+history: ``@ 'NOW'`` is the live row.
 """
 
 from __future__ import annotations
@@ -408,9 +408,20 @@ def open_store() -> KnowledgeStore:
     with _LOCK:
         store = _STORES.get(home)
         if store is None:
-            store = KnowledgeStore()
+            store = _open_fresh()
             _STORES[home] = store
         return store
+
+
+def _open_fresh() -> KnowledgeStore:
+    try:
+        from src.agents.planner.persist import open_persistent
+        from src.knowledge.planner_persist import available
+    except ImportError:
+        return KnowledgeStore()
+    if not available():
+        return KnowledgeStore()
+    return open_persistent()
 
 
 def reset_stores() -> None:
