@@ -6,6 +6,7 @@ import json
 import os
 import unittest
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 from src.agents.planner.store import reset_stores
@@ -123,6 +124,9 @@ class XpAwardTest(unittest.TestCase):
         second = xp_store.award_habit(habit_id, NOW + 30.0, db=self.db, utc_offset_secs=OFFSET)
         self.assertEqual(first["xp"], xp_store.XP_PER_HABIT)
         self.assertEqual(second["xp"], 0)
+        swept = xp_store.sweep_cozo(now=NOW, db=self.db, utc_offset_secs=OFFSET)
+        self.assertEqual(swept["paid"], 0)
+        self.assertEqual(first["source"], f"habit:{habit_id}:{int(NOW // 86400)}")
         xp_store.seed({"kind": "clear_habit_log", "habit_id": habit_id}, db=self.db)
         summary = xp_store.summary(now=NOW, utc_offset_secs=OFFSET, db=self.db)
         self.assertEqual(summary["total_xp"], xp_store.XP_PER_HABIT)
@@ -175,6 +179,31 @@ class XpAwardTest(unittest.TestCase):
         self.assertEqual(again["total_xp"], expected)
         self.assertFalse(again["pending_backfill"])
 
+    def test_today_checkin_pays_once_across_cozo_and_json_per_habit_day(self) -> None:
+        from src.agents.planner import xp as planner_xp
+        from src.dashboard.today import habits
+
+        self.addCleanup(habits.drop_habit_cache)
+        before = datetime(2026, 12, 30, 3, 30, tzinfo=UTC).timestamp()
+        start = datetime(2026, 12, 30, 4, tzinfo=UTC).timestamp()
+        node_id = next(row["node_id"] for row in store.habits_seed() if row["id"] == "walk")
+        habits.checkin("walk", before, True)
+        first = planner_xp.sweep(now=before, utc_offset_secs=OFFSET)
+        self.assertEqual(first["total_xp"], xp_store.XP_PER_HABIT)
+        (award,) = xp_store.awards(db=self.db)
+        day = int(start // 86400) - 1
+        self.assertEqual(award["source"], f"habit:walk:{day}")
+        self.assertEqual(award["day"], day)
+        self.assertEqual(award["node_id"], node_id)
+        self.assertEqual(award["occurred_at"], before)
+        self.assertTrue(xp_store.award_habit(node_id, before, db=self.db)["already"])
+
+        habits.checkin("walk", start, True)
+        second = planner_xp.sweep(now=start, utc_offset_secs=OFFSET)
+        self.assertEqual(second["total_xp"], 2 * xp_store.XP_PER_HABIT)
+        again = planner_xp.sweep(now=start, utc_offset_secs=14 * 3600)
+        self.assertEqual(again["paid"], 0)
+
     def test_sweep_reads_stored_json_habit_logs(self) -> None:
         from src.agents.planner import xp as planner_xp
 
@@ -185,10 +214,12 @@ class XpAwardTest(unittest.TestCase):
             encoding="utf-8",
         )
         result = planner_xp.sweep(now=NOW, utc_offset_secs=OFFSET)
-        self.assertGreaterEqual(result["total_xp"], xp_store.XP_PER_HABIT)
+        self.assertEqual(result["total_xp"], xp_store.XP_PER_HABIT)
         awards = xp_store.awards(db=self.db)
         sources = {row["source"] for row in awards}
         self.assertTrue(any(source.startswith("habit:walk:") for source in sources))
+        store.habits_restore(planner_xp.stored_habit_logs())
+        xp_store.seed({"kind": "pending"}, db=self.db)
         again = planner_xp.sweep(now=NOW, utc_offset_secs=OFFSET)
         self.assertEqual(again["total_xp"], result["total_xp"])
 

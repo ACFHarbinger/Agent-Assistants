@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -63,7 +63,7 @@ def stored_habit_logs() -> dict[str, dict[str, str]]:
     return out
 
 
-def _iso_day_noon(day: str) -> float | None:
+def _iso_day_noon(day: str) -> tuple[int, float] | None:
     try:
         parsed = datetime.fromisoformat(day)
     except ValueError:
@@ -71,7 +71,8 @@ def _iso_day_noon(day: str) -> float | None:
     local = parsed.replace(hour=12, minute=0, second=0, microsecond=0)
     if local.tzinfo is None:
         local = local.astimezone()
-    return local.timestamp()
+    # Today has already assigned the habit day. A sweep's offset must not shift it.
+    return (parsed.date() - date(1970, 1, 1)).days, local.timestamp()
 
 
 def _award_json_habits(utc_offset_secs: int) -> int:
@@ -80,10 +81,10 @@ def _award_json_habits(utc_offset_secs: int) -> int:
         for day, outcome in days.items():
             if outcome != "done":
                 continue
-            at = _iso_day_noon(day)
-            if at is None:
+            parsed = _iso_day_noon(day)
+            if parsed is None:
                 continue
-            award_day = local_day(at, utc_offset_secs)
+            award_day, at = parsed
             result = xp_store.record(
                 f"habit:{habit_id}:{award_day}",
                 "habit",

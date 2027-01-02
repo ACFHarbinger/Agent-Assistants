@@ -9,11 +9,12 @@ never multiply XP.
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.agents.recurrence import RecurrenceError, Series, TaskMode, expand, parse_rrule
+from src.agents.workers.knowledge import habits
 from src.agents.workers.knowledge.engine import KnowledgeEngine, as_float, as_uuid
 from src.shared.errors import JobError
 
@@ -286,6 +287,17 @@ def _pay_in_order(
     return paid
 
 
+def _habit_key(
+    habit_id: str, at: float, utc_offset_secs: int | None, period_index: int = 0
+) -> tuple[str, int]:
+    # Today writes the same check-in under a slug in JSON and a UUID in Cozo.
+    slug = habits.NODE_TO_SLUG.get(habit_id, habit_id)
+    if slug in habits.HABIT_NODE_IDS:
+        ordinal = period_index if period_index > 0 else habits.habit_day(at).toordinal()
+        return slug, ordinal - date(1970, 1, 1).toordinal()
+    return habit_id, local_day(at, utc_offset_secs)
+
+
 def award_habit_done(
     engine: KnowledgeEngine,
     habit_id: str,
@@ -294,10 +306,10 @@ def award_habit_done(
     utc_offset_secs: int | None = None,
     uuid_node: bool = True,
 ) -> dict[str, Any]:
-    day = local_day(at, utc_offset_secs)
+    source_id, day = _habit_key(habit_id, at, utc_offset_secs)
     return record_award(
         engine,
-        source=f"habit:{habit_id}:{day}",
+        source=f"habit:{source_id}:{day}",
         kind=AWARD_KIND_HABIT,
         node_id=habit_id if uuid_node else None,
         base_xp=XP_PER_HABIT,
@@ -531,23 +543,25 @@ def award_attended_events(
 def _habit_awards_from_cozo(
     engine: KnowledgeEngine, utc_offset_secs: int | None
 ) -> list[dict[str, Any]]:
-    rows = engine.rows("?[habit_id, at] := *habit_log{habit_id, outcome: 'done', at}")
-    logs: list[tuple[str, float]] = []
-    for row in rows:
-        habit_id = as_uuid(row.get("habit_id"))
-        if habit_id:
-            logs.append((habit_id, as_float(row.get("at"))))
-    logs.sort(key=lambda item: item[1])
+    rows = engine.rows(
+        "?[habit_id, at, period_index] := *habit_log{habit_id, outcome: 'done', at, period_index}"
+    )
+    rows.sort(key=lambda row: as_float(row.get("at")))
     seen: set[tuple[str, int]] = set()
     awards = []
-    for habit_id, at in logs:
-        day = local_day(at, utc_offset_secs)
-        if (habit_id, day) in seen:
+    for row in rows:
+        habit_id = as_uuid(row.get("habit_id"))
+        if not habit_id:
             continue
-        seen.add((habit_id, day))
+        at = as_float(row.get("at"))
+        key = _habit_key(habit_id, at, utc_offset_secs, _int(row.get("period_index")))
+        if key in seen:
+            continue
+        seen.add(key)
+        source_id, day = key
         awards.append(
             {
-                "source": f"habit:{habit_id}:{day}",
+                "source": f"habit:{source_id}:{day}",
                 "kind": AWARD_KIND_HABIT,
                 "node_id": habit_id,
                 "base_xp": XP_PER_HABIT,
